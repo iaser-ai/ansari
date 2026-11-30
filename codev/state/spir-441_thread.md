@@ -78,3 +78,15 @@ Test-running notes for whoever comes next:
 - `apps/auth/tests/service-verify.test.ts` calls `getEnv()` at collection time, so run alone it needs `apps/auth/.env.ci` loaded; without it the file fails with zero tests. Under the root `pnpm test` it is fine.
 - I ran the root `pnpm test` under `apps/api/.env.ci` four times before reading the lesson that says it cannot pass that way (lessons-learned, "porch's `tests` check runs each app with its own env file, serially"). Each run died on one load timeout in a test this phase does not touch, with the load average near 19 on 4 cores: `apps/whatsapp/tests/pythonText.test.ts` (5 s), `apps/frontend/lib/worklets.test.ts` (5 s), then `packages/auth/tests/config/rate-limit.test.ts` (30 s) twice. That last file passes alone in 14 s.
 - The passes that count for phase 1, each package run by itself with its own env: apps/api 1476 passed and 3 skipped; apps/auth 664; packages/auth 313; apps/frontend 813; apps/whatsapp 1086; eval 145. Lint, typecheck and build pass.
+
+## 2026-12-01 — porch's tests check: worktree-only override (security architect's decision, 22:26Z)
+
+`porch done 441` failed three times on the default tests check (root `npm test`, six packages in parallel on 4 cores): `@ansari/auth#test` exited 1 each time, the last from a 1-minute load of 2.97 that the check itself drove to about 16. The architect decided to restore the serial per-app check the owner approved on 2026-11-17 (pir-400 thread), which used to live in the main `.codev/config.json`; that file is absent from this checkout, and the architect is raising that with the owner.
+
+What gates the phases of this project from here on: `.codev/config.local.json` in this worktree only (untracked, never staged), with the `tests` check set to five legs run one after the other, each `pnpm exec turbo run test --concurrency=1 --filter <app>... -- --maxWorkers=2` under that app's own `.env.ci`: api, auth, whatsapp, eval, frontend. The whatsapp leg is the architect's addition to the 2026-11-17 command.
+
+Coverage, by `turbo --dry-run`: the legs run the same six test tasks as the root command (the auth leg carries both `ansari-auth` and `@ansari/auth`), none missing, none twice. The old check passed `--exclude='**/e2e/**'`; the new one does not, and no tracked path has an `e2e` directory but one file, so it can only run more.
+
+Result for phase 1, one run: build pass, tests pass in 622.6 s. api 1476 passed and 3 skipped; apps/auth 664; packages/auth 313; whatsapp 1086; eval 145; frontend 813.
+
+To list in the review: this override, and the three load-sensitive tests seen under the parallel command (`packages/auth/tests/config/rate-limit.test.ts`, `apps/whatsapp/tests/pythonText.test.ts`, `apps/frontend/lib/worklets.test.ts`).
