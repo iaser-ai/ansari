@@ -144,3 +144,9 @@ Porch's check on the strict-schema fix: build 38.5 s, tests 268.8 s (the legs fo
 Iteration 2: Codex APPROVE, Claude APPROVE, Gemini lane skipped. One note taken after the check: `rememberRateLimited` given NaN would have stored an entry that never expires. Unreachable from the schema-validated caller, but it is now held for the minimum, with tests for NaN, a negative time and both infinities. That commit is after porch's phase 3 check; verified by `tsc`, eslint and the `limited-keys` suite alone, and first covered in full by phase 4's check.
 
 For phase 5 and the PR body: the valid verify answer is strict on both paths, which is stricter than #314 shipped. apps/auth cannot add a field to it without both keyed routes answering 503 until apps/api changes too.
+
+## 2026-12-01 — architect requirement for phase 5; refresh at phase_4 refused
+
+From the security architect (2026-11-30 23:37Z), on the strict valid answer: accepted, with one requirement for phase 5. "The two change together" cannot happen in one step, because apps/auth and apps/api deploy independently: a field added to any verify answer on apps/auth turns every `mcp-complete` and leaderboard request into 503 until apps/api catches up. `arch.md`'s verify-route paragraph and the comment on `verifyServiceKey` must say that a contract change ships in two releases: apps/api accepting the new shape first, then apps/auth sending it.
+
+The context refresh offered at `plan-phase:phase_4` was refused: I edited the state file to record that message just before the execute step, and the save was judged still being written. Nothing was cleared. Reported to the architect; continuing with context intact.
