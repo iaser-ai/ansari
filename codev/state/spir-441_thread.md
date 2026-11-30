@@ -30,3 +30,5 @@ Gemini lane skipped (the `agy` CLI is not installed on this machine); Codex REQU
 - Client-mismatch warning: at most once per key per 5 minutes.
 - Alert semantics: a disclosed limit answer raises `key-refused` only, not `unauthorized-volume`; MCP unchanged.
 - Relation check skipped for the two limit codes; `--daily` pinned for leaderboard keys (the plugin deletes a key that hits zero with no refill).
+
+Rebuttal written; porch is at `spec-approval`. Waiting for the human's decision. Two questions are the owner's: hard switch vs a both-accepted period, and the limit numbers.
