@@ -42,3 +42,11 @@ Rebuttal written; porch is at `spec-approval`. Waiting for the human's decision.
 Hard switch, limits 300/min and 50,000/day as proposed, two-way review accepted. `porch approve 441 spec-approval` was **blocked by the session's permission classifier** when I ran it; porch still shows the gate pending. Waiting for the human to run it or allow it.
 
 For the plan (architect's ask), checked on the current tree: nothing in apps/auth acts on a service user it does not know. Every reader looks one service up by a fixed name (`whatsapp` in the exchange, `ansari-mcp` in the verify route, a validated name in the script); `boot.ts` only checks that `auth.apikey` exists and the `unique(provider_id, account_id)` constraint; nothing enumerates `service` account rows. Still to confirm against the revision production actually runs.
+
+## 2026-12-01 — plan
+
+The human ran `porch approve` for `spec-approval`. Plan drafted: five phases in one PR (registry and script; verify route and alerts; apps/api client and the rate-limit memory; the route with the removal; docs, release notes and boot checks).
+
+Confirmed on `origin/main` at `3b77c3a8` (what production runs) as well as this tree: only by-name lookups of service users, so keys made before the merge are inert.
+
+The staging run cannot happen before the PR merges (staging deploys from `develop`), so it is planned for the verify phase, and it needs a staging key issued by the operator.
