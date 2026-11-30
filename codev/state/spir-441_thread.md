@@ -60,3 +60,21 @@ Codex APPROVE, Claude REQUEST_CHANGES, Gemini skipped again. Taken in: the gate 
 Codex APPROVE, Claude APPROVE (Gemini skipped). Claude's refinements folded in: phase 1 edits both runbook pattern tables and its gate is the full `pnpm test` (the tables are asserted from apps/api's tests); `bearerOf` is shared by both keyed routes and stays case-insensitive; test resets for the memory and the warning map; the removal scan walks tracked files only. Waiting for the human's decision on the plan.
 
 2026-12-01: owner (via the security architect, 21:34Z): staging's auth database is reachable from an off-Railway shell over Tailscale, so the staging key can be issued before the merge to `develop` as planned. The plan's "no off-Railway route" risk does not apply to staging. Plan gate still pending.
+
+## 2026-12-01 — plan approved; implement phase 1 (registry, limits, client-id rule, key script)
+
+The human ran `porch approve` for `plan-approval`. Context was refreshed at the phase boundary; state came back from the state file.
+
+Phase 1 built:
+
+- `SERVICES.leaderboard` (`{ leaderboard: ['complete'] }`, `ansari_lb_`, its own bounds). Every entry now carries `clientId` (null for whatsapp; predicate and fixed refusal text for the other two) and `verify` (null for whatsapp; `discloseLimits` and the alert thresholds for the other two). `VerifiableServiceName` is derived from `verify`. Nothing reads `verify` yet: that is phase 2.
+- The script's `clientIdFor` reads the registry rule. `MCP_CLIENT_ID_RULE` is now the registry entry's text, wording unchanged (a test pins the full sentence).
+- Both runbook pattern tables gained the `ansari_lb_` row.
+
+Two existing expectations had to change because `leaderboard` is now a service, not because any behaviour moved: the parser's "Unknown service" case used `leaderboard` as its unknown name (now `telegram`), and the `LEGACY_PREFIXES` pin lists the third entry.
+
+Test-running notes for whoever comes next:
+
+- `apps/auth/tests/service-verify.test.ts` calls `getEnv()` at collection time, so run alone it needs `apps/auth/.env.ci` loaded; without it the file fails with zero tests. Under the root `pnpm test` it is fine.
+- I ran the root `pnpm test` under `apps/api/.env.ci` four times before reading the lesson that says it cannot pass that way (lessons-learned, "porch's `tests` check runs each app with its own env file, serially"). Each run died on one load timeout in a test this phase does not touch, with the load average near 19 on 4 cores: `apps/whatsapp/tests/pythonText.test.ts` (5 s), `apps/frontend/lib/worklets.test.ts` (5 s), then `packages/auth/tests/config/rate-limit.test.ts` (30 s) twice. That last file passes alone in 14 s.
+- The passes that count for phase 1, each package run by itself with its own env: apps/api 1476 passed and 3 skipped; apps/auth 664; packages/auth 313; apps/frontend 813; apps/whatsapp 1086; eval 145. Lint, typecheck and build pass.

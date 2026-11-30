@@ -188,6 +188,51 @@ describe('isMcpClientId (#314: shared by the script, the verify route and apps/a
   });
 });
 
+describe('isLeaderboardClientId (#441: shared by the script, the verify route and apps/api)', () => {
+  const { isLeaderboardClientId, isMcpClientId, LEADERBOARD_CLIENT_ID_PATTERN } = auth;
+
+  it.each([['leaderboard'], ['leaderboard-islamicmmlu'], ['leaderboard-a.b_c-2'], [`leaderboard-${'a'.repeat(52)}`]])(
+    'accepts %s, which parseClientId also accepts unchanged and the MCP rule refuses',
+    (id) => {
+      expect(id.length).toBeLessThanOrEqual(64);
+      expect(isLeaderboardClientId(id)).toBe(true);
+      expect(parseClientId(id, null)).toMatchObject({ kind: 'valid', clientId: id });
+      expect(isMcpClientId(id)).toBe(false);
+    }
+  );
+
+  it('accepts exactly 64 characters and refuses 65', () => {
+    expect(`leaderboard-${'a'.repeat(52)}`).toHaveLength(64);
+    expect(isLeaderboardClientId(`leaderboard-${'a'.repeat(52)}`)).toBe(true);
+    expect(isLeaderboardClientId(`leaderboard-${'a'.repeat(53)}`)).toBe(false);
+  });
+
+  it.each([
+    ["an MCP key's id", 'ansari-mcp'],
+    ["an MCP key's id with a suffix", 'ansari-mcp-production'],
+    ['no separator', 'leaderboards'],
+    ['an underscore separator', 'leaderboard_'],
+    ['an underscore and a suffix', 'leaderboard_x'],
+    ['a capital', 'Leaderboard-x'],
+    ['upper case', 'LEADERBOARD'],
+    ['an empty suffix', 'leaderboard-'],
+    ['a prefix before the name', 'x-leaderboard'],
+    ['a space', 'leaderboard x'],
+    ['a trailing newline', 'leaderboard\n'],
+    ['the empty string', ''],
+  ])('refuses %s', (_case, id) => {
+    expect(isLeaderboardClientId(id)).toBe(false);
+  });
+
+  it.each([[null], [undefined], [42], [{ clientId: 'leaderboard' }], [['leaderboard']]])('refuses a non-string (%j)', (value) => {
+    expect(isLeaderboardClientId(value)).toBe(false);
+  });
+
+  it('is the one pattern, re-exported through @ansari/auth', () => {
+    expect(LEADERBOARD_CLIENT_ID_PATTERN.source).toBe('^leaderboard(-[a-z0-9._-]+)?$');
+  });
+});
+
 describe('clientIdOf (a key\'s metadata, either plugin shape)', () => {
   it.each([
     ['JSON text (plugin 1.7.7)', '{"clientId":"ansari-mcp-production"}', 'ansari-mcp-production'],

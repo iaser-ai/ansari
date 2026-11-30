@@ -54,6 +54,28 @@ export function isMcpClientId(value: unknown): value is string {
   );
 }
 
+/**
+ * The client id a `leaderboard` service key must carry (#441): `leaderboard`,
+ * or `leaderboard-` and a suffix naming the harness (`leaderboard-islamicmmlu`),
+ * at most 64 characters. On the same terms as MCP_CLIENT_ID_PATTERN: every
+ * value it accepts also passes CLIENT_ID_PATTERN, the service-keys script
+ * refuses to create a key off it, and apps/auth's verify route and apps/api
+ * each refuse a key whose stored client id breaks it. No value passes both
+ * this and MCP_CLIENT_ID_PATTERN, so one service's key id never reads as the
+ * other's.
+ */
+export const LEADERBOARD_CLIENT_ID_PATTERN = /^leaderboard(-[a-z0-9._-]+)?$/;
+
+/** True when `value` is a client id a `leaderboard` key may carry (LEADERBOARD_CLIENT_ID_PATTERN, ≤ 64 chars). */
+export function isLeaderboardClientId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 64 &&
+    LEADERBOARD_CLIENT_ID_PATTERN.test(value) &&
+    CLIENT_ID_PATTERN.test(value)
+  );
+}
+
 export type ClientIdSource = 'header' | 'query';
 
 export type ParsedClientId =

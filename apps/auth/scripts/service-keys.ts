@@ -24,8 +24,10 @@
  * and exits 2. `--name` and `--client-id` take 1 to 64 letters, digits,
  * spaces, dots, underscores and hyphens, and never a key-shaped value: both
  * are printed by list and sent to Sentry. For `ansari-mcp`, `--client-id` is
- * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314): it is the
- * thread attribution apps/api stores for every request the key makes.
+ * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314); for
+ * `leaderboard` it is required and must be `leaderboard` or
+ * `leaderboard-<suffix>`, one key per harness (#441). It is the thread
+ * attribution apps/api stores for every request the key makes.
  *
  * - It prints the database as `hostname:port` only, never the URL.
  * - The script reads `ENVIRONMENT` (development, staging or production; #314
@@ -53,7 +55,6 @@ import {
   createDb,
   ENVIRONMENTS,
   getEnv,
-  isMcpClientId,
   limits,
   serviceAddress,
   serviceUsers,
@@ -78,6 +79,11 @@ export type ServiceKeysCommand =
   | { kind: 'update-limits'; service: ServiceName; keyId: string; limits: KeyLimits; confirm: string | null }
   | { kind: 'revoke'; service: ServiceName; keyId: string; confirm: string | null };
 
+/** The services whose keys must name their caller (a `clientId` rule in SERVICES). */
+const CLIENT_ID_REQUIRED = Object.entries(serviceUsers.SERVICES)
+  .filter(([, entry]) => entry.clientId !== null)
+  .map(([name]) => name);
+
 export const USAGE = [
   'Usage: tsx scripts/service-keys.ts create-service <service> [--confirm <service>]',
   '       tsx scripts/service-keys.ts create-key <service> --rate-max <n> --rate-window <seconds> --daily <n> [--name <text>] [--client-id <text>] [--confirm <user id>]',
@@ -86,6 +92,7 @@ export const USAGE = [
   '       tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n> [--confirm <key id>]',
   '       tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]',
   `Services: ${Object.keys(serviceUsers.SERVICES).join(', ')}`,
+  `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}, and must start with the service's name (<service> or <service>-<suffix>).`,
   `ENVIRONMENT (${ENVIRONMENTS.join(', ')}) must be set, as on the auth service: a new key's prefix carries it`,
   '(ansari_<service>_<environment>_), and each environment\'s routes refuse a key labelled for another. Check it against the',
   'database line before --confirm.',
@@ -183,21 +190,23 @@ function label(flag: string, value: string | undefined): string | null {
 }
 
 /** The refusal for an `ansari-mcp` key without a valid client id: fixed words, never the value. */
-export const MCP_CLIENT_ID_RULE =
-  'ansari-mcp keys need --client-id: ansari-mcp, or ansari-mcp- and a suffix of lowercase letters, digits, dots, underscores and hyphens (64 characters at most). Nothing was written.';
+export const MCP_CLIENT_ID_RULE = serviceUsers.SERVICES['ansari-mcp'].clientId.refusal;
+
+/** The refusal for a `leaderboard` key without a valid client id: fixed words, never the value. */
+export const LEADERBOARD_CLIENT_ID_RULE = serviceUsers.SERVICES.leaderboard.clientId.refusal;
 
 /**
- * The client id a new key of `service` carries. An `ansari-mcp` key must name
- * its caller with an `ansari-mcp*` id (isMcpClientId), since apps/auth and
- * apps/api refuse a key without one; other services default to their name.
- * The value is never echoed back.
+ * The client id a new key of `service` carries, by the service's one rule in
+ * SERVICES. A service with a rule (`ansari-mcp`, `leaderboard`) must name its
+ * caller with an id the rule accepts, since apps/auth and apps/api refuse a
+ * key without one; a service without a rule defaults to its name. The value is
+ * never echoed back.
  */
 export function clientIdFor(service: ServiceName, clientId: string | null): string {
-  if (service === 'ansari-mcp') {
-    if (!isMcpClientId(clientId)) throw new RefusedError(MCP_CLIENT_ID_RULE);
-    return clientId;
-  }
-  return clientId ?? service;
+  const rule = serviceUsers.SERVICES[service].clientId;
+  if (rule === null) return clientId ?? service;
+  if (!rule.accepts(clientId)) throw new RefusedError(rule.refusal);
+  return clientId;
 }
 
 export function parseArgs(argv: readonly string[]): ServiceKeysCommand {

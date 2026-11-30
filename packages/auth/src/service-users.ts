@@ -1,18 +1,32 @@
 // Service users and their keys (spec 329). A service (the WhatsApp service,
-// later the MCP server) is one auth user with no credential, resolved by its
+// the MCP server, a leaderboard harness) is one auth user with no credential, resolved by its
 // `{ providerId: 'service', accountId: <name> }` account row, never by email.
 // Only apps/auth's service-keys script creates one; its keys are created and
 // changed in process through the api-key plugin, whose HTTP surface is blocked.
 //
 // Permissions and base key prefixes are fixed here, per service, so the script
 // takes no free-form permissions: a key for one service is refused at
-// another's route. A key's full prefix adds its environment (keyPrefix).
+// another's route. A key's full prefix adds its environment (keyPrefix). The
+// same entry says which client id a key must carry and whether apps/auth's
+// verify route serves the service (#441), so a new machine caller is a
+// registry entry and not a route change.
 import { and, asc, eq } from 'drizzle-orm';
 
 import type { Db } from './db';
+import { isLeaderboardClientId, isMcpClientId } from '@ansari/types/attribution';
 import { ENVIRONMENTS, type Environment } from '@ansari/types/environment';
 
-import { MCP_KEY_BOUNDS, WHATSAPP_KEY_BOUNDS } from './limits';
+import {
+  LEADERBOARD_KEY_BOUNDS,
+  LEADERBOARD_VERIFY_DAILY_ALERT,
+  LEADERBOARD_VERIFY_KEY_ALERT,
+  LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT,
+  MCP_KEY_BOUNDS,
+  MCP_VERIFY_DAILY_ALERT,
+  MCP_VERIFY_KEY_ALERT,
+  MCP_VERIFY_UNAUTHORIZED_ALERT,
+  WHATSAPP_KEY_BOUNDS,
+} from './limits';
 import { serviceAddress } from './reserved';
 import { account, apikey, users } from './schema';
 
@@ -24,12 +38,62 @@ export const SERVICE_REGISTERED_VIA = 'service';
 
 /**
  * Every service that may hold keys: `whatsapp` for the token exchange (spec
- * 329), `ansari-mcp` for apps/api's `/v2/mcp-complete` through the verify
- * route (#314). Each has its own bounds in limits.ts.
+ * 329), `ansari-mcp` for apps/api's `/v2/mcp-complete` (#314) and
+ * `leaderboard` for apps/api's `/v1/chat/completions` (#441), the last two
+ * through the verify route. Each has its own bounds in limits.ts.
+ *
+ * - `clientId` is the ONE rule for the client id a key of the service carries:
+ *   `null` leaves it free (it defaults to the service name); otherwise
+ *   `accepts` decides and `refusal` is the script's fixed refusal, which never
+ *   holds the value. The script reads it at creation and the verify route at
+ *   verify, so the two cannot disagree.
+ * - `verify` says whether `POST /api/service/verify-key` serves the service:
+ *   `null` for `whatsapp`, whose only consumer is the token exchange.
+ *   `discloseLimits` is whether a key refused for its rate-limit window or its
+ *   daily budget is answered as "limited" (so the caller can answer 429), or
+ *   with the plain refusal. `alerts` are the thresholds of the route's alerts
+ *   for the service (limits.ts): ALERTS, never caps.
  */
 export const SERVICES = {
-  whatsapp: { permissions: { whatsapp: ['mint'] }, prefix: 'ansari_wa_', bounds: WHATSAPP_KEY_BOUNDS },
-  'ansari-mcp': { permissions: { mcp: ['complete'] }, prefix: 'ansari_mcp_', bounds: MCP_KEY_BOUNDS },
+  whatsapp: {
+    permissions: { whatsapp: ['mint'] },
+    prefix: 'ansari_wa_',
+    bounds: WHATSAPP_KEY_BOUNDS,
+    clientId: null,
+    verify: null,
+  },
+  'ansari-mcp': {
+    permissions: { mcp: ['complete'] },
+    prefix: 'ansari_mcp_',
+    bounds: MCP_KEY_BOUNDS,
+    clientId: {
+      accepts: isMcpClientId,
+      refusal:
+        'ansari-mcp keys need --client-id: ansari-mcp, or ansari-mcp- and a suffix of lowercase letters, digits, dots, underscores and hyphens (64 characters at most). Nothing was written.',
+    },
+    verify: {
+      discloseLimits: false,
+      alerts: { keyWindow: MCP_VERIFY_KEY_ALERT, daily: MCP_VERIFY_DAILY_ALERT, unauthorized: MCP_VERIFY_UNAUTHORIZED_ALERT },
+    },
+  },
+  leaderboard: {
+    permissions: { leaderboard: ['complete'] },
+    prefix: 'ansari_lb_',
+    bounds: LEADERBOARD_KEY_BOUNDS,
+    clientId: {
+      accepts: isLeaderboardClientId,
+      refusal:
+        'leaderboard keys need --client-id: leaderboard, or leaderboard- and a suffix of lowercase letters, digits, dots, underscores and hyphens (64 characters at most). Nothing was written.',
+    },
+    verify: {
+      discloseLimits: true,
+      alerts: {
+        keyWindow: LEADERBOARD_VERIFY_KEY_ALERT,
+        daily: LEADERBOARD_VERIFY_DAILY_ALERT,
+        unauthorized: LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT,
+      },
+    },
+  },
 } as const;
 
 export type ServiceName = keyof typeof SERVICES;
@@ -37,6 +101,11 @@ export type ServiceName = keyof typeof SERVICES;
 export function isServiceName(name: string): name is ServiceName {
   return Object.hasOwn(SERVICES, name);
 }
+
+/** The services the verify route serves: every entry whose `verify` is not null. */
+export type VerifiableServiceName = {
+  [Name in ServiceName]: (typeof SERVICES)[Name]['verify'] extends null ? never : Name;
+}[ServiceName];
 
 /**
  * A key's prefix names the environment it was issued in (#314, owner
@@ -69,11 +138,13 @@ export const LEGACY_UNLABELLED_KEYS: boolean = true;
  * rename (the runbook's "prefix change"), since a live `wa_` key cannot be
  * ruled out. None for `ansari-mcp`: its key path ships with #314, so no
  * unlabelled MCP key can exist, and the MCP window is closed from the start
- * (second review, finding 1).
+ * (second review, finding 1). None for `leaderboard`, for the same reason: its
+ * key path ships with #441.
  */
 export const LEGACY_PREFIXES: Readonly<Record<ServiceName, readonly string[]>> = {
   whatsapp: ['ansari_wa_', 'wa_'],
   'ansari-mcp': [],
+  leaderboard: [],
 };
 
 /**
@@ -134,12 +205,14 @@ export function legacyScanningPatternsFor(service: ServiceName, legacy: boolean)
 export const SECRET_SCANNING_PATTERNS: Readonly<Record<ServiceName, RegExp>> = {
   whatsapp: scanningPatternFor('whatsapp', LEGACY_UNLABELLED_KEYS),
   'ansari-mcp': scanningPatternFor('ansari-mcp', LEGACY_UNLABELLED_KEYS),
+  leaderboard: scanningPatternFor('leaderboard', LEGACY_UNLABELLED_KEYS),
 };
 
 /** The legacy patterns to register beside them now (empty once the window closes). Every accepted prefix is caught by one of the two lists (tested). */
 export const LEGACY_SCANNING_PATTERNS: Readonly<Record<ServiceName, readonly RegExp[]>> = {
   whatsapp: legacyScanningPatternsFor('whatsapp', LEGACY_UNLABELLED_KEYS),
   'ansari-mcp': legacyScanningPatternsFor('ansari-mcp', LEGACY_UNLABELLED_KEYS),
+  leaderboard: legacyScanningPatternsFor('leaderboard', LEGACY_UNLABELLED_KEYS),
 };
 
 export type ServiceUser = { id: string; email: string; createdAt: Date };
@@ -238,7 +311,7 @@ export async function listServiceKeys(db: Db, userId: string): Promise<ServiceKe
  * not a string. The plugin has handed metadata back both as the stored JSON
  * text (1.7.7) and as a parsed object (1.7.20), so both are read; malformed
  * text is null, never a throw. The value is returned as stored: callers apply
- * their own rule (isMcpClientId for `ansari-mcp`).
+ * their own rule (the service's `clientId` in SERVICES).
  */
 export function clientIdOf(metadata: unknown): string | null {
   let value = metadata;

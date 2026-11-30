@@ -274,6 +274,7 @@ per prefix, with exactly these patterns (the `.source` of `SECRET_SCANNING_PATTE
 |---|---|
 | `whatsapp` | `ansari_wa_(?:(?:development\|staging\|production)_)?[A-Za-z]{64}` |
 | `ansari-mcp` | `ansari_mcp_(?:development\|staging\|production)_[A-Za-z]{64}` |
+| `leaderboard` | `ansari_lb_(?:development\|staging\|production)_[A-Za-z]{64}` |
 
 These replace the patterns registered before #314 (`ansari_wa_[A-Za-z]{64}` and
 `ansari_mcp_[A-Za-z]{64}`), which miss an environment-labelled key: edit each pattern in place.
@@ -325,6 +326,7 @@ these strings to the code):
 |---|---|
 | `whatsapp` | `ansari_wa_(?:development\|staging\|production)_[A-Za-z]{64}` |
 | `ansari-mcp` | `ansari_mcp_(?:development\|staging\|production)_[A-Za-z]{64}` |
+| `leaderboard` | `ansari_lb_(?:development\|staging\|production)_[A-Za-z]{64}` |
 
 The follow-up issue that closes the window is opened with this change's enforcement step.
 
