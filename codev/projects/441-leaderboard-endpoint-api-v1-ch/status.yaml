@@ -11,14 +11,14 @@ plan_phases:
     status: complete
   - id: phase_3
     title: apps/api verify client per service, and the rate-limit answer memory
-    status: in_progress
+    status: complete
   - id: phase_4
     title: Route key gate, attribution, and removal of LEADERBOARD_API_KEY
-    status: pending
+    status: in_progress
   - id: phase_5
     title: Runbook, self-hosting, architecture docs, release notes and boot checks
     status: pending
-current_plan_phase: phase_3
+current_plan_phase: phase_4
 gates:
   spec-approval:
     status: approved
@@ -32,8 +32,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_3
@@ -52,7 +52,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_3-iter1-claude.txt
 started_at: '2026-11-30T20:54:21.150Z'
-updated_at: '2026-11-30T23:33:09.556Z'
+updated_at: '2026-11-30T23:37:07.450Z'
 context_refreshes:
   - boundary: enter:implement
     at: '2026-11-30T21:36:25.135Z'
@@ -63,3 +63,5 @@ context_refreshes:
   - boundary: plan-phase:phase_3
     at: '2026-11-30T23:09:28.368Z'
     acknowledged_at: '2026-11-30T23:10:30.044Z'
+  - boundary: plan-phase:phase_4
+    at: '2026-11-30T23:37:07.450Z'
