@@ -59,7 +59,9 @@ function hashOf(key: string): string {
  */
 export function rememberRateLimited(key: string, retryAfterMs: number, now: number = Date.now()): void {
   if (limitedUntil.size >= LIMITED_KEYS_MAX_ENTRIES) limitedUntil.clear();
-  const hold = Math.min(Math.max(retryAfterMs, LIMITED_KEY_MIN_HOLD_MS), LIMITED_KEY_MAX_HOLD_MS);
+  // A time that is not a number is held for the minimum: NaN would never expire.
+  const stated = Number.isNaN(retryAfterMs) ? LIMITED_KEY_MIN_HOLD_MS : retryAfterMs;
+  const hold = Math.min(Math.max(stated, LIMITED_KEY_MIN_HOLD_MS), LIMITED_KEY_MAX_HOLD_MS);
   limitedUntil.set(hashOf(key), now + hold);
 }
 

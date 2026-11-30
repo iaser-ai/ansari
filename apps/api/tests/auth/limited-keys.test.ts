@@ -63,6 +63,17 @@ describe('the rate-limit answer memory', () => {
     expect(rateLimitedFor(KEY, T0 + LIMITED_KEY_MAX_HOLD_MS)).toBeNull();
   });
 
+  it.each([
+    ['NaN', Number.NaN, LIMITED_KEY_MIN_HOLD_MS],
+    ['a negative time', -5_000, LIMITED_KEY_MIN_HOLD_MS],
+    ['-Infinity', Number.NEGATIVE_INFINITY, LIMITED_KEY_MIN_HOLD_MS],
+    ['Infinity', Number.POSITIVE_INFINITY, LIMITED_KEY_MAX_HOLD_MS],
+  ])('%s is held for a bounded time and expires', (_label, stated, hold) => {
+    rememberRateLimited(KEY, stated, T0);
+    expect(rateLimitedFor(KEY, T0)).toBe(hold);
+    expect(rateLimitedFor(KEY, T0 + hold)).toBeNull();
+  });
+
   it('a different key is not affected', () => {
     rememberRateLimited(KEY, 30_000, T0);
     expect(rateLimitedFor(OTHER_KEY, T0)).toBeNull();
