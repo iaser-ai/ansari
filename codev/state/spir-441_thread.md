@@ -32,3 +32,7 @@ Gemini lane skipped (the `agy` CLI is not installed on this machine); Codex REQU
 - Relation check skipped for the two limit codes; `--daily` pinned for leaderboard keys (the plugin deletes a key that hits zero with no refill).
 
 Rebuttal written; porch is at `spec-approval`. Waiting for the human's decision. Two questions are the owner's: hard switch vs a both-accepted period, and the limit numbers.
+
+## 2026-12-01 — security architect's amendment to §7 (gate still pending)
+
+§7 assumed apps/auth and apps/api deploy separately. They do not: both watch `packages/**`, so one merge deploys both. Rewritten: keys are issued **before** the merge from a checkout of the release commit (the Railway auth shell runs the old script, which does not know `leaderboard`); skipped → every harness gets 401 until ordinary issuance. The two deploys finish independently: new api ahead of new auth → 503 on keyed leaderboard requests until auth is live; MCP unaffected either way. Plan must confirm the pre-made rows are inert under the old apps/auth.

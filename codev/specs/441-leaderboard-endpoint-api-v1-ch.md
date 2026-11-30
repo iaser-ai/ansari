@@ -180,16 +180,28 @@ Per request, in this order:
 
 No period accepts both credentials, and no transition switch is added.
 
-1. apps/auth deploys with the `leaderboard` service. The old secret still works.
-2. The operator creates the service user and one key per harness, per environment, and hands each key to its harness operator.
-3. apps/api deploys. From that moment only the new key works; `LEADERBOARD_API_KEY` is read by nothing.
-4. The owner deletes `LEADERBOARD_API_KEY` from the Railway variables on staging and production.
+**One merge deploys both services.** apps/auth and apps/api both watch `packages/**`, and this change touches `packages/auth`, so a merge to `develop` redeploys staging's auth and api together, and a merge to `main` production's. There is no moment when the new apps/auth is live and the old apps/api still is, in which to issue keys. From the moment the new apps/api goes live, the old secret is dead. So the keys are made **before** the merge:
 
-Staging goes through all four steps and the staging run (Test Scenarios) before production.
+1. **Before the merge**, the operator issues the keys from a checkout of the release commit, in a shell that reaches that environment's auth database with apps/auth's env (the off-Railway shell the runbook already describes, with `ENVIRONMENT` exported as the service has it): `create-service leaderboard`, then one `create-key` per harness. The auth service's own Railway shell cannot do this yet: it runs the deployed code, whose script does not know the `leaderboard` service.
+2. The operator hands each key to its harness operator, who holds it and keeps using the old secret. The new key does not work yet: the deployed apps/api still compares against the static secret, and the deployed verify route answers 400 to the leaderboard permission set.
+3. **The merge.** Both services deploy. When the new apps/api is live, only the new key works, and `LEADERBOARD_API_KEY` is read by nothing. Each harness operator switches to the new key.
+4. The owner deletes `LEADERBOARD_API_KEY` from the Railway variables.
 
-Why not a bounded both-accepted period: the endpoint has no end users, runs are started by an operator and can be scheduled around a deploy, and a dual mode would keep the uncapped shared secret alive and add a switch that needs its own removal. The cost of the hard switch is that a run in flight at step 3 gets 401 until its key is swapped. The owner confirms this at the spec gate (Open Questions, Critical 1).
+Staging goes through all four steps and the staging run (Test Scenarios) before production's keys are issued.
 
-**Deploy order matters.** apps/api ahead of apps/auth would ask for a permission set apps/auth does not serve yet, and every leaderboard request would be 503 until apps/auth catches up. The release notes state the order.
+**The rows made in step 1 are inert under the old code.** A `leaderboard` service user and its keys sit in the auth database while the deployed apps/auth does not know the service: the old verify route refuses the leaderboard permission set with 400 before any key is touched, and the WhatsApp exchange asks for a permission these keys lack. The plan confirms that nothing in the deployed apps/auth lists or acts on service users it does not know.
+
+**If step 1 is skipped,** every harness request gets 401 `invalid_api_key` from the moment the new apps/api is live. Nothing is served and nothing is corrupted. The repair is the ordinary issuance, now possible in the auth service's Railway shell, and a handover; the endpoint is closed to harnesses until then. The old secret cannot be brought back without reverting the release.
+
+**The two deploys finish at different times.** Railway builds the services independently, and the repository fixes no order between them:
+
+- **New apps/auth first:** nothing changes for a caller until the new apps/api is live. The old apps/api never calls the verify route for this endpoint.
+- **New apps/api first:** it asks the old apps/auth for the leaderboard permission set, gets 400, and answers every keyed leaderboard request with 503 `auth_unavailable` until the new apps/auth is live. Nothing is persisted and no model is called; an OpenAI client retries. If the apps/auth deploy fails its healthcheck, the 503 lasts until that is fixed, and it is loud.
+- **`mcp-complete` is unaffected in either order.** Its request and its answers are byte-identical between the old and new code on both sides.
+
+The release notes tell the operator to schedule the merge when no run is in flight, and to wait for both services to be live before telling harness operators to switch.
+
+Why not a bounded both-accepted period: the endpoint has no end users, runs are started by an operator and can be scheduled around a deploy, and a dual mode would keep the uncapped shared secret alive and add a switch that needs its own removal. The cost of the hard switch is that a run in flight at step 3 gets 401 (or, in the window above, 503) until its key is swapped. The owner confirms this at the spec gate (Open Questions, Critical 1).
 
 ### 8. Removal
 
@@ -200,7 +212,7 @@ Why not a bounded both-accepted period: the endpoint has no end users, runs are 
 - `docs/cutover/service-keys-runbook.md`: a leaderboard section like the `ansari-mcp` one (issuance, the handoff to a harness operator, limits and the 429 behaviour, alerts, rotation, key log), and the secret-scanning pattern for `ansari_lb_`.
 - `docs/self-hosting.md` (question 5): the endpoint no longer turns on with one variable. It needs a running apps/auth, the `leaderboard` service user and an issued key; the variable's row is removed.
 - `codev/resources/arch.md` and `arch-critical.md`: apps/api accepts the JWT, except the two routes that take a service key. The hot-tier fact is reworded in place, inside its cap.
-- `RELEASE.md`: the variable's removal, the deploy order and the owner steps.
+- `RELEASE.md`: the variable's removal, the keys-before-the-merge precondition and what happens if it is skipped, the 503 window while the two deploys finish, and the owner steps.
 - Any other place that states the old behaviour (found by search in the plan, fixed everywhere in one change).
 
 ## Success Criteria
@@ -240,6 +252,7 @@ Why not a bounded both-accepted period: the endpoint has no end users, runs are 
 ## Assumptions
 
 - The owner knows who runs each harness and can reach them to hand over a key.
+- The operator can run the key script from a checkout against each environment's auth database before the merge (the off-Railway shell the runbook describes).
 - A harness can change its API key between runs, and sends it as `Authorization: Bearer <key>` (the OpenAI convention it already follows).
 - A benchmark run is in the order of 10,000 questions. The exact size and the harness's parallelism are not known here; the initial limits are judgement, and `update-limits` changes them without a deploy.
 - A self-hoster who enables this endpoint already runs apps/auth: apps/api cannot verify any user's JWT without it.
@@ -340,14 +353,15 @@ The harness trades its key for a JWT and calls the endpoint with it.
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| A harness is left holding only the old secret after the switch and its run fails with 401 | Medium | Medium | Keys handed over before apps/api deploys (§7); staging first; the failure is loud and immediate, never a wrong answer |
+| The merge deploys before any key is issued (step 1 of §7 skipped): every harness gets 401 and the old secret is gone | Medium | Medium | Keys issued from the release checkout and handed over before the merge, as a release-notes precondition; staging first; the failure is loud and immediate, never a wrong answer; repair is ordinary issuance in the auth shell |
+| A run is in flight at the merge and fails with 401 | Medium | Medium | The merge is scheduled with the harness operators; they hold the new key beforehand |
 | Making the verify route generic weakens the MCP gate or lets one service's key pass for another | Low | High | Exact-match dispatch on a closed registry; owner, prefix and client-id bound per service; cross-service tests both ways; MCP answers pinned byte-for-byte |
 | The limited answer leaks key state | Low | Low | Reachable only by a live key holding the permission; off for MCP; residual stated in §3 |
 | Limits too low stall a real run | Medium | Medium | 429 with `Retry-After` slows a run without failing it; alerts below the caps; `update-limits` without a deploy |
 | A harness waiting at its window drains the daily budget and the run ends on `insufficient_quota` | Medium without a guard | High | apps/api remembers the rate answer and refuses without a verify (§2); `Retry-After` never below 1 s; budget headroom; a staging burst checks `remaining` before and after |
 | A harness that sends a loosely formed header (extra spaces around the token) worked before and gets 401 after: the bearer must now be `Bearer <token>` with no other whitespace | Low | Medium | Stated in the runbook's handoff; seen at once on the first request of the staging run |
 | An apps/auth outage now stops a run | Low | Medium | Accepted fail-closed posture; clean 503s the client retries; nothing persisted |
-| apps/api deploys ahead of apps/auth and every request is 503 | Medium | Low | Deploy order in the release notes; self-heals when apps/auth deploys |
+| The new apps/api goes live before the new apps/auth (one merge, two independent deploys) and every keyed leaderboard request is 503 | Medium | Low | Fail closed, nothing persisted; ends when apps/auth is live; `mcp-complete` unaffected; operators switch harnesses only after both are live |
 | Railway's edge throttles apps/api → apps/auth at benchmark rates | Low | Medium | Staging burst before production; recorded as an inference until then |
 | An unauthenticated flood on the route is relayed to apps/auth | Medium | Medium | Per-IP cap ahead of the verify; apps/auth's refusal-volume alert |
 | The variable is removed from the schema but lingers in `turbo.json`, templates or docs | Medium | Low | The tested removal scan; the env-template tests |
