@@ -49,10 +49,10 @@ An operator can create the `leaderboard` service user and issue, rotate, list, u
 - `packages/auth/src/limits.ts`: `LEADERBOARD_KEY_INITIAL` (300 per 60 s, 50,000 a day), `LEADERBOARD_KEY_BOUNDS` (the same wide ranges, its own constant), `LEADERBOARD_VERIFY_KEY_ALERT` (200), `LEADERBOARD_VERIFY_DAILY_ALERT` (30,000), `LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT` (20 per `EXCHANGE_ALERT_WINDOW`).
 - `packages/auth/src/service-users.ts`:
   - `SERVICES.leaderboard`: `{ permissions: { leaderboard: ['complete'] }, prefix: 'ansari_lb_', bounds }`;
-  - each entry gains `verify`: `null` for `whatsapp`; for `ansari-mcp` and `leaderboard`, the client-id rule and `discloseLimits` (`false` for MCP, `true` for the leaderboard). This is the single place that says which services the verify route serves;
-  - each entry gains the client-id rule the script enforces at creation (required and constrained for the two verifiable services; free for `whatsapp`, as today);
+  - each entry gains **one** client-id rule, `clientId`: `null` for `whatsapp` (free, defaulting to the service name, as today); for `ansari-mcp` and `leaderboard`, the predicate and the fixed refusal text. The script (at creation) and the verify route (at verify) both read this one field, so they cannot disagree;
+  - each entry gains `verify`: `null` for `whatsapp`; for `ansari-mcp` and `leaderboard`, `{ discloseLimits, alerts: { keyWindow, daily, unauthorized } }` with the numbers from `limits.ts` (`discloseLimits` is `false` for MCP, `true` for the leaderboard). This is the single place that says which services the verify route serves, and a type (`VerifiableServiceName`) is derived from it;
   - `LEGACY_PREFIXES.leaderboard = []`, and the leaderboard entries of `SECRET_SCANNING_PATTERNS` and `LEGACY_SCANNING_PATTERNS`.
-- `apps/auth/scripts/service-keys.ts`: `clientIdFor` reads the rule from the registry instead of naming `ansari-mcp`; the refusal text names the service's own rule; the usage text and header comment cover `leaderboard`.
+- `apps/auth/scripts/service-keys.ts`: `clientIdFor` reads the rule from the registry instead of naming `ansari-mcp`; the refusal text is the entry's own. The exported `MCP_CLIENT_ID_RULE` stays, with its wording unchanged, as the `ansari-mcp` entry's text (the existing assertions on it pass untouched), and `LEADERBOARD_CLIENT_ID_RULE` is added beside it; the usage text and header comment cover `leaderboard`.
 - `apps/auth/scripts/probes/service-keys-demo.ts`: only if it enumerates services.
 - `docs/cutover/service-keys-runbook.md`: the secret-scanning section gains the `ansari_lb_` pattern source. Only this line moves here, because existing tests assert the runbook prints every registered pattern; the rest of the runbook is phase 5.
 - Tests: `apps/auth/tests/service-keys.test.ts`, `apps/auth/tests/limits.test.ts`, `packages/auth/tests/unit/helpers.test.ts` (or where the attribution rules are tested), `packages/auth/tests/config/api-key.test.ts` if it pins prefixes.
@@ -94,10 +94,10 @@ An operator can create the `leaderboard` service user and issue, rotate, list, u
   - the served sets are built once from the registry (every entry whose `verify` is not null);
   - the request's `permissions` must equal one of them exactly (same resource, same actions, same order, nothing else), which selects the service; otherwise the one 400, before any key is touched;
   - the plugin call, the owner (`findServiceUser`), the prefix (`isAcceptedKeyPrefix`) and the client-id rule all use the selected service;
-  - on a plugin refusal with code `RATE_LIMITED` or `USAGE_EXCEEDED`: no relation check (any service); for a service with `discloseLimits`, answer `{ valid: false, limited: 'rate', retry_after_ms }` (the plugin's `tryAgainIn`, an integer clamped to zero or more and to the key window's maximum bound) or `{ valid: false, limited: 'budget' }`, raise `key-refused`, and do not count `unauthorized`; for a service without it, today's path (`key-refused`, `unauthorized`, the plain body);
+  - on a plugin refusal with code `RATE_LIMITED` or `USAGE_EXCEEDED`: no relation check (any service); for a service with `discloseLimits`, answer `{ valid: false, limited: 'rate', retry_after_ms }`, read from `verified.error.details.tryAgainIn` (milliseconds; in 1.7.7 the plugin throws it under `details` and `verifyApiKey` spreads the error body, so it is one level down and not in the plugin's return type: it is read through a narrowing check on `unknown`, never a cast), as an integer clamped to zero or more and to the bounds' longest window or `{ valid: false, limited: 'budget' }`, raise `key-refused`, and do not count `unauthorized`; for a service without it, today's path (`key-refused`, `unauthorized`, the plain body);
   - a `RATE_LIMITED` refusal with no usable `tryAgainIn` is answered with `retry_after_ms: 0`, never a 500;
   - the header comment is rewritten for the registry.
-- `apps/auth/src/alerts.ts`: `createVerifyAlerts(service)` builds a service's alerts from its thresholds, message and tag prefix. `createMcpVerifyAlerts` stays as the MCP instance (same message `auth: MCP key verify alert`, same `mcp-verify-*` tags, same floor). The leaderboard instance uses `auth: leaderboard key verify alert` and `leaderboard-verify-*`, with the same 5-minute floor on window-volume alerts.
+- `apps/auth/src/alerts.ts`: `createVerifyAlerts(service)` builds a service's alerts from the thresholds in its registry entry (`verify.alerts`) and from `VERIFY_ALERT_LABELS: Record<VerifiableServiceName, { message, tagPrefix }>` in this file. The record is exhaustive by type, so a new verifiable registry entry does not compile until it has thresholds and labels; the route itself needs no change for it. `createMcpVerifyAlerts` stays as the MCP instance (same message `auth: MCP key verify alert`, same `mcp-verify-*` tags, same floor). The leaderboard instance uses `auth: leaderboard key verify alert` and `leaderboard-verify-*`, with the same 5-minute floor on window-volume alerts.
 - `apps/auth/src/app.ts`: `VerifyOptions.alerts` becomes per service (tests inject one or both); the mount is unchanged.
 - Tests: `apps/auth/tests/service-verify.test.ts`, `apps/auth/tests/service-verify-sentry.test.ts`, `apps/auth/tests/blocked-paths.test.ts` (unchanged, must pass), `apps/auth/tests/helpers/leak-scan.ts` if it lists prefixes.
 
@@ -113,7 +113,8 @@ An operator can create the `leaderboard` service user and issue, rotate, list, u
 
 - [ ] Spec test scenarios 1 to 10 and 13 pass.
 - [ ] Every existing `service-verify` test for `ansari-mcp` passes with no changed expectation. A new test pins the raw response text of an MCP key at its window and at its budget as exactly `{"valid":false}`.
-- [ ] The pinned plugin facts are asserted: a window refusal spends one unit of `remaining`; a refusal returns no key row; `tryAgainIn` is a number within the window.
+- [ ] The pinned plugin facts are asserted against the real plugin: a window refusal spends one unit of `remaining`; a refusal returns no key row; the wait is at `error.details.tryAgainIn` and is a number from zero to the window. A plugin upgrade that moves the field fails this test; without it every `Retry-After` would quietly become 1 s.
+- [ ] A leaderboard key refused for its window with a full window still to wait answers `retry_after_ms` close to the window (not 0), proving the field is really read.
 - [ ] `pnpm lint`, `pnpm typecheck` and the auth suite pass.
 
 #### Test Plan
@@ -187,17 +188,19 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
 - `apps/api/src/app/api/v1/chat/completions/route.ts`:
   - `authorize()` and `timingSafeEqualStr` are deleted;
   - the gate, in order: per-IP cap (`checkRateLimit('chat-completions:' + ip, 600)`, its own bucket) → bearer (`^Bearer ([^\s]+)$`, inside `isServiceKeyShape`) → the memory (`rateLimitedFor`) → `verifyServiceKey('leaderboard', token)`;
-  - answers in the OpenAI shape: 401 `invalid_api_key` (today's body), 429 `rate_limit_exceeded` with `Retry-After` (seconds, rounded up, never below 1) for the per-IP cap, the memory and a rate verdict, 429 `insufficient_quota` for a budget verdict, 503 `auth_unavailable` for `AuthServiceUnavailableError`. A rate verdict is remembered before answering;
+  - answers in the OpenAI shape: 401 `invalid_api_key` (today's body), 429 `rate_limit_exceeded` with `Retry-After` (seconds, rounded up, never below 1) for the per-IP cap, the memory and a rate verdict, 429 `insufficient_quota` for a budget verdict, 503 `auth_unavailable` for `AuthServiceUnavailableError`. A rate verdict is remembered before answering. The `type` and `code` of each answer are copied from the spec's §2 and §4 tables;
+  - **the gate fails closed on anything unexpected.** The verify call sits in a `try`: `AuthServiceUnavailableError` is verdict `unverified`; any other throw is too, with a log line of `{name}` only and a Sentry exception. The case that matters: `config.authService` throws a plain `Error` when `AUTH_URL` and its companions are unset (a development or self-hosted server without apps/auth), and `authServiceFetch` reads it outside its own `try`. Without this, the caller would get the framework's bare 500 where today they get a clean 503. With it they get 503 `auth_unavailable` in the OpenAI shape, and the server log says `apps/auth is not configured`. The caller's body is the same as for an outage, so nothing about the server's configuration is disclosed to someone without a key;
   - the verdict (`valid`, `missing`, `refused`, `limited`, `unverified`) on a log line and a Sentry tag, with the key id when valid;
   - attribution: `client` is the key's client id; the header is parsed alone (`parseClientId`), and a malformed or different one raises `chat-completions client mismatch` at most once per key id per 5 minutes (a small bounded in-process map), with ids only;
+  - the limiter's store is one map that is cleared whole when it passes 10,000 entries, so a flood of distinct IPs on either route also resets the other's counters. That can only forgive, never refuse; the counters themselves are separate. Stated in the route's comment;
   - the stale comment about authenticated callers bypassing the IP limiter is replaced; the file header says how the route authenticates.
 - `apps/api/lib/config.ts`: `LEADERBOARD_API_KEY` leaves the schema; `config.leaderboard` is deleted.
 - `turbo.json`: `LEADERBOARD_API_KEY` leaves `globalEnv`.
-- `apps/api/.env.example`: its block is replaced by one line saying the endpoint takes a service key (see the runbook). `docs/self-hosting.md`: the variable's table row is removed here, because tests tie the documented env surface to the schema; the prose is phase 5.
+- `apps/api/.env.example`: its block is replaced by one line saying the endpoint takes a service key (see the runbook). `docs/self-hosting.md`: the variable's table row is removed here, so the schema and its documented surface change in one commit. No test forces this (`self-hosting-docs.test.ts` only checks that every schema key is documented, not the reverse); the phase 5 scan is what would catch a leftover. The prose is phase 5.
 - Tests:
   - `apps/api/tests/helpers/leaderboard-key.ts` (new): the key stub for suites that test something else about the route, in the shape of `helpers/mcp-key.ts`;
   - `apps/api/tests/openai-compat.test.ts`: authenticates through the stub; the three static-secret tests and the 503 `not_configured` test are replaced by the gate's cases; the two attribution tests are rewritten for key attribution;
-  - `apps/api/tests/chat-completions-key.test.ts` (new): the gate against the stubbed contract (spec scenarios 15 to 21);
+  - `apps/api/tests/chat-completions-key.test.ts` (new): the gate against the stubbed contract (spec scenarios 15 to 21), with `resetRateLimitStore()` between tests, and one group that runs with the `AUTH_*` variables **absent** (the shared key stub sets them, so this group does not use it);
   - `apps/api/tests/contract/leaderboard-key.test.ts` (new): the real apps/auth in process over pglite (`startAuth`), keys made with the plugin as the script makes them (spec scenario 14);
   - `apps/api/tests/auth/layer.test.ts`: the "leaderboard key on a JWT route" case presents a leaderboard-shaped key and no longer sets the variable;
   - `apps/api/tests/config.test.ts`, `apps/api/tests/boot-check.test.ts`: the variable present is ignored; absent boots;
@@ -216,7 +219,8 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
 - [ ] Spec test scenarios 14 to 22 pass.
 - [ ] Against the real apps/auth: a valid key is served and the thread carries the key's client id, `source = 'leaderboard'`, the `leaderboard` system user; a missing key, a revoked key, a WhatsApp key, an `ansari-mcp` key and the old static secret each get the same 401 with no thread and no facilitator call; the WhatsApp and MCP keys' `remaining` are unchanged; a leaderboard key at `mcp-complete` (enforce) gets 401.
 - [ ] Against the real apps/auth, a key with a small window: the first refused request is 429 with `Retry-After`; the next requests inside the window are 429 with no request reaching apps/auth and `remaining` unchanged; after the window the key is served again.
-- [ ] apps/auth stopped (`deadUrl`), slower than the timeout, 500, and off-contract bodies → 503 `auth_unavailable`, nothing persisted, no facilitator call.
+- [ ] apps/auth stopped (`deadUrl`), slower than the timeout, answering 500 or 429, and off-contract bodies → 503 `auth_unavailable`, nothing persisted, no facilitator call.
+- [ ] With `AUTH_URL` and its companions unset, a request with a well-formed bearer → 503 `auth_unavailable` in the OpenAI shape (not a bare 500), nothing persisted, no facilitator call, and a log line naming the missing configuration; a request with no bearer → 401.
 - [ ] A valid key with an invalid body → 400; no key with an invalid body → 401.
 - [ ] 2,000 mismatching requests with one key inside 5 minutes raise one warning; a second key raises its own.
 - [ ] No capture (responses, console, Sentry) in the gate suites holds a key or a 16-character window of its random part.
@@ -227,7 +231,7 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
 
 - **Integration, stubbed contract** (pglite app database, real `verifyServiceKey` and `authServiceFetch`, facilitator spy, captured Sentry and console): the full answer table, the order of the gate (per-IP before bearer before memory before verify before body), the memory's effect on fetch counts, attribution and its warning.
 - **Integration, real apps/auth** (`startAuth` over pglite, real plugin): the cross-service and revocation cases and the window case, where the stub would only prove the stub.
-- **Mutation checks** on the gate, each run once and reverted: serve on `AuthServiceUnavailableError`; treat a limited verdict as valid; drop the per-IP check; take `client` from the header. Each must turn at least one test red. The review reports which test caught which.
+- **Mutation checks** on the gate, run in a scratch copy of the tree (a second `git worktree` under the scratchpad, removed afterwards), never by editing and reverting this worktree: serve on `AuthServiceUnavailableError`; treat a limited verdict as valid; drop the per-IP check; take `client` from the header. Each must turn at least one test red. The review reports which test caught which.
 
 ### Phase 5: Runbook, self-hosting, architecture docs, release notes and boot checks
 
@@ -246,7 +250,7 @@ Every document says what the code now does, the release can be run by an operato
   - limits and what a harness sees (the 429 table, `Retry-After`, `insufficient_quota`), and that a refused attempt that reaches apps/auth spends one unit of budget;
   - alerts (`leaderboard-verify-*`), rotation, key log, the accepted residual on limit refusals.
   - The title and intro stop saying the runbook is about two services.
-- `docs/self-hosting.md`: the endpoint needs a running apps/auth, the `leaderboard` service user and an issued key; how to issue one locally.
+- `docs/self-hosting.md`: the endpoint needs a running apps/auth, the `leaderboard` service user and an issued key; that without the `AUTH_*` settings every keyed request is 503 `auth_unavailable`; and a pointer to the runbook for issuing a key. The `create-service` / `create-key` command lines themselves appear only in the runbook and `RELEASE.md`: `cutover-docs.test.ts` refuses them in any other `docs/cutover/*.md`.
 - `codev/resources/arch.md`: the service-key paragraph covers both routes, the registry's `verify` property, the limited answer and the memory in apps/api.
 - `codev/resources/arch-critical.md`: the JWT fact is reworded in place to name both exceptions, inside the cap (no new fact).
 - `RELEASE.md`: a section for this release: keys issued before the merge as a precondition, what a harness sees if that is skipped, the window where the new apps/api is ahead of the new apps/auth (503), schedule the merge when no run is in flight, tell harness operators to switch only when both services are live, delete `LEADERBOARD_API_KEY` from Railway (owner), register the `ansari_lb_` secret-scanning pattern (owner).

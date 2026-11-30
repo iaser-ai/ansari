@@ -138,13 +138,14 @@ Reason: OpenAI clients treat 429 as "wait and retry" and 401 as "the key is wron
 
 Per request, in this order:
 
-1. **Per-IP cap: 600 per minute**, twice a key's initial window, so a harness under its key's limit never meets it. It exists because every request with a bearer now costs a call to apps/auth and a database lookup there; without it, anyone can drive that load with garbage keys. Over the cap → 429 (§2), no call to apps/auth. The counter is this route's own (keyed by route and IP): it shares nothing with `mcp-complete`'s per-IP counter, so traffic on one never trips the other. The limiter is in process, so the bound on what reaches apps/auth is 600 per minute per IP per apps/api instance.
+1. **Per-IP cap: 600 per minute**, twice a key's initial window, so a harness under its key's limit never meets it. It exists because every request with a bearer now costs a call to apps/auth and a database lookup there; without it, anyone can drive that load with garbage keys. Over the cap → 429 (§2), no call to apps/auth. The counter is this route's own (keyed by route and IP), separate from `mcp-complete`'s per-IP counter, so traffic on one never trips the other. (The two share only the limiter's overflow reset, which forgives and never refuses.) The limiter is in process, so the bound on what reaches apps/auth is 600 per minute per IP per apps/api instance.
 2. **Bearer.** A missing or malformed `Authorization` header, or a token outside the envelope apps/auth reads (printable ASCII, 1 to 256 characters) → 401, no call.
 3. **Verify** at apps/auth with the leaderboard permission set, through the existing client and its 3 s timeout:
    - valid → served;
    - refused → 401;
    - limited → 429 (§2);
-   - no usable answer (no response, a timeout, a non-200, a body outside the contract, a client id off the leaderboard rule) → 503.
+   - no usable answer (no response, a timeout, a non-200, a body outside the contract, a client id off the leaderboard rule) → 503;
+   - apps/auth not configured on this server (no `AUTH_URL`), or any unexpected failure in the check → the same 503. The gate never serves and never answers outside the OpenAI shape.
 4. **Then** the body is read and validated, and today's behaviour runs unchanged.
 
 **Responses**, all in the OpenAI error shape:

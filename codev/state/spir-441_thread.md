@@ -50,3 +50,7 @@ The human ran `porch approve` for `spec-approval`. Plan drafted: five phases in 
 Confirmed on `origin/main` at `3b77c3a8` (what production runs) as well as this tree: only by-name lookups of service users, so keys made before the merge are inert.
 
 The staging run cannot happen before the PR merges (staging deploys from `develop`), so it is planned for the verify phase, and it needs a staging key issued by the operator.
+
+## 2026-12-01 — plan review, iteration 1
+
+Codex APPROVE, Claude REQUEST_CHANGES, Gemini skipped again. Taken in: the gate fails closed (503, OpenAI shape) on any throw, including `config.authService` throwing when `AUTH_*` is unset (the chat-completions handler has no top-level catch, and the key stub would have hidden this path); the plugin's wait is at `error.details.tryAgainIn`; one client-id rule per registry entry; alert thresholds live in the registry entry. Spec §4 gained one sentence for the unconfigured case.

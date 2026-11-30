@@ -1,0 +1,58 @@
+I'll review the plan against the actual codebase.I read the plan, the spec, and the actual code it touches: `packages/auth/src/{service-users,limits,reserved}.ts`, `apps/auth/src/{alerts.ts,app.ts,routes/service-verify.ts}`, `apps/auth/scripts/service-keys.ts`, `apps/api/lib/{config.ts,rate-limit.ts,auth-service/client.ts}`, both route files, `packages/types/src/attribution.ts`, the relevant test helpers and doc tests, and the installed `@better-auth/api-key@1.7.7` source.
+
+## What checks out
+
+- **File paths and anchors are accurate.** Every file the plan names exists; `startAuth` really is in `apps/api/tests/auth/helpers.ts` (and `tests/contract/whatsapp-exchange.test.ts` is the precedent for a real apps/auth over pglite inside an apps/api suite); `tests/helpers/mcp-key.ts` is the shape the new `leaderboard-key.ts` should copy.
+- **The "runbook pattern line moves in phase 1" insight is right.** `SECRET_SCANNING_PATTERNS` is `Record<ServiceName, RegExp>`, so adding a service forces an entry, and `apps/api/tests/cutover-docs.test.ts` asserts the runbook prints the registered sources. Splitting that one line out of phase 5 is necessary, not fussy.
+- **"apps/api may not import `@ansari/auth`" is correctly characterised.** `source-scan.test.ts` scan 3 flags the dependency in *either* `dependencies` or `devDependencies`, and scans `API_RUNTIME` only — so the phase-3 drift test must use a relative import, exactly as the plan says.
+- **The per-IP bucket split works as described.** `checkRateLimit(key, limit)` keys a module-level map by the string, and `mcp-complete` passes a bare IP, so `'chat-completions:' + ip` is a disjoint bucket with no change to `mcp-complete`.
+- **The pinned plugin facts are real.** In `claimUsageInDatabase` (1.7.7), `consumeRemaining` runs *before* `consumeRateLimit`, and the deny path throws after the decrement has been written — the spec's "a window refusal spends one unit of budget" is correct. All refusal paths return `key: null`, so the plan is right that owner/prefix cannot be checked on a limit refusal.
+- `serviceAddress()` is generic, so no reserved-address change is needed — a plausible missed file that genuinely isn't one.
+
+## Issues
+
+**1. (blocking) Nothing handles `config.authService` throwing when `AUTH_*` is unset.**
+
+`AUTH_URL`/`AUTH_JWT_ISSUER`/`AUTH_JWT_AUDIENCE`/`AUTH_LAYER_ORIGIN` are `.optional()` in `apps/api/lib/config.ts`; `config.authService` throws a plain `Error('apps/auth is not configured: set …')` when any is missing. `authServiceFetch` reads it *outside* its try/catch, so that throw is not an `AuthServiceUnavailableError`.
+
+`mcp-complete` survives this because its handler wraps the gate in `try/catch` → 500. The chat-completions `POST` has **no** top-level try/catch. So on a dev or self-hosted server with no `AUTH_*`, the new gate throws out of the handler: Next answers 500 in its own shape, not the OpenAI error envelope the spec requires for every response in §4 — replacing today's clean `503 not_configured`, which §4 deliberately removes.
+
+Worse, the plan's own test design hides it: `leaderboard-key.ts` will follow `mcp-key.ts`, which `vi.stubEnv`s `AUTH_URL` and friends for every suite, so no planned test ever runs the unconfigured path.
+
+Ask: name the answer for "apps/auth is not configured on this server" (503 `auth_unavailable` is the natural choice, or a distinct code), say whether the route gets a top-level catch, add it to the phase-4 answer table and to a test with `AUTH_*` absent, and have `docs/self-hosting.md` (§9) state it.
+
+**2. `tryAgainIn` is at `error.details.tryAgainIn`, not `error.tryAgainIn`.** From `consumeRateLimit` in 1.7.7:
+
+```js
+throw new APIError$1("TOO_MANY_REQUESTS", { message, code: "RATE_LIMITED", details: { tryAgainIn: decision.tryAgainIn } });
+```
+
+and `verifyApiKey`'s catch returns `error: { ...error.body, message, code }`, so `details` survives one level down. Also `tryAgainIn = Math.ceil(window − timeSinceLastRequest)` in ms, strictly in `(0, window]` — a zero is unreachable in practice, which makes the plan's `retry_after_ms: 0` fallback purely defensive (worth saying so). Phase 2 should name the access path, note that the plugin's return type may not surface `details` (a narrowing/cast is needed, not a type-level read), and pin the path in the "pinned plugin facts" test so an upgrade that moves it fails loudly rather than silently degrading every `Retry-After` to 1 s.
+
+**3. The per-service alert table is a second registry, outside `SERVICES`.** The plan says `createVerifyAlerts(service)` "builds a service's alerts from its thresholds, message and tag prefix", but the thresholds are loose constants in `limits.ts` and the message/tag prefix are strings in `alerts.ts`. Nothing stated makes a new verifiable registry entry *fail to compile* without an alerts entry, which is what §3's "the next machine caller is a registry entry and its tests, not a route change" promises. Say where that mapping lives and make it exhaustive by type (`Record<VerifiableServiceName, {thresholds, message, tagPrefix}>`), or carry the thresholds in the entry's `verify` property.
+
+**4. The client-id rule is specified twice per entry.** Phase 1 bullet 2 puts the rule under `verify`, and bullet 3 adds "the client-id rule the script enforces at creation" as a separate per-entry field. Two copies of one rule is precisely what §1's "everything derived from the table follows it" is meant to prevent, and the script and the verify route disagreeing is a silent security drift (a key the script will mint that the route then refuses). One field, read by both. Relatedly: `MCP_CLIENT_ID_RULE` is an exported message that `service-keys.test.ts` asserts on — say whether it is kept, parameterised or renamed.
+
+## Smaller notes
+
+- **`store.clear()` couples the two IP buckets weakly.** `lib/rate-limit.ts` clears the *whole* map above 10,000 entries, so an IP-rotation flood on either route resets the other's counters. It can only ever forgive, never refuse, so it's acceptable — but the spec says the counter "shares nothing with `mcp-complete`'s", and that is not literally true. One sentence in phase 4, plus `resetRateLimitStore()` in the new suite.
+- **The stated reason for moving the self-hosting table row into phase 4 is wrong (the action is still right).** `apps/api/tests/self-hosting-docs.test.ts` checks one direction only — every `envSchema` key must be documented — so removing the schema entry does not force the row out. `env-templates.test.ts` (which may bind `.env.example`) lives under `apps/auth/tests/`, not apps/api. Keep the row removal in phase 4; just don't rely on a test to catch it if it's forgotten (the phase-5 scan will).
+- **Phase 5, docs placement.** `cutover-docs.test.ts` asserts that *no* `service-keys.ts create-service|create-key` command line appears in any `docs/cutover/*.md` except `service-keys-runbook.md`. The plan's issuance commands belong in the runbook and `RELEASE.md` (not in `OPERATOR_DOCS`), which is where it puts them — worth stating explicitly so a stray example in another cutover doc doesn't surprise the builder.
+- **Phase 4's "mutation checks, each run once and reverted."** In a live worktree with parallel reviewers, an edit-and-revert is exactly the thing that bites when a run is interrupted. Prefer a scratch copy of the tree, and keep the promised "which test caught which" record. For the record: I was not asked to mutate anything and did not; I verified the `tryAgainIn` and budget-before-window facts above by reading the plugin source rather than by changing the tree.
+- Phase 4's answer table abbreviates the OpenAI `type` field (spec §2 has `rate_limit_error` for both the per-IP cap and a rate verdict, `insufficient_quota` for a budget verdict). Harmless, but the builder should copy the spec's table rather than the plan's prose. Spec scenario 15 also lists apps/auth answering **429** → 503; `status !== 200` covers it, but it isn't in the phase-4 acceptance list.
+
+The approach, the phase order, the independence of each commit, and the test strategy are all sound; issue 1 is the only one I'd call a real hole, and it's a paragraph of work.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Thorough, well-sequenced plan with accurate file targeting; blocked on one uncovered error path (apps/auth not configured → non-OpenAI-shaped 500) plus two registry-drift gaps worth fixing before build.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- No handling or test for `config.authService` throwing when `AUTH_*` is unset: `authServiceFetch` reads it outside its try/catch, the chat-completions handler has no top-level catch, so a dev/self-hosted server with no apps/auth coordinates gets a Next 500 instead of an OpenAI-shaped answer (today it gets a clean 503 `not_configured`). The planned `leaderboard-key.ts` helper will stub `AUTH_*` everywhere, so the path would ship untested.
+- `tryAgainIn` is at `error.details.tryAgainIn` in `@better-auth/api-key@1.7.7` (`consumeRateLimit` → `new APIError("TOO_MANY_REQUESTS", { code: "RATE_LIMITED", details: { tryAgainIn } })`, spread through `verifyApiKey`'s catch). Phase 2 should name and pin that path; otherwise a wrong read silently degrades every `Retry-After` to 1 s. Its value is in `(0, window]` ms, so `retry_after_ms: 0` is defensive only.
+- `createVerifyAlerts(service)` needs a per-service thresholds/message/tag table that lives outside `SERVICES`; nothing stated forces a new verifiable registry entry to have one, which breaks §3's "a new caller is a registry entry, not a route change".
+- The client-id rule is specified twice per registry entry (under `verify`, and again for the script). Collapse to one field so the script and the verify route cannot drift; also state the fate of the exported `MCP_CLIENT_ID_RULE` message that `service-keys.test.ts` asserts on.
+- Minor: `lib/rate-limit.ts` clears one shared map above 10,000 entries, so the two routes' per-IP buckets share an eviction (never a counter) — the spec's "shares nothing" needs that one qualification, and the new suite must call `resetRateLimitStore()`.
+- Minor: the stated reason for moving the `docs/self-hosting.md` row into phase 4 is inaccurate (`self-hosting-docs.test.ts` only checks schema → doc; `env-templates.test.ts` is under `apps/auth/tests/`). The action is still correct.
