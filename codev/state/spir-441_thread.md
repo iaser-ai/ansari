@@ -150,3 +150,52 @@ For phase 5 and the PR body: the valid verify answer is strict on both paths, wh
 From the security architect (2026-11-30 23:37Z), on the strict valid answer: accepted, with one requirement for phase 5. "The two change together" cannot happen in one step, because apps/auth and apps/api deploy independently: a field added to any verify answer on apps/auth turns every `mcp-complete` and leaderboard request into 503 until apps/api catches up. `arch.md`'s verify-route paragraph and the comment on `verifyServiceKey` must say that a contract change ships in two releases: apps/api accepting the new shape first, then apps/auth sending it.
 
 The context refresh offered at `plan-phase:phase_4` was refused: I edited the state file to record that message just before the execute step, and the save was judged still being written. Nothing was cleared. Reported to the architect; continuing with context intact.
+
+## 2026-12-01 — phase 4 built (route key gate, attribution, `LEADERBOARD_API_KEY` removed)
+
+A context refresh ran at `plan-phase:phase_4` before any phase 4 work (the redo the architect advised).
+
+Built, in `08fc6a3c`:
+
+- `apps/api/src/app/api/v1/chat/completions/route.ts`: `authorize()` and `timingSafeEqualStr` are gone. POST runs the per-IP cap (`checkRateLimit('chat-completions:' + ip, 600)`), then the gate: `bearerOf` → `rateLimitedFor` → `verifyServiceKey('leaderboard', token)`, with a rate answer remembered before it is returned. Answers, all `{ error: { message, type, code } }`: 401 `invalid_request_error` / `invalid_api_key` (today's body); 429 `rate_limit_error` / `rate_limit_exceeded` with `Retry-After` (per-IP cap, the memory, a rate verdict); 429 `insufficient_quota` / `insufficient_quota` with no `Retry-After` (budget); 503 `server_error` / `auth_unavailable`. The verdict (`valid`, `missing`, `refused`, `limited`, `unverified`) is on the log line `[leaderboard] chat-completions key verdict` and the Sentry tag `leaderboard_key_verdict`, with the key id when valid. A request stopped by the per-IP cap records no verdict (the key is never looked at), as on `mcp-complete`.
+- Fail closed: the memory read and the verify sit in one `try`. `AuthServiceUnavailableError` → `unverified` with a warn line carrying the status. Any other throw → the same 503, a `console.error` with the error's name only, and a Sentry exception. When the cause is that `AUTH_URL` and its companions are unset, the log line says `apps/auth is not configured (AUTH_URL and its companions)`; the route learns that by asking `config.authService` again, not by reading the error's message.
+- Attribution: `client` is the key's client id. The header is parsed alone; a malformed or different one raises `chat-completions client mismatch` with tags `{ client, header_client }`, at most once per key id per 5 minutes. `?src=` is ignored.
+- `LEADERBOARD_API_KEY` left `apps/api/lib/config.ts` (schema and `config.leaderboard`), `turbo.json` `globalEnv`, `apps/api/.env.example` (one line pointing at the runbook) and the env table in `docs/self-hosting.md`. The self-hosting prose is phase 5.
+
+One choice that departs from the plan's wording: the plan puts the mismatch-warning map "in the route" with "an exported reset for tests". A Next.js route file may export only its handlers and route config, so the map is its own module, `apps/api/lib/auth-service/mismatch-warnings.ts` (`shouldWarnMismatch(keyId, now?)`, `resetMismatchWarnings()`), beside `limited-keys.ts`. It is cleared whole at 1,000 key ids, which costs one extra warning per key.
+
+Tests:
+
+- `tests/chat-completions-key.test.ts` (new, 62 cases): the gate against the stubbed contract, with the real verify client, limiter, memory and warning map; scenarios 15 to 21, including the group with `AUTH_*` absent, both directions of the per-IP bucket separation against `mcp-complete` with the real limiter, 2,000 mismatching requests, and a leak scan with its negative control.
+- `tests/contract/leaderboard-key.test.ts` (new, 11 cases): the real apps/auth in process over pglite, keys made with the plugin using the body the script sends. Served key and its thread; missing, unknown, revoked, WhatsApp, `ansari-mcp` and the old static secret → the same 401, the other services' key rows unchanged; a leaderboard key at `mcp-complete` → 401, unspent; a key with a window of 2; a key at its budget; apps/auth stopped → 503.
+- `tests/auth/mismatch-warnings.test.ts` (new); `tests/helpers/leaderboard-key.ts` (new stub, which answers only the leaderboard's permission set and passes anything else on, so it can sit after the MCP stub in a suite that calls both routes).
+- Changed: `openai-compat.test.ts` (through the stub; the three static-secret tests and the 503 `not_configured` test replaced; the two attribution tests rewritten for the key), `route-persistence-rollback.test.ts` (the stub; `leaderboard` gone from its config mock), `auth/layer.test.ts` (a leaderboard-shaped key; the variable no longer set), `config.test.ts` and `boot-check.test.ts` (the variable set is ignored, even at a value the old schema refused; absent boots). No MCP test expectation changed.
+
+A plugin fact the real-auth suite found and now pins: the plugin's window frees strictly after `lastRequest + window`, and at exactly that millisecond it refuses with zero milliseconds left. `Retry-After` is rounded up to whole seconds, so a caller that waits exactly the stated seconds and lands on that millisecond gets one more 429 with `Retry-After: 1`, and that verify costs one unit of budget. A real caller arrives later than the edge by its own latency. This is the zero the spec's "never below 1 second" rule exists for. For the phase 5 runbook: worth one sentence.
+
+Mutation checks, run in a scratch `git worktree` under the scratchpad (removed afterwards), one change at a time, the unchanged tree green first and the runner refusing an unknown name:
+
+| Mutation | Result | First test that caught it |
+|---|---|---|
+| Gate serves on `AuthServiceUnavailableError` | caught, 17 tests | "a 500 → 503 auth_unavailable, no thread, no model call" |
+| A limited verdict treated as valid | caught, 14 | "rate, 1500 ms left → 429 rate_limit_exceeded with Retry-After 2" |
+| Per-IP check dropped | caught, 3 | "600 a minute per IP, then 429 before the bearer is read and with no fetch" |
+| `client` taken from the header | caught, 4 | "a different X-Ansari-Client → the key's client, one warning with both ids" |
+| Rate answer not remembered | caught, 6 | "after a rate answer the key is refused with no fetch until the stated time…" |
+| Memory not read | caught, 6 | same |
+| Budget answer remembered | caught, 2 | "budget → 429 insufficient_quota with no Retry-After, and it is not remembered" |
+| No warning deduplication | caught, 1 | "2,000 mismatching requests with one key inside 5 minutes raise one warning…" |
+| `Retry-After` without the floor of 1 | caught, 2 | "rate, 0 ms left → 429 rate_limit_exceeded with Retry-After 1" |
+| One per-IP bucket for both routes | caught, 2 | "this route's requests do not move mcp-complete's counter for the same IP, and the reverse" |
+| Unexpected error rethrown (bare 500) | caught, 2 | "any other failure of the check → the same 503 (never a bare 500)…" |
+| A refused verdict remembered | caught, 1 | the leak scan's sequence (its fetch count) |
+| An invalid body answered 400 before the key | caught, 4 | "a request without a key is refused before the body is read…" |
+| The body read (through a clone) before the key, no answer changed | **not caught** | none: no response differs, and the tests watch `request.json`, not a clone |
+| Verify route: limits disclosed for MCP | caught, 5 | "an MCP key at its window and at its budget → exactly {"valid":false}…" |
+| Verify route: a disclosed limit counted as unauthorized | caught, 1 | "neither limit answer counts toward unauthorized-volume…" |
+| Verify route: relation check on a limit code | caught, 3 | "at its window → { valid: false, limited: "rate", retry_after_ms }…" |
+| Verify route: a permission set that merely contains a served resource | caught, 4 | "an extra permission → the one 400, no plugin call, the key row unchanged" |
+
+17 of 18 caught. The one that survived changes no answer; I left it.
+
+Checked by hand before `porch done`: `tsc --noEmit` in apps/api clean; eslint clean on `src/app/api/v1`, `lib/auth-service` and `lib/config.ts` (the tests directory is outside the lint config); the new and changed suites, and the doc, source-scan, env and MCP suites (24 files, 550 passed, 3 skipped). `4df132a5` (the NaN hold, committed after phase 3's last check) is first covered in full by this phase's `porch done`.
