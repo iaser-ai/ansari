@@ -79,7 +79,7 @@ Initial values for a leaderboard key, by judgement, changed with `update-limits`
 | Daily budget | 50,000 | Two full runs of a 10,000-question benchmark on each of the two served model ids, with room for retries |
 | Alert: window volume | 200 in one window | Two thirds of the cap. A healthy run is expected to stay below it |
 | Alert: daily volume | 30,000 since the last refill | Above one day's expected use (two runs), so an ordinary run raises nothing |
-| Alert: refusals | 20 `valid: false` answers in 5 minutes | Same as `ansari-mcp` |
+| Alert: refusals (`unauthorized-volume`) | 20 plain `{ "valid": false }` answers in 5 minutes | Same as `ansari-mcp`. A disclosed limit answer is not counted here (§3) |
 
 The alert thresholds differ from the one-third rule used for WhatsApp and MCP. A benchmark run is a planned burst, and an alert that fires on every run would be ignored.
 
@@ -93,7 +93,15 @@ The alert thresholds differ from the one-third rule used for WhatsApp and MCP. A
 
 Reason: OpenAI clients treat 429 as "wait and retry" and 401 as "the key is wrong, stop". A 401 at a rate limit would make a harness abort or record thousands of failed answers as the model's. The disclosure is safe: only a live key holding the leaderboard permission can reach a limit refusal, so it tells nothing to anyone who does not already hold a real key.
 
-The runbook states the budget cost of retrying against the window (one unit per refused attempt), so an operator sizes the daily budget with it in mind.
+`Retry-After` is never below 1 second. The plugin can report zero milliseconds left at the exact edge of a window, and a zero would invite an immediate retry.
+
+**The budget must not drain while a harness waits at its window.** The plugin spends one unit of budget on every verify it refuses for the window (Current State). A harness with many workers sits at its window for most of a run, so without a guard each refused attempt would cost a unit, the day's budget would run out mid-run, and `insufficient_quota` (no `Retry-After`, read by clients as final) would end the run. The guard is in apps/api:
+
+- When apps/auth answers "limited: rate" for a key, apps/api remembers that for the stated time (at most the key's window), keyed by a hash of the key, in process.
+- While it is remembered, a request with that key gets the same 429, with the remaining time as `Retry-After`, and **no call to apps/auth**, so nothing is spent.
+- This can only refuse, never serve, and it expires by itself. It is the one exception to "no verdict cache" (§4). Its cost: a key revoked while it is remembered gets 429 instead of 401 until the window frees, at most one window.
+- It is per apps/api instance and bounded in size. With several instances each learns separately, so a few refused attempts per window still reach apps/auth and spend a unit each. The daily budget's headroom (10,000 over two full runs on both model ids) covers that; the runbook states the cost so an operator sizes the budget with it in mind.
+- A budget refusal is not remembered: an exhausted key spends nothing more when it is refused.
 
 ### 3. The verify route serves a closed list of services (question 6)
 
@@ -110,19 +118,27 @@ The runbook states the budget cost of retrying against the window (one unit per 
 |---|---|
 | 200 valid | `{ "valid": true, "client_id", "key_id" }`, unchanged |
 | 200 refused | `{ "valid": false }`, byte-identical, for: unknown, revoked, disabled, expired, wrong permission, another owner, another environment's prefix, a missing or off-pattern client id |
-| 200 limited (leaderboard only) | `{ "valid": false, "limited": "rate", "retry_after_ms": <positive integer> }` or `{ "valid": false, "limited": "budget" }` |
+| 200 limited (leaderboard only) | `{ "valid": false, "limited": "rate", "retry_after_ms": <integer, zero or more> }` or `{ "valid": false, "limited": "budget" }` |
 | 400, 500 | unchanged |
 
 - **Whether a service's limit refusals are disclosed is a registry property.** It is on for `leaderboard` and off for `ansari-mcp`, whose limit refusals stay the plain `{ "valid": false }`. The MCP contract and `mcp-complete`'s behaviour do not change in this spec.
 - **Accepted residual:** a limit refusal comes without a key row, so the owner and prefix are not checked on it. A key created outside the script, carrying the leaderboard permission but owned by another user, would be answered "limited" where it would otherwise be answered "refused". It is never served, and only someone with write access to `auth.apikey` can make one.
 - **Alerts are per service.** The leaderboard gets its own thresholds (§2), its own message and its own `leaderboard-verify-*` tags, with the same kinds as MCP, including `client-id-invalid`. MCP's message and `mcp-verify-*` tags are unchanged. A refusal is counted for the service the request asked for.
+- **What each answer raises, for the leaderboard:**
+  - a plain `{ "valid": false }` counts toward `unauthorized-volume` (one event when the count reaches 20 in a 5-minute window);
+  - a disclosed limit answer raises `key-refused` with its code (`RATE_LIMITED` or `USAGE_EXCEEDED`), once per 5-minute window per code, and is **not** counted toward `unauthorized-volume`: a burst at the window is expected and is not a sign of guessing;
+  - a served key feeds `key-window-volume` and `key-daily-volume`.
+
+  For `ansari-mcp` nothing changes: a limit refusal raises `key-refused` and also counts toward `unauthorized-volume`, as today.
+- **The relation check is skipped for the two limit codes**, for any service. The plugin reports them only after reading the key's row, so they cannot be an outage in disguise, and the check would add a database round trip to every refused request during a burst. It still runs on every other refusal. No answer changes.
+- **A leaderboard key always has a daily refill.** The plugin deletes a key that reaches zero with no refill amount. The script already requires `--daily` for every key; a test pins that a leaderboard key cannot be created without it.
 - **Everything else holds as in spec 314:** public origin, outside Better Auth's handler, ahead of `corsFor`, no CORS headers, no per-IP rule on apps/auth, the relation check that turns an outage into a 500, and no key material in any response, log line or Sentry event.
 
 ### 4. The route verifies the key per request
 
 Per request, in this order:
 
-1. **Per-IP cap: 600 per minute**, twice a key's initial window, so a harness under its key's limit never meets it. It exists because every request with a bearer now costs a call to apps/auth and a database lookup there; without it, anyone can drive that load with garbage keys. Over the cap → 429 (§2), no call to apps/auth.
+1. **Per-IP cap: 600 per minute**, twice a key's initial window, so a harness under its key's limit never meets it. It exists because every request with a bearer now costs a call to apps/auth and a database lookup there; without it, anyone can drive that load with garbage keys. Over the cap → 429 (§2), no call to apps/auth. The counter is this route's own (keyed by route and IP): it shares nothing with `mcp-complete`'s per-IP counter, so traffic on one never trips the other. The limiter is in process, so the bound on what reaches apps/auth is 600 per minute per IP per apps/api instance.
 2. **Bearer.** A missing or malformed `Authorization` header, or a token outside the envelope apps/auth reads (printable ASCII, 1 to 256 characters) → 401, no call.
 3. **Verify** at apps/auth with the leaderboard permission set, through the existing client and its 3 s timeout:
    - valid → served;
@@ -141,7 +157,7 @@ Per request, in this order:
 
 - **Fail closed.** On 401, 429 and 503, nothing is persisted and no model is called.
 - **The 503 `not_configured` answer goes away**, with the variable. The old static secret, presented as a bearer, is an unknown key: 401.
-- **No verdict cache.** Each request is verified, so a revocation applies to the next request, and the key's limits count requests exactly.
+- **No verdict cache**, with one exception. A valid or refused verdict is never remembered: each request is verified, so a revocation applies to the next request and the key's limits count served requests exactly. The exception is the rate-limit answer of §2, which can only refuse.
 - **The verdict is recorded** on every request, as on `mcp-complete`: a log line and a Sentry tag with one of `valid`, `missing`, `refused`, `limited`, `unverified`, plus the key id when valid. Never the key.
 - **`verifyServiceKey` takes the service as a parameter.** Each service has its own permission set, client-id rule and allowed answer shapes on the apps/api side, so an MCP verdict can never be read as a leaderboard verdict. The `limited` answers are accepted only for the leaderboard; from the MCP path they are outside the contract (503).
 - `GET` stays an unauthenticated health check.
@@ -149,7 +165,7 @@ Per request, in this order:
 ### 5. Attribution (question 4)
 
 - On a valid key, the thread's and messages' `client` is **the key's client id**, never the header. It names the harness: `leaderboard-islamicmmlu`.
-- `X-Ansari-Client`, when present and malformed or different from the key's id, raises one Sentry warning (`chat-completions client mismatch`, ids only) and is otherwise ignored, as on `mcp-complete`.
+- `X-Ansari-Client`, when present and malformed or different from the key's id, raises a Sentry warning (`chat-completions client mismatch`, ids only) and is otherwise ignored. The warning is sent at most once per key per 5 minutes: a harness with a stale header sends it on every request of a run, and `mcp-complete`'s one-event-per-request behaviour would be thousands of events here.
 - Threads keep landing under the single `leaderboard` system user, with `source = 'leaderboard'`. The key identifies an integration, not a person; no session or JWT is ever made for the service user.
 - The `leaderboard` service user (auth database, `service` account row) and the `leaderboard` system user (app database, `system_key`) are different rows in different databases with different ids. Nothing joins them.
 - #104 (model provenance on leaderboard assistant rows) is a separate axis and stays its own issue.
@@ -191,7 +207,9 @@ Why not a bounded both-accepted period: the endpoint has no end users, runs are 
 
 - [ ] A valid leaderboard key is served with today's `chat.completion` body. The thread and its messages carry `client` = the key's client id, `source = 'leaderboard'`, and belong to the `leaderboard` system user.
 - [ ] A missing bearer, a malformed bearer, an unknown key, a revoked key, a WhatsApp key, an `ansari-mcp` key and the old static secret each get the same 401 body, with no thread and no model call. The WhatsApp and MCP keys' budgets are not spent.
-- [ ] A leaderboard key presented to `/api/v2/mcp-complete` gets 401.
+- [ ] A leaderboard key presented to `/api/v2/mcp-complete` (in `enforce` mode) gets 401.
+- [ ] While a key is at its window, repeated requests with it do not spend its daily budget beyond the first refusal per apps/api instance per window, and make no call to apps/auth.
+- [ ] Leaderboard traffic from an IP does not count against `mcp-complete`'s per-IP cap for that IP, and the reverse.
 - [ ] A leaderboard key at its rate-limit window gets 429 `rate_limit_exceeded` with a `Retry-After`; one at its daily budget gets 429 `insufficient_quota`. Nothing is persisted and no model is called. The key's row is kept and serves again after the window or the refill.
 - [ ] apps/auth unreachable, timing out, answering 5xx or answering outside the contract → 503 `auth_unavailable` within the client timeout, with nothing persisted and no model call.
 - [ ] The per-IP cap answers 429 before any call to apps/auth.
@@ -266,7 +284,10 @@ The harness trades its key for a JWT and calls the endpoint with it.
 ### Critical (owner decision at the spec gate)
 
 1. **Hard switch, or a bounded period accepting both?** Recommended: the hard switch of §7. The alternative is a mode variable on apps/api that accepts the old secret or a new key, defaulting to new-key-only, with a removal issue due one week after the switch.
-2. **The initial limits and alert thresholds** (§2): 300 per minute, 50,000 a day, alerts at 200 per window and 30,000 a day. The owner knows the real run size and how often runs happen.
+2. **The initial limits and alert thresholds** (§2): 300 per minute, 50,000 a day, alerts at 200 per window and 30,000 a day. The owner knows the real run size, the harness's parallelism and how often runs happen. The arithmetic behind the proposal:
+   - served requests: 10,000 questions × 2 model ids × 2 runs = 40,000 a day, leaving 10,000 for retries and for the refused attempts that reach apps/auth (§2);
+   - time: at 300 a minute a 10,000-question run takes at least 34 minutes; a harness that can go faster is held at the window by 429s;
+   - worst case for a leaked key: 50,000 facilitator runs a day.
 
 ### Important (shapes design; raised for the reviewers)
 
@@ -286,14 +307,14 @@ The harness trades its key for a JWT and calls the endpoint with it.
 1. A valid leaderboard key asked for the leaderboard set → `{ valid: true, client_id, key_id }`; `remaining` drops by 1.
 2. Unknown, revoked and another-environment-prefix keys → the byte-identical `{ valid: false }`.
 3. A WhatsApp key and an `ansari-mcp` key asked for the leaderboard set → `{ valid: false }`; their `remaining`, `requestCount` and `lastRequest` are unchanged. A leaderboard key asked for the MCP set → `{ valid: false }`, likewise unspent.
-4. A leaderboard key at its window → `{ valid: false, limited: 'rate', retry_after_ms }` with a positive integer no larger than the window; at its budget → `{ valid: false, limited: 'budget' }`. Both rows are kept. The pinned fact that a window refusal spends one unit of budget is asserted, so a plugin upgrade that changes it is seen.
+4. A leaderboard key at its window → `{ valid: false, limited: 'rate', retry_after_ms }` with an integer from zero to the window; at its budget → `{ valid: false, limited: 'budget' }`. Both rows are kept. Neither limit answer runs the relation check; an unknown key still does. Neither counts toward `unauthorized-volume`; each raises `key-refused` once per window. The pinned fact that a window refusal spends one unit of budget is asserted, so a plugin upgrade that changes it is seen.
 5. An `ansari-mcp` key at its window and at its budget → the plain `{ valid: false }`, byte-identical to before.
 6. Every permission set that is not exactly one verifiable service's (WhatsApp's, empty, both services' sets together, an extra action, a reordered or repeated action, missing) → 400; a real key sent with it is untouched.
 7. A key with the leaderboard permission owned by a non-service user; a leaderboard key with no client id, or with `ansari-mcp-production` as its client id → `{ valid: false }`, and `client-id-invalid` for the last two.
 8. The leaderboard service user missing or duplicated: a valid key → 500 and an alert; an unknown key → `{ valid: false }`.
 9. `auth.apikey` dropped → 500, not a refusal, for a leaderboard request.
 10. Alerts: each leaderboard kind fires once per window with leaderboard thresholds and tags; an MCP request in the same test raises only MCP-tagged alerts.
-11. Script: `create-key leaderboard` and `rotate leaderboard` without `--client-id`, or with one off the rule, are refused with nothing written; a created key has the `ansari_lb_<environment>_` prefix and the leaderboard permission; `list` shows its client id; a pasted leaderboard key in a flag is refused.
+11. Script: `create-key leaderboard` and `rotate leaderboard` without `--client-id`, or with one off the rule, are refused with nothing written; a created key has the `ansari_lb_<environment>_` prefix and the leaderboard permission; `list` shows its client id; a pasted leaderboard key in a flag is refused; a leaderboard key cannot be created without `--daily`.
 12. The secret-scanning pattern for `ansari_lb_` matches a real key of every environment and nothing unlabelled; the runbook prints exactly that pattern.
 13. No capture (responses, logs, Sentry events) across these scenarios holds a key or a 16-character window of its random part.
 
@@ -301,11 +322,11 @@ The harness trades its key for a JWT and calls the endpoint with it.
 
 14. Against a **real apps/auth app in process** on pglite: a valid leaderboard key is served; a missing key, a revoked key, a WhatsApp key, an `ansari-mcp` key and the old static secret each get 401; a leaderboard key at `mcp-complete` gets 401. No thread and no facilitator call on any refusal.
 15. apps/auth unreachable, past the 3 s timeout, 500, 429, a 200 with a malformed body, `valid: true` with a missing field or an `ansari-mcp*` client id → 503 `auth_unavailable`, nothing persisted, no facilitator call.
-16. Limited answers → 429 with the §2 bodies; `Retry-After` is the rounded-up seconds. A `limited` answer on the MCP path → 503 (outside its contract).
+16. Limited answers → 429 with the §2 bodies; `Retry-After` is the rounded-up seconds, and 1 for `retry_after_ms: 0`. After a rate answer, further requests with the same key inside the stated time get 429 with no fetch; the first request after it is verified again; a different key is verified at once. A `limited` answer on the MCP path → 503 (outside its contract).
 17. `Authorization: Basic …`, an empty bearer, a token with whitespace or over 256 characters → 401 with no fetch.
-18. The per-IP cap → 429 with no fetch.
+18. The per-IP cap → 429 with no fetch. Requests to this route do not move `mcp-complete`'s counter for the same IP, and the reverse.
 19. A valid key with an invalid body → 400; no key with an invalid body → 401 (the key is checked first).
-20. Attribution: `client` is the key's id with no header, with a matching header (no event), with a different header (one warning, both ids) and with a malformed header (one warning tagged `invalid`, the raw value never sent).
+20. Attribution: `client` is the key's id with no header, with a matching header (no event), with a different header (one warning, both ids) and with a malformed header (one warning tagged `invalid`, the raw value never sent). Many mismatching requests with one key inside 5 minutes raise one warning.
 21. Every response in 14 to 19 is the OpenAI error shape; the verdict log line and tag are present; no capture holds key material.
 22. Config: `LEADERBOARD_API_KEY` set in the environment is ignored and does not fail validation; `config.leaderboard` no longer exists.
 
@@ -313,7 +334,7 @@ The harness trades its key for a JWT and calls the endpoint with it.
 
 23. Production-shaped boot of apps/api and apps/auth (`NODE_ENV=production`, cold cache) with `LEADERBOARD_API_KEY` absent, and apps/api with it present.
 24. The removal scan (§8), negative-tested, reported as hit counts.
-25. Staging, with an issued key: one multiple-choice and one long-form question; a burst past the key's window showing 429 with `Retry-After`, recovery in the next window, the `key-window-volume` and `key-refused` alerts, and no throttling by anything other than the key; a revoked key → 401.
+25. Staging, with an issued key: one multiple-choice and one long-form question; a burst past the key's window showing 429 with `Retry-After`, recovery in the next window, the `key-window-volume` and `key-refused` alerts, the key's `remaining` before and after the burst (the drop is close to the requests served, not the requests sent), and no throttling by anything other than the key; a revoked key → 401.
 
 ## Risks and Mitigation
 
@@ -323,7 +344,8 @@ The harness trades its key for a JWT and calls the endpoint with it.
 | Making the verify route generic weakens the MCP gate or lets one service's key pass for another | Low | High | Exact-match dispatch on a closed registry; owner, prefix and client-id bound per service; cross-service tests both ways; MCP answers pinned byte-for-byte |
 | The limited answer leaks key state | Low | Low | Reachable only by a live key holding the permission; off for MCP; residual stated in §3 |
 | Limits too low stall a real run | Medium | Medium | 429 with `Retry-After` slows a run without failing it; alerts below the caps; `update-limits` without a deploy |
-| A retry storm against the window drains the daily budget | Low | Medium | `Retry-After` on every window refusal; documented in the runbook; daily budget sized with room |
+| A harness waiting at its window drains the daily budget and the run ends on `insufficient_quota` | Medium without a guard | High | apps/api remembers the rate answer and refuses without a verify (§2); `Retry-After` never below 1 s; budget headroom; a staging burst checks `remaining` before and after |
+| A harness that sends a loosely formed header (extra spaces around the token) worked before and gets 401 after: the bearer must now be `Bearer <token>` with no other whitespace | Low | Medium | Stated in the runbook's handoff; seen at once on the first request of the staging run |
 | An apps/auth outage now stops a run | Low | Medium | Accepted fail-closed posture; clean 503s the client retries; nothing persisted |
 | apps/api deploys ahead of apps/auth and every request is 503 | Medium | Low | Deploy order in the release notes; self-heals when apps/auth deploys |
 | Railway's edge throttles apps/api → apps/auth at benchmark rates | Low | Medium | Staging burst before production; recorded as an inference until then |

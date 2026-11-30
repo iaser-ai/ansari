@@ -19,3 +19,14 @@ Plugin facts read from `@better-auth/api-key` 1.7.7 source (not from docs):
 - a refusal returns no key row, so owner and prefix cannot be checked on a limit refusal (stated as an accepted residual).
 
 Worktree note: `node_modules` was absent at spawn; ran `pnpm install --frozen-lockfile`.
+
+## 2026-12-01 — spec review, iteration 1
+
+Gemini lane skipped (the `agy` CLI is not installed on this machine); Codex REQUEST_CHANGES, Claude COMMENT. All findings taken into the spec:
+
+- `retry_after_ms` can be 0 at the window edge (plugin resets only when strictly past the window): contract is "zero or more", `Retry-After` floors at 1 s.
+- Budget drain while waiting at the window: apps/api remembers a rate-limit answer per key hash for its stated time and refuses without a verify. The one exception to "no verdict cache"; it can only refuse.
+- Per-IP counter is route-scoped (the limiter's store is one Map keyed by the caller's string; `mcp-complete` passes the bare IP) and per instance.
+- Client-mismatch warning: at most once per key per 5 minutes.
+- Alert semantics: a disclosed limit answer raises `key-refused` only, not `unauthorized-volume`; MCP unchanged.
+- Relation check skipped for the two limit codes; `--daily` pinned for leaderboard keys (the plugin deletes a key that hits zero with no refill).
