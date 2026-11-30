@@ -54,3 +54,7 @@ The staging run cannot happen before the PR merges (staging deploys from `develo
 ## 2026-12-01 — plan review, iteration 1
 
 Codex APPROVE, Claude REQUEST_CHANGES, Gemini skipped again. Taken in: the gate fails closed (503, OpenAI shape) on any throw, including `config.authService` throwing when `AUTH_*` is unset (the chat-completions handler has no top-level catch, and the key stub would have hidden this path); the plugin's wait is at `error.details.tryAgainIn`; one client-id rule per registry entry; alert thresholds live in the registry entry. Spec §4 gained one sentence for the unconfigured case.
+
+## 2026-12-01 — plan review, iteration 2; at `plan-approval`
+
+Codex APPROVE, Claude APPROVE (Gemini skipped). Claude's refinements folded in: phase 1 edits both runbook pattern tables and its gate is the full `pnpm test` (the tables are asserted from apps/api's tests); `bearerOf` is shared by both keyed routes and stays case-insensitive; test resets for the memory and the warning map; the removal scan walks tracked files only. Waiting for the human's decision on the plan.
