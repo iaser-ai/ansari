@@ -1,9 +1,24 @@
 id: '441'
 title: leaderboard-endpoint-api-v1-ch
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: 'Leaderboard service: registry entry, limits, client-id rule and key script'
+    status: in_progress
+  - id: phase_2
+    title: Verify route generic over the registry, with per-service alerts
+    status: pending
+  - id: phase_3
+    title: apps/api verify client per service, and the rate-limit answer memory
+    status: pending
+  - id: phase_4
+    title: Route key gate, attribution, and removal of LEADERBOARD_API_KEY
+    status: pending
+  - id: phase_5
+    title: Runbook, self-hosting, architecture docs, release notes and boot checks
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -18,7 +33,10 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-11-30T20:54:21.150Z'
-updated_at: '2026-11-30T21:36:22.973Z'
+updated_at: '2026-11-30T21:36:25.136Z'
+context_refreshes:
+  - boundary: enter:implement
+    at: '2026-11-30T21:36:25.135Z'
