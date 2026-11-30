@@ -42,7 +42,7 @@ export function whatsappAddress(userId: string): string {
   return `whatsapp-${userId}${NOREPLY_EMAIL_DOMAIN}`;
 }
 
-/** The address of a service user, by its service name (e.g. `whatsapp`, `ansari-mcp`). */
+/** The address of a service user, by its service name (e.g. `whatsapp`, `ansari-mcp`, `leaderboard`). */
 export function serviceAddress(serviceName: string): string {
   return `service-${serviceName}${NOREPLY_EMAIL_DOMAIN}`;
 }
