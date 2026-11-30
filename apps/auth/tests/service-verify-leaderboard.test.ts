@@ -477,6 +477,20 @@ describe('the owner and the client id (scenario 7)', () => {
     expectRefused(await verify(made.key));
   });
 
+  // Spec 441 §3, accepted residual: a limit refusal comes without the key's
+  // row, so the owner is not checked on it. Such a key is never served.
+  it('a key with the permission and another owner is answered limited at its window, and refused when it is not', async () => {
+    const member = await signUpTokens(service, 'lb-residual@example.com');
+    const made = await outsideKey(member.id, {
+      metadata: { clientId: 'leaderboard-islamicmmlu' },
+      rateLimitEnabled: true,
+      rateLimitMax: 1,
+      rateLimitTimeWindow: 3_600_000,
+    });
+    expectRefused(await verify(made.key));
+    expect(JSON.parse((await verify(made.key)).text)).toMatchObject({ valid: false, limited: 'rate' });
+  });
+
   it.each([
     ['no metadata', {}],
     ['metadata without clientId', { metadata: { other: 'x' } }],
@@ -573,7 +587,9 @@ describe('outages are 500, never a refusal (scenario 9)', () => {
 
 describe('alerts, per service (scenario 10)', () => {
   it('per-key window volume: one alert at LEADERBOARD_VERIFY_KEY_ALERT, counts and the key id only', async () => {
-    const made = await scriptKey();
+    // A one-hour window, so a slow machine cannot reset the count mid-loop.
+    const windowSeconds = 3600;
+    const made = await scriptKey('leaderboard', service, lbFlags(limits.LEADERBOARD_KEY_INITIAL.rateLimitMax, windowSeconds, 1000));
     const sent = lbAlertsOf('key-window-volume').length;
     for (let i = 0; i < limits.LEADERBOARD_VERIFY_KEY_ALERT + 5; i++) expect((await verify(made.key)).status).toBe(200);
     expect(lbAlertsOf('key-window-volume').slice(sent)).toEqual([
@@ -581,7 +597,7 @@ describe('alerts, per service (scenario 10)', () => {
         kind: 'key-window-volume',
         keyId: made.id,
         requests: limits.LEADERBOARD_VERIFY_KEY_ALERT,
-        windowSeconds: limits.LEADERBOARD_KEY_INITIAL.rateLimitTimeWindow / 1000,
+        windowSeconds,
         threshold: limits.LEADERBOARD_VERIFY_KEY_ALERT,
       },
     ]);

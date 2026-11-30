@@ -123,7 +123,7 @@ export type ExchangeAlert =
   | { kind: 'key-window-volume'; keyId: string; requests: number; windowSeconds: number; threshold: number }
   /** A key's exchanges since its last daily refill reached WHATSAPP_EXCHANGE_DAILY_ALERT. */
   | { kind: 'key-daily-volume'; keyId: string; requests: number; threshold: number }
-  /** The plugin refused a key for its budget (USAGE_EXCEEDED) or its window (RATE_LIMITED); the caller saw a 401. */
+  /** The plugin refused a key for its budget (USAGE_EXCEEDED) or its window (RATE_LIMITED); the caller saw the route's refusal, or a limited answer where the service discloses its limits. */
   | { kind: 'key-refused'; code: KeyRefusalCode; windowSeconds: number }
   /** 401s reached EXCHANGE_UNAUTHORIZED_ALERT in one window. */
   | { kind: 'unauthorized-volume'; windowSeconds: number; threshold: number }
