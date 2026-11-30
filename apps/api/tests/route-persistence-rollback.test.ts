@@ -42,13 +42,12 @@ vi.mock('@/lib/rate-limit', () => ({
   getClientIp: () => '127.0.0.1',
 }));
 
-const API_KEY = 'rollback-test-leaderboard-key-at-least-32-chars';
 vi.mock('@/lib/config', async () => {
-  // mcp-complete's key gate (#314) reads authService and mcpCompleteKeyMode.
+  // mcp-complete's key gate (#314) reads authService and mcpCompleteKeyMode;
+  // chat/completions' gate (#441) reads authService.
   const { MCP_KEY_CONFIG } = await import('./helpers/mcp-key');
   return {
     config: {
-      leaderboard: { apiKey: 'rollback-test-leaderboard-key-at-least-32-chars' },
       // Both routes check the thread history limit (#400) before they persist.
       threadHistory: { warnTokens: 150000, blockTokens: 200000 },
       ...MCP_KEY_CONFIG,
@@ -65,7 +64,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { POST as mcpPost } from '../src/app/api/v2/mcp-complete/route';
 import { POST as chatPost } from '../src/app/api/v1/chat/completions/route';
-import { installMcpKeyStub, withMcpKey } from './helpers/mcp-key';
+import { installMcpKeyStub, withMcpKey, MCP_TEST_AUTH_URL } from './helpers/mcp-key';
+import { installLeaderboardKeyStub, withLeaderboardKey } from './helpers/leaderboard-key';
 
 let client: PGlite;
 
@@ -126,6 +126,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await installMcpKeyStub({ env: false });
+  await installLeaderboardKeyStub({ env: false, authUrl: MCP_TEST_AUTH_URL });
 });
 
 afterEach(() => {
@@ -186,10 +187,7 @@ describe('POST /v1/chat/completions — atomic inbound persistence', () => {
   function makeRequest(messages: Array<{ role: string; content: string }>): NextRequest {
     return new NextRequest('http://localhost/v1/chat/completions', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        authorization: `Bearer ${API_KEY}`,
-      },
+      headers: withLeaderboardKey({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ model: 'ansari-facilitator', messages }),
     });
   }

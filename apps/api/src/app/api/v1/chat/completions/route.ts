@@ -18,11 +18,17 @@
  * `usage` object. What is NOT preserved: streaming, tool/function
  * calling on the OpenAI side, top_p/penalties (the facilitator hard-
  * codes its own generation settings).
+ *
+ * Authentication (#441): `Authorization: Bearer <key>`, where the key is a
+ * `leaderboard` service key issued by apps/auth's service-keys script, one per
+ * harness. Every POST is verified at apps/auth before the body is read; no
+ * verdict that serves is ever remembered. GET is an unauthenticated health
+ * check.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
-import { randomUUID, timingSafeEqual } from 'crypto';
+import { randomUUID } from 'crypto';
 import {
   runFacilitator,
   type Message,
@@ -32,7 +38,12 @@ import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitat
 import { db } from '@/lib/db/index';
 import { createThread, createMessage } from '@/lib/db/threads';
 import { getOrCreateSystemUser } from '@/lib/db/users';
-import { getClientId } from '@/lib/attribution';
+import { CLIENT_HEADER } from '@/lib/attribution';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
+import { bearerOf, rateLimitedFor, rememberRateLimited } from '@/lib/auth-service/limited-keys';
+import { shouldWarnMismatch } from '@/lib/auth-service/mismatch-warnings';
+import { parseClientId } from '@ansari/types/attribution';
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
 import type { ContentBlock } from '@/db/schema/messages';
 import { config } from '@/lib/config';
@@ -112,48 +123,168 @@ function openAIError(
   );
 }
 
-/**
- * Authenticate via Authorization: Bearer <LEADERBOARD_API_KEY>.
- *
- * Returns null on success or an error response on failure. Treats an
- * unconfigured server (no env var) as 503 — clearer signal than 401
- * when the operator forgot to set the key.
- */
-function authorize(request: NextRequest): NextResponse | null {
-  const expected = config.leaderboard.apiKey;
-  if (!expected) {
-    return openAIError(
-      'Leaderboard API not configured on this server.',
-      503,
-      'server_error',
-      'not_configured'
-    );
-  }
+// Per-IP cap (#441, spec §4): twice a key's initial window (300 per minute),
+// so a harness under its key's limit never meets it. Every request with a
+// bearer costs a call to apps/auth and a lookup there; without the cap anyone
+// could drive that load with garbage keys. The counter is this route's own
+// (`chat-completions:<ip>`), separate from mcp-complete's (`<ip>`), so traffic
+// on one never trips the other. The two share the limiter's one store, which is
+// cleared whole past 10,000 entries: a flood of distinct IPs on either route
+// also resets the other's counters. That can only forgive, never refuse.
+const RATE_LIMIT_PER_MINUTE = 600;
+const RATE_LIMIT_BUCKET = 'chat-completions:';
 
-  const header = request.headers.get('authorization') ?? '';
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  if (!match || !timingSafeEqualStr(match[1].trim(), expected)) {
-    return openAIError(
-      'Invalid or missing API key.',
-      401,
-      'invalid_request_error',
-      'invalid_api_key'
-    );
-  }
+/** `Retry-After` in whole seconds, rounded up and never below 1: a zero would invite an immediate retry. */
+function retryAfterSeconds(ms: number): string {
+  return String(Math.max(1, Math.ceil(ms / 1000)));
+}
 
-  return null;
+function invalidKeyResponse(): NextResponse {
+  return openAIError('Invalid or missing API key.', 401, 'invalid_request_error', 'invalid_api_key');
+}
+
+function ipRateLimitResponse(retryAfter: number): NextResponse {
+  return openAIError(
+    'Rate limit reached for requests from this IP address. Retry after the time in the Retry-After header.',
+    429,
+    'rate_limit_error',
+    'rate_limit_exceeded',
+    { 'Retry-After': String(Math.max(1, retryAfter)) }
+  );
+}
+
+/** The key's rate-limit window is full. Names the limit, never a number of the key's. */
+function keyRateLimitResponse(retryAfterMs: number): NextResponse {
+  return openAIError(
+    'Rate limit reached for this API key. Retry after the time in the Retry-After header.',
+    429,
+    'rate_limit_error',
+    'rate_limit_exceeded',
+    { 'Retry-After': retryAfterSeconds(retryAfterMs) }
+  );
+}
+
+/** The key's daily budget is spent. No `Retry-After`: the refill is daily. */
+function keyBudgetResponse(): NextResponse {
+  return openAIError(
+    'The daily request budget of this API key is spent. It refills once a day.',
+    429,
+    'insufficient_quota',
+    'insufficient_quota'
+  );
+}
+
+function authUnavailableResponse(): NextResponse {
+  return openAIError('Authentication service unavailable.', 503, 'server_error', 'auth_unavailable');
 }
 
 /**
- * Constant-time string comparison (spec 4). Guards against timing attacks on the
- * leaderboard API key. `crypto.timingSafeEqual` throws on unequal-length buffers,
- * so the length check is done first (a length mismatch already implies inequality).
+ * What the key check found (#441), recorded on every request that reaches it:
+ * - `valid`: apps/auth confirmed a live `leaderboard` key holding `leaderboard: complete`;
+ * - `missing`: no `Authorization: Bearer <token>`, or a malformed one (no call made);
+ * - `refused`: apps/auth answered `{ valid: false }`;
+ * - `limited`: the key is at its rate-limit window (told by apps/auth, or
+ *   remembered from its last answer with no call made) or its daily budget;
+ * - `unverified`: apps/auth gave no usable answer, is not configured on this
+ *   server, or the check failed in any other way.
  */
-function timingSafeEqualStr(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+type LeaderboardKeyVerdict = 'valid' | 'missing' | 'refused' | 'limited' | 'unverified';
+
+/** Whether this server has apps/auth's coordinates (`AUTH_URL` and its companions). */
+function authServiceConfigured(): boolean {
+  try {
+    void config.authService;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * On a valid key the thread belongs to the key's client (spec §5): it names the
+ * harness, and the header never decides. The header is parsed alone; one that
+ * is malformed or names another client raises a mismatch warning carrying ids
+ * only (never the raw value), at most once per key per 5 minutes, and is
+ * otherwise ignored.
+ */
+function keyAttribution(request: NextRequest, key: LeaderboardKey): string {
+  Sentry.setTag('client', key.clientId);
+  const header = parseClientId(request.headers.get(CLIENT_HEADER), null);
+  if (header.kind !== 'absent' && header.clientId !== key.clientId && shouldWarnMismatch(key.keyId)) {
+    Sentry.captureMessage('chat-completions client mismatch', {
+      level: 'warning',
+      tags: { client: key.clientId, header_client: header.clientId },
+    });
+  }
+  return key.clientId;
+}
+
+type LeaderboardKey = { clientId: string; keyId: string };
+
+type KeyCheck =
+  | { verdict: 'valid'; key: LeaderboardKey }
+  | { verdict: Exclude<LeaderboardKeyVerdict, 'valid'>; response: NextResponse };
+
+/**
+ * The check itself: bearer, then the memory of a rate-limit answer, then
+ * apps/auth. A rate-limit answer is remembered before it is returned, and while
+ * it is remembered the key is refused here with no call to apps/auth: there,
+ * each refused verify spends one unit of the key's daily budget.
+ */
+async function checkLeaderboardKey(request: NextRequest): Promise<KeyCheck> {
+  const token = bearerOf(request);
+  if (token === null) return { verdict: 'missing', response: invalidKeyResponse() };
+
+  try {
+    const rememberedMs = rateLimitedFor(token);
+    if (rememberedMs !== null) return { verdict: 'limited', response: keyRateLimitResponse(rememberedMs) };
+
+    const result = await verifyServiceKey('leaderboard', token);
+    if (result.valid) return { verdict: 'valid', key: { clientId: result.clientId, keyId: result.keyId } };
+    if (!('limited' in result)) return { verdict: 'refused', response: invalidKeyResponse() };
+    if (result.limited === 'budget') return { verdict: 'limited', response: keyBudgetResponse() };
+    rememberRateLimited(token, result.retryAfterMs);
+    return { verdict: 'limited', response: keyRateLimitResponse(result.retryAfterMs) };
+  } catch (error) {
+    if (error instanceof AuthServiceUnavailableError) {
+      console.warn('[leaderboard] chat-completions key verify unavailable', { status: error.status });
+    } else {
+      // Only the error's name on the log line: nothing there may carry the caller's key.
+      console.error(
+        authServiceConfigured()
+          ? '[leaderboard] chat-completions key check failed'
+          : '[leaderboard] chat-completions key check failed: apps/auth is not configured (AUTH_URL and its companions)',
+        { name: error instanceof Error ? error.name : typeof error }
+      );
+      Sentry.captureException(error);
+    }
+    return { verdict: 'unverified', response: authUnavailableResponse() };
+  }
+}
+
+/**
+ * The key gate (#441, spec §4), run after the per-IP cap and before the body is
+ * read. Resolves with the request's attribution, or with the response that ends
+ * it: 401 for a missing or refused key, 429 for a key at a limit, 503 when
+ * apps/auth gives no usable answer. It fails closed: nothing but a valid
+ * verdict from apps/auth is served, and any failure of the check itself
+ * (apps/auth not configured on this server included) is the same 503, never a
+ * bare 500. The verdict and key id are recorded; the key never is.
+ */
+async function authorizeLeaderboardRequest(
+  request: NextRequest
+): Promise<{ client: string } | { response: NextResponse }> {
+  const check = await checkLeaderboardKey(request);
+
+  Sentry.setTag('leaderboard_key_verdict', check.verdict);
+  console.log(
+    '[leaderboard] chat-completions key verdict',
+    check.verdict === 'valid' ? { verdict: check.verdict, keyId: check.key.keyId } : { verdict: check.verdict }
+  );
+
+  return check.verdict === 'valid'
+    ? { client: keyAttribution(request, check.key) }
+    : { response: check.response };
 }
 
 let cachedSystemUserId: string | null = null;
@@ -260,14 +391,12 @@ function extractLetter(text: string): string {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const authError = authorize(request);
-  if (authError) return authError;
+  const ip = getClientIp(request);
+  const { allowed, retryAfter } = checkRateLimit(RATE_LIMIT_BUCKET + ip, RATE_LIMIT_PER_MINUTE);
+  if (!allowed) return ipRateLimitResponse(retryAfter);
 
-  // Authenticated callers bypass the IP rate limiter (the leaderboard
-  // sequentially fires 10k+ requests; the IP limit would 429 them).
-  // Unauthenticated calls never reach this point — `authorize` returns
-  // 401 first — but keep this in the auth-bypass shape so future callers
-  // with optional auth Just Work.
+  const gate = await authorizeLeaderboardRequest(request);
+  if ('response' in gate) return gate.response;
 
   let body: unknown;
   try {
@@ -337,10 +466,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   Sentry.setTag('letter_answer_mode', String(letterAnswerMode));
   Sentry.setTag('leaderboard_model', requestedModel);
 
-  // Per-request client attribution from X-Ansari-Client (spec 56). `source`
-  // stays SOURCE_TAG ('leaderboard'); `client` is the orthogonal axis, NULL
-  // when the header is absent.
-  const client = getClientId(request);
+  // `source` stays SOURCE_TAG ('leaderboard'); `client` is the key's client id
+  // (#441), which names the harness. X-Ansari-Client never decides it.
+  const client = gate.client;
 
   const facilitatorMessages = toFacilitatorMessages(rewritten);
 
@@ -459,7 +587,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 
 // Health check: GET responds with a tiny JSON body so the leaderboard
-// can verify the route exists before doing any auth-sensitive call.
+// can verify the route exists before doing any auth-sensitive call. It takes
+// no key and makes no call to apps/auth.
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {

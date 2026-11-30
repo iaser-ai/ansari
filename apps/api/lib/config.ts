@@ -110,10 +110,6 @@ export const envSchema = z.object({
   USUL_API_TOKEN: z.string().min(1, 'USUL_API_TOKEN is required'),
   USUL_BASE_URL: z.string().default('https://api.usul.ai/v1/vector-search'),
 
-  // External evaluation harnesses (e.g. IslamicMMLU leaderboard) authenticate
-  // against /v1/chat/completions with this bearer token. Optional in dev.
-  LEADERBOARD_API_KEY: z.string().min(32).optional(),
-
   // How /v2/mcp-complete treats its service key (#314): `log-only` verifies
   // and records the verdict but serves anyway (the rollout week); `enforce`
   // (the default when unset) refuses a missing or invalid key. Any other value
@@ -300,12 +296,6 @@ export const config = {
         apiToken: getEnv().USUL_API_TOKEN,
         baseUrl: getEnv().USUL_BASE_URL,
       },
-    };
-  },
-
-  get leaderboard() {
-    return {
-      apiKey: getEnv().LEADERBOARD_API_KEY,
     };
   },
 

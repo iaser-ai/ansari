@@ -2,7 +2,10 @@
  * Tests for the OpenAI-compatible /v1/chat/completions adapter (Spec 19).
  *
  * Behavior under test:
- *  - Auth: missing/invalid bearer → 401; missing LEADERBOARD_API_KEY → 503.
+ *  - Auth: the caller presents a leaderboard service key (#441), verified at
+ *    apps/auth per request. Here that one call is stubbed with a valid answer
+ *    (helpers/leaderboard-key.ts); the gate's own cases are in
+ *    chat-completions-key.test.ts.
  *  - Body validation: stream:true → 400, invalid JSON → 400.
  *  - Letter-answer mode kicks in when max_tokens <= 16 or the prompt
  *    contains an MCQ pattern; the response content is reduced to the
@@ -12,19 +15,30 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
+import {
+  installLeaderboardKeyStub,
+  withLeaderboardKey,
+  LEADERBOARD_TEST_CLIENT_ID,
+  type LeaderboardKeyStub,
+} from './helpers/leaderboard-key';
 
-const API_KEY = 'test-leaderboard-key-must-be-at-least-32-chars-long';
+let keyStub: LeaderboardKeyStub;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
   process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test';
   process.env.GEMINI_API_KEY = 'test-gemini-key';
   process.env.KALEMAT_API_KEY = 'test-kalemat-key';
   process.env.USUL_API_TOKEN = 'test-usul-token';
   process.env.ENVIRONMENT = 'development';
-  process.env.LEADERBOARD_API_KEY = API_KEY;
   // Inkling (issue #74) is opt-in per test; default = unset.
   delete process.env.TINKER_API_KEY;
+  keyStub = await installLeaderboardKeyStub();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 // Default-allow mocks for DB and facilitator. Individual tests override.
@@ -106,7 +120,7 @@ function setupSuccessfulMocks(text = 'Sample answer', usage?: Record<string, num
   mockRunFacilitator.mockReturnValue(facilitatorEmits(text, usage));
 }
 
-const AUTH = { authorization: `Bearer ${API_KEY}` };
+const AUTH = withLeaderboardKey();
 const MCQ_PROMPT =
   'Which of the following is a pillar of Islam?\nA) Salah\nB) Yoga\nC) Meditation\nD) Tai chi';
 
@@ -126,40 +140,21 @@ describe('POST /v1/chat/completions', () => {
     expect(body.error.code).toBe('invalid_api_key');
   });
 
-  it('rejects requests with the wrong bearer token (401)', async () => {
+  it('a request without a key is refused before the body is read, with no call to apps/auth', async () => {
     const { POST } = await import('../src/app/api/v1/chat/completions/route');
-    const res = await POST(
-      makeRequest(
-        { model: 'ansari-facilitator', messages: [{ role: 'user', content: 'hi' }] },
-        { authorization: 'Bearer wrong-key' }
-      )
-    );
+    const res = await POST(makeRequest('{not valid json'));
     expect(res.status).toBe(401);
+    expect(keyStub.verifyCalls()).toBe(0);
+    expect(mockRunFacilitator).not.toHaveBeenCalled();
   });
 
-  it('rejects a wrong key of the SAME length (constant-time content compare, spec 4)', async () => {
-    // Same byte-length as API_KEY but different content — exercises the
-    // timingSafeEqual content comparison, not just the length short-circuit.
-    const sameLenWrong = 'X'.repeat(API_KEY.length);
-    const { POST } = await import('../src/app/api/v1/chat/completions/route');
-    const res = await POST(
-      makeRequest(
-        { model: 'ansari-facilitator', messages: [{ role: 'user', content: 'hi' }] },
-        { authorization: `Bearer ${sameLenWrong}` }
-      )
-    );
-    expect(res.status).toBe(401);
-  });
-
-  it('returns 503 when LEADERBOARD_API_KEY is not configured', async () => {
-    delete process.env.LEADERBOARD_API_KEY;
+  it('a request with a key is verified at apps/auth once', async () => {
     const { POST } = await import('../src/app/api/v1/chat/completions/route');
     const res = await POST(
       makeRequest({ model: 'ansari-facilitator', messages: [{ role: 'user', content: 'hi' }] }, AUTH)
     );
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body.error.code).toBe('not_configured');
+    expect(res.status).toBe(200);
+    expect(keyStub.verifyCalls()).toBe(1);
   });
 
   it('rejects stream:true requests (400)', async () => {
@@ -283,7 +278,7 @@ describe('POST /v1/chat/completions', () => {
     });
   });
 
-  it('attributes the thread + messages from X-Ansari-Client (source stays leaderboard) — spec 56', async () => {
+  it("attributes the thread + messages to the key's client, never to X-Ansari-Client (source stays leaderboard) — #441", async () => {
     setupSuccessfulMocks('Some answer');
     const { POST } = await import('../src/app/api/v1/chat/completions/route');
 
@@ -296,15 +291,18 @@ describe('POST /v1/chat/completions', () => {
 
     // Thread carries client (not just messages) while source stays leaderboard.
     expect(mockCreateThread).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'leaderboard', client: 'muslimpedia' }),
+      expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID }),
       expect.anything()
     );
+    expect(mockCreateMessage.mock.calls.length).toBeGreaterThan(0);
     for (const [arg] of mockCreateMessage.mock.calls) {
-      expect(arg).toEqual(expect.objectContaining({ source: 'leaderboard', client: 'muslimpedia' }));
+      expect(arg).toEqual(
+        expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID })
+      );
     }
   });
 
-  it('client is null when the header is absent (unchanged behavior) — spec 56', async () => {
+  it("client is the key's client when the header is absent — #441", async () => {
     setupSuccessfulMocks('Some answer');
     const { POST } = await import('../src/app/api/v1/chat/completions/route');
 
@@ -313,7 +311,7 @@ describe('POST /v1/chat/completions', () => {
     );
 
     expect(mockCreateThread).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'leaderboard', client: null }),
+      expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID }),
       expect.anything()
     );
   });

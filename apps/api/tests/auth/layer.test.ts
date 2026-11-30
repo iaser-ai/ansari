@@ -488,17 +488,8 @@ describe('scenario 25: ownership is unchanged on the switched routes', () => {
 });
 
 describe('the machine callers, both directions', () => {
-  const LEADERBOARD_KEY = 'leaderboard-key-for-the-layer-suite-0123456789';
-
-  beforeEach(() => {
-    process.env.LEADERBOARD_API_KEY = LEADERBOARD_KEY;
-    resetEnvCache();
-  });
-
-  afterEach(() => {
-    delete process.env.LEADERBOARD_API_KEY;
-    resetEnvCache();
-  });
+  // A leaderboard service key in the issued shape (#441). No variable holds one.
+  const LEADERBOARD_KEY = `ansari_lb_development_${'qT'.repeat(32)}`;
 
   it('a user JWT on /api/v1/chat/completions gets 401 and is never verified as a JWT', async () => {
     const { access } = await registerUser(nextEmail('machine'));
@@ -511,7 +502,7 @@ describe('the machine callers, both directions', () => {
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).startsWith(service.publicUrl))).toHaveLength(0);
   });
 
-  it('LEADERBOARD_API_KEY on a JWT route gets 401', async () => {
+  it('a leaderboard service key on a JWT route gets 401', async () => {
     expect(await call(threadsGet, { token: LEADERBOARD_KEY })).toEqual({
       status: 401,
       body: { detail: 'Invalid or expired token' },

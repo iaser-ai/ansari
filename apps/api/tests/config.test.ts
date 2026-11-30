@@ -47,6 +47,19 @@ describe('config env validation', () => {
     expect(config).not.toHaveProperty('admin');
   });
 
+  it('carries no leaderboard secret (#441): LEADERBOARD_API_KEY set is ignored, whatever its value', () => {
+    // An operator who has not deleted the variable yet is not locked out, even
+    // with a value the old schema refused (shorter than 32 characters).
+    for (const value of ['an-old-static-leaderboard-secret-0123456789', 'short']) {
+      process.env.LEADERBOARD_API_KEY = value;
+      resetEnvCache();
+      const env = getEnv() as Record<string, unknown>;
+      expect(env).not.toHaveProperty('LEADERBOARD_API_KEY');
+      expect(JSON.stringify(env)).not.toContain(value);
+    }
+    expect(config).not.toHaveProperty('leaderboard');
+  });
+
   it('rejects a missing required var (DATABASE_URL)', () => {
     delete process.env.DATABASE_URL;
     resetEnvCache();
