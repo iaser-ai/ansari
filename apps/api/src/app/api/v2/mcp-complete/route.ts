@@ -15,7 +15,8 @@ import { createThread, createMessage, persistOrphanToolCalls } from '@/lib/db/th
 import { CLIENT_HEADER, getClientId } from '@/lib/attribution';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
-import { AuthServiceUnavailableError, isServiceKeyShape, verifyServiceKey } from '@/lib/auth-service/client';
+import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
+import { bearerOf } from '@/lib/auth-service/limited-keys';
 import { parseClientId } from '@ansari/types/attribution';
 
 const CONCISE_INSTRUCTION =
@@ -78,20 +79,6 @@ function applyRateLimit(request: NextRequest): NextResponse | null {
 type McpKeyVerdict = 'valid' | 'missing' | 'refused' | 'unverified';
 
 /**
- * The bearer token, or null when the header is absent or malformed
- * (case-insensitive scheme, one token, no whitespace) or the token is outside
- * the envelope apps/auth's verify route reads (printable ASCII, 1–256
- * characters). Such a token can never be a key; sent on, apps/auth would answer
- * 400 and the request would get a 503 instead of the 401 it deserves.
- */
-function bearerOf(request: NextRequest): string | null {
-  const header = request.headers.get('authorization');
-  if (header === null) return null;
-  const token = /^Bearer ([^\s]+)$/i.exec(header)?.[1];
-  return token !== undefined && isServiceKeyShape(token) ? token : null;
-}
-
-/**
  * On a valid key the thread belongs to the key's client (#320), never to the
  * header or `?src=`. The header is parsed alone, so getClientId's own
  * invalid-header warning never fires here; a header that is malformed or names
@@ -132,7 +119,7 @@ async function authorizeMcpRequest(
     verdict = 'missing';
   } else {
     try {
-      const result = await verifyServiceKey(token);
+      const result = await verifyServiceKey('ansari-mcp', token);
       if (result.valid) {
         verdict = 'valid';
         key = { clientId: result.clientId, keyId: result.keyId };

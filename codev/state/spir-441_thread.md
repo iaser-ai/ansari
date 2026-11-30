@@ -110,3 +110,20 @@ How the "no relation check" claim is tested: the route's `now` option is read on
 Pinned plugin facts, against the real plugin (`service-verify-leaderboard.test.ts`): a window refusal spends one unit of `remaining`, returns `key: null`, and carries the wait at `error.details.tryAgainIn` as a number within the window.
 
 Not done in this phase, on purpose: mutation checks of the dispatch. The plan schedules mutation checks in phase 4, in a scratch worktree; I will include the verify route's dispatch and disclosure there.
+
+## 2026-12-01 — phase 2 checked and reviewed; implement phase 3 (apps/api verify client per service)
+
+Phase 2: `porch done` passed in one run (build pass, tests pass in 629.4 s under the serial check). Codex APPROVE, Claude APPROVE, Gemini lane skipped again (`agy` not installed). Review notes taken in `4703a4c9` (two comments, one new test, one test's key window made time-independent). That commit landed after porch's phase 2 check, so the first full check covering it is phase 3's. A context refresh ran at `plan-phase:phase_3`.
+
+Phase 3 built:
+
+- `apps/api/lib/auth-service/client.ts`: `verifyServiceKey(service, key)`. `SERVICE_VERIFY_CONTRACTS` holds, per service, the permission set sent, the client-id rule and whether limited answers are in contract. They are literals (apps/api may not import `@ansari/auth`); `verify-service-key.test.ts` compares them with the registry by relative import: the same service names as the entries with `verify !== null`, the same permission sets, `limited` equal to `discloseLimits`, and the client-id rule agreeing with the registry's on a list of samples.
+- Verdicts: valid, refused, and for the leaderboard only `limited: 'rate'` with `retryAfterMs` (an integer of zero or more) or `limited: 'budget'`. The refusal and limited bodies are strict. On the MCP path a limited body or a `leaderboard*` client id throws `AuthServiceUnavailableError`; on the leaderboard path an `ansari-mcp*` client id throws. The `'ansari-mcp'` overload's return type has no limited verdict.
+- One thing left as it was: the VALID answer's schema is not strict (an unknown extra field on a valid answer is ignored), as before this spec, for both services. Making it strict would change the MCP path's behaviour, which this phase must not. The refusal and limited shapes are the strict ones.
+- `apps/api/lib/auth-service/limited-keys.ts` (new): `rememberRateLimited(key, retryAfterMs, now?)` and `rateLimitedFor(key, now?)`; keyed by SHA-256 hex of the key; held for the stated time, at least 1 s, at most 24 h; cleared when it reaches 10,000 entries; expired entries dropped on read; `resetLimitedKeys()` for tests. The clock is an optional `now` argument defaulting to `Date.now()`. `limitedKeyHashes()` is exported for the tests that check what is stored.
+- `bearerOf` moved there from `mcp-complete/route.ts`, unchanged; `isServiceKeyShape` stays in `client.ts`. The route's one call is now `verifyServiceKey('ansari-mcp', token)`. Nothing else in the route changed.
+- Existing MCP tests: `verify-service-key.test.ts` calls changed from `verifyServiceKey(KEY)` to `verifyServiceKey('ansari-mcp', KEY)` (forced by the signature); no expectation changed. `tests/helpers/mcp-key.ts` did not need a change.
+
+Nothing calls the memory yet: the route gate that uses it is phase 4.
+
+Checked by hand before `porch done`: `tsc --noEmit` in apps/api clean; eslint clean on the changed source; `verify-service-key`, `limited-keys`, `mcp-complete-key`, `mcp-complete`, `route-persistence-rollback` and the source-scan suites, 241 passed and 3 skipped.

@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_SERVICE_TIMEOUT_MS,
   AuthServiceUnavailableError,
+  SERVICE_VERIFY_CONTRACTS,
   SERVICE_VERIFY_PATH,
   verifyServiceKey,
+  type VerifiableService,
 } from '@/lib/auth-service/client';
+import { serviceUsers } from '../../../../packages/auth/src';
 import { setApiEnv, TEST_LAYER_ORIGIN } from './helpers';
 
 /**
@@ -16,6 +19,7 @@ import { setApiEnv, TEST_LAYER_ORIGIN } from './helpers';
 
 const AUTH_URL = 'https://auth.verify-test.example';
 const KEY = 'ansari_mcp_test_key_value_0123456789';
+const LB_KEY = 'ansari_lb_test_key_value_0123456789';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -52,7 +56,7 @@ afterEach(() => {
 describe('verifyServiceKey: the request', () => {
   it('POSTs exactly { key, permissions: { mcp: [complete] } } to the verify path, with no Authorization', async () => {
     answer(200, { valid: false });
-    await verifyServiceKey(KEY);
+    await verifyServiceKey('ansari-mcp', KEY);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
@@ -73,7 +77,7 @@ describe('verifyServiceKey: the request', () => {
 describe('verifyServiceKey: the verdicts', () => {
   it('a 200 valid answer maps to { valid, clientId, keyId }', async () => {
     answer(200, { valid: true, client_id: 'ansari-mcp', key_id: 'key-1' });
-    await expect(verifyServiceKey(KEY)).resolves.toStrictEqual({
+    await expect(verifyServiceKey('ansari-mcp', KEY)).resolves.toStrictEqual({
       valid: true,
       clientId: 'ansari-mcp',
       keyId: 'key-1',
@@ -82,19 +86,19 @@ describe('verifyServiceKey: the verdicts', () => {
 
   it('a suffixed ansari-mcp client id is accepted', async () => {
     answer(200, { valid: true, client_id: 'ansari-mcp-partner.v2', key_id: 'key-2' });
-    await expect(verifyServiceKey(KEY)).resolves.toMatchObject({ clientId: 'ansari-mcp-partner.v2' });
+    await expect(verifyServiceKey('ansari-mcp', KEY)).resolves.toMatchObject({ clientId: 'ansari-mcp-partner.v2' });
   });
 
   it('a 200 { valid: false } maps to { valid: false }', async () => {
     answer(200, { valid: false });
-    await expect(verifyServiceKey(KEY)).resolves.toStrictEqual({ valid: false });
+    await expect(verifyServiceKey('ansari-mcp', KEY)).resolves.toStrictEqual({ valid: false });
   });
 });
 
 describe('verifyServiceKey: everything else fails closed', () => {
   it('a network error', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
-    expect(await unavailable(verifyServiceKey(KEY))).toBeNull();
+    expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBeNull();
   });
 
   it(`an answer slower than ${AUTH_SERVICE_TIMEOUT_MS} ms aborts`, async () => {
@@ -114,7 +118,7 @@ describe('verifyServiceKey: everything else fails closed', () => {
     );
 
     let settled = false;
-    const result = unavailable(verifyServiceKey(KEY)).finally(() => {
+    const result = unavailable(verifyServiceKey('ansari-mcp', KEY)).finally(() => {
       settled = true;
     });
     await vi.advanceTimersByTimeAsync(AUTH_SERVICE_TIMEOUT_MS - 1);
@@ -128,12 +132,12 @@ describe('verifyServiceKey: everything else fails closed', () => {
     fetchMock.mockResolvedValue(
       new Response(status === 204 ? null : JSON.stringify({ valid: false }), { status })
     );
-    expect(await unavailable(verifyServiceKey(KEY))).toBe(status);
+    expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBe(status);
   });
 
   it('a 200 that is not JSON', async () => {
     answer(200, '<html>not json</html>', true);
-    expect(await unavailable(verifyServiceKey(KEY))).toBe(200);
+    expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBe(200);
   });
 
   it.each([
@@ -152,6 +156,149 @@ describe('verifyServiceKey: everything else fails closed', () => {
     ['an array', [{ valid: false }]],
   ])('a 200 with %s', async (_label, body) => {
     answer(200, body);
-    expect(await unavailable(verifyServiceKey(KEY))).toBe(200);
+    expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBe(200);
+  });
+});
+
+/**
+ * The leaderboard service (#441): its own permission set and client-id rule,
+ * and the two "limited" answers, which are inside its contract only.
+ */
+
+describe('verifyServiceKey: the per-service contracts match the registry', () => {
+  const served = Object.entries(serviceUsers.SERVICES).filter(([, entry]) => entry.verify !== null);
+
+  it('apps/api verifies exactly the services apps/auth\'s verify route serves', () => {
+    expect(served.length).toBeGreaterThan(0);
+    expect(Object.keys(SERVICE_VERIFY_CONTRACTS).sort()).toStrictEqual(served.map(([name]) => name).sort());
+  });
+
+  it.each(Object.keys(SERVICE_VERIFY_CONTRACTS) as VerifiableService[])(
+    '%s: the permission set, the limited flag and the client-id rule are the registry\'s',
+    (service) => {
+      const contract = SERVICE_VERIFY_CONTRACTS[service];
+      const entry = serviceUsers.SERVICES[service];
+      expect(contract.permissions).toStrictEqual(entry.permissions);
+      expect(contract.limited).toBe(entry.verify.discloseLimits);
+      const samples = [
+        'ansari-mcp',
+        'ansari-mcp-partner.v2',
+        'leaderboard',
+        'leaderboard-islamicmmlu',
+        'leaderboardx',
+        'ansari-mcpx',
+        'askansari-whatsapp',
+        'LEADERBOARD',
+        `leaderboard-${'a'.repeat(53)}`,
+        `ansari-mcp-${'a'.repeat(54)}`,
+        '',
+      ];
+      for (const sample of samples) {
+        expect([sample, contract.isClientId(sample)]).toStrictEqual([sample, entry.clientId.accepts(sample)]);
+      }
+      expect(samples.some((sample) => contract.isClientId(sample))).toBe(true);
+    }
+  );
+});
+
+describe('verifyServiceKey: the leaderboard request', () => {
+  it('POSTs exactly { key, permissions: { leaderboard: [complete] } }', async () => {
+    answer(200, { valid: false });
+    await verifyServiceKey('leaderboard', LB_KEY);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(String(url)).toBe(`${AUTH_URL}${SERVICE_VERIFY_PATH}`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toStrictEqual({
+      key: LB_KEY,
+      permissions: { leaderboard: ['complete'] },
+    });
+    const headers = init.headers as Record<string, string>;
+    expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('authorization');
+  });
+});
+
+describe('verifyServiceKey: the leaderboard verdicts', () => {
+  it.each(['leaderboard', 'leaderboard-islamicmmlu'])('a valid answer for client id %s', async (clientId) => {
+    answer(200, { valid: true, client_id: clientId, key_id: 'key-lb-1' });
+    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+      valid: true,
+      clientId,
+      keyId: 'key-lb-1',
+    });
+  });
+
+  it('a 200 { valid: false } maps to { valid: false }', async () => {
+    answer(200, { valid: false });
+    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({ valid: false });
+  });
+
+  it.each([0, 1, 59_999, 86_400_000])('limited: rate with retry_after_ms %i is a limited verdict', async (ms) => {
+    answer(200, { valid: false, limited: 'rate', retry_after_ms: ms });
+    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+      valid: false,
+      limited: 'rate',
+      retryAfterMs: ms,
+    });
+  });
+
+  it('limited: budget is a limited verdict with no time', async () => {
+    answer(200, { valid: false, limited: 'budget' });
+    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+      valid: false,
+      limited: 'budget',
+    });
+  });
+});
+
+describe('verifyServiceKey: the leaderboard path fails closed on everything else', () => {
+  it('a network error', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBeNull();
+  });
+
+  it.each([500, 429, 404, 401, 400, 204, 302])('a %i', async (status) => {
+    fetchMock.mockResolvedValue(
+      new Response(status === 204 ? null : JSON.stringify({ valid: false, limited: 'budget' }), { status })
+    );
+    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBe(status);
+  });
+
+  it.each([
+    ['an ansari-mcp client_id', { valid: true, client_id: 'ansari-mcp', key_id: 'key-1' }],
+    ['a suffixed ansari-mcp client_id', { valid: true, client_id: 'ansari-mcp-partner', key_id: 'key-1' }],
+    ['a client_id of askansari-whatsapp', { valid: true, client_id: 'askansari-whatsapp', key_id: 'key-1' }],
+    ['a client_id of leaderboardx', { valid: true, client_id: 'leaderboardx', key_id: 'key-1' }],
+    ['valid: true with an empty key_id', { valid: true, client_id: 'leaderboard', key_id: '' }],
+    ['a negative retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: -1 }],
+    ['a fractional retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: 1.5 }],
+    ['a string retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: '1000' }],
+    ['a null retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: null }],
+    ['limited: rate without retry_after_ms', { valid: false, limited: 'rate' }],
+    ['limited: budget with retry_after_ms', { valid: false, limited: 'budget', retry_after_ms: 1000 }],
+    ['an unknown limited value', { valid: false, limited: 'window' }],
+    ['limited: true', { valid: false, limited: true }],
+    ['limited: rate with an extra field', { valid: false, limited: 'rate', retry_after_ms: 1000, code: 'RATE_LIMITED' }],
+    ['limited: budget with an extra field', { valid: false, limited: 'budget', remaining: 0 }],
+    ['valid: true with limited', { valid: true, limited: 'rate', retry_after_ms: 1000 }],
+    ['valid: false with extra detail', { valid: false, reason: 'expired' }],
+    ['null', null],
+  ])('a 200 with %s', async (_label, body) => {
+    answer(200, body);
+    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBe(200);
+  });
+});
+
+describe('verifyServiceKey: the MCP path stays closed to the leaderboard\'s answers', () => {
+  it.each([
+    ['limited: rate', { valid: false, limited: 'rate', retry_after_ms: 1000 }],
+    ['limited: rate at zero', { valid: false, limited: 'rate', retry_after_ms: 0 }],
+    ['limited: budget', { valid: false, limited: 'budget' }],
+    ['a leaderboard client_id', { valid: true, client_id: 'leaderboard', key_id: 'key-1' }],
+    ['a suffixed leaderboard client_id', { valid: true, client_id: 'leaderboard-islamicmmlu', key_id: 'key-1' }],
+  ])('a 200 with %s', async (_label, body) => {
+    answer(200, body);
+    expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBe(200);
   });
 });
