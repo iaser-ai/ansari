@@ -11,6 +11,7 @@ import {
   rememberRateLimited,
   resetLimitedKeys,
 } from '@/lib/auth-service/limited-keys';
+import { serviceUsers } from '../../../../packages/auth/src';
 
 /**
  * The memory of a rate-limit answer (spec 441 §2) under an explicit clock, and
@@ -45,6 +46,14 @@ describe('the rate-limit answer memory', () => {
     expect(rateLimitedFor(KEY, T0)).toBe(1_000);
     expect(rateLimitedFor(KEY, T0 + 999)).toBe(1);
     expect(rateLimitedFor(KEY, T0 + 1_000)).toBeNull();
+  });
+
+  it('the longest hold is the longest rate-limit window any verified service allows', () => {
+    const windows = Object.values(serviceUsers.SERVICES)
+      .filter((entry) => entry.verify !== null)
+      .map((entry) => entry.bounds.rateLimitTimeWindow.max);
+    expect(windows.length).toBeGreaterThan(0);
+    expect(LIMITED_KEY_MAX_HOLD_MS).toBe(Math.max(...windows));
   });
 
   it('a stated time over 24 hours is held for 24 hours', () => {

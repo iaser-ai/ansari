@@ -127,3 +127,12 @@ Phase 3 built:
 Nothing calls the memory yet: the route gate that uses it is phase 4.
 
 Checked by hand before `porch done`: `tsc --noEmit` in apps/api clean; eslint clean on the changed source; `verify-service-key`, `limited-keys`, `mcp-complete-key`, `mcp-complete`, `route-persistence-rollback` and the source-scan suites, 241 passed and 3 skipped.
+
+## 2026-12-01 — phase 3 checked and reviewed (iteration 1)
+
+`porch done` passed in one run: build 41.0 s, tests 549.9 s under the serial check. This run also covers `4703a4c9`.
+
+Reviews: Claude APPROVE, Codex REQUEST_CHANGES, Gemini lane skipped (`agy` not installed).
+
+- Codex: the valid answer's schema was not strict, so `{ valid: true, client_id, key_id, limited: 'rate' }` would be accepted with the extra field dropped. Codex also said an existing test fails because of it; that part is wrong (the case it names had no `client_id` and was refused for that reason; the suite was green in porch's check). The point itself stands and the plan does list "an extra field" as an error, so **the valid answer is now strict for both services**. This reverses the choice recorded in the phase 3 entry above. Effect on MCP: none against apps/auth as it is, whose valid body is exactly `{ valid, client_id, key_id }`; an apps/auth that ever adds a field to it would now get 503 from apps/api until both change together, which is the same rule the refusal body already had. No existing MCP test expectation changed; two cases were added on each path (a valid answer that also says limited, a valid answer with an extra field).
+- Claude's notes taken: the registry comparison now also pins the order of the permission set (apps/auth matches it in order); a test pins `LIMITED_KEY_MAX_HOLD_MS` to the longest rate-limit window any verified service's bounds allow. Left as they are: `limited-keys.ts` also holding `bearerOf` (the plan's choice), and `>=` against `rate-limit.ts`'s `>` at the size bound.

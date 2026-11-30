@@ -179,6 +179,8 @@ describe('verifyServiceKey: the per-service contracts match the registry', () =>
       const contract = SERVICE_VERIFY_CONTRACTS[service];
       const entry = serviceUsers.SERVICES[service];
       expect(contract.permissions).toStrictEqual(entry.permissions);
+      // apps/auth matches the set entry by entry, in order; toStrictEqual does not compare key order.
+      expect(JSON.stringify(contract.permissions)).toBe(JSON.stringify(entry.permissions));
       expect(contract.limited).toBe(entry.verify.discloseLimits);
       const samples = [
         'ansari-mcp',
@@ -281,7 +283,9 @@ describe('verifyServiceKey: the leaderboard path fails closed on everything else
     ['limited: true', { valid: false, limited: true }],
     ['limited: rate with an extra field', { valid: false, limited: 'rate', retry_after_ms: 1000, code: 'RATE_LIMITED' }],
     ['limited: budget with an extra field', { valid: false, limited: 'budget', remaining: 0 }],
-    ['valid: true with limited', { valid: true, limited: 'rate', retry_after_ms: 1000 }],
+    ['a valid answer that also says limited', { valid: true, client_id: 'leaderboard', key_id: 'key-1', limited: 'rate', retry_after_ms: 1000 }],
+    ['a valid answer with an extra field', { valid: true, client_id: 'leaderboard', key_id: 'key-1', owner: 'x' }],
+    ['valid: true with a limited body', { valid: true, limited: 'rate', retry_after_ms: 1000 }],
     ['valid: false with extra detail', { valid: false, reason: 'expired' }],
     ['null', null],
   ])('a 200 with %s', async (_label, body) => {
@@ -297,6 +301,8 @@ describe('verifyServiceKey: the MCP path stays closed to the leaderboard\'s answ
     ['limited: budget', { valid: false, limited: 'budget' }],
     ['a leaderboard client_id', { valid: true, client_id: 'leaderboard', key_id: 'key-1' }],
     ['a suffixed leaderboard client_id', { valid: true, client_id: 'leaderboard-islamicmmlu', key_id: 'key-1' }],
+    ['a valid answer that also says limited', { valid: true, client_id: 'ansari-mcp', key_id: 'key-1', limited: 'budget' }],
+    ['a valid answer with an extra field', { valid: true, client_id: 'ansari-mcp', key_id: 'key-1', owner: 'x' }],
   ])('a 200 with %s', async (_label, body) => {
     answer(200, body);
     expect(await unavailable(verifyServiceKey('ansari-mcp', KEY))).toBe(200);

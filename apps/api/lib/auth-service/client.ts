@@ -194,11 +194,13 @@ const limitedSchemas = [
 
 function answerSchemaFor(service: VerifiableService) {
   const contract = SERVICE_VERIFY_CONTRACTS[service];
-  const valid = z.object({
-    valid: z.literal(true),
-    client_id: z.string().refine(contract.isClientId),
-    key_id: z.string().min(1),
-  });
+  const valid = z
+    .object({
+      valid: z.literal(true),
+      client_id: z.string().refine(contract.isClientId),
+      key_id: z.string().min(1),
+    })
+    .strict();
   return z.union([valid, refusedSchema, ...(contract.limited ? limitedSchemas : [])]);
 }
 
@@ -231,8 +233,8 @@ export type ServiceKeyLimitedVerdict =
  *
  * The answers are pinned on both sides: apps/auth's tests assert the
  * byte-identical bodies, and these schemas accept those shapes only. Adding
- * any field to a refusal or limited body on apps/auth turns it into a 503
- * here, so the two change together.
+ * any field to any answer on apps/auth turns it into a 503 here, so the two
+ * change together.
  */
 export function verifyServiceKey(service: 'ansari-mcp', key: string): Promise<ServiceKeyVerdict>;
 export function verifyServiceKey(
