@@ -1,4 +1,4 @@
-// The MCP verify route under the service's own Sentry options (#314: no Sentry
+// The key verify route under the service's own Sentry options (#314, #441: no Sentry
 // event or log line carries the key, any 16-character window of its random
 // part, or the request body). Default integrations stay on, as in production;
 // only the transport is a spy. Its own file: the Console integration patches
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { getEnv, limits, serviceUsers } from '@ansari/auth';
 
-import { MCP_VERIFY_ALERT_MESSAGE, SERVICE_SENTRY_OPTIONS } from '../src/alerts';
+import { LEADERBOARD_VERIFY_ALERT_MESSAGE, MCP_VERIFY_ALERT_MESSAGE, SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { SERVICE_VERIFY_PATH } from '../src/routes/service-verify';
 import { leakedWindows } from './helpers/leak-scan';
 import { startService, type Service } from './helpers/service';
@@ -97,6 +97,62 @@ describe('Sentry events and logs from the verify route', () => {
 
     const consoleText = logged.map((args) => args.map((a) => inspect(a, { depth: 8 })).join(' ')).join('\n');
     expect(consoleText).toContain(MCP_VERIFY_ALERT_MESSAGE);
+    expect(leakedWindows(consoleText, rawKeys)).toEqual([]);
+  });
+  it('a leaderboard request sends under the leaderboard message and leaderboard-verify-* tags, never the MCP ones (#441)', async () => {
+    const LB = { leaderboard: ['complete'] };
+    const prefix = serviceUsers.keyPrefix('leaderboard', getEnv().ENVIRONMENT);
+    const owner = await serviceUsers.createServiceUser(service.db, 'leaderboard');
+    const make = async (body: Record<string, unknown>) => {
+      const { key } = await service.auth.api.createApiKey({ body: { userId: owner.id, prefix, permissions: LB, ...body } });
+      rawKeys.push(key);
+      return key;
+    };
+    const offRule = await make({ metadata: { clientId: 'ansari-mcp-production' }, rateLimitEnabled: false });
+    const windowed = await make({
+      metadata: { clientId: 'leaderboard-islamicmmlu' },
+      rateLimitEnabled: true,
+      rateLimitMax: 1,
+      rateLimitTimeWindow: 3_600_000,
+    });
+    const unknown = `${prefix}${'W'.repeat(64)}`;
+    rawKeys.push(unknown);
+    await Sentry.flush(2000);
+    const before = envelopes.length;
+    const logsBefore = logged.length;
+
+    // client-id-invalid, while the request (with its body) is in flight.
+    expect(await (await post({ key: offRule, permissions: LB })).text()).toBe('{"valid":false}');
+    // key-refused: the second verify inside the key's window is a disclosed limit.
+    expect(await (await post({ key: windowed, permissions: LB })).json()).toMatchObject({ valid: true });
+    expect(await (await post({ key: windowed, permissions: LB })).json()).toMatchObject({ valid: false, limited: 'rate' });
+    // Refusal volume (the off-rule refusal above already counted one).
+    for (let i = 0; i < limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT.max; i++) {
+      expect((await post({ key: unknown, permissions: LB })).status).toBe(200);
+    }
+    // service-user-unresolvable: the owner loses its `service` row; a 500.
+    await service.client.query('delete from auth.account where user_id = $1', [owner.id]);
+    const unlimited = await make({ metadata: { clientId: 'leaderboard-islamicmmlu' }, rateLimitEnabled: false });
+    expect((await post({ key: unlimited, permissions: LB })).status).toBe(500);
+    await Sentry.flush(2000);
+
+    const serialized = JSON.stringify(envelopes.slice(before));
+    for (const kind of ['client-id-invalid', 'key-refused', 'unauthorized-volume', 'service-user-unresolvable']) {
+      expect(serialized).toContain(`${LEADERBOARD_VERIFY_ALERT_MESSAGE}: ${kind}`);
+      expect(serialized).toContain(`leaderboard-verify-${kind}`);
+    }
+    expect(serialized).not.toContain('mcp-verify-');
+    expect(serialized).not.toContain(MCP_VERIFY_ALERT_MESSAGE);
+    expect(leakedWindows(serialized, rawKeys)).toEqual([]);
+    expect(serialized).not.toContain('"permissions"');
+    expect(serialized).not.toContain('retry_after_ms');
+
+    const consoleText = logged
+      .slice(logsBefore)
+      .map((args) => args.map((a) => inspect(a, { depth: 8 })).join(' '))
+      .join('\n');
+    expect(consoleText).toContain(LEADERBOARD_VERIFY_ALERT_MESSAGE);
+    expect(consoleText).toContain('leaderboard key verify failed:');
     expect(leakedWindows(consoleText, rawKeys)).toEqual([]);
   });
 });

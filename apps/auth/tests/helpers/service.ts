@@ -41,7 +41,7 @@ export type ServiceOptions = {
   mailer?: Mailer;
   /** The WhatsApp exchange's alerts and clock. */
   exchange?: ExchangeOptions;
-  /** The MCP verify route's alerts and clock. */
+  /** The verify route's alerts (per served service) and clock. */
   verify?: VerifyOptions;
 };
 

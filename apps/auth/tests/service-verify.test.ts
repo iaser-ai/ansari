@@ -5,7 +5,8 @@
 // which are created in process the way a key made outside the script would be.
 // Spec 314's apps/auth scenarios 1–10, 12, 13 and 15 are here; 11 is in
 // blocked-paths.test.ts, 14 in service-keys.test.ts, and the Sentry leg of 12
-// in service-verify-sentry.test.ts.
+// in service-verify-sentry.test.ts. The `leaderboard` service (#441) and the
+// registry dispatch are in service-verify-leaderboard.test.ts.
 import { inspect } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ let serviceAlerts: ReturnType<typeof createMcpVerifyAlerts>;
 
 function startVerifyService(): Promise<Service> {
   verifyAlerts = createMcpVerifyAlerts({ send: (alert) => alerts.push(alert), now: clock.now });
-  return startService({ verify: { alerts: verifyAlerts, now: clock.now } });
+  return startService({ verify: { alerts: { 'ansari-mcp': verifyAlerts }, now: clock.now } });
 }
 
 type ServiceName = serviceUsers.ServiceName;
@@ -71,6 +72,12 @@ const LIMIT_FLAGS: Record<ServiceName, string[]> = {
     '--client-id', 'ansari-mcp-production',
   ],
   whatsapp: ['--rate-max', '60', '--rate-window', '60', '--daily', '3000'],
+  leaderboard: [
+    '--rate-max', String(limits.LEADERBOARD_KEY_INITIAL.rateLimitMax),
+    '--rate-window', String(limits.LEADERBOARD_KEY_INITIAL.rateLimitTimeWindow / 1000),
+    '--daily', String(limits.LEADERBOARD_KEY_INITIAL.refillAmount),
+    '--client-id', 'leaderboard-islamicmmlu',
+  ],
 };
 
 async function serviceUserOf(on: Service, name: ServiceName): Promise<string> {

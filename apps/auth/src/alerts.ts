@@ -7,10 +7,10 @@
 // identifier in a Sentry event. A per-key alert names the key by its id (a
 // plugin-made UUID that identifies a credential, not a person, and that `list`
 // prints), so the operator can act on it. The one personal id an operator
-// needs, an ineligible user's, goes only in a server log line. The MCP verify
-// route (#314) raises the same per-key kinds through the same factory, with
-// its own thresholds, message and tags.
-import { limits } from '@ansari/auth';
+// needs, an ineligible user's, goes only in a server log line. The key verify
+// route (#314, #441) raises the same per-key kinds through the same factory,
+// once per service it serves, each with its own thresholds, message and tags.
+import { limits, serviceUsers } from '@ansari/auth';
 import * as Sentry from '@sentry/node';
 
 export type ListWalkAlert = {
@@ -138,17 +138,31 @@ export type KeyRefusalCode = 'USAGE_EXCEEDED' | 'RATE_LIMITED';
 export type KeyAlert = Exclude<ExchangeAlert, { kind: 'ineligible-user' }>;
 
 /**
- * Every alert the MCP verify route (#314) raises, on the same terms as the
- * exchange's, with MCP thresholds: a refusal is a `valid: false` answer, and
- * the service user is `ansari-mcp`'s. `client-id-invalid` is a key the plugin
- * accepted whose `client_id` is missing or not `ansari-mcp*` (a key created
- * outside the script); the caller saw `valid: false`. It names the first such
- * key in its window.
+ * Every alert the key verify route raises for one service (#314, #441), on the
+ * same terms as the exchange's, with that service's thresholds: a refusal is a
+ * `valid: false` answer, and the service user is that service's.
+ * `client-id-invalid` is a key the plugin accepted whose `client_id` is missing
+ * or off the service's rule (a key created outside the script); the caller saw
+ * `valid: false`. It names the first such key in its window.
  */
-export type McpVerifyAlert = KeyAlert | { kind: 'client-id-invalid'; keyId: string; windowSeconds: number };
+export type VerifyAlert = KeyAlert | { kind: 'client-id-invalid'; keyId: string; windowSeconds: number };
+
+/** The MCP instance's alerts: the same kinds (the name predates the second service). */
+export type McpVerifyAlert = VerifyAlert;
 
 export const EXCHANGE_ALERT_MESSAGE = 'auth: WhatsApp exchange alert';
 export const MCP_VERIFY_ALERT_MESSAGE = 'auth: MCP key verify alert';
+export const LEADERBOARD_VERIFY_ALERT_MESSAGE = 'auth: leaderboard key verify alert';
+
+/**
+ * The Sentry message and tag prefix of each service the verify route serves.
+ * Exhaustive by type: a new verifiable entry in SERVICES does not compile
+ * until it has labels here (its thresholds are in the entry itself).
+ */
+export const VERIFY_ALERT_LABELS: Record<serviceUsers.VerifiableServiceName, { message: string; tagPrefix: string }> = {
+  'ansari-mcp': { message: MCP_VERIFY_ALERT_MESSAGE, tagPrefix: 'mcp-verify' },
+  leaderboard: { message: LEADERBOARD_VERIFY_ALERT_MESSAGE, tagPrefix: 'leaderboard-verify' },
+};
 
 /** One Sentry event per alert (plus a log line with the same fields), under `message` and the tag `<tagPrefix>-<kind>`. */
 export function keyAlertSender<A extends { kind: string }>(message: string, tagPrefix: string): (alert: A) => void {
@@ -165,8 +179,14 @@ export function keyAlertSender<A extends { kind: string }>(message: string, tagP
 /** One Sentry event (plus a log line with the same fields). */
 export const sendExchangeAlert: (alert: ExchangeAlert) => void = keyAlertSender(EXCHANGE_ALERT_MESSAGE, 'whatsapp-exchange');
 
+/** A service's verify alerts: one Sentry event each (plus a log line), under its message and `<tagPrefix>-<kind>`. */
+export function verifyAlertSender(service: serviceUsers.VerifiableServiceName): (alert: VerifyAlert) => void {
+  const { message, tagPrefix } = VERIFY_ALERT_LABELS[service];
+  return keyAlertSender(message, tagPrefix);
+}
+
 /** One Sentry event (plus a log line with the same fields). */
-export const sendMcpVerifyAlert: (alert: McpVerifyAlert) => void = keyAlertSender(MCP_VERIFY_ALERT_MESSAGE, 'mcp-verify');
+export const sendMcpVerifyAlert: (alert: McpVerifyAlert) => void = verifyAlertSender('ansari-mcp');
 
 /** The fields of a verified key the per-key alerts read, as `verifyApiKey` returns them. */
 export type VerifiedKeyUsage = {
@@ -316,25 +336,36 @@ export function createExchangeAlerts({ send = sendExchangeAlert, now = Date.now 
   };
 }
 
-/** What the MCP verify route reports. */
-export type McpVerifyAlerts = KeyAlerts & {
-  /** A key the plugin accepted carries no `ansari-mcp*` client id; its id names it. */
+/** What the verify route reports for one service. */
+export type VerifyAlerts = KeyAlerts & {
+  /** A key the plugin accepted carries no client id the service's rule accepts; its id names it. */
   clientIdInvalid(keyId: string): void;
 };
 
-export type McpVerifyAlertOptions = {
-  send?: (alert: McpVerifyAlert) => void;
+/** The MCP instance (the name predates the second service). */
+export type McpVerifyAlerts = VerifyAlerts;
+
+export type VerifyAlertOptions = {
+  send?: (alert: VerifyAlert) => void;
   now?: () => number;
 };
 
-/** The MCP verify route's alerts (#314): MCP thresholds, its message and `mcp-verify-*` tags. */
-export function createMcpVerifyAlerts({ send = sendMcpVerifyAlert, now = Date.now }: McpVerifyAlertOptions = {}): McpVerifyAlerts {
-  const core = createKeyAlerts<McpVerifyAlert>({
-    thresholds: {
-      keyWindow: limits.MCP_VERIFY_KEY_ALERT,
-      daily: limits.MCP_VERIFY_DAILY_ALERT,
-      unauthorized: limits.MCP_VERIFY_UNAUTHORIZED_ALERT.max,
-    },
+export type McpVerifyAlertOptions = VerifyAlertOptions;
+
+/**
+ * The verify route's alerts for `service` (#314, #441): the thresholds of its
+ * registry entry (`verify.alerts`), its message and tags (VERIFY_ALERT_LABELS).
+ * Every kind fires at most once per EXCHANGE_ALERT_WINDOW (the floor on a
+ * key's window-volume alert, spec 314 §1). Each service has its own instance,
+ * so one service's refusals never count toward another's.
+ */
+export function createVerifyAlerts(
+  service: serviceUsers.VerifiableServiceName,
+  { send = verifyAlertSender(service), now = Date.now }: VerifyAlertOptions = {}
+): VerifyAlerts {
+  const { keyWindow, daily, unauthorized } = serviceUsers.SERVICES[service].verify.alerts;
+  const core = createKeyAlerts<VerifyAlert>({
+    thresholds: { keyWindow, daily, unauthorized: unauthorized.max },
     keyWindowFloorMs: limits.EXCHANGE_ALERT_WINDOW * 1000,
     send,
     now,
@@ -348,4 +379,9 @@ export function createMcpVerifyAlerts({ send = sendMcpVerifyAlert, now = Date.no
       }
     },
   };
+}
+
+/** The MCP instance (#314): MCP thresholds, its message and `mcp-verify-*` tags. */
+export function createMcpVerifyAlerts(options: McpVerifyAlertOptions = {}): McpVerifyAlerts {
+  return createVerifyAlerts('ansari-mcp', options);
 }

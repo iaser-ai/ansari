@@ -90,3 +90,23 @@ Coverage, by `turbo --dry-run`: the legs run the same six test tasks as the root
 Result for phase 1, one run: build pass, tests pass in 622.6 s. api 1476 passed and 3 skipped; apps/auth 664; packages/auth 313; whatsapp 1086; eval 145; frontend 813.
 
 To list in the review: this override, and the three load-sensitive tests seen under the parallel command (`packages/auth/tests/config/rate-limit.test.ts`, `apps/whatsapp/tests/pythonText.test.ts`, `apps/frontend/lib/worklets.test.ts`).
+
+## 2026-12-01 — phase 1 reviewed; implement phase 2 (verify route generic over the registry)
+
+Phase 1 review: Codex APPROVE, Claude APPROVE, Gemini lane skipped (`agy` not installed). Claude's notes taken: the MCP refusal sentence is byte-identical to the pre-change file (checked against `47556d89~1`); a comment and a blank line tidied in `82b10e36`. One note carried to phase 5: `service-keys.test.ts` pins the runbook's `leaderboard` pattern row to exactly two occurrences, so the runbook section must not add a third row of that shape.
+
+The context refresh offered at `plan-phase:phase_2` was refused (the state file was judged still being written, because I ran the execute step in the same batch as the write). Nothing was cleared; reported to the architect.
+
+Phase 2 built:
+
+- `apps/auth/src/routes/service-verify.ts`: the served list (`SERVED_SERVICES`) is built at run time from every registry entry whose `verify` is not null. A request's `permissions` must equal one served set exactly, which selects the service; owner, prefix and client-id rule are that service's. On the two limit codes there is no relation check for any service; a service with `discloseLimits` answers `{ valid: false, limited: 'rate', retry_after_ms }` or `{ valid: false, limited: 'budget' }` and is not counted as unauthorized; MCP keeps the plain body and its count.
+- `retry_after_ms` is read from `error.details.tryAgainIn` through `unknown`, rounded up, clamped to zero and to the service's longest allowed window; no usable value is 0.
+- `apps/auth/src/alerts.ts`: `createVerifyAlerts(service)` with thresholds from the registry entry and labels from `VERIFY_ALERT_LABELS` (exhaustive over `VerifiableServiceName`). `createMcpVerifyAlerts` is the MCP instance, same message and tags.
+- `VerifyOptions.alerts` is now a per-service record. The one existing setup line in `service-verify.test.ts` changed to match; no MCP expectation changed.
+- The failure log line is `<service> key verify failed:`; MCP's stays `mcp key verify failed:`.
+
+How the "no relation check" claim is tested: the route's `now` option is read only by the relation check, so the new suite injects a counting clock and asserts the count does not move on a limit answer and does move on an unknown key.
+
+Pinned plugin facts, against the real plugin (`service-verify-leaderboard.test.ts`): a window refusal spends one unit of `remaining`, returns `key: null`, and carries the wait at `error.details.tryAgainIn` as a number within the window.
+
+Not done in this phase, on purpose: mutation checks of the dispatch. The plan schedules mutation checks in phase 4, in a scratch worktree; I will include the verify route's dispatch and disclosure there.
