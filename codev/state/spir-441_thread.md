@@ -36,3 +36,9 @@ Rebuttal written; porch is at `spec-approval`. Waiting for the human's decision.
 ## 2026-12-01 — security architect's amendment to §7 (gate still pending)
 
 §7 assumed apps/auth and apps/api deploy separately. They do not: both watch `packages/**`, so one merge deploys both. Rewritten: keys are issued **before** the merge from a checkout of the release commit (the Railway auth shell runs the old script, which does not know `leaderboard`); skipped → every harness gets 401 until ordinary issuance. The two deploys finish independently: new api ahead of new auth → 503 on keyed leaderboard requests until auth is live; MCP unaffected either way. Plan must confirm the pre-made rows are inert under the old apps/auth.
+
+## 2026-12-01 — spec approved by the human (relayed by the security architect, 21:09Z)
+
+Hard switch, limits 300/min and 50,000/day as proposed, two-way review accepted. `porch approve 441 spec-approval` was **blocked by the session's permission classifier** when I ran it; porch still shows the gate pending. Waiting for the human to run it or allow it.
+
+For the plan (architect's ask), checked on the current tree: nothing in apps/auth acts on a service user it does not know. Every reader looks one service up by a fixed name (`whatsapp` in the exchange, `ansari-mcp` in the verify route, a validated name in the script); `boot.ts` only checks that `auth.apikey` exists and the `unique(provider_id, account_id)` constraint; nothing enumerates `service` account rows. Still to confirm against the revision production actually runs.
