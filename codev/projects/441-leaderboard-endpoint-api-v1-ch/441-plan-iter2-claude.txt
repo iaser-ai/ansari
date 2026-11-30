@@ -1,0 +1,42 @@
+I'll verify the plan against the actual codebase.I read the plan, the spec, and the files it targets. Below is what I verified and what I'd still tighten.
+
+## Verified against the tree
+
+- **File paths are accurate.** `packages/auth/src/service-users.ts` (SERVICES, LEGACY_PREFIXES, SECRET_SCANNING_PATTERNS, `scanningPatternFor`, `isAcceptedKeyPrefix`, `clientIdOf`), `packages/auth/src/limits.ts` (the MCP/WhatsApp constant pattern the leaderboard mirrors), `apps/auth/src/alerts.ts` (`createKeyAlerts`/`keyAlertSender`/`KeyAlertThresholds` — the per-service factory the plan proposes slots in cleanly), `apps/auth/src/routes/service-verify.ts` (`SERVICE`/`SERVED_RESOURCE`/`SERVED_ACTIONS` module constants → registry dispatch), `apps/auth/src/app.ts` (`VerifyOptions` threaded through `createApp`), `apps/api/lib/auth-service/client.ts`, `apps/api/lib/rate-limit.ts`, `apps/api/lib/config.ts`.
+- **The removal surface matches exactly.** `LEADERBOARD_API_KEY` lives in `apps/api/lib/config.ts` (schema + `config.leaderboard`), `turbo.json:140`, `apps/api/.env.example:80`, `docs/self-hosting.md:113`, the route's header comment, and two suites (`openai-compat.test.ts`, `auth/layer.test.ts`). Nothing in `.env.ci`. The plan's list is complete.
+- **The `self-hosting-docs.test.ts` claim is correct** — it only checks schema→docs (`envSchema.shape` ⊆ doc), not the reverse, so removing the row is unforced. The corrected rationale in the rebuttal holds.
+- **Source-scan 3 is runtime-only** (`API_RUNTIME` = `src/` + `lib/`), and `cutover-docs.test.ts` / `self-hosting-docs.test.ts` already import `../../../packages/auth/src` relatively. The phase-3 "registry drift" test is legal.
+- **`startAuth` → `startService` → `createApp` mounts the real verify router** over pglite, and `tests/contract/whatsapp-exchange.test.ts` already does exactly this with `serviceUsers.createServiceUser`. Phase 4's contract suite is a proven pattern, not a new one.
+- `apps/auth/tests/helpers/leak-scan.ts:11` derives prefixes from `SERVICES`, so `ansari_lb_` is covered automatically. The service-wide loops the plan promises to extend are at `service-keys.test.ts:816,876` and `service-verify.test.ts:372`.
+- All five iteration-1 findings are addressed in the plan text, including the blocking one (`config.authService` throwing → 503 `auth_unavailable`, with a test group that runs with `AUTH_*` absent and does not use the shared stub).
+
+## Refinements (none blocking)
+
+**1. Phase 1 breaks an apps/api suite, but phase 1's gate doesn't run it.** `apps/api/tests/cutover-docs.test.ts:1042-1044` asserts, with exact array equality and in `Object.keys(SERVICES)` order, **two** tables in `service-keys-runbook.md`: the register-now patterns (`SECRET_SCANNING_PATTERNS[name].source`) and the after-the-window patterns (`scanningPatternFor(name, false).source`). So phase 1 needs **two rows appended last** in two tables, not "only this line". And phase 1's stated gate is "`pnpm lint`, `pnpm typecheck` and the auth and packages test suites" — `cutover-docs.test.ts` lives under `apps/api/tests/`, so that gate would pass while the tree is red. Add the apps/api doc tests (or `pnpm test`) to phase 1's gate and say "two rows, both tables, appended in registry order".
+
+**2. The memory and the mismatch map need test resets, not just clocks.** The plan gives `limited-keys.ts` an injectable clock and remembers to call `resetRateLimitStore()` between tests, but says nothing about clearing the limited-key memory or the mismatch-warning map between tests. Both are module-level state in a suite where several tests use the same stub key (`chat-completions-key.test.ts` will test "429 from memory, no fetch" and then "verified again after expiry" and then unrelated cases). Without an exported reset, test 2 inherits test 1's memory and the ordering becomes load-bearing. Name `resetLimitedKeys()` (and the equivalent for the mismatch map) as deliverables of phases 3 and 4, and state how the route-level suite drives the memory clock — spec scenario 16's "the first request after it is verified again" depends on it.
+
+**3. The bearer regex quietly narrows a second time.** Phase 4 writes `^Bearer ([^\s]+)$` with no `i` flag. Today's route uses `/^Bearer\s+(.+)$/i` and `mcp-complete`'s `bearerOf` uses `/^Bearer ([^\s]+)$/i`. The spec's risk table records the whitespace narrowing but not a case narrowing, and the two keyed routes would then disagree on `bearer <key>`. Either keep the `i` flag (matching `mcp-complete`) or state the decision. Better still: lift `bearerOf` out of `mcp-complete/route.ts` into `lib/auth-service/client.ts` beside `isServiceKeyShape`, so one envelope rule serves both routes — the plan currently copies the parsing into a second route.
+
+**4. Name `route-persistence-rollback.test.ts` definitively, not as "a candidate".** It imports `POST as chatPost` (line 67), posts with `authorization: Bearer ${API_KEY}` (line 191), and mocks `@/lib/config` with a hand-built object that already spreads `MCP_KEY_CONFIG`. It must change in phase 4 (key stub + the `leaderboard` member gone). `primary-backend.test.ts` and `inkling-client.test.ts` match `chat/completions` only via the Inkling URL and are unaffected.
+
+**5. Two small scan notes.** (a) Scope the removal scan to tracked files or explicit roots — this worktree has a root-level `.builder-prompt.txt` containing `LEADERBOARD_API_KEY` four times, and a repo-wide text walk would hit builder scratch files, not just the excluded `codev/` records. (b) Add "a budget verdict is **not** remembered (the next request with that key still calls apps/auth)" to phase 4's acceptance list — spec §2 states it, the plan only implies it by remembering rate alone, and getting it wrong (remembering with an absent `retryAfterMs`) is a plausible builder slip.
+
+## On the disputed point
+
+I agree with the builder on `retry_after_ms: 0`: the plugin resets the window only when elapsed is strictly greater than the window, so a refusal at exactly the window boundary yields `Math.ceil(0) = 0`. Zero stays in the contract, and `Retry-After` floors at 1 s in apps/api. Dependencies are not installed in this worktree so I could not re-read the plugin source; I did not install anything, and the phase-2 pin against the real plugin is the right mitigation either way.
+
+I was not asked to modify anything and did not touch the tree.
+
+---
+VERDICT: APPROVE
+SUMMARY: Approach, sequencing and file targeting all check out against the tree, and every iteration-1 finding is resolved; five small refinements (phase-1 test gate, test-state resets, bearer regex) are worth folding in during build.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- Phase 1's gate (auth + packages suites) misses `apps/api/tests/cutover-docs.test.ts:1042-1044`, which the new SERVICES entry breaks; it needs two rows in two runbook tables, appended in registry order — not "only this line".
+- `limited-keys.ts` and the mismatch-warning map are module-level state with no stated reset for tests; without one, `chat-completions-key.test.ts` becomes order-dependent and scenario 16's expiry case has no handle.
+- Phase 4's bearer regex drops the `i` flag that both today's route and `mcp-complete`'s `bearerOf` have — an unstated second narrowing; prefer extracting one shared `bearerOf` into `lib/auth-service/client.ts`.
+- `route-persistence-rollback.test.ts` definitely requires phase-4 changes (it posts to the route with a bearer and mocks `config.leaderboard`); the plan lists it only as "a candidate".
+- Minor: scope the removal scan to tracked files (a root `.builder-prompt.txt` holds the variable), and assert that a budget verdict is not remembered.

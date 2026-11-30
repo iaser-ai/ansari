@@ -54,7 +54,7 @@ An operator can create the `leaderboard` service user and issue, rotate, list, u
   - `LEGACY_PREFIXES.leaderboard = []`, and the leaderboard entries of `SECRET_SCANNING_PATTERNS` and `LEGACY_SCANNING_PATTERNS`.
 - `apps/auth/scripts/service-keys.ts`: `clientIdFor` reads the rule from the registry instead of naming `ansari-mcp`; the refusal text is the entry's own. The exported `MCP_CLIENT_ID_RULE` stays, with its wording unchanged, as the `ansari-mcp` entry's text (the existing assertions on it pass untouched), and `LEADERBOARD_CLIENT_ID_RULE` is added beside it; the usage text and header comment cover `leaderboard`.
 - `apps/auth/scripts/probes/service-keys-demo.ts`: only if it enumerates services.
-- `docs/cutover/service-keys-runbook.md`: the secret-scanning section gains the `ansari_lb_` pattern source. Only this line moves here, because existing tests assert the runbook prints every registered pattern; the rest of the runbook is phase 5.
+- `docs/cutover/service-keys-runbook.md`: the secret-scanning section gains the `ansari_lb_` pattern in **both** of its tables (the patterns to register now, and the ones for after the legacy window closes), each as a last row, in registry order. Only these rows move here, because `apps/api/tests/cutover-docs.test.ts` asserts both tables against the registry with exact equality; the rest of the runbook is phase 5.
 - Tests: `apps/auth/tests/service-keys.test.ts`, `apps/auth/tests/limits.test.ts`, `packages/auth/tests/unit/helpers.test.ts` (or where the attribution rules are tested), `packages/auth/tests/config/api-key.test.ts` if it pins prefixes.
 
 #### Deliverables
@@ -73,7 +73,7 @@ An operator can create the `leaderboard` service user and issue, rotate, list, u
 - [ ] A pasted `ansari_lb_…` key in `--name` or `--client-id` is refused.
 - [ ] The leaderboard scanning pattern matches a key of every environment and no unlabelled `ansari_lb_<64 letters>`; the runbook contains its source.
 - [ ] `ansari-mcp` and `whatsapp` script behaviour is unchanged: their existing tests pass untouched.
-- [ ] `pnpm lint`, `pnpm typecheck` and the auth and packages test suites pass.
+- [ ] `pnpm lint`, `pnpm typecheck` and the full `pnpm test` pass. The full suite, not only auth and packages: the runbook tables are asserted from apps/api's tests.
 
 #### Test Plan
 
@@ -150,8 +150,9 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
   - `rememberRateLimited(key, retryAfterMs)` and `rateLimitedFor(key)` (remaining milliseconds, or null);
   - keyed by SHA-256 of the key, never the key; held for `max(retryAfterMs, 1000)`, capped at 24 hours (the bounds' longest window);
   - bounded like `lib/rate-limit.ts` (cleared when it passes a fixed size); expired entries are dropped on read;
-  - an injectable clock for tests.
-- `apps/api/src/app/api/v2/mcp-complete/route.ts`: the one call becomes `verifyServiceKey('ansari-mcp', token)`. Nothing else.
+  - an injectable clock and an exported `resetLimitedKeys()` for tests, so no test inherits another's memory;
+  - `bearerOf(request)` moves here from `mcp-complete/route.ts`, beside `isServiceKeyShape`, unchanged (scheme case-insensitive, one token, no whitespace), so both keyed routes share one rule.
+- `apps/api/src/app/api/v2/mcp-complete/route.ts`: the one call becomes `verifyServiceKey('ansari-mcp', token)`, and `bearerOf` is imported instead of defined here. Nothing else.
 - Tests: `apps/api/tests/auth/verify-service-key.test.ts`, a new `apps/api/tests/auth/limited-keys.test.ts`, `apps/api/tests/helpers/mcp-key.ts` only if the signature change reaches it.
 
 #### Deliverables
@@ -187,11 +188,11 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
 
 - `apps/api/src/app/api/v1/chat/completions/route.ts`:
   - `authorize()` and `timingSafeEqualStr` are deleted;
-  - the gate, in order: per-IP cap (`checkRateLimit('chat-completions:' + ip, 600)`, its own bucket) → bearer (`^Bearer ([^\s]+)$`, inside `isServiceKeyShape`) → the memory (`rateLimitedFor`) → `verifyServiceKey('leaderboard', token)`;
+  - the gate, in order: per-IP cap (`checkRateLimit('chat-completions:' + ip, 600)`, its own bucket) → bearer (the shared `bearerOf`: the scheme stays case-insensitive, as today and as on `mcp-complete`) → the memory (`rateLimitedFor`) → `verifyServiceKey('leaderboard', token)`;
   - answers in the OpenAI shape: 401 `invalid_api_key` (today's body), 429 `rate_limit_exceeded` with `Retry-After` (seconds, rounded up, never below 1) for the per-IP cap, the memory and a rate verdict, 429 `insufficient_quota` for a budget verdict, 503 `auth_unavailable` for `AuthServiceUnavailableError`. A rate verdict is remembered before answering. The `type` and `code` of each answer are copied from the spec's §2 and §4 tables;
   - **the gate fails closed on anything unexpected.** The verify call sits in a `try`: `AuthServiceUnavailableError` is verdict `unverified`; any other throw is too, with a log line of `{name}` only and a Sentry exception. The case that matters: `config.authService` throws a plain `Error` when `AUTH_URL` and its companions are unset (a development or self-hosted server without apps/auth), and `authServiceFetch` reads it outside its own `try`. Without this, the caller would get the framework's bare 500 where today they get a clean 503. With it they get 503 `auth_unavailable` in the OpenAI shape, and the server log says `apps/auth is not configured`. The caller's body is the same as for an outage, so nothing about the server's configuration is disclosed to someone without a key;
   - the verdict (`valid`, `missing`, `refused`, `limited`, `unverified`) on a log line and a Sentry tag, with the key id when valid;
-  - attribution: `client` is the key's client id; the header is parsed alone (`parseClientId`), and a malformed or different one raises `chat-completions client mismatch` at most once per key id per 5 minutes (a small bounded in-process map), with ids only;
+  - attribution: `client` is the key's client id; the header is parsed alone (`parseClientId`), and a malformed or different one raises `chat-completions client mismatch` at most once per key id per 5 minutes (a small bounded in-process map with an injectable clock and an exported reset for tests), with ids only;
   - the limiter's store is one map that is cleared whole when it passes 10,000 entries, so a flood of distinct IPs on either route also resets the other's counters. That can only forgive, never refuse; the counters themselves are separate. Stated in the route's comment;
   - the stale comment about authenticated callers bypassing the IP limiter is replaced; the file header says how the route authenticates.
 - `apps/api/lib/config.ts`: `LEADERBOARD_API_KEY` leaves the schema; `config.leaderboard` is deleted.
@@ -205,7 +206,8 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
   - `apps/api/tests/auth/layer.test.ts`: the "leaderboard key on a JWT route" case presents a leaderboard-shaped key and no longer sets the variable;
   - `apps/api/tests/config.test.ts`, `apps/api/tests/boot-check.test.ts`: the variable present is ignored; absent boots;
   - `apps/api/tests/rate-limit.test.ts` or the new gate suite: the two routes' per-IP buckets are separate, using the real limiter;
-  - any other suite that sets the variable or calls the route (found by search; `route-persistence-rollback.test.ts` is a candidate).
+  - `apps/api/tests/route-persistence-rollback.test.ts`: it posts to this route with a bearer and mocks `@/lib/config` by hand; it takes the key stub and loses the `leaderboard` config member;
+  - any other suite that sets the variable or calls the route (found by search before the phase starts).
 
 #### Deliverables
 
@@ -222,6 +224,7 @@ apps/api can ask about a key for a named service and gets one of four verdicts, 
 - [ ] apps/auth stopped (`deadUrl`), slower than the timeout, answering 500 or 429, and off-contract bodies → 503 `auth_unavailable`, nothing persisted, no facilitator call.
 - [ ] With `AUTH_URL` and its companions unset, a request with a well-formed bearer → 503 `auth_unavailable` in the OpenAI shape (not a bare 500), nothing persisted, no facilitator call, and a log line naming the missing configuration; a request with no bearer → 401.
 - [ ] A valid key with an invalid body → 400; no key with an invalid body → 401.
+- [ ] A budget verdict is not remembered: the next request with that key calls apps/auth again. After a rate verdict, the first request past the stated time is verified again (the suite advances the memory's clock and resets the memory, the limiter and the warning map between tests).
 - [ ] 2,000 mismatching requests with one key inside 5 minutes raise one warning; a second key raises its own.
 - [ ] No capture (responses, console, Sentry) in the gate suites holds a key or a 16-character window of its random part.
 - [ ] `GET` is still 200 without a key.
@@ -255,7 +258,7 @@ Every document says what the code now does, the release can be run by an operato
 - `codev/resources/arch-critical.md`: the JWT fact is reworded in place to name both exceptions, inside the cap (no new fact).
 - `RELEASE.md`: a section for this release: keys issued before the merge as a precondition, what a harness sees if that is skipped, the window where the new apps/api is ahead of the new apps/auth (503), schedule the merge when no run is in flight, tell harness operators to switch only when both services are live, delete `LEADERBOARD_API_KEY` from Railway (owner), register the `ansari_lb_` secret-scanning pattern (owner).
 - `apps/api/README.md`, `CONTRIBUTING.md`, `apps/api/CLAUDE.md` / `AGENTS.md` and any other current document that describes the endpoint's authentication or the list of services (found by search; all fixed in this commit).
-- `apps/api/tests/source-scan/` (or `release-doc.test.ts` / `cutover-docs.test.ts`, whichever owns such checks): a removal scan asserting `LEADERBOARD_API_KEY` appears in no code, configuration, env template, `turbo.json` or current document. Historical records are excluded by path: `codev/specs/`, `codev/plans/`, `codev/reviews/`, `codev/state/`, `codev/projects/`, and the release-notes line that tells the owner to delete the variable (matched by an explicit allow-list entry, not a pattern).
+- `apps/api/tests/source-scan/` (or `release-doc.test.ts` / `cutover-docs.test.ts`, whichever owns such checks): a removal scan asserting `LEADERBOARD_API_KEY` appears in no code, configuration, env template, `turbo.json` or current document. It walks tracked files only (`git ls-files`), so builder scratch files at the root of a worktree are not read. Historical records are excluded by path: `codev/specs/`, `codev/plans/`, `codev/reviews/`, `codev/state/`, `codev/projects/`, and the release-notes line that tells the owner to delete the variable (matched by an explicit allow-list entry, not a pattern).
 - `apps/auth/scripts/probes/environment-boot-probe.ts` and apps/api's boot check: run, not changed, unless a case for the absent variable is missing.
 - `codev/state/spir-441_thread.md`.
 
