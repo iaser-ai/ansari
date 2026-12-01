@@ -34,6 +34,13 @@
     // agent skill (skills/ansari/SKILL.md) calls only the MCP server and carries no
     // credential. skills/ is outside the workspace, so without it a skill-only edit
     // left this task at the same hash and a warm cache replayed the check green.
+    //
+    // The root and per-app markdown, the env templates, the Dockerfiles and
+    // codev/resources are here for source-scan 7 (#441), which reads every
+    // tracked file for the removed leaderboard secret's variable: these are the
+    // places a current mention could come back (the root turbo.json is in every
+    // hash already). A tracked file outside this list is still read on a cold
+    // run; a change to it alone does not rerun the scan from a warm cache.
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -57,7 +64,13 @@
         "$TURBO_ROOT$/.gitleaks.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/*/railway.toml",
-        "$TURBO_ROOT$/legacy/*/railway.toml"
+        "$TURBO_ROOT$/legacy/*/railway.toml",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/apps/*/.env.example",
+        "$TURBO_ROOT$/apps/*/.env.ci",
+        "$TURBO_ROOT$/apps/*/Dockerfile*",
+        "$TURBO_ROOT$/codev/resources/**"
       ]
     },
 
@@ -91,7 +104,13 @@
         "$TURBO_ROOT$/.gitleaks.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/*/railway.toml",
-        "$TURBO_ROOT$/legacy/*/railway.toml"
+        "$TURBO_ROOT$/legacy/*/railway.toml",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/apps/*/.env.example",
+        "$TURBO_ROOT$/apps/*/.env.ci",
+        "$TURBO_ROOT$/apps/*/Dockerfile*",
+        "$TURBO_ROOT$/codev/resources/**"
       ]
     }
   }

@@ -424,6 +424,72 @@ migration that would run before the rollback deadline. The contract PR is the fi
 SQL is checked in review to contain **only** those drops (the three columns and `tokens`), and
 nothing else.
 
+## The leaderboard key release (#441)
+
+One release, done once per environment: staging when the PR merges to `develop`, production at
+the promotion that carries it. `POST /api/v1/chat/completions` stops comparing against the
+static secret on `backend` and takes a `leaderboard` service key, verified at apps/auth on every
+request. It is a hard switch: no period accepts both. No migration (`auth.apikey` exists since
+`0001`). The operator's procedure for the keys is
+`docs/cutover/service-keys-runbook.md`, section "The `leaderboard` key"; the order of this
+release is here.
+
+**Why the keys come first.** `backend` and auth both watch `packages/**`, and this change
+touches `packages/auth`, so one merge deploys both. From the moment the new `backend` is live
+the old secret is dead, and there is no moment in between in which to issue keys.
+
+1. **Precondition, before the merge: issue the keys.** From a checkout of the release commit, in
+   an off-Railway shell that reaches that environment's auth database, from `apps/auth/`, with
+   apps/auth's env for that environment and `ENVIRONMENT` exported as the service has it:
+
+   ```bash
+   pnpm exec tsx scripts/service-keys.ts create-service leaderboard      # then again with --confirm leaderboard
+   pnpm exec tsx scripts/service-keys.ts create-key leaderboard --rate-max 300 --rate-window 60 --daily 50000 \
+     --name "<harness and date>" --client-id leaderboard-<harness>        # then again with --confirm <user id>
+   ```
+
+   One `create-key` per harness. Check the script's database and `ENVIRONMENT` lines before each
+   `--confirm`. The auth service's Railway shell cannot do this yet: it runs the deployed code,
+   whose script does not know the service. The rows are inert until the merge.
+2. **Hand each key to its harness operator** (the runbook's handoff), and tell them to keep
+   using the old secret until told to switch. The new key does not work yet.
+3. **Schedule the merge when no run is in flight**, and tell the harness operators the time. A
+   run in flight at the switch gets 401 until its key is swapped.
+4. **Merge** (staging) or **promote** (production, the standard checklist above). Watch **both**
+   `backend` and auth reach a live deployment at the release commit. Railway builds them
+   independently and nothing fixes their order:
+   - new auth first: nothing changes for a caller until the new `backend` is live;
+   - new `backend` first: every keyed leaderboard request is 503 `auth_unavailable` until the
+     new auth is live (the old auth answers 400 to the leaderboard permission set). Nothing is
+     persisted, no model is called, and an OpenAI client retries. If the auth deploy fails its
+     healthcheck the 503 lasts until that is fixed;
+   - `mcp-complete` is unaffected in either order.
+5. **Only when both are live, tell the harness operators to switch** to the new key.
+6. **Check:** `curl -fsS https://<api domain>/api/v1/chat/completions` (the GET health check)
+   answers 200; a POST with no key answers 401 `invalid_api_key`; a POST with a new key is
+   served. On staging, run the staging check of the spec (one multiple-choice and one long-form
+   question, a burst past the key's window, a revoked key) and record it in the review, with no
+   key in the record. **Production's keys are issued only after staging's run.**
+7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, on staging and on production. Nothing reads it; until it is deleted it is ignored and does not stop boot.
+8. **Owner:** register the `ansari_lb_` secret-scanning pattern (the runbook's "Secret
+   scanning" table).
+
+**If step 1 was skipped,** every harness request is 401 `invalid_api_key` from the moment the
+new `backend` is live. Nothing is served and nothing is corrupted. Issue the keys the ordinary
+way (now possible in the auth service's Railway shell) and hand them over; the endpoint is
+closed to harnesses until then. The old secret cannot be brought back without rolling the
+release back.
+
+**Rollback** is the ordinary redeploy of the previous `backend` (below), while its variable is
+still set: the previous code compares against the static secret again, so do step 7 only once
+the release is settled. The `leaderboard` rows in the auth database stay and are inert under the
+old code.
+
+**Later contract changes to the verify answers ship in two releases.** `backend` accepts only
+the exact answer shapes it knows, and the two services deploy independently, so a field added
+to any verify answer on auth turns every `mcp-complete` and leaderboard request into 503 until
+`backend` knows it: `backend` accepting the new shape first, then auth sending it.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

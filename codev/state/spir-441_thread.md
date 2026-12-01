@@ -214,3 +214,44 @@ Claude's notes taken, in test files only, after porch's check (verified by `tsc 
 Left as they are: a Sentry exception on every keyed request while apps/auth is not configured (the plan asks for it; production cannot boot in that state, and the per-IP cap bounds it); the mismatch warning firing before the body is validated (the gate comes first, on purpose).
 
 **For phase 5:** the removal scan must allow `apps/api/tests/config.test.ts` and `apps/api/tests/boot-check.test.ts` by name. They hold the literal `LEADERBOARD_API_KEY` because this phase's acceptance criteria require a test that the variable, when set, is ignored. Two named entries with the reason, not a looser pattern.
+
+## 2026-12-01 — phase 5 built (docs, release notes, removal scan, boot checks)
+
+Written after a context refresh, from the state file and the plan.
+
+Docs:
+
+- `docs/cutover/service-keys-runbook.md`: the title and intro name three services; a new section "The `leaderboard` key (#441)" (issuance before the merge from an off-Railway checkout, the handoff to a harness operator, limits and the answer table, what a refusal costs, alerts, rotation, key log). It states the three facts the plan does not: the header is exactly `Bearer <key>`; with several apps/api instances a few refused attempts per window still spend a unit each; the window edge (one more 429 with `Retry-After: 1`). The alerts text names `auth: leaderboard key verify alert` and `leaderboard-verify-<kind>`. No third pattern row was added (apps/auth's test pins two).
+- `docs/self-hosting.md`: a section for the endpoint (apps/auth, the service user, an issued key; 503 without the `AUTH_*` settings; a pointer to the runbook, no command lines). The verify-route paragraph of the MCP section no longer says the route serves one permission set.
+- `codev/resources/arch.md`: the service paragraph names three services; the verify-route paragraph describes the closed list by the registry's `verify` property; a new paragraph for the leaderboard key (the limited answer, the memory, attribution, alerts). `arch-critical.md`: the JWT fact reworded in place for two keyed routes (10 facts, 25 lines).
+- The architect's requirement of 2026-11-30: a verify-contract change ships in two releases (apps/api accepting first, then apps/auth sending). Stated in `arch.md`, in `RELEASE.md` and in the comment on `verifyServiceKey`.
+- `RELEASE.md`: "The leaderboard key release (#441)", eight ordered steps and the skipped-step, rollback and two-release notes. `apps/api/README.md`: the endpoint's row. `CONTRIBUTING.md` and `apps/api/CLAUDE.md` / `AGENTS.md` say nothing about the endpoint's authentication; unchanged.
+
+The removal scan (`apps/api/tests/source-scan/removed-variable.test.ts`, helpers in `scan.ts`) reads every file `git ls-files` prints. Result on the tree: **0 hits in 1,558 current files (2,319 tracked, 761 historical records excluded by path, 3 of 3 allowances used)**. The allowances are the one exact `RELEASE.md` line that tells the owner to delete the variable, and `config.test.ts` and `boot-check.test.ts` by name. The test fails if an allowance stops being needed. Negative tests: the variable planted in `apps/api/.env.example` (in memory) is reported under that file; the plan's near-miss `…S_NOTE` is a hit by design (any name built on the removed one counts, in any case); `LEADERBOARD_KEY_INITIAL` and four other resembling names are not hits. To keep the name out of current docs, the runbook, the self-hosting guide and `arch.md` describe the variable without naming it.
+
+A cache fact: a scan over the whole tree is only as fresh as its turbo inputs. `apps/api/turbo.json` (both lists, pinned equal) gained the root and per-app markdown, the env templates, the Dockerfiles and `codev/resources`. A tracked file outside the inputs is read on a cold run but does not rerun the scan from a warm cache; the test's header says so.
+
+Doc tests added: the runbook's leaderboard section and the release section (`cutover-docs.test.ts`, 8 cases, values read from `limits.ts`, the route and `alerts.ts`), the self-hosting section (2 cases).
+
+Production-shaped boots, both from a removed build directory, built directly (no turbo cache involved), each process started with an explicit environment:
+
+```
+apps/auth (dist/index.mjs, environment-boot-probe.ts, unreachable database, the variable absent):
+PASS  NODE_ENV=production ENVIRONMENT=(absent) → refused (names: ENVIRONMENT)
+PASS  NODE_ENV=production ENVIRONMENT=development → refused (names: ENVIRONMENT)
+PASS  NODE_ENV=production ENVIRONMENT=prod → refused (names: ENVIRONMENT)
+PASS  NODE_ENV=production ENVIRONMENT=staging → listened
+PASS  NODE_ENV=production ENVIRONMENT=production → listened
+
+apps/api (next start on the built app, env -i, NODE_ENV=production ENVIRONMENT=staging, unreachable database):
+LEADERBOARD_API_KEY absent                          → /api/health 503, GET /api/v1/chat/completions 200, POST without a key 401 invalid_api_key
+LEADERBOARD_API_KEY set (not deleted yet)           → the same three answers
+LEADERBOARD_API_KEY set to a value the old schema refused ("short") → the same three answers
+control, ENVIRONMENT=development (boot check must refuse) → 500 on all three, 12 validation lines in the log
+```
+
+**Deviation from the plan's wording:** the plan asks for `/api/health` 200. That needs a Postgres server; this machine has none (no server binaries, and the Docker socket is not permitted to this user). The run uses an unreachable database, as #314's review did: 503 is the health route's answer for "booted, database down", and the control case shows what a failed boot check looks like (500). The 200 is for the staging run in the verify phase.
+
+The runbook section was read against the script's real output: every leaderboard command run against a throwaway in-process database (a temporary copy of `service-keys-demo.ts`, removed afterwards). The refusals without `--client-id` (on `create-key` and `rotate`), with an `ansari-mcp-*` id and without `--daily`, the `ansari_lb_development_` prefix, `list` printing `client_id`, and `update-limits` setting today's remaining budget all match what the section says.
+
+Checked by hand before `porch done`: `pnpm lint` and `pnpm typecheck` (8 of 8 tasks each); apps/api's doc, scan and turbo-input suites (9 files, 245 passed); apps/auth's `service-keys.test.ts` (156 passed).

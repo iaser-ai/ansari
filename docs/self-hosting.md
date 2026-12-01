@@ -237,8 +237,9 @@ time.
 
 ### Service keys and the WhatsApp exchange (spec 329)
 
-`apps/auth` issues API keys to services (the WhatsApp service, and `ansari-mcp` for
-`/api/v2/mcp-complete`, #314) through `@better-auth/api-key`. A service is one auth user under
+`apps/auth` issues API keys to services (the WhatsApp service, `ansari-mcp` for
+`/api/v2/mcp-complete`, #314, and `leaderboard` for `/api/v1/chat/completions`, #441) through
+`@better-auth/api-key`. A service is one auth user under
 `@noreply.askansari.ai` with no credential. Keys are stored hashed in `auth.apikey`; the
 plugin's HTTP surface is blocked, so keys are created, listed, rotated, changed and revoked only
 with `apps/auth/scripts/service-keys.ts`, run from `apps/auth/` in the auth service's shell
@@ -249,7 +250,7 @@ key's prefix: `ansari_<service>_<ENVIRONMENT>_`, e.g. `ansari_wa_production_`. E
 only a key whose stored prefix names its own service and its own `ENVIRONMENT`, so a key leaked
 from one environment is refused in another; a WhatsApp key issued before #314 (bare `ansari_wa_`, or the
 pre-rename `wa_`) is still accepted during the compatibility window the runbook describes. MCP
-keys have no window: only labelled ones are served.
+and leaderboard keys have no window: only labelled ones are served.
 `docs/cutover/service-keys-runbook.md` is the operator's procedure: issuance, handoff, rotation,
 revocation, the alerts and the eligibility repair.
 
@@ -286,9 +287,11 @@ in any case), where the key is an `ansari-mcp` service key made with `service-ke
 (`create-key ansari-mcp … --client-id <ansari-mcp id>`; the client id is required and must be
 `ansari-mcp` or `ansari-mcp-<suffix>`). For every request, `apps/api` asks `apps/auth` at its
 public origin, `POST /api/service/verify-key` with `{"key": "...", "permissions": {"mcp":
-["complete"]}}`; the route serves that permission set only, so a WhatsApp key is refused. It
+["complete"]}}`; the route serves only the exact permission set of a service it is open to
+(`ansari-mcp`'s, and `leaderboard`'s, next section), so a WhatsApp key is refused, and so is a
+key of one of those services presented for the other's set. For an `ansari-mcp` request it
 answers `200 {valid: true, client_id, key_id}` or one `200 {valid: false}` for every refusal,
-`400` for a malformed body and `500` otherwise; it sits outside Better Auth's router (no per-IP
+`400` for a malformed body or any other permission set, and `500` otherwise; it sits outside Better Auth's router (no per-IP
 rule, no CORS) and carries no credential but the key itself, which also spends one unit of the
 key's own budget and window.
 
@@ -299,3 +302,43 @@ model call. The thread's `client` is the key's client id; a different `X-Ansari-
 ignored. The route's per-IP cap (120 a minute) stays. An MCP server built from `apps/mcp` sends
 its `ANSARI_API_AUTHORIZATION` verbatim, so that variable holds `Bearer ` and the key (`Bearer ansari_mcp_<environment>_<64 letters>`). Issuance,
 handoff, rollout, limits, alerts and rotation: `docs/cutover/service-keys-runbook.md`.
+
+### The OpenAI-compatible endpoint needs a service key (#441)
+
+`POST /api/v1/chat/completions` on `apps/api` (for evaluation harnesses) no longer turns on with
+one variable on `apps/api`. The static secret it used to compare against is gone, with its
+variable: a value still set for it is ignored and does not stop boot. The endpoint now needs
+three things:
+
+1. **A running `apps/auth`**, and the four `AUTH_*` settings above on `apps/api`. You already
+   have both if any user can sign in. Without the `AUTH_*` settings every request that carries
+   a bearer is `503` `auth_unavailable` (a production server refuses to boot without them, so
+   this is seen on a development server only).
+2. **The `leaderboard` service user** in the auth database, made once with `service-keys.ts`.
+3. **An issued `leaderboard` key** per harness, made with the same script. The client id is
+   required and must be `leaderboard` or `leaderboard-<suffix>`; it becomes the `client` of the
+   threads the key makes. The key is `ansari_lb_<ENVIRONMENT>_` and 64 letters.
+
+The harness sends the key as `Authorization: Bearer <key>` (what an OpenAI client does with its
+API key). For every request `apps/api` asks `apps/auth`, `POST /api/service/verify-key` with
+`{"key": "...", "permissions": {"leaderboard": ["complete"]}}`. Answers are in the OpenAI error
+shape, with nothing persisted and no model call on any of them:
+
+| Status | `code` | When |
+|---|---|---|
+| `401` | `invalid_api_key` | No bearer, a malformed one, or a key `apps/auth` refuses (unknown, revoked, another service's or another environment's) |
+| `429` | `rate_limit_exceeded`, with `Retry-After` | The key's rate-limit window is full, or the route's per-IP cap (600 a minute) is reached |
+| `429` | `insufficient_quota` | The key's daily budget is spent |
+| `503` | `auth_unavailable` | `apps/auth` is unreachable, slower than the client timeout (3 s), answers outside the contract, or is not configured |
+
+Unlike `mcp-complete`, a key at its own limit is told so (`429`, not `401`): for this service the
+verify route answers `{valid: false, limited: "rate", retry_after_ms}` or `{valid: false,
+limited: "budget"}`, so a harness waits instead of failing. `apps/api` remembers a rate-limit
+answer in process until the stated time and refuses that key itself meanwhile; no other verdict
+is cached, so a revoked key stops at its next request. The initial limits
+(`LEADERBOARD_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
+flags of the script and can be changed per key without a deploy. `GET` on the route stays an
+unauthenticated health check. There is no new environment variable.
+
+Issuing the service user and a key, the handoff to a harness operator, limits, alerts and
+rotation: `docs/cutover/service-keys-runbook.md`, section "The `leaderboard` key".

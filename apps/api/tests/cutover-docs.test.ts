@@ -1048,6 +1048,125 @@ describe('the service-keys runbook (spec 329)', () => {
   });
 });
 
+describe('the service-keys runbook: the leaderboard key (#441)', () => {
+  const doc = read('docs/cutover/service-keys-runbook.md');
+  const start = doc.indexOf('\n## The `leaderboard` key (#441)');
+  const end = doc.indexOf('\n## ', start + 1);
+  const section = doc.slice(start, end < 0 ? undefined : end);
+  const n = (v: number) => v.toLocaleString('en-US');
+
+  it('is its own section, and the intro no longer speaks of two services', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(doc.split('\n')[0]).toBe('# Service keys runbook (specs 329, 314, 441)');
+    for (const name of Object.keys(serviceUsers.SERVICES)) expect(doc.slice(0, doc.indexOf('\n## ')), name).toContain(`\`${name}\``);
+    for (const heading of ['Issuance', 'The handoff', 'Limits', 'Alerts', 'Rotation', 'Key log']) {
+      expect(section, heading).toContain(`\n### ${heading}\n`);
+    }
+  });
+
+  it("issues with the leaderboard key's initial limits from limits.ts, one key per harness, the client id required", () => {
+    const initial = limits.LEADERBOARD_KEY_INITIAL;
+    expect(section).toContain(
+      `create-key leaderboard --rate-max ${initial.rateLimitMax} --rate-window ${initial.rateLimitTimeWindow / 1000} --daily ${initial.refillAmount}`
+    );
+    expect(section).toContain(`| \`--rate-max\` / \`--rate-window\` | ${initial.rateLimitMax} per ${initial.rateLimitTimeWindow / 1000} s |`);
+    expect(section).toContain(`| \`--daily\` | ${n(initial.refillAmount)} |`);
+    expect(section).toMatch(/\*\*One key per harness\*\*/);
+    expect(section).toMatch(/`--client-id` is \*\*required\*\* and must be `leaderboard`, or `leaderboard-` and a suffix/);
+    expect(serviceUsers.SERVICES.leaderboard.clientId.accepts('leaderboard-islamicmmlu')).toBe(true);
+    expect(section).toContain('`leaderboard-islamicmmlu`');
+  });
+
+  it('puts the first issuance before the merge, off Railway, and says what skipping it costs', () => {
+    expect(section).toMatch(/\*\*The first issuance, in each environment, happens before the merge that carries #441\.\*\*/);
+    expect(section).toMatch(/\*\*from a checkout of the release commit, in an off-Railway shell\*\*/);
+    expect(section).toMatch(/\*\*The auth service's Railway shell cannot do it yet\.\*\*/);
+    expect(section).toMatch(/`ENVIRONMENT` exported as the service has it/);
+    expect(section).toMatch(/\*\*If the keys were not made before the merge,\*\* every harness request gets 401\s+`invalid_api_key`/);
+  });
+
+  it("states the route's answers and its per-IP cap as the code has them", () => {
+    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts');
+    const cap = /const RATE_LIMIT_PER_MINUTE = (\d+);/.exec(route)?.[1];
+    expect(cap).toBeDefined();
+    expect(section).toContain(`| apps/api per-IP cap | ${cap} per minute, per client IP |`);
+    for (const [status, type, code] of [
+      ['401', 'invalid_request_error', 'invalid_api_key'],
+      ['429', 'rate_limit_error', 'rate_limit_exceeded'],
+      ['429', 'insufficient_quota', 'insufficient_quota'],
+      ['503', 'server_error', 'auth_unavailable'],
+    ]) {
+      expect(section, code).toMatch(new RegExp(`\\| ${status} \\| \`${type}\` \\| \`${code}\` \\|`));
+      expect(route, code).toContain(`'${type}'`);
+      expect(route, code).toContain(`'${code}'`);
+    }
+    expect(section).toContain('exactly `Authorization: Bearer <key>`');
+    for (const logged of ['[leaderboard] chat-completions key verdict', 'leaderboard_key_verdict', 'chat-completions client mismatch']) {
+      expect(section, logged).toContain(logged);
+      expect(route, logged).toContain(logged);
+    }
+  });
+
+  it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {
+    expect(section).toMatch(/\*\*A verify refused for the window has already spent its unit of budget\*\*/);
+    expect(section).toMatch(/\*\*The memory is per apps\/api instance\.\*\*/);
+    expect(section).toMatch(/a\s+few refused attempts per window still reach apps\/auth and spend a unit each/);
+    expect(section).toMatch(/\*\*The window edge\.\*\*[\s\S]*one more 429\s+with `Retry-After: 1`, which costs one unit/);
+    expect(section).toMatch(/\*\*revoked while it is remembered\*\* gets 429 instead of 401/);
+    expect(section).toMatch(/\*\*Accepted residual on limit answers\.\*\*/);
+  });
+
+  it('explains every verify alert kind under the leaderboard message and tags, with its thresholds', () => {
+    const alerts = read('apps/auth/src/alerts.ts');
+    expect(alerts).toContain("LEADERBOARD_VERIFY_ALERT_MESSAGE = 'auth: leaderboard key verify alert'");
+    expect(alerts).toContain("tagPrefix: 'leaderboard-verify'");
+    const alertsSection = section.slice(section.indexOf('\n### Alerts\n'), section.indexOf('\n### Rotation\n'));
+    expect(alertsSection).toContain('`auth: leaderboard key verify alert: <kind>`');
+    expect(alertsSection).toContain('`alert: leaderboard-verify-<kind>`');
+    const mcp = doc.slice(doc.indexOf('\n## The `ansari-mcp` key (#314)'), start);
+    // The same kinds as the MCP table, in its order (each table's header row is `kind`).
+    const rowsOf = (text: string) => [...text.matchAll(/^\| `([a-z-]+)`/gm)].map((m) => m[1]).filter((kind) => kind !== 'kind');
+    const kinds = rowsOf(mcp.slice(mcp.indexOf('\n### Alerts\n'), mcp.indexOf('\n### Rotation\n')));
+    expect(kinds.length).toBe(6);
+    expect(rowsOf(alertsSection)).toEqual(kinds);
+    expect(alertsSection).toContain(`\`LEADERBOARD_VERIFY_KEY_ALERT\` (${n(limits.LEADERBOARD_VERIFY_KEY_ALERT)})`);
+    expect(alertsSection).toContain(`\`LEADERBOARD_VERIFY_DAILY_ALERT\` (${n(limits.LEADERBOARD_VERIFY_DAILY_ALERT)})`);
+    expect(alertsSection).toContain(`reached ${limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT.max} in a window`);
+  });
+});
+
+describe('RELEASE.md: the leaderboard key release (#441)', () => {
+  const release = read('RELEASE.md');
+  const start = release.indexOf('\n## The leaderboard key release (#441)');
+  const section = release.slice(start, release.indexOf('\n## Rollback\n'));
+
+  it('orders the release: keys before the merge, both services live before the switch, then the owner steps', () => {
+    expect(start).toBeGreaterThan(0);
+    const order = [
+      '**Precondition, before the merge: issue the keys.**',
+      '**Hand each key to its harness operator**',
+      '**Schedule the merge when no run is in flight**',
+      '**Merge** (staging) or **promote**',
+      '**Only when both are live, tell the harness operators to switch**',
+      '**Owner:** delete',
+      '**Owner:** register the `ansari_lb_` secret-scanning pattern',
+    ].map((step) => section.indexOf(step));
+    expect(order.every((at) => at > 0), String(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(section).toMatch(/\*\*If step 1 was skipped,\*\* every harness request is 401 `invalid_api_key`/);
+    expect(section).toMatch(/every keyed leaderboard request is 503 `auth_unavailable` until the\s+new auth is live/);
+    expect(section).toMatch(/\*\*Production's keys are issued only after staging's run\.\*\*/);
+  });
+
+  it("gives the issuance commands with limits.ts's initial values", () => {
+    const initial = limits.LEADERBOARD_KEY_INITIAL;
+    expect(section).toContain('pnpm exec tsx scripts/service-keys.ts create-service leaderboard');
+    expect(section).toContain(
+      `pnpm exec tsx scripts/service-keys.ts create-key leaderboard --rate-max ${initial.rateLimitMax} --rate-window ${initial.rateLimitTimeWindow / 1000} --daily ${initial.refillAmount}`
+    );
+  });
+});
+
 describe('the release record: the production window, as run (2026-11-21, #416 close-out)', () => {
   const record = read(RECORD);
   const at = record.indexOf('## 2026-11-21: the production window, as run');

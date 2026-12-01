@@ -233,8 +233,10 @@ export type ServiceKeyLimitedVerdict =
  *
  * The answers are pinned on both sides: apps/auth's tests assert the
  * byte-identical bodies, and these schemas accept those shapes only. Adding
- * any field to any answer on apps/auth turns it into a 503 here, so the two
- * change together.
+ * any field to any answer on apps/auth turns it into a 503 here, for every
+ * `mcp-complete` and leaderboard request. The two services deploy
+ * independently, so a contract change ships in two releases: apps/api
+ * accepting the new shape first, then apps/auth sending it.
  */
 export function verifyServiceKey(service: 'ansari-mcp', key: string): Promise<ServiceKeyVerdict>;
 export function verifyServiceKey(

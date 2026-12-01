@@ -86,6 +86,33 @@ describe('self-hosting docs: service keys and the WhatsApp exchange (spec 329)',
   });
 });
 
+describe('self-hosting docs: the OpenAI-compatible endpoint needs a service key (#441)', () => {
+  const section = doc.slice(doc.indexOf('### The OpenAI-compatible endpoint needs a service key (#441)'));
+
+  it('says what the endpoint needs now, and points at the runbook for issuing a key', () => {
+    expect(section.length).toBeGreaterThan(500);
+    expect(section).toMatch(/no longer turns on with\s+one variable/);
+    expect(section).toMatch(/\*\*A running `apps\/auth`\*\*/);
+    expect(section).toMatch(/\*\*The `leaderboard` service user\*\*/);
+    expect(section).toMatch(/\*\*An issued `leaderboard` key\*\* per harness/);
+    expect(section).toMatch(/Without the `AUTH_\*` settings every request that carries\s+a bearer is `503` `auth_unavailable`/);
+    expect(section).toContain('`docs/cutover/service-keys-runbook.md`, section "The `leaderboard` key"');
+    // The command lines live in the runbook and RELEASE.md only.
+    expect(doc).not.toMatch(/create-(?:service|key) leaderboard/);
+  });
+
+  it("states limits.ts's initial values and the route's cap as they are", () => {
+    const initial = limits.LEADERBOARD_KEY_INITIAL;
+    expect(initial.rateLimitTimeWindow).toBe(60_000);
+    expect(section).toContain(
+      `(\`LEADERBOARD_KEY_INITIAL\` in \`packages/auth/src/limits.ts\`: ${initial.rateLimitMax} per minute, ${initial.refillAmount.toLocaleString('en-US')} a day)`
+    );
+    const route = readFileSync(resolve(__dirname, '../src/app/api/v1/chat/completions/route.ts'), 'utf8');
+    const cap = /const RATE_LIMIT_PER_MINUTE = (\d+);/.exec(route)?.[1];
+    expect(section).toContain(`per-IP cap (${cap} a minute)`);
+  });
+});
+
 describe('self-hosting docs: the env surface', () => {
   // Every variable apps/api's Zod schema reads is a documented one: a new
   // setting (MCP_COMPLETE_KEY_MODE, #314) cannot ship without its docs row.
