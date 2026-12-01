@@ -35,12 +35,19 @@
     // credential. skills/ is outside the workspace, so without it a skill-only edit
     // left this task at the same hash and a warm cache replayed the check green.
     //
-    // The root and per-app markdown, the env templates, the Dockerfiles and
-    // codev/resources are here for source-scan 7 (#441), which reads every
-    // tracked file for the removed leaderboard secret's variable: these are the
-    // places a current mention could come back (the root turbo.json is in every
-    // hash already). A tracked file outside this list is still read on a cold
-    // run; a change to it alone does not rerun the scan from a warm cache.
+    // Everything from AGENTS.md down is here for source-scan 7 (#441), which
+    // reads EVERY tracked file for the removed leaderboard secret's variable, so
+    // every tracked file outside the historical records has to be in this hash,
+    // or a warm cache replays the scan green after the variable comes back in a
+    // file it does not cover. tests/source-scan/removed-variable.test.ts fails,
+    // naming the file, when a scanned file matches none of these globs.
+    //
+    // The globs are shaped after tracked files on purpose (by extension, by
+    // name, by source directory). A listed glob also hashes files git ignores:
+    // `apps/*/*` would take in `tsconfig.tsbuildinfo`, and `.claude/**` a
+    // developer's local settings, and this task would then miss its cache after
+    // every typecheck. Do not widen one to a bare `*` or `**` over a directory
+    // that holds build output or dependencies.
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -65,12 +72,66 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/*/railway.toml",
         "$TURBO_ROOT$/legacy/*/railway.toml",
-        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/AGENTS.md",
+        "$TURBO_ROOT$/CLAUDE.md",
+        "$TURBO_ROOT$/CODE_OF_CONDUCT.md",
+        "$TURBO_ROOT$/SECURITY.md",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/.editorconfig",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.nvmrc",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/.github/*.md",
+        "$TURBO_ROOT$/.github/*.yml",
+        "$TURBO_ROOT$/.claude/skills/**",
+        "$TURBO_ROOT$/.codex/skills/**",
+        "$TURBO_ROOT$/codev/resources/**",
+        "$TURBO_ROOT$/codev/experiments/**",
         "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/apps/*/*.json",
+        "$TURBO_ROOT$/apps/*/*.jsonc",
+        "$TURBO_ROOT$/apps/*/*.ts",
+        "$TURBO_ROOT$/apps/*/*.js",
+        "$TURBO_ROOT$/apps/*/*.mjs",
+        "$TURBO_ROOT$/apps/*/*.sh",
+        "$TURBO_ROOT$/apps/*/Dockerfile*",
+        "$TURBO_ROOT$/apps/*/Caddyfile",
+        "$TURBO_ROOT$/apps/*/LICENSE",
+        "$TURBO_ROOT$/apps/*/.gitignore",
         "$TURBO_ROOT$/apps/*/.env.example",
         "$TURBO_ROOT$/apps/*/.env.ci",
-        "$TURBO_ROOT$/apps/*/Dockerfile*",
-        "$TURBO_ROOT$/codev/resources/**"
+        "$TURBO_ROOT$/apps/*/.env.local.example",
+        "$TURBO_ROOT$/apps/*/.prettierrc.json",
+        "$TURBO_ROOT$/apps/*/.prettierignore",
+        "$TURBO_ROOT$/apps/*/.fingerprintignore",
+        "$TURBO_ROOT$/apps/*/tests/**",
+        "$TURBO_ROOT$/apps/*/test/**",
+        "$TURBO_ROOT$/apps/*/scripts/**",
+        "$TURBO_ROOT$/apps/*/docs/**",
+        "$TURBO_ROOT$/apps/*/assets/**",
+        "$TURBO_ROOT$/apps/*/public/**",
+        "$TURBO_ROOT$/apps/*/questions/**",
+        "$TURBO_ROOT$/apps/*/results/.gitignore",
+        "$TURBO_ROOT$/apps/frontend/app/**",
+        "$TURBO_ROOT$/apps/frontend/components/**",
+        "$TURBO_ROOT$/apps/frontend/constants/**",
+        "$TURBO_ROOT$/apps/frontend/hooks/**",
+        "$TURBO_ROOT$/apps/frontend/vendor/**",
+        "$TURBO_ROOT$/apps/frontend/.eas/**",
+        "$TURBO_ROOT$/legacy/*/*",
+        "$TURBO_ROOT$/legacy/*/.*",
+        "$TURBO_ROOT$/legacy/*/src/**",
+        "$TURBO_ROOT$/legacy/*/tests/**",
+        "$TURBO_ROOT$/legacy/*/docs/**",
+        "$TURBO_ROOT$/legacy/*/public/**",
+        "$TURBO_ROOT$/legacy/*/scripts/**",
+        "$TURBO_ROOT$/legacy/*/config/**",
+        "$TURBO_ROOT$/legacy/*/e2e/**",
+        "$TURBO_ROOT$/legacy/*/.eas/**",
+        "$TURBO_ROOT$/legacy/*/.husky/**"
       ]
     },
 
@@ -105,12 +166,66 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/apps/*/railway.toml",
         "$TURBO_ROOT$/legacy/*/railway.toml",
-        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/AGENTS.md",
+        "$TURBO_ROOT$/CLAUDE.md",
+        "$TURBO_ROOT$/CODE_OF_CONDUCT.md",
+        "$TURBO_ROOT$/SECURITY.md",
+        "$TURBO_ROOT$/LICENSE",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/.editorconfig",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.nvmrc",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/.github/*.md",
+        "$TURBO_ROOT$/.github/*.yml",
+        "$TURBO_ROOT$/.claude/skills/**",
+        "$TURBO_ROOT$/.codex/skills/**",
+        "$TURBO_ROOT$/codev/resources/**",
+        "$TURBO_ROOT$/codev/experiments/**",
         "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/apps/*/*.json",
+        "$TURBO_ROOT$/apps/*/*.jsonc",
+        "$TURBO_ROOT$/apps/*/*.ts",
+        "$TURBO_ROOT$/apps/*/*.js",
+        "$TURBO_ROOT$/apps/*/*.mjs",
+        "$TURBO_ROOT$/apps/*/*.sh",
+        "$TURBO_ROOT$/apps/*/Dockerfile*",
+        "$TURBO_ROOT$/apps/*/Caddyfile",
+        "$TURBO_ROOT$/apps/*/LICENSE",
+        "$TURBO_ROOT$/apps/*/.gitignore",
         "$TURBO_ROOT$/apps/*/.env.example",
         "$TURBO_ROOT$/apps/*/.env.ci",
-        "$TURBO_ROOT$/apps/*/Dockerfile*",
-        "$TURBO_ROOT$/codev/resources/**"
+        "$TURBO_ROOT$/apps/*/.env.local.example",
+        "$TURBO_ROOT$/apps/*/.prettierrc.json",
+        "$TURBO_ROOT$/apps/*/.prettierignore",
+        "$TURBO_ROOT$/apps/*/.fingerprintignore",
+        "$TURBO_ROOT$/apps/*/tests/**",
+        "$TURBO_ROOT$/apps/*/test/**",
+        "$TURBO_ROOT$/apps/*/scripts/**",
+        "$TURBO_ROOT$/apps/*/docs/**",
+        "$TURBO_ROOT$/apps/*/assets/**",
+        "$TURBO_ROOT$/apps/*/public/**",
+        "$TURBO_ROOT$/apps/*/questions/**",
+        "$TURBO_ROOT$/apps/*/results/.gitignore",
+        "$TURBO_ROOT$/apps/frontend/app/**",
+        "$TURBO_ROOT$/apps/frontend/components/**",
+        "$TURBO_ROOT$/apps/frontend/constants/**",
+        "$TURBO_ROOT$/apps/frontend/hooks/**",
+        "$TURBO_ROOT$/apps/frontend/vendor/**",
+        "$TURBO_ROOT$/apps/frontend/.eas/**",
+        "$TURBO_ROOT$/legacy/*/*",
+        "$TURBO_ROOT$/legacy/*/.*",
+        "$TURBO_ROOT$/legacy/*/src/**",
+        "$TURBO_ROOT$/legacy/*/tests/**",
+        "$TURBO_ROOT$/legacy/*/docs/**",
+        "$TURBO_ROOT$/legacy/*/public/**",
+        "$TURBO_ROOT$/legacy/*/scripts/**",
+        "$TURBO_ROOT$/legacy/*/config/**",
+        "$TURBO_ROOT$/legacy/*/e2e/**",
+        "$TURBO_ROOT$/legacy/*/.eas/**",
+        "$TURBO_ROOT$/legacy/*/.husky/**"
       ]
     }
   }

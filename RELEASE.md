@@ -470,7 +470,8 @@ the old secret is dead, and there is no moment in between in which to issue keys
    served. On staging, run the staging check of the spec (one multiple-choice and one long-form
    question, a burst past the key's window, a revoked key) and record it in the review, with no
    key in the record. **Production's keys are issued only after staging's run.**
-7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, on staging and on production. Nothing reads it; until it is deleted it is ignored and does not stop boot.
+7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, on staging and
+   on production. Nothing reads it; until it is deleted it is ignored and does not stop boot.
 8. **Owner:** register the `ansari_lb_` secret-scanning pattern (the runbook's "Secret
    scanning" table).
 

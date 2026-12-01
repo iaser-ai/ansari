@@ -255,3 +255,29 @@ control, ENVIRONMENT=development (boot check must refuse) → 500 on all three, 
 The runbook section was read against the script's real output: every leaderboard command run against a throwaway in-process database (a temporary copy of `service-keys-demo.ts`, removed afterwards). The refusals without `--client-id` (on `create-key` and `rotate`), with an `ansari-mcp-*` id and without `--daily`, the `ansari_lb_development_` prefix, `list` printing `client_id`, and `update-limits` setting today's remaining budget all match what the section says.
 
 Checked by hand before `porch done`: `pnpm lint` and `pnpm typecheck` (8 of 8 tasks each); apps/api's doc, scan and turbo-input suites (9 files, 245 passed); apps/auth's `service-keys.test.ts` (156 passed).
+
+## 2026-12-01 — phase 5 checked; reviews iteration 1: Codex requested two changes, both made
+
+`porch done` passed in one run (build 40.0 s, tests 334.3 s). Reviews: Claude APPROVE (four comments, none blocking), Codex REQUEST_CHANGES (two issues), Gemini lane skipped (`agy` not installed).
+
+**Codex 1, the scan's cache inputs: accepted.** The first version listed only the likely places and said in a comment that a file outside them could be replayed stale. Now every scanned file is in the hash of both `ansari-api#test` and `ansari-api#test:coverage`. Measured with `turbo run test test:coverage --filter ansari-api --dry=json`: 1,559 scanned files, 0 missing from either task's inputs. A new test asserts it file by file and names any file no glob covers, so a new top-level directory fails the scan instead of sitting outside the hash.
+
+What I learned doing it: **a turbo input glob hashes files git ignores.** `apps/*/*` took in `apps/api/tsconfig.tsbuildinfo`, `.claude/**` the worktree's local settings and hooks, and `$TURBO_ROOT$/*.md` the builder's own scratch files. Any of those would make the API test task miss its cache after every typecheck or state write. So the globs are shaped after tracked files (by extension, by name, by source directory), and the comment in `apps/api/turbo.json` says not to widen one over a directory that holds build output. One generated file is still hashed (`apps/frontend/uniwind-types.d.ts`, stable content); the `packages/**` entry that predates this work already hashes a few `node_modules/.bin` and `.turbo` files.
+
+Also verified: CI restores no turbo cache (`ci.yml` caches the pnpm store only), so every CI run reads every tracked file whatever the inputs say.
+
+**Codex 2, `/api/health` 200: accepted, and done.** There is still no Postgres server on this machine, but pglite can be served over TCP: `@electric-sql/pglite-socket`, installed into the scratchpad (nothing added to the repository), listening on 127.0.0.1. apps/api rebuilt from a removed `.next`, then `next start` with an explicit environment:
+
+```
+apps/api (next start, env -i, NODE_ENV=production ENVIRONMENT=staging, DATABASE_URL = the pglite socket server):
+LEADERBOARD_API_KEY absent                                           → /api/health 200, GET /api/v1/chat/completions 200, POST without a key 401 invalid_api_key
+LEADERBOARD_API_KEY set (not deleted yet)                            → 200, 200, 401
+LEADERBOARD_API_KEY set to a value the old schema refused ("short")  → 200, 200, 401
+control, ENVIRONMENT=development (the boot check must refuse)         → 500, 500, 500
+```
+
+This replaces the deviation recorded in the entry above: the plan's criterion is met as written. (My first try at it answered 503 because the server had failed to bind a port still in use; the script now waits for `select 1` before starting.)
+
+**Claude's comments.** Taken: the `RELEASE.md` owner step is wrapped like the rest of the file, and the allowance is its first line (the only one that names the variable). Left: the file-count floors stay plain numbers (the new coverage test is the stronger check); the variable being named in one current place only is the scan's intent.
+
+Scan result after these changes: 0 hits in 1,559 current files (2,320 tracked, 761 records excluded, 3 of 3 allowances used).
