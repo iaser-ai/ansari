@@ -443,6 +443,17 @@ Everything in the spec that this amendment does not name stands: the per-request
   - A system account is created on first use by `getOrCreateSystemUser` (`users.system_key`, unique index `idx_users_system_key`; `users.email` unique). The `@system.ansari.chat` domain is already reserved at sign-up, so no one can register a `client-…` address. Other readers of `system_key` only test whether it is set (`users/me` refuses to delete a system account; `resolve-user` reports a system email); both hold for a `client:` key.
 - The Sentry tag `source` is the client id; `leaderboard_key_verdict` becomes `api_key_verdict`; `leaderboard_model` becomes `model`; log lines are prefixed `[chat-completions]`.
 
+### A2a. One active key per client id (owner's decision, 2026-12-01)
+
+Limits are per key, so a client with two live keys has twice its limits. Therefore, for the `api` service:
+
+- **`create-key api --client-id <id>` refuses** when the environment's database already holds an active key of the `api` service with that client id. "Active" means `enabled = true`; keys have no expiry. A revoked key (`enabled = false`, row kept) does not count. The refusal names the existing key's id and the two ways forward, never a key; nothing is written.
+- **Rotation is explicit: the existing `rotate` command**, not a new flag on `create-key`. `rotate api --client-id <id>` (same limit flags) issues a second key for a client id that already has an active one, and refuses when that client id has none ("use create-key"). It prints the `revoke` command for each old active key of that client id, as `rotate` does today. *(The architect's message says "an explicit rotation flag"; the script already has a rotation command with create-key's flags, so the amendment binds the rule to it rather than add a second way to do the same thing.)*
+- **During the overlap the client has two sets of limits**: each key has its own window and its own daily budget until the old one is revoked. The runbook says so, and gives the order: `rotate`, the client switches to the new key, `revoke` the old key, `list` shows one active key for the client id.
+- The rule is a registry property of the service (`api` only). `whatsapp` and `ansari-mcp` issuance and rotation are unchanged, and their tests are untouched.
+- The check and the insert are not atomic across two operators running the script at the same moment; issuance is a manual, single-operator procedure, `list` shows every key, and the script's Sentry event records each write. Stated in the runbook, not engineered around.
+- **Tested against the real script** on a throwaway database: a second `create-key` for the same client id is refused and writes nothing; a different client id is issued; `rotate` for a client id with an active key issues and prints the old key's revoke command; `rotate` for a client id with no active key is refused; after `revoke`, `create-key` for that client id is issued (a revoked key does not count); the refusal prints no key material.
+
 ### A3. The per-IP cap is service-wide middleware
 
 Architect `main`'s route table and six middleware constraints (PR #457, issuecomment-7303536552) and architect `security`'s ruling on keyed routes are requirements here.
