@@ -32,8 +32,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 3
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_3
@@ -67,8 +67,24 @@ history:
         verdict: APPROVE
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_5-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_5
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_5-iter2-gemini.txt
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_5-iter2-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_5-iter2-claude.txt
 started_at: '2026-11-30T20:54:21.150Z'
-updated_at: '2026-12-01T00:53:10.323Z'
+updated_at: '2026-12-01T00:57:31.859Z'
 context_refreshes:
   - boundary: enter:implement
     at: '2026-11-30T21:36:25.135Z'
