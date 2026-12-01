@@ -1,0 +1,7 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Phase 5 is well verified, but the release procedure can break production during staging rollout.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `RELEASE.md:473` instructs deleting `LEADERBOARD_API_KEY` from both staging and production during a procedure explicitly run once per environment. During staging rollout, production still runs the old code and requires that variable. Make deletion apply only to the environment just deployed and settled; delete production’s variable only after production cutover.

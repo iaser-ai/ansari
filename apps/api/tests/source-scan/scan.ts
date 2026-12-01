@@ -248,7 +248,7 @@ export type RemovedVariableAllowance = { path: string; line?: string; reason: st
 export const REMOVED_VARIABLE_ALLOWED: readonly RemovedVariableAllowance[] = [
   {
     path: 'RELEASE.md',
-    line: `7. **Owner:** delete \`${REMOVED_VARIABLE}\` from the Railway variables of \`backend\`, on staging and`,
+    line: `7. **Owner:** delete \`${REMOVED_VARIABLE}\` from the Railway variables of \`backend\`, **in this environment only**,`,
     reason: 'the owner step that deletes the variable has to name it',
   },
   {

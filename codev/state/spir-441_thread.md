@@ -281,3 +281,9 @@ This replaces the deviation recorded in the entry above: the plan's criterion is
 **Claude's comments.** Taken: the `RELEASE.md` owner step is wrapped like the rest of the file, and the allowance is its first line (the only one that names the variable). Left: the file-count floors stay plain numbers (the new coverage test is the stronger check); the variable being named in one current place only is the scan's intent.
 
 Scan result after these changes: 0 hits in 1,559 current files (2,320 tracked, 761 records excluded, 3 of 3 allowances used).
+
+## 2026-12-01 — phase 5, reviews iteration 2: one real defect in the release notes, fixed
+
+Porch's check on the iteration 1 fixes passed in one run (build 40.2 s, tests 334.0 s). Reviews: Claude APPROVE, Codex REQUEST_CHANGES, Gemini skipped.
+
+Codex found a defect I wrote: `RELEASE.md` step 7 told the owner to delete the variable "on staging and on production" in a procedure that runs once per environment. Done at staging's release, that would have removed the secret the old code still serving production compares against, and closed the production endpoint. The step now deletes it in that environment only, after its release is settled, and says production's stays set until production's own release. A doc test pins it.

@@ -1,0 +1,34 @@
+I'll review phase 5 by reading the actual files on disk.I've read the phase-5 artifacts from disk: the removal scan and its test, `apps/api/turbo.json` (both lists) plus `turbo-coverage-inputs.test.ts`, `RELEASE.md`, the runbook, `docs/self-hosting.md`, `arch.md` / `arch-critical.md`, `apps/api/README.md`, `.env.example`, the doc tests (`cutover-docs.test.ts`, `self-hosting-docs.test.ts`), `config.test.ts` / `boot-check.test.ts`, and the thread's recorded evidence. I also re-checked the two items Codex requested changes on in iteration 1.
+
+## The two iteration-1 concerns
+
+**1. Stale replay of the scan from a warm cache — resolved, and resolved properly.**
+`removed-variable.test.ts:153-167` now asserts, file by file, that every scanned path is covered by an input glob of `apps/api/turbo.json`. The matcher is itself negative-tested on both glob forms (`docs/**` crossing directories; `apps/*/*.jsonc` not crossing, and not matching `.json5`) and on two files in directories no glob names, so the check can fail. The two task lists are pinned equal by `turbo-coverage-inputs.test.ts:61-77` (set-difference both ways, with "either list vanished" guards). The decision to shape the globs after tracked files rather than `apps/*/**` is justified in the turbo.json comment (a glob also hashes git-ignored files, so `apps/*/*` would take in `tsconfig.tsbuildinfo` and churn the cache). I checked the one thing that could silently defeat the coverage test — a tracked file at `codev/` top level, outside both `codev/resources/**`/`codev/experiments/**` and the record dirs — and there are none; `codev/` holds only directories.
+
+**2. `/api/health` 200 — resolved as the plan asked.** The thread (lines 269-279) records `next start` under `NODE_ENV=production` from a removed `.next`, against a reachable database (pglite over TCP, installed in the scratchpad only), with 200 / 200 / 401 for the variable absent, set, and set to a value the old schema refused, plus a `ENVIRONMENT=development` control at 500/500/500. The earlier 503 deviation is explicitly superseded, and the cause of the first failed attempt (port still bound) is recorded. No key material in the record.
+
+## Spec/plan adherence for this phase
+
+- **Runbook**: the `leaderboard` section has every sub-heading the MCP one has, the before-the-merge issuance with the off-Railway shell and why the Railway shell can't do it, the handoff rules (exact `Bearer` form, environment binding, retry semantics), the 429/503 table, the refusal-cost paragraphs (spent unit, per-instance memory, window edge, revoked-while-remembered), the accepted residual, alerts with `leaderboard-verify-*`, rotation, key log. Title and intro no longer claim two services. `ansari_lb_` is in both scanning tables.
+- **Doc-to-code binding is real, not prose-matching**: `cutover-docs.test.ts:1088-1134` reads `RATE_LIMIT_PER_MINUTE` out of the route, the four `(status, type, code)` triples out of both the doc table and the route source, the log line and Sentry tag out of both, the alert message/tagPrefix out of `alerts.ts`, the thresholds out of `limits.ts`, and the alert kinds as the *same list in the same order* as the MCP table. `self-hosting-docs.test.ts:104-113` does the same for the initial limits and the cap, and forbids `create-service/create-key leaderboard` anywhere but the runbook and `RELEASE.md`.
+- **`RELEASE.md`**: eight ordered steps, keys-before-the-merge as a precondition, the skipped-step consequence, the both-orders deploy window (including the 503 case), "switch only when both are live", the rollback note, and the two-release rule for later contract changes. The owner step's exact line is the scan's one line-scoped allowance, and the allowance test proves an edited line or a second mention is *not* excused.
+- **`arch.md` / `arch-critical.md`**: accurate against the code I read in earlier phases (registry `verify` property, `discloseLimits`, the memory's semantics, bucket separation, attribution). `arch-critical.md` is 10 facts / 26 lines — inside the cap. Fact 13 is reworded in place, no new fact.
+- **Scan allowances**: three, each with a reason, all asserted still-needed; `config.test.ts` and `boot-check.test.ts` both restore `process.env` in `afterEach`, so the deliberate `LEADERBOARD_API_KEY` sets don't leak to sibling tests.
+- **`update-limits` doc claim** ("sets the key's remaining budget to the new `--daily` at once") checks out against `service-keys.ts:492-500`.
+
+## Minor, non-blocking
+
+- `apps/api/.env.example:78` is one ~193-character line in a file otherwise wrapped near 80. Cosmetic (and a phase-4 file).
+- The turbo input list is now close to an enumeration of the tree, so a new top-level file or a new directory will fail `ansari-api#test` until a glob is added. That is deliberate and the failure names the file, but it is real ongoing maintenance; worth a line in `lessons-learned.md` at the review phase.
+- `arch-critical.md`'s cap is still verified by hand only — no test asserts ≤10 facts / ≤35 lines. Pre-existing, out of scope here, but a cheap follow-up.
+
+Nothing here blocks the phase. The remaining unproven item (spec scenario 25, the staging run) is correctly scheduled for the verify phase by the plan, not this one.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 5 is complete — docs, release notes and arch pair are bound to the code by tests that can fail, and both iteration-1 concerns (turbo-input coverage of the removal scan, and the `/api/health` 200 evidence) are genuinely resolved.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None (blocking). Minor: a 193-char line in `apps/api/.env.example`; the near-enumerative turbo input list is ongoing maintenance worth a lessons-learned note; `arch-critical.md`'s fact/line cap is still hand-checked rather than tested.

@@ -1156,6 +1156,11 @@ describe('RELEASE.md: the leaderboard key release (#441)', () => {
     expect(section).toMatch(/\*\*If step 1 was skipped,\*\* every harness request is 401 `invalid_api_key`/);
     expect(section).toMatch(/every keyed leaderboard request is 503 `auth_unavailable` until the\s+new auth is live/);
     expect(section).toMatch(/\*\*Production's keys are issued only after staging's run\.\*\*/);
+    // The procedure runs once per environment: staging's run must not delete production's variable,
+    // which the old code still serving production needs.
+    expect(section).toMatch(/\*\*in this environment only\*\*/);
+    expect(section).toMatch(/production's variable \*\*stays\s+set\*\*: production still runs the old code, which needs it/);
+    expect(section).not.toMatch(/on staging and\s+on production/);
   });
 
   it("gives the issuance commands with limits.ts's initial values", () => {
