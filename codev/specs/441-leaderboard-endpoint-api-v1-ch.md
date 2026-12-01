@@ -422,20 +422,40 @@ Everything in the spec that this amendment does not name stands: the per-request
 
 ### A3. The per-IP cap is service-wide middleware
 
-- **Where:** `apps/api/src/middleware.ts` (Next.js middleware, Node runtime), matching `/api/:path*`. It runs before any route handler, so before any bearer is read or any call to apps/auth is made. The cap is removed from the chat-completions route.
-- **The client IP** is the single `X-Real-IP` Railway's edge stamps, read through the existing `getClientIp`; `X-Forwarded-For` is never read. A request with no valid `X-Real-IP` (local development) counts as `127.0.0.1`.
-- **What it counts:** every request to `/api/*` except
-  - `OPTIONS` (a CORS preflight carries no credentials and reaches no handler logic), and
-  - `/api/health` (the platform's health check; a 429 there would restart a healthy instance).
-  `GET /api/v1/chat/completions` (the unauthenticated endpoint check) is counted like any other request.
-- **The number:** one counter per IP for the whole service, `API_IP_RATE_LIMIT_PER_MINUTE` requests per minute, default **600**, validated in `lib/config.ts` (integer, 1 to 100,000), declared in `turbo.json` and `.env.example`. 600 is still twice an `api` key's initial window, so a client under its key's limit never meets it.
-- **How it combines with the existing per-IP limits (no double counting, no changed numbers):**
-  - The `/v2/users` layer's limits in `lib/auth-service/limits.ts` (login 5/min, register 3/min, the two reset routes 5 per 15 min) are untouched: same numbers, same bucket keys (`legacy:<route>|<ip>`), same 429 body, still run inside their routes.
-  - `mcp-complete`'s 120 per minute is untouched: same number, same bucket, same body.
-  - The middleware's counter is a different budget with its own key (`service:<ip>`), and it lives in the middleware's own module instance, so no route's bucket is ever incremented by it. A request is counted once against the service cap and once against its route's own stricter rule where one exists. Each route's own rule is far below 600, so on those routes the route's rule always answers first and their answers do not change; the service cap can only add a refusal above 600 per minute, where today there is none.
-- **The answer over the cap:** 429 with `Retry-After` (whole seconds, at least 1). Under `/api/v1/` the body is today's OpenAI error (`rate_limit_error` / `rate_limit_exceeded`, the same message); everywhere else it is Ansari's `{ "detail": "Too many requests" }`. Nothing is persisted and no handler runs.
-- **In process, per instance**, like every limiter in apps/api: with N instances an IP gets up to N times the number.
-- **Risk to decide (owner):** the WhatsApp service calls `/api/v2/threads*` for every WhatsApp user from one egress IP, so a service-wide cap is a cap on all WhatsApp traffic: 600 requests per minute per apps/api instance. Today nothing caps it per IP. Options: (a) accept 600 and raise `API_IP_RATE_LIMIT_PER_MINUTE` in Railway when WhatsApp volume calls for it (recommended: it is one variable, no deploy of code); (b) a higher default; (c) the middleware covers only the routes that take a service key. The builder implements (a) unless told otherwise.
+Architect `main`'s route table and six middleware constraints (PR #457, issuecomment-7303536552) and architect `security`'s ruling on keyed routes are requirements here.
+
+**Where.** `apps/api/src/middleware.ts` (Next.js middleware, declared Node runtime), matching `/api/:path*`. It runs before any route handler, so before a bearer is verified or a body is read. **It never calls apps/auth and never verifies a token**: it only counts. The cap is removed from the chat-completions route's own code.
+
+**The client IP** is the single `X-Real-IP` Railway's edge stamps, read through the existing `getClientIp`; `X-Forwarded-For` is never read. **With no valid `X-Real-IP`** the request is not refused (apps/api has callers that may arrive without the edge, and local development has no edge): it is counted as `127.0.0.1`, so all such requests share one bucket per rule. That errs toward limiting, never toward serving unbounded.
+
+**One number.** `API_IP_RATE_LIMIT_PER_MINUTE`, default **600**, an integer from 1 to 100,000, validated in `lib/config.ts`, declared in `turbo.json` `globalEnv`, `.env.example` and `docs/self-hosting.md`. It must stay above the largest window of any `api` key (300 at issue), so a valid run never meets it; the runbook says so beside `update-limits`.
+
+**The rules, per route.** The first matching row decides.
+
+| Request | Middleware | Bucket | 429 body |
+|---|---|---|---|
+| `OPTIONS` to anything | not counted (a preflight reaches no handler logic) | | |
+| `GET /api/health` | **exempt** (Railway's health check; a 429 fails a deploy) | | |
+| `POST /api/v2/users/refresh_token` | **exempt**: the middleware never answers this path with 429 (the released mobile app signs out on any non-OK refresh) | | |
+| `POST /api/v2/mcp-complete` | **not counted by the middleware.** Its own 120 per minute per IP stays in the route, before its verify call, with its number, bucket (the bare IP) and `{ "error": "Rate limit exceeded" }` body unchanged. This keeps the MCP answers byte-identical and its tests untouched. | (route's own) | (route's own) |
+| `/api/v1/chat/completions`, any method | **per IP, always**, whatever the bearer: the count runs before the route's verify call, so an unauthenticated flood reaches apps/auth at most 600 times a minute per IP per instance, as the approved spec had it. A caller with a valid key is counted too; 600 is twice its key's window, so a run never meets it. | `mw:keyed|<ip>` | OpenAI error, `rate_limit_error` / `rate_limit_exceeded`, today's message |
+| any other `/api/*` request **with** an `Authorization: Bearer` token | **per IP and token**: the bucket is the IP and a SHA-256 of the bearer's text. apps/whatsapp reaches `/api/v2/threads*` server to server from one egress IP with each user's own JWT, so each WhatsApp user has their own bucket and the channel is not capped as a whole. The token is not verified here; see "What the per-token rule is" below. | `mw:token|<ip>|<hash>` | `{ "detail": "Too many requests" }` |
+| any other `/api/*` request **without** a bearer (`login`, `register`, the two reset routes, anonymous reads, `/api/v2/_diag/client-ip`) | per IP | `mw:anon|<ip>` | under `/api/v2/users/` and the reset routes: the legacy 429 (`tooManyRequestsResponse`); elsewhere `{ "detail": "Too many requests" }` |
+
+Every 429 carries `Retry-After` in whole seconds, at least 1. Nothing is persisted and no handler runs.
+
+**How it combines with the existing per-IP limits: no double counting, no changed numbers.**
+- `LEGACY_IP_LIMITS` in `lib/auth-service/limits.ts` (login 5/min, register 3/min, the two reset routes 5 per 15 min) are untouched: same numbers, same buckets (`legacy:<route>|<ip>`), same legacy 429, still run inside their routes. The middleware's `mw:anon` count on those paths is a separate, far looser budget; the route's rule always answers first, so those routes' answers do not change below 600 unauthenticated requests a minute from one IP.
+- `mcp-complete` is not counted by the middleware at all.
+- The middleware's buckets carry the `mw:` prefix, so none can equal a route's bucket (`legacy:…`, or `mcp-complete`'s bare IP). They also live in the middleware's own module instance; the implementation records which runtime the middleware runs in on Next 15.5 and proves, in a production-shaped run, that a middleware count does not move a route's bucket.
+
+**What the per-token rule is, and is not.** It stops one signed-in client from hammering the service, and it cannot be used against someone else: burning a user's bucket takes that user's token and their IP. It does not bound a flood of made-up tokens (each is its own bucket), which is what apps/api does today on these routes: they have no per-IP limit, and a made-up token fails JWT verification locally with no call to apps/auth. The limiter's store is cleared whole above 10,000 entries, which forgives and never refuses.
+
+**Shared addresses.** Unauthenticated requests from many users behind one carrier NAT share `mw:anon|<ip>`: 600 a minute per instance, where today only the four `/v2/users` routes are limited. Raise the variable if that is ever met; the per-route sign-in limits are tighter and unchanged.
+
+**In process, per instance**, like every limiter in apps/api: with N instances an IP gets up to N times the number.
+
+**Verification** (architect `main`'s list): a test per row that drives the real middleware, each exemption proven to hold and proven to stop holding when the exemption is removed (mutation in a scratch worktree); a burst from one address through `threads/[id]/chat` with distinct users, sized like the WhatsApp service; a production-shaped run (`NODE_ENV=production`, cold cache) with the variable absent and with it set.
 
 ### A4. The two-release rule
 
@@ -443,4 +463,4 @@ The verify request body changes (`{ api: ['complete'] }` in place of the leaderb
 
 ### A5. Documents and tests
 
-The runbook, `docs/self-hosting.md`, `arch.md`, `arch-critical.md`, `RELEASE.md`, the README row and the lessons are rewritten for the `api` service, the client-id rule, the source rule and the middleware. Tests follow: the registry, issuance and verify tests under the new names; the client-id rule negative-tested on every reserved value; the route tests asserting `source` and `client` equal the key's client id for two different clients; middleware tests for the cap, the two exemptions, both bodies, `X-Real-IP` only, and that the `/v2/users` and `mcp-complete` budgets are neither consumed nor changed. Staging run (scenario 25) is unchanged except for the key's service and prefix.
+The runbook, `docs/self-hosting.md`, `arch.md`, `arch-critical.md`, `RELEASE.md`, the README row and the lessons are rewritten for the `api` service, the client-id rule, the source rule and the middleware. Tests follow: the registry, issuance and verify tests under the new names; the client-id rule negative-tested on every reserved value; the route tests asserting `source` and `client` equal the key's client id for two different clients; middleware tests for every row of A3's table (each exemption, each bucket, each body), `X-Real-IP` only, and that the `/v2/users` and `mcp-complete` budgets are neither consumed nor changed. Staging run (scenario 25) is unchanged except for the key's service and prefix.
