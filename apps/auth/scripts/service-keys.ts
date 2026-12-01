@@ -297,6 +297,26 @@ export type KeyEvent = {
 export type ScriptResult = { lines: string[]; exitCode: number; events: KeyEvent[] };
 
 /** `environment` is the validated ENVIRONMENT: a new key's prefix names it. */
+/**
+ * For an `api` key: its rate as requests per minute, beside apps/api's per-IP
+ * cap, which is per minute and counts the client before its key is verified
+ * (#441, Amendment A3). The script cannot read apps/api's variable, so it
+ * states the rate, compares it with the default and leaves the variable to the
+ * operator. Nothing for the other services: the cap does not sit in front of
+ * their keys' limits in the same way.
+ */
+function perMinuteLines(service: ServiceName, l: { rateLimitMax: number; rateLimitTimeWindow: number }): string[] {
+  if (service !== 'api') return [];
+  const rate = limits.maxPerMinute(l);
+  const cap = limits.API_IP_CAP_DEFAULT_PER_MINUTE;
+  return [
+    `  That is up to ${rate} requests in one minute. apps/api's per-IP cap (API_IP_RATE_LIMIT_PER_MINUTE, default ${cap}) is per minute and must stay above it.`,
+    ...(rate >= cap
+      ? [`  !! ${rate} a minute is not below the default cap of ${cap}: raise API_IP_RATE_LIMIT_PER_MINUTE on apps/api FIRST, or the cap answers this client 429 before its key's own limit.`]
+      : []),
+  ];
+}
+
 export type ScriptContext = { db: Db; auth: Auth; environment: Environment; now?: Date };
 
 const describeLimits = (l: {
@@ -474,6 +494,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         `${live.length} live key(s): ${live.map((k) => k.id).join(', ') || 'none'}`,
         `This would create a key with ${describeLimits(cmd.limits)}.`,
+        ...perMinuteLines(cmd.service, cmd.limits),
         `  environment ${ctx.environment} (prefix ${serviceUsers.keyPrefix(cmd.service, ctx.environment)})`,
         'Nothing was written. If this is the service and environment you mean, run:',
         command(`${cmd.kind} ${cmd.service} ${flagsText(cmd.limits)}${extra ? ` ${extra}` : ''} --confirm ${user.id}`),
@@ -493,6 +514,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     return {
       lines: [
         `Created ${ctx.environment} key ${created.id} (${created.name}) for ${cmd.service}: ${describeLimits(cmd.limits)}.`,
+        ...perMinuteLines(cmd.service, cmd.limits),
         ...rawKeyLines(created.key),
         ...rotated,
       ],
@@ -509,6 +531,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         ...keyLines(key),
         `This would set ${describeLimits(checked)}, and today's remaining budget to ${checked.refillAmount}.`,
+        ...perMinuteLines(cmd.service, checked),
         'Nothing was written. To apply it, run:',
         command(`update-limits ${cmd.service} --key ${key.id} ${flagsText(checked)} --confirm ${key.id}`),
       ]);
@@ -519,7 +542,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
       body: { keyId: key.id, userId: user.id, ...checked, remaining: checked.refillAmount },
     });
     return {
-      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`],
+      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`, ...perMinuteLines(cmd.service, checked)],
       exitCode: 0,
       events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
     };

@@ -342,6 +342,25 @@ export const API_VERIFY_KEY_ALERT = 200;
 export const API_VERIFY_DAILY_ALERT = 30_000;
 
 /**
+ * The default of apps/api's service-wide per-IP cap, requests per minute
+ * (`API_IP_RATE_LIMIT_PER_MINUTE` there; a test in apps/api pins the two
+ * equal). apps/auth cannot read apps/api's variable, so the service-keys
+ * script compares a key's rate with this default and says so.
+ */
+export const API_IP_CAP_DEFAULT_PER_MINUTE = 600;
+
+/**
+ * The most requests a key's rate limit lets through in any one minute. The
+ * per-IP cap is per minute and a key's window is 1 second to 24 hours, so the
+ * two are compared as rates and never as `--rate-max` alone: 500 per 5 s is
+ * 6,000 a minute, and 500 per hour can still all arrive in one minute.
+ */
+export function maxPerMinute(l: { rateLimitMax: number; rateLimitTimeWindow: number }): number {
+  const MINUTE_MS = 60 * SECOND_MS;
+  return l.rateLimitTimeWindow >= MINUTE_MS ? l.rateLimitMax : l.rateLimitMax * Math.ceil(MINUTE_MS / l.rateLimitTimeWindow);
+}
+
+/**
  * Plain `valid: false` answers to `api` key requests in one
  * EXCHANGE_ALERT_WINDOW. A disclosed limit answer is not counted: a burst at
  * the key's window is expected and is not a sign of guessing.

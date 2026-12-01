@@ -1128,7 +1128,13 @@ describe('the service-keys runbook: the api key (#441)', () => {
     expect(cap).toBe(600);
     expect(section).toContain(`| apps/api per-IP cap | ${cap} per minute, per client IP |`);
     expect(section).toContain('`API_IP_RATE_LIMIT_PER_MINUTE`');
-    expect(section).toMatch(/\*\*Keep `API_IP_RATE_LIMIT_PER_MINUTE` above the largest `--rate-max` per minute of\s+any `api` key:\*\*/);
+    expect(section).toMatch(/\*\*Keep `API_IP_RATE_LIMIT_PER_MINUTE` above every `api` key's rate per minute\.\*\*/);
+    // The rule compares rates, and its example is what the code computes; the default is the one apps/auth's script prints.
+    expect(section).toMatch(/compare rates, never\s+`--rate-max` alone/);
+    expect(section).toMatch(/500 per\s+5 s reads as "below 600" and is 6,000 a minute/);
+    expect(limits.maxPerMinute({ rateLimitMax: 500, rateLimitTimeWindow: 5_000 })).toBe(6000);
+    expect(limits.API_IP_CAP_DEFAULT_PER_MINUTE).toBe(cap);
+    expect(section).toMatch(/\*\*If both keys will be used\s+from one address during the overlap\*\*/);
     expect(section).toMatch(/\*\*It is per client IP and per apps\/api instance, never per key, and every client behind one IP shares it:\*\*/);
     // The service-wide table names every rule of the middleware, and the no-header bucket.
     for (const row of ['| `/api/v1/chat/completions` | per IP, whatever the bearer |', '| any other request without a bearer | per IP |', '`/api/v2/users/refresh_token` | never |', '| `/api/v2/mcp-complete` | not by the middleware']) {
@@ -1206,7 +1212,8 @@ describe('RELEASE.md: the API key release (#441)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(section).toMatch(/\*\*If step 1 was skipped,\*\* every request to the endpoint is 401 `invalid_api_key`/);
     expect(section).toMatch(/every keyed request to the endpoint is 503 `auth_unavailable` until the\s+new auth is live/);
-    expect(section).toMatch(/\*\*Production's keys are issued only after staging's run\.\*\*/);
+    expect(section).toMatch(/\*\*Production's keys are issued only after staging's\s+run\.\*\*/);
+    expect(section).toMatch(/\*\*Also on staging, one streamed chat turn through the middleware:\*\*[\s\S]*`text\/event-stream`/);
     // The procedure runs once per environment: staging's run must not delete production's variable,
     // which the old code still serving production needs.
     expect(section).toMatch(/\*\*in this environment only\*\*/);

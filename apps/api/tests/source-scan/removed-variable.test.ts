@@ -125,6 +125,11 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
     const ownerStep = release?.line as string;
     // The exact line passes; the same line edited, or a second mention in the file, does not.
     expect(removedVariableHits([{ path: 'RELEASE.md', text: `intro\n${ownerStep}\noutro` }]).hits).toEqual({});
+    // Under any step number: renumbering the release steps changes nothing. Any other prefix does not pass.
+    for (const n of [1, 7, 12]) expect(removedVariableHits([{ path: 'RELEASE.md', text: `${n}. ${ownerStep}` }]).hits).toEqual({});
+    for (const prefix of ['- ', 'Note: ', '7) ', ' 7. ']) {
+      expect(removedVariableHits([{ path: 'RELEASE.md', text: `${prefix}${ownerStep}` }]).hits, prefix).toEqual({ 'RELEASE.md': [`${prefix}${ownerStep}`] });
+    }
     const edited = ownerStep.replace('delete', 'keep');
     expect(removedVariableHits([{ path: 'RELEASE.md', text: edited }]).hits).toEqual({ 'RELEASE.md': [edited] });
     const second = `set ${REMOVED_VARIABLE} on backend`;

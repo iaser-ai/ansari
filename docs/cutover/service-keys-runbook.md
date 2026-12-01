@@ -604,10 +604,15 @@ Tell the client's operator:
 These values are **judgement, not measurement** (owner, spec 441): the real run size and a
 client's parallelism are not known here. Change a key's values with `update-limits`, no deploy.
 The accepted ranges (`API_KEY_BOUNDS` in `packages/auth/src/limits.ts`) equal the other
-services'. **Keep `API_IP_RATE_LIMIT_PER_MINUTE` above the largest `--rate-max` per minute of
-any `api` key:** if a key's window is ever raised to 600 or more, raise the variable on apps/api
-first (a Railway variable, no code change), or the per-IP cap binds before the key's own limit
-for a client on one IP. At 300 a minute a 10,000-question run takes at least 34 minutes; a
+services'. **Keep `API_IP_RATE_LIMIT_PER_MINUTE` above every `api` key's rate per minute.** The
+cap is per minute and a key's window is not (1 second to 24 hours), so compare rates, never
+`--rate-max` alone: a key's rate per minute is `--rate-max` when `--rate-window` is 60 or more,
+and `--rate-max` times the number of windows in a minute (rounded up) when it is less. 500 per
+5 s reads as "below 600" and is 6,000 a minute. `create-key`, `rotate` and `update-limits`
+print the key's rate per minute for you, and a `!!` line when it is not below the default 600.
+When it is not, raise the variable on apps/api **first** (a Railway variable, no code change),
+or the per-IP cap answers a client on one IP before its key's own limit does. The script cannot
+see apps/api's variable: it compares against the default only. At 300 a minute a 10,000-question run takes at least 34 minutes; a
 faster client is held at the window by 429s.
 
 **The per-IP cap is service-wide** (#441, Amendment A3). The same variable is the number for
@@ -717,7 +722,10 @@ As [Rotation](#rotation), per client. `rotate` is the only way a client gets a s
 
 **While two keys are live, the client has two sets of limits:** each key has its own window and
 its own daily budget, so the client's ceiling is doubled until the old key is revoked. A client's
-operator may take days to switch; agree the date, and revoke on it.
+operator may take days to switch; agree the date, and revoke on it. **If both keys will be used
+from one address during the overlap**, their rates add up against the per-IP cap (two keys at
+300 a minute meet 600 exactly): raise `API_IP_RATE_LIMIT_PER_MINUTE` on apps/api first, and put
+it back after the revoke.
 
 ### Key log
 

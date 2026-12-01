@@ -245,10 +245,13 @@ export const REMOVED_VARIABLE_RECORD_DIRS = [
  */
 export type RemovedVariableAllowance = { path: string; line?: string; reason: string };
 
+/** A numbered-list marker at the start of a line: an allowed line is pinned without it, so renumbering steps changes nothing. */
+const LIST_NUMBER = /^\d+\. /;
+
 export const REMOVED_VARIABLE_ALLOWED: readonly RemovedVariableAllowance[] = [
   {
     path: 'RELEASE.md',
-    line: `7. **Owner:** delete \`${REMOVED_VARIABLE}\` from the Railway variables of \`backend\`, **in this environment only**,`,
+    line: `**Owner:** delete \`${REMOVED_VARIABLE}\` from the Railway variables of \`backend\`, **in this environment only**,`,
     reason: 'the owner step that deletes the variable has to name it',
   },
   {
@@ -286,7 +289,7 @@ export function removedVariableHits(
     if (!REMOVED_VARIABLE_PATTERN.test(file.text)) continue;
     const found = file.text.split('\n').filter((line) => {
       if (!REMOVED_VARIABLE_PATTERN.test(line)) return false;
-      const index = allowed.findIndex((entry) => entry.path === file.path && (entry.line === undefined || entry.line === line));
+      const index = allowed.findIndex((entry) => entry.path === file.path && (entry.line === undefined || entry.line === line.replace(LIST_NUMBER, '')));
       if (index < 0) return true;
       used.add(index);
       return false;

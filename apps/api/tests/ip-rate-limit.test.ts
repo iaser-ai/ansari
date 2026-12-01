@@ -5,13 +5,14 @@
  * Nothing here is mocked. The production-shaped run (review document) shows
  * the same through a built server.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { middleware, config as middlewareConfig } from '../src/middleware';
 import {
   anonBucket,
   ipRateLimitCount,
   ipRuleFor,
+  isKeyedPath,
   keyedBucket,
   resetIpRateLimit,
   tokenBucket,
@@ -146,6 +147,22 @@ describe('exempt: never counted, never 429', () => {
     }
   });
 
+  // The exemptions are matched exactly. A variant spelling only loses the exemption, which is
+  // the safe direction: the request is counted, and the route's own rules still run.
+  it('a variant spelling of an exempt path is not exempt', () => {
+    for (const path of [
+      '/api/Health',
+      '/api/healt%68',
+      '/api/health//',
+      '/api/v2/users/refresh_toke%6e',
+      '/api/v2/users/REFRESH_TOKEN',
+      '/api/v2/mcp-complet%65',
+      '/api/v2/MCP-complete',
+    ]) {
+      expect([path, ipRuleFor(request(path))]).toEqual([path, 'anon']);
+    }
+  });
+
   it("mcp-complete keeps its own limit, in its own bucket: the middleware moves neither, and a spent middleware budget does not touch it", () => {
     // The route's own check, as the route makes it: 120 a minute on the bare IP.
     for (let i = 0; i < 119; i += 1) expect(checkRateLimit(IP, 120).allowed).toBe(true);
@@ -173,6 +190,65 @@ describe('keyed (/api/v1/chat/completions): per IP, whatever the bearer', () => 
     await expect429(middleware(request(PATH)), OPENAI_429);
     // Another IP is unaffected.
     expect(passed(middleware(request(PATH, { ip: OTHER_IP })))).toBe(true);
+  });
+
+  // The keyed rule is the only bound on unverified bearers reaching apps/auth: a spelling of
+  // the route that fell to the token rule would give every made-up bearer its own bucket.
+  // Whether Next.js routes each spelling to the handler is shown by the production-shaped run
+  // (review document); here, whatever it does, every spelling counts in the keyed bucket.
+  const VARIANTS: [string, string][] = [
+    ['a percent-encoded letter', '/api/v1/chat/completion%73'],
+    ['every letter percent-encoded', '/api/v1/%63%68%61%74/%63%6f%6d%70%6c%65%74%69%6f%6e%73'],
+    ['an encoded slash', '/api/v1/chat%2Fcompletions'],
+    ['an encoded slash, lower-case hex', '/api/v1/chat%2fcompletions'],
+    ['an upper-case segment', '/api/v1/CHAT/completions'],
+    ['an upper-case prefix', '/API/V1/chat/completions'],
+    ['a doubled slash', '/api/v1//chat/completions'],
+    ['a doubled slash before the prefix', '/api//v1/chat/completions'],
+    ['a dot segment', '/api/v1/./chat/completions'],
+    ['a dot-dot segment', '/api/v1/x/../chat/completions'],
+    ['an encoded dot-dot segment', '/api/v1/x/%2e%2e/chat/completions'],
+    ['a dot-dot out of another route', '/api/v2/threads/../../v1/chat/completions'],
+    ['two trailing slashes', '/api/v1/chat/completions//'],
+    ['a backslash', '/api/v1\\chat/completions'],
+    ['a malformed escape', '/api/v1/chat/completions%'],
+    ['a malformed escape anywhere', '/api/v2/%E0%A4%A/x'],
+    ['any other path under the prefix', '/api/v1/models'],
+    ['the bare prefix', '/api/v1'],
+  ];
+
+  it.each(VARIANTS)('%s is keyed: counted per IP whatever the bearer, never per bearer', async (_name, path) => {
+    expect(isKeyedPath(path)).toBe(true);
+    // Through the real request object, whose URL parser may already have rewritten the path.
+    for (let i = 0; i < LIMIT; i += 1) {
+      const req = request(path, { bearer: `made-up-${i}` });
+      expect(ipRuleFor(req)).toBe('keyed');
+      expect(passed(middleware(req))).toBe(true);
+    }
+    expect(ipRateLimitCount(keyedBucket(IP))).toBe(LIMIT);
+    for (let i = 0; i < LIMIT; i += 1) expect(ipRateLimitCount(tokenBucket(IP, `made-up-${i}`))).toBe(0);
+    // A fresh made-up bearer buys nothing, and the answer is the OpenAI 429.
+    await expect429(middleware(request(path, { bearer: 'one-more-made-up' })), OPENAI_429);
+    // And the canonical spelling shares that bucket.
+    expect(middleware(request(PATH, { bearer: 'k' })).status).toBe(429);
+  });
+
+  it.each([
+    ['/api/v2/threads'],
+    ['/api/v10/chat/completions'],
+    ['/api/v1x/chat/completions'],
+    ['/api/v2/v1/chat/completions'],
+    ['/api/v1/../v2/threads'],
+    ['/api/health'],
+    ['/v1/chat/completions'],
+  ])('%s is not under the keyed prefix', (path) => {
+    expect(isKeyedPath(path)).toBe(false);
+  });
+
+  it('nothing under the keyed prefix is ever exempt, whatever it resolves through', () => {
+    for (const path of ['/api/health/../v1/chat/completions', '/api/v2/users/refresh_token/../../../v1/chat/completions', '/api/v2/mcp-complete/../../v1/chat/completions']) {
+      expect([path, ipRuleFor(request(path, { bearer: 'x' }))]).toEqual([path, 'keyed']);
+    }
   });
 
   it('a trailing slash is the same path', () => {
@@ -315,7 +391,7 @@ describe('the client IP', () => {
   });
 });
 
-describe('two stores: made-up bearers cannot clear a per-IP count', () => {
+describe('three stores: neither made-up bearers nor many addresses can clear the keyed count', () => {
   it('10,001 distinct bearers from one address leave its keyed, anon and legacy:login counts unchanged', () => {
     setLimit(undefined);
     send(7, '/api/v1/chat/completions');
@@ -342,11 +418,78 @@ describe('two stores: made-up bearers cannot clear a per-IP count', () => {
     expect(limitLegacyRoute(request('/api/v2/users/login'), 'login')?.status).toBe(429);
   });
 
+  it('10,001 distinct addresses on the anonymous rule clear anonymous counts only: the keyed count and the token counts hold', () => {
+    setLimit(undefined);
+    send(7, '/api/v1/chat/completions');
+    send(3, '/api/v2/threads', { bearer: 'a.jwt' });
+    send(9, '/api/v2/share/abc');
+    for (let i = 0; i < 10_001; i += 1) {
+      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+      expect(passed(middleware(request('/api/v2/app-check', { method: 'GET', ip })))).toBe(true);
+    }
+    // One more request trips the overflow: the anonymous store did clear...
+    expect(passed(middleware(request('/api/v2/app-check', { method: 'GET', ip: '192.0.2.1' })))).toBe(true);
+    expect(ipRateLimitCount(anonBucket(IP))).toBe(0);
+    // ...and the bound on verify traffic, and the per-bearer counts, did not move.
+    expect(ipRateLimitCount(keyedBucket(IP))).toBe(7);
+    expect(ipRateLimitCount(tokenBucket(IP, 'a.jwt'))).toBe(3);
+  });
+
   it('no middleware bucket can equal a route bucket', () => {
     for (const bucket of [keyedBucket(IP), anonBucket(IP), tokenBucket(IP, 'x')]) {
       expect(bucket.startsWith('mw:')).toBe(true);
       expect(bucket).not.toBe(IP);
       expect(bucket.startsWith('legacy:')).toBe(false);
     }
+  });
+});
+
+describe('a refusal is logged, at most once per rule per minute', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('a flood of refusals on one rule is one line; another rule has its own line; the next minute one more', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const SECRET = 'a-bearer-that-must-not-be-logged';
+
+    send(LIMIT, '/api/v2/share/abc');
+    expect(warn).not.toHaveBeenCalled();
+    expect(send(500, '/api/v2/share/abc')).toBe(0);
+    expect(warn.mock.calls).toEqual([['[ip-rate-limit] refused', { rule: 'anon', path: '/api/v2/share/abc' }]]);
+
+    send(LIMIT + 50, '/api/v1/chat/completions', { bearer: SECRET });
+    send(LIMIT + 50, '/api/v2/threads', { bearer: SECRET });
+    expect(warn.mock.calls.map(([, detail]) => detail)).toEqual([
+      { rule: 'anon', path: '/api/v2/share/abc' },
+      { rule: 'keyed', path: '/api/v1/chat/completions' },
+      { rule: 'token', path: '/api/v2/threads' },
+    ]);
+
+    // 59 seconds on, still inside the same counting window and the same log interval: nothing more.
+    vi.setSystemTime(new Date('2026-12-01T10:00:59.000Z'));
+    send(20, '/api/v2/share/abc');
+    expect(warn).toHaveBeenCalledTimes(3);
+
+    // A minute after the first line, a new flood logs once more.
+    vi.setSystemTime(new Date('2026-12-01T10:01:01.000Z'));
+    send(LIMIT + 100, '/api/v2/share/abc');
+    expect(warn).toHaveBeenCalledTimes(4);
+
+    // No line holds the bearer, its hash, or an IP.
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain(SECRET);
+    expect(logged).not.toContain(tokenBucket(IP, SECRET).split('|')[2]);
+    expect(logged).not.toContain(IP);
+  });
+
+  it('a request that passes, and an exempt one, log nothing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    send(LIMIT, '/api/v2/share/abc');
+    send(LIMIT * 20, '/api/health', { method: 'GET' });
+    expect(warn).not.toHaveBeenCalled();
   });
 });

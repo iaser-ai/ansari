@@ -887,6 +887,63 @@ describe('api keys (#441): one key per harness, named by its client id', () => {
       expect((await verify(fresh.key, LEADERBOARD)).valid).toBe(true);
     });
 
+  });
+
+  // The per-IP cap on apps/api is per minute; a key's window is 1 second to 24 hours. The two
+  // are compared as rates, never as --rate-max alone (architect main, review of 02ee70ee).
+  describe('a key\'s rate is stated per minute, beside apps/api\'s per-IP cap', () => {
+    it.each([
+      [{ rateLimitMax: 300, rateLimitTimeWindow: 60_000 }, 300],
+      [{ rateLimitMax: 500, rateLimitTimeWindow: 5_000 }, 6000],
+      [{ rateLimitMax: 10, rateLimitTimeWindow: 1_000 }, 600],
+      [{ rateLimitMax: 7, rateLimitTimeWindow: 7_000 }, 63],
+      [{ rateLimitMax: 500, rateLimitTimeWindow: 3_600_000 }, 500],
+      [{ rateLimitMax: 100_000, rateLimitTimeWindow: 86_400_000 }, 100_000],
+      [{ rateLimitMax: 599, rateLimitTimeWindow: 61_000 }, 599],
+    ])('maxPerMinute(%j) is %i', (limitsOf, expected) => {
+      expect(limits.maxPerMinute(limitsOf)).toBe(expected);
+    });
+
+    it('the initial key (300 per 60 s) is stated as 300 a minute with no warning, at the show step and at the write', async () => {
+      const userId = await createService('api');
+      const shown = await run(['create-key', 'api', ...LB_FLAGS]);
+      const created = await run(['create-key', 'api', ...LB_FLAGS, '--confirm', userId]);
+      for (const result of [shown, created]) {
+        expect(result.text).toContain("That is up to 300 requests in one minute. apps/api's per-IP cap (API_IP_RATE_LIMIT_PER_MINUTE, default 600) is per minute and must stay above it.");
+        expect(result.text).not.toContain('!!');
+      }
+    });
+
+    it('500 per 5 s reads below 600 as --rate-max, and is 6,000 a minute: create-key and update-limits both warn', async () => {
+      const userId = await createService('api');
+      const flags = ['--rate-max', '500', '--rate-window', '5', '--daily', '50000', '--client-id', 'fast-client'];
+      const shown = await run(['create-key', 'api', ...flags]);
+      expect(shown.text).toContain('That is up to 6000 requests in one minute.');
+      expect(shown.text).toContain('!! 6000 a minute is not below the default cap of 600: raise API_IP_RATE_LIMIT_PER_MINUTE on apps/api FIRST');
+      // The warning does not refuse: the operator may already have raised the variable.
+      const made = await createKey('create-key', flags, 'api');
+      expect(made.text).toContain('!! 6000 a minute');
+      for (const confirm of [[], ['--confirm', made.id]]) {
+        const updated = await run(['update-limits', 'api', '--key', made.id, '--rate-max', '10', '--rate-window', '1', '--daily', '50000', ...confirm]);
+        expect(updated.text).toContain('That is up to 600 requests in one minute.');
+        expect(updated.text).toContain('!! 600 a minute is not below the default cap of 600');
+      }
+      const lowered = await run(['update-limits', 'api', '--key', made.id, '--rate-max', '500', '--rate-window', '3600', '--daily', '50000', '--confirm', made.id]);
+      expect(lowered.text).toContain('That is up to 500 requests in one minute.');
+      expect(lowered.text).not.toContain('!!');
+      void userId;
+    });
+
+    it('the other services\' keys carry no such line', async () => {
+      await createService('ansari-mcp');
+      const mcp = await createKey('create-key', MCP_FLAGS, 'ansari-mcp');
+      await createService();
+      const wa = await createKey();
+      for (const result of [mcp, wa]) expect(result.text).not.toContain('in one minute');
+    });
+  });
+
+  describe('one live key per client id: the other services', () => {
     it('the other services keep issuing several live keys with one client id', async () => {
       await createService('ansari-mcp');
       await createKey('create-key', MCP_FLAGS, 'ansari-mcp');

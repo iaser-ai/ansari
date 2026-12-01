@@ -473,7 +473,12 @@ the old secret is dead, and there is no moment in between in which to issue keys
    answers 200; a POST with no key answers 401 `invalid_api_key`; a POST with a new key is
    served. On staging, run the staging check of the spec (one multiple-choice and one long-form
    question, a burst past the key's window, a revoked key) and record it in the review, with no
-   key in the record. **Production's keys are issued only after staging's run.**
+   key in the record. **Also on staging, one streamed chat turn through the middleware:** as a
+   signed-in user, `POST /api/v2/threads/<id>/chat` and watch the response arrive as
+   `text/event-stream` with its heartbeats and text incrementally, not in one piece at the end
+   (the per-IP middleware now sits in front of the product's main route, and no test drives a
+   stream through a real server with it). **Production's keys are issued only after staging's
+   run.**
 7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, **in this environment only**,
    and only once its release is settled. After staging's release, production's variable **stays
    set**: production still runs the old code, which needs it, until production's own release.
