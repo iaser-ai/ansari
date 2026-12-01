@@ -307,3 +307,46 @@ Every document says what the code now does, the release can be run by an operato
 - `RELEASE.md`: the release procedure and owner steps.
 - `apps/api/README.md`, `CONTRIBUTING.md`, `apps/api/.env.example`, and any other current statement of the old behaviour.
 - `codev/resources/lessons-learned.md`: in the review phase, if the work yields a lesson.
+
+## Amendment A plan (2026-12-01)
+
+Implements spec Amendment A. These are commits in PR #457 after the five phases, not new porch phases: the machine-readable phase list above is unchanged, and porch stays in `review`. Code starts only after the owner approves Amendment A.
+
+### A-1. The `api` service (packages/types, packages/auth, apps/auth)
+
+- `packages/types/src/attribution.ts`: `isApiClientId` replaces the leaderboard rule: the client-id pattern minus `API_CLIENT_ID_RESERVED` (`invalid`, `web`, `legacy`, `ai-skill`, `whatsapp`, `api`), minus anything starting with `askansari-` or `ansari-mcp`.
+- `packages/auth`: registry entry `api` (permission `{ api: ['complete'] }`, prefix `ansari_api_`), constants renamed `API_KEY_*` / `API_VERIFY_*` with their values unchanged, scanning patterns, exports.
+- `apps/auth`: alert message and tag prefix (`api-verify`), script wording and the client-id refusal, verify-route comments. No change to the verify route's logic or answers.
+- Tests: the existing registry, script, verify and alert tests under the new names; the client-id rule negative-tested on every reserved value, each prefix, and near-misses that must pass (`leaderboard`, `leaderboard-x`, `webapp`, `api-partner`); MCP expectations untouched.
+
+### A-2. The generic gate and the route (apps/api)
+
+- `lib/auth-service/api-key-gate.ts`: `checkApiKey(request, route)` returns a verdict (`valid` with the key, `missing`, `refused`, `limited` with its limit, `unverified`) and records it (`api_key_verdict` tag, `[api-key] <route> key verdict` log); `apiKeyClient` returns the key's client id and raises the mismatch warning. No error shape in the gate: the route maps verdicts to OpenAI errors.
+- `lib/auth-service/client.ts`: service `api` in the contracts table.
+- `v1/chat/completions/route.ts`: uses the gate; `source` and `client` are the key's client id; owner is the `api-client` system account (subject to the owner's word; if refused, one constant changes back to `leaderboard`); the per-IP code is removed; no leaderboard wording.
+- `lib/auth/system-accounts.ts`: `api-client` added; `leaderboard` kept, unwritten.
+- Tests: the route suite and the contract suite under the new names; two keys with different client ids each write their own `source` and `client` on thread and messages; a request header, body field or bearer text never decides either; the per-IP cases move to the middleware suite; a source scan asserts no `leaderboard` in `apps/api/src` and `apps/api/lib` outside the retained system-account entry and two comments in the facilitator, with hit counts and a negative test.
+
+### A-3. The middleware (apps/api)
+
+- `src/middleware.ts` (`runtime: 'nodejs'`, matcher `/api/:path*`) over a pure rule module `lib/ip-rate-limit.ts` (classify a request into exempt, keyed, token, anon; choose the 429 body), so the table is testable without Next.
+- `lib/rate-limit.ts`: the fixed-window counter becomes a small factory so the middleware can hold two stores of its own (IP-keyed, token-keyed), each with its own 10,000-entry overflow; the routes' existing store and `checkRateLimit` signature are unchanged.
+- `lib/config.ts`: `API_IP_RATE_LIMIT_PER_MINUTE` (integer, 1 to 100,000, default 600); root `turbo.json` `globalEnv`; `.env.example`; `.env.ci` only if a test needs a value.
+- **Every middleware 429 carries the CORS headers** `next.config.ts` adds to `/api/*` today (the three `Access-Control-*` headers, from one shared constant so the two cannot drift), and a preflight to a rate-limited path answers as today.
+- **No `X-Real-IP`:** such requests share `127.0.0.1` on `mw:anon` and on `mw:keyed`, and stay per token on the token row. Stated in the runbook (a private-network caller of an anonymous or keyed route would share that bucket) and tested.
+- Tests driving the real middleware function, one per row of A3's table: `OPTIONS`, health, `refresh_token` (never 429 past the cap), `mcp-complete` (not counted; its own 120 unchanged and its bucket unmoved), keyed per IP whatever the bearer, token per IP and token, anon per IP, each 429 body (OpenAI, legacy, `{ detail }`) with `Retry-After` and CORS headers; `X-Forwarded-For` ignored; the no-header bucket; 10,001 distinct bearers from one address leave that address's `mw:keyed`, `mw:anon` and `legacy:login` counts unchanged; a WhatsApp-sized burst from one address through `threads/[id]/chat` with distinct users, none refused; the limit read from config (absent → 600, set → that number, invalid → boot refuses).
+- Mutation checks in a scratch worktree: remove each exemption in turn and show its test fails.
+
+### A-4. Production-shaped run
+
+`NODE_ENV=production`, cold cache, pglite over TCP, as phase 5: with the variable absent and with it set to a small number. Recorded: the runtime the middleware runs in; a 429 from the `mw:token` row and from the `mw:anon` row each showing `Access-Control-Allow-Origin`; a preflight to a rate-limited path; `/api/health` never limited; a middleware count not moving a route's bucket (`legacy:login` still answers on its 6th request, not earlier or later, after a flood through the middleware).
+
+### A-5. Documents
+
+Runbook (the `api` key section: issuance with `--client-id`, the client-id rule, source, limits, the cap variable and that it must stay above the largest key window, the no-`X-Real-IP` note), `docs/self-hosting.md`, `arch.md` ("Rate limits and client IP", service keys), `arch-critical.md` (the JWT fact, the per-IP fact, the system-accounts fact), `RELEASE.md`, `apps/api/README.md`, lessons. The removal scan and doc tests follow.
+
+- **`docs/cutover/edge-check.md`, the two-client distinctness row** (owed by the owner, needs a second network): this change widens what rests on it from the four sign-in limits to every unauthenticated request. `RELEASE.md` gets a step before production: close that row, or the owner records that it is accepted open. The builder cannot close it.
+
+### A-6. Review record and re-review
+
+The review document gains an Amendment A section (what changed, the runs above, mutation results); the thread is updated; the architects run a full review on the new head before the `pr` gate returns to the owner.
