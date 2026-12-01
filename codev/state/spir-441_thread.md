@@ -291,3 +291,9 @@ Codex found a defect I wrote: `RELEASE.md` step 7 told the owner to delete the v
 ## 2026-12-01 — phase 5 approved (reviews iteration 3)
 
 Porch's check passed in one run (build 38.3 s, tests 332.7 s). Codex APPROVE (no issues), Claude APPROVE, Gemini skipped. Claude's two non-blocking notes, for the review document: the wide inputs make `ansari-api#test` miss its local cache on almost any change, so a dedicated uncached scan task is worth considering later; `legacy/*/*` and `legacy/*/.*` are the broad shape the comment warns against (accepted there because `legacy/` apps are outside the workspace and are not built here).
+
+## 2026-12-01 — review phase: review document, lessons, PR
+
+The context refresh offered at `enter:review` was refused ("still being written when the wait expired"), though the state file had been written once and left untouched for 150 seconds before the execute step. Nothing was cleared; reported to the architect. This is the third refusal of the project and the first without an edit near the execute step.
+
+Written: `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md` (spec compliance, the scan's counts, both boot outputs, the mutation table, every review round, the flaky tests and the check override). Lessons routed to `lessons-learned.md` as a new section (eight lessons), the (spec 314) "change together" lesson corrected to the two-release rule, and the hot map entry extended in place. The one open criterion is the staging run, which is the verify phase's.
