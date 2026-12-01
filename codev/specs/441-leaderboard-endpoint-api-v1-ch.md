@@ -1,5 +1,7 @@
 # Specification: Leaderboard endpoint (`/api/v1/chat/completions`): a Better Auth service key replaces the static `LEADERBOARD_API_KEY`
 
+> **Amended 2026-12-01 (owner, at the `pr` gate): see "Amendment A" at the end.** It replaces the `leaderboard` service with a generic `api` service, takes the stored `source` from the key's client id, and moves the per-IP cap into service-wide middleware. Where Amendment A and the text above it disagree, Amendment A wins.
+
 <!--
 SPEC vs PLAN BOUNDARY:
 This spec defines WHAT and WHY. The plan defines HOW and WHEN.
@@ -377,3 +379,68 @@ The harness trades its key for a JWT and calls the endpoint with it.
 - `packages/auth/src/service-users.ts`, `packages/auth/src/limits.ts`, `apps/auth/src/routes/service-verify.ts`, `apps/auth/src/alerts.ts`, `apps/auth/scripts/service-keys.ts`.
 - `apps/api/src/app/api/v1/chat/completions/route.ts`, `apps/api/src/app/api/v2/mcp-complete/route.ts`, `apps/api/lib/auth-service/client.ts`, `apps/api/lib/config.ts`.
 - `@better-auth/api-key` 1.7.7, `validateApiKey` (the verify order and refusal codes cited in Current State).
+
+## Amendment A (2026-12-01): a generic `api` service, source from the key, a service-wide per-IP cap
+
+**Decided by the owner** in the builder's session, at the `pr` gate, before any key was issued:
+
+1. The endpoint is reached with an API key, and the leaderboard is one client among several. apps/api must not be written in leaderboard terms.
+2. The stored `source` is the key's client id (its name), not a fixed word.
+3. The per-IP rate limit is service-wide middleware, not code in one route.
+
+Everything in the spec that this amendment does not name stands: the per-request verify, the gate order after the per-IP step, the answers (401, 429, 503) and their bodies, fail-closed, no verdict cache except the rate answer, the hard switch, the removal of the old variable, and the two-release rule.
+
+### A1. The service: `leaderboard` becomes `api`
+
+| | Before (never issued) | After |
+|---|---|---|
+| Service name (registry key, `--service`) | `leaderboard` | `api` |
+| Permission set | `{ leaderboard: ['complete'] }` | `{ api: ['complete'] }` |
+| Key prefix | `ansari_lb_<environment>_` | `ansari_api_<environment>_` |
+| Service user (auth database) | `service-leaderboard` | `service-api` |
+| Client id rule | `leaderboard` or `leaderboard-<suffix>` | A2 |
+
+- **No key exists under the old name, permission or prefix** in any environment: issuance is step 1 of the release procedure and has not run. The rename therefore needs no migration, no compatibility window and no second secret-scanning pattern for `ansari_lb_`.
+- **The verify route is unchanged in kind.** It stays a closed registry: the request's permission set must equal one served service's set exactly; the key's stored prefix must be that service's prefix for the running environment; the key must belong to that service's user; its client id must pass that service's rule. A WhatsApp or `ansari-mcp` key is refused on this endpoint as before, and an `api` key is refused on `mcp-complete` and the token exchange.
+- **The endpoint serves one service, `api`.** It does not accept "any valid service key".
+- Limits, bounds and alert thresholds (§2) keep their values under new names (`API_KEY_INITIAL` and so on). They are per key, stored on the key in Better Auth's api-key table, set at issuance and changed with `update-limits`; apps/api holds none of them and only relays apps/auth's answer.
+- `discloseLimits` stays `true` for `api` and `false` for `ansari-mcp`. The MCP answers stay byte-identical.
+
+### A2. The client id names the client, and it is the stored source
+
+- **Rule (closed pattern, one definition in `packages/types`, used by the script at issuance, by apps/auth at verify and by apps/api on the answer):** 1 to 64 characters of `[a-z0-9._-]` starting with a letter or digit (the existing client-id pattern), and none of:
+  - `invalid` (the malformed-header sentinel);
+  - anything the `ansari-mcp` rule accepts (so one service's id never reads as the other's);
+  - anything starting with `askansari-` (the first-party apps' ids);
+  - a source name another writer already uses: `web`, `legacy`, `ai-skill`, `whatsapp`, `api`.
+- `--client-id` is required at issuance; there is no default. Examples: `leaderboard` (the IslamicMMLU harness), `leaderboard-<name>` for a second harness, `<partner>` for another client.
+- **On a valid key, the thread's and each message's `source` AND `client` are the client id from apps/auth's verify answer.** Nothing from the request decides either: not `X-Ansari-Client`, not the body, not the bearer's text. apps/api validates the id in the answer against the same pattern; an answer whose id fails it is outside the contract (503), as today.
+- Consequence: the leaderboard's key, issued with `--client-id leaderboard`, keeps writing `source = 'leaderboard'`, so existing rows and new rows agree. A second client's traffic is its own source.
+- The mismatch warning for `X-Ansari-Client` is unchanged.
+- **Thread owner:** threads land under a new system account, `api-client` (`api-client@system.ansari.chat`, resolved by `system_key`, created on first use like the others; no migration). The existing `leaderboard` system account stays in the registry, owns its existing threads and is no longer written to. *(Builder's choice where the owner gave none; the alternative is to keep writing under the `leaderboard` account.)*
+- The Sentry tag `source` is the client id; `leaderboard_key_verdict` becomes `api_key_verdict`; `leaderboard_model` becomes `model`; log lines are prefixed `[chat-completions]`.
+
+### A3. The per-IP cap is service-wide middleware
+
+- **Where:** `apps/api/src/middleware.ts` (Next.js middleware, Node runtime), matching `/api/:path*`. It runs before any route handler, so before any bearer is read or any call to apps/auth is made. The cap is removed from the chat-completions route.
+- **The client IP** is the single `X-Real-IP` Railway's edge stamps, read through the existing `getClientIp`; `X-Forwarded-For` is never read. A request with no valid `X-Real-IP` (local development) counts as `127.0.0.1`.
+- **What it counts:** every request to `/api/*` except
+  - `OPTIONS` (a CORS preflight carries no credentials and reaches no handler logic), and
+  - `/api/health` (the platform's health check; a 429 there would restart a healthy instance).
+  `GET /api/v1/chat/completions` (the unauthenticated endpoint check) is counted like any other request.
+- **The number:** one counter per IP for the whole service, `API_IP_RATE_LIMIT_PER_MINUTE` requests per minute, default **600**, validated in `lib/config.ts` (integer, 1 to 100,000), declared in `turbo.json` and `.env.example`. 600 is still twice an `api` key's initial window, so a client under its key's limit never meets it.
+- **How it combines with the existing per-IP limits (no double counting, no changed numbers):**
+  - The `/v2/users` layer's limits in `lib/auth-service/limits.ts` (login 5/min, register 3/min, the two reset routes 5 per 15 min) are untouched: same numbers, same bucket keys (`legacy:<route>|<ip>`), same 429 body, still run inside their routes.
+  - `mcp-complete`'s 120 per minute is untouched: same number, same bucket, same body.
+  - The middleware's counter is a different budget with its own key (`service:<ip>`), and it lives in the middleware's own module instance, so no route's bucket is ever incremented by it. A request is counted once against the service cap and once against its route's own stricter rule where one exists. Each route's own rule is far below 600, so on those routes the route's rule always answers first and their answers do not change; the service cap can only add a refusal above 600 per minute, where today there is none.
+- **The answer over the cap:** 429 with `Retry-After` (whole seconds, at least 1). Under `/api/v1/` the body is today's OpenAI error (`rate_limit_error` / `rate_limit_exceeded`, the same message); everywhere else it is Ansari's `{ "detail": "Too many requests" }`. Nothing is persisted and no handler runs.
+- **In process, per instance**, like every limiter in apps/api: with N instances an IP gets up to N times the number.
+- **Risk to decide (owner):** the WhatsApp service calls `/api/v2/threads*` for every WhatsApp user from one egress IP, so a service-wide cap is a cap on all WhatsApp traffic: 600 requests per minute per apps/api instance. Today nothing caps it per IP. Options: (a) accept 600 and raise `API_IP_RATE_LIMIT_PER_MINUTE` in Railway when WhatsApp volume calls for it (recommended: it is one variable, no deploy of code); (b) a higher default; (c) the middleware covers only the routes that take a service key. The builder implements (a) unless told otherwise.
+
+### A4. The two-release rule
+
+The verify request body changes (`{ api: ['complete'] }` in place of the leaderboard set) and the answer shapes do not. Neither service has shipped the leaderboard contract, so both sides ship the `api` contract in this one release; apps/auth deploys first, as the release procedure already orders. Any later change to an answer shape follows the two-release rule unchanged.
+
+### A5. Documents and tests
+
+The runbook, `docs/self-hosting.md`, `arch.md`, `arch-critical.md`, `RELEASE.md`, the README row and the lessons are rewritten for the `api` service, the client-id rule, the source rule and the middleware. Tests follow: the registry, issuance and verify tests under the new names; the client-id rule negative-tested on every reserved value; the route tests asserting `source` and `client` equal the key's client id for two different clients; middleware tests for the cap, the two exemptions, both bodies, `X-Real-IP` only, and that the `/v2/users` and `mcp-complete` budgets are neither consumed nor changed. Staging run (scenario 25) is unchanged except for the key's service and prefix.
