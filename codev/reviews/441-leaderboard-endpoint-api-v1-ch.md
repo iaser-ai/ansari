@@ -19,9 +19,9 @@ Commits: `4b50f3f3` (the `api` service, the client-id rule, one live key per cli
 | `apps/auth` | Script: `create-key` refuses a client id with an enabled key; `rotate` counts only that client's enabled keys. Alert message `auth: api key verify alert`, tags `api-verify-*`. The verify route's logic and answers are unchanged. |
 | `apps/api` gate | `lib/auth-service/api-key-gate.ts`: `checkApiKey` returns a verdict and records it; the route maps verdicts to OpenAI errors. |
 | `apps/api` attribution | `source` and `client` are the verified key's client id; the owner is `clientSystemAccount(clientId)` (`client:<id>`, `client-<id>@system.ansari.chat`), with client id `leaderboard` sent to the existing account. |
-| `apps/api` middleware | `src/middleware.ts` (Node runtime) over `lib/ip-rate-limit.ts`; `API_IP_RATE_LIMIT_PER_MINUTE` (default 600); two stores from `createRateLimiter`; CORS headers from `lib/cors-headers.ts`, shared with `next.config.ts`. |
+| `apps/api` middleware | `src/middleware.ts` (Node runtime) over `lib/ip-rate-limit.ts`; `API_IP_RATE_LIMIT_PER_MINUTE` (default 600); three stores from `createRateLimiter`, one per rule; CORS headers from `lib/cors-headers.ts`, shared with `next.config.ts`. |
 
-Test counts after the amendment, from one serial run of the porch check's command: apps/api 1,742 passed and 3 skipped in 107 files (one test was added after that run: the direct race test below); `@ansari/auth` 335; apps/auth 731; apps/whatsapp 1,086; apps/eval 145; apps/frontend 813. Lint and typecheck: 8 of 8 tasks. The first full run had one failure, a real one: `tests/auth/limited-keys.test.ts` pins the SHA-256 of a sample key, and the sample's prefix changed with the rename. The new digest was computed independently with `node -e` before the expectation was changed.
+Test counts on the final code, from one serial run of the porch check's command: apps/api 1,773 passed and 3 skipped in 107 files; `@ansari/auth` 335; apps/auth 741; apps/whatsapp 1,086; apps/eval 145; apps/frontend 813. Lint and typecheck: 8 of 8 tasks. The first full run had one failure, a real one: `tests/auth/limited-keys.test.ts` pins the SHA-256 of a sample key, and the sample's prefix changed with the rename. The new digest was computed independently with `node -e` before the expectation was changed.
 
 ### Deviations from the amendment
 
@@ -38,7 +38,7 @@ A 64-character client id gives `client-` plus 64, a 71-character email local par
 
 ### Production-shaped run (plan A-4)
 
-A removed `.next`, `pnpm build`, then `next start` with `env -i`, `NODE_ENV=production`, `ENVIRONMENT=staging`, pglite over TCP as the database, `AUTH_URL` pointing at a closed port (so a route that reaches apps/auth answers 503). Script: `mw-run.sh` in the session scratchpad. Output, unedited:
+A removed `.next`, `pnpm build`, then `next start` with `env -i`, `NODE_ENV=production`, `ENVIRONMENT=staging`, pglite over TCP as the database, `AUTH_URL` pointing at a closed port (so a route that reaches apps/auth answers 503). Script: `mw-run.sh` in the session scratchpad. Run on the final code (after the review round below). Output, unedited:
 
 ```
 == A. API_IP_RATE_LIMIT_PER_MINUTE absent (default 600)
@@ -87,9 +87,40 @@ health x100:     100 200;
 == C. API_IP_RATE_LIMIT_PER_MINUTE=0 (invalid: the boot check must refuse, as for any invalid env)
 health: 500 (a failing health check: the deploy never goes live)
 boot log: 2 'Failed to prepare server' line(s); names the variable: 8
+== D. API_IP_RATE_LIMIT_PER_MINUTE=5: path variants of the keyed route, each request with a DIFFERENT made-up bearer
+   (a 429 after 5 means the per-IP keyed bucket counted them; 503 = the handler ran and asked apps/auth, which is down here)
+canonical                          /api/v1/chat/completions                       → 503 503 503 503 503 429 429
+percent-encoded letter             /api/v1/chat/completion%73                     → 404 404 404 404 404 429 429
+encoded slash                      /api/v1/chat%2Fcompletions                     → 404 404 404 404 404 429 429
+upper-case segment                 /api/v1/CHAT/completions                       → 404 404 404 404 404 429 429
+upper-case prefix                  /API/V1/chat/completions                       → 404 404 404 404 404 404 404
+doubled slash                      /api/v1//chat/completions                      → 308 308 308 308 308 308 308
+dot segment                        /api/v1/./chat/completions                     → 404 404 404 404 404 429 429
+dot-dot segment                    /api/v1/x/../chat/completions                  → 404 404 404 404 404 429 429
+encoded dot-dot                    /api/v1/x/%2e%2e/chat/completions              → 404 404 404 404 404 429 429
+two trailing slashes               /api/v1/chat/completions//                     → 308 308 308 308 308 308 308
+one trailing slash                 /api/v1/chat/completions/                      → 308 308 308 308 308 308 308
+malformed escape                   /api/v1/chat/completions%                      → 404 404 404 404 404 429 429
+   exempt paths: a variant only loses the exemption (7 requests, no bearer, cap 5)
+health, canonical                  /api/health                                    → 200 200 200 200 200 200 200
+health, encoded letter             /api/healt%68                                  → 404 404 404 404 404 429 429
+health, upper case                 /api/Health                                    → 404 404 404 404 404 429 429
+health, doubled slash              /api//health                                   → 308 308 308 308 308 308 308
+refresh, canonical                 /api/v2/users/refresh_token                    → 503 503 503 503 503 503 503
+refresh, encoded letter            /api/v2/users/refresh_toke%6e                  → 404 404 404 404 404 429 429
+refresh, upper case                /api/v2/users/REFRESH_TOKEN                    → 404 404 404 404 404 429 429
 ```
 
 Reading it: the health check and `refresh_token` are never limited (700 of 700 each); the 601st anonymous and token requests are 429 with `access-control-allow-origin`, and a preflight to the limited path still answers 204; a second bearer from the same address has its own bucket; the keyed route's 601st is the OpenAI 429 at once, with a garbage bearer and no call possible; `mcp-complete` answers its own 429 on the 121st; after 300 middleware-counted requests from one address, `login` is still refused on its 6th and not earlier, so a middleware count does not move a route's bucket. The middleware runs in the Node runtime.
+
+**Section D, path variants (architect main's required item 1).** Each request of a row carries a different made-up bearer, so under the per-bearer rule none would ever be refused; a 429 on the 6th and 7th therefore shows the per-IP keyed bucket counted them.
+
+- **Only the canonical spelling reaches the handler** (503: the handler ran and asked apps/auth). It is counted in the keyed bucket (429 after 5).
+- A percent-encoded letter, an encoded slash, an upper-case segment, a dot segment, a dot-dot segment (plain and encoded) and a malformed escape are **404 from the router, and counted keyed** all the same (429 after 5).
+- A doubled slash and one or two trailing slashes are **308, a redirect to the canonical path**, issued before the middleware; the redirected request is the canonical one and is counted there.
+- An upper-case prefix (`/API/V1/…`) is 404 and is not counted: the matcher is case-sensitive, so the middleware does not run, and the router has no such route.
+- So no spelling reaches the handler outside `mw:keyed`. The classification was nevertheless changed to fail toward keyed (everything under `/api/v1/` after decoding, lower-casing and resolving slashes and dot segments; an undecodable path too), so that the bound does not rest on the router's behaviour of the day. `ip-rate-limit.test.ts` drives 18 spellings through the real middleware.
+- The exempt paths are matched exactly: a variant of `/api/health` or `refresh_token` is 404 and counted (429 after 5), which only loses the exemption.
 
 ### Mutation checks (scratch worktree)
 
@@ -120,6 +151,34 @@ M9 no re-read after a lost first-use race:  Tests 1 failed | 14 passed (15) | fi
 ```
 
 Two entries need a note. **M2** did not apply on the first pass (a quoting slip in the runner, shown as "no tests"); its rerun is the last three lines, 2 failed. **M9 survived on the first pass**: the request-level test of 20 concurrent first requests passed without the race re-read, because each request's verify is serialised at apps/auth and the first insert lands before the next lookup. A direct test was added (20 concurrent `getOrCreateSystemUser` calls for one new client, and 20 through the cached path), and M9's second line shows it failing that test. 16 of 16 mutants are caught.
+
+### Review round on `02ee70ee` (both architects)
+
+Security architect: Codex APPROVE, Claude COMMENT, four small fixes. Architect main: changes requested, design accepted, three required items and four small ones. Gemini lane skipped in both. All addressed in one head:
+
+| Item | From | Done |
+|---|---|---|
+| Path variants of the keyed route | main 1 | Section D above; classification now fails toward keyed; 18 spellings and 7 exempt-path variants tested through the real middleware. |
+| `mw:keyed` in a store of its own | main 2 | Three stores, one per rule. A test sends 10,001 distinct addresses through the anonymous rule and shows the keyed and token counts unchanged. |
+| The cap is per minute, a key's window is not | main 3 | `limits.maxPerMinute`; `create-key`, `rotate` and `update-limits` print an `api` key's rate per minute and a `!!` line when it is not below the default cap (they warn and do not refuse: the script cannot read apps/api's variable). Runbook rule rewritten to compare rates; tested with 5 s, 1 s, 7 s, 1 h and 24 h windows. A test in apps/api pins the script's default equal to the config default. |
+| One streamed chat turn on staging | main 4 | `RELEASE.md` step 6. Verify phase. |
+| Rotation overlap against the cap | main | Runbook, Rotation. |
+| `turbo.json` entry placement; `ansari_lb_` in Follow-up Items; the header comment's "GET /api/health" | main | Done. |
+| Stale schema comments | security 1 | `users.ts`, `threads.ts`, `messages.ts`. |
+| `arch.md`: what the cap does not bound | security 2 | One clause in "Rate limits and client IP". |
+| The removal scan's `RELEASE.md` allowance pinned a step number | security 3 | The allowed line is pinned without its list number; a test shows it passes under any number and under no other prefix. |
+| A refusal leaves no trace | security 4 | `[ip-rate-limit] refused` with the rule and the path, at most once per rule per minute; tested with a flood, three rules and the next minute; no bearer, hash or IP in the line. |
+
+Six more mutants on the code this round added, same method; all six caught. (M22 mutates the script's use of `maxPerMinute`: the scratch worktree resolves `@ansari/auth` to this worktree's copy, so a mutant inside the package would not have been loaded. The function itself is pinned by seven value cases.)
+
+```
+M17 keyed shares the anonymous store:  Tests 1 failed | 70 passed (71) | first failing:      × 10,001 distinct addresses on the anonymous rule clear anonymous counts only: the keyed count and the to
+M18 keyed match on the raw path only:  Tests 14 failed | 57 passed (71) | first failing:      × a percent-encoded letter is keyed: counted per IP whatever the bearer, never per bearer 9ms
+M19 keyed match without lower-casing:  Tests 1 failed | 70 passed (71) | first failing:      × an upper-case prefix is keyed: counted per IP whatever the bearer, never per bearer 9ms
+M20 an undecodable path is not keyed:  Tests 2 failed | 69 passed (71) | first failing:      × a malformed escape is keyed: counted per IP whatever the bearer, never per bearer 8ms
+M21 every refusal is logged:  Tests 1 failed | 70 passed (71) | first failing:      × a flood of refusals on one rule is one line; another rule has its own line; the next minute one more 71
+M22 the script states --rate-max alone as the rate per minute:  Tests 1 failed | 174 passed (175) | first failing:        × 500 per 5 s reads below 600 as --rate-max, and is 6,000 a minute: create-key and update-limits both w
+```
 
 ### Not done here
 
@@ -363,7 +422,7 @@ None failed under the serial check that gated every phase. Under the default par
 ## Follow-up Items
 
 - **Verify phase:** the staging run of scenario 25 (one multiple-choice and one long-form question; a burst past the key's window; `remaining` before and after; the alerts; a revoked key; whether Railway's edge throttles apps/api's calls to apps/auth, which the repository cannot show). Record it here with no key in the record.
-- **Owner steps** (`RELEASE.md`): issue keys before each merge; delete the variable per environment after that environment's release; register the `ansari_lb_` secret-scanning pattern.
+- **Owner steps** (`RELEASE.md`): issue keys before each merge; delete the variable per environment after that environment's release; register the `ansari_api_` secret-scanning pattern (it was `ansari_lb_` before Amendment A); close the edge-check two-client row or record it accepted open before production (`RELEASE.md` step 10).
 - A dedicated uncached scan task, so the API test task's inputs can shrink again (Claude, phase 5 round 3).
 - `legacy/*/*` and `legacy/*/.*` are broad input globs; safe today because `legacy/` apps are outside the workspace and are not built here (Claude, phase 5 round 3).
 - `mcp-complete`'s client-mismatch warning fires once per request; the leaderboard's is deduplicated per key (Claude, PR review).

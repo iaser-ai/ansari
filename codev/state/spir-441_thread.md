@@ -325,3 +325,17 @@ Surprises:
 - `API_IP_RATE_LIMIT_PER_MINUTE=0` in a production-shaped run: the boot check refuses ("Failed to prepare server … Environment validation failed", naming the variable), and, as for every invalid env on this server, the process stays up answering 500 to everything, the health check included. So a deploy with a bad value never goes live. I had written "does not boot"; the accurate words are "the boot check refuses and the health check fails".
 - A 64-character client id gives a 71-character email local part for the derived account. Nothing validates it: `users.email` is `text`, apps/auth holds no account for the address, and nothing mails `@system.ansari.chat`. Stated in the code and tested.
 - `refresh_token` with an empty body answers 500 (an unparseable body falls into the route's catch-all). Pre-existing and unrelated to the middleware; seen in the first production-shaped run, where I had sent no body. Not changed here.
+
+## 2026-12-01 — Amendment A: the review round on `02ee70ee`
+
+Both architects reviewed `02ee70ee` (Codex and Claude lanes each; Gemini skipped again). Security: nothing blocking, four small fixes. Main: changes requested, design accepted, three required items. All done in one head.
+
+- **Path variants of the keyed route (main's question).** A production-shaped run with each request under a different made-up bearer showed that only the canonical spelling reaches the handler: encoded letters, an encoded slash, upper case, dot segments and a malformed escape are 404 from the router; doubled and trailing slashes are a 308 to the canonical path; `/API/V1/…` is 404 and never enters the middleware (the matcher is case-sensitive). So there was no bypass. I changed the classification anyway so the bound does not rest on the router: everything under `/api/v1/`, on the path decoded, lower-cased and with slashes and dot segments resolved, is keyed, and an undecodable path is keyed too. The exempt paths stay exact matches, where a variant only loses the exemption.
+- **Three stores**, one per rule: anonymous buckets grow with real traffic, and 10,000 distinct addresses would have cleared the keyed count with them.
+- **Rates per minute.** The cap is per minute and a key's window is 1 s to 24 h, so "`--rate-max` below 600" was the wrong rule: 500 per 5 s is 6,000 a minute. The script now prints an `api` key's rate per minute and warns when it is not below the default cap. It warns and does not refuse: apps/auth cannot read apps/api's variable, and the operator may already have raised it.
+- A refusal by the middleware is logged at most once per rule per minute.
+- The removal scan's `RELEASE.md` allowance no longer pins the step number.
+
+Two slips of mine, both harmless and both in the session shell: a `pkill -f` whose pattern matched its own shell killed a compound command before it ran (twice; nothing was half-done either time), and a heredoc without quotes ran backticks from a document as commands and failed before writing anything. After the first I wrote such scripts to files.
+
+A mutant inside `packages/auth` did not take effect in the scratch worktree, because its `node_modules` symlinks resolve `@ansari/auth` to this worktree. The mutant was moved to the caller in apps/auth, where it is caught.
