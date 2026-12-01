@@ -167,6 +167,12 @@ The security architect then amended §7: one merge deploys both services, so key
 ### Phase 5 (Round 3)
 - Codex APPROVE (no issues), Claude APPROVE. Claude's notes are in Follow-up Items.
 
+### PR review (Round 1)
+
+- Codex APPROVE (no issues), Claude APPROVE, Gemini skipped.
+- **Concern** (Claude): `docs/self-hosting.md` said a revoked key stops at its next request, without the rate-answer memory's exception → **Addressed**: the exception is stated.
+- **Concern** (Claude): `mcp-complete`'s client-mismatch warning is not deduplicated while the leaderboard's is; the `'ansari-mcp'` overload of `verifyServiceKey` is sound only while that service keeps `discloseLimits: false`; the turbo input list is maintenance → **N/A** for this PR: the MCP path must not change here; all three are in Follow-up Items.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -224,6 +230,8 @@ None failed under the serial check that gated every phase. Under the default par
 - **Owner steps** (`RELEASE.md`): issue keys before each merge; delete the variable per environment after that environment's release; register the `ansari_lb_` secret-scanning pattern.
 - A dedicated uncached scan task, so the API test task's inputs can shrink again (Claude, phase 5 round 3).
 - `legacy/*/*` and `legacy/*/.*` are broad input globs; safe today because `legacy/` apps are outside the workspace and are not built here (Claude, phase 5 round 3).
+- `mcp-complete`'s client-mismatch warning fires once per request; the leaderboard's is deduplicated per key (Claude, PR review).
+- The `'ansari-mcp'` overload of `verifyServiceKey` has no limited verdict; if `ansari-mcp` ever sets `discloseLimits`, the overload and its contract literal change with it (the registry comparison test fails first).
 - Install the `agy` CLI so the Gemini lane runs, and decide whether this change needs a third review after the fact.
 - Whether `mcp-complete` should also answer 429 at a key limit: one registry property (spec, nice-to-know).
 - #104 (model provenance on leaderboard rows) stays its own issue.

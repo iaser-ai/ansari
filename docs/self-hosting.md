@@ -335,7 +335,8 @@ Unlike `mcp-complete`, a key at its own limit is told so (`429`, not `401`): for
 verify route answers `{valid: false, limited: "rate", retry_after_ms}` or `{valid: false,
 limited: "budget"}`, so a harness waits instead of failing. `apps/api` remembers a rate-limit
 answer in process until the stated time and refuses that key itself meanwhile; no other verdict
-is cached, so a revoked key stops at its next request. The initial limits
+is cached, so a revoked key stops at its next request (a key revoked while it is remembered as
+rate-limited gets `429` instead of `401` until that time passes, at most one window). The initial limits
 (`LEADERBOARD_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
 flags of the script and can be changed per key without a deploy. `GET` on the route stays an
 unauthenticated health check. There is no new environment variable.
