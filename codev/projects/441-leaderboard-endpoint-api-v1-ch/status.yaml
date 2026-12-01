@@ -1,7 +1,7 @@
 id: '441'
 title: leaderboard-endpoint-api-v1-ch
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: 'Leaderboard service: registry entry, limits, client-id rule and key script'
@@ -17,8 +17,8 @@ plan_phases:
     status: complete
   - id: phase_5
     title: Runbook, self-hosting, architecture docs, release notes and boot checks
-    status: in_progress
-current_plan_phase: phase_5
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -32,8 +32,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_3
@@ -84,7 +84,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-441/codev/projects/441-leaderboard-endpoint-api-v1-ch/441-phase_5-iter2-claude.txt
 started_at: '2026-11-30T20:54:21.150Z'
-updated_at: '2026-12-01T01:03:48.159Z'
+updated_at: '2026-12-01T01:08:02.982Z'
 context_refreshes:
   - boundary: enter:implement
     at: '2026-11-30T21:36:25.135Z'
@@ -101,3 +101,5 @@ context_refreshes:
   - boundary: plan-phase:phase_5
     at: '2026-12-01T00:16:27.732Z'
     acknowledged_at: '2026-12-01T00:20:08.910Z'
+  - boundary: enter:review
+    at: '2026-12-01T01:08:02.981Z'
