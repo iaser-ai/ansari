@@ -1,5 +1,133 @@
 # Review: Leaderboard endpoint takes a Better Auth service key (#441)
 
+> **Read "Amendment A" (the next section) first.** At the `pr` gate the owner asked for a redesign: the `leaderboard` service became a generic `api` service, the stored `source` and the thread owner come from the key's client id, and the per-IP cap moved into service-wide middleware. Everything below "Amendment A" is the record of the five phases as they were built and reviewed; where it names the `leaderboard` service, its prefix `ansari_lb_`, the route's own 600-a-minute cap or the `leaderboard_key_verdict` tag, Amendment A replaced it.
+
+## Amendment A (2026-12-01): a generic `api` service, source and owner from the key, a service-wide per-IP cap
+
+### What changed and who decided
+
+The owner, in the builder's session at the `pr` gate, and then through the security architect: (1) the endpoint is reached with an API key and the leaderboard is one client among several, with no leaderboard wording in apps/api; (2) the stored `source` is the key's client id; (3) the per-IP limit is service-wide middleware; (4) one system user per client, not one shared account; (5) one active key per client id. The spec's Amendment A and the plan's were approved by the owner as a whole at `76065ee3`. Architect rulings folded in: `mcp-complete` keeps its limit in its route; rotation is the script's existing `rotate` command; token buckets have a store of their own; middleware 429s carry the CORS headers; the no-`X-Real-IP` bucket is stated and tested; the edge-check row is a release step.
+
+Commits: `4b50f3f3` (the `api` service, the client-id rule, one live key per client id), `7a65819e` (the gate, source and owner, the middleware, the documents), and the commit carrying this section.
+
+### What was built
+
+| Area | Change |
+|---|---|
+| `packages/types` | `isApiClientId`: the client-id pattern minus `invalid`, `web`, `legacy`, `ai-skill`, `whatsapp`, `api`, and anything starting `askansari-` or `ansari-mcp`. |
+| `packages/auth` | Registry entry `api` (`{ api: ['complete'] }`, `ansari_api_`), constants renamed with their values unchanged, `oneActiveKeyPerClientId` (true for `api` only). |
+| `apps/auth` | Script: `create-key` refuses a client id with an enabled key; `rotate` counts only that client's enabled keys. Alert message `auth: api key verify alert`, tags `api-verify-*`. The verify route's logic and answers are unchanged. |
+| `apps/api` gate | `lib/auth-service/api-key-gate.ts`: `checkApiKey` returns a verdict and records it; the route maps verdicts to OpenAI errors. |
+| `apps/api` attribution | `source` and `client` are the verified key's client id; the owner is `clientSystemAccount(clientId)` (`client:<id>`, `client-<id>@system.ansari.chat`), with client id `leaderboard` sent to the existing account. |
+| `apps/api` middleware | `src/middleware.ts` (Node runtime) over `lib/ip-rate-limit.ts`; `API_IP_RATE_LIMIT_PER_MINUTE` (default 600); two stores from `createRateLimiter`; CORS headers from `lib/cors-headers.ts`, shared with `next.config.ts`. |
+
+Test counts after the amendment, from one serial run of the porch check's command: apps/api 1,742 passed and 3 skipped in 107 files (one test was added after that run: the direct race test below); `@ansari/auth` 335; apps/auth 731; apps/whatsapp 1,086; apps/eval 145; apps/frontend 813. Lint and typecheck: 8 of 8 tasks. The first full run had one failure, a real one: `tests/auth/limited-keys.test.ts` pins the SHA-256 of a sample key, and the sample's prefix changed with the rename. The new digest was computed independently with `node -e` before the expectation was changed.
+
+### Deviations from the amendment
+
+- **The 429 body outside `/api/v1/`** is `{ "detail": "Too many requests. Please try again later." }`, the legacy layer's own text, not the shorter `Too many requests` the amendment wrote. One `{detail}` body everywhere outside `/api/v1/`, and the sign-in clients see the string they already parse. A test pins it equal to `LEGACY_DETAIL.tooManyRequests`.
+- **A spec-300 test pinned "there is no Next.js middleware in front of the routes"** (`tests/auth/layer.test.ts`). The owner's decision contradicts it. It now pins what it protected: the one middleware and the modules it loads import nothing that authenticates and call nothing (an exact import list per file and a pattern scan).
+- **The owner-id cache** is `lib/db/client-owners.ts`, not in the route file: a Next route file may export only handlers, and the tests need to reset it.
+- **"Invalid value → the server does not boot"** is, on this server, "the boot check refuses and every request, the health check included, answers 500" (run C below). That is the existing behaviour for any invalid env; a deploy with a bad value never goes live.
+- **The wording scan** counts the word in `src`, `lib` and `db`: 9 occurrences in 2 files, both about the retained `leaderboard` system account (`lib/auth/system-accounts.ts` 8, `db/schema/users.ts` 1). Two facilitator comments were reworded so that no other file has it.
+- **The WhatsApp-sized burst** is driven through the real middleware with the path of `threads/[id]/chat` and 200 distinct bearers (1,000 requests from one address, none refused), not through the route handler: the middleware is the only limiter on that path, and the route has none to exercise.
+
+### The 71-character local part (architect's question)
+
+A 64-character client id gives `client-` plus 64, a 71-character email local part, past the 64 of RFC 5321. Nothing validates it. `users.email` is a `text` column with a unique index and no check; the row is inserted by `getOrCreateSystemUser`, which runs no email validation; apps/auth holds no account for the address (the `@system.ansari.chat` domain is refused at sign-up and reset); and nothing sends mail to that domain. The address is an identifier. Stated in `clientSystemAccount`'s comment and pinned by a test.
+
+### Production-shaped run (plan A-4)
+
+A removed `.next`, `pnpm build`, then `next start` with `env -i`, `NODE_ENV=production`, `ENVIRONMENT=staging`, pglite over TCP as the database, `AUTH_URL` pointing at a closed port (so a route that reaches apps/auth answers 503). Script: `mw-run.sh` in the session scratchpad. Output, unedited:
+
+```
+== A. API_IP_RATE_LIMIT_PER_MINUTE absent (default 600)
+ready line: 1
+health x700, no X-Real-IP:     700 200;
+refresh_token x700 from 198.51.100.9:     700 503;
+anon: GET /api/v2/_diag/client-ip x600 from 198.51.100.1:     600 200;
+anon 601st:
+HTTP/1.1 429 Too Many Requests
+access-control-allow-origin: *
+retry-after: 55
+{"detail":"Too many requests. Please try again later."}
+anon: X-Forwarded-For does not buy a new bucket:       3 429;
+preflight to the rate-limited path:
+HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: *
+token: GET /api/v2/threads x600, bearer t1, from 198.51.100.2:     600 401;
+token 601st, bearer t1:
+HTTP/1.1 429 Too Many Requests
+access-control-allow-origin: *
+retry-after: 55
+{"detail":"Too many requests. Please try again later."}
+token: bearer t2, same IP (its own bucket):       3 401;
+keyed: POST /api/v1/chat/completions x600, no key, from 198.51.100.3:     600 401;
+keyed 601st, with a garbage bearer (no call to apps/auth is possible: answered at once):
+HTTP/1.1 429 Too Many Requests
+access-control-allow-origin: *
+retry-after: 55
+{"error":{"message":"Rate limit reached for requests from this IP address. Retry after the time in the Retry-After header.","type":"rate_limit_error","code":"rate_limit_exceeded"}}
+mcp-complete x120 from 198.51.100.4:     120 401;
+mcp-complete 121st (the route's own limit and body):
+HTTP/1.1 429 Too Many Requests
+Access-Control-Allow-Origin: *
+retry-after: 59
+{"error":"Rate limit exceeded"}
+a middleware count does not move a route's bucket: 300 anon requests from 198.51.100.5, then login x5:       5 503;
+login 6th (the route's own 5/min, legacy body):
+HTTP/1.1 429 Too Many Requests
+Access-Control-Allow-Origin: *
+retry-after: 60
+{"detail":"Too many requests. Please try again later."}
+runtime: "runtime": "nodejs"
+== B. API_IP_RATE_LIMIT_PER_MINUTE=20
+anon x25 from 198.51.100.1:      20 200;      5 429;
+health x100:     100 200;
+== C. API_IP_RATE_LIMIT_PER_MINUTE=0 (invalid: the boot check must refuse, as for any invalid env)
+health: 500 (a failing health check: the deploy never goes live)
+boot log: 2 'Failed to prepare server' line(s); names the variable: 8
+```
+
+Reading it: the health check and `refresh_token` are never limited (700 of 700 each); the 601st anonymous and token requests are 429 with `access-control-allow-origin`, and a preflight to the limited path still answers 204; a second bearer from the same address has its own bucket; the keyed route's 601st is the OpenAI 429 at once, with a garbage bearer and no call possible; `mcp-complete` answers its own 429 on the 121st; after 300 middleware-counted requests from one address, `login` is still refused on its 6th and not earlier, so a middleware count does not move a route's bucket. The middleware runs in the Node runtime.
+
+### Mutation checks (scratch worktree)
+
+Each mutant was applied alone in a scratch `git worktree`, its tests run, and the file restored. Runner output:
+
+```
+M1 health not exempt:  Tests 2 failed | 39 passed (41) | first failing:      × GET /api/health: 100 times the cap all pass, and no bucket moves 8ms
+M2 refresh_token not exempt:  Tests no tests | first failing: 
+M3 OPTIONS not exempt:  Tests 3 failed | 38 passed (41) | first failing:      × OPTIONS to a keyed path: 100 times the cap all pass, and no bucket moves 9ms
+M4 mcp-complete counted:  Tests 2 failed | 39 passed (41) | first failing:      × POST /api/v2/mcp-complete: 100 times the cap all pass, and no bucket moves 8ms
+M5 token buckets share the IP store:  Tests 1 failed | 40 passed (41) | first failing:      × 10,001 distinct bearers from one address leave its keyed, anon and legacy:login counts unchanged 508ms
+M6 keyed route falls to the token rule:  Tests 4 failed | 37 passed (41) | first failing:      × the cap counts keyless, garbage-key and real-shaped-key requests in one bucket, and answers in the Open
+M7 429 without CORS headers:  Tests 4 failed | 37 passed (41) | first failing:      × the cap counts keyless, garbage-key and real-shaped-key requests in one bucket, and answers in the Open
+M8 X-Forwarded-For read first:  Tests 1 failed | 40 passed (41) | first failing:      × X-Forwarded-For is never read: rotating it buys nothing, and it cannot frame another address 10ms
+M9 no re-read after a lost first-use race:  Tests 14 passed (14) | first failing: 
+M10 leaderboard exception dropped:  Tests 2 failed | 41 passed (43) | first failing:      × the one exception: client id leaderboard is the existing leaderboard account 12ms
+M11 derivation skips the rule check:  Tests 17 failed | 12 passed (29) | first failing:      × "invalid" throws 7ms
+M12 source fixed to a word again:  Tests 5 failed | 77 passed (82) | first failing:      × a valid key → 200 chat.completion, everything attributed to the key's client under that client's own sy
+M13 owner taken from the header:  Tests 3 failed | 65 passed (68) | first failing:      × nothing in the request picks the source or the owner: a header, ?src= and body fields naming ai-skill o
+M14 create-key no longer refuses a second live key:  Tests 1 failed | 164 passed (165) | first failing:        × create-key refuses a second key for a client id that has a live one: names the key id, writes and rec
+M15 a revoked key counts as live:  Tests 1 failed | 164 passed (165) | first failing:        × a revoked key does not count: create-key issues again once the old key is revoked, and rotate then ha
+M16 rotate counts any client's live key:  Tests 2 failed | 163 passed (165) | first failing:        × rotate issues beside the live key of that client id only, and prints the revoke command for that key 
+M9 no re-read after a lost first-use race:  Tests 1 failed | 14 passed (15) | first failing:      × the first-use insert itself is race-safe: 20 concurrent provisionings of one new client resolve to one 
+ 2 files changed, 22 insertions(+), 2 deletions(-)
+     × POST /api/v2/users/refresh_token: 100 times the cap all pass, and no bucket moves 8ms
+     × POST /api/v2/users/refresh_token with a bearer: 100 times the cap all pass, and no bucket moves 2ms
+      Tests  2 failed | 39 passed (41)
+```
+
+Two entries need a note. **M2** did not apply on the first pass (a quoting slip in the runner, shown as "no tests"); its rerun is the last three lines, 2 failed. **M9 survived on the first pass**: the request-level test of 20 concurrent first requests passed without the race re-read, because each request's verify is serialised at apps/auth and the first insert lands before the next lookup. A direct test was added (20 concurrent `getOrCreateSystemUser` calls for one new client, and 20 through the cached path), and M9's second line shows it failing that test. 16 of 16 mutants are caught.
+
+### Not done here
+
+- **`docs/cutover/edge-check.md`, the two-client distinctness row**: owed by the owner (it needs a second network). `RELEASE.md` step 10 requires it closed, or recorded as accepted open, before production.
+- **The staging run** (scenario 25), now with an `api` key issued with `--client-id leaderboard`: verify phase, after the merge.
+- **`refresh_token` with an unparseable body answers 500** (the route's catch-all). Pre-existing, seen in a first production-shaped run that sent no body, unrelated to the middleware, not changed.
+- The Gemini review lane has not run in any round of this project.
+
 ## Summary
 
 `POST /api/v1/chat/completions` no longer compares a bearer against the static `LEADERBOARD_API_KEY` secret. It takes a `leaderboard` service key, one per harness, issued by `apps/auth/scripts/service-keys.ts` and verified at apps/auth on every request, as `/api/v2/mcp-complete` has done since #314. The verify route became generic over a closed registry of services, and a key at its own limit is answered 429 (not 401) so a harness waits instead of failing. Built in five phases, one PR, no database migration. The staging run (scenario 25) is in the verify phase, after the merge.

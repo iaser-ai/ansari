@@ -41,7 +41,9 @@ import * as Sentry from '@sentry/nextjs';
 import { resetLimitedKeys } from '@/lib/auth-service/limited-keys';
 import { resetMismatchWarnings } from '@/lib/auth-service/mismatch-warnings';
 import { resetRateLimitStore } from '@/lib/rate-limit';
-import { resetClientOwners } from '@/lib/db/client-owners';
+import { clientOwnerId, resetClientOwners } from '@/lib/db/client-owners';
+import * as usersDb from '@/lib/db/users';
+import { clientSystemAccount } from '@/lib/auth/system-accounts';
 import { POST } from '../../src/app/api/v1/chat/completions/route';
 import { POST as mcpPost } from '../../src/app/api/v2/mcp-complete/route';
 import { limits, serviceUsers } from '../../../../packages/auth/src';
@@ -263,6 +265,24 @@ describe('an api key at the real apps/auth', () => {
       expect(thread.user_id).toBe(thread.source === 'race-client-one' ? owners[0].id : owners[1].id);
       expect(thread.client).toBe(thread.source);
     }
+  });
+
+  // The request-level test above cannot force the race: each request's verify is serialised at
+  // apps/auth (it updates the one key row), so the first insert lands before the next lookup. This
+  // one calls the provisioning itself 20 times at once: every lookup runs before any insert, so 19
+  // inserts lose on the unique `system_key` and must re-read the winner's row (removing that
+  // re-read fails this test: the review's mutation table).
+  it('the first-use insert itself is race-safe: 20 concurrent provisionings of one new client resolve to one row', async () => {
+    const account = clientSystemAccount('race-direct');
+    const users = await Promise.all(Array.from({ length: 20 }, () => usersDb.getOrCreateSystemUser(account)));
+    expect(new Set(users.map((u) => u.id)).size).toBe(1);
+    const { rows } = await app.query<{ n: number }>("select count(*)::int as n from users where system_key = 'client:race-direct'");
+    expect(rows[0].n).toBe(1);
+    // And through the cached path the route uses, concurrently for a second new client.
+    const ids = await Promise.all(Array.from({ length: 20 }, () => clientOwnerId('race-direct-two')));
+    expect(new Set(ids).size).toBe(1);
+    const second = await app.query<{ n: number }>("select count(*)::int as n from users where system_key = 'client:race-direct-two'");
+    expect(second.rows[0].n).toBe(1);
   });
 
   it('a derived address already held by a row with no system_key: the request is answered, nothing is written under that row, and it is loud', async () => {
