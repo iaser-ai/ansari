@@ -417,12 +417,30 @@ Everything in the spec that this amendment does not name stands: the per-request
 - **On a valid key, the thread's and each message's `source` AND `client` are the client id from apps/auth's verify answer.** Nothing from the request decides either: not `X-Ansari-Client`, not the body, not the bearer's text. apps/api validates the id in the answer against the same pattern; an answer whose id fails it is outside the contract (503), as today.
 - Consequence: the leaderboard's key, issued with `--client-id leaderboard`, keeps writing `source = 'leaderboard'`, so existing rows and new rows agree. A second client's traffic is its own source.
 - The mismatch warning for `X-Ansari-Client` is unchanged.
-- **Thread owner:** threads land under a new system account, `api-client` (`api-client@system.ansari.chat`, resolved by `system_key`, created on first use like the others; no migration). The existing `leaderboard` system account stays in the registry, owns its existing threads and is no longer written to. *(Builder's choice where the owner gave none; the alternative is to keep writing under the `leaderboard` account.)*
-- **Facts behind that choice (read from the tree at `94a455b1`):**
+- **Thread owner (owner's decision, 2026-12-01): one system user per client**, not one shared account. Each `api` key's threads belong to the system user of that key's client id. Two keys with the same client id share a user; two client ids never do.
+  - **Only the verified client id picks the owner**: the id in apps/auth's verify answer, after apps/api has checked it against the client-id rule. No header, body field, query parameter or bearer text is read for it. A client id that fails the rule never reaches this step (the answer is outside the contract, 503), and the derivation re-checks the rule and throws rather than derive from anything else.
+  - **Derivation.** For a client id `<id>`:
+
+    | | Value |
+    |---|---|
+    | `system_key` | `client:<id>` |
+    | `email` | `client-<id>@system.ansari.chat` |
+    | `first_name` / `last_name` | `API Client` / `<id>` |
+    | `users.source` | `<id>` |
+
+    with **one fixed exception**, a table in code with a single row: client id `leaderboard` resolves to the existing system account (`system_key = 'leaderboard'`, `leaderboard@system.ansari.chat`). So the leaderboard key, issued with `--client-id leaderboard`, keeps writing under the user that owns the leaderboard's history, and `source` stays `leaderboard`: the history is continuous in both.
+  - **No client id can resolve to a non-client system account** (`ai-skill` today, any added later), by namespace and not by a list that must be kept up to date:
+    - a derived key always contains `:`, which no client id can contain (the pattern allows only `[a-z0-9._-]`), so two client ids never derive the same key and none can spell another account's key;
+    - the system-account registry is the only source of non-client keys, and a test fails if any registry key starts with `client:` or any registry email's local part starts with `client-`: a future non-client account cannot be added inside the namespace;
+    - the exception table may name only registry accounts marked as a client's account (`leaderboard` is the only one); a test fails if it names `ai-skill` or any unmarked account, or if a reserved client id appears in it;
+    - `ai-skill` is in addition refused as a client id at issuance, at verify and on the answer (A2's reserved list), so that id never arrives at all.
+  - **Created on first use, race-safe.** The first request of a new client inserts the row; `users.system_key` is unique, so of N concurrent first requests one insert wins and the others re-read the winner's row by `system_key` (the existing `getOrCreateSystemUser` path, generalised). A test on pglite fires concurrent first requests for one new client id and asserts one row and one owner id across all threads, and for two new client ids two rows. If the derived email is already held by a row with no `system_key`, provisioning fails as it does today, loudly; the request is still answered and its thread is not logged (today's non-fatal logging rule).
+  - No migration: `system_key` and `email` are plain `text`; nothing constrains `system_key` to a list.
+- **Facts behind this (read from the tree at `94a455b1`):**
   - `threads.source`, `messages.source`, `threads.client` and `messages.client` are plain `text` columns with no enum and no check constraint, so a new client id needs no migration.
   - No reader selects by the `leaderboard` system user or by `source = 'leaderboard'`: none in `apps/api/lib`, `apps/api/src`, `apps/api/scripts`, `apps/eval`, `apps/frontend`, `apps/auth` or `apps/whatsapp`. The only other mention is migration `0003`, a one-time backfill of `system_key` that has run.
   - The admin stats read `source` in two places (`lib/db/stats.ts`): threads-per-day pivots `web` and `legacy` only and ignores every other value (as it ignores `leaderboard` and `ai-skill` today); recent-messages passes `source` through as text. Neither breaks on an unknown value.
-  - A system account is created on first use by `getOrCreateSystemUser` (`users.system_key`, unique); adding `api-client` to the registry needs no migration. The `@system.ansari.chat` domain is already reserved at sign-up.
+  - A system account is created on first use by `getOrCreateSystemUser` (`users.system_key`, unique index `idx_users_system_key`; `users.email` unique). The `@system.ansari.chat` domain is already reserved at sign-up, so no one can register a `client-…` address. Other readers of `system_key` only test whether it is set (`users/me` refuses to delete a system account; `resolve-user` reports a system email); both hold for a `client:` key.
 - The Sentry tag `source` is the client id; `leaderboard_key_verdict` becomes `api_key_verdict`; `leaderboard_model` becomes `model`; log lines are prefixed `[chat-completions]`.
 
 ### A3. The per-IP cap is service-wide middleware
