@@ -60,9 +60,9 @@ export {
 } from './reset-email';
 export {
   CLIENT_HEADER,
-  isLeaderboardClientId,
+  isApiClientId,
   isMcpClientId,
-  LEADERBOARD_CLIENT_ID_PATTERN,
+  API_CLIENT_ID_RESERVED,
   MCP_CLIENT_ID_PATTERN,
 } from '@ansari/types/attribution';
 export { ENVIRONMENTS, environmentIssue, type Environment } from '@ansari/types/environment';

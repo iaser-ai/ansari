@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { getEnv, limits, serviceUsers } from '@ansari/auth';
 
-import { LEADERBOARD_VERIFY_ALERT_MESSAGE, MCP_VERIFY_ALERT_MESSAGE, SERVICE_SENTRY_OPTIONS } from '../src/alerts';
+import { API_VERIFY_ALERT_MESSAGE, MCP_VERIFY_ALERT_MESSAGE, SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { SERVICE_VERIFY_PATH } from '../src/routes/service-verify';
 import { leakedWindows } from './helpers/leak-scan';
 import { startService, type Service } from './helpers/service';
@@ -99,10 +99,10 @@ describe('Sentry events and logs from the verify route', () => {
     expect(consoleText).toContain(MCP_VERIFY_ALERT_MESSAGE);
     expect(leakedWindows(consoleText, rawKeys)).toEqual([]);
   });
-  it('a leaderboard request sends under the leaderboard message and leaderboard-verify-* tags, never the MCP ones (#441)', async () => {
-    const LB = { leaderboard: ['complete'] };
-    const prefix = serviceUsers.keyPrefix('leaderboard', getEnv().ENVIRONMENT);
-    const owner = await serviceUsers.createServiceUser(service.db, 'leaderboard');
+  it('an api request sends under the api message and api-verify-* tags, never the MCP ones (#441)', async () => {
+    const LB = { api: ['complete'] };
+    const prefix = serviceUsers.keyPrefix('api', getEnv().ENVIRONMENT);
+    const owner = await serviceUsers.createServiceUser(service.db, 'api');
     const make = async (body: Record<string, unknown>) => {
       const { key } = await service.auth.api.createApiKey({ body: { userId: owner.id, prefix, permissions: LB, ...body } });
       rawKeys.push(key);
@@ -127,7 +127,7 @@ describe('Sentry events and logs from the verify route', () => {
     expect(await (await post({ key: windowed, permissions: LB })).json()).toMatchObject({ valid: true });
     expect(await (await post({ key: windowed, permissions: LB })).json()).toMatchObject({ valid: false, limited: 'rate' });
     // Refusal volume (the off-rule refusal above already counted one).
-    for (let i = 0; i < limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT.max; i++) {
+    for (let i = 0; i < limits.API_VERIFY_UNAUTHORIZED_ALERT.max; i++) {
       expect((await post({ key: unknown, permissions: LB })).status).toBe(200);
     }
     // service-user-unresolvable: the owner loses its `service` row; a 500.
@@ -138,8 +138,8 @@ describe('Sentry events and logs from the verify route', () => {
 
     const serialized = JSON.stringify(envelopes.slice(before));
     for (const kind of ['client-id-invalid', 'key-refused', 'unauthorized-volume', 'service-user-unresolvable']) {
-      expect(serialized).toContain(`${LEADERBOARD_VERIFY_ALERT_MESSAGE}: ${kind}`);
-      expect(serialized).toContain(`leaderboard-verify-${kind}`);
+      expect(serialized).toContain(`${API_VERIFY_ALERT_MESSAGE}: ${kind}`);
+      expect(serialized).toContain(`api-verify-${kind}`);
     }
     expect(serialized).not.toContain('mcp-verify-');
     expect(serialized).not.toContain(MCP_VERIFY_ALERT_MESSAGE);
@@ -151,8 +151,8 @@ describe('Sentry events and logs from the verify route', () => {
       .slice(logsBefore)
       .map((args) => args.map((a) => inspect(a, { depth: 8 })).join(' '))
       .join('\n');
-    expect(consoleText).toContain(LEADERBOARD_VERIFY_ALERT_MESSAGE);
-    expect(consoleText).toContain('leaderboard key verify failed:');
+    expect(consoleText).toContain(API_VERIFY_ALERT_MESSAGE);
+    expect(consoleText).toContain('api key verify failed:');
     expect(leakedWindows(consoleText, rawKeys)).toEqual([]);
   });
 });

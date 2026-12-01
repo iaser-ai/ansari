@@ -1,4 +1,4 @@
-// POST /api/service/verify-key for the `leaderboard` service, and the registry
+// POST /api/service/verify-key for the `api` service, and the registry
 // dispatch that selects a service by its exact permission set (#441, plan
 // phase 2; spec 441 scenarios 1 to 10 and 13). Over HTTP through startService
 // on pglite built from the auth journal, with the real api-key plugin. Keys are
@@ -14,7 +14,7 @@ import { getEnv, limits, serviceUsers } from '@ansari/auth';
 
 import {
   createVerifyAlerts,
-  LEADERBOARD_VERIFY_ALERT_MESSAGE,
+  API_VERIFY_ALERT_MESSAGE,
   MCP_VERIFY_ALERT_MESSAGE,
   VERIFY_ALERT_LABELS,
   type VerifyAlert,
@@ -27,7 +27,7 @@ import { signUpTokens, startService, type Service } from './helpers/service';
 
 type ServiceName = serviceUsers.ServiceName;
 
-const LB = { leaderboard: ['complete'] };
+const LB = { api: ['complete'] };
 const MCP = { mcp: ['complete'] };
 const WA = { whatsapp: ['mint'] };
 
@@ -68,22 +68,22 @@ const lbAlertsOf = (kind: VerifyAlert['kind']) => lbAlerts.filter((a) => a.kind 
 /** A fresh alert window, so one test's counts never reach the next. */
 const nextAlertWindow = () => clock.advance(limits.EXCHANGE_ALERT_WINDOW * 1000);
 
-/** The leaderboard tracker of the service started last, so a test can spy on what it is told. */
+/** The api tracker of the service started last, so a test can spy on what it is told. */
 let lbTracker: VerifyAlerts;
 /** The tracker of the suite's main `service`. */
 let serviceTracker: VerifyAlerts;
 
 function startVerifyService(): Promise<Service> {
-  lbTracker = createVerifyAlerts('leaderboard', { send: (alert) => lbAlerts.push(alert), now: clock.now });
+  lbTracker = createVerifyAlerts('api', { send: (alert) => lbAlerts.push(alert), now: clock.now });
   const mcpTracker = createVerifyAlerts('ansari-mcp', { send: (alert) => mcpAlerts.push(alert), now: clock.now });
-  return startService({ verify: { alerts: { leaderboard: lbTracker, 'ansari-mcp': mcpTracker }, now: relationClock } });
+  return startService({ verify: { alerts: { api: lbTracker, 'ansari-mcp': mcpTracker }, now: relationClock } });
 }
 
 const FLAGS: Record<ServiceName, string[]> = {
-  leaderboard: [
-    '--rate-max', String(limits.LEADERBOARD_KEY_INITIAL.rateLimitMax),
-    '--rate-window', String(limits.LEADERBOARD_KEY_INITIAL.rateLimitTimeWindow / 1000),
-    '--daily', String(limits.LEADERBOARD_KEY_INITIAL.refillAmount),
+  api: [
+    '--rate-max', String(limits.API_KEY_INITIAL.rateLimitMax),
+    '--rate-window', String(limits.API_KEY_INITIAL.rateLimitTimeWindow / 1000),
+    '--daily', String(limits.API_KEY_INITIAL.refillAmount),
     '--client-id', 'leaderboard-islamicmmlu',
   ],
   'ansari-mcp': [
@@ -95,7 +95,7 @@ const FLAGS: Record<ServiceName, string[]> = {
   whatsapp: ['--rate-max', '60', '--rate-window', '60', '--daily', '3000'],
 };
 
-/** A leaderboard key's flags with other limits (the client id kept). */
+/** An api key's flags with other limits (the client id kept). */
 const lbFlags = (rateMax: number, windowSeconds: number, daily: number) => [
   '--rate-max', String(rateMax),
   '--rate-window', String(windowSeconds),
@@ -110,8 +110,20 @@ async function serviceUserOf(on: Service, name: ServiceName): Promise<string> {
   return (await serviceUsers.createServiceUser(on.db, name)).id;
 }
 
-/** A key made by the service-keys script's create-key, as an operator would; returns the raw key and its id. */
-async function scriptKey(name: ServiceName = 'leaderboard', on: Service = service, flags = FLAGS[name]) {
+let scriptKeys = 0;
+
+/**
+ * A key made by the service-keys script's create-key, as an operator would;
+ * returns the raw key, its id and its client id. An `api` key gets a client id
+ * of its own (the flags' id and a counter) unless `exactClientId`: the script
+ * refuses a second live key for one client id (#441, Amendment A2a).
+ */
+async function scriptKey(name: ServiceName = 'api', on: Service = service, flags = FLAGS[name], exactClientId = false) {
+  if (name === 'api' && !exactClientId) {
+    scriptKeys += 1;
+    flags = [...flags.slice(0, -1), `${flags[flags.length - 1]}.${scriptKeys}`];
+  }
+  const clientId = flags[flags.indexOf('--client-id') + 1];
   const userId = await serviceUserOf(on, name);
   const environment = getEnv().ENVIRONMENT;
   const result = await runServiceKeys({ db: on.db, auth: on.auth, environment }, parseArgs(['create-key', name, ...flags, '--confirm', userId]));
@@ -120,13 +132,13 @@ async function scriptKey(name: ServiceName = 'leaderboard', on: Service = servic
   const raw = result.lines.find((l) => l.startsWith(prefix) && l.length > prefix.length + 60);
   const id = /Created \w+ key ([0-9a-f-]{36})/.exec(result.lines.join('\n'))?.[1];
   if (!raw || !id) throw new Error('no key in the script output');
-  return { key: remember(raw), id };
+  return { key: remember(raw), id, clientId };
 }
 
 /** A key the script would refuse to make (a key created outside it): in process, owned by `userId`. */
 async function outsideKey(userId: string, body: Record<string, unknown> = {}, on: Service = service) {
   const created = await on.auth.api.createApiKey({
-    body: { userId, prefix: serviceUsers.keyPrefix('leaderboard', getEnv().ENVIRONMENT), name: 'outside', permissions: LB, rateLimitEnabled: false, ...body },
+    body: { userId, prefix: serviceUsers.keyPrefix('api', getEnv().ENVIRONMENT), name: 'outside', permissions: LB, rateLimitEnabled: false, ...body },
   });
   return { key: remember(created.key), id: created.id };
 }
@@ -161,7 +173,7 @@ const verify = (key: string, permissions: Record<string, string[]> = LB, on: Ser
 // one of these assertions need a new field, it is a TWO-RELEASE change: apps/api
 // accepting the new shape ships first, then apps/auth sending it. Changing the
 // expectation here and the route in one release turns every `mcp-complete` and
-// leaderboard request into 503 while apps/api is behind.
+// api request into 503 while apps/api is behind.
 const REFUSED = '{"valid":false}';
 const BUDGET = '{"valid":false,"limited":"budget"}';
 const INVALID = '{"message":"Invalid request"}';
@@ -181,8 +193,8 @@ let keyId: string;
 beforeAll(async () => {
   service = await startVerifyService();
   serviceTracker = lbTracker;
-  lbUserId = await serviceUserOf(service, 'leaderboard');
-  ({ key, id: keyId } = await scriptKey());
+  lbUserId = await serviceUserOf(service, 'api');
+  ({ key, id: keyId } = await scriptKey('api', service, FLAGS.api, true));
 });
 
 afterAll(async () => {
@@ -191,15 +203,15 @@ afterAll(async () => {
 });
 
 describe('the served list comes from the registry', () => {
-  it('is every entry whose verify is not null: ansari-mcp and leaderboard, never whatsapp', () => {
-    expect(SERVED_SERVICES.map((s) => s.name)).toEqual(['ansari-mcp', 'leaderboard']);
+  it('is every entry whose verify is not null: ansari-mcp and api, never whatsapp', () => {
+    expect(SERVED_SERVICES.map((s) => s.name)).toEqual(['ansari-mcp', 'api']);
     expect(SERVED_SERVICES.map((s) => Object.fromEntries(s.permissions))).toEqual([MCP, LB]);
     expect(SERVED_SERVICES.map((s) => s.discloseLimits)).toEqual([false, true]);
     expect(Object.keys(VERIFY_ALERT_LABELS).sort()).toEqual(SERVED_SERVICES.map((s) => s.name).sort());
   });
 });
 
-describe('a valid leaderboard key (scenario 1)', () => {
+describe('a valid api key (scenario 1)', () => {
   it('→ 200 { valid: true, client_id, key_id }, and remaining drops by exactly 1', async () => {
     const before = await keyRow(keyId);
     const res = await verify(key);
@@ -212,7 +224,7 @@ describe('a valid leaderboard key (scenario 1)', () => {
 
   it('every client id the script accepts is served as stored', async () => {
     for (const clientId of ['leaderboard', 'leaderboard-other.harness_2']) {
-      const made = await scriptKey('leaderboard', service, [...FLAGS.leaderboard.slice(0, -1), clientId]);
+      const made = await scriptKey('api', service, [...FLAGS.api.slice(0, -1), clientId], true);
       expect(JSON.parse((await verify(made.key)).text)).toEqual({ valid: true, client_id: clientId, key_id: made.id });
     }
   });
@@ -220,7 +232,7 @@ describe('a valid leaderboard key (scenario 1)', () => {
 
 describe('refusals: the byte-identical { valid: false } (scenario 2)', () => {
   it('an unknown key', async () => {
-    expectRefused(await verify(remember(`${serviceUsers.keyPrefix('leaderboard', getEnv().ENVIRONMENT)}${'Q'.repeat(64)}`)));
+    expectRefused(await verify(remember(`${serviceUsers.keyPrefix('api', getEnv().ENVIRONMENT)}${'Q'.repeat(64)}`)));
   });
 
   it('a revoked key (the script\'s revoke), its row kept', async () => {
@@ -228,14 +240,14 @@ describe('refusals: the byte-identical { valid: false } (scenario 2)', () => {
     expect((await verify(made.key)).text).toContain('"valid":true');
     const revoked = await runServiceKeys(
       { db: service.db, auth: service.auth, environment: getEnv().ENVIRONMENT },
-      parseArgs(['revoke', 'leaderboard', '--key', made.id, '--confirm', made.id])
+      parseArgs(['revoke', 'api', '--key', made.id, '--confirm', made.id])
     );
     expect(revoked.exitCode).toBe(0);
     expectRefused(await verify(made.key));
     expect(await keyRow(made.id)).toMatchObject({ enabled: false });
   });
 
-  it("a leaderboard key whose stored prefix names another environment, or another service", async () => {
+  it("an api key whose stored prefix names another environment, or another service", async () => {
     const here = getEnv().ENVIRONMENT;
     const elsewhere = here === 'production' ? 'staging' : 'production';
     const served = { metadata: { clientId: 'leaderboard-islamicmmlu' } };
@@ -243,9 +255,9 @@ describe('refusals: the byte-identical { valid: false } (scenario 2)', () => {
     const control = await outsideKey(lbUserId, served);
     expect(JSON.parse((await verify(control.key)).text)).toMatchObject({ valid: true, key_id: control.id });
     for (const prefix of [
-      serviceUsers.keyPrefix('leaderboard', elsewhere),
+      serviceUsers.keyPrefix('api', elsewhere),
       serviceUsers.keyPrefix('ansari-mcp', here),
-      'ansari_lb_',
+      'ansari_api_',
       'lb_',
     ]) {
       const made = await outsideKey(lbUserId, { ...served, prefix });
@@ -257,9 +269,9 @@ describe('refusals: the byte-identical { valid: false } (scenario 2)', () => {
 
 describe('a key of one service presented for another\'s set (scenario 3)', () => {
   it.each([
-    ['a WhatsApp key for the leaderboard set', 'whatsapp', LB],
-    ['an ansari-mcp key for the leaderboard set', 'ansari-mcp', LB],
-    ['a leaderboard key for the MCP set', 'leaderboard', MCP],
+    ['a WhatsApp key for the api set', 'whatsapp', LB],
+    ['an ansari-mcp key for the api set', 'ansari-mcp', LB],
+    ['an api key for the MCP set', 'api', MCP],
   ] as [string, ServiceName, Record<string, string[]>][])(
     '%s → { valid: false }, with remaining, request_count and last_request untouched',
     async (_name, owner, asked) => {
@@ -275,7 +287,7 @@ describe('a key of one service presented for another\'s set (scenario 3)', () =>
   it('each key is served for its own set (so the refusals above are about the set, not the key)', async () => {
     const mcp = await scriptKey('ansari-mcp');
     expect(JSON.parse((await verify(mcp.key, MCP)).text)).toEqual({ valid: true, client_id: 'ansari-mcp-production', key_id: mcp.id });
-    const lb = await scriptKey('leaderboard');
+    const lb = await scriptKey('api');
     expect(JSON.parse((await verify(lb.key, LB)).text)).toMatchObject({ valid: true, key_id: lb.id });
   });
 });
@@ -283,7 +295,7 @@ describe('a key of one service presented for another\'s set (scenario 3)', () =>
 describe('limits are disclosed for the leaderboard (scenario 4)', () => {
   it('the pinned plugin facts: a window refusal spends one unit of budget, returns no key row, and carries the wait at error.details.tryAgainIn', async () => {
     const windowMs = 60_000;
-    const made = await scriptKey('leaderboard', service, lbFlags(2, windowMs / 1000, 1000));
+    const made = await scriptKey('api', service, lbFlags(2, windowMs / 1000, 1000));
     const call = () => service.auth.api.verifyApiKey({ body: { key: made.key, permissions: LB } });
     expect((await call()).valid).toBe(true);
     expect((await call()).valid).toBe(true);
@@ -304,7 +316,7 @@ describe('limits are disclosed for the leaderboard (scenario 4)', () => {
 
   it('at its window → { valid: false, limited: "rate", retry_after_ms } close to the full window; the row is kept and served again after the window', async () => {
     const windowMs = 60_000;
-    const made = await scriptKey('leaderboard', service, lbFlags(2, windowMs / 1000, 1000));
+    const made = await scriptKey('api', service, lbFlags(2, windowMs / 1000, 1000));
     for (let i = 0; i < 2; i++) expect((await verify(made.key)).text).toContain('"valid":true');
     const checksBefore = relationChecks;
     const res = await verify(made.key);
@@ -340,12 +352,12 @@ describe('limits are disclosed for the leaderboard (scenario 4)', () => {
   it('an unknown key still runs the relation check (so the count above can move)', async () => {
     clock.advance(limits.APIKEY_RELATION_CHECK_TTL);
     const before = relationChecks;
-    expectRefused(await verify(remember(`ansari_lb_development_${'V'.repeat(64)}`)));
+    expectRefused(await verify(remember(`ansari_api_development_${'V'.repeat(64)}`)));
     expect(relationChecks).toBe(before + 1);
   });
 
   it('neither limit answer counts toward unauthorized-volume; each raises key-refused once per window, and again in the next', async () => {
-    const rate = await scriptKey('leaderboard', service, lbFlags(1, 3600, 1000));
+    const rate = await scriptKey('api', service, lbFlags(1, 3600, 1000));
     expect((await verify(rate.key)).text).toContain('"valid":true');
     const budget = await scriptKey();
     await service.client.query('update auth.apikey set remaining = 0, last_refill_at = now() where id = $1', [budget.id]);
@@ -354,7 +366,7 @@ describe('limits are disclosed for the leaderboard (scenario 4)', () => {
       for (let round = 0; round < 2; round++) {
         nextAlertWindow();
         const sent = lbAlerts.length;
-        for (let i = 0; i < limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT.max + 5; i++) {
+        for (let i = 0; i < limits.API_VERIFY_UNAUTHORIZED_ALERT.max + 5; i++) {
           expect(JSON.parse((await verify(rate.key)).text)).toMatchObject({ valid: false, limited: 'rate' });
           expect((await verify(budget.key)).text).toBe(BUDGET);
         }
@@ -373,7 +385,7 @@ describe('limits are disclosed for the leaderboard (scenario 4)', () => {
     type Verified = Awaited<ReturnType<typeof service.auth.api.verifyApiKey>>;
     const refusal = (details: unknown) =>
       ({ valid: false, error: { message: 'Rate limit exceeded.', code: 'RATE_LIMITED', details }, key: null }) as unknown as Verified;
-    const longest = limits.LEADERBOARD_KEY_BOUNDS.rateLimitTimeWindow.max;
+    const longest = limits.API_KEY_BOUNDS.rateLimitTimeWindow.max;
     const cases: [unknown, number][] = [
       [undefined, 0],
       [{}, 0],
@@ -423,23 +435,23 @@ describe('a permission set that is not exactly one served service\'s → 400 bef
   const requests: [string, (key: string) => unknown][] = [
     ["WhatsApp's set", (k) => ({ key: k, permissions: WA })],
     ['an empty object', (k) => ({ key: k, permissions: {} })],
-    ['both served sets together', (k) => ({ key: k, permissions: { leaderboard: ['complete'], mcp: ['complete'] } })],
-    ['both served sets, the other way round', (k) => ({ key: k, permissions: { mcp: ['complete'], leaderboard: ['complete'] } })],
-    ['the leaderboard set and WhatsApp\'s', (k) => ({ key: k, permissions: { leaderboard: ['complete'], whatsapp: ['mint'] } })],
-    ['an extra action', (k) => ({ key: k, permissions: { leaderboard: ['complete', 'admin'] } })],
-    ['an extra action first', (k) => ({ key: k, permissions: { leaderboard: ['admin', 'complete'] } })],
-    ['a repeated action', (k) => ({ key: k, permissions: { leaderboard: ['complete', 'complete'] } })],
-    ['no action', (k) => ({ key: k, permissions: { leaderboard: [] } })],
-    ['an action as a string', (k) => ({ key: k, permissions: { leaderboard: 'complete' } })],
-    ["another service's action under this resource", (k) => ({ key: k, permissions: { leaderboard: ['mint'] } })],
-    ['a differently cased resource', (k) => ({ key: k, permissions: { Leaderboard: ['complete'] } })],
+    ['both served sets together', (k) => ({ key: k, permissions: { api: ['complete'], mcp: ['complete'] } })],
+    ['both served sets, the other way round', (k) => ({ key: k, permissions: { mcp: ['complete'], api: ['complete'] } })],
+    ['the api set and WhatsApp\'s', (k) => ({ key: k, permissions: { api: ['complete'], whatsapp: ['mint'] } })],
+    ['an extra action', (k) => ({ key: k, permissions: { api: ['complete', 'admin'] } })],
+    ['an extra action first', (k) => ({ key: k, permissions: { api: ['admin', 'complete'] } })],
+    ['a repeated action', (k) => ({ key: k, permissions: { api: ['complete', 'complete'] } })],
+    ['no action', (k) => ({ key: k, permissions: { api: [] } })],
+    ['an action as a string', (k) => ({ key: k, permissions: { api: 'complete' } })],
+    ["another service's action under this resource", (k) => ({ key: k, permissions: { api: ['mint'] } })],
+    ['a differently cased resource', (k) => ({ key: k, permissions: { Api: ['complete'] } })],
     ['the service name as the resource of MCP', (k) => ({ key: k, permissions: { 'ansari-mcp': ['complete'] } })],
-    ['permissions as an array', (k) => ({ key: k, permissions: [['leaderboard', ['complete']]] })],
+    ['permissions as an array', (k) => ({ key: k, permissions: [['api', ['complete']]] })],
     ['permissions null', (k) => ({ key: k, permissions: null })],
     ['permissions missing', (k) => ({ key: k })],
   ];
 
-  it.each(requests)('%s → the one 400, no plugin call, a real leaderboard key unchanged', async (_name, body) => {
+  it.each(requests)('%s → the one 400, no plugin call, a real api key unchanged', async (_name, body) => {
     const made = await scriptKey();
     const before = await keyRow(made.id);
     const spy = vi.spyOn(service.auth.api, 'verifyApiKey');
@@ -500,7 +512,9 @@ describe('the owner and the client id (scenario 7)', () => {
     ['no metadata', {}],
     ['metadata without clientId', { metadata: { other: 'x' } }],
     ["an ansari-mcp client id", { metadata: { clientId: 'ansari-mcp-production' } }],
-    ['a clientId that only starts with leaderboard', { metadata: { clientId: 'leaderboards' } }],
+    ['a reserved source name', { metadata: { clientId: 'web' } }],
+    ['the service name', { metadata: { clientId: 'api' } }],
+    ['a first-party id', { metadata: { clientId: 'askansari-web' } }],
     ['an upper-case clientId', { metadata: { clientId: 'leaderboard-MMLU' } }],
   ])('%s → { valid: false }, and one client-id-invalid alert per window naming the key', async (_name, body) => {
     nextAlertWindow();
@@ -516,14 +530,14 @@ describe('the owner and the client id (scenario 7)', () => {
   });
 });
 
-describe('the leaderboard service user (scenario 8)', () => {
+describe('the api service user (scenario 8)', () => {
   it('missing: a valid key → 500 and one alert per window; an unknown key → { valid: false }', async () => {
     const lone = await startVerifyService();
     try {
       nextAlertWindow();
       const sent = lbAlertsOf('service-user-unresolvable').length;
-      const made = await scriptKey('leaderboard', lone);
-      const owner = await serviceUserOf(lone, 'leaderboard');
+      const made = await scriptKey('api', lone);
+      const owner = await serviceUserOf(lone, 'api');
       await lone.client.query(`delete from auth.account where user_id = $1`, [owner]);
       for (let i = 0; i < 3; i++) {
         const res = await verify(made.key, LB, lone);
@@ -533,7 +547,7 @@ describe('the leaderboard service user (scenario 8)', () => {
       expect(lbAlertsOf('service-user-unresolvable').slice(sent)).toEqual([
         { kind: 'service-user-unresolvable', serviceUsers: 0, windowSeconds: limits.EXCHANGE_ALERT_WINDOW },
       ]);
-      expectRefused(await verify(remember(`ansari_lb_development_${'R'.repeat(64)}`), LB, lone));
+      expectRefused(await verify(remember(`ansari_api_development_${'R'.repeat(64)}`), LB, lone));
     } finally {
       await lone.close();
     }
@@ -544,16 +558,16 @@ describe('the leaderboard service user (scenario 8)', () => {
     try {
       nextAlertWindow();
       const sent = lbAlertsOf('service-user-unresolvable').length;
-      const made = await scriptKey('leaderboard', dup);
+      const made = await scriptKey('api', dup);
       const mcp = await scriptKey('ansari-mcp', dup);
       await dup.client.exec(`
         alter table auth.account drop constraint account_provider_id_account_id_unique;
         with second as (
           insert into auth.users (name, email, role, registered_via)
-          values ('service-leaderboard', 'second-lb@example.com', 'user', 'service') returning id
+          values ('service-api', 'second-lb@example.com', 'user', 'service') returning id
         )
         insert into auth.account (account_id, provider_id, user_id, updated_at)
-        select 'leaderboard', 'service', id, now() from second;
+        select 'api', 'service', id, now() from second;
       `);
       const res = await verify(made.key, LB, dup);
       expect(res.status).toBe(500);
@@ -561,7 +575,7 @@ describe('the leaderboard service user (scenario 8)', () => {
       expect(lbAlertsOf('service-user-unresolvable').slice(sent)).toEqual([
         { kind: 'service-user-unresolvable', serviceUsers: 2, windowSeconds: limits.EXCHANGE_ALERT_WINDOW },
       ]);
-      expectRefused(await verify(remember(`ansari_lb_development_${'S'.repeat(64)}`), LB, dup));
+      expectRefused(await verify(remember(`ansari_api_development_${'S'.repeat(64)}`), LB, dup));
       // Each service resolves its own user: the other service is unaffected.
       expect(JSON.parse((await verify(mcp.key, MCP, dup)).text)).toMatchObject({ valid: true, key_id: mcp.id });
     } finally {
@@ -571,11 +585,11 @@ describe('the leaderboard service user (scenario 8)', () => {
 });
 
 describe('outages are 500, never a refusal (scenario 9)', () => {
-  it('auth.apikey dropped → 500 for a valid and an unknown leaderboard key once the check window has passed', async () => {
+  it('auth.apikey dropped → 500 for a valid and an unknown api key once the check window has passed', async () => {
     const outage = await startVerifyService();
     try {
-      const made = await scriptKey('leaderboard', outage);
-      const unknown = remember(`ansari_lb_development_${'T'.repeat(64)}`);
+      const made = await scriptKey('api', outage);
+      const unknown = remember(`ansari_api_development_${'T'.repeat(64)}`);
       expectRefused(await verify(unknown, LB, outage));
       await outage.client.exec('drop table auth.apikey');
       clock.advance(limits.APIKEY_RELATION_CHECK_TTL);
@@ -591,28 +605,28 @@ describe('outages are 500, never a refusal (scenario 9)', () => {
 });
 
 describe('alerts, per service (scenario 10)', () => {
-  it('per-key window volume: one alert at LEADERBOARD_VERIFY_KEY_ALERT, counts and the key id only', async () => {
+  it('per-key window volume: one alert at API_VERIFY_KEY_ALERT, counts and the key id only', async () => {
     // A one-hour window, so a slow machine cannot reset the count mid-loop.
     const windowSeconds = 3600;
-    const made = await scriptKey('leaderboard', service, lbFlags(limits.LEADERBOARD_KEY_INITIAL.rateLimitMax, windowSeconds, 1000));
+    const made = await scriptKey('api', service, lbFlags(limits.API_KEY_INITIAL.rateLimitMax, windowSeconds, 1000));
     const sent = lbAlertsOf('key-window-volume').length;
-    for (let i = 0; i < limits.LEADERBOARD_VERIFY_KEY_ALERT + 5; i++) expect((await verify(made.key)).status).toBe(200);
+    for (let i = 0; i < limits.API_VERIFY_KEY_ALERT + 5; i++) expect((await verify(made.key)).status).toBe(200);
     expect(lbAlertsOf('key-window-volume').slice(sent)).toEqual([
       {
         kind: 'key-window-volume',
         keyId: made.id,
-        requests: limits.LEADERBOARD_VERIFY_KEY_ALERT,
+        requests: limits.API_VERIFY_KEY_ALERT,
         windowSeconds,
-        threshold: limits.LEADERBOARD_VERIFY_KEY_ALERT,
+        threshold: limits.API_VERIFY_KEY_ALERT,
       },
     ]);
   });
 
-  it('per-key daily volume: one alert at LEADERBOARD_VERIFY_DAILY_ALERT since the refill', async () => {
+  it('per-key daily volume: one alert at API_VERIFY_DAILY_ALERT since the refill', async () => {
     const made = await scriptKey();
-    const daily = limits.LEADERBOARD_KEY_INITIAL.refillAmount;
+    const daily = limits.API_KEY_INITIAL.refillAmount;
     await service.client.query(`update auth.apikey set remaining = $1, last_refill_at = now() where id = $2`, [
-      daily - (limits.LEADERBOARD_VERIFY_DAILY_ALERT - 1),
+      daily - (limits.API_VERIFY_DAILY_ALERT - 1),
       made.id,
     ]);
     const sent = lbAlertsOf('key-daily-volume').length;
@@ -621,15 +635,15 @@ describe('alerts, per service (scenario 10)', () => {
       {
         kind: 'key-daily-volume',
         keyId: made.id,
-        requests: limits.LEADERBOARD_VERIFY_DAILY_ALERT,
-        threshold: limits.LEADERBOARD_VERIFY_DAILY_ALERT,
+        requests: limits.API_VERIFY_DAILY_ALERT,
+        threshold: limits.API_VERIFY_DAILY_ALERT,
       },
     ]);
   });
 
-  it('refusal volume: one alert per window at LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT for plain refusals, counted for the service asked for', async () => {
-    const { max } = limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT;
-    const unknown = remember(`ansari_lb_development_${'X'.repeat(64)}`);
+  it('refusal volume: one alert per window at API_VERIFY_UNAUTHORIZED_ALERT for plain refusals, counted for the service asked for', async () => {
+    const { max } = limits.API_VERIFY_UNAUTHORIZED_ALERT;
+    const unknown = remember(`ansari_api_development_${'X'.repeat(64)}`);
     for (let round = 0; round < 2; round++) {
       nextAlertWindow();
       const sent = lbAlertsOf('unauthorized-volume').length;
@@ -642,12 +656,12 @@ describe('alerts, per service (scenario 10)', () => {
     }
   });
 
-  it('an MCP request raises only MCP alerts: refusals for the MCP set never reach the leaderboard tracker', async () => {
+  it('an MCP request raises only MCP alerts: refusals for the MCP set never reach the api tracker', async () => {
     nextAlertWindow();
     const lbSent = lbAlerts.length;
     const mcpSent = mcpAlerts.length;
-    // The same unknown leaderboard-shaped key, asked for the MCP set: counted for MCP.
-    const unknown = remember(`ansari_lb_development_${'Y'.repeat(64)}`);
+    // The same unknown api-shaped key, asked for the MCP set: counted for MCP.
+    const unknown = remember(`ansari_api_development_${'Y'.repeat(64)}`);
     for (let i = 0; i < limits.MCP_VERIFY_UNAUTHORIZED_ALERT.max; i++) expectRefused(await verify(unknown, MCP));
     expect(mcpAlerts.slice(mcpSent)).toEqual([
       { kind: 'unauthorized-volume', windowSeconds: limits.EXCHANGE_ALERT_WINDOW, threshold: limits.MCP_VERIFY_UNAUTHORIZED_ALERT.max },
@@ -658,9 +672,9 @@ describe('alerts, per service (scenario 10)', () => {
   it('the trackers take their thresholds from the registry entry and their labels from VERIFY_ALERT_LABELS', () => {
     expect(VERIFY_ALERT_LABELS).toEqual({
       'ansari-mcp': { message: 'auth: MCP key verify alert', tagPrefix: 'mcp-verify' },
-      leaderboard: { message: 'auth: leaderboard key verify alert', tagPrefix: 'leaderboard-verify' },
+      api: { message: 'auth: api key verify alert', tagPrefix: 'api-verify' },
     });
-    expect(LEADERBOARD_VERIFY_ALERT_MESSAGE).not.toBe(MCP_VERIFY_ALERT_MESSAGE);
+    expect(API_VERIFY_ALERT_MESSAGE).not.toBe(MCP_VERIFY_ALERT_MESSAGE);
     const usage = (requestCount: number) => ({
       id: '00000000-0000-4000-8000-0000000000aa',
       requestCount,
@@ -672,7 +686,7 @@ describe('alerts, per service (scenario 10)', () => {
     });
     for (const [name, threshold] of [
       ['ansari-mcp', limits.MCP_VERIFY_KEY_ALERT],
-      ['leaderboard', limits.LEADERBOARD_VERIFY_KEY_ALERT],
+      ['api', limits.API_VERIFY_KEY_ALERT],
     ] as const) {
       const sent: VerifyAlert[] = [];
       const tracker = createVerifyAlerts(name, { send: (a) => sent.push(a) });
@@ -683,14 +697,14 @@ describe('alerts, per service (scenario 10)', () => {
     }
   });
 
-  it('a leaderboard key over its alert in every 60 s key window alerts once per EXCHANGE_ALERT_WINDOW', () => {
+  it('an api key over its alert in every 60 s key window alerts once per EXCHANGE_ALERT_WINDOW', () => {
     const sent: VerifyAlert[] = [];
     const fake = new Clock();
-    const tracker = createVerifyAlerts('leaderboard', { send: (a) => sent.push(a), now: fake.now });
-    const keyWindowMs = limits.LEADERBOARD_KEY_INITIAL.rateLimitTimeWindow;
+    const tracker = createVerifyAlerts('api', { send: (a) => sent.push(a), now: fake.now });
+    const keyWindowMs = limits.API_KEY_INITIAL.rateLimitTimeWindow;
     const usage = {
       id: '00000000-0000-4000-8000-0000000000bb',
-      requestCount: limits.LEADERBOARD_VERIFY_KEY_ALERT,
+      requestCount: limits.API_VERIFY_KEY_ALERT,
       rateLimitTimeWindow: keyWindowMs,
       remaining: null,
       refillAmount: null,
@@ -707,7 +721,7 @@ describe('alerts, per service (scenario 10)', () => {
     expect(sent.filter((a) => a.kind === 'key-window-volume')).toHaveLength(2);
   });
 
-  it('every leaderboard alert carries numbers, its kind, a refusal code or a key id, and nothing else', () => {
+  it('every api alert carries numbers, its kind, a refusal code or a key id, and nothing else', () => {
     expect(new Set(lbAlerts.map((a) => a.kind))).toEqual(
       new Set(['key-window-volume', 'key-daily-volume', 'key-refused', 'unauthorized-volume', 'service-user-unresolvable', 'client-id-invalid'])
     );
@@ -727,21 +741,21 @@ describe('key material at rest and in logs (scenario 13)', () => {
     const { rows } = await service.client.query<{ row: Record<string, unknown> }>('select row_to_json(t) as row from auth.apikey t');
     expect(rows.length).toBeGreaterThan(10);
     const text = JSON.stringify(rows.map(({ row }) => ({ ...row, key: undefined })));
-    expect(text).toContain('ansari_lb_'); // the public prefix is stored, and exempt
+    expect(text).toContain('ansari_api_'); // the public prefix is stored, and exempt
     expect(leakedWindows(text, rawKeys)).toEqual([]);
   });
 
-  it('the scan would catch a leaked window of a leaderboard key (a verification pattern is code)', () => {
-    const [sample] = [...rawKeys].filter((k) => k.startsWith('ansari_lb_'));
-    if (!sample) throw new Error('no leaderboard key was made');
+  it('the scan would catch a leaked window of an api key (a verification pattern is code)', () => {
+    const [sample] = [...rawKeys].filter((k) => k.startsWith('ansari_api_'));
+    if (!sample) throw new Error('no api key was made');
     expect(leakedWindows(`upstream said ${sample.slice(-20, -4)}`, rawKeys)).toEqual([sample.slice(-20, -4)]);
-    expect(leakedWindows('prefix only: ansari_lb_development_', rawKeys)).toEqual([]);
+    expect(leakedWindows('prefix only: ansari_api_development_', rawKeys)).toEqual([]);
   });
 
   it('the console carries no window of any key, no key hash and no driver error object', async () => {
     expect(logged.length).toBeGreaterThan(0);
     const text = logged.map((args) => args.map((a) => inspect(a, { depth: 8 })).join(' ')).join('\n');
-    expect(text).toContain('leaderboard key verify failed:');
+    expect(text).toContain('api key verify failed:');
     expect(leakedWindows(text, rawKeys)).toEqual([]);
     const { rows } = await service.client.query<{ key: string }>('select key from auth.apikey');
     for (const { key: hash } of rows) expect(text).not.toContain(hash);

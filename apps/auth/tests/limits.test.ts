@@ -522,9 +522,9 @@ describe('ansari-mcp key limits (#314): the numbers and how they relate', () => 
   });
 });
 
-describe('leaderboard key limits (#441): the approved numbers and how they relate', () => {
+describe('api key limits (#441): the approved numbers and how they relate', () => {
   it('initial caps: 300 per minute, 50,000 a day, refilled daily', () => {
-    expect(limits.LEADERBOARD_KEY_INITIAL).toEqual({
+    expect(limits.API_KEY_INITIAL).toEqual({
       rateLimitMax: 300,
       rateLimitTimeWindow: 60_000,
       refillAmount: 50_000,
@@ -533,20 +533,20 @@ describe('leaderboard key limits (#441): the approved numbers and how they relat
   });
 
   it('alerts are sized for a planned burst: 200 per window, 30,000 a day, 20 refusals in the alert window', () => {
-    expect(limits.LEADERBOARD_VERIFY_KEY_ALERT).toBe(200);
-    expect(limits.LEADERBOARD_VERIFY_DAILY_ALERT).toBe(30_000);
-    expect(limits.LEADERBOARD_VERIFY_UNAUTHORIZED_ALERT).toEqual({ window: limits.EXCHANGE_ALERT_WINDOW, max: 20 });
+    expect(limits.API_VERIFY_KEY_ALERT).toBe(200);
+    expect(limits.API_VERIFY_DAILY_ALERT).toBe(30_000);
+    expect(limits.API_VERIFY_UNAUTHORIZED_ALERT).toEqual({ window: limits.EXCHANGE_ALERT_WINDOW, max: 20 });
     // Alerts, never caps: each sits below the cap it watches.
-    expect(limits.LEADERBOARD_VERIFY_KEY_ALERT).toBeLessThan(limits.LEADERBOARD_KEY_INITIAL.rateLimitMax);
-    expect(limits.LEADERBOARD_VERIFY_DAILY_ALERT).toBeLessThan(limits.LEADERBOARD_KEY_INITIAL.refillAmount);
+    expect(limits.API_VERIFY_KEY_ALERT).toBeLessThan(limits.API_KEY_INITIAL.rateLimitMax);
+    expect(limits.API_VERIFY_DAILY_ALERT).toBeLessThan(limits.API_KEY_INITIAL.refillAmount);
   });
 
   it("bounds are the leaderboard's own constant, as wide as the others', and admit the initial values", () => {
-    expect(limits.LEADERBOARD_KEY_BOUNDS).not.toBe(limits.WHATSAPP_KEY_BOUNDS);
-    expect(limits.LEADERBOARD_KEY_BOUNDS).not.toBe(limits.MCP_KEY_BOUNDS);
-    expect(limits.LEADERBOARD_KEY_BOUNDS).toEqual(limits.MCP_KEY_BOUNDS);
-    const { rateLimitMax, rateLimitTimeWindow, refillAmount } = limits.LEADERBOARD_KEY_BOUNDS;
-    const initial = limits.LEADERBOARD_KEY_INITIAL;
+    expect(limits.API_KEY_BOUNDS).not.toBe(limits.WHATSAPP_KEY_BOUNDS);
+    expect(limits.API_KEY_BOUNDS).not.toBe(limits.MCP_KEY_BOUNDS);
+    expect(limits.API_KEY_BOUNDS).toEqual(limits.MCP_KEY_BOUNDS);
+    const { rateLimitMax, rateLimitTimeWindow, refillAmount } = limits.API_KEY_BOUNDS;
+    const initial = limits.API_KEY_INITIAL;
     expect(initial.rateLimitMax).toBeGreaterThanOrEqual(rateLimitMax.min);
     expect(initial.rateLimitMax).toBeLessThanOrEqual(rateLimitMax.max);
     expect(initial.rateLimitTimeWindow).toBeGreaterThanOrEqual(rateLimitTimeWindow.min);

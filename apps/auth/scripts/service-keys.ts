@@ -25,8 +25,8 @@
  * spaces, dots, underscores and hyphens, and never a key-shaped value: both
  * are printed by list and sent to Sentry. For `ansari-mcp`, `--client-id` is
  * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314); for
- * `leaderboard` it is required and must be `leaderboard` or
- * `leaderboard-<suffix>`, one key per harness (#441). It is the thread
+ * `api` it is required and names the client the key is for
+ * (`leaderboard`, a partner's name), one key per client (#441). It is the thread
  * attribution apps/api stores for every request the key makes.
  *
  * - It prints the database as `hostname:port` only, never the URL.
@@ -91,7 +91,7 @@ export const USAGE = [
   '       tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n> [--confirm <key id>]',
   '       tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]',
   `Services: ${Object.keys(serviceUsers.SERVICES).join(', ')}`,
-  `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}, and must start with the service's name (<service> or <service>-<suffix>).`,
+  `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}: ansari-mcp or ansari-mcp-<suffix> for ansari-mcp; for api, the name of the client the key is for (one live key per client id; rotate issues its replacement).`,
   `ENVIRONMENT (${ENVIRONMENTS.join(', ')}) must be set, as on the auth service: a new key's prefix carries it`,
   '(ansari_<service>_<environment>_), and each environment\'s routes refuse a key labelled for another. Check it against the',
   'database line before --confirm.',
@@ -191,12 +191,12 @@ function label(flag: string, value: string | undefined): string | null {
 /** The refusal for an `ansari-mcp` key without a valid client id: fixed words, never the value. */
 export const MCP_CLIENT_ID_RULE = serviceUsers.SERVICES['ansari-mcp'].clientId.refusal;
 
-/** The refusal for a `leaderboard` key without a valid client id: fixed words, never the value. */
-export const LEADERBOARD_CLIENT_ID_RULE = serviceUsers.SERVICES.leaderboard.clientId.refusal;
+/** The refusal for an `api` key without a valid client id: fixed words, never the value. */
+export const API_CLIENT_ID_RULE = serviceUsers.SERVICES.api.clientId.refusal;
 
 /**
  * The client id a new key of `service` carries, by the service's one rule in
- * SERVICES. A service with a rule (`ansari-mcp`, `leaderboard`) must name its
+ * SERVICES. A service with a rule (`ansari-mcp`, `api`) must name its
  * caller with an id the rule accepts, since apps/auth and apps/api refuse a
  * key without one; a service without a rule defaults to its name. The value is
  * never echoed back.
@@ -443,9 +443,28 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
   if (cmd.kind === 'create-key' || cmd.kind === 'rotate') {
     checkKeyLimits(cmd.service, cmd.limits);
     clientIdFor(cmd.service, cmd.clientId);
-    const live = keys.filter((k) => k.enabled);
+    // One active key per client id (#441, Amendment A2a): where the service
+    // has the rule, "live" is the client's own enabled keys, create-key refuses
+    // a client that has one, and rotate is the one way to issue a second.
+    const perClient = serviceUsers.SERVICES[cmd.service].oneActiveKeyPerClientId;
+    const live = keys.filter(
+      (k) => k.enabled && (!perClient || serviceUsers.clientIdOf(k.metadata) === cmd.clientId)
+    );
     if (cmd.kind === 'rotate' && live.length === 0) {
-      throw new RefusedError(`Service "${cmd.service}" has no live key to rotate; use create-key.`);
+      throw new RefusedError(
+        perClient
+          ? `Service "${cmd.service}" has no live key for this client id to rotate; use create-key.`
+          : `Service "${cmd.service}" has no live key to rotate; use create-key.`
+      );
+    }
+    if (cmd.kind === 'create-key' && perClient && live.length > 0) {
+      throw new RefusedError(
+        [
+          `Service "${cmd.service}" already has a live key for this client id: ${live.map((k) => k.id).join(', ')}.`,
+          'Limits are per key, so a client holds one live key. Nothing was written.',
+          'To replace it, run rotate with the same flags, then revoke the old key once the client has switched.',
+        ].join('\n')
+      );
     }
     const extra = [cmd.name && `--name ${quote(cmd.name)}`, cmd.clientId && `--client-id ${quote(cmd.clientId)}`]
       .filter(Boolean)
@@ -468,7 +487,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
             `Old live key(s): ${live.map((k) => k.id).join(', ')}`,
             'Once the consumer runs on the new key, revoke each old one:',
             ...live.map((k) => command(`revoke ${cmd.service} --key ${k.id} --confirm ${k.id}`)),
-            'Until then both keys are live and the daily budget is doubled; keep the overlap short.',
+            'Until then both keys are live, each with its own limits, so the client has two sets; keep the overlap short.',
           ]
         : [];
     return {

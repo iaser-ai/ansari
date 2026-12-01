@@ -152,7 +152,7 @@ export type McpVerifyAlert = VerifyAlert;
 
 export const EXCHANGE_ALERT_MESSAGE = 'auth: WhatsApp exchange alert';
 export const MCP_VERIFY_ALERT_MESSAGE = 'auth: MCP key verify alert';
-export const LEADERBOARD_VERIFY_ALERT_MESSAGE = 'auth: leaderboard key verify alert';
+export const API_VERIFY_ALERT_MESSAGE = 'auth: api key verify alert';
 
 /**
  * The Sentry message and tag prefix of each service the verify route serves.
@@ -161,7 +161,7 @@ export const LEADERBOARD_VERIFY_ALERT_MESSAGE = 'auth: leaderboard key verify al
  */
 export const VERIFY_ALERT_LABELS: Record<serviceUsers.VerifiableServiceName, { message: string; tagPrefix: string }> = {
   'ansari-mcp': { message: MCP_VERIFY_ALERT_MESSAGE, tagPrefix: 'mcp-verify' },
-  leaderboard: { message: LEADERBOARD_VERIFY_ALERT_MESSAGE, tagPrefix: 'leaderboard-verify' },
+  api: { message: API_VERIFY_ALERT_MESSAGE, tagPrefix: 'api-verify' },
 };
 
 /** One Sentry event per alert (plus a log line with the same fields), under `message` and the tag `<tagPrefix>-<kind>`. */

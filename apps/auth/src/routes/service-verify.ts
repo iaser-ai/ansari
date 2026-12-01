@@ -1,7 +1,7 @@
 // The key verify route (#314, #441): apps/api asks whether the key a machine
 // caller presented is a good key of ONE service, and learns its `client_id`.
 // It serves a closed list: every entry of SERVICES whose `verify` is not null
-// (`ansari-mcp` for `/v2/mcp-complete`, `leaderboard` for
+// (`ansari-mcp` for `/v2/mcp-complete`, `api` for
 // `/v1/chat/completions`). The next machine caller is a registry entry, its
 // alert labels and its tests, not a change here.
 //
@@ -17,7 +17,7 @@
 //   200 { valid: false, limited: "rate", retry_after_ms }
 //   200 { valid: false, limited: "budget" }
 //       only for a service whose registry entry has `discloseLimits`
-//       (`leaderboard`): the key is at its rate-limit window or its daily
+//       (`api`): the key is at its rate-limit window or its daily
 //       budget, so apps/api can answer 429 and not 401
 //   400 Invalid request   not JSON, over the byte limit, a key out of bounds, or
 //       a permission set that is not exactly one served service's; no key is
@@ -163,7 +163,7 @@ function retryAfterMs(error: unknown, service: ServedService): number {
 // (`lib/auth-service/client.ts`) accepts exactly the three 200 bodies built in
 // this file (REFUSED, the two limited bodies, the valid body) and treats any
 // other shape as an outage. apps/auth and apps/api deploy independently, so a
-// field added to ANY of them here turns every `mcp-complete` and leaderboard
+// field added to ANY of them here turns every `mcp-complete` and chat-completions
 // request into 503 until apps/api knows it. Release apps/api accepting the new
 // shape first; only then release apps/auth sending it.
 const REFUSED = { valid: false } as const;
