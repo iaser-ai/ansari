@@ -199,3 +199,18 @@ Mutation checks, run in a scratch `git worktree` under the scratchpad (removed a
 17 of 18 caught. The one that survived changes no answer; I left it.
 
 Checked by hand before `porch done`: `tsc --noEmit` in apps/api clean; eslint clean on `src/app/api/v1`, `lib/auth-service` and `lib/config.ts` (the tests directory is outside the lint config); the new and changed suites, and the doc, source-scan, env and MCP suites (24 files, 550 passed, 3 skipped). `4df132a5` (the NaN hold, committed after phase 3's last check) is first covered in full by this phase's `porch done`.
+
+## 2026-12-01 — phase 4 checked and reviewed (iteration 1): approved
+
+`porch done` passed in one run: build 44.2 s, tests 633.9 s under the serial check. This run is also the first full check covering `4df132a5`.
+
+Reviews: Codex APPROVE (no issues), Claude APPROVE (five comments, none blocking), Gemini lane skipped (`agy` not installed).
+
+Claude's notes taken, in test files only, after porch's check (verified by `tsc --noEmit` and the two suites alone, 46 passed; first covered in full by phase 5's check):
+
+- `auth/layer.test.ts`: the "a user JWT is never verified" case now states its premise, that a JWT is longer than `SERVICE_KEY_MAX_LENGTH`, so the route refuses it before any call.
+- `contract/leaderboard-key.test.ts`: the leak scan now covers every test's Sentry calls. They were cleared before each test, so only the last test's were scanned.
+
+Left as they are: a Sentry exception on every keyed request while apps/auth is not configured (the plan asks for it; production cannot boot in that state, and the per-IP cap bounds it); the mismatch warning firing before the body is validated (the gate comes first, on purpose).
+
+**For phase 5:** the removal scan must allow `apps/api/tests/config.test.ts` and `apps/api/tests/boot-check.test.ts` by name. They hold the literal `LEADERBOARD_API_KEY` because this phase's acceptance criteria require a test that the variable, when set, is ignored. Two named entries with the reason, not a looser pattern.

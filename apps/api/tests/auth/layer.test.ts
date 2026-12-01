@@ -41,6 +41,7 @@ import { GET as threadGet } from '../../src/app/api/v2/threads/[id]/route';
 import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
 import { POST as chatCompletions } from '../../src/app/api/v1/chat/completions/route';
 import { resetEnvCache } from '@/lib/config';
+import { SERVICE_KEY_MAX_LENGTH } from '@/lib/auth-service/client';
 import { banUserByEmail } from '../../../../packages/auth/src/users';
 import {
   API_EGRESS_IP,
@@ -493,6 +494,9 @@ describe('the machine callers, both directions', () => {
 
   it('a user JWT on /api/v1/chat/completions gets 401 and is never verified as a JWT', async () => {
     const { access } = await registerUser(nextEmail('machine'));
+    // A JWT is longer than any service key (256 characters at most), so the
+    // route refuses it as no key at all: not even the key verify is called.
+    expect(access.length).toBeGreaterThan(SERVICE_KEY_MAX_LENGTH);
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const res = await call(chatCompletions, {
       token: access,

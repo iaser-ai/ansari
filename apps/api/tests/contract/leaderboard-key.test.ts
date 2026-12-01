@@ -58,6 +58,8 @@ const serviceUserIds = new Map<ServiceName, string>();
 const rawKeys: string[] = [];
 const responseBodies: string[] = [];
 const logged: unknown[][] = [];
+/** Every test's Sentry calls, kept before the next test clears the mocks. */
+const sentryCalls: unknown[] = [];
 
 const CLIENT_IDS: Record<ServiceName, string | undefined> = {
   leaderboard: 'leaderboard-islamicmmlu',
@@ -178,6 +180,13 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  sentryCalls.push(
+    vi.mocked(Sentry.setTag).mock.calls,
+    vi.mocked(Sentry.captureMessage).mock.calls,
+    vi.mocked(Sentry.captureException).mock.calls.map(([error]) =>
+      error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : error
+    )
+  );
   vi.useRealTimers();
 });
 
@@ -382,7 +391,9 @@ describe('no key material', () => {
   it('no response body, console line or Sentry call in this file holds a key or a 16-character window of one', () => {
     expect(rawKeys.length).toBeGreaterThanOrEqual(8);
     expect(responseBodies.length).toBeGreaterThanOrEqual(30);
-    const sentry = [Sentry.setTag, Sentry.captureMessage, Sentry.captureException].map((fn) => vi.mocked(fn).mock.calls);
-    expect(leaked(JSON.stringify([responseBodies, logged, sentry]))).toEqual([]);
+    // Three entries per test (tags, messages, exceptions), from every test above.
+    expect(sentryCalls.length).toBeGreaterThanOrEqual(30);
+    expect(JSON.stringify(sentryCalls)).toContain('leaderboard_key_verdict');
+    expect(leaked(JSON.stringify([responseBodies, logged, sentryCalls]))).toEqual([]);
   });
 });

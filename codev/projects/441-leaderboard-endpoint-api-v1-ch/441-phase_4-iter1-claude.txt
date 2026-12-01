@@ -1,0 +1,38 @@
+I'll start by reading the key implementation files for phase 4.I've read the phase-4 implementation and its tests from disk. Here's my assessment.
+
+## What I verified
+
+**The gate (`apps/api/src/app/api/v1/chat/completions/route.ts`)**
+
+- Order matches spec §4 exactly: per-IP cap (`checkRateLimit('chat-completions:' + ip, 600)`) → `bearerOf` → `rateLimitedFor` → `verifyServiceKey('leaderboard', token)` → body. `authorize()`/`timingSafeEqualStr` are gone; no path reads a static secret.
+- The four answer shapes match the spec's §2/§4 tables byte-for-byte (`invalid_api_key` keeps today's body; `rate_limit_error`/`rate_limit_exceeded` with `Retry-After`; `insufficient_quota` with none; `server_error`/`auth_unavailable`). `retryAfterSeconds` floors at 1, and the real-apps/auth suite proves the floor is reachable (the plugin's zero-ms edge).
+- Fail-closed is genuinely closed: the memory read and the verify sit in one `try`; `AuthServiceUnavailableError` → `unverified` 503; **any other** throw → the same 503 with `{name}`-only logging. I traced the `config.authService` case specifically — `authServiceFetch` destructures it *outside* its own `try`, so the plain `Error` propagates to the gate, which is why the "AUTH_* absent → 503, not a bare 500" test is meaningful rather than vacuous.
+- Separate limiter buckets: `getRealIp` validates with `isIP`, so no caller-supplied value can forge the `chat-completions:` prefix into mcp-complete's bare-IP bucket. Both directions are tested with the real limiter.
+- Attribution is from the key only; `parseClientId(header, null)` means `?src=` is never consulted, and the malformed case tags `header_client: 'invalid'` (the sentinel), never the raw value — the test plants a `RAWMARKER` and asserts its absence.
+
+**Removal** — `LEADERBOARD_API_KEY` is gone from the Zod schema, `config.leaderboard`, `turbo.json` `globalEnv`, `.env.example` (replaced by a runbook pointer) and the `docs/self-hosting.md` table row. A repo-wide grep leaves only: the two tests that deliberately assert it is ignored, codev records, and untracked `.builder-*` scratch files.
+
+**Tests** — The stubbed suite and the real-apps/auth contract suite complement each other correctly (the latter covers exactly the cases where a stub would only prove the stub: cross-service keys unspent, revocation, a real window with `remaining` asserted at 98/97/97/96/95, the pinned "a window refusal spends one unit" plugin fact). The 18 recorded mutation checks, run in a scratch worktree rather than by editing this tree, are the right way to prove non-vacuity, and the one survivor is honestly reported and genuinely answer-neutral.
+
+## Comments (none blocking)
+
+1. **Phase 5 heads-up — the removal scan will trip on this phase's own tests.** `apps/api/tests/config.test.ts` and `apps/api/tests/boot-check.test.ts` must contain the literal `LEADERBOARD_API_KEY` to satisfy this phase's acceptance criterion ("the variable present is ignored"), but phase 5's scan asserts the string "appears in no code". The plan's path exclusions (`codev/*`) don't cover them. Phase 5 needs two explicit allow-list entries (not a loosened pattern), with a note saying why.
+
+2. **`auth/layer.test.ts:494` proves its claim by an unstated premise.** `expect(fetchSpy...).toHaveLength(0)` holds only because a user JWT is longer than `SERVICE_KEY_MAX_LENGTH` (256), so `bearerOf` returns null before any call. If the token ever got shorter, the route would call apps/auth, get `{valid:false}`, still answer 401 — and the test would fail for a reason unrelated to its name. Loud, not silent, but an `expect(access.length).toBeGreaterThan(SERVICE_KEY_MAX_LENGTH)` would make the real reason explicit.
+
+3. **The contract suite's Sentry leak scan is narrower than it reads.** `vi.clearAllMocks()` in `beforeEach` means the final scan sees only the last test's `Sentry` calls; `responseBodies`, `logged` and `rawKeys` do accumulate across the file, so the scan still has real coverage — the Sentry third of it just isn't file-wide. Worth either accumulating Sentry calls into an array in `afterEach` (as `chat-completions-key.test.ts` does) or dropping the implication.
+
+4. **`Sentry.captureException` on every request when apps/auth is unconfigured.** In that state each keyed request raises an event, bounded only by the 600/min per-IP cap. Impact is low — `lib/boot-check.ts` makes `AUTH_*` mandatory under `NODE_ENV=production`, so this is only reachable in development — but a dedup (as done for mismatch warnings) would be cheap if you care.
+
+5. Minor: the mismatch warning fires before the body is validated, so a harness with a stale header sending malformed bodies still gets one warning per 5 min per key. That's the correct trade (gate before body), and the test acknowledges it — just noting it's deliberate.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 4 is complete and faithful to spec §2/§4/§5 and §8 — gate order, four answer shapes, fail-closed on unconfigured auth, key-only attribution, separate IP buckets and full variable removal — with strong stubbed + real-apps/auth coverage and 18 recorded mutation checks.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking. Phase 5 must allow-list `apps/api/tests/config.test.ts` and `boot-check.test.ts` in the removal scan, since this phase's acceptance criteria require the literal there.
+- `auth/layer.test.ts:494`'s "no fetch to apps/auth" assertion silently depends on a user JWT exceeding 256 characters; assert that premise.
+- The contract suite's Sentry leak scan only covers the last test's Sentry calls (`clearAllMocks` in `beforeEach`); console lines and response bodies are file-wide.
