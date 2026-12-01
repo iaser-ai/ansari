@@ -297,3 +297,9 @@ Porch's check passed in one run (build 38.3 s, tests 332.7 s). Codex APPROVE (no
 The context refresh offered at `enter:review` was refused ("still being written when the wait expired"), though the state file had been written once and left untouched for 150 seconds before the execute step. Nothing was cleared; reported to the architect. This is the third refusal of the project and the first without an edit near the execute step.
 
 Written: `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md` (spec compliance, the scan's counts, both boot outputs, the mutation table, every review round, the flaky tests and the check override). Lessons routed to `lessons-learned.md` as a new section (eight lessons), the (spec 314) "change together" lesson corrected to the two-release rule, and the hot map entry extended in place. The one open criterion is the staging run, which is the verify phase's.
+
+## 2026-12-01 — at the `pr` gate; the architect's integration review
+
+PR #457 opened against `develop`. PR reviews: Codex APPROVE, Claude APPROVE, Gemini skipped. One doc sentence corrected from Claude's notes (a key revoked while remembered as rate-limited gets 429 until the time passes). CI green.
+
+The security architect's integration review (PR comment) found no blocking defect and asked for three comment-and-doc changes, all made: the two-release rule stated at the verify answer sites in `service-verify.ts` and beside the byte-identical assertions in both verify test files; the runbook says the 600 a minute cap is per client IP, per apps/api instance and shared by every harness behind that IP; the review records that the relation check is skipped for the limit codes on the MCP path too. The architect files the two follow-ups. For the staging run: the bearer parser is tighter than the old route's (several spaces or a tab after `Bearer` used to pass).

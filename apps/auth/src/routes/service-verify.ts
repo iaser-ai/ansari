@@ -159,6 +159,13 @@ function retryAfterMs(error: unknown, service: ServedService): number {
   return Math.min(Math.max(Math.ceil(wait), 0), service.longestWindowMs);
 }
 
+// THE ANSWER SHAPES ARE A TWO-RELEASE CONTRACT. apps/api
+// (`lib/auth-service/client.ts`) accepts exactly the three 200 bodies built in
+// this file (REFUSED, the two limited bodies, the valid body) and treats any
+// other shape as an outage. apps/auth and apps/api deploy independently, so a
+// field added to ANY of them here turns every `mcp-complete` and leaderboard
+// request into 503 until apps/api knows it. Release apps/api accepting the new
+// shape first; only then release apps/auth sending it.
 const REFUSED = { valid: false } as const;
 const invalidRequest = (res: Response) => res.status(400).json({ message: 'Invalid request' });
 const internalError = (res: Response) => res.status(500).json({ message: 'Internal error' });
@@ -225,6 +232,7 @@ export function serviceVerifyRouter({ auth, db }: ServiceDeps, options: VerifyOp
           if (!served.discloseLimits) return refuse();
           // Disclosed, and not counted as unauthorized: a burst at the window
           // is expected of a benchmark run and is not a sign of guessing.
+          // A two-release contract (see REFUSED): no field is added here in one release.
           const limited =
             code === 'RATE_LIMITED'
               ? { valid: false, limited: 'rate', retry_after_ms: retryAfterMs(verified.error, served) }
@@ -258,6 +266,7 @@ export function serviceVerifyRouter({ auth, db }: ServiceDeps, options: VerifyOp
       // Counted only for a key that is served: a wrong owner or a bad client id
       // is a refusal, already counted by refuse() (security architect, #314).
       alerts.keyVerified(verified.key);
+      // A two-release contract (see REFUSED): no field is added here in one release.
       res.status(200).json({ valid: true, client_id: clientId, key_id: verified.key.id });
     } catch (err) {
       fail(res, service, err);

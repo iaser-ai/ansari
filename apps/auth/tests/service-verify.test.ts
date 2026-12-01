@@ -139,6 +139,11 @@ async function post(body: unknown, opts: PostOptions = {}): Promise<Answer> {
 
 const verify = (key: string, opts: PostOptions = {}) => post({ key, permissions: MCP }, opts);
 
+// The exact bodies apps/api accepts (its schemas are strict). If a change makes
+// one of these assertions need a new field, it is a TWO-RELEASE change: apps/api
+// accepting the new shape ships first, then apps/auth sending it. Changing the
+// expectation here and the route in one release turns every `mcp-complete` and
+// leaderboard request into 503 while apps/api is behind.
 const REFUSED = '{"valid":false}';
 const INVALID = '{"message":"Invalid request"}';
 const INTERNAL = '{"message":"Internal error"}';

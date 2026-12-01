@@ -93,6 +93,7 @@ Run in a scratch `git worktree`, one change at a time, the unchanged tree green 
 ## Deviations from Plan
 
 - **Phase 3:** the plan left the valid verify answer's schema as #314 shipped it (extra fields ignored). After Codex's review it is strict on both paths. An apps/auth that adds a field to any verify answer now gets 503 from both keyed routes until apps/api knows the field. The architect accepted this with the requirement that the two-release rule be documented (done in `arch.md`, `RELEASE.md` and the comment on `verifyServiceKey`).
+- **Phase 2, the one place "the MCP path does not change" is not literal:** the verify route's relation check (the extra database read that turns an outage into a 500) is now skipped for the two limit codes (`RATE_LIMITED`, `USAGE_EXCEEDED`) for every service, `ansari-mcp` included. The spec says so (§3), and the MCP answers stay byte-identical: the plugin reports those codes only after reading the key's row, so they cannot be an outage in disguise. What changed for MCP is one database round trip fewer on a limit refusal, not any answer.
 - **Phase 4:** the mismatch-warning map is its own module (`apps/api/lib/auth-service/mismatch-warnings.ts`), not in the route file: a Next.js route file may export only handlers and route config.
 - **Phase 5:** the scan treats the plan's near-miss as a hit, and says so in the test. Current documents describe the removed variable without naming it, so that the scan needs one documentary allowance only (`RELEASE.md` step 7).
 - **Phase 5:** `apps/api/turbo.json` gained about 60 inputs on each test task, so that every file the scan reads is in the hash. Not in the plan. Cost: a change under another app's tests, the frontend's source directories or `legacy/` now reruns the API tests from a local cache.
@@ -172,6 +173,13 @@ The security architect then amended §7: one merge deploys both services, so key
 - Codex APPROVE (no issues), Claude APPROVE, Gemini skipped.
 - **Concern** (Claude): `docs/self-hosting.md` said a revoked key stops at its next request, without the rate-answer memory's exception → **Addressed**: the exception is stated.
 - **Concern** (Claude): `mcp-complete`'s client-mismatch warning is not deduplicated while the leaderboard's is; the `'ansari-mcp'` overload of `verifyServiceKey` is sound only while that service keeps `discloseLimits: false`; the turbo input list is maintenance → **N/A** for this PR: the MCP path must not change here; all three are in Follow-up Items.
+
+### Integration review (security architect, PR comment)
+
+- No blocking defect. Three changes wanted in the PR, all **Addressed**: a two-release comment at the verify answer sites in `apps/auth/src/routes/service-verify.ts` and beside the byte-identical assertions in both verify test files; the runbook says the 600 a minute cap is per client IP, per apps/api instance and shared by every harness behind that IP; the relation-check change on the MCP path is recorded under Deviations.
+- The architect notes the Gemini lane reports `agy` as not found although `agy` 1.5.20 is on the PATH of the architect's shell, so the skip is a `consult` lookup problem in the builder's environment, not a missing install.
+- For the staging run: bearer parsing is tighter than the old route's (`Bearer` followed by more than one space, or a tab, used to authenticate and is now 401).
+- The architect files the two follow-ups (repo-wide scans out of a package's cached test task; shared keyed-route helpers and the throttle on `mcp-complete`).
 
 ## Lessons Learned
 

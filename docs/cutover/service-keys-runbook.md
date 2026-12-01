@@ -576,7 +576,7 @@ Tell the harness operator:
 |---|---|---|
 | `--rate-max` / `--rate-window` | 300 per 60 s | Per key. A harness with many workers stays under it; a leaked key is bounded to 300 facilitator runs a minute. |
 | `--daily` | 50,000 | The daily budget, refilled every 24 h: two full runs of a 10,000-question benchmark on each of the two served model ids, with 10,000 left for retries and refused attempts (below). |
-| apps/api per-IP cap | 600 per minute, per client IP | `RATE_LIMIT_PER_MINUTE` in `apps/api/src/app/api/v1/chat/completions/route.ts`: twice a key's initial window, so a harness under its key's limit never meets it. It stops garbage keys from driving load onto apps/auth. Its counter is this route's own, separate from `mcp-complete`'s. In process, so the bound is per apps/api instance. |
+| apps/api per-IP cap | 600 per minute, per client IP | `RATE_LIMIT_PER_MINUTE` in `apps/api/src/app/api/v1/chat/completions/route.ts`: twice a key's initial window, so a harness under its key's limit never meets it. It stops garbage keys from driving load onto apps/auth. Its counter is this route's own, separate from `mcp-complete`'s. **It is per client IP and per apps/api instance, never per key, and every harness behind one IP shares it:** two keys at 300 a minute each, sent from one address, meet it exactly. |
 
 These values are **judgement, not measurement** (owner, spec 441): the real run size and the
 harness's parallelism are not known here. Change a key's values with `update-limits`, no deploy.
