@@ -18,8 +18,8 @@ import { serviceUsers } from '../../../../packages/auth/src';
  * the bearer rule the two keyed routes share.
  */
 
-const KEY = `ansari_lb_staging_${'aB'.repeat(32)}`;
-const OTHER_KEY = `ansari_lb_staging_${'cD'.repeat(32)}`;
+const KEY = `ansari_api_staging_${'aB'.repeat(32)}`;
+const OTHER_KEY = `ansari_api_staging_${'cD'.repeat(32)}`;
 const T0 = 1_800_000_000_000;
 
 beforeEach(() => {
@@ -99,9 +99,9 @@ describe('the rate-limit answer memory', () => {
     const [stored] = limitedKeyHashes();
     expect(stored).toMatch(/^[0-9a-f]{64}$/);
     expect(stored).not.toContain(KEY);
-    expect(stored).not.toContain('ansari_lb');
+    expect(stored).not.toContain('ansari_api');
     // The known digest, so the hash is of the key alone and nothing else.
-    expect(stored).toBe('cd91d499ccab410781c35fc62103a36e6aa796ecb5c284f4235fef162fcf3163');
+    expect(stored).toBe('c638896a92293486945f7beea019f310dfa134b579dfa977b6505a7b4fa44728');
   });
 
   it('the memory is cleared when it reaches its bound, and never grows past it', () => {

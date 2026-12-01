@@ -65,7 +65,7 @@ import * as schema from '@/db/schema';
 import { POST as mcpPost } from '../src/app/api/v2/mcp-complete/route';
 import { POST as chatPost } from '../src/app/api/v1/chat/completions/route';
 import { installMcpKeyStub, withMcpKey, MCP_TEST_AUTH_URL } from './helpers/mcp-key';
-import { installLeaderboardKeyStub, withLeaderboardKey } from './helpers/leaderboard-key';
+import { installApiKeyStub, withApiKey } from './helpers/api-key';
 
 let client: PGlite;
 
@@ -126,7 +126,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await installMcpKeyStub({ env: false });
-  await installLeaderboardKeyStub({ env: false, authUrl: MCP_TEST_AUTH_URL });
+  await installApiKeyStub({ env: false, authUrl: MCP_TEST_AUTH_URL });
 });
 
 afterEach(() => {
@@ -187,7 +187,7 @@ describe('POST /v1/chat/completions — atomic inbound persistence', () => {
   function makeRequest(messages: Array<{ role: string; content: string }>): NextRequest {
     return new NextRequest('http://localhost/v1/chat/completions', {
       method: 'POST',
-      headers: withLeaderboardKey({ 'Content-Type': 'application/json' }),
+      headers: withApiKey({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ model: 'ansari-facilitator', messages }),
     });
   }

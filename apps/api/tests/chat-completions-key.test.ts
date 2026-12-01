@@ -12,7 +12,7 @@ import { NextRequest } from 'next/server';
  * scanned for key material.
  *
  * Scenario 14 (the real apps/auth, cross-service keys, revocation, a real
- * window) is contract/leaderboard-key.test.ts. Scenario 22 (the variable is
+ * window) is contract/api-key.test.ts. Scenario 22 (the variable is
  * gone from the config) is config.test.ts and boot-check.test.ts.
  */
 
@@ -51,6 +51,7 @@ import { limitedKeyHashes, resetLimitedKeys } from '@/lib/auth-service/limited-k
 import { MISMATCH_WARNING_INTERVAL_MS, resetMismatchWarnings } from '@/lib/auth-service/mismatch-warnings';
 import { resetEnvCache } from '@/lib/config';
 import { resetRateLimitStore } from '@/lib/rate-limit';
+import { resetClientOwners } from '@/lib/db/client-owners';
 import { GET, POST } from '../src/app/api/v1/chat/completions/route';
 import { POST as mcpPost } from '../src/app/api/v2/mcp-complete/route';
 
@@ -59,7 +60,7 @@ const VERIFY_URL = `${AUTH_URL}${SERVICE_VERIFY_PATH}`;
 const KEY_CLIENT = 'leaderboard-islamicmmlu';
 const KEY_ID = '1c9e4b7a-2d3f-4a5b-8c6d-7e8f9a0b1c2d';
 const OTHER_KEY_ID = '9f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f';
-const PREFIX = 'ansari_lb_staging_'; // keyPrefix('leaderboard', 'staging'): a shape the script can issue
+const PREFIX = 'ansari_api_staging_'; // keyPrefix('api', 'staging'): a shape the script can issue
 const MCP_PREFIX = 'ansari_mcp_staging_';
 const LEAK_WINDOW = 16;
 const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -192,6 +193,7 @@ beforeEach(async () => {
   setEnv();
   resetRateLimitStore();
   resetLimitedKeys();
+  resetClientOwners();
   resetMismatchWarnings();
   mockGetOrCreateSystemUser.mockResolvedValue({ id: SYSTEM_USER_ID, email: 'leaderboard@system.ansari.chat' });
   mockRunFacilitator.mockImplementation(() => facilitatorAnswers('A fine answer.'));
@@ -285,12 +287,12 @@ async function expectNothingPersisted() {
 }
 
 function verdictsRecorded(): string[] {
-  return setTag.mock.calls.filter(([name]) => name === 'leaderboard_key_verdict').map(([, value]) => String(value));
+  return setTag.mock.calls.filter(([name]) => name === 'api_key_verdict').map(([, value]) => String(value));
 }
 
 function verdictLines(): unknown[] {
   return consoleSpies[0].mock.calls
-    .filter(([line]) => line === '[leaderboard] chat-completions key verdict')
+    .filter(([line]) => line === '[api-key] chat-completions key verdict')
     .map(([, fields]) => fields);
 }
 
@@ -304,13 +306,6 @@ const INVALID_KEY = {
 const KEY_RATE_LIMITED = {
   error: {
     message: 'Rate limit reached for this API key. Retry after the time in the Retry-After header.',
-    type: 'rate_limit_error',
-    code: 'rate_limit_exceeded',
-  },
-};
-const IP_RATE_LIMITED = {
-  error: {
-    message: 'Rate limit reached for requests from this IP address. Retry after the time in the Retry-After header.',
     type: 'rate_limit_error',
     code: 'rate_limit_exceeded',
   },
@@ -347,8 +342,8 @@ describe('a missing or malformed bearer (scenario 17)', () => {
     ['two spaces before the token', `Bearer  ${KEY}`],
     ['the key with no scheme', KEY],
     ['a token longer than 256 characters', `Bearer ${'a'.repeat(257)}`],
-    ['a token with a non-ASCII character', `Bearer ansari_lb_é${'a'.repeat(10)}`],
-    ['a token with DEL (0x7F)', `Bearer ansari_lb_\x7f${'a'.repeat(10)}`],
+    ['a token with a non-ASCII character', `Bearer ansari_api_é${'a'.repeat(10)}`],
+    ['a token with DEL (0x7F)', `Bearer ansari_api_\x7f${'a'.repeat(10)}`],
   ])('%s → 401, no fetch', async (_label, authorization) => {
     const res = await call({ authorization });
     expect(res.status).toBe(401);
@@ -381,7 +376,7 @@ describe('the verdicts apps/auth gives', () => {
     expect(verdictLines()).toEqual([{ verdict: 'refused' }, { verdict: 'refused' }]);
   });
 
-  it("a valid key → 200 chat.completion, everything attributed to the key's client under the leaderboard system user", async () => {
+  it("a valid key → 200 chat.completion, everything attributed to the key's client under that client's own system user", async () => {
     authAnswers(200, VALID);
     const res = await call();
     expect(res.status).toBe(200);
@@ -391,19 +386,27 @@ describe('the verdicts apps/auth gives', () => {
       choices: [{ index: 0, message: { role: 'assistant', content: 'A fine answer.' }, finish_reason: 'stop' }],
     });
     expect(mockRunFacilitator).toHaveBeenCalledTimes(1);
-    expect(mockGetOrCreateSystemUser).toHaveBeenCalledWith('leaderboard');
+    // The owner is the client's own system account, derived from the key's client id.
+    expect(mockGetOrCreateSystemUser).toHaveBeenCalledWith({
+      systemKey: `client:${KEY_CLIENT}`,
+      email: `client-${KEY_CLIENT}@system.ansari.chat`,
+      firstName: 'API Client',
+      lastName: KEY_CLIENT,
+      source: KEY_CLIENT,
+    });
 
-    // The real verifyServiceKey asked apps/auth about this key, for leaderboard: complete.
+    // The real verifyServiceKey asked apps/auth about this key, for api: complete.
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
     expect(String(url)).toBe(VERIFY_URL);
-    expect(JSON.parse(init.body as string)).toStrictEqual({ key: KEY, permissions: { leaderboard: ['complete'] } });
+    expect(JSON.parse(init.body as string)).toStrictEqual({ key: KEY, permissions: { api: ['complete'] } });
 
     const threads = await client.query('SELECT user_id, source, client FROM threads');
-    expect(threads.rows).toEqual([{ user_id: SYSTEM_USER_ID, source: 'leaderboard', client: KEY_CLIENT }]);
+    // `source` and `client` are both the key's client id.
+    expect(threads.rows).toEqual([{ user_id: SYSTEM_USER_ID, source: KEY_CLIENT, client: KEY_CLIENT }]);
     const messages = await client.query('SELECT source, client FROM messages');
     expect(messages.rows).toHaveLength(2);
-    for (const row of messages.rows) expect(row).toEqual({ source: 'leaderboard', client: KEY_CLIENT });
+    for (const row of messages.rows) expect(row).toEqual({ source: KEY_CLIENT, client: KEY_CLIENT });
 
     expect(verdictsRecorded()).toEqual(['valid']);
     expect(verdictLines()).toEqual([{ verdict: 'valid', keyId: KEY_ID }]);
@@ -427,7 +430,7 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
   it.each([
     ['a 500', 500, { message: 'Internal error' }],
     ['a 429', 429, { message: 'Too many requests' }],
-    ['a 400 (an apps/auth that does not serve the leaderboard yet)', 400, { message: 'Bad request' }],
+    ['a 400 (an apps/auth that does not serve the api service yet)', 400, { message: 'Bad request' }],
     ['a 200 that is not JSON', 200, '<html>proxy error</html>'],
     ['a 200 of the wrong shape', 200, { ok: true }],
     ['valid: true missing key_id', 200, { valid: true, client_id: KEY_CLIENT }],
@@ -446,7 +449,7 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
     expect(verdictLines()).toEqual([{ verdict: 'unverified' }]);
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[leaderboard] chat-completions key verify unavailable', { status });
+    expect(consoleSpies[1]).toHaveBeenCalledWith('[api-key] chat-completions key verify unavailable', { status });
     expect(captureException).not.toHaveBeenCalled();
     // Nothing that is not a rate answer is remembered.
     expect(limitedKeyHashes()).toEqual([]);
@@ -458,7 +461,7 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     expect(res.status).toBe(503);
     expect(res.json).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[leaderboard] chat-completions key verify unavailable', {
+    expect(consoleSpies[1]).toHaveBeenCalledWith('[api-key] chat-completions key verify unavailable', {
       status: null,
     });
   });
@@ -507,7 +510,7 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     expect(res.json).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
-    expect(consoleSpies[2]).toHaveBeenCalledWith('[leaderboard] chat-completions key check failed', {
+    expect(consoleSpies[2]).toHaveBeenCalledWith('[api-key] chat-completions key check failed', {
       name: 'RangeError',
     });
     expect(captureException).toHaveBeenCalledTimes(1);
@@ -527,7 +530,7 @@ describe('apps/auth is not configured on this server (AUTH_URL and its companion
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
     expect(consoleSpies[2]).toHaveBeenCalledWith(
-      '[leaderboard] chat-completions key check failed: apps/auth is not configured (AUTH_URL and its companions)',
+      '[api-key] chat-completions key check failed: apps/auth is not configured (AUTH_URL and its companions)',
       { name: 'Error' }
     );
     expect(captureException).toHaveBeenCalledTimes(1);
@@ -613,6 +616,7 @@ describe('a key at a limit (scenario 16)', () => {
 
     // The first request at the stated time is verified again, and served.
     resetLimitedKeys();
+  resetClientOwners();
     authAnswers(200, rateLimited(30_000));
     vi.setSystemTime(start);
     await call();
@@ -657,33 +661,15 @@ describe('a key at a limit (scenario 16)', () => {
   });
 });
 
-describe('the per-IP cap (scenario 18), with the real limiter', () => {
+describe('the per-IP cap is the middleware\'s, not this route\'s (Amendment A3)', () => {
   const IP = '203.0.113.7';
 
-  it('600 a minute per IP, then 429 before the bearer is read and with no fetch', async () => {
-    authAnswers(200, { valid: false });
-    for (let i = 0; i < 600; i += 1) {
+  it('the handler itself never answers 429 for volume: 700 keyless requests from one IP are 700 times 401', async () => {
+    for (let i = 0; i < 700; i += 1) {
       const response = await POST(postRequest({ ip: IP, authorization: null }));
       expect(response.status).toBe(401);
     }
-    // The 601st: no key → still 429, not 401 (the cap comes first).
-    const noKey = await call({ ip: IP, authorization: null });
-    expect(noKey.status).toBe(429);
-    expect(noKey.json).toStrictEqual(IP_RATE_LIMITED);
-    expect(Number(noKey.retryAfter)).toBeGreaterThanOrEqual(1);
-    expect(Number(noKey.retryAfter)).toBeLessThanOrEqual(60);
-
-    // A real key from that IP is not sent to apps/auth either, and no verdict is recorded.
-    authAnswers(200, VALID);
-    setTag.mockClear();
-    const withKey = await call({ ip: IP });
-    expect(withKey.status).toBe(429);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(verdictsRecorded()).toEqual([]);
-    await expectNothingPersisted();
-
-    // Another IP is unaffected.
-    expect((await call({ ip: '203.0.113.8' })).status).toBe(200);
   });
 
   function mcpRequest(): NextRequest {
@@ -694,26 +680,72 @@ describe('the per-IP cap (scenario 18), with the real limiter', () => {
     });
   }
 
-  it("this route's requests do not move mcp-complete's counter for the same IP, and the reverse", async () => {
-    // 119 of mcp-complete's 120, then this route's whole 600.
+  it("this route's requests do not move mcp-complete's counter for the same IP", async () => {
     for (let i = 0; i < 119; i += 1) expect((await mcpPost(mcpRequest())).status).toBe(401);
-    for (let i = 0; i < 600; i += 1) {
+    for (let i = 0; i < 700; i += 1) {
       expect((await POST(postRequest({ ip: IP, authorization: null }))).status).toBe(401);
     }
-    expect((await POST(postRequest({ ip: IP, authorization: null }))).status).toBe(429);
-    // mcp-complete still has exactly one left: the 600 were not counted against it.
+    // mcp-complete still has exactly one left of its 120.
     expect((await mcpPost(mcpRequest())).status).toBe(401);
     expect((await mcpPost(mcpRequest())).status).toBe(429);
   });
+});
 
-  it("mcp-complete at its cap leaves this route's counter untouched", async () => {
-    for (let i = 0; i < 120; i += 1) expect((await mcpPost(mcpRequest())).status).toBe(401);
-    expect((await mcpPost(mcpRequest())).status).toBe(429);
-    for (let i = 0; i < 600; i += 1) {
-      expect((await POST(postRequest({ ip: IP, authorization: null }))).status).toBe(401);
+describe('source and owner come from the key\'s client id alone (Amendment A2)', () => {
+  const accountFor = (clientId: string) => mockGetOrCreateSystemUser.mock.calls.map(([account]) => account).filter((a) => a.source === clientId);
+
+  it('two clients: each writes its own source and client, and asks for its own system account', async () => {
+    for (const clientId of ['muslimpedia', 'leaderboard-second.harness']) {
+      authAnswers(200, { ...VALID, client_id: clientId });
+      expect((await call()).status).toBe(200);
+      expect(accountFor(clientId)).toEqual([
+        { systemKey: `client:${clientId}`, email: `client-${clientId}@system.ansari.chat`, firstName: 'API Client', lastName: clientId, source: clientId },
+      ]);
     }
-    expect((await POST(postRequest({ ip: IP, authorization: null }))).status).toBe(429);
+    const threads = await client.query('SELECT source, client FROM threads ORDER BY created_at');
+    expect(threads.rows).toEqual([
+      { source: 'muslimpedia', client: 'muslimpedia' },
+      { source: 'leaderboard-second.harness', client: 'leaderboard-second.harness' },
+    ]);
+    const messages = await client.query('SELECT DISTINCT source, client FROM messages ORDER BY source');
+    expect(messages.rows).toEqual([
+      { source: 'leaderboard-second.harness', client: 'leaderboard-second.harness' },
+      { source: 'muslimpedia', client: 'muslimpedia' },
+    ]);
   });
+
+  it('the client id `leaderboard` resolves to the existing leaderboard system account', async () => {
+    authAnswers(200, { ...VALID, client_id: 'leaderboard' });
+    expect((await call()).status).toBe(200);
+    expect(accountFor('leaderboard')).toEqual([
+      { systemKey: 'leaderboard', email: 'leaderboard@system.ansari.chat', firstName: 'Leaderboard', lastName: 'System User', source: 'leaderboard' },
+    ]);
+    expect((await client.query('SELECT source, client FROM threads')).rows).toEqual([{ source: 'leaderboard', client: 'leaderboard' }]);
+  });
+
+  it('nothing in the request picks the source or the owner: a header, ?src= and body fields naming ai-skill or another client change neither', async () => {
+    authAnswers(200, VALID);
+    const res = await call({
+      clientHeader: 'ai-skill',
+      src: 'web',
+      body: { messages: [{ role: 'user', content: 'What is sabr?' }], source: 'ai-skill', client: 'web', user: 'ai-skill', system_key: 'ai-skill' },
+    });
+    expect(res.status).toBe(200);
+    expect((await client.query('SELECT source, client FROM threads')).rows).toEqual([{ source: KEY_CLIENT, client: KEY_CLIENT }]);
+    expect((await client.query('SELECT DISTINCT source, client FROM messages')).rows).toEqual([{ source: KEY_CLIENT, client: KEY_CLIENT }]);
+    for (const [account] of mockGetOrCreateSystemUser.mock.calls) expect(account).toMatchObject({ systemKey: `client:${KEY_CLIENT}` });
+  });
+
+  it.each([['ai-skill'], ['web'], ['api'], ['askansari-web'], ['client:x'], ['Leaderboard']])(
+    'an answer whose client id is %s is outside the contract: 503, nothing written, no account asked for',
+    async (clientId) => {
+      authAnswers(200, { ...VALID, client_id: clientId });
+      const res = await call();
+      expect(res.status).toBe(503);
+      expect(mockGetOrCreateSystemUser).not.toHaveBeenCalled();
+      await expectNothingPersisted();
+    }
+  );
 });
 
 describe('the key is checked before the body (scenario 19)', () => {

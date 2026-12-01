@@ -19,7 +19,7 @@ import { setApiEnv, TEST_LAYER_ORIGIN } from './helpers';
 
 const AUTH_URL = 'https://auth.verify-test.example';
 const KEY = 'ansari_mcp_test_key_value_0123456789';
-const LB_KEY = 'ansari_lb_test_key_value_0123456789';
+const LB_KEY = 'ansari_api_test_key_value_0123456789';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -161,7 +161,7 @@ describe('verifyServiceKey: everything else fails closed', () => {
 });
 
 /**
- * The leaderboard service (#441): its own permission set and client-id rule,
+ * The api service (#441): its own permission set and client-id rule,
  * and the two "limited" answers, which are inside its contract only.
  */
 
@@ -185,9 +185,17 @@ describe('verifyServiceKey: the per-service contracts match the registry', () =>
       const samples = [
         'ansari-mcp',
         'ansari-mcp-partner.v2',
+        'api',
         'leaderboard',
         'leaderboard-islamicmmlu',
-        'leaderboardx',
+        'muslimpedia',
+        'web',
+        'legacy',
+        'ai-skill',
+        'whatsapp',
+        'invalid',
+        'askansari-web',
+        'client:leaderboard',
         'ansari-mcpx',
         'askansari-whatsapp',
         'LEADERBOARD',
@@ -203,10 +211,10 @@ describe('verifyServiceKey: the per-service contracts match the registry', () =>
   );
 });
 
-describe('verifyServiceKey: the leaderboard request', () => {
-  it('POSTs exactly { key, permissions: { leaderboard: [complete] } }', async () => {
+describe('verifyServiceKey: the api request', () => {
+  it('POSTs exactly { key, permissions: { api: [complete] } }', async () => {
     answer(200, { valid: false });
-    await verifyServiceKey('leaderboard', LB_KEY);
+    await verifyServiceKey('api', LB_KEY);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
@@ -214,17 +222,17 @@ describe('verifyServiceKey: the leaderboard request', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toStrictEqual({
       key: LB_KEY,
-      permissions: { leaderboard: ['complete'] },
+      permissions: { api: ['complete'] },
     });
     const headers = init.headers as Record<string, string>;
     expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain('authorization');
   });
 });
 
-describe('verifyServiceKey: the leaderboard verdicts', () => {
+describe('verifyServiceKey: the api verdicts', () => {
   it.each(['leaderboard', 'leaderboard-islamicmmlu'])('a valid answer for client id %s', async (clientId) => {
     answer(200, { valid: true, client_id: clientId, key_id: 'key-lb-1' });
-    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+    await expect(verifyServiceKey('api', LB_KEY)).resolves.toStrictEqual({
       valid: true,
       clientId,
       keyId: 'key-lb-1',
@@ -233,12 +241,12 @@ describe('verifyServiceKey: the leaderboard verdicts', () => {
 
   it('a 200 { valid: false } maps to { valid: false }', async () => {
     answer(200, { valid: false });
-    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({ valid: false });
+    await expect(verifyServiceKey('api', LB_KEY)).resolves.toStrictEqual({ valid: false });
   });
 
   it.each([0, 1, 59_999, 86_400_000])('limited: rate with retry_after_ms %i is a limited verdict', async (ms) => {
     answer(200, { valid: false, limited: 'rate', retry_after_ms: ms });
-    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+    await expect(verifyServiceKey('api', LB_KEY)).resolves.toStrictEqual({
       valid: false,
       limited: 'rate',
       retryAfterMs: ms,
@@ -247,31 +255,36 @@ describe('verifyServiceKey: the leaderboard verdicts', () => {
 
   it('limited: budget is a limited verdict with no time', async () => {
     answer(200, { valid: false, limited: 'budget' });
-    await expect(verifyServiceKey('leaderboard', LB_KEY)).resolves.toStrictEqual({
+    await expect(verifyServiceKey('api', LB_KEY)).resolves.toStrictEqual({
       valid: false,
       limited: 'budget',
     });
   });
 });
 
-describe('verifyServiceKey: the leaderboard path fails closed on everything else', () => {
+describe('verifyServiceKey: the api path fails closed on everything else', () => {
   it('a network error', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
-    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBeNull();
+    expect(await unavailable(verifyServiceKey('api', LB_KEY))).toBeNull();
   });
 
   it.each([500, 429, 404, 401, 400, 204, 302])('a %i', async (status) => {
     fetchMock.mockResolvedValue(
       new Response(status === 204 ? null : JSON.stringify({ valid: false, limited: 'budget' }), { status })
     );
-    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBe(status);
+    expect(await unavailable(verifyServiceKey('api', LB_KEY))).toBe(status);
   });
 
   it.each([
     ['an ansari-mcp client_id', { valid: true, client_id: 'ansari-mcp', key_id: 'key-1' }],
     ['a suffixed ansari-mcp client_id', { valid: true, client_id: 'ansari-mcp-partner', key_id: 'key-1' }],
     ['a client_id of askansari-whatsapp', { valid: true, client_id: 'askansari-whatsapp', key_id: 'key-1' }],
-    ['a client_id of leaderboardx', { valid: true, client_id: 'leaderboardx', key_id: 'key-1' }],
+    ['a client_id of web (another writer\'s source)', { valid: true, client_id: 'web', key_id: 'key-1' }],
+    ['a client_id of ai-skill (a system account)', { valid: true, client_id: 'ai-skill', key_id: 'key-1' }],
+    ['a client_id of api', { valid: true, client_id: 'api', key_id: 'key-1' }],
+    ['a client_id of invalid', { valid: true, client_id: 'invalid', key_id: 'key-1' }],
+    ['a client_id inside the system-key namespace', { valid: true, client_id: 'client:leaderboard', key_id: 'key-1' }],
+    ['an upper-case client_id', { valid: true, client_id: 'Leaderboard', key_id: 'key-1' }],
     ['valid: true with an empty key_id', { valid: true, client_id: 'leaderboard', key_id: '' }],
     ['a negative retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: -1 }],
     ['a fractional retry_after_ms', { valid: false, limited: 'rate', retry_after_ms: 1.5 }],
@@ -290,7 +303,7 @@ describe('verifyServiceKey: the leaderboard path fails closed on everything else
     ['null', null],
   ])('a 200 with %s', async (_label, body) => {
     answer(200, body);
-    expect(await unavailable(verifyServiceKey('leaderboard', LB_KEY))).toBe(200);
+    expect(await unavailable(verifyServiceKey('api', LB_KEY))).toBe(200);
   });
 });
 

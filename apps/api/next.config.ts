@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
+import { API_CORS_HEADERS } from "./lib/cors-headers";
 
 const nextConfig: NextConfig = {
   // @ansari/types exports raw `.ts` (no build step), so Next must compile it.
@@ -20,11 +21,8 @@ const nextConfig: NextConfig = {
         // per-environment allowlist to get wrong; headers() is compiled at
         // build, and the image builds with the dummy .env.ci.
         source: "/api/:path*",
-        headers: [
-          { key: "Access-Control-Allow-Origin", value: "*" },
-          { key: "Access-Control-Allow-Methods", value: "GET,DELETE,PATCH,POST,PUT,OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "Authorization, Content-Type, X-Ansari-Client, X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version" },
-        ],
+        // Shared with the middleware's own 429s (lib/cors-headers.ts).
+        headers: API_CORS_HEADERS.map(({ key, value }) => ({ key, value })),
       },
     ];
   },

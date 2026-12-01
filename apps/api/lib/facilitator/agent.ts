@@ -393,7 +393,7 @@ export async function* runFacilitator(
      * 'inkling' runs EVERY call of the request — all tool-loop iterations,
      * continuations, and the synthesis pass — on the OpenAI-compatible
      * Inkling client, with no Gemini fallback of any kind: if Inkling fails,
-     * the request fails loudly (benchmark integrity for the leaderboard
+     * the request fails loudly (benchmark integrity for the OpenAI-compatible
      * adapter's 'ansari-facilitator-inkling' model id). When omitted, the
      * env-gated PRIMARY_BACKEND switch decides (issue #95): 'gemini' by
      * default — Gemini primary with Inkling only as the final empty-final
@@ -477,7 +477,7 @@ export async function* runFacilitator(
   // later call in the request (tool loop and synthesis alike) stays on Inkling, because
   // either engagement means Gemini has already failed this request and must not be
   // re-asked. Seeded true when the request's provider resolves to 'inkling' — an
-  // explicit caller option (leaderboard adapter) wins, else the env-gated
+  // explicit caller option (the OpenAI-compatible adapter) wins, else the env-gated
   // PRIMARY_BACKEND switch (issue #95, default 'gemini'): then no Gemini call is ever
   // made and any Inkling failure surfaces loudly instead of degrading the benchmark.
   // Seeding also inherently short-circuits the #79 terminal-error rescue below (its

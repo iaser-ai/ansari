@@ -2,9 +2,9 @@
  * Tests for the OpenAI-compatible /v1/chat/completions adapter (Spec 19).
  *
  * Behavior under test:
- *  - Auth: the caller presents a leaderboard service key (#441), verified at
+ *  - Auth: the caller presents an `api` service key (#441), verified at
  *    apps/auth per request. Here that one call is stubbed with a valid answer
- *    (helpers/leaderboard-key.ts); the gate's own cases are in
+ *    (helpers/api-key.ts); the gate's own cases are in
  *    chat-completions-key.test.ts.
  *  - Body validation: stream:true → 400, invalid JSON → 400.
  *  - Letter-answer mode kicks in when max_tokens <= 16 or the prompt
@@ -16,13 +16,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
-  installLeaderboardKeyStub,
-  withLeaderboardKey,
-  LEADERBOARD_TEST_CLIENT_ID,
-  type LeaderboardKeyStub,
-} from './helpers/leaderboard-key';
+  installApiKeyStub,
+  withApiKey,
+  API_TEST_CLIENT_ID,
+  type ApiKeyStub,
+} from './helpers/api-key';
 
-let keyStub: LeaderboardKeyStub;
+let keyStub: ApiKeyStub;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -33,7 +33,7 @@ beforeEach(async () => {
   process.env.ENVIRONMENT = 'development';
   // Inkling (issue #74) is opt-in per test; default = unset.
   delete process.env.TINKER_API_KEY;
-  keyStub = await installLeaderboardKeyStub();
+  keyStub = await installApiKeyStub();
 });
 
 afterEach(() => {
@@ -120,7 +120,7 @@ function setupSuccessfulMocks(text = 'Sample answer', usage?: Record<string, num
   mockRunFacilitator.mockReturnValue(facilitatorEmits(text, usage));
 }
 
-const AUTH = withLeaderboardKey();
+const AUTH = withApiKey();
 const MCQ_PROMPT =
   'Which of the following is a pillar of Islam?\nA) Salah\nB) Yoga\nC) Meditation\nD) Tai chi';
 
@@ -190,9 +190,11 @@ describe('POST /v1/chat/completions', () => {
       )
     );
     expect(res.status).toBe(200);
-    // Endpoint→identity mapping (spec 4): the leaderboard endpoint resolves its
-    // system user by the 'leaderboard' key.
-    expect(mockGetOrCreateSystemUser).toHaveBeenCalledWith('leaderboard');
+    // Endpoint→identity mapping (#441, Amendment A2): the owner is the system
+    // account of the key's client, resolved by its derived system key.
+    expect(mockGetOrCreateSystemUser).toHaveBeenCalledWith(
+      expect.objectContaining({ systemKey: `client:${API_TEST_CLIENT_ID}`, source: API_TEST_CLIENT_ID })
+    );
     const body = await res.json();
     expect(body.object).toBe('chat.completion');
     // Response.model is the backend's id, not the caller's input, per OpenAI spec.
@@ -270,7 +272,7 @@ describe('POST /v1/chat/completions', () => {
     expect(assistantCalls.length).toBe(1);
     expect(assistantCalls[0][0]).toMatchObject({
       role: 'assistant',
-      source: 'leaderboard',
+      source: API_TEST_CLIENT_ID,
       inputTokens: 10,
       outputTokens: 2,
       thinkingTokens: 3,
@@ -278,7 +280,7 @@ describe('POST /v1/chat/completions', () => {
     });
   });
 
-  it("attributes the thread + messages to the key's client, never to X-Ansari-Client (source stays leaderboard) — #441", async () => {
+  it("attributes the thread + messages to the key's client, never to X-Ansari-Client (source is the key's client too) — #441", async () => {
     setupSuccessfulMocks('Some answer');
     const { POST } = await import('../src/app/api/v1/chat/completions/route');
 
@@ -289,15 +291,15 @@ describe('POST /v1/chat/completions', () => {
       )
     );
 
-    // Thread carries client (not just messages) while source stays leaderboard.
+    // Thread carries client (not just messages), and source is the same id.
     expect(mockCreateThread).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID }),
+      expect.objectContaining({ source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID }),
       expect.anything()
     );
     expect(mockCreateMessage.mock.calls.length).toBeGreaterThan(0);
     for (const [arg] of mockCreateMessage.mock.calls) {
       expect(arg).toEqual(
-        expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID })
+        expect.objectContaining({ source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID })
       );
     }
   });
@@ -311,7 +313,7 @@ describe('POST /v1/chat/completions', () => {
     );
 
     expect(mockCreateThread).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'leaderboard', client: LEADERBOARD_TEST_CLIENT_ID }),
+      expect.objectContaining({ source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID }),
       expect.anything()
     );
   });

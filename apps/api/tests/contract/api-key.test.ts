@@ -41,6 +41,7 @@ import * as Sentry from '@sentry/nextjs';
 import { resetLimitedKeys } from '@/lib/auth-service/limited-keys';
 import { resetMismatchWarnings } from '@/lib/auth-service/mismatch-warnings';
 import { resetRateLimitStore } from '@/lib/rate-limit';
+import { resetClientOwners } from '@/lib/db/client-owners';
 import { POST } from '../../src/app/api/v1/chat/completions/route';
 import { POST as mcpPost } from '../../src/app/api/v2/mcp-complete/route';
 import { limits, serviceUsers } from '../../../../packages/auth/src';
@@ -62,7 +63,7 @@ const logged: unknown[][] = [];
 const sentryCalls: unknown[] = [];
 
 const CLIENT_IDS: Record<ServiceName, string | undefined> = {
-  leaderboard: 'leaderboard-islamicmmlu',
+  api: 'leaderboard-islamicmmlu',
   'ansari-mcp': 'ansari-mcp-production',
   whatsapp: undefined,
 };
@@ -76,8 +77,11 @@ async function serviceUserId(name: ServiceName): Promise<string> {
 }
 
 /** A key as the service-keys script's create-key makes it, for `name`, with these limits. */
-async function createKey(name: ServiceName, keyLimits: limits.KeyLimits = limits.LEADERBOARD_KEY_INITIAL) {
-  const clientId = CLIENT_IDS[name];
+async function createKey(
+  name: ServiceName,
+  keyLimits: limits.KeyLimits = limits.API_KEY_INITIAL,
+  clientId: string | undefined = CLIENT_IDS[name]
+) {
   const created = await service.auth.api.createApiKey({
     body: {
       userId: await serviceUserId(name),
@@ -175,6 +179,7 @@ beforeEach(async () => {
   resetRateLimitStore();
   resetLimitedKeys();
   resetMismatchWarnings();
+  resetClientOwners();
   mockRunFacilitator.mockImplementation(() => facilitatorAnswers('A fine answer.'));
   await app.exec('delete from threads');
 });
@@ -190,9 +195,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('a leaderboard key at the real apps/auth', () => {
-  it("is served: the thread carries the key's client id, source leaderboard, the leaderboard system user; one unit of budget is spent", async () => {
-    const lb = await createKey('leaderboard');
+describe('an api key at the real apps/auth', () => {
+  it("is served: the thread's source and client are the key's client id, its owner that client's own system user; one unit of budget is spent", async () => {
+    const lb = await createKey('api');
     const res = await ask(lb.key);
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({
@@ -200,26 +205,83 @@ describe('a leaderboard key at the real apps/auth', () => {
       choices: [{ message: { role: 'assistant', content: 'A fine answer.' } }],
     });
 
-    const { rows: systemUsers } = await app.query<{ id: string }>("select id from users where system_key = 'leaderboard'");
+    const { rows: systemUsers } = await app.query<{ id: string; email: string; source: string }>(
+      "select id, email, source from users where system_key = 'client:leaderboard-islamicmmlu'"
+    );
     expect(systemUsers).toHaveLength(1);
+    expect(systemUsers[0]).toMatchObject({ email: 'client-leaderboard-islamicmmlu@system.ansari.chat', source: 'leaderboard-islamicmmlu' });
     expect(await threads()).toEqual([
-      { user_id: systemUsers[0].id, source: 'leaderboard', client: 'leaderboard-islamicmmlu' },
+      { user_id: systemUsers[0].id, source: 'leaderboard-islamicmmlu', client: 'leaderboard-islamicmmlu' },
     ]);
     const { rows: messages } = await app.query('select role, source, client from messages order by created_at');
     expect(messages).toEqual([
-      { role: 'user', source: 'leaderboard', client: 'leaderboard-islamicmmlu' },
-      { role: 'assistant', source: 'leaderboard', client: 'leaderboard-islamicmmlu' },
+      { role: 'user', source: 'leaderboard-islamicmmlu', client: 'leaderboard-islamicmmlu' },
+      { role: 'assistant', source: 'leaderboard-islamicmmlu', client: 'leaderboard-islamicmmlu' },
     ]);
     // The app database's system user and the auth database's service user are different rows.
     expect(systemUsers[0].id).not.toBe(lb.userId);
 
-    expect((await keyRow(lb.id)).remaining).toBe(limits.LEADERBOARD_KEY_INITIAL.refillAmount - 1);
-    expect(vi.mocked(Sentry.setTag)).toHaveBeenCalledWith('leaderboard_key_verdict', 'valid');
-    expect(logged).toContainEqual(['[leaderboard] chat-completions key verdict', { verdict: 'valid', keyId: lb.id }]);
+    expect((await keyRow(lb.id)).remaining).toBe(limits.API_KEY_INITIAL.refillAmount - 1);
+    expect(vi.mocked(Sentry.setTag)).toHaveBeenCalledWith('api_key_verdict', 'valid');
+    expect(logged).toContainEqual(['[api-key] chat-completions key verdict', { verdict: 'valid', keyId: lb.id }]);
+  });
+
+  it('the leaderboard client keeps writing under the existing leaderboard system user: no second row, source leaderboard', async () => {
+    // The row production already has (migration 0003 marked it; the old route wrote under it).
+    const { rows: existing } = await app.query<{ id: string }>(
+      "insert into users (email, first_name, last_name, source, system_key) values ('leaderboard@system.ansari.chat', 'Leaderboard', 'System User', 'leaderboard', 'leaderboard') on conflict (system_key) do update set source = excluded.source returning id"
+    );
+    const lb = await createKey('api', limits.API_KEY_INITIAL, 'leaderboard');
+    for (let i = 0; i < 2; i += 1) expect((await ask(lb.key)).status).toBe(200);
+    expect(await threads()).toEqual([
+      { user_id: existing[0].id, source: 'leaderboard', client: 'leaderboard' },
+      { user_id: existing[0].id, source: 'leaderboard', client: 'leaderboard' },
+    ]);
+    const { rows } = await app.query<{ n: number }>(
+      "select count(*)::int as n from users where system_key = 'leaderboard' or system_key = 'client:leaderboard' or email like '%leaderboard@system.ansari.chat'"
+    );
+    expect(rows[0].n).toBe(1);
+  });
+
+  it('20 concurrent first requests of a new client make one system user, and every thread is owned by it; a second new client makes a second', async () => {
+    const first = await createKey('api', limits.API_KEY_INITIAL, 'race-client-one');
+    const second = await createKey('api', limits.API_KEY_INITIAL, 'race-client-two');
+    const results = await Promise.all([
+      ...Array.from({ length: 20 }, () => ask(first.key)),
+      ...Array.from({ length: 5 }, () => ask(second.key)),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(Array(25).fill(200));
+
+    const { rows: owners } = await app.query<{ id: string; system_key: string }>(
+      "select id, system_key from users where system_key like 'client:race-client-%' order by system_key"
+    );
+    expect(owners.map((o) => o.system_key)).toEqual(['client:race-client-one', 'client:race-client-two']);
+    const written = await threads();
+    expect(written).toHaveLength(25);
+    expect(written.filter((t) => t.source === 'race-client-one')).toHaveLength(20);
+    for (const thread of written) {
+      expect(thread.user_id).toBe(thread.source === 'race-client-one' ? owners[0].id : owners[1].id);
+      expect(thread.client).toBe(thread.source);
+    }
+  });
+
+  it('a derived address already held by a row with no system_key: the request is answered, nothing is written under that row, and it is loud', async () => {
+    const { rows: squatter } = await app.query<{ id: string }>(
+      "insert into users (email) values ('client-squatted@system.ansari.chat') returning id"
+    );
+    const made = await createKey('api', limits.API_KEY_INITIAL, 'squatted');
+    const res = await ask(made.key);
+    expect(res.status).toBe(200);
+    expect(await threads()).toEqual([]);
+    const { rows } = await app.query<{ id: string; system_key: string | null }>(
+      "select id, system_key from users where email = 'client-squatted@system.ansari.chat'"
+    );
+    expect(rows).toEqual([{ id: squatter[0].id, system_key: null }]);
+    expect(vi.mocked(Sentry.captureException)).toHaveBeenCalledTimes(1);
   });
 
   it('a missing key, an unknown key and the old static secret each get the same 401, with no thread and no model call', async () => {
-    const unknown = `${serviceUsers.keyPrefix('leaderboard', ENVIRONMENT)}${'x'.repeat(64)}`;
+    const unknown = `${serviceUsers.keyPrefix('api', ENVIRONMENT)}${'x'.repeat(64)}`;
     for (const bearer of [null, unknown, 'the-old-static-leaderboard-secret-0123456789abcdef']) {
       const res = await ask(bearer);
       expect(res.status, String(bearer)).toBe(401);
@@ -229,7 +291,7 @@ describe('a leaderboard key at the real apps/auth', () => {
   });
 
   it('a revoked key gets 401 on the next request: no verdict is remembered', async () => {
-    const lb = await createKey('leaderboard');
+    const lb = await createKey('api');
     expect((await ask(lb.key)).status).toBe(200);
     await app.exec('delete from threads');
     mockRunFacilitator.mockClear();
@@ -257,8 +319,8 @@ describe('a leaderboard key at the real apps/auth', () => {
     }
   );
 
-  it('a leaderboard key at /api/v2/mcp-complete (enforce) gets 401, unspent', async () => {
-    const lb = await createKey('leaderboard');
+  it('an api key at /api/v2/mcp-complete (enforce) gets 401, unspent', async () => {
+    const lb = await createKey('api');
     const before = await keyRow(lb.id);
     const response = await mcpPost(
       new NextRequest('http://localhost/api/v2/mcp-complete', {
@@ -278,12 +340,12 @@ describe('a leaderboard key at the real apps/auth', () => {
 
 describe('a key with a small window, at the real apps/auth', () => {
   const WINDOW_MS = 60_000;
-  const SMALL: limits.KeyLimits = { ...limits.LEADERBOARD_KEY_INITIAL, rateLimitMax: 2, rateLimitTimeWindow: WINDOW_MS, refillAmount: 100 };
+  const SMALL: limits.KeyLimits = { ...limits.API_KEY_INITIAL, rateLimitMax: 2, rateLimitTimeWindow: WINDOW_MS, refillAmount: 100 };
 
   it('the first refused request is 429 with Retry-After; the next ones never reach apps/auth and spend nothing; after the window the key is served', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const start = Date.now();
-    const lb = await createKey('leaderboard', SMALL);
+    const lb = await createKey('api', SMALL);
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     expect((await ask(lb.key)).status).toBe(200);
@@ -345,7 +407,7 @@ describe('a key with a small window, at the real apps/auth', () => {
   });
 
   it('a key at its daily budget is 429 insufficient_quota, its row kept', async () => {
-    const lb = await createKey('leaderboard', { ...SMALL, rateLimitMax: 100, refillAmount: 1 });
+    const lb = await createKey('api', { ...SMALL, rateLimitMax: 100, refillAmount: 1 });
     expect((await ask(lb.key)).status).toBe(200);
     await app.exec('delete from threads');
     mockRunFacilitator.mockClear();
@@ -361,7 +423,7 @@ describe('a key with a small window, at the real apps/auth', () => {
 
 describe('apps/auth stopped', () => {
   it('→ 503 auth_unavailable, nothing persisted, no model call', async () => {
-    const lb = await createKey('leaderboard');
+    const lb = await createKey('api');
     setApiEnv(await deadUrl());
     const res = await ask(lb.key);
     expect(res.status).toBe(503);
@@ -369,7 +431,7 @@ describe('apps/auth stopped', () => {
       error: { message: 'Authentication service unavailable.', type: 'server_error', code: 'auth_unavailable' },
     });
     await expectNothingPersisted();
-    expect((await keyRow(lb.id)).remaining).toBe(limits.LEADERBOARD_KEY_INITIAL.refillAmount);
+    expect((await keyRow(lb.id)).remaining).toBe(limits.API_KEY_INITIAL.refillAmount);
   });
 });
 
@@ -393,7 +455,7 @@ describe('no key material', () => {
     expect(responseBodies.length).toBeGreaterThanOrEqual(30);
     // Three entries per test (tags, messages, exceptions), from every test above.
     expect(sentryCalls.length).toBeGreaterThanOrEqual(30);
-    expect(JSON.stringify(sentryCalls)).toContain('leaderboard_key_verdict');
+    expect(JSON.stringify(sentryCalls)).toContain('api_key_verdict');
     expect(leaked(JSON.stringify([responseBodies, logged, sentryCalls]))).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { decodeJwt } from 'jose';
 import { z } from 'zod';
-import { isLeaderboardClientId, isMcpClientId } from '@ansari/types/attribution';
+import { isApiClientId, isMcpClientId } from '@ansari/types/attribution';
 import { config } from '@/lib/config';
 
 /**
@@ -153,7 +153,7 @@ export function isServiceKeyShape(token: string): boolean {
 }
 
 /** The services whose keys apps/api verifies: one route each. */
-export type VerifiableService = 'ansari-mcp' | 'leaderboard';
+export type VerifiableService = 'ansari-mcp' | 'api';
 
 /**
  * What apps/api sends and accepts for each service (#441). apps/api may not
@@ -169,9 +169,9 @@ export type VerifiableService = 'ansari-mcp' | 'leaderboard';
  */
 export const SERVICE_VERIFY_CONTRACTS = {
   'ansari-mcp': { permissions: { mcp: ['complete'] }, isClientId: isMcpClientId, limited: false },
-  leaderboard: {
-    permissions: { leaderboard: ['complete'] },
-    isClientId: isLeaderboardClientId,
+  api: {
+    permissions: { api: ['complete'] },
+    isClientId: isApiClientId,
     limited: true,
   },
 } as const satisfies Record<
@@ -206,7 +206,7 @@ function answerSchemaFor(service: VerifiableService) {
 
 const VERIFY_ANSWER_SCHEMAS = {
   'ansari-mcp': answerSchemaFor('ansari-mcp'),
-  leaderboard: answerSchemaFor('leaderboard'),
+  api: answerSchemaFor('api'),
 } satisfies Record<VerifiableService, z.ZodType>;
 
 export type ServiceKeyVerdict =
@@ -214,7 +214,7 @@ export type ServiceKeyVerdict =
   | { valid: false };
 
 /**
- * A live key refused for its own limits (leaderboard only, #441): its
+ * A live key refused for its own limits (`api` keys only, #441): its
  * rate-limit window, with the milliseconds until it frees (zero or more), or
  * its daily budget, which carries no time.
  */
@@ -234,7 +234,7 @@ export type ServiceKeyLimitedVerdict =
  * The answers are pinned on both sides: apps/auth's tests assert the
  * byte-identical bodies, and these schemas accept those shapes only. Adding
  * any field to any answer on apps/auth turns it into a 503 here, for every
- * `mcp-complete` and leaderboard request. The two services deploy
+ * `mcp-complete` and chat-completions request. The two services deploy
  * independently, so a contract change ships in two releases: apps/api
  * accepting the new shape first, then apps/auth sending it.
  */

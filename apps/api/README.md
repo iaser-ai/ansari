@@ -23,7 +23,7 @@ Responses stream over SSE, threads and messages persist to Postgres, and the sea
 | Sources | `GET /api/v2/threads/{id}/documents` (owner-scoped, derived from stored tool records), `GET /api/v2/share/{id}/documents` (public, from the share snapshot): citable sources per answer, joined to the matching GET's `messages` by `message_index` |
 | Feedback & prefs | `POST /api/v2/feedback`, `GET/POST /api/v2/preferences` |
 | App support | `GET /api/v2/app-check` (version/maintenance gate) |
-| OpenAI-compat | `POST /api/v1/chat/completions` (for evaluation harnesses; requires a `leaderboard` service key as `Authorization: Bearer <key>`, verified at apps/auth on every request, see `docs/self-hosting.md`) |
+| OpenAI-compat | `POST /api/v1/chat/completions` (for API clients such as evaluation harnesses; requires an `api` service key as `Authorization: Bearer <key>`, one per client, verified at apps/auth on every request, see `docs/self-hosting.md`) |
 | MCP-style | `POST /api/v2/mcp-complete` (stateless completion for AI-skill integrations; requires an `ansari-mcp` service key as `Authorization: Bearer <key>`, verified at apps/auth, see `docs/self-hosting.md`) |
 | Admin | `GET /api/v2/admin/stats`, `/admin/analytics` dashboard |
 

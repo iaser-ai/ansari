@@ -99,10 +99,10 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
 
   it('ignores the names that only resemble it', () => {
     for (const fine of [
-      'export const LEADERBOARD_KEY_INITIAL: KeyLimits = {',
-      'export const LEADERBOARD_VERIFY_KEY_ALERT = 200;',
+      'export const API_KEY_INITIAL: KeyLimits = {',
+      'export const API_VERIFY_KEY_ALERT = 200;',
       'a `leaderboard` API key, one per harness',
-      "const LEADERBOARD_API = '/api/v1/chat/completions';",
+      "const API_API = '/api/v1/chat/completions';",
       'MCP_COMPLETE_KEY_MODE=log-only',
     ]) {
       expect(removedVariableHits([{ path: 'apps/api/x.ts', text: fine }]).hits, fine).toEqual({});
