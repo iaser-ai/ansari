@@ -418,6 +418,11 @@ Everything in the spec that this amendment does not name stands: the per-request
 - Consequence: the leaderboard's key, issued with `--client-id leaderboard`, keeps writing `source = 'leaderboard'`, so existing rows and new rows agree. A second client's traffic is its own source.
 - The mismatch warning for `X-Ansari-Client` is unchanged.
 - **Thread owner:** threads land under a new system account, `api-client` (`api-client@system.ansari.chat`, resolved by `system_key`, created on first use like the others; no migration). The existing `leaderboard` system account stays in the registry, owns its existing threads and is no longer written to. *(Builder's choice where the owner gave none; the alternative is to keep writing under the `leaderboard` account.)*
+- **Facts behind that choice (read from the tree at `94a455b1`):**
+  - `threads.source`, `messages.source`, `threads.client` and `messages.client` are plain `text` columns with no enum and no check constraint, so a new client id needs no migration.
+  - No reader selects by the `leaderboard` system user or by `source = 'leaderboard'`: none in `apps/api/lib`, `apps/api/src`, `apps/api/scripts`, `apps/eval`, `apps/frontend`, `apps/auth` or `apps/whatsapp`. The only other mention is migration `0003`, a one-time backfill of `system_key` that has run.
+  - The admin stats read `source` in two places (`lib/db/stats.ts`): threads-per-day pivots `web` and `legacy` only and ignores every other value (as it ignores `leaderboard` and `ai-skill` today); recent-messages passes `source` through as text. Neither breaks on an unknown value.
+  - A system account is created on first use by `getOrCreateSystemUser` (`users.system_key`, unique); adding `api-client` to the registry needs no migration. The `@system.ansari.chat` domain is already reserved at sign-up.
 - The Sentry tag `source` is the client id; `leaderboard_key_verdict` becomes `api_key_verdict`; `leaderboard_model` becomes `model`; log lines are prefixed `[chat-completions]`.
 
 ### A3. The per-IP cap is service-wide middleware
@@ -447,6 +452,12 @@ Every 429 carries `Retry-After` in whole seconds, at least 1. Nothing is persist
 **How it combines with the existing per-IP limits: no double counting, no changed numbers.**
 - `LEGACY_IP_LIMITS` in `lib/auth-service/limits.ts` (login 5/min, register 3/min, the two reset routes 5 per 15 min) are untouched: same numbers, same buckets (`legacy:<route>|<ip>`), same legacy 429, still run inside their routes. The middleware's `mw:anon` count on those paths is a separate, far looser budget; the route's rule always answers first, so those routes' answers do not change below 600 unauthenticated requests a minute from one IP.
 - `mcp-complete` is not counted by the middleware at all.
+- **Two stores, so made-up bearers cannot erase a per-IP count.** A token bucket's key holds a hash of an unverified bearer, so one address can create a new bucket with every request, and a limiter store is cleared whole above 10,000 entries. Therefore:
+  - token buckets (`mw:token|…`) live in **their own store with their own overflow**; its overflow clears token buckets only;
+  - `mw:keyed|<ip>` and `mw:anon|<ip>` live in a second store whose keys are only edge-stamped IPs;
+  - neither is the routes' store (`legacy:…`, `mcp-complete`'s bare IP).
+  A test sends 10,001 distinct bearers from one address and shows that address's `mw:keyed`, `mw:anon` and `legacy:login` counts unchanged.
+- **A sign-in request that carries a bearer** (`login`, `register`, the reset routes with any `Authorization: Bearer`) falls in the token row, not `mw:anon`. That is not a bypass: `LEGACY_IP_LIMITS` runs in the route whatever the middleware counted, and answers first.
 - The middleware's buckets carry the `mw:` prefix, so none can equal a route's bucket (`legacy:…`, or `mcp-complete`'s bare IP). They also live in the middleware's own module instance; the implementation records which runtime the middleware runs in on Next 15.5 and proves, in a production-shaped run, that a middleware count does not move a route's bucket.
 
 **What the per-token rule is, and is not.** It stops one signed-in client from hammering the service, and it cannot be used against someone else: burning a user's bucket takes that user's token and their IP. It does not bound a flood of made-up tokens (each is its own bucket), which is what apps/api does today on these routes: they have no per-IP limit, and a made-up token fails JWT verification locally with no call to apps/auth. The limiter's store is cleared whole above 10,000 entries, which forgives and never refuses.
@@ -455,11 +466,11 @@ Every 429 carries `Retry-After` in whole seconds, at least 1. Nothing is persist
 
 **In process, per instance**, like every limiter in apps/api: with N instances an IP gets up to N times the number.
 
-**Verification** (architect `main`'s list): a test per row that drives the real middleware, each exemption proven to hold and proven to stop holding when the exemption is removed (mutation in a scratch worktree); a burst from one address through `threads/[id]/chat` with distinct users, sized like the WhatsApp service; a production-shaped run (`NODE_ENV=production`, cold cache) with the variable absent and with it set.
+**Verification** (architect `main`'s list, and architect `security`'s store test above): a test per row that drives the real middleware, each exemption proven to hold and proven to stop holding when the exemption is removed (mutation in a scratch worktree); a burst from one address through `threads/[id]/chat` with distinct users, sized like the WhatsApp service; a production-shaped run (`NODE_ENV=production`, cold cache) with the variable absent and with it set.
 
 ### A4. The two-release rule
 
-The verify request body changes (`{ api: ['complete'] }` in place of the leaderboard set) and the answer shapes do not. Neither service has shipped the leaderboard contract, so both sides ship the `api` contract in this one release; apps/auth deploys first, as the release procedure already orders. Any later change to an answer shape follows the two-release rule unchanged.
+The verify request body changes (`{ api: ['complete'] }` in place of the leaderboard set) and the answer shapes do not. Neither service has shipped the leaderboard contract, so both sides ship the `api` contract in this one release. One merge deploys both services and does not order them; "apps/auth first" is the release procedure's order. §7's window stands with the new name: where the new apps/api is live before the new apps/auth, it asks the old apps/auth for the `api` permission set, gets 400, and answers every keyed request 503 `auth_unavailable` until the new apps/auth is live, with nothing persisted and no model called. Any later change to an answer shape follows the two-release rule unchanged.
 
 ### A5. Documents and tests
 
