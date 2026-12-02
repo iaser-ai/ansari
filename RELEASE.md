@@ -13,8 +13,8 @@ migration runbook were both proven in real releases on 2026-08-02.
   `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)` and
   `whatsapp service (lint, typecheck, test, build)`. One more check is
   not required: `MCP application` (`.github/workflows/mcp.yml`), which runs
-  only on pull requests that touch its paths. No job runs on the old projects
-  under `legacy/`.
+  only on pull requests that touch its paths. No CI job builds, lints or tests
+  the old projects under `legacy/`.
 
   > **Renaming a job, or changing which checks are required.** Required status
   > checks are matched by the **name** a job emits, not by its id. A required

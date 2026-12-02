@@ -156,7 +156,8 @@ You can still target one package directly — `pnpm api lint`, `pnpm frontend we
   more check is not required: `MCP application`, which runs only when a pull
   request touches `apps/mcp/` or the shared files its workflow lists. Fix a
   failure in it all the same; the branch protection rule just does not block
-  the merge on it. Nothing in CI runs on the old projects under `legacy/`. The
+  the merge on it. No CI job builds, lints or tests the old projects under
+  `legacy/`. The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
   predictor. If the secret scan fails, see [Secret scanning](#secret-scanning).
 - Stage files explicitly (`git add path/to/file`). Please don't use `git add -A`

@@ -348,7 +348,11 @@ all is a failure); the users-and-accounts count prints `0`; the JWKS probe print
   a list that by then has new entries.
 - **Production: legacy web's maintenance switch is ready** (owner, 2026-11-21; #416, PR #418). The
   legacy web service takes itself offline at step 3 with its own build-time `MAINTENANCE_MODE`
-  (`legacy/frontend-web/Dockerfile:18,30`, read by `src/utils/getEnv.ts`), so:
+  (`legacy/frontend-web/Dockerfile:18,30`, read by `src/utils/getEnv.ts`). No test checks that the
+  legacy web sources still honour the flag (#462: no check reads the contents of a file under
+  `legacy/`), so before relying on it, read those two Dockerfile lines and
+  `legacy/frontend-web/src/app/_layout.tsx` at the web commit recorded above and confirm the flag
+  still reaches the build and still returns the maintenance screen. Then:
   - **Its live deployment carries the switch:** for the web commit recorded above,
     `git cat-file -e <web commit>:legacy/frontend-web/src/components/MaintenanceScreen.tsx && echo web-has-switch`
     prints `web-has-switch`. The switch reaches the service when #418's merge to `main` deploys

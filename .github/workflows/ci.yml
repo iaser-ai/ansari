@@ -112,8 +112,8 @@ jobs:
 
   # TypeScript WhatsApp service (issue #358: apps/whatsapp). Mirrors the `auth` job.
   # Its id and name say "service" because a job named `whatsapp` used to check
-  # the Python service this app ports. That job was removed (#462: CI runs
-  # nothing on the old projects under legacy/). `--filter ansari-whatsapp...` selects the app and its
+  # the Python service this app ports. That job was removed (#462: no CI
+  # job builds, lints or tests the old projects under legacy/). `--filter ansari-whatsapp...` selects the app and its
   # workspace deps (the two config packages, which define no tasks, so expect
   # "3 packages in scope, 1 task" per step). Nothing in the tests reaches the
   # network: every outside service is a fake or a mock.
