@@ -1,0 +1,19 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The scans here read files all over the repository: scan 7 every file git
+    // tracks, scan 6 every app's src/ and lib/ and every package. A cached task
+    // is only honest when every file it reads is in its hash, and for these that
+    // is the whole tree: a list of globs that has to stay exhaustive, and a hash
+    // that moves on nearly every commit anyway (issue #458, where that list sat
+    // on apps/api's test tasks). So this task is never cached: it runs every
+    // time, in a few seconds, against the tree as it is.
+    // tests/task-config.test.ts fails if `cache` stops being false.
+    //
+    // `lint` and `typecheck` read only this package's files and stay cached.
+    "test": {
+      "cache": false
+    }
+  }
+}

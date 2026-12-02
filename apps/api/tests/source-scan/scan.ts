@@ -1,8 +1,11 @@
 // Source scans for spec 300 (plan phase 9): the legacy auth model is gone from
 // runtime code and stays gone. The scanner reads code through the TypeScript
 // parser, so comments never count: a column named in a comment is not a query.
-import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+//
+// Scans 6 and 7 are not here (issue #458): they read every app or every tracked
+// file, so they live in apps/repo-scans, whose test task is never cached. A
+// scan belongs here only if every file it reads is an input in ../../turbo.json.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
@@ -173,128 +176,4 @@ export function whatsappHits(files: readonly { path: string; source: string }[])
     if (found.length > 0) hits[file.path] = found;
   }
   return hits;
-}
-
-// ── Scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12) ──
-
-/**
- * Our code reads only our own names; the hosting platform's are mapped in its
- * dashboard (owner, 2026-11-12, via main, #314). Any `RAILWAY_*` name in code
- * counts, whatever the access path (`process.env.X`, `process.env['X']`, or a
- * helper taking the name as a string, as apps/mcp's `setting(env, 'X')` does);
- * comments do not, since docs explaining the rule name the variables.
- */
-const RAILWAY_NAME = /\bRAILWAY_[A-Z0-9_]+\b/g;
-
-/** Each RAILWAY_* name the code (comments removed) mentions, in order. */
-export function railwayEnvHits(source: string): string[] {
-  return codeWithoutComments(source).match(RAILWAY_NAME) ?? [];
-}
-
-/**
- * The trees scan 6 covers (#377): every app's `src/` and `lib/`, and every
- * package under `packages/`. A directory that does not exist is skipped, so
- * a new app or package joins the scan without an edit here.
- */
-export function railwayScanDirs(): string[] {
-  const dirs = (parent: string) =>
-    readdirSync(path.join(REPO_ROOT, parent))
-      .map((name) => path.join(parent, name))
-      .filter((rel) => statSync(path.join(REPO_ROOT, rel)).isDirectory());
-  const apps = dirs('apps').flatMap((app) => [path.join(app, 'src'), path.join(app, 'lib')]);
-  return [...apps, ...dirs('packages')].filter((rel) => existsSync(path.join(REPO_ROOT, rel)));
-}
-
-/** Each file whose code names a RAILWAY_* variable, with the names it names. No file is exempt. */
-export function railwayTreeHits(files: readonly { path: string; source: string }[]): Record<string, string[]> {
-  const hits: Record<string, string[]> = {};
-  for (const file of files) {
-    const found = railwayEnvHits(file.source);
-    if (found.length > 0) hits[file.path] = found;
-  }
-  return hits;
-}
-
-// ── Scan 7: the removed leaderboard secret variable stays gone (#441, spec §8) ──
-
-/**
- * The variable's name, assembled so this file is not itself a hit. Matched in
- * any case and as a substring: a longer name that contains it (a `…S_NOTE`
- * suffix, a prefixed copy) is a leftover of the same variable, so it counts.
- */
-export const REMOVED_VARIABLE = ['LEADERBOARD', 'API', 'KEY'].join('_');
-const REMOVED_VARIABLE_PATTERN = new RegExp(REMOVED_VARIABLE, 'i');
-
-/**
- * Historical records, excluded by path: they describe the variable as it was,
- * and rewriting them would falsify the record (spec 441 §8).
- */
-export const REMOVED_VARIABLE_RECORD_DIRS = [
-  'codev/specs/',
-  'codev/plans/',
-  'codev/reviews/',
-  'codev/state/',
-  'codev/projects/',
-] as const;
-
-/**
- * The only places a current file may name the variable. `line` allows that
- * exact line and nothing else in the file; without it the whole file is
- * allowed. Each entry must still be needed: the tree test fails on one that
- * matches nothing.
- */
-export type RemovedVariableAllowance = { path: string; line?: string; reason: string };
-
-/** A numbered-list marker at the start of a line: an allowed line is pinned without it, so renumbering steps changes nothing. */
-const LIST_NUMBER = /^\d+\. /;
-
-export const REMOVED_VARIABLE_ALLOWED: readonly RemovedVariableAllowance[] = [
-  {
-    path: 'RELEASE.md',
-    line: `**Owner:** delete \`${REMOVED_VARIABLE}\` from the Railway variables of \`backend\`, **in this environment only**,`,
-    reason: 'the owner step that deletes the variable has to name it',
-  },
-  {
-    path: 'apps/api/tests/config.test.ts',
-    reason: 'pins that the variable, when still set, is ignored by the config schema',
-  },
-  {
-    path: 'apps/api/tests/boot-check.test.ts',
-    reason: 'pins that a production boot succeeds with the variable absent or still set',
-  },
-];
-
-/** Every file git tracks, repo-relative with `/` separators. Throws when git cannot answer. */
-export function trackedFiles(): string[] {
-  const result = spawnSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`git ls-files failed: ${result.error?.message ?? result.stderr}`);
-  return result.stdout.split('\0').filter((file) => file.length > 0);
-}
-
-/**
- * Each line naming the removed variable, by file, with the records excluded
- * and the allowances applied. `used` holds the index of every allowance that
- * excused at least one line.
- */
-export function removedVariableHits(
-  files: readonly { path: string; text: string }[],
-  allowed: readonly RemovedVariableAllowance[] = REMOVED_VARIABLE_ALLOWED
-): { hits: Record<string, string[]>; used: Set<number>; scanned: number } {
-  const hits: Record<string, string[]> = {};
-  const used = new Set<number>();
-  let scanned = 0;
-  for (const file of files) {
-    if (REMOVED_VARIABLE_RECORD_DIRS.some((dir) => file.path.startsWith(dir))) continue;
-    scanned++;
-    if (!REMOVED_VARIABLE_PATTERN.test(file.text)) continue;
-    const found = file.text.split('\n').filter((line) => {
-      if (!REMOVED_VARIABLE_PATTERN.test(line)) return false;
-      const index = allowed.findIndex((entry) => entry.path === file.path && (entry.line === undefined || entry.line === line.replace(LIST_NUMBER, '')));
-      if (index < 0) return true;
-      used.add(index);
-      return false;
-    });
-    if (found.length > 0) hits[file.path] = found;
-  }
-  return { hits, used, scanned };
 }

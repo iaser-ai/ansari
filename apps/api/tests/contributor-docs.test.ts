@@ -131,8 +131,8 @@ describe('CONTRIBUTING.md', () => {
     const emitted = Object.values(ci.jobs as Record<string, { name: string }>).map((j) => j.name);
     // The doc must name each job exactly as the workflow emits it, and notice
     // when a job is added or renamed. Five are named as required on `develop`;
-    // `eval` (#397) and `whatsapp service` (#358) run on every PR and are named as not required.
-    expect(emitted.length).toBe(7);
+    // `eval` (#397), `whatsapp service` (#358) and `repo scans` (#458) run on every PR and are named as not required.
+    expect(emitted.length).toBe(8);
     for (const check of emitted) {
       expect(doc).toContain(`\`${check}\``);
     }
