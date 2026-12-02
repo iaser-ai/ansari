@@ -1,0 +1,14 @@
+id: bugfix-462
+title: contributing-md-names-the-wron
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-02T03:23:45.121Z'
+updated_at: '2026-12-02T03:23:45.121Z'
