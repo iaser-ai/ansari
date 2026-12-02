@@ -63,3 +63,24 @@ skipped; apps/auth 741; packages/auth 335; whatsapp 1086; eval 145; frontend 813
 repo-scans 16. `porch done` then passed in one run (build 43.7 s, tests 6.7 s): its six
 legs are the same commands on the same tree, so turbo replayed five from that hand run
 and executed repo-scans, which is never cached.
+
+## 2026-12-02 PR #460, review round 1
+
+CI on the first push: all nine jobs pass, the new `repo scans` job included (39 s).
+
+CMAP: codex REQUEST_CHANGES, claude REQUEST_CHANGES, same finding; gemini lane not run.
+The trimmed apps/api list dropped files its remaining tests still read (scan 4's config
+files, the legacy web files cutover-docs reads, paths the doc tests existence-check).
+They were right, and my grep had missed them. The pre-#377 list I restored had those
+gaps already; #441's wide globs had closed them by accident.
+
+Fix: traced every file the apps/api suite opens outside its package (an fs hook loaded
+through NODE_OPTIONS, full suite): 112 real files. 14 inputs added by name; all 112 are
+now covered by an input or a global dependency, and an edit to each of the 14 moves both
+hashes. The list is 35 entries, down from 81. The guard's notion of "tree-wide" is now a
+rule (a `*` directory followed by another wildcard, or `**` over a top-level tree)
+instead of the five globs I had removed.
+
+Known limit, in the PR body: the doc tests check that every path a document names
+exists, so their read set follows the documents' text. A doc that names a new path
+outside the inputs is not hashed until the path is added.
