@@ -146,15 +146,16 @@ You can still target one package directly — `pnpm api lint`, `pnpm frontend we
 - **Branch from `develop` and target `develop`** — not `main`. `main` is
   production and is only ever fast-forwarded to `develop` during a release (see
   [RELEASE.md](RELEASE.md)), so PRs against it can't be merged.
-- CI must be green before a PR can merge. `develop` requires all five checks:
-  `api (lint, typecheck, test, build)`, `auth (lint, typecheck, test, build)`,
-  `frontend (lint, typecheck)`, `whatsapp (lint, format, test)`, and
-  `gitleaks (secret scan)`. `eval (lint, typecheck, test)` (the model evaluation
-  harness, `apps/eval/`) also runs on every pull request and is not a required
-  check. `whatsapp service (lint, typecheck, test, build)` (the TypeScript
-  service, `apps/whatsapp`) runs the same way and is not required until the
-  branch protection rule names it; so does `repo scans (lint, typecheck, test)`
-  (the repo-wide source scans, `apps/repo-scans`). The
+- CI must be green before a PR can merge. `develop` requires six checks:
+  `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
+  `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
+  `eval (lint, typecheck, test)` (the model evaluation harness, `apps/eval/`)
+  and `repo scans (lint, typecheck, test)` (the repo-wide source scans,
+  `apps/repo-scans/`). Two more jobs run on every pull request and are
+  not required: `whatsapp (lint, format, test)` (the Python service,
+  `legacy/whatsapp/`) and `whatsapp service (lint, typecheck, test, build)` (the
+  TypeScript service, `apps/whatsapp/`). Fix a failure in either all the same;
+  the branch protection rule just does not block the merge on it. The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
   predictor. If the secret scan fails, see [Secret scanning](#secret-scanning).
 - Stage files explicitly (`git add path/to/file`). Please don't use `git add -A`
