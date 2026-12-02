@@ -34,11 +34,12 @@ gates:
     approved_at: '2026-12-02T01:44:25.788Z'
   verify-approval:
     status: pending
+    requested_at: '2026-12-02T02:39:04.347Z'
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-11-30T20:54:21.150Z'
-updated_at: '2026-12-02T01:50:35.771Z'
+updated_at: '2026-12-02T02:39:04.348Z'
 context_refreshes:
   - boundary: enter:implement
     at: '2026-11-30T21:36:25.135Z'
