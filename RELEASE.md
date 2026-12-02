@@ -6,14 +6,15 @@ migration runbook were both proven in real releases on 2026-08-02.
 
 ## Deployment model
 
-- **`develop`** is the integration branch. It is protected: PRs only, with six
-  required CI checks, all jobs of `.github/workflows/ci.yml`:
+- **`develop`** is the integration branch. It is protected: PRs only, with seven
+  required CI checks, which are every job of `.github/workflows/ci.yml`:
   `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
   `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
-  `eval (lint, typecheck, test)` and `repo scans (lint, typecheck, test)`. The
-  workflow's two other jobs run on every pull request and are not required:
-  `whatsapp (lint, format, test)` and
-  `whatsapp service (lint, typecheck, test, build)`.
+  `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)` and
+  `whatsapp service (lint, typecheck, test, build)`. One more check is
+  not required: `MCP application` (`.github/workflows/mcp.yml`), which runs
+  only on pull requests that touch its paths. No job runs on the old projects
+  under `legacy/`.
 
   > **Renaming a job, or changing which checks are required.** Required status
   > checks are matched by the **name** a job emits, not by its id. A required

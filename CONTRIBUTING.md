@@ -146,16 +146,17 @@ You can still target one package directly — `pnpm api lint`, `pnpm frontend we
 - **Branch from `develop` and target `develop`** — not `main`. `main` is
   production and is only ever fast-forwarded to `develop` during a release (see
   [RELEASE.md](RELEASE.md)), so PRs against it can't be merged.
-- CI must be green before a PR can merge. `develop` requires six checks:
-  `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
-  `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
-  `eval (lint, typecheck, test)` (the model evaluation harness, `apps/eval/`)
-  and `repo scans (lint, typecheck, test)` (the repo-wide source scans,
-  `apps/repo-scans/`). Two more jobs run on every pull request and are
-  not required: `whatsapp (lint, format, test)` (the Python service,
-  `legacy/whatsapp/`) and `whatsapp service (lint, typecheck, test, build)` (the
-  TypeScript service, `apps/whatsapp/`). Fix a failure in either all the same;
-  the branch protection rule just does not block the merge on it. The
+- CI must be green before a PR can merge. `develop` requires seven checks,
+  which are every job of `.github/workflows/ci.yml`: `gitleaks (secret scan)`,
+  `api (lint, typecheck, test, build)`, `auth (lint, typecheck, test, build)`,
+  `frontend (lint, typecheck)`, `eval (lint, typecheck, test)` (the model
+  evaluation harness, `apps/eval/`), `repo scans (lint, typecheck, test)` (the
+  repo-wide source scans, `apps/repo-scans/`) and
+  `whatsapp service (lint, typecheck, test, build)` (`apps/whatsapp/`). One
+  more check is not required: `MCP application`, which runs only when a pull
+  request touches `apps/mcp/` or the shared files its workflow lists. Fix a
+  failure in it all the same; the branch protection rule just does not block
+  the merge on it. Nothing in CI runs on the old projects under `legacy/`. The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
   predictor. If the secret scan fails, see [Secret scanning](#secret-scanning).
 - Stage files explicitly (`git add path/to/file`). Please don't use `git add -A`
