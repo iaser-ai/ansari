@@ -359,3 +359,5 @@ The owner then reported, through the architect: "created and tested service key 
 From 2026-12-02 the owner wants no AI attribution on commits or PR text. The commits after the merge carry none.
 
 The commits made after the merge (porch's status commits, the review's verify record, this entry) are on `builder/spir-441` and reach `develop` through a small follow-up PR: the first PR is merged and cannot carry them.
+
+The owner then itemised the run through the architect: normal requests with the new key, served; the burst to 429, the revoked key and the streamed chat turn not run. The review now lists those three as open before production and none as passed. The owner also states the removed variable was never set on staging, only on production: the spec's line that it was set on both was an inference from a 401 and is noted as contradicted. Follow-up PR #461 carries the post-merge commits to `develop`.
