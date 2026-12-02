@@ -62,3 +62,10 @@ is on the recorded not-required side. (This supersedes "six required, one not" a
 
 Mutation checks: dropping `eval` from RELEASE.md's list fails the RELEASE.md test; adding
 `ls legacy/whatsapp` to a ci.yml step fails the legacy test. Both restored, 16/16 pass.
+
+## 2026-12-02 PR #463, review round 1
+
+- gemini: skipped (the `agy` CLI is not installed on this machine), no review.
+- codex: REQUEST_CHANGES. Real: `arch.md` line 81 still said "the job named `whatsapp` is still the
+  Python one"; fixed. Not acted on: the three commits without the `[Bugfix #462]` prefix are porch's
+  own `chore(porch)` state commits.
