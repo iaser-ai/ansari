@@ -347,3 +347,15 @@ The owner, reading `system-accounts.ts` in my session, asked what the `client` f
 Done: the exception table, the `client` marker and the registry's `leaderboard` entry are gone; `clientSystemAccount` has one path; the registry is `ai-skill` alone. No data is touched: the old row and its threads stay, the new threads go under `client:leaderboard`, and `source` is `leaderboard` on both sides of the release. apps/api's `src`, `lib` and `db` no longer contain the word at all.
 
 The owner also asked whether `ai-skill` (the owner of `/v2/mcp-complete`'s threads) should become a client too. Answered, not acted on: it would change `mcp-complete`'s stored `source` and owner, and the standing order is that `mcp-complete` and its tests stay untouched in this PR. It belongs with the follow-up that converges the two keyed routes (#459).
+
+## 2026-12-02 — merged; verify
+
+The owner approved the `pr` gate on `eacca4a1`; `porch approve` worked in this session this time. Porch then pushed its own status commit, which restarted CI; I merged PR #457 (regular merge commit `5db988f8`) once CI was green on that head.
+
+Staging's key was issued after the merge, by the owner's choice (no API clients on staging). My outside checks before the key existed (health 200, keyless POSTs 401) could not tell the new code from the old, and I said so rather than call the deploy confirmed. A probe I tried for that purpose, 40 keyless POSTs on the theory that the old route limited them at 30 a minute, proved nothing: the old route had no such limit. I should have read the old route before sending them.
+
+The owner then reported, through the architect: "created and tested service key in staging". That is the staging run on record. The owner did not itemise it, and the review lists each of scenario 25's items and the streamed chat turn as not itemised. I ran none of them: no staging key was given to me.
+
+From 2026-12-02 the owner wants no AI attribution on commits or PR text. The commits after the merge carry none.
+
+The commits made after the merge (porch's status commits, the review's verify record, this entry) are on `builder/spir-441` and reach `develop` through a small follow-up PR: the first PR is merged and cannot carry them.
