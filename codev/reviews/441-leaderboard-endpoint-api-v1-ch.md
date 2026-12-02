@@ -191,10 +191,41 @@ After the review round, the owner decided in the builder's session that the lead
 - Mutant M10 above ("leaderboard exception dropped") is now the code's behaviour, not a mutant; its test was replaced by the ones named here.
 - Spec A6, plan A-7, the runbook, `RELEASE.md` step 1, `arch.md` and `arch-critical.md` say the same.
 
+### Verify phase: the merge and the staging run (2026-12-02)
+
+**Merged.** The owner approved the `pr` gate on `eacca4a1`. PR #457 was merged into `develop` with a regular merge commit, `5db988f8`, on head `dd81ca15` (`eacca4a1` plus porch's own status commit), with CI green on that head. Both architects had accepted the final code.
+
+**Staging keys came after the merge, knowingly.** `RELEASE.md` orders key issuance before the merge. For staging the owner chose to issue the key after it, because staging has no API clients; until the key existed the endpoint answered 401 to everything. This applies to staging only. Production's keys are still to be issued before production's release.
+
+**What the builder checked from outside, before any key existed** (2026-12-02, about 01:50 to 01:56 UTC, against `api-staging.askansari.ai`): `GET /api/health` 200 six times; `GET /api/v1/chat/completions` 200 with the endpoint body; 46 keyless `POST`s, all 401 `invalid_api_key`. **None of this distinguishes the new revision from the old one**: the old code gave the same answers with its variable set and had no limit on keyless requests. It shows only that the service was up and refusing.
+
+**The staging run: the owner's, in the owner's words.** Relayed by the security architect on 2026-12-02: the owner reports **"created and tested service key in staging"**, and asks to verify 441 and clean up. A new `api` key is served only by the merged code, so this confirms that staging runs it. No key appears in this record or anywhere in the repository.
+
+**Itemised by the owner afterwards** (relayed by the security architect, 2026-12-02): the run was **normal requests with the new key only, and they were served**. The burst, the revoked key and the streamed chat turn were **not run**.
+
+| Item (spec scenario 25, and the review round's addition) | State |
+|---|---|
+| A key is issued on staging and normal requests with it are served | **Done by the owner; served** |
+| One multiple-choice question and one long-form question, as such | Not distinguished in the owner's report ("normal requests") |
+| A burst past the key's window, answered 429 with `Retry-After` | **Not run. Open before production.** |
+| `remaining` before and after; the alerts | Not reported. Open with the burst. |
+| A revoked key answered 401 | **Not run. Open before production.** |
+| One streamed chat turn through the middleware (`text/event-stream`, arriving incrementally) | **Not run. Open before production.** |
+| Bearer strictness on a real client (extra spaces or a tab after `Bearer` now 401) | Not reported |
+
+None of the open items is recorded as passed. `RELEASE.md` makes production's keys wait on staging's run (step 6), so the three items marked open stand between this release and production: they are the owner's to run on staging, or to record as accepted open. The builder ran none of the items: it holds no staging key and was given none.
+
+**The removed variable on staging.** The owner states that `LEADERBOARD_API_KEY` was never set on staging's `backend`, only on production's. So `RELEASE.md` step 7 is a no-op for staging, and production's variable stays set until production's own release. Two things follow, and one does not agree with an earlier line of this project:
+
+- The spec's Current State says the secret "is set on production and staging (verified 2026-11-26: POST without a key is 401, not 503)". If the variable was never set on staging, that inference was wrong for staging, or the 401 seen then had another cause. It was an inference from a status code, not a reading of Railway's variables; the owner's statement is the better source.
+- With the variable unset, the old code answered a keyless `POST` with 503 `not_configured`, not 401. The builder's keyless `POST`s at 01:50 to 01:56 UTC were all 401. On the owner's statement, that is some evidence that staging was already running the merged code then. It is recorded as that and no more; the owner's served requests with a new key are the confirmation.
+
+**Still owed before production** (owner): production's keys issued before production's release (`create-key api … --client-id leaderboard` for the leaderboard); the two-client distinctness row in `docs/cutover/edge-check.md` closed or recorded as accepted open (`RELEASE.md` step 10); the secret-scanning pattern `ansari_api_` registered; the three open staging items above (burst to 429, revoked key, streamed chat turn) run or recorded as accepted open; production's `LEADERBOARD_API_KEY` variable left set until production's own release, then deleted (staging has none to delete).
+
 ### Not done here
 
 - **`docs/cutover/edge-check.md`, the two-client distinctness row**: owed by the owner (it needs a second network). `RELEASE.md` step 10 requires it closed, or recorded as accepted open, before production.
-- **The staging run** (scenario 25), now with an `api` key issued with `--client-id leaderboard`: verify phase, after the merge.
+- **The staging run** (scenario 25): see "Verify phase" above. The owner ran normal requests with a new staging key and they were served. The burst to 429, the revoked key and the streamed chat turn were not run and are open before production.
 - **`refresh_token` with an unparseable body answers 500** (the route's catch-all). Pre-existing, seen in a first production-shaped run that sent no body, unrelated to the middleware, not changed.
 - The Gemini review lane has not run in any round of this project.
 
