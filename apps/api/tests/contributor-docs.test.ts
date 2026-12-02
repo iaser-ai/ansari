@@ -37,6 +37,46 @@ const slug = (heading: string) =>
     .trim()
     .replace(/\s+/g, '-');
 
+// The checks branch protection requires on `develop`, and the CI jobs that run
+// on every pull request without being required. A test cannot read branch
+// protection, so THIS LIST IS THE RECORD: it is what
+//   gh api repos/iaser-ai/ansari/branches/develop/protection/required_status_checks
+// returned on 2026-12-02 (issue #462). When the rule changes, change this list
+// in the same pull request; the tests below then fail until CONTRIBUTING.md and
+// RELEASE.md say the same.
+const REQUIRED_ON_DEVELOP = [
+  'gitleaks (secret scan)',
+  'api (lint, typecheck, test, build)',
+  'auth (lint, typecheck, test, build)',
+  'frontend (lint, typecheck)',
+  'eval (lint, typecheck, test)',
+  'repo scans (lint, typecheck, test)',
+];
+const RUN_BUT_NOT_REQUIRED = ['whatsapp (lint, format, test)', 'whatsapp service (lint, typecheck, test, build)'];
+const recordedSplit = { required: [...REQUIRED_ON_DEVELOP].sort(), notRequired: [...RUN_BUT_NOT_REQUIRED].sort() };
+
+const emittedChecks = (): string[] => {
+  const ci = parse(readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8'));
+  return Object.values(ci.jobs as Record<string, { name: string }>).map((j) => j.name);
+};
+
+// The check names a document's passage puts on each side of the split. The
+// passage runs from the line that starts with `opening` to the next top-level
+// list item or block quote, and must say "not required" exactly once: names
+// before those words are the ones it calls required, names after are the rest.
+const checksNamed = (doc: string, opening: string) => {
+  const lines = doc.split('\n');
+  const start = lines.findIndex((l) => l.startsWith(opening));
+  expect(start, `no passage opening with "${opening}"`).toBeGreaterThanOrEqual(0);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => /^(- |> )/.test(l));
+  const passage = [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join(' ').replace(/\s+/g, ' ');
+  const sides = passage.split('not required');
+  expect(sides.length, 'the passage must say "not required" exactly once').toBe(2);
+  const names = (text: string) => [...text.matchAll(/`([a-z ]+ \([a-z, ]+\))`/g)].map((m) => m[1]).sort();
+  return { required: names(sides[0]), notRequired: names(sides[1]) };
+};
+
 describe('issue forms', () => {
   it('are YAML forms, not prose templates', () => {
     const files = readdirSync(templateDir).sort();
@@ -127,15 +167,10 @@ describe('CONTRIBUTING.md', () => {
   });
 
   it('names required CI checks that the workflow actually emits', () => {
-    const ci = parse(readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8'));
-    const emitted = Object.values(ci.jobs as Record<string, { name: string }>).map((j) => j.name);
-    // The doc must name each job exactly as the workflow emits it, and notice
-    // when a job is added or renamed. Five are named as required on `develop`;
-    // `eval` (#397), `whatsapp service` (#358) and `repo scans` (#458) run on every PR and are named as not required.
-    expect(emitted.length).toBe(8);
-    for (const check of emitted) {
-      expect(doc).toContain(`\`${check}\``);
-    }
+    // Every job is on exactly one side of the recorded split, so a job that is
+    // added or renamed fails here until the record and the documents say which.
+    expect([...emittedChecks()].sort()).toEqual([...REQUIRED_ON_DEVELOP, ...RUN_BUT_NOT_REQUIRED].sort());
+    expect(checksNamed(doc, '- CI must be green before a PR can merge')).toEqual(recordedSplit);
   });
 
   it('only names secret-scan files that exist', () => {
@@ -164,5 +199,12 @@ describe('CONTRIBUTING.md', () => {
     const lines = doc.split('\n').filter((l) => l.includes('git add -A'));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line).toMatch(/don't|never|not/i);
+  });
+});
+
+describe('RELEASE.md', () => {
+  it('names the same required CI checks on develop as the record', () => {
+    const doc = readFileSync(resolve(repoRoot, 'RELEASE.md'), 'utf8');
+    expect(checksNamed(doc, '- **`develop`** is the integration branch')).toEqual(recordedSplit);
   });
 });
