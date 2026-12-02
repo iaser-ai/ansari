@@ -111,9 +111,9 @@ jobs:
         run: pnpm exec turbo run build --filter ansari-auth...
 
   # TypeScript WhatsApp service (issue #358: apps/whatsapp). Mirrors the `auth` job.
-  # Its own id and name: the job named `whatsapp` below is the Python service in
-  # legacy/whatsapp, which stays until the staging cutover, and branch protection
-  # matches check names. `--filter ansari-whatsapp...` selects the app and its
+  # Its id and name say "service" because a job named `whatsapp` used to check
+  # the Python service this app ports. That job was removed (#462: no CI
+  # job builds, lints or tests the old projects under legacy/). `--filter ansari-whatsapp...` selects the app and its
   # workspace deps (the two config packages, which define no tasks, so expect
   # "3 packages in scope, 1 task" per step). Nothing in the tests reaches the
   # network: every outside service is a fake or a mock.
@@ -288,36 +288,6 @@ jobs:
       # an existing failure mode earlier rather than inventing a new one.
       - name: Build
         run: pnpm exec turbo run build --filter ansari-frontend...
-
-  # Python WhatsApp service (spec 321). Not part of the pnpm/turbo graph, so it
-  # gets its own job. conftest.py supplies mock-mode defaults, so no env or
-  # repository secrets are needed.
-  whatsapp:
-    name: whatsapp (lint, format, test)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: legacy/whatsapp
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          # Same uv as legacy/whatsapp/Dockerfile, so CI tests what ships. Change both together.
-          version: "0.9.13"
-
-      - name: Install
-        run: uv sync --frozen --extra dev
-
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Format check
-        run: uv run ruff format --check .
-
-      - name: Test
-        run: uv run pytest tests/ -v
 
   gitleaks:
     name: gitleaks (secret scan)

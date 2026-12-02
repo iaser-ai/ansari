@@ -95,8 +95,8 @@ describe('the CI job', () => {
     expect(ci).toContain("grep -v '^#' apps/whatsapp/.env.ci >> \"$GITHUB_ENV\"");
   });
 
-  it('keeps the Python service\'s own job under its own name', () => {
-    expect(ci).toContain('name: whatsapp (lint, format, test)');
+  it('has its own name, and the Python service has no job (#462: CI runs nothing on legacy/)', () => {
+    expect(ci).not.toContain('name: whatsapp (lint, format, test)');
     expect(ci).toContain('name: whatsapp service (lint, typecheck, test, build)');
   });
 });

@@ -6,7 +6,7 @@ never deployed, in no image.
 | Scan | Reads | Rule |
 |---|---|---|
 | `tests/railway-env.test.ts` (scan 6, #314, #377) | every app's `src/` and `lib/`, every package, the api and auth scripts and config files | no code reads a `RAILWAY_*` variable |
-| `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks | the removed leaderboard secret's variable is named nowhere current |
+| `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks outside `legacy/` | the removed leaderboard secret's variable is named nowhere current |
 
 The scan numbers continue those of `apps/api/tests/source-scan/`, where scans 1 to 5
 (and these two, until issue #458) live. A scan belongs **there** when it reads apps/api

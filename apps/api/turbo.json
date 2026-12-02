@@ -39,8 +39,10 @@
     // The entries after it were found by tracing every file this suite opens
     // outside apps/api (issue #458), and each is read by a test that stays here:
     // the root turbo.json and apps/auth's Dockerfile and env templates by
-    // source-scan 4; legacy/frontend-web's Dockerfile and sources by
-    // cutover-docs.test.ts (#416); SECURITY.md, apps/mcp/README.md, the two
+    // source-scan 4; legacy/frontend-web's sources by cutover-docs.test.ts,
+    // which opens none of them and only checks that each path the cutover
+    // documents name exists (#416; the test of their contents, and the
+    // Dockerfile input only it needed, went with #462); SECURITY.md, apps/mcp/README.md, the two
     // named test files and legacy/frontend-web/README.md by the doc tests that
     // check every path a document names still exists; the three tsconfig.json
     // files by vite, which resolves one for each auth and types module it
@@ -50,7 +52,7 @@
     // NOT here, on purpose (issue #458): any glob that takes in every app, a whole
     // package tree or the whole repository. The scans that read those (scan 6,
     // RAILWAY_* names in every app and package; scan 7, the removed leaderboard
-    // variable in every tracked file) are in apps/repo-scans, whose test task is
+    // variable in every tracked file outside legacy/) are in apps/repo-scans, whose test task is
     // never cached. Listing their trees here made this suite, the slowest in
     // the repo, miss its cache on nearly every pull request. A new test that
     // reads a tree this list cannot name goes there, not here;
@@ -89,7 +91,6 @@
         "$TURBO_ROOT$/packages/auth/tsconfig.json",
         "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
         "$TURBO_ROOT$/packages/types/tsconfig.json",
-        "$TURBO_ROOT$/legacy/frontend-web/Dockerfile",
         "$TURBO_ROOT$/legacy/frontend-web/README.md",
         "$TURBO_ROOT$/legacy/frontend-web/src/**"
       ]
@@ -136,7 +137,6 @@
         "$TURBO_ROOT$/packages/auth/tsconfig.json",
         "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
         "$TURBO_ROOT$/packages/types/tsconfig.json",
-        "$TURBO_ROOT$/legacy/frontend-web/Dockerfile",
         "$TURBO_ROOT$/legacy/frontend-web/README.md",
         "$TURBO_ROOT$/legacy/frontend-web/src/**"
       ]

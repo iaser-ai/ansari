@@ -6,27 +6,27 @@ migration runbook were both proven in real releases on 2026-08-02.
 
 ## Deployment model
 
-- **`develop`** is the integration branch. It is protected: PRs only, with the
-  required CI checks from `.github/workflows/ci.yml` —
-  `backend (lint, typecheck, test, build)`, `frontend (lint, typecheck)`, and
-  `gitleaks (secret scan)`. Of these, `develop`'s protection currently *requires*
-  `backend (lint, typecheck, test, build)` and `gitleaks (secret scan)`.
+- **`develop`** is the integration branch. It is protected: PRs only, with seven
+  required CI checks, which are every job of `.github/workflows/ci.yml`:
+  `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
+  `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
+  `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)` and
+  `whatsapp service (lint, typecheck, test, build)`. One more check is
+  not required: `MCP application` (`.github/workflows/mcp.yml`), which runs
+  only on pull requests that touch its paths. No CI job builds, lints or tests
+  the old projects under `legacy/`.
 
-  > **Naming note (spec 48) — deferred follow-up, not an action before merge.**
-  > The first check's name looks stale and is stale **on purpose**. The monorepo
-  > restructure moved the backend app under `apps/api/` and renamed that CI job's
-  > **ID** to `api`, but its **emitted name** is deliberately left as
-  > `backend (lint, typecheck, test, build)`.
-  >
-  > Required status checks are matched by **name**. Changing what the job emits
-  > would mean the required check never reports again, leaving every PR
-  > unmergeable until a repo admin edits the protection rule — and a job's ID and
-  > emitted name are independent, so keeping the name costs nothing.
-  >
-  > Renaming it is a follow-up that must be done as one coordinated change: edit
-  > `develop`'s required-check name **and** the `name:` line in
-  > `.github/workflows/ci.yml` together. It needs repo-admin access. Do not change
-  > either half on its own.
+  > **Renaming a job, or changing which checks are required.** Required status
+  > checks are matched by the **name** a job emits, not by its id. A required
+  > job renamed on its own never reports under the old name again, which leaves
+  > every PR unmergeable until a repo admin edits the protection rule. So change
+  > the rule on `develop` **and** the `name:` line in `.github/workflows/ci.yml`
+  > together, as one coordinated change; it needs repo-admin access. In the same
+  > pull request, update the recorded list at the top of
+  > `apps/api/tests/contributor-docs.test.ts`: that test cannot read branch
+  > protection, so the list is the record, and it fails until this paragraph
+  > and [CONTRIBUTING.md](CONTRIBUTING.md) agree with it. Read the rule with
+  > `gh api repos/iaser-ai/ansari/branches/develop/protection/required_status_checks`.
 > ### Railway service configuration (spec 48 — monorepo layout)
 >
 > The services build with the **repo root** as their Root Directory: the pnpm
