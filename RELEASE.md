@@ -528,7 +528,11 @@ still set: the previous code compares against the static secret again, so do ste
 the release is settled. **Production, from 2026-12-02, the variable is deleted** (step 7, owner's
 statement): redeploying the previous `backend` as it stands would answer every request to the
 endpoint with 503 `not_configured`. Set step 7's variable on `backend` again first, then
-redeploy. The `api` rows in the auth database stay and are inert under the
+redeploy. Its value is a static secret that the client also holds. If the old value was not
+kept, generate a new one of at least 32 characters and hand it to the client's operator. A
+client already using its `ansari_api_` key gets 401 from the previous `backend` until it has
+that static secret again, so a rollback is an outage for that client until its operator acts.
+Never set the variable to the client's `ansari_api_` key. The `api` rows in the auth database stay and are inert under the
 old code. The middleware goes with the code: the previous `backend` has no service-wide cap.
 
 **Later contract changes to the verify answers ship in two releases.** `backend` accepts only
@@ -542,7 +546,12 @@ to any verify answer on auth turns every `mcp-complete` and chat-completions req
   previous good deployment → **Redeploy**. No git operation required. Re-run
   the health checks on both domains afterwards. **Production, a deployment before #441
   (`3b77c3a8` or earlier):** set the variable that step 7 of "The API key release (#441)" deleted
-  on 2026-12-02 on `backend` again first; without it the old endpoint answers 503 `not_configured`. Follow up by reverting the
+  on 2026-12-02 on `backend` again first; without it the old endpoint answers 503 `not_configured`.
+  Its value is a static secret that the client also holds. If the old value was not kept,
+  generate a new one of at least 32 characters and hand it to the client's operator. A client
+  already using its `ansari_api_` key gets 401 from the previous `backend` until it has that
+  static secret again, so the rollback is an outage for that client until its operator acts.
+  Never set the variable to the client's `ansari_api_` key. Follow up by reverting the
   offending change on `develop` through the normal PR flow — never by
   force-pushing `main`.
 - **Within 24 hours of the Better Auth cutover:** follow
