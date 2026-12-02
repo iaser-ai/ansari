@@ -69,3 +69,10 @@ Mutation checks: dropping `eval` from RELEASE.md's list fails the RELEASE.md tes
 - codex: REQUEST_CHANGES. Real: `arch.md` line 81 still said "the job named `whatsapp` is still the
   Python one"; fixed. Not acted on: the three commits without the `[Bugfix #462]` prefix are porch's
   own `chore(porch)` state commits.
+- claude: COMMENT. Taken: the stated count ("seven") is now checked against the record's length,
+  and the "every job of ci.yml" clause is checked in both documents; `.yaml` workflows are read
+  too. Not taken: handling `on:` written as a string or list, and YAML-aware comment stripping
+  (neither form exists in the workflows). Its "repository moved" warning is my own arch.md commit,
+  made while it was reading.
+- After round 1 only `contributor-docs.test.ts` changed; that file was rerun alone (16 pass, count
+  mutation fails as it should). The full serial run was on the commit before.

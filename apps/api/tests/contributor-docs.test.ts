@@ -64,7 +64,7 @@ const recordedSplit = { required: [...REQUIRED_ON_DEVELOP].sort(), notRequired: 
 const emittedChecks = (): string[] => {
   const dir = resolve(repoRoot, '.github/workflows');
   return readdirSync(dir)
-    .filter((f) => f.endsWith('.yml'))
+    .filter((f) => /\.ya?ml$/.test(f))
     .map((f) => parse(readFileSync(resolve(dir, f), 'utf8')) as { on: object; jobs: Record<string, { name: string }> })
     .filter((workflow) => 'pull_request' in workflow.on)
     .flatMap((workflow) => Object.values(workflow.jobs).map((j) => j.name));
@@ -83,6 +83,9 @@ const checksNamed = (doc: string, opening: string) => {
   const passage = [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join(' ').replace(/\s+/g, ' ');
   const sides = passage.split('not required');
   expect(sides.length, 'the passage must say "not required" exactly once').toBe(2);
+  // The count the passage states is the length of the record, in words.
+  const count = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][REQUIRED_ON_DEVELOP.length];
+  expect(sides[0], `the passage must say "${count}" required checks`).toMatch(new RegExp(`\\b${count}\\b[^.]*\\bchecks\\b`));
   const known = [...REQUIRED_ON_DEVELOP, ...RUN_BUT_NOT_REQUIRED, ...emittedChecks()];
   const names = (text: string) => [...new Set(known)].filter((check) => text.includes(`\`${check}\``)).sort();
   return { required: names(sides[0]), notRequired: names(sides[1]) };
@@ -182,6 +185,14 @@ describe('CONTRIBUTING.md', () => {
     // added or renamed fails here until the record and the documents say which.
     expect([...emittedChecks()].sort()).toEqual([...REQUIRED_ON_DEVELOP, ...RUN_BUT_NOT_REQUIRED].sort());
     expect(checksNamed(doc, '- CI must be green before a PR can merge')).toEqual(recordedSplit);
+    // Both documents say the required checks are every job of ci.yml. A job
+    // added there without being required makes that sentence false: reword both.
+    const ci = parse(readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8'));
+    const ciJobs = Object.values(ci.jobs as Record<string, { name: string }>).map((j) => j.name);
+    expect(ciJobs.sort()).toEqual(recordedSplit.required);
+    for (const file of ['CONTRIBUTING.md', 'RELEASE.md']) {
+      expect(readFileSync(resolve(repoRoot, file), 'utf8'), file).toMatch(/which are every job of\s+`\.github\/workflows\/ci\.yml`/);
+    }
   });
 
   it('only names secret-scan files that exist', () => {
@@ -216,7 +227,7 @@ describe('CONTRIBUTING.md', () => {
 describe('CI workflows', () => {
   it('run nothing on the old projects under legacy/ (owner, 2026-12-02; #462)', () => {
     const dir = resolve(repoRoot, '.github/workflows');
-    const files = readdirSync(dir).filter((f) => f.endsWith('.yml'));
+    const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
     expect(files).toContain('ci.yml');
     // Comments may still say what a job once checked; a path in a step, a
     // working directory or a trigger filter may not.
