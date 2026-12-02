@@ -5,7 +5,8 @@
 // which are created in process the way a key made outside the script would be.
 // Spec 314's apps/auth scenarios 1–10, 12, 13 and 15 are here; 11 is in
 // blocked-paths.test.ts, 14 in service-keys.test.ts, and the Sentry leg of 12
-// in service-verify-sentry.test.ts.
+// in service-verify-sentry.test.ts. The `api` service (#441) and the
+// registry dispatch are in service-verify-api.test.ts.
 import { inspect } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ let serviceAlerts: ReturnType<typeof createMcpVerifyAlerts>;
 
 function startVerifyService(): Promise<Service> {
   verifyAlerts = createMcpVerifyAlerts({ send: (alert) => alerts.push(alert), now: clock.now });
-  return startService({ verify: { alerts: verifyAlerts, now: clock.now } });
+  return startService({ verify: { alerts: { 'ansari-mcp': verifyAlerts }, now: clock.now } });
 }
 
 type ServiceName = serviceUsers.ServiceName;
@@ -71,6 +72,12 @@ const LIMIT_FLAGS: Record<ServiceName, string[]> = {
     '--client-id', 'ansari-mcp-production',
   ],
   whatsapp: ['--rate-max', '60', '--rate-window', '60', '--daily', '3000'],
+  api: [
+    '--rate-max', String(limits.API_KEY_INITIAL.rateLimitMax),
+    '--rate-window', String(limits.API_KEY_INITIAL.rateLimitTimeWindow / 1000),
+    '--daily', String(limits.API_KEY_INITIAL.refillAmount),
+    '--client-id', 'leaderboard-islamicmmlu',
+  ],
 };
 
 async function serviceUserOf(on: Service, name: ServiceName): Promise<string> {
@@ -132,6 +139,11 @@ async function post(body: unknown, opts: PostOptions = {}): Promise<Answer> {
 
 const verify = (key: string, opts: PostOptions = {}) => post({ key, permissions: MCP }, opts);
 
+// The exact bodies apps/api accepts (its schemas are strict). If a change makes
+// one of these assertions need a new field, it is a TWO-RELEASE change: apps/api
+// accepting the new shape ships first, then apps/auth sending it. Changing the
+// expectation here and the route in one release turns every `mcp-complete` and
+// api request into 503 while apps/api is behind.
 const REFUSED = '{"valid":false}';
 const INVALID = '{"message":"Invalid request"}';
 const INTERNAL = '{"message":"Internal error"}';

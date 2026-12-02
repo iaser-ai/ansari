@@ -1,0 +1,38 @@
+I'll review phase 3 by reading the actual implementation files.I read the phase-3 implementation and its tests from disk, plus the phase-1/2 artifacts the contract depends on (`packages/auth/src/service-users.ts`, `limits.ts`, `apps/auth/src/routes/service-verify.ts`) and the base MCP call sites and stubs.
+
+## Iteration-1 items: all resolved
+
+| Item | State |
+|---|---|
+| Codex: valid answer not `.strict()` | Fixed. `answerSchemaFor()` (`client.ts:197-203`) is `.strict()` on the valid branch for both services. The two new cases (`'a valid answer that also says limited'`, `'a valid answer with an extra field'`) are now genuinely decisive on both paths (`verify-service-key.test.ts:286-287`, `:304-305`) — with a non-strict valid branch they would parse and resolve as valid. Builder's rebuttal that no test was *failing* is correct: the case Codex cited lacked `client_id`/`key_id` and failed the valid branch for that reason, so it passed before and after. |
+| Claude: permission-set order not pinned | Fixed: `JSON.stringify(contract.permissions) === JSON.stringify(entry.permissions)` (`:183`) pins resource and action order — which matters because `isPermissionSetOf` in `service-verify.ts:115-129` compares `Object.entries` positionally. |
+| Claude: `LIMITED_KEY_MAX_HOLD_MS` hand-copied | Fixed: `limited-keys.test.ts:51-57` derives the expected value from `SERVICES[*].bounds.rateLimitTimeWindow.max` over verifiable entries. Both are `DAY_MS` (`limits.ts:277`, `:326`), so 86,400,000 holds. |
+
+## Contract, end to end
+
+apps/auth emits exactly `{valid,client_id,key_id}` / `{valid:false}` / `{valid:false,limited:'rate',retry_after_ms}` / `{valid:false,limited:'budget'}` (`service-verify.ts:230-231`, `:261-262`), and `retryAfterMs()` returns `Math.ceil`-ed, clamped-to-`[0, longestWindowMs]` integers. apps/api's schemas accept precisely those and nothing else; `limited` is absent from the MCP union, so an MCP limited body is `AuthServiceUnavailableError`. The 24 h ceiling in the memory and the registry ceiling in apps/auth agree.
+
+MCP regression: `mcp-complete/route.ts` changed only the import (`bearerOf` from `limited-keys`) and the call (`verifyServiceKey('ansari-mcp', token)`); nothing else in the file moved. `helpers/mcp-key.ts` and `mcp-complete-key.test.ts` answer with exactly three fields (`mcp-key.ts:80`, `mcp-complete-key.test.ts:127`), so the newly strict valid branch does not touch them.
+
+Guard coverage, checked by reading (not mutating): dropping `Math.max(..., LIMITED_KEY_MIN_HOLD_MS)` breaks `it.each([0,1,999])`; dropping the `now >= until` delete breaks "an expired entry is dropped on read" (it asserts `limitedKeyHashes()` length, not just null); dropping the size clear breaks `toHaveLength(1)` in the bound test; swapping the hash input breaks the pinned digest at `:93`; using `isMcpClientId` for the leaderboard contract breaks `:225-232`. `rateLimitedFor` can never return 0, so phase 4 cannot derive `Retry-After: 0` from the memory.
+
+`z.union` with a spread of a conditional tuple and `.strict()` are both fine under zod `^4.6.7` (v4's `union` takes `readonly SomeType[]`, no tuple minimum).
+
+## Non-blocking notes
+
+1. **`rememberRateLimited` is not NaN-safe.** `Math.min(Math.max(NaN, 1_000), MAX)` is `NaN`, `now + NaN` is `NaN`, and `now >= NaN` is always false — so a `NaN` hold is remembered *forever* and `rateLimitedFor` returns `NaN`, which phase 4 would turn into `Retry-After: NaN`. Unreachable today: the only caller will pass `retryAfterMs` from the schema, which is `z.number().int().nonnegative()` (finite by construction). Either a `Number.isFinite` guard or one line in the docblock stating the precondition would make that explicit for phase 4.
+2. **The strict valid branch is now a two-sided lock.** apps/auth can no longer add a field to the `valid: true` answer without turning *both* routes into 503s. That is deliberate and documented (`client.ts:234-237`), but it is a behaviour the PR review and the runbook/arch prose in phase 5 should state, since it is stricter than what shipped with #314.
+3. Settled already and I agree with leaving them: `bearerOf` living in `limited-keys.ts` (the plan's placement; the module docblock explains it) and `>=` vs `>` at the size bound.
+
+None of these affect phase 4.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 3's per-service verify client and rate-limit memory match the plan and the apps/auth contract exactly; both iteration-1 findings are fixed and the new tests are decisive.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking.
+- Minor: `rememberRateLimited` is not NaN/Infinity-safe (a NaN hold never expires); unreachable from the schema-validated caller, worth a guard or a stated precondition before phase 4 wires it up.
+- Note for phase 5 / PR review: the valid answer is now `.strict()` on both paths, so any future field added to apps/auth's valid body fails both routes closed — intentional, but stricter than #314 shipped.

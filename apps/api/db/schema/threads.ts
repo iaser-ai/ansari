@@ -9,6 +9,8 @@ export const threads = pgTable('threads', {
   // Per-request client attribution from the X-Ansari-Client header (spec 56).
   // Nullable, no default: absent header => NULL (unchanged behavior); a malformed
   // header is stored as the sentinel 'invalid'. Orthogonal to `source`.
+  // On the two keyed routes the header never decides: `client` is the verified key's client
+  // id, and on /v1/chat/completions `source` is that same id (#314, #441).
   client: text('client'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),

@@ -1,0 +1,21 @@
+---
+VERDICT: APPROVE
+SUMMARY: Implementation is comprehensive, fail-closed, well tested, and aligned with the approved specification and plan.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+
+PR_SUMMARY: |
+  ## Summary
+  Replaces the leaderboard endpoint’s static secret with per-harness Better Auth service keys. Verification, limits, attribution, failure handling, and operational cutover procedures are implemented end to end.
+
+  ## Key Changes
+  - Adds the `leaderboard` service-key registry, issuance tooling, limits, alerts, and verification contract.
+  - Updates `/api/v1/chat/completions` with per-IP limiting, remote key verification, OpenAI-compatible errors, and key-based attribution.
+  - Removes `LEADERBOARD_API_KEY` and documents the hard-switch deployment procedure.
+
+  ## Test Plan
+  - Run the serial API, auth, WhatsApp, eval, and frontend test tasks.
+  - Verify production-shaped boots and the removal scan.
+  - After staging deployment, complete spec scenario 25 with an issued staging key before production promotion.

@@ -1,13 +1,15 @@
-# Service keys runbook (spec 329)
+# Service keys runbook (specs 329, 314, 441)
 
 How the operator issues, hands off, rotates, changes and revokes a service's API key, applies
-the migration they depend on, and answers the alerts the WhatsApp token exchange raises. The
+the migration they depend on, and answers the alerts the key routes raise. The
 design and its reasons are in `codev/specs/329-apps-auth-service-api-keys-bet.md`. The
-`ansari-mcp` key (#314) has its own section,
-[The `ansari-mcp` key](#the-ansari-mcp-key-314): its issuance, handoff, limits and alerts differ;
-the script, revocation, the key log and secret scanning are shared.
+sections up to [Secret scanning](#secret-scanning) are written for the WhatsApp key. Each other
+service has its own section: [The `ansari-mcp` key](#the-ansari-mcp-key-314) (#314) and
+[The `api` key](#the-api-key-441) (#441). Their issuance, handoff, limits and
+alerts differ; the script, revocation, the key log and secret scanning are shared.
 
-A **service** (the WhatsApp service, or `ansari-mcp`, #314) is one auth user with no
+A **service** (`whatsapp`, `ansari-mcp` or `api`: every entry of `SERVICES` in
+`packages/auth/src/service-users.ts`) is one auth user with no
 credential, under `@noreply.askansari.ai`, found by its `{provider_id: 'service', account_id:
 <name>}` account row. Its **keys** are rows in `auth.apikey`, created through the
 `@better-auth/api-key` plugin in process. The plugin's HTTP surface is blocked, so
@@ -274,12 +276,14 @@ per prefix, with exactly these patterns (the `.source` of `SECRET_SCANNING_PATTE
 |---|---|
 | `whatsapp` | `ansari_wa_(?:(?:development\|staging\|production)_)?[A-Za-z]{64}` |
 | `ansari-mcp` | `ansari_mcp_(?:development\|staging\|production)_[A-Za-z]{64}` |
+| `api` | `ansari_api_(?:development\|staging\|production)_[A-Za-z]{64}` |
 
-These replace the patterns registered before #314 (`ansari_wa_[A-Za-z]{64}` and
+The first two replace the patterns registered before #314 (`ansari_wa_[A-Za-z]{64}` and
 `ansari_mcp_[A-Za-z]{64}`), which miss an environment-labelled key: edit each pattern in place.
+The `api` pattern is new with #441: register it when the first `api` key is issued.
 The WhatsApp pattern's environment segment is optional while unlabelled WhatsApp keys are live
-(next paragraphs); the `ansari-mcp` pattern's is not, since no unlabelled MCP key can exist (its
-key path ships with #314).
+(next paragraphs); the `ansari-mcp` and `api` patterns' is not, since no unlabelled key
+of either service can exist (their key paths ship with #314 and #441).
 
 When one fires: **revoke the key at once** (`list`, then `revoke`), rotate so the consumer keeps
 working, check the alerts and the key's last request for use you cannot explain, and record it in
@@ -295,8 +299,9 @@ remove it.
 
 **Environment labels (#314 Amendments 2 and 3, owner 2026-11-12).** Keys are now issued as
 `ansari_<service>_<ENVIRONMENT>_` followed by 64 letters, where `ENVIRONMENT` is the issuing auth
-service's (`development`, `staging` or `production`). Both routes (the WhatsApp exchange and the
-MCP verify route) serve only a key whose stored prefix names their own service and their own
+service's (`development`, `staging` or `production`). Both routes (the WhatsApp exchange, and the
+verify route for each service it serves) serve only a key whose stored prefix names the service
+asked for and their own
 `ENVIRONMENT`; any other prefix (another environment's, another service's, a hand-made one) is
 their ordinary refusal (401 / `{"valid":false}`). The only exception is the compatibility window
 below.
@@ -309,7 +314,7 @@ compatibility window.
 **Rotate legacy keys (the compatibility window, WhatsApp only).** An unlabelled WhatsApp key
 (`ansari_wa_`, or the pre-rename `wa_`, followed directly by 64 letters; `list` shows its
 `prefix`) is still accepted while `LEGACY_UNLABELLED_KEYS` is `true` (`LEGACY_PREFIXES` in
-`service-users.ts`). `ansari-mcp` has no window: its verify route accepts only labelled keys.
+`service-users.ts`). `ansari-mcp` and `api` have no window: the verify route accepts only labelled keys of either.
 Before this deploys, `list ansari-mcp` on each auth database should show no key with the bare
 `ansari_mcp_` prefix; one made by hand on staging would be refused, so rotate it. Replace it, never reissue it in place: `rotate <service> …` in
 that environment's auth shell (a labelled key), hand it off to the consumer's variable, then
@@ -325,6 +330,7 @@ these strings to the code):
 |---|---|
 | `whatsapp` | `ansari_wa_(?:development\|staging\|production)_[A-Za-z]{64}` |
 | `ansari-mcp` | `ansari_mcp_(?:development\|staging\|production)_[A-Za-z]{64}` |
+| `api` | `ansari_api_(?:development\|staging\|production)_[A-Za-z]{64}` |
 
 The follow-up issue that closes the window is opened with this change's enforcement step.
 
@@ -485,3 +491,247 @@ that `/api/auth/api-key/verify` (any case, trailing slash) is refused. A failure
 bump until the blocked paths are re-checked by the security architect. Also re-read the plugin's
 changelog for verify's refusal codes and its expiry behaviour (it deletes an expired key on
 presentation, so expiry is never used on a key whose history matters).
+
+## The `api` key (#441)
+
+`POST /api/v1/chat/completions` on apps/api (the OpenAI-compatible endpoint) takes an `api` key
+as `Authorization: Bearer <key>` and asks apps/auth whether it is good at
+`POST /api/service/verify-key` on every request, as `mcp-complete` does. An `api` key belongs to
+one **client**: an evaluation harness such as the leaderboard's, a partner integration. The
+leaderboard is one client among any number, and nothing in apps/api is specific to it. The
+static secret the endpoint compared against before #441, a variable on apps/api, is gone: no
+code reads that variable, and the old secret presented as a bearer is an unknown key (401). There is no log-only mode and no period that accepts both. The
+design is in `codev/specs/441-leaderboard-endpoint-api-v1-ch.md`. The [script](#the-script),
+[revocation](#revocation-and-pruning), the [key log](#key-log) and
+[secret scanning](#secret-scanning) are the same as for WhatsApp; what differs is below.
+
+### Issuance
+
+**One live key per client**, so each client can be rotated, revoked, limited and counted alone:
+
+1. Once per auth database: `create-service api`, then `create-service api --confirm api`.
+2. Per client: `create-key api --rate-max 300 --rate-window 60 --daily 50000 --name
+   <client and date> --client-id <its id>`, read the shown user, then repeat with
+   `--confirm <user id>`. These are the initial values (`API_KEY_INITIAL`); see
+   [Limits](#limits-2).
+3. Hand the key off (next section) before you do anything else in the shell.
+
+`--client-id` is **required** and names the client: 1 to 64 lowercase letters, digits, dots,
+underscores and hyphens, starting with a letter or digit. The leaderboard's key is issued with
+`--client-id leaderboard`; a second harness or a partner gets its own (`leaderboard-<name>`,
+`<partner>`). Reserved, and refused with nothing written on `create-key` and on `rotate`:
+`invalid`, `web`, `legacy`, `ai-skill`, `whatsapp`, `api`, and anything starting with
+`askansari-` or `ansari-mcp`. `--daily` is required as for every key: an `api` key always has a
+daily refill.
+
+**What the client id decides.** It is the only thing that does, and it comes from apps/auth's
+answer for the verified key, never from the request:
+
+- the `source` **and** the `client` of every thread and message the key writes are the client
+  id. A different or malformed `X-Ansari-Client` header is ignored (Sentry warning
+  `chat-completions client mismatch`, at most once per key every 5 minutes), and `?src=` is not
+  read;
+- the threads' owner is **that client's own system user** in the app database, created on its
+  first request: `system_key` `client:<client id>`, address
+  `client-<client id>@system.ansari.chat`. There is no exception for any client: the
+  leaderboard's key, with client id `leaderboard`, writes under `client:leaderboard`. The
+  threads the endpoint wrote before #441 stay where they are, under the old `leaderboard` system
+  user (`system_key` `leaderboard`); both sets carry `source = 'leaderboard'`, so a query by
+  source finds all of them, and a query by owner finds one set. A system
+  user in the app database and the `api` service user in the auth database are different rows
+  in different databases; nothing joins them.
+
+So choose the id with care: it is how that client's traffic is found later, and changing it
+later starts a new source and a new owner.
+
+**One live key per client id.** Limits are per key, so a second live key would double a
+client's limits. `create-key` refuses a client id that already has a live (`enabled`) key in
+that database, names that key's id and writes nothing; a revoked key does not count. The one
+way to issue a second key for a client is `rotate` ([Rotation](#rotation-2)). The check is made
+by the script when it runs: two operators issuing for the same client at the same moment could
+both pass it, so issuance stays a one-operator procedure, and `list api` shows every key.
+
+**The first issuance, in each environment, happens before the merge that carries #441.** That
+merge deploys apps/auth and apps/api together (both watch `packages/**`), and from the moment
+the new apps/api is live the old secret is dead. So the keys must exist first:
+
+- Run the script **from a checkout of the release commit, in an off-Railway shell** that reaches
+  that environment's auth database (the checkout over the Tailscale route that
+  [The script](#the-script) describes), from `apps/auth/`, with apps/auth's env for that
+  environment and `ENVIRONMENT` exported as the service has it. In a checkout the command is
+  `pnpm exec tsx scripts/service-keys.ts …`.
+- **The auth service's Railway shell cannot do it yet.** It runs the deployed code, whose script
+  does not know the `api` service and refuses it as unknown.
+- The rows this makes are inert until the merge: the deployed verify route answers 400 to the
+  `api` permission set before any key is touched, and the WhatsApp exchange asks for a
+  permission these keys lack. A client that tries its new key early gets 401 from the old
+  apps/api.
+- Staging first. Production's keys are issued only after the staging run (`RELEASE.md`).
+
+After the merge, issuance is the ordinary procedure in the auth service's Railway shell.
+
+**If the keys were not made before the merge,** every request gets 401
+`invalid_api_key` from the moment the new apps/api is live. Nothing is served and nothing is
+corrupted. The repair is the ordinary issuance and a handoff; the endpoint is closed to
+its clients until then. The old secret cannot be brought back without reverting the release.
+
+### The handoff
+
+The consumer is a client this repository does not contain (a harness, a partner's service), run
+by someone the owner knows. The
+rule of [The handoff](#the-handoff) holds in spirit: the key goes **straight from the terminal
+into the client operator's secret store** (the variable or secret their client reads its API
+key from), over a channel the owner trusts for secrets, and nowhere else: not a ticket, a
+document, a commit or a shell history file. Then clear the terminal. A key that was pasted
+anywhere else is leaked: rotate and revoke.
+
+Tell the client's operator:
+
+- The header is exactly `Authorization: Bearer <key>`: the word `Bearer`, one space, the key,
+  nothing after it. This is what an OpenAI client sends when the key is set as its API key. A
+  bare key, a second token or a key with whitespace is 401 without a call to apps/auth.
+- The key is `ansari_api_<environment>_` and 64 letters, and works only against the environment
+  it was issued in. A staging key at production is 401.
+- What their client sees at a limit or during an outage ([Limits](#limits-2)), and that 429
+  and 503 are to be retried while 401 is not.
+- Not to switch to the new key until told that both services are live (`RELEASE.md`).
+
+### Limits
+
+| Value | Initial | Meaning |
+|---|---|---|
+| `--rate-max` / `--rate-window` | 300 per 60 s | Per key. A harness with many workers stays under it; a leaked key is bounded to 300 facilitator runs a minute. |
+| `--daily` | 50,000 | The daily budget, refilled every 24 h: two full runs of a 10,000-question benchmark on each of the two served model ids, with 10,000 left for retries and refused attempts (below). |
+| apps/api per-IP cap | 600 per minute, per client IP | `API_IP_RATE_LIMIT_PER_MINUTE` on apps/api, default 600: the service-wide middleware (`apps/api/src/middleware.ts`) counts every request to this endpoint against it before the key is verified, so garbage keys cannot drive load onto apps/auth. Twice a key's initial window, so a client under its key's limit never meets it. **It is per client IP and per apps/api instance, never per key, and every client behind one IP shares it:** two keys at 300 a minute each, sent from one address, meet it exactly. |
+
+These values are **judgement, not measurement** (owner, spec 441): the real run size and a
+client's parallelism are not known here. Change a key's values with `update-limits`, no deploy.
+The accepted ranges (`API_KEY_BOUNDS` in `packages/auth/src/limits.ts`) equal the other
+services'. **Keep `API_IP_RATE_LIMIT_PER_MINUTE` above every `api` key's rate per minute.** The
+cap is per minute and a key's window is not (1 second to 24 hours), so compare rates, never
+`--rate-max` alone: a key's rate per minute is `--rate-max` when `--rate-window` is 60 or more,
+and `--rate-max` times the number of windows in a minute (rounded up) when it is less. 500 per
+5 s reads as "below 600" and is 6,000 a minute. `create-key`, `rotate` and `update-limits`
+print the key's rate per minute for you, and a `!!` line when it is not below the default 600.
+When it is not, raise the variable on apps/api **first** (a Railway variable, no code change),
+or the per-IP cap answers a client on one IP before its key's own limit does. The script cannot
+see apps/api's variable: it compares against the default only. At 300 a minute a 10,000-question run takes at least 34 minutes; a
+faster client is held at the window by 429s.
+
+**The per-IP cap is service-wide** (#441, Amendment A3). The same variable is the number for
+every `/api/*` request on apps/api, counted by the middleware before any route runs:
+
+| Request | Counted |
+|---|---|
+| `/api/v1/chat/completions` | per IP, whatever the bearer |
+| any other request with `Authorization: Bearer …` | per IP **and** bearer (so every WhatsApp user, arriving from the WhatsApp service's one address with their own token, has their own count) |
+| any other request without a bearer | per IP |
+| `GET /api/health`, CORS preflights (`OPTIONS`), `/api/v2/users/refresh_token` | never |
+| `/api/v2/mcp-complete` | not by the middleware: its own 120 a minute per IP, in the route, is unchanged |
+
+The sign-in limits of the `/v2/users` routes are unchanged and still answer first. The IP is the
+edge's `X-Real-IP` only. **A request that arrives without that header** (a caller on Railway's
+private network, local development) is counted as `127.0.0.1`: all such requests share one count
+on the keyed and the no-bearer rules, so do not point a client of this endpoint, or an anonymous
+caller, at apps/api's private address. The counts are in memory, per apps/api instance.
+
+**What a client sees.** Every answer is in the OpenAI error shape,
+`{"error": {"message", "type", "code"}}`. On each of these nothing is persisted and no model is
+called:
+
+| Cause | Status | `type` | `code` | `Retry-After` |
+|---|---|---|---|---|
+| No bearer, a malformed one, or a key apps/auth refuses (unknown, revoked, another service's, another environment's, the old static secret) | 401 | `invalid_request_error` | `invalid_api_key` | none |
+| The key's rate-limit window is full | 429 | `rate_limit_error` | `rate_limit_exceeded` | seconds until the window frees, rounded up, never below 1 |
+| The key's daily budget is spent | 429 | `insufficient_quota` | `insufficient_quota` | none: the refill is daily |
+| The per-IP cap | 429 | `rate_limit_error` | `rate_limit_exceeded` | seconds until its window resets |
+| apps/auth unreachable, slower than apps/api's client timeout (3 s), or answering outside the contract; apps/auth not configured on that apps/api | 503 | `server_error` | `auth_unavailable` | none |
+
+The 429 at a limit (where `mcp-complete` answers 401) is deliberate: an OpenAI client waits and
+retries on 429 and stops on 401, so a client at its window slows down instead of recording
+failures as answers. Only a live `api` key can reach a limit answer, so it tells nothing
+to anyone who does not already hold one. `insufficient_quota` is read by clients as final:
+`update-limits` (it sets the key's remaining budget to the new `--daily` at once) or wait for
+the refill.
+
+**What a refusal costs the key.** Each request that reaches apps/auth is one verify, and each
+verify spends one unit of the key's budget and one slot of its window. Three facts follow:
+
+- **A verify refused for the window has already spent its unit of budget** (the plugin's
+  behaviour, pinned by a test). So that a client waiting at its window does not drain its day,
+  apps/api remembers a rate-limit answer for the time apps/auth stated (at least 1 s, at most
+  the key's window) and answers that key 429 itself, with no call to apps/auth and nothing
+  spent. A budget answer is not remembered: an exhausted key spends nothing more.
+- **The memory is per apps/api instance.** With several instances each learns separately, so a
+  few refused attempts per window still reach apps/auth and spend a unit each. Size `--daily`
+  with that in mind; the initial 50,000 leaves 10,000 over two full runs on both model ids.
+- **The window edge.** The window frees strictly after its last millisecond, and `Retry-After`
+  is whole seconds. A caller that retries at exactly the stated millisecond gets one more 429
+  with `Retry-After: 1`, which costs one unit. A real caller arrives later than that by its own
+  latency.
+
+The memory's cost: a key **revoked while it is remembered** gets 429 instead of 401 until the
+remembered time passes, at most one window. Nothing else is cached: a valid or refused verdict
+is asked again on every request, so a revocation applies to the next request.
+
+**Accepted residual on limit answers.** A limit refusal comes from the plugin without the key's
+row, so the owner and the prefix are not checked on it. A key made outside the script, carrying
+the `api` permission but owned by another user, is answered "limited" where it would
+otherwise be refused. It is never served, and only someone with write access to `auth.apikey`
+can make one.
+
+**An apps/auth outage mid-run** fails each affected request with the 503 above inside the 3 s
+timeout. It is never a 200 with an empty or partial answer, so a submission is delayed, not
+corrupted. Log lines on apps/api: `[api-key] chat-completions key verdict` (`{verdict,
+keyId}`, with the Sentry tag `api_key_verdict`: `valid`, `missing`, `refused`,
+`limited` or `unverified`) and `[api-key] chat-completions key verify unavailable`.
+
+### Alerts
+
+Every verify alert is one Sentry event `auth: api key verify alert: <kind>`, tagged
+`alert: api-verify-<kind>`, with key ids, counts, thresholds and windows only, on the
+terms of the WhatsApp [Alerts](#alerts): at most once per 5-minute window, refusing nothing.
+The MCP alerts keep their own message and `mcp-verify-<kind>` tags; a refusal is counted for
+the service the request asked for.
+
+The thresholds are not the one-third rule of the other two services. A benchmark run is a
+planned burst, and an alert that fired on every run would be ignored.
+
+| `kind` | Means | Do |
+|---|---|---|
+| `key-window-volume` | One key made `API_VERIFY_KEY_ALERT` (200) verifies inside its 60 s window: two thirds of its cap. At most once per key every 5 minutes. | Expected from a client running close to its window. Unexpected outside a run you know of: treat the key as leaked. |
+| `key-daily-volume` | One key made `API_VERIFY_DAILY_ALERT` (30,000) verifies since its daily refill: more than two runs. | Ask the client's operator what ran. Traffic you trust: `update-limits` before the budget ends a run. Otherwise treat the key as leaked. |
+| `key-refused` (`USAGE_EXCEEDED` / `RATE_LIMITED`) | The key hit its budget or window; its client is getting 429. Once per window per code. | `RATE_LIMITED` during a run is the limit doing its work. `USAGE_EXCEEDED` ends a run: confirm the traffic is real, then `update-limits`; if not, rotate and revoke. |
+| `unauthorized-volume` | Plain `valid: false` answers to `api` key requests reached 20 in a window. A limit answer is **not** counted here (a burst at the window is not guessing); for `ansari-mcp` it still is. | A revoked key, the old static secret or a key of another service or environment in a client, or someone guessing. Check with the clients' operators against `list api`. (A request without a well-formed bearer never reaches this route: apps/api records it as verdict `missing`.) |
+| `service-user-unresolvable` | The `api` service user is missing or not unique: a valid key's verify is a 500, so its request is 503. | `list api`; if it reports no or several service users, report to the security architect before changing anything. |
+| `client-id-invalid` | The plugin accepted a key whose `client_id` is missing or breaks the client-id rule (a key made outside the script); its caller got `valid: false`. The event names its `keyId`. | Revoke that key and issue a proper one with the script. Record how it came to exist in the key log. |
+
+On apps/api, the Sentry warning `chat-completions client mismatch` (tags `client`,
+`header_client`) means a client sends an `X-Ansari-Client` that is not its key's client id.
+Nothing is refused; ask the client's operator to drop or correct the header.
+
+### Rotation
+
+As [Rotation](#rotation), per client. `rotate` is the only way a client gets a second live key:
+
+1. `rotate api` with the same limit flags and **the same `--client-id`** as the current key
+   (see `list`, which prints each key's client id), confirmed by id. It refuses a client id with
+   no live key (use `create-key`), and prints the `revoke` command for that client's old key.
+2. Hand the new key off to the client's operator (above), between runs.
+3. `list api`: the new key's last request moves, the old key's stops.
+4. `revoke api --key <old key id>`, confirmed by id. The next request with the old key is 401
+   (or 429 for at most one window, if it was at its window when revoked).
+5. `list api` shows one live key for the client id.
+
+**While two keys are live, the client has two sets of limits:** each key has its own window and
+its own daily budget, so the client's ceiling is doubled until the old key is revoked. A client's
+operator may take days to switch; agree the date, and revoke on it. **If both keys will be used
+from one address during the overlap**, their rates add up against the per-IP cap (two keys at
+300 a minute meet 600 exactly): raise `API_IP_RATE_LIMIT_PER_MINUTE` on apps/api first, and put
+it back after the revoke.
+
+### Key log
+
+The shared [key log](#key-log), with `api` in the Service column. Record there each
+client's key id and client id at issuance if the script's Sentry record could not be sent (the
+`!!` banner), and every scheduled rotation. Never the key.

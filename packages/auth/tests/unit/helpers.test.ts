@@ -188,6 +188,73 @@ describe('isMcpClientId (#314: shared by the script, the verify route and apps/a
   });
 });
 
+describe('isApiClientId (#441, Amendment A2: shared by the script, the verify route and apps/api)', () => {
+  const { isApiClientId, isMcpClientId, API_CLIENT_ID_RESERVED } = auth;
+
+  it.each([
+    ['leaderboard'],
+    ['leaderboard-islamicmmlu'],
+    ['muslimpedia'],
+    ['partner.name_2'],
+    ['9lives'],
+    // Near-misses of every reserved value and prefix: these name a client and must pass.
+    ['webapp'],
+    ['web-partner'],
+    ['api-partner'],
+    ['apis'],
+    ['legacy-importer'],
+    ['whatsapp-bot'],
+    ['ai-skills'],
+    ['invalid-co'],
+    ['askansari'],
+    ['ansari-mc'],
+    ['x-ansari-mcp'],
+    ['a'.repeat(64)],
+  ])('accepts %s, which parseClientId also accepts unchanged and the MCP rule refuses', (id) => {
+    expect(id.length).toBeLessThanOrEqual(64);
+    expect(isApiClientId(id)).toBe(true);
+    expect(parseClientId(id, null)).toMatchObject({ kind: 'valid', clientId: id });
+    expect(isMcpClientId(id)).toBe(false);
+  });
+
+  it('accepts exactly 64 characters and refuses 65', () => {
+    expect(isApiClientId('a'.repeat(64))).toBe(true);
+    expect(isApiClientId('a'.repeat(65))).toBe(false);
+  });
+
+  it('the reserved list is the sentinel and the source names other writers use', () => {
+    expect([...API_CLIENT_ID_RESERVED]).toEqual(['invalid', 'web', 'legacy', 'ai-skill', 'whatsapp', 'api']);
+  });
+
+  it.each([...auth.API_CLIENT_ID_RESERVED].map((id) => [id]))('refuses the reserved id %s', (id) => {
+    expect(isApiClientId(id)).toBe(false);
+  });
+
+  it.each([
+    ["an MCP key's id", 'ansari-mcp'],
+    ["an MCP key's id with a suffix", 'ansari-mcp-production'],
+    ['anything else starting with ansari-mcp', 'ansari-mcpx'],
+    ['a first-party web id', 'askansari-web'],
+    ['a first-party id of any suffix', 'askansari-x'],
+    ['a capital', 'Leaderboard'],
+    ['upper case', 'LEADERBOARD'],
+    ['a leading hyphen', '-leaderboard'],
+    ['a leading dot', '.leaderboard'],
+    ['a colon (the system-key namespace separator)', 'client:leaderboard'],
+    ['a slash', 'a/b'],
+    ['an at sign', 'a@b'],
+    ['a space', 'leaderboard x'],
+    ['a trailing newline', 'leaderboard\n'],
+    ['the empty string', ''],
+  ])('refuses %s', (_case, id) => {
+    expect(isApiClientId(id)).toBe(false);
+  });
+
+  it.each([[null], [undefined], [42], [{ clientId: 'leaderboard' }], [['leaderboard']]])('refuses a non-string (%j)', (value) => {
+    expect(isApiClientId(value)).toBe(false);
+  });
+});
+
 describe('clientIdOf (a key\'s metadata, either plugin shape)', () => {
   it.each([
     ['JSON text (plugin 1.7.7)', '{"clientId":"ansari-mcp-production"}', 'ansari-mcp-production'],

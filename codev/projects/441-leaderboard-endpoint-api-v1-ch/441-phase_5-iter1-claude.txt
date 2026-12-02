@@ -1,0 +1,41 @@
+I'll review phase_5 of this implementation. Let me start by reading the key files for this phase.I read the phase_5 deliverables from disk: the removal scan and its helpers, the three documents, the release notes, the arch pair, the turbo inputs, the new doc tests, and the state record. I also cross-checked the documented numbers and strings against the code they claim to describe.
+
+## Spec & plan adherence
+
+**Removal scan (§8, scenario 24) — complete and genuinely falsifiable.**
+`apps/api/tests/source-scan/scan.ts` scan 7 walks `git ls-files` (so untracked builder scratch — `.builder-prompt.txt`, `.builder-state.md`, which `.gitignore` does *not* cover in this worktree — is never read, which is the plan's intent and works only because those files are untracked). The design is sound in the details that usually go wrong:
+
+- The variable name is assembled (`['LEADERBOARD','API','KEY'].join('_')`), so neither `scan.ts` nor the test is a self-hit. I verified the near-miss `const LEADERBOARD_API = '/api/v1/chat/completions'` on line 86 is not a substring hit, and the test pins exactly that.
+- The three allowances are each genuinely needed — I confirmed the literal appears in `RELEASE.md:473`, `tests/config.test.ts:50-57` and `tests/boot-check.test.ts:74-77` — and `expect([...used].sort()).toEqual(...)` fails when one stops being needed. The `RELEASE.md` allowance is an **exact-line** match, and the test proves a reworded line (`delete`→`keep`) and a second mention in the same file both still hit. This closes the "allow-list drifts into a pattern" hole the plan warned about.
+- The record-dir exclusion is tested positively *and* negatively (`codev/resources/arch.md`, `codev/specs-notes.md`, `docs/codev/specs/x.md` are all hits).
+- The planted-line test mutates the file list **in memory**, not the tree, and a separate test asserts the walk actually contains `apps/api/.env.example`, `lib/config.ts`, the route, `turbo.json` and the four docs — so the two together rule out "the filter matched nothing". Floors (`>1500`) prevent an empty walk passing. Counts are printed (`0 hits in 1,558 current files`).
+- The warm-cache hazard is handled: `apps/api/turbo.json` gained `*.md`, `apps/*/*.md`, env templates, Dockerfiles and `codev/resources/**`, in **both** `test` and `test:coverage` (I diffed the two lists line by line — identical, and `turbo-coverage-inputs.test.ts` pins that), and the test header states the residual honestly.
+
+**Documents.** All accurate against the code, not just plausible:
+
+- Runbook `## The leaderboard key (#441)` covers issuance (incl. the before-the-merge off-Railway step and why the Railway shell can't do it), handoff with the exact-`Bearer` warning, the full 401/429/429/503 table, the cost of a refusal (spent unit, per-instance memory, window edge), alerts, rotation, key log and the accepted residual. The title/intro now name three services. The claim at line 604 that `update-limits` "sets the key's remaining budget to the new `--daily` at once" is true (`service-keys.ts:500`, `remaining: checked.refillAmount`); `list` printing `client_id` is true (`:319`); `?src=` not being read is true (no `src` read in the route); `RATE_LIMIT_PER_MINUTE = 600` matches `route.ts:134`.
+- `self-hosting.md`: variable row gone, the three new requirements stated, the 503-without-`AUTH_*` case stated, no command lines (the test pins `not.toMatch(/create-(?:service|key) leaderboard/)`), and the MCP paragraph reworded for the closed list.
+- `arch.md` gains a leaderboard paragraph and the architect's 2026-11-30 requirement (contract changes ship in two releases) appears in `arch.md`, `RELEASE.md` and the client comment. `arch-critical.md` is reworded **in place** — 10 facts, 26 lines, inside the 10/35 cap, no new fact.
+- `RELEASE.md`'s ordered 8 steps match §7 exactly, including the "if step 1 was skipped", the 503 window, the rollback note and the two owner steps. New doc tests assert the step **order** by index, not just presence.
+- `CONTRIBUTING.md` and `apps/api/CLAUDE.md`/`AGENTS.md` correctly needed no change (I grepped: their only mention is a layout line).
+- I grepped all of `docs/` and all non-`codev` markdown: no current document still states the old behaviour.
+
+**Existing doc-test compatibility.** I checked the assertions the new prose could trip: `release-doc.test.ts`'s endpoint extractor pulls `/api/v1/chat/completions` out of step 6 and finds its route file; `pnpm exec` escapes the script-name regex; the new section adds no `psql`; `cutover-docs.test.ts`'s "no key commands in operator docs" rule is unaffected because `RELEASE.md` is not under `docs/cutover/`.
+
+## Comments (non-blocking)
+
+1. **`/api/health` 200 is not in the evidence.** The plan's criterion is `/api/health` 200 + `GET /api/v1/chat/completions` 200 under `next start`; the record shows 503/200/401 against an unreachable database, with the reason (no Postgres server, no Docker socket) and the precedent (#314's review did the same). The decisive half for this spec — GET 200 and POST-without-key 401 under `NODE_ENV=production` with the variable absent, present, and present at a value the *old* schema rejected — is covered, and the control case (`ENVIRONMENT=development` → 500) proves the probe can fail. I'd accept it, but the architect should confirm the substitution rather than let it pass silently; the true 200 belongs to the staging run.
+2. **The `RELEASE.md` allowance forces one 190-character line** in a file otherwise wrapped at ~85 columns, because the allowance matches the whole line. Wrapping the sentence so the allowance line is only the fragment carrying the name would restore the file's formatting at no loss of strictness. Cosmetic.
+3. **The variable is now named in exactly one current place.** The runbook, self-hosting guide and `arch.md` deliberately describe it without naming it, so an operator grepping the docs for `LEADERBOARD_API_KEY` finds only `RELEASE.md` step 7. That is the right owner of the step, but a one-word mention would be unfindable without weakening the scan — noting it as an accepted consequence, not a defect.
+4. The `>1500` floors on `files.length` and `scanned` are coarse against 2,319/1,558 today. They are floors, so they can only become *more* likely to pass as the tree grows; a ratio check (`scanned / files.length`) would be slightly stronger. Minor.
+
+I did not edit, create or revert anything in the worktree, and ran no state-changing command — all findings above come from reading the files.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 5 is complete — docs, release notes and arch pair are accurate against the code, and the removal scan is negative-tested, allowance-audited and turbo-input-correct; only a documented `/api/health` evidence substitution and cosmetic nits remain.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking. (1) `/api/health` 200 evidence substituted with 503 against an unreachable database — documented, precedented by #314, deferred to the staging run; worth an explicit architect nod. (2) The exact-line `RELEASE.md` allowance forces a 190-char unwrapped line; wrapping to the name-bearing fragment would keep the strictness. (3) `LEADERBOARD_API_KEY` is now named only in `RELEASE.md` step 7 — accepted consequence of the scan. (4) `>1500` file-count floors are coarse; a ratio check would be marginally stronger.

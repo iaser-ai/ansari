@@ -1,6 +1,6 @@
 import { decodeJwt } from 'jose';
 import { z } from 'zod';
-import { isMcpClientId } from '@ansari/types/attribution';
+import { isApiClientId, isMcpClientId } from '@ansari/types/attribution';
 import { config } from '@/lib/config';
 
 /**
@@ -152,38 +152,111 @@ export function isServiceKeyShape(token: string): boolean {
   return SERVICE_KEY_SHAPE.test(token);
 }
 
-const verifyServiceKeySchema = z.union([
-  z.object({
-    valid: z.literal(true),
-    client_id: z.string().refine(isMcpClientId),
-    key_id: z.string().min(1),
-  }),
-  z.object({ valid: z.literal(false) }).strict(),
-]);
+/** The services whose keys apps/api verifies: one route each. */
+export type VerifiableService = 'ansari-mcp' | 'api';
+
+/**
+ * What apps/api sends and accepts for each service (#441). apps/api may not
+ * import `@ansari/auth`, so these are literals; a test compares them with the
+ * registry (`packages/auth/src/service-users.ts`) and fails when they drift.
+ *
+ * - `permissions`: the exact set sent, which apps/auth matches whole;
+ * - `isClientId`: the rule a valid answer's client id must pass, so one
+ *   service's verdict can never be read as the other's;
+ * - `limited`: whether the "limited" answers are inside the contract (the
+ *   registry's `verify.discloseLimits`). Where they are not, one is an answer
+ *   of the wrong shape.
+ */
+export const SERVICE_VERIFY_CONTRACTS = {
+  'ansari-mcp': { permissions: { mcp: ['complete'] }, isClientId: isMcpClientId, limited: false },
+  api: {
+    permissions: { api: ['complete'] },
+    isClientId: isApiClientId,
+    limited: true,
+  },
+} as const satisfies Record<
+  VerifiableService,
+  { permissions: Record<string, readonly string[]>; isClientId: (value: unknown) => value is string; limited: boolean }
+>;
+
+const refusedSchema = z.object({ valid: z.literal(false) }).strict();
+
+const limitedSchemas = [
+  z
+    .object({
+      valid: z.literal(false),
+      limited: z.literal('rate'),
+      retry_after_ms: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z.object({ valid: z.literal(false), limited: z.literal('budget') }).strict(),
+] as const;
+
+function answerSchemaFor(service: VerifiableService) {
+  const contract = SERVICE_VERIFY_CONTRACTS[service];
+  const valid = z
+    .object({
+      valid: z.literal(true),
+      client_id: z.string().refine(contract.isClientId),
+      key_id: z.string().min(1),
+    })
+    .strict();
+  return z.union([valid, refusedSchema, ...(contract.limited ? limitedSchemas : [])]);
+}
+
+const VERIFY_ANSWER_SCHEMAS = {
+  'ansari-mcp': answerSchemaFor('ansari-mcp'),
+  api: answerSchemaFor('api'),
+} satisfies Record<VerifiableService, z.ZodType>;
 
 export type ServiceKeyVerdict =
   | { valid: true; clientId: string; keyId: string }
   | { valid: false };
 
 /**
- * Ask apps/auth whether `key` is a live service key holding `mcp: ['complete']`.
- * `{ valid: false }` only when apps/auth said so in exactly that shape; any
- * other answer (no response, a non-200, a body of the wrong shape, a client id
- * off the `ansari-mcp` pattern) throws AuthServiceUnavailableError, and the
- * caller fails closed. The key is never logged: it is the caller's secret.
- *
- * The refusal is pinned on both sides: apps/auth's tests assert the
- * byte-identical body `{"valid":false}`, and this schema accepts that shape
- * only. Adding any field to the refusal body on apps/auth turns every bad key
- * into a 503 here, so the two change together.
+ * A live key refused for its own limits (`api` keys only, #441): its
+ * rate-limit window, with the milliseconds until it frees (zero or more), or
+ * its daily budget, which carries no time.
  */
-export async function verifyServiceKey(key: string): Promise<ServiceKeyVerdict> {
+export type ServiceKeyLimitedVerdict =
+  | { valid: false; limited: 'rate'; retryAfterMs: number }
+  | { valid: false; limited: 'budget' };
+
+/**
+ * Ask apps/auth whether `key` is a live key of `service`, holding exactly that
+ * service's permission set. `{ valid: false }` only when apps/auth said so in
+ * exactly that shape; a limited verdict only for a service whose contract has
+ * one, in exactly its shape. Any other answer (no response, a non-200, a body
+ * of the wrong shape, a limited body for `ansari-mcp`, a client id off the
+ * service's pattern) throws AuthServiceUnavailableError, and the caller fails
+ * closed. The key is never logged: it is the caller's secret.
+ *
+ * The answers are pinned on both sides: apps/auth's tests assert the
+ * byte-identical bodies, and these schemas accept those shapes only. Adding
+ * any field to any answer on apps/auth turns it into a 503 here, for every
+ * `mcp-complete` and chat-completions request. The two services deploy
+ * independently, so a contract change ships in two releases: apps/api
+ * accepting the new shape first, then apps/auth sending it.
+ */
+export function verifyServiceKey(service: 'ansari-mcp', key: string): Promise<ServiceKeyVerdict>;
+export function verifyServiceKey(
+  service: VerifiableService,
+  key: string
+): Promise<ServiceKeyVerdict | ServiceKeyLimitedVerdict>;
+export async function verifyServiceKey(
+  service: VerifiableService,
+  key: string
+): Promise<ServiceKeyVerdict | ServiceKeyLimitedVerdict> {
   const response = await authServiceFetch(SERVICE_VERIFY_PATH, {
-    body: { key, permissions: { mcp: ['complete'] } },
+    body: { key, permissions: SERVICE_VERIFY_CONTRACTS[service].permissions },
   });
   if (response.status !== 200) throw new AuthServiceUnavailableError(response.status);
-  const parsed = verifyServiceKeySchema.safeParse(await response.json().catch(() => undefined));
+  const parsed = VERIFY_ANSWER_SCHEMAS[service].safeParse(await response.json().catch(() => undefined));
   if (!parsed.success) throw new AuthServiceUnavailableError(response.status);
-  if (!parsed.data.valid) return { valid: false };
-  return { valid: true, clientId: parsed.data.client_id, keyId: parsed.data.key_id };
+  const answer = parsed.data;
+  if (answer.valid) return { valid: true, clientId: answer.client_id, keyId: answer.key_id };
+  if (!('limited' in answer)) return { valid: false };
+  return answer.limited === 'rate'
+    ? { valid: false, limited: 'rate', retryAfterMs: answer.retry_after_ms }
+    : { valid: false, limited: 'budget' };
 }

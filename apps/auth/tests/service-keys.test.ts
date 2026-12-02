@@ -17,6 +17,7 @@ import {
   EXIT_UNRECORDED,
   KEY_EVENT_MESSAGE,
   ENVIRONMENT_RULE,
+  API_CLIENT_ID_RULE,
   MCP_CLIENT_ID_RULE,
   parseArgs,
   RefusedError,
@@ -25,6 +26,7 @@ import {
   serviceKeys,
   type KeyEvent,
   type Recorder,
+  USAGE,
 } from '../scripts/service-keys';
 import { urlHostPort } from '../scripts/url-host';
 import { startService, type Service } from './helpers/service';
@@ -47,6 +49,15 @@ const MCP_FLAGS = [
   '--rate-window', String(MCP_INITIAL.rateLimitTimeWindow / 1000),
   '--daily', String(MCP_INITIAL.refillAmount),
   '--client-id', 'ansari-mcp-production',
+];
+
+/** An api key's flags: its initial limits and the client id it must carry (#441). */
+const LB_INITIAL = limits.API_KEY_INITIAL;
+const LB_FLAGS = [
+  '--rate-max', String(LB_INITIAL.rateLimitMax),
+  '--rate-window', String(LB_INITIAL.rateLimitTimeWindow / 1000),
+  '--daily', String(LB_INITIAL.refillAmount),
+  '--client-id', 'leaderboard-islamicmmlu',
 ];
 
 let service: Service;
@@ -177,7 +188,7 @@ describe('parseArgs', () => {
     [['create-key', 'whatsapp', ...LIMIT_FLAGS, '--daily', '5'], /given twice/],
     [['create-key', 'whatsapp', '--rate-max', '1.5', '--rate-window', '60', '--daily', '1'], /whole number/],
     [['create-key', 'whatsapp', '--rate-max', '-1', '--rate-window', '60', '--daily', '1'], /needs a value|whole number/],
-    [['create-key', 'leaderboard', ...LIMIT_FLAGS], /Unknown service/],
+    [['create-key', 'telegram', ...LIMIT_FLAGS], /Unknown service/],
     [['revoke', 'whatsapp'], /needs --key/],
     [['revoke', 'whatsapp', '--key', 'not-an-id'], /key id as list prints it/],
     [['list', 'whatsapp', '--confirm', 'x'], /not an option of list/],
@@ -649,6 +660,358 @@ describe('ansari-mcp keys: the client id (#314, scenario 14)', () => {
   });
 });
 
+describe('api keys (#441): one key per harness, named by its client id', () => {
+  const NO_CLIENT = LB_FLAGS.slice(0, -2);
+  const LEADERBOARD = { api: ['complete'] };
+
+  it('create-service and create-key make a key with this environment\'s prefix, the api permission and the client id; list prints it', async () => {
+    const userId = await createService('api');
+    const { rows } = await service.client.query<{ email: string }>('select email from auth.users where id = $1', [userId]);
+    expect(rows[0]?.email).toBe('service-api@noreply.askansari.ai');
+
+    const { id, key } = await createKey('create-key', LB_FLAGS, 'api');
+    expect(key).toMatch(/^ansari_api_staging_[A-Za-z]{64}$/);
+    const row = await keyRow(id);
+    expect(row).toMatchObject({
+      reference_id: userId,
+      prefix: 'ansari_api_staging_',
+      enabled: true,
+      rate_limit_enabled: true,
+      rate_limit_max: 300,
+      rate_limit_time_window: 60_000,
+      remaining: 50_000,
+      refill_amount: 50_000,
+      refill_interval: limits.KEY_REFILL_INTERVAL,
+      expires_at: null,
+    });
+    expect(JSON.parse(row!.permissions as string)).toEqual(LEADERBOARD);
+    expect(JSON.parse(row!.metadata as string)).toEqual({ clientId: 'leaderboard-islamicmmlu' });
+
+    const { exitCode, text } = await run(['list', 'api']);
+    expect(exitCode).toBe(0);
+    expect(text).toContain(`key ${id}`);
+    expect(text).toContain('prefix        ansari_api_staging_');
+    expect(text).toContain('client_id     leaderboard-islamicmmlu');
+    expect(text).not.toContain(key);
+  });
+
+  it("the key holds its own service's permission and no other's", async () => {
+    await createService('api');
+    const { key } = await createKey('create-key', LB_FLAGS, 'api');
+    expect((await verify(key, { mcp: ['complete'] })).valid).toBe(false);
+    expect((await verify(key)).valid).toBe(false);
+    expect((await verify(key, LEADERBOARD)).valid).toBe(true);
+  });
+
+  it.each([
+    ['no --client-id', []],
+    ["another service's id", ['--client-id', 'ansari-mcp-production']],
+    ['anything else starting with ansari-mcp', ['--client-id', 'ansari-mcpx']],
+    ['upper case', ['--client-id', 'Leaderboard-x']],
+    ['a reserved source name', ['--client-id', 'web']],
+    ['the service name', ['--client-id', 'api']],
+    ['the ai-skill system account', ['--client-id', 'ai-skill']],
+    ['the malformed-header sentinel', ['--client-id', 'invalid']],
+    ['a first-party id', ['--client-id', 'askansari-ios']],
+    ['a leading dot', ['--client-id', '.leaderboard']],
+    ['a key body', ['--client-id', `leaderboard-${'q'.repeat(40)}`]],
+  ] as [string, string[]][])('create-key and rotate refuse %s, write nothing and record nothing', async (_case, extra) => {
+    const userId = await createService('api');
+    // A live key, so rotate is refused for the client id and not for having nothing to rotate.
+    await createKey('create-key', LB_FLAGS, 'api');
+    for (const kind of ['create-key', 'rotate']) {
+      const before = await rowCounts();
+      const recorder = memoryRecorder();
+      const result = await run([kind, 'api', ...NO_CLIENT, ...extra, '--confirm', userId], { recorder });
+      expect(result.exitCode, result.text).toBe(1);
+      expect(result.text).toContain('--client-id');
+      // The value is never echoed (the fixed rule text itself names the reserved words).
+      if (extra[1] !== undefined) expect(result.text.replace(API_CLIENT_ID_RULE, '')).not.toContain(extra[1]);
+      expect(await rowCounts()).toEqual(before);
+      expect(recorder.events).toEqual([]);
+    }
+  });
+
+  it('refuses a command built without the parser (runServiceKeys checks again)', async () => {
+    const userId = await createService('api');
+    for (const clientId of [null, 'ansari-mcp-production', 'web', 'ai-skill']) {
+      await expect(
+        runServiceKeys(
+          { db: service.db, auth: service.auth, environment: 'staging' },
+          { kind: 'create-key', service: 'api', confirm: userId, limits: LB_INITIAL, name: null, clientId }
+        )
+      ).rejects.toThrow(API_CLIENT_ID_RULE);
+    }
+    expect((await rowCounts())?.keys).toBe(0);
+  });
+
+  it.each([['leaderboard'], ['leaderboard-islamicmmlu'], ['muslimpedia'], ['partner.a_b-2'], [`${'ab1-'.repeat(15)}abcd`]])(
+    'accepts %s and stores it as metadata.clientId',
+    async (clientId) => {
+      await createService('api');
+      const { id } = await createKey('create-key', [...NO_CLIENT, '--client-id', clientId], 'api');
+      expect(JSON.parse((await keyRow(id))!.metadata as string)).toEqual({ clientId });
+    }
+  );
+
+  // The plugin deletes a key that reaches zero with no refill amount, so a
+  // api key must always have a daily refill (spec 441 §3).
+  it('cannot be created without --daily, at the command line or past it', async () => {
+    const userId = await createService('api');
+    const noDaily = ['--rate-max', '300', '--rate-window', '60', '--client-id', 'leaderboard-islamicmmlu'];
+    for (const kind of ['create-key', 'rotate']) {
+      const missing = await run([kind, 'api', ...noDaily, '--confirm', userId]);
+      expect(missing.exitCode).toBe(1);
+      expect(missing.text).toMatch(/no defaults; missing --daily/);
+      const bare = await run([kind, 'api', ...noDaily, '--remaining', '50000', '--confirm', userId]);
+      expect(bare.exitCode).toBe(1);
+      expect(bare.text).toMatch(/without a refill/);
+    }
+    const { rateLimitMax, rateLimitTimeWindow, refillAmount } = LB_INITIAL;
+    for (const partial of [{ rateLimitMax, rateLimitTimeWindow }, { rateLimitMax, rateLimitTimeWindow, refillAmount }]) {
+      await expect(
+        runServiceKeys(
+          { db: service.db, auth: service.auth, environment: 'staging' },
+          {
+            kind: 'create-key',
+            service: 'api',
+            confirm: userId,
+            limits: partial as limits.KeyLimits,
+            name: null,
+            clientId: 'leaderboard-islamicmmlu',
+          }
+        )
+      ).rejects.toThrow(/without a refill/);
+    }
+    expect((await rowCounts())?.keys).toBe(0);
+  });
+
+  it.each([['--name'], ['--client-id']])('a pasted api key in %s is refused, without echoing it', async (flag) => {
+    const userId = await createService('api');
+    const pasted = `ansari_api_production_${'k'.repeat(40)}`; // within the 64-character label bound, so the key-shape check decides
+    const flags = flag === '--client-id' ? [...NO_CLIENT, flag, pasted] : [...LB_FLAGS, flag, pasted];
+    const result = await run(['create-key', 'api', ...flags, '--confirm', userId]);
+    expect(result.exitCode).toBe(1);
+    expect(result.text).toMatch(/looks like a key/);
+    expect(result.text).not.toContain(pasted);
+    expect((await rowCounts())?.keys).toBe(0);
+  });
+
+  it('rotate keeps both keys live; update-limits and revoke act on one key', async () => {
+    await createService('api');
+    const old = await createKey('create-key', LB_FLAGS, 'api');
+    const fresh = await createKey('rotate', LB_FLAGS, 'api');
+    expect(JSON.parse((await keyRow(fresh.id))!.metadata as string)).toEqual({ clientId: 'leaderboard-islamicmmlu' });
+    expect(fresh.text).toContain(`revoke api --key ${old.id} --confirm ${old.id}`);
+
+    const updated = await run([
+      'update-limits', 'api', '--key', fresh.id, '--rate-max', '600', '--rate-window', '60', '--daily', '80000', '--confirm', fresh.id,
+    ]);
+    expect(updated.exitCode, updated.text).toBe(0);
+    expect(await keyRow(fresh.id)).toMatchObject({ rate_limit_max: 600, remaining: 80_000, refill_amount: 80_000 });
+    expect(await keyRow(old.id)).toMatchObject({ rate_limit_max: 300, remaining: 50_000 });
+
+    const revoked = await run(['revoke', 'api', '--key', old.id, '--confirm', old.id]);
+    expect(revoked.exitCode, revoked.text).toBe(0);
+    expect(await keyRow(old.id)).toMatchObject({ enabled: false });
+    expect((await verify(old.key, LEADERBOARD)).valid).toBe(false);
+    expect((await verify(fresh.key, LEADERBOARD)).valid).toBe(true);
+  });
+
+  describe('one live key per client id (Amendment A2a)', () => {
+    const flagsFor = (clientId: string) => [...NO_CLIENT, '--client-id', clientId];
+
+    it('create-key refuses a second key for a client id that has a live one: names the key id, writes and records nothing, prints no key', async () => {
+      const userId = await createService('api');
+      const first = await createKey('create-key', LB_FLAGS, 'api');
+      const before = await rowCounts();
+      // With the confirm (the write path) and without it (the show step): refused either way.
+      for (const confirm of [['--confirm', userId], []]) {
+        const recorder = memoryRecorder();
+        const result = await run(['create-key', 'api', ...LB_FLAGS, ...confirm], { recorder });
+        expect(result.exitCode, result.text).toBe(1);
+        expect(result.text).toContain(`already has a live key for this client id: ${first.id}.`);
+        expect(result.text).toContain('Nothing was written.');
+        expect(result.text).toContain('rotate');
+        expect(result.text).not.toContain(first.key);
+        expect(result.text).not.toMatch(/ansari_api_[a-z]+_[A-Za-z]{64}/);
+        expect(recorder.events).toEqual([]);
+      }
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('another client id is issued beside it, and each client then holds one live key', async () => {
+      await createService('api');
+      const first = await createKey('create-key', LB_FLAGS, 'api');
+      const other = await createKey('create-key', flagsFor('muslimpedia'), 'api');
+      expect(JSON.parse((await keyRow(other.id))!.metadata as string)).toEqual({ clientId: 'muslimpedia' });
+      expect((await verify(first.key, LEADERBOARD)).valid).toBe(true);
+      expect((await verify(other.key, LEADERBOARD)).valid).toBe(true);
+      // A near-miss of the first client's id is another client, not a second key of the first.
+      await createKey('create-key', flagsFor('leaderboard-islamicmmlu2'), 'api');
+      expect((await rowCounts())?.keys).toBe(3);
+    });
+
+    it('rotate issues beside the live key of that client id only, and prints the revoke command for that key alone', async () => {
+      await createService('api');
+      const mine = await createKey('create-key', LB_FLAGS, 'api');
+      const theirs = await createKey('create-key', flagsFor('muslimpedia'), 'api');
+      const fresh = await createKey('rotate', LB_FLAGS, 'api');
+      expect(fresh.text).toContain(`Old live key(s): ${mine.id}`);
+      expect(fresh.text).toContain(`revoke api --key ${mine.id} --confirm ${mine.id}`);
+      expect(fresh.text).not.toContain(theirs.id);
+      expect(fresh.text).toContain('each with its own limits');
+    });
+
+    it('rotate refuses a client id with no live key, even when another client has one', async () => {
+      const userId = await createService('api');
+      await createKey('create-key', flagsFor('muslimpedia'), 'api');
+      const before = await rowCounts();
+      const result = await run(['rotate', 'api', ...LB_FLAGS, '--confirm', userId]);
+      expect(result.exitCode, result.text).toBe(1);
+      expect(result.text).toContain('has no live key for this client id to rotate; use create-key.');
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('a revoked key does not count: create-key issues again once the old key is revoked, and rotate then has nothing to rotate until it does', async () => {
+      const userId = await createService('api');
+      const old = await createKey('create-key', LB_FLAGS, 'api');
+      const revoked = await run(['revoke', 'api', '--key', old.id, '--confirm', old.id]);
+      expect(revoked.exitCode, revoked.text).toBe(0);
+      const refusedRotate = await run(['rotate', 'api', ...LB_FLAGS, '--confirm', userId]);
+      expect(refusedRotate.exitCode, refusedRotate.text).toBe(1);
+      const fresh = await createKey('create-key', LB_FLAGS, 'api');
+      expect(await keyRow(old.id)).toMatchObject({ enabled: false });
+      expect(await keyRow(fresh.id)).toMatchObject({ enabled: true });
+      expect((await verify(old.key, LEADERBOARD)).valid).toBe(false);
+      expect((await verify(fresh.key, LEADERBOARD)).valid).toBe(true);
+    });
+
+  });
+
+  // The per-IP cap on apps/api is per minute; a key's window is 1 second to 24 hours. The two
+  // are compared as rates, never as --rate-max alone (architect main, review of 02ee70ee).
+  describe('a key\'s rate is stated per minute, beside apps/api\'s per-IP cap', () => {
+    it.each([
+      [{ rateLimitMax: 300, rateLimitTimeWindow: 60_000 }, 300],
+      [{ rateLimitMax: 500, rateLimitTimeWindow: 5_000 }, 6000],
+      [{ rateLimitMax: 10, rateLimitTimeWindow: 1_000 }, 600],
+      [{ rateLimitMax: 7, rateLimitTimeWindow: 7_000 }, 63],
+      [{ rateLimitMax: 500, rateLimitTimeWindow: 3_600_000 }, 500],
+      [{ rateLimitMax: 100_000, rateLimitTimeWindow: 86_400_000 }, 100_000],
+      [{ rateLimitMax: 599, rateLimitTimeWindow: 61_000 }, 599],
+    ])('maxPerMinute(%j) is %i', (limitsOf, expected) => {
+      expect(limits.maxPerMinute(limitsOf)).toBe(expected);
+    });
+
+    it('the initial key (300 per 60 s) is stated as 300 a minute with no warning, at the show step and at the write', async () => {
+      const userId = await createService('api');
+      const shown = await run(['create-key', 'api', ...LB_FLAGS]);
+      const created = await run(['create-key', 'api', ...LB_FLAGS, '--confirm', userId]);
+      for (const result of [shown, created]) {
+        expect(result.text).toContain("That is up to 300 requests in one minute. apps/api's per-IP cap (API_IP_RATE_LIMIT_PER_MINUTE, default 600) is per minute and must stay above it.");
+        expect(result.text).not.toContain('!!');
+      }
+    });
+
+    it('500 per 5 s reads below 600 as --rate-max, and is 6,000 a minute: create-key and update-limits both warn', async () => {
+      const userId = await createService('api');
+      const flags = ['--rate-max', '500', '--rate-window', '5', '--daily', '50000', '--client-id', 'fast-client'];
+      const shown = await run(['create-key', 'api', ...flags]);
+      expect(shown.text).toContain('That is up to 6000 requests in one minute.');
+      expect(shown.text).toContain('!! 6000 a minute is not below the default cap of 600: raise API_IP_RATE_LIMIT_PER_MINUTE on apps/api FIRST');
+      // The warning does not refuse: the operator may already have raised the variable.
+      const made = await createKey('create-key', flags, 'api');
+      expect(made.text).toContain('!! 6000 a minute');
+      for (const confirm of [[], ['--confirm', made.id]]) {
+        const updated = await run(['update-limits', 'api', '--key', made.id, '--rate-max', '10', '--rate-window', '1', '--daily', '50000', ...confirm]);
+        expect(updated.text).toContain('That is up to 600 requests in one minute.');
+        expect(updated.text).toContain('!! 600 a minute is not below the default cap of 600');
+      }
+      const lowered = await run(['update-limits', 'api', '--key', made.id, '--rate-max', '500', '--rate-window', '3600', '--daily', '50000', '--confirm', made.id]);
+      expect(lowered.text).toContain('That is up to 500 requests in one minute.');
+      expect(lowered.text).not.toContain('!!');
+      void userId;
+    });
+
+    it('the other services\' keys carry no such line', async () => {
+      await createService('ansari-mcp');
+      const mcp = await createKey('create-key', MCP_FLAGS, 'ansari-mcp');
+      await createService();
+      const wa = await createKey();
+      for (const result of [mcp, wa]) expect(result.text).not.toContain('in one minute');
+    });
+  });
+
+  describe('one live key per client id: the other services', () => {
+    it('the other services keep issuing several live keys with one client id', async () => {
+      await createService('ansari-mcp');
+      await createKey('create-key', MCP_FLAGS, 'ansari-mcp');
+      await createKey('create-key', MCP_FLAGS, 'ansari-mcp');
+      await createService();
+      await createKey();
+      await createKey();
+      expect((await rowCounts())?.keys).toBe(4);
+    });
+  });
+
+  it('checkKeyLimits uses API_KEY_BOUNDS for api', () => {
+    expect(serviceUsers.SERVICES.api.bounds).toBe(limits.API_KEY_BOUNDS);
+    expect(checkKeyLimits('api', LB_INITIAL)).toEqual(LB_INITIAL);
+    expect(() =>
+      checkKeyLimits('api', { ...LB_INITIAL, rateLimitMax: limits.API_KEY_BOUNDS.rateLimitMax.max + 1 })
+    ).toThrow(/Out of bounds/);
+  });
+});
+
+describe('the registry (#441): one client-id rule and one verify entry per service', () => {
+  it('whatsapp has no client-id rule; ansari-mcp and api each have their own, with fixed refusal words', () => {
+    const { whatsapp, 'ansari-mcp': mcp, api } = serviceUsers.SERVICES;
+    expect(whatsapp.clientId).toBeNull();
+    expect(mcp.clientId.refusal).toBe(MCP_CLIENT_ID_RULE);
+    expect(api.clientId.refusal).toBe(API_CLIENT_ID_RULE);
+    expect(MCP_CLIENT_ID_RULE).toBe(
+      'ansari-mcp keys need --client-id: ansari-mcp, or ansari-mcp- and a suffix of lowercase letters, digits, dots, underscores and hyphens (64 characters at most). Nothing was written.'
+    );
+    expect(API_CLIENT_ID_RULE).toMatch(/^api keys need --client-id, the name of the client the key is for/);
+    // Neither rule accepts the other service's id, so a key's id names one service.
+    expect(mcp.clientId.accepts('ansari-mcp-production')).toBe(true);
+    expect(mcp.clientId.accepts('leaderboard-islamicmmlu')).toBe(false);
+    expect(api.clientId.accepts('leaderboard-islamicmmlu')).toBe(true);
+    expect(api.clientId.accepts('ansari-mcp-production')).toBe(false);
+    // One live key per client id is the `api` service's rule alone (Amendment A2a).
+    expect([whatsapp.oneActiveKeyPerClientId, mcp.oneActiveKeyPerClientId, api.oneActiveKeyPerClientId]).toEqual([false, false, true]);
+  });
+
+  it('the verify route serves ansari-mcp and api, never whatsapp; limits are disclosed for api only', () => {
+    const verifiable = Object.entries(serviceUsers.SERVICES).filter(([, entry]) => entry.verify !== null);
+    expect(verifiable.map(([name]) => name)).toEqual(['ansari-mcp', 'api']);
+    expect(serviceUsers.SERVICES.whatsapp.verify).toBeNull();
+    expect(verifiable.filter(([, entry]) => entry.verify?.discloseLimits).map(([name]) => name)).toEqual(['api']);
+    expect(serviceUsers.SERVICES['ansari-mcp'].verify.alerts).toEqual({
+      keyWindow: limits.MCP_VERIFY_KEY_ALERT,
+      daily: limits.MCP_VERIFY_DAILY_ALERT,
+      unauthorized: limits.MCP_VERIFY_UNAUTHORIZED_ALERT,
+    });
+    expect(serviceUsers.SERVICES.api.verify.alerts).toEqual({
+      keyWindow: limits.API_VERIFY_KEY_ALERT,
+      daily: limits.API_VERIFY_DAILY_ALERT,
+      unauthorized: limits.API_VERIFY_UNAUTHORIZED_ALERT,
+    });
+  });
+
+  it('every closed permission set is distinct, so a request for one set names one service', () => {
+    const sets = Object.values(serviceUsers.SERVICES).map((entry) => JSON.stringify(entry.permissions));
+    expect(new Set(sets).size).toBe(sets.length);
+    expect(serviceUsers.SERVICES.api.permissions).toEqual({ api: ['complete'] });
+  });
+
+  it('the usage text names the services that need --client-id', () => {
+    expect(USAGE).toContain('Services: whatsapp, ansari-mcp, api');
+    expect(USAGE).toContain('--client-id is required for ansari-mcp and api');
+  });
+});
+
 describe('list', () => {
   it('prints id, name, prefix, permissions, enabled, limits and dates per key; never a key or a hash', async () => {
     await createService();
@@ -813,6 +1176,36 @@ describe('SECRET_SCANNING_PATTERNS', () => {
     expect(hits.filter(Boolean)).toHaveLength(2);
   });
 
+  it('the api pattern matches a real key of every environment, and no unlabelled or foreign key (#441)', async () => {
+    const userId = await createService('api');
+    const { whatsapp, 'ansari-mcp': amcp, api: leaderboard } = serviceUsers.SECRET_SCANNING_PATTERNS;
+    const keys: string[] = [];
+    for (const environment of ENVIRONMENTS) {
+      // One client id per environment: the three share this test's database, and a client holds one live key.
+      const result = await run(['create-key', 'api', ...LB_FLAGS.slice(0, -1), `leaderboard-${environment}`, '--confirm', userId], { environment });
+      expect(result.exitCode, result.text).toBe(0);
+      const key = result.lines.find((l) => l.startsWith(`ansari_api_${environment}_`));
+      if (!key) throw new Error(`no ${environment} key in the output`);
+      keys.push(key);
+    }
+    expect(keys).toHaveLength(ENVIRONMENTS.length);
+    for (const key of keys) {
+      expect(leaderboard.test(key)).toBe(true);
+      expect(leaderboard.test(key.slice(0, -1))).toBe(false);
+      expect(whatsapp.test(key)).toBe(false);
+      expect(amcp.test(key)).toBe(false);
+    }
+    // No unlabelled api key can exist: the window is closed from the start.
+    expect(leaderboard.test(`ansari_api_${'Q'.repeat(64)}`)).toBe(false);
+    expect(leaderboard.test(`ansari_api_qa_${'Q'.repeat(64)}`)).toBe(false);
+    expect(leaderboard.source).toBe('ansari_api_(?:development|staging|production)_[A-Za-z]{64}');
+    expect(serviceUsers.LEGACY_SCANNING_PATTERNS.api).toEqual([]);
+
+    // The runbook prints exactly this pattern (a `|` in a table cell is written `\|`), in both of its tables.
+    const runbook = readFileSync(fileURLToPath(new URL('../../../docs/cutover/service-keys-runbook.md', import.meta.url)), 'utf8');
+    expect(occurrences(runbook, `| \`api\` | \`${leaderboard.source.replace(/\|/g, '\\|')}\` |`)).toBe(2);
+  });
+
   const NAMES = Object.keys(serviceUsers.SERVICES) as serviceUsers.ServiceName[];
   const BODY = 'Q'.repeat(64);
 
@@ -853,8 +1246,9 @@ describe('SECRET_SCANNING_PATTERNS', () => {
     });
   });
 
-  it('the window today: WhatsApp keeps ansari_wa_ and wa_, ansari-mcp has none (second review, finding 1)', () => {
-    expect(serviceUsers.LEGACY_PREFIXES).toEqual({ whatsapp: ['ansari_wa_', 'wa_'], 'ansari-mcp': [] });
+  it('the window today: WhatsApp keeps ansari_wa_ and wa_, ansari-mcp and leaderboard have none (second review, finding 1)', () => {
+    expect(serviceUsers.LEGACY_PREFIXES).toEqual({ whatsapp: ['ansari_wa_', 'wa_'], 'ansari-mcp': [], api: [] });
+    expect(serviceUsers.legacyScanningPatternsFor('api', true)).toEqual([]);
     expect(serviceUsers.legacyScanningPatternsFor('whatsapp', true).map((p) => p.source)).toEqual(['wa_[A-Za-z]{64}']);
     expect(serviceUsers.legacyScanningPatternsFor('ansari-mcp', true)).toEqual([]);
     // The exported constants are the builders under the current state, whatever it is.

@@ -1,0 +1,40 @@
+I'll review phase 3. Let me read the relevant files.I've read the phase-3 implementation and its tests, plus the phase-1/2 artifacts they depend on (the registry, `limits.ts`, the verify route), and I compared `client.ts` and `mcp-complete/route.ts` against their pre-change versions in the main checkout to check the "MCP behaviour unchanged" claim.
+
+## Verification notes
+
+**Plan items, one by one**
+
+| Plan item | Status |
+|---|---|
+| `verifyServiceKey(service, key)` | Done, with an overload so `'ansari-mcp'` callers get a return type with no limited verdict — nicer than a runtime-only guarantee. |
+| Per-service table on the apps/api side, literals + registry drift test | `SERVICE_VERIFY_CONTRACTS`; `verify-service-key.test.ts` reads `packages/auth/src` (established pattern: `layer.test.ts`, `cutover-docs.test.ts`, `whatsapp-exchange.test.ts`) and pins service list, permission sets, `limited === verify.discloseLimits`, and the client-id rule over a sample list. |
+| Strict schemas; limited body on MCP → unavailable | Refusal and both limited bodies are `.strict()`; the MCP union omits them, so `{valid:false,limited:'rate'}` on the MCP path throws (tested). Cross-service client ids throw both ways (tested). |
+| `limited-keys.ts`: hash key, `max(retryAfterMs, 1000)`, 24 h cap, bounded, expiry on read, injectable clock, reset | All present. 24 h matches `LEADERBOARD_KEY_BOUNDS.rateLimitTimeWindow.max` = `DAY_MS`, and apps/auth already clamps `retry_after_ms` to the same ceiling, so the two agree. |
+| `bearerOf` moved, unchanged | Byte-for-byte identical to the base route's function (regex, `isServiceKeyShape` guard, docblock). No import cycle: `limited-keys → client`, never the reverse. |
+| `mcp-complete/route.ts`: only the call and the import | Confirmed against the base file: nothing else moved; `isServiceKeyShape` import dropped because it is no longer used there. |
+| MCP suites untouched | `mcp-complete-key.test.ts`, `mcp-complete.test.ts`, `route-persistence-rollback.test.ts`, `helpers/mcp-key.ts` are not in the diff, and `apps/api/.turbo/turbo-test.log` records 101 test files passing. |
+
+**Error handling** — the fail-closed path is right: non-200 → `AuthServiceUnavailableError(status)`, unparseable JSON → `.catch(() => undefined)` → schema failure → error. `retry_after_ms` negative/fractional/string/null are all errors, `0` is a verdict (tested). `rateLimitedFor` can never return `0`, so phase 4 cannot derive a `Retry-After: 0` from it.
+
+**Nothing read as vacuous** — I checked the memory tests by reading rather than mutating: removing the `Math.max(..., LIMITED_KEY_MIN_HOLD_MS)` floor breaks the `it.each([0, 1, 999])` case; removing the `now >= until` delete breaks "an expired entry is dropped on read" (it asserts `limitedKeyHashes()` length, not just the null); removing the size clear breaks the bound test's `toHaveLength(1)`. The hash test pins a known digest, so swapping the hash input (e.g. salting or truncating) fails. The guards are covered.
+
+## Non-blocking observations
+
+1. **The drift test does not pin key/action *order*.** `apps/auth`'s `isPermissionSetOf` compares `Object.entries` positionally, so a future two-resource service whose apps/api literal lists resources in a different order than the registry would get 400 → 503 on every request. `toStrictEqual` does not compare key order, so the drift test would stay green. Today every set is single-resource, so this is latent only. One extra line (`expect(Object.keys(contract.permissions)).toStrictEqual(Object.keys(entry.permissions))`, plus action arrays) would close it.
+2. **`LIMITED_KEY_MAX_HOLD_MS` is a hand-copied 24 h** with a comment claiming it is the bounds' longest window. It is, but nothing fails if the registry bound changes. The test file next door already imports the registry, so this could be pinned the same way. Harmless either way: the ceiling only caps an absurd value.
+3. **The valid-answer schema is not `.strict()`**, so an extra field on a `valid: true` answer is stripped rather than treated as off-contract. I checked the base file: this is pre-existing for MCP, and the thread records the deliberate decision not to tighten it in a phase that must not change MCP behaviour. I agree with that call; noting it so phase 5 / the PR review does not read it as new.
+4. **Naming nit:** `limited-keys.ts` now also owns `bearerOf`, which is not about limited keys. The plan prescribed exactly this, and the module docblock explains it ("what the keyed routes share"), so leave it — but a later rename to something like `keyed-routes.ts` would read better.
+5. `LIMITED_KEYS_MAX_ENTRIES` uses `size >= MAX` where `rate-limit.ts` uses `size > MAX`. Trivial inconsistency, no consequence.
+
+None of these block phase 4.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 3 delivers the per-service verify client and the rate-limit answer memory exactly as planned, with MCP behaviour verified unchanged against the base files and well-targeted tests; only minor, non-blocking hardening suggestions.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking. Minor: the registry drift test does not pin permission key/action order while apps/auth's dispatch is order-sensitive (latent, single-resource sets only today).
+- Minor: `LIMITED_KEY_MAX_HOLD_MS` duplicates `LEADERBOARD_KEY_BOUNDS.rateLimitTimeWindow.max` without a test pinning the two together.
+- Noted, not a change request: the `valid: true` schema is non-strict (pre-existing; tightening it would change the MCP path, which this phase must not).

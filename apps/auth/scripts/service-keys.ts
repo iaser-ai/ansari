@@ -24,8 +24,10 @@
  * and exits 2. `--name` and `--client-id` take 1 to 64 letters, digits,
  * spaces, dots, underscores and hyphens, and never a key-shaped value: both
  * are printed by list and sent to Sentry. For `ansari-mcp`, `--client-id` is
- * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314): it is the
- * thread attribution apps/api stores for every request the key makes.
+ * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314); for
+ * `api` it is required and names the client the key is for
+ * (`leaderboard`, a partner's name), one key per client (#441). It is the thread
+ * attribution apps/api stores for every request the key makes.
  *
  * - It prints the database as `hostname:port` only, never the URL.
  * - The script reads `ENVIRONMENT` (development, staging or production; #314
@@ -53,7 +55,6 @@ import {
   createDb,
   ENVIRONMENTS,
   getEnv,
-  isMcpClientId,
   limits,
   serviceAddress,
   serviceUsers,
@@ -61,7 +62,6 @@ import {
   type Db,
   type Environment,
 } from '@ansari/auth';
-
 
 import { urlHostPort } from './url-host';
 
@@ -78,6 +78,11 @@ export type ServiceKeysCommand =
   | { kind: 'update-limits'; service: ServiceName; keyId: string; limits: KeyLimits; confirm: string | null }
   | { kind: 'revoke'; service: ServiceName; keyId: string; confirm: string | null };
 
+/** The services whose keys must name their caller (a `clientId` rule in SERVICES). */
+const CLIENT_ID_REQUIRED = Object.entries(serviceUsers.SERVICES)
+  .filter(([, entry]) => entry.clientId !== null)
+  .map(([name]) => name);
+
 export const USAGE = [
   'Usage: tsx scripts/service-keys.ts create-service <service> [--confirm <service>]',
   '       tsx scripts/service-keys.ts create-key <service> --rate-max <n> --rate-window <seconds> --daily <n> [--name <text>] [--client-id <text>] [--confirm <user id>]',
@@ -86,6 +91,7 @@ export const USAGE = [
   '       tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n> [--confirm <key id>]',
   '       tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]',
   `Services: ${Object.keys(serviceUsers.SERVICES).join(', ')}`,
+  `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}: ansari-mcp or ansari-mcp-<suffix> for ansari-mcp; for api, the name of the client the key is for (one live key per client id; rotate issues its replacement).`,
   `ENVIRONMENT (${ENVIRONMENTS.join(', ')}) must be set, as on the auth service: a new key's prefix carries it`,
   '(ansari_<service>_<environment>_), and each environment\'s routes refuse a key labelled for another. Check it against the',
   'database line before --confirm.',
@@ -183,21 +189,23 @@ function label(flag: string, value: string | undefined): string | null {
 }
 
 /** The refusal for an `ansari-mcp` key without a valid client id: fixed words, never the value. */
-export const MCP_CLIENT_ID_RULE =
-  'ansari-mcp keys need --client-id: ansari-mcp, or ansari-mcp- and a suffix of lowercase letters, digits, dots, underscores and hyphens (64 characters at most). Nothing was written.';
+export const MCP_CLIENT_ID_RULE = serviceUsers.SERVICES['ansari-mcp'].clientId.refusal;
+
+/** The refusal for an `api` key without a valid client id: fixed words, never the value. */
+export const API_CLIENT_ID_RULE = serviceUsers.SERVICES.api.clientId.refusal;
 
 /**
- * The client id a new key of `service` carries. An `ansari-mcp` key must name
- * its caller with an `ansari-mcp*` id (isMcpClientId), since apps/auth and
- * apps/api refuse a key without one; other services default to their name.
- * The value is never echoed back.
+ * The client id a new key of `service` carries, by the service's one rule in
+ * SERVICES. A service with a rule (`ansari-mcp`, `api`) must name its
+ * caller with an id the rule accepts, since apps/auth and apps/api refuse a
+ * key without one; a service without a rule defaults to its name. The value is
+ * never echoed back.
  */
 export function clientIdFor(service: ServiceName, clientId: string | null): string {
-  if (service === 'ansari-mcp') {
-    if (!isMcpClientId(clientId)) throw new RefusedError(MCP_CLIENT_ID_RULE);
-    return clientId;
-  }
-  return clientId ?? service;
+  const rule = serviceUsers.SERVICES[service].clientId;
+  if (rule === null) return clientId ?? service;
+  if (!rule.accepts(clientId)) throw new RefusedError(rule.refusal);
+  return clientId;
 }
 
 export function parseArgs(argv: readonly string[]): ServiceKeysCommand {
@@ -289,6 +297,26 @@ export type KeyEvent = {
 export type ScriptResult = { lines: string[]; exitCode: number; events: KeyEvent[] };
 
 /** `environment` is the validated ENVIRONMENT: a new key's prefix names it. */
+/**
+ * For an `api` key: its rate as requests per minute, beside apps/api's per-IP
+ * cap, which is per minute and counts the client before its key is verified
+ * (#441, Amendment A3). The script cannot read apps/api's variable, so it
+ * states the rate, compares it with the default and leaves the variable to the
+ * operator. Nothing for the other services: the cap does not sit in front of
+ * their keys' limits in the same way.
+ */
+function perMinuteLines(service: ServiceName, l: { rateLimitMax: number; rateLimitTimeWindow: number }): string[] {
+  if (service !== 'api') return [];
+  const rate = limits.maxPerMinute(l);
+  const cap = limits.API_IP_CAP_DEFAULT_PER_MINUTE;
+  return [
+    `  That is up to ${rate} requests in one minute. apps/api's per-IP cap (API_IP_RATE_LIMIT_PER_MINUTE, default ${cap}) is per minute and must stay above it.`,
+    ...(rate >= cap
+      ? [`  !! ${rate} a minute is not below the default cap of ${cap}: raise API_IP_RATE_LIMIT_PER_MINUTE on apps/api FIRST, or the cap answers this client 429 before its key's own limit.`]
+      : []),
+  ];
+}
+
 export type ScriptContext = { db: Db; auth: Auth; environment: Environment; now?: Date };
 
 const describeLimits = (l: {
@@ -435,9 +463,28 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
   if (cmd.kind === 'create-key' || cmd.kind === 'rotate') {
     checkKeyLimits(cmd.service, cmd.limits);
     clientIdFor(cmd.service, cmd.clientId);
-    const live = keys.filter((k) => k.enabled);
+    // One active key per client id (#441, Amendment A2a): where the service
+    // has the rule, "live" is the client's own enabled keys, create-key refuses
+    // a client that has one, and rotate is the one way to issue a second.
+    const perClient = serviceUsers.SERVICES[cmd.service].oneActiveKeyPerClientId;
+    const live = keys.filter(
+      (k) => k.enabled && (!perClient || serviceUsers.clientIdOf(k.metadata) === cmd.clientId)
+    );
     if (cmd.kind === 'rotate' && live.length === 0) {
-      throw new RefusedError(`Service "${cmd.service}" has no live key to rotate; use create-key.`);
+      throw new RefusedError(
+        perClient
+          ? `Service "${cmd.service}" has no live key for this client id to rotate; use create-key.`
+          : `Service "${cmd.service}" has no live key to rotate; use create-key.`
+      );
+    }
+    if (cmd.kind === 'create-key' && perClient && live.length > 0) {
+      throw new RefusedError(
+        [
+          `Service "${cmd.service}" already has a live key for this client id: ${live.map((k) => k.id).join(', ')}.`,
+          'Limits are per key, so a client holds one live key. Nothing was written.',
+          'To replace it, run rotate with the same flags, then revoke the old key once the client has switched.',
+        ].join('\n')
+      );
     }
     const extra = [cmd.name && `--name ${quote(cmd.name)}`, cmd.clientId && `--client-id ${quote(cmd.clientId)}`]
       .filter(Boolean)
@@ -447,6 +494,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         `${live.length} live key(s): ${live.map((k) => k.id).join(', ') || 'none'}`,
         `This would create a key with ${describeLimits(cmd.limits)}.`,
+        ...perMinuteLines(cmd.service, cmd.limits),
         `  environment ${ctx.environment} (prefix ${serviceUsers.keyPrefix(cmd.service, ctx.environment)})`,
         'Nothing was written. If this is the service and environment you mean, run:',
         command(`${cmd.kind} ${cmd.service} ${flagsText(cmd.limits)}${extra ? ` ${extra}` : ''} --confirm ${user.id}`),
@@ -460,12 +508,13 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
             `Old live key(s): ${live.map((k) => k.id).join(', ')}`,
             'Once the consumer runs on the new key, revoke each old one:',
             ...live.map((k) => command(`revoke ${cmd.service} --key ${k.id} --confirm ${k.id}`)),
-            'Until then both keys are live and the daily budget is doubled; keep the overlap short.',
+            'Until then both keys are live, each with its own limits, so the client has two sets; keep the overlap short.',
           ]
         : [];
     return {
       lines: [
         `Created ${ctx.environment} key ${created.id} (${created.name}) for ${cmd.service}: ${describeLimits(cmd.limits)}.`,
+        ...perMinuteLines(cmd.service, cmd.limits),
         ...rawKeyLines(created.key),
         ...rotated,
       ],
@@ -482,6 +531,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         ...keyLines(key),
         `This would set ${describeLimits(checked)}, and today's remaining budget to ${checked.refillAmount}.`,
+        ...perMinuteLines(cmd.service, checked),
         'Nothing was written. To apply it, run:',
         command(`update-limits ${cmd.service} --key ${key.id} ${flagsText(checked)} --confirm ${key.id}`),
       ]);
@@ -492,7 +542,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
       body: { keyId: key.id, userId: user.id, ...checked, remaining: checked.refillAmount },
     });
     return {
-      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`],
+      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`, ...perMinuteLines(cmd.service, checked)],
       exitCode: 0,
       events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
     };

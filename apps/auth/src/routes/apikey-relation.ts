@@ -1,7 +1,8 @@
-// The outage check the key-holding routes (the WhatsApp exchange, the MCP
-// verify route) run on every plugin refusal. The plugin reports a database
-// failure (an outage, `auth.apikey` missing) as INVALID_API_KEY, the code of
-// an unknown key. A query on `auth.apikey` itself (not `select 1`, which
+// The outage check the key-holding routes (the WhatsApp exchange, the key
+// verify route) run on a plugin refusal (the verify route skips it for the two
+// limit codes, which the plugin reports only after reading the key's row).
+// The plugin reports a database failure (an outage, `auth.apikey` missing) as
+// INVALID_API_KEY, the code of an unknown key. A query on `auth.apikey` itself (not `select 1`, which
 // passes with the relation gone) tells them apart; a success is trusted for
 // APIKEY_RELATION_CHECK_TTL, so an outage that starts inside that window is
 // still read as a refusal (the accepted residual, spec 329).

@@ -67,6 +67,17 @@ describe('validateEnvAtBoot', () => {
     expect(() => validateEnvAtBoot()).not.toThrow();
   });
 
+  it.each([
+    ['absent', undefined],
+    ['still set (not deleted yet)', 'an-old-static-leaderboard-secret-0123456789'],
+    ['still set to a value the old schema refused', 'short'],
+  ])('a production boot with LEADERBOARD_API_KEY %s boots (#441)', (_label, value) => {
+    process.env = { ...process.env, ...BASE_ENV, ...AUTH_ENV, ...SERVER };
+    if (value === undefined) delete process.env.LEADERBOARD_API_KEY;
+    else process.env.LEADERBOARD_API_KEY = value;
+    expect(() => validateEnvAtBoot()).not.toThrow();
+  });
+
   it('a production boot with a bad MCP_COMPLETE_KEY_MODE throws, naming it (#314)', () => {
     process.env = { ...process.env, ...BASE_ENV, ...AUTH_ENV, ...SERVER, MCP_COMPLETE_KEY_MODE: 'log_only' };
     expect(() => validateEnvAtBoot()).toThrow(/MCP_COMPLETE_KEY_MODE/);

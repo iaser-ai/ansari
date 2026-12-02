@@ -1,5 +1,5 @@
 // The key-material scan (#314): a raw key, or any 16-character window of its
-// random part, in some text. The public prefix (`ansari_mcp_<environment>_`, stored in
+// random part, in some text. The public prefix (`ansari_<service>_<environment>_`, stored in
 // `apikey.prefix` and published as the secret-scanning pattern) is exempt, so
 // the scan never keys on it. Negative-tested in service-verify.test.ts against
 // a known-bad line and the bare prefix (a verification pattern is code).

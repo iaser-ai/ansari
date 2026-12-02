@@ -293,6 +293,80 @@ export const MCP_VERIFY_DAILY_ALERT = 1666;
 /** `valid: false` answers from the verify route in one EXCHANGE_ALERT_WINDOW. A healthy MCP server sees none outside a rotation. */
 export const MCP_VERIFY_UNAUTHORIZED_ALERT: LimitRule = { window: EXCHANGE_ALERT_WINDOW, max: 20 };
 
+// The `api` key (#441): apps/api's `/v1/chat/completions` asks the same
+// verify route about an `api` key, once per request. Its first client is the
+// leaderboard harness, and a benchmark run is
+// a planned burst of 10,000 or more requests, so these numbers are sized for a
+// run and not by the one-third rule above: an alert that fired on every run
+// would be ignored.
+
+/**
+ * An `api` key's initial values (spec 441 §2, approved by the owner
+ * 2026-11-30; changed with `update-limits`, no deploy). 300 per minute lets a
+ * harness with many parallel workers run, and bounds a leaked key to 300
+ * facilitator runs a minute. 50,000 a day is two full runs of a
+ * 10,000-question benchmark on each of the two served model ids (40,000),
+ * with 10,000 for retries and for the refused attempts that reach apps/auth:
+ * the plugin spends one unit of budget on a verify it then refuses for the
+ * window.
+ */
+export const API_KEY_INITIAL: KeyLimits = {
+  rateLimitMax: 300,
+  rateLimitTimeWindow: 60 * SECOND_MS,
+  refillAmount: 50_000,
+  refillInterval: KEY_REFILL_INTERVAL,
+};
+
+/**
+ * What the service-keys script accepts for an `api` key (inclusive).
+ * Its own constant, with the other services' wide values, on MCP_KEY_BOUNDS's
+ * terms.
+ */
+export const API_KEY_BOUNDS = {
+  rateLimitMax: { min: 1, max: 100_000 },
+  rateLimitTimeWindow: { min: SECOND_MS, max: DAY_MS },
+  refillAmount: { min: 1, max: 10_000_000 },
+} as const;
+
+/**
+ * Per-key alert: this many verifies inside one of the key's rate-limit windows.
+ * Two thirds of API_KEY_INITIAL.rateLimitMax: a healthy run is expected
+ * to stay below it.
+ */
+export const API_VERIFY_KEY_ALERT = 200;
+
+/**
+ * Per-key alert: this many verifies since the key's last daily refill. Above
+ * one day's expected use (two runs), so an ordinary run raises nothing.
+ */
+export const API_VERIFY_DAILY_ALERT = 30_000;
+
+/**
+ * The default of apps/api's service-wide per-IP cap, requests per minute
+ * (`API_IP_RATE_LIMIT_PER_MINUTE` there; a test in apps/api pins the two
+ * equal). apps/auth cannot read apps/api's variable, so the service-keys
+ * script compares a key's rate with this default and says so.
+ */
+export const API_IP_CAP_DEFAULT_PER_MINUTE = 600;
+
+/**
+ * The most requests a key's rate limit lets through in any one minute. The
+ * per-IP cap is per minute and a key's window is 1 second to 24 hours, so the
+ * two are compared as rates and never as `--rate-max` alone: 500 per 5 s is
+ * 6,000 a minute, and 500 per hour can still all arrive in one minute.
+ */
+export function maxPerMinute(l: { rateLimitMax: number; rateLimitTimeWindow: number }): number {
+  const MINUTE_MS = 60 * SECOND_MS;
+  return l.rateLimitTimeWindow >= MINUTE_MS ? l.rateLimitMax : l.rateLimitMax * Math.ceil(MINUTE_MS / l.rateLimitTimeWindow);
+}
+
+/**
+ * Plain `valid: false` answers to `api` key requests in one
+ * EXCHANGE_ALERT_WINDOW. A disclosed limit answer is not counted: a burst at
+ * the key's window is expected and is not a sign of guessing.
+ */
+export const API_VERIFY_UNAUTHORIZED_ALERT: LimitRule = { window: EXCHANGE_ALERT_WINDOW, max: 20 };
+
 /** The verify route's request body limit, in bytes: a key ≤ VERIFY_KEY_MAX_LENGTH and the permissions, as JSON. */
 export const VERIFY_BODY_LIMIT = 1024;
 

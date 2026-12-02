@@ -1,0 +1,40 @@
+I'll review phase_1 by reading the changed implementation files.I read the implementation files for phase_1 from disk (registry, limits, attribution helpers, the key script, the runbook rows, and all three test files), plus the consumers that iterate `SERVICES` (`cutover-docs.test.ts`, `leak-scan.ts`, `service-verify.ts`, the demo probe) to check for collateral breakage. I made no changes to the tree.
+
+## Spec / plan adherence
+
+Every phase-1 deliverable is present and matches the spec's table:
+
+| Spec §1 / plan item | Where | Verdict |
+|---|---|---|
+| `SERVICES.leaderboard` = `{ leaderboard: ['complete'] }`, `ansari_lb_`, own bounds | `service-users.ts:79-96` | ✅ |
+| `clientId` as the **one** rule per entry (null for whatsapp, predicate + fixed refusal otherwise) | `service-users.ts:62-87`, read by the script at `service-keys.ts:205-210` and by nothing else yet | ✅ matches the plan's "script and verify route read one field" |
+| `verify` per entry + `VerifiableServiceName` | `service-users.ts:50-55, 88-108` | ✅ (unread until phase 2, as planned) |
+| `LEGACY_PREFIXES.leaderboard = []`, scanning patterns derived | `service-users.ts:144-216` | ✅ window closed from the start, pinned at test:1057-1060 |
+| Limits 300/60 s, 50,000/day, alerts 200 / 30,000 / 20-per-5-min | `limits.ts:296-348`, pinned in `limits.test.ts:525-557` | ✅ exactly the owner-approved numbers |
+| `LEADERBOARD_CLIENT_ID_PATTERN` / `isLeaderboardClientId` in `packages/types`, re-exported | `attribution.ts:57-77`, `packages/auth/src/index.ts:61-67` | ✅ disjoint from the MCP rule, and asserted so (helpers.test:201, 839-842) |
+| `ansari_lb_` row in **both** runbook tables, registry order | runbook:277, 329 | ✅ satisfies `cutover-docs.test.ts:1042-1044`'s exact-equality assertion |
+
+Test coverage is strong and hits the hard parts rather than the easy ones: `--daily` is refused both at the command line *and* past the parser (`service-keys.test.ts:757-785`, pinning the plugin's delete-at-zero fact), the client-id refusals assert "nothing written, nothing recorded, value never echoed", the pattern test creates a real key in **every** environment through the script's own code path, and the `describe.each([true,false])` legacy-window loops now include `leaderboard` automatically because they iterate `Object.keys(SERVICES)`. The two changed pre-existing expectations (the `Unknown service` fixture moving from `leaderboard` to `telegram`, and the `LEGACY_PREFIXES` pin gaining a third key) are forced by the new registry entry, not by behaviour drift — correct, and disclosed in the thread.
+
+I checked the four other places that enumerate the registry (`leak-scan.ts:11`, `cutover-docs.test.ts:1042`, `service-verify.ts:39` which indexes `SERVICES['ansari-mcp']` by literal, `service-keys-demo.ts` which doesn't enumerate) — none breaks on a third entry, consistent with the reported full-suite pass.
+
+## Non-blocking comments
+
+1. **`occurrences(runbook, …) === 2` is an exact count** (`service-keys.test.ts:1064`). Phase 5 adds a leaderboard runbook section that, per spec §9, prints the `ansari_lb_` pattern. Prose won't trip it, but a third table row of that exact shape would. Flagging so phase 5 doesn't rediscover it as a mystery failure.
+2. **MCP refusal byte-identity can't be settled by reading alone.** `MCP_CLIENT_ID_RULE` now resolves from the registry and the test pins the full sentence (`:834-836`) — but the pin is new in this commit, so it proves self-consistency, not equality with the pre-change wording. Low risk (operator-only refusal text) and the thread asserts it is unchanged; worth one `git show HEAD~1:apps/auth/scripts/service-keys.ts | grep -n 'need --client-id'` by the builder if cheap.
+3. **`VerifiableServiceName`** (`:106-108`) keys off `verify extends null`. Because the condition isn't a naked type parameter it doesn't distribute, so an entry ever annotated `{…} | null` would be wrongly *included*. `as const` makes that impossible today, and the runtime test at `:845-849` is the real guard — mentioning only so phase 2 doesn't lean on the type alone for the dispatch list.
+4. **Cosmetics:** `CLIENT_ID_REQUIRED.join(' and ')` (`service-keys.ts:95`) will read "a and b and c" at the next client-id service; `serviceAddress`'s doc comment (`reserved.ts:45`) still lists only `whatsapp`/`ansari-mcp`; two blank lines after the import block in `service-keys.ts:65-66`.
+
+Nothing here blocks phase 2. The phase correctly leaves the tree inert: no key is verifiable yet, and `mcp-complete`/whatsapp behaviour is untouched.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 1 delivers the leaderboard registry entry, limits, client-id rule, script support and both runbook pattern rows exactly as specced, with thorough tests and no collateral change to the MCP or WhatsApp paths; only cosmetic and forward-looking notes.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking.
+- Runbook pattern-row count is pinned to exactly 2 (`service-keys.test.ts:1064`) — phase 5's leaderboard section must not add a third row of that shape.
+- MCP refusal-text byte-identity is pinned only by a new assertion in this commit; not independently verifiable from the tree.
+- `VerifiableServiceName`'s `extends null` conditional would wrongly include a `{…} | null`-typed entry; runtime test is the real guard.

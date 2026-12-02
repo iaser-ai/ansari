@@ -424,6 +424,96 @@ migration that would run before the rollback deadline. The contract PR is the fi
 SQL is checked in review to contain **only** those drops (the three columns and `tokens`), and
 nothing else.
 
+## The API key release (#441)
+
+One release, done once per environment: staging when the PR merges to `develop`, production at
+the promotion that carries it. `POST /api/v1/chat/completions` stops comparing against the
+static secret on `backend` and takes an `api` service key, one per client (the leaderboard's
+harness is the first client), verified at apps/auth on every request. The same release adds
+the service-wide per-IP cap on `backend` (`API_IP_RATE_LIMIT_PER_MINUTE`, default 600). It is a hard switch: no period accepts both. No migration (`auth.apikey` exists since
+`0001`). The operator's procedure for the keys is
+`docs/cutover/service-keys-runbook.md`, section "The `api` key"; the order of this
+release is here.
+
+**Why the keys come first.** `backend` and auth both watch `packages/**`, and this change
+touches `packages/auth`, so one merge deploys both. From the moment the new `backend` is live
+the old secret is dead, and there is no moment in between in which to issue keys.
+
+1. **Precondition, before the merge: issue the keys.** From a checkout of the release commit, in
+   an off-Railway shell that reaches that environment's auth database, from `apps/auth/`, with
+   apps/auth's env for that environment and `ENVIRONMENT` exported as the service has it:
+
+   ```bash
+   pnpm exec tsx scripts/service-keys.ts create-service api      # then again with --confirm api
+   pnpm exec tsx scripts/service-keys.ts create-key api --rate-max 300 --rate-window 60 --daily 50000 \
+     --name "<client and date>" --client-id <client id>          # then again with --confirm <user id>
+   ```
+
+   One `create-key` per client; the script refuses a second live key for one client id. **The
+   leaderboard's key takes `--client-id leaderboard`**: its threads then keep `source`
+   `leaderboard`, as before the release. Like every client it gets a system user of its own
+   (`client:leaderboard`) on its first request; the threads written before the release stay
+   under the old `leaderboard` system user, so the leaderboard's history has two owners and one
+   source. Any other client id starts its own source and its own system user. Check the script's database and `ENVIRONMENT` lines before each
+   `--confirm`. The auth service's Railway shell cannot do this yet: it runs the deployed code,
+   whose script does not know the service. The rows are inert until the merge.
+2. **Hand each key to its client's operator** (the runbook's handoff), and tell them to keep
+   using the old secret until told to switch. The new key does not work yet.
+3. **Schedule the merge when no run is in flight**, and tell the clients' operators the time. A
+   run in flight at the switch gets 401 until its key is swapped.
+4. **Merge** (staging) or **promote** (production, the standard checklist above). Watch **both**
+   `backend` and auth reach a live deployment at the release commit. Railway builds them
+   independently and nothing fixes their order:
+   - new auth first: nothing changes for a caller until the new `backend` is live;
+   - new `backend` first: every keyed request to the endpoint is 503 `auth_unavailable` until the
+     new auth is live (the old auth answers 400 to the `api` permission set). Nothing is
+     persisted, no model is called, and an OpenAI client retries. If the auth deploy fails its
+     healthcheck the 503 lasts until that is fixed;
+   - `mcp-complete` is unaffected in either order.
+5. **Only when both are live, tell the clients' operators to switch** to the new key.
+6. **Check:** `curl -fsS https://<api domain>/api/v1/chat/completions` (the GET health check)
+   answers 200; a POST with no key answers 401 `invalid_api_key`; a POST with a new key is
+   served. On staging, run the staging check of the spec (one multiple-choice and one long-form
+   question, a burst past the key's window, a revoked key) and record it in the review, with no
+   key in the record. **Also on staging, one streamed chat turn through the middleware:** as a
+   signed-in user, `POST /api/v2/threads/<id>/chat` and watch the response arrive as
+   `text/event-stream` with its heartbeats and text incrementally, not in one piece at the end
+   (the per-IP middleware now sits in front of the product's main route, and no test drives a
+   stream through a real server with it). **Production's keys are issued only after staging's
+   run.**
+7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, **in this environment only**,
+   and only once its release is settled. After staging's release, production's variable **stays
+   set**: production still runs the old code, which needs it, until production's own release.
+   The new code does not read it; until it is deleted it is ignored and does not stop boot.
+8. **Owner:** register the `ansari_api_` secret-scanning pattern (the runbook's "Secret
+   scanning" table).
+9. **The per-IP cap needs no action at the default.** `API_IP_RATE_LIMIT_PER_MINUTE` is unset
+   on `backend` and reads as 600. Set it only to change the number, and keep it above the
+   largest per-minute window of any `api` key. After the release, check that
+   `curl -fsS https://<api domain>/api/health` still answers 200 on repeated calls, and that a
+   signed-in web session is unaffected.
+10. **Owner, before production:** the per-IP cap now rests on the edge giving distinct
+    `X-Real-IP` values to distinct clients for **every** unauthenticated request, where before
+    only the four sign-in limits did. `docs/cutover/edge-check.md` still marks the two-client
+    distinctness check as owed (it needs a second network). Close that row, or record here
+    that it is accepted open, before production's release.
+
+**If step 1 was skipped,** every request to the endpoint is 401 `invalid_api_key` from the moment the
+new `backend` is live. Nothing is served and nothing is corrupted. Issue the keys the ordinary
+way (now possible in the auth service's Railway shell) and hand them over; the endpoint is
+closed to its clients until then. The old secret cannot be brought back without rolling the
+release back.
+
+**Rollback** is the ordinary redeploy of the previous `backend` (below), while its variable is
+still set: the previous code compares against the static secret again, so do step 7 only once
+the release is settled. The `api` rows in the auth database stay and are inert under the
+old code. The middleware goes with the code: the previous `backend` has no service-wide cap.
+
+**Later contract changes to the verify answers ship in two releases.** `backend` accepts only
+the exact answer shapes it knows, and the two services deploy independently, so a field added
+to any verify answer on auth turns every `mcp-complete` and chat-completions request into 503 until
+`backend` knows it: `backend` accepting the new shape first, then auth sending it.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

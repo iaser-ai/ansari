@@ -1,0 +1,7 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Phase 3 is well structured, but its verify-client suite currently contains a decisive contract failure.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `answerSchemaFor()` leaves valid responses non-strict (`client.ts:197`). Thus `{valid:true,...,limited:'rate'}` is accepted and stripped rather than rejected. This contradicts the closed response contract and causes the existing test at `verify-service-key.test.ts:284-289` to fail. Make the valid schema strict.

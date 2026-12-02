@@ -8,6 +8,9 @@ const AUTH_SERVICE_VARS = [
   'AUTH_LAYER_ORIGIN',
 ] as const;
 
+/** The service-wide per-IP cap when `API_IP_RATE_LIMIT_PER_MINUTE` is unset: twice an `api` key's initial window. */
+export const DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE = 600;
+
 export const envSchema = z.object({
   // Database
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
@@ -110,10 +113,6 @@ export const envSchema = z.object({
   USUL_API_TOKEN: z.string().min(1, 'USUL_API_TOKEN is required'),
   USUL_BASE_URL: z.string().default('https://api.usul.ai/v1/vector-search'),
 
-  // External evaluation harnesses (e.g. IslamicMMLU leaderboard) authenticate
-  // against /v1/chat/completions with this bearer token. Optional in dev.
-  LEADERBOARD_API_KEY: z.string().min(32).optional(),
-
   // How /v2/mcp-complete treats its service key (#314): `log-only` verifies
   // and records the verdict but serves anyway (the rollout week); `enforce`
   // (the default when unset) refuses a missing or invalid key. Any other value
@@ -127,6 +126,18 @@ export const envSchema = z.object({
   // opens with a notice to start a new conversation; at BLOCK no model is
   // called and the notice is the answer. WARN must be below BLOCK (checked
   // below); anything but a positive integer fails here, no clamping.
+  // The service-wide per-IP cap, in requests per minute (#441, Amendment A3):
+  // the one number the middleware (`src/middleware.ts`) counts against, per
+  // IP on the keyed and anonymous rules and per IP and bearer on the rest.
+  // It must stay above the largest rate window of any `api` key (300 at
+  // issue), so a client inside its key's limit never meets it.
+  API_IP_RATE_LIMIT_PER_MINUTE: z.coerce
+    .number()
+    .int('API_IP_RATE_LIMIT_PER_MINUTE must be an integer')
+    .min(1, 'API_IP_RATE_LIMIT_PER_MINUTE must be at least 1')
+    .max(100_000, 'API_IP_RATE_LIMIT_PER_MINUTE must be at most 100000')
+    .default(DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE),
+
   THREAD_HISTORY_WARN_TOKENS: z.coerce
     .number()
     .int('THREAD_HISTORY_WARN_TOKENS must be an integer')
@@ -303,15 +314,14 @@ export const config = {
     };
   },
 
-  get leaderboard() {
-    return {
-      apiKey: getEnv().LEADERBOARD_API_KEY,
-    };
-  },
-
   /** /v2/mcp-complete's key rollout mode (#314); `enforce` when unset. */
   get mcpCompleteKeyMode(): 'log-only' | 'enforce' {
     return getEnv().MCP_COMPLETE_KEY_MODE ?? 'enforce';
+  },
+
+  /** The service-wide per-IP cap, requests per minute (#441, Amendment A3). */
+  get ipRateLimitPerMinute(): number {
+    return getEnv().API_IP_RATE_LIMIT_PER_MINUTE;
   },
 
   /** Thread history limits in estimated tokens (issue #400). */

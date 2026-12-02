@@ -54,6 +54,41 @@ export function isMcpClientId(value: unknown): value is string {
   );
 }
 
+/**
+ * Client ids an `api` service key may NOT carry (#441, Amendment A2). The id
+ * of an `api` key is stored as the `source` and the `client` of every thread
+ * and message its holder writes, so it must never read as another writer:
+ * the malformed-header sentinel, and the source names other writers use.
+ */
+export const API_CLIENT_ID_RESERVED = [INVALID_CLIENT, 'web', 'legacy', 'ai-skill', 'whatsapp', 'api'] as const;
+
+/** Every `ansari-mcp` key's client id starts with this; no `api` key may. */
+export const MCP_CLIENT_PREFIX = 'ansari-mcp';
+
+/** First-party client ids start with this; no `api` key may claim one. */
+export const FIRST_PARTY_CLIENT_PREFIX = 'askansari-';
+
+/**
+ * True when `value` is a client id an `api` service key may carry (#441,
+ * Amendment A2): it names the client (`leaderboard`, a partner's name). Any
+ * CLIENT_ID_PATTERN value (so at most 64 characters, and one parseClientId
+ * would accept) except a reserved one (API_CLIENT_ID_RESERVED), a first-party
+ * id (FIRST_PARTY_CLIENT_PREFIX) and anything starting with MCP_CLIENT_PREFIX
+ * (a superset of what the `ansari-mcp` rule accepts), so one service's key id
+ * never reads as the other's. apps/auth's
+ * service-keys script refuses to create a key off it, and apps/auth's verify
+ * route and apps/api each refuse a key whose stored client id breaks it.
+ */
+export function isApiClientId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    CLIENT_ID_PATTERN.test(value) &&
+    !(API_CLIENT_ID_RESERVED as readonly string[]).includes(value) &&
+    !value.startsWith(FIRST_PARTY_CLIENT_PREFIX) &&
+    !value.startsWith(MCP_CLIENT_PREFIX)
+  );
+}
+
 export type ClientIdSource = 'header' | 'query';
 
 export type ParsedClientId =

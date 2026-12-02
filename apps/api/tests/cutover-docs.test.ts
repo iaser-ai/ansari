@@ -4,6 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
+import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
+import { clientSystemAccount } from '@/lib/auth/system-accounts';
+import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE } from '@/lib/config';
 
 // The Better Auth cutover runbooks (spec 300, plan phase 12) are executed
 // mid-window by an operator who cannot stop to hunt for a file. Every repo
@@ -1045,6 +1048,190 @@ describe('the service-keys runbook (spec 329)', () => {
     for (const legacy of Object.values(serviceUsers.LEGACY_SCANNING_PATTERNS).flat()) expect(now).toContain(`\`${legacy.source}\``);
     expect(scanning).toContain('Settings → Code security → Secret scanning → Custom patterns');
     expect(scanning).toMatch(/\*\*revoke the key at once\*\*/);
+  });
+});
+
+describe('the service-keys runbook: the api key (#441)', () => {
+  const doc = read('docs/cutover/service-keys-runbook.md');
+  const start = doc.indexOf('\n## The `api` key (#441)');
+  const end = doc.indexOf('\n## ', start + 1);
+  const section = doc.slice(start, end < 0 ? undefined : end);
+  const n = (v: number) => v.toLocaleString('en-US');
+
+  it('is its own section, and the intro no longer speaks of two services', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(doc.split('\n')[0]).toBe('# Service keys runbook (specs 329, 314, 441)');
+    for (const name of Object.keys(serviceUsers.SERVICES)) expect(doc.slice(0, doc.indexOf('\n## ')), name).toContain(`\`${name}\``);
+    for (const heading of ['Issuance', 'The handoff', 'Limits', 'Alerts', 'Rotation', 'Key log']) {
+      expect(section, heading).toContain(`\n### ${heading}\n`);
+    }
+  });
+
+  it("issues with the api key's initial limits from limits.ts, one live key per client, the client id required", () => {
+    const initial = limits.API_KEY_INITIAL;
+    expect(section).toContain(
+      `create-key api --rate-max ${initial.rateLimitMax} --rate-window ${initial.rateLimitTimeWindow / 1000} --daily ${initial.refillAmount}`
+    );
+    expect(section).toContain(`| \`--rate-max\` / \`--rate-window\` | ${initial.rateLimitMax} per ${initial.rateLimitTimeWindow / 1000} s |`);
+    expect(section).toContain(`| \`--daily\` | ${n(initial.refillAmount)} |`);
+    expect(section).toMatch(/\*\*One live key per client\*\*/);
+    expect(section).toMatch(/`--client-id` is \*\*required\*\* and names the client/);
+    // The leaderboard's own id, and every reserved word the rule refuses, as the code has them.
+    expect(section).toContain('`--client-id leaderboard`');
+    expect(serviceUsers.SERVICES.api.clientId.accepts('leaderboard')).toBe(true);
+    const issuance = section.slice(section.indexOf('\n### Issuance\n'), section.indexOf('\n### The handoff\n'));
+    for (const reserved of API_CLIENT_ID_RESERVED) {
+      expect(issuance, reserved).toContain(`\`${reserved}\``);
+      expect(serviceUsers.SERVICES.api.clientId.accepts(reserved)).toBe(false);
+    }
+    for (const prefix of ['askansari-', 'ansari-mcp']) {
+      expect(issuance, prefix).toContain(`\`${prefix}\``);
+      expect(serviceUsers.SERVICES.api.clientId.accepts(`${prefix}x`)).toBe(false);
+    }
+  });
+
+  it('says what the client id decides (source, client, the owner) and that the request decides none of it', () => {
+    expect(section).toMatch(/the `source` \*\*and\*\* the `client` of every thread and message the key writes are the client\s+id/);
+    expect(section).toMatch(/never from the request/);
+    expect(section).toContain('`client:<client id>`');
+    expect(section).toContain('`client-<client id>@system.ansari.chat`');
+    expect(clientSystemAccount('some-client')).toMatchObject({ systemKey: 'client:some-client', email: 'client-some-client@system.ansari.chat' });
+    expect(section).toMatch(/There is no exception for any client/);
+    expect(clientSystemAccount('leaderboard').systemKey).toBe('client:leaderboard');
+  });
+
+  it('states the one-live-key rule, that rotate is the way to a second key, and the two sets of limits during the overlap', () => {
+    expect(serviceUsers.SERVICES.api.oneActiveKeyPerClientId).toBe(true);
+    expect(section).toMatch(/\*\*One live key per client id\.\*\*/);
+    expect(section).toMatch(/`create-key` refuses a client id that already has a live \(`enabled`\) key/);
+    expect(section).toMatch(/a revoked key does not count/);
+    const rotation = section.slice(section.indexOf('\n### Rotation\n'), section.indexOf('\n### Key log\n'));
+    const order = ['`rotate api`', 'Hand the new key off', '`revoke api --key <old key id>`', 'shows one live key for the client id'].map((step) => rotation.indexOf(step));
+    expect(order.every((at) => at > 0), String(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(rotation).toMatch(/\*\*While two keys are live, the client has two sets of limits:\*\*/);
+    expect(section).toMatch(/two operators issuing for the same client at the same moment could\s+both pass it/);
+  });
+
+  it('puts the first issuance before the merge, off Railway, and says what skipping it costs', () => {
+    expect(section).toMatch(/\*\*The first issuance, in each environment, happens before the merge that carries #441\.\*\*/);
+    expect(section).toMatch(/\*\*from a checkout of the release commit, in an off-Railway shell\*\*/);
+    expect(section).toMatch(/\*\*The auth service's Railway shell cannot do it yet\.\*\*/);
+    expect(section).toMatch(/`ENVIRONMENT` exported as the service has it/);
+    expect(section).toMatch(/\*\*If the keys were not made before the merge,\*\* every request gets 401\s+`invalid_api_key`/);
+  });
+
+  it("states the route's answers and the per-IP cap as the code has them", () => {
+    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts');
+    // The cap's default, from the config schema itself.
+    const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
+    expect(cap).toBe(600);
+    expect(section).toContain(`| apps/api per-IP cap | ${cap} per minute, per client IP |`);
+    expect(section).toContain('`API_IP_RATE_LIMIT_PER_MINUTE`');
+    expect(section).toMatch(/\*\*Keep `API_IP_RATE_LIMIT_PER_MINUTE` above every `api` key's rate per minute\.\*\*/);
+    // The rule compares rates, and its example is what the code computes; the default is the one apps/auth's script prints.
+    expect(section).toMatch(/compare rates, never\s+`--rate-max` alone/);
+    expect(section).toMatch(/500 per\s+5 s reads as "below 600" and is 6,000 a minute/);
+    expect(limits.maxPerMinute({ rateLimitMax: 500, rateLimitTimeWindow: 5_000 })).toBe(6000);
+    expect(limits.API_IP_CAP_DEFAULT_PER_MINUTE).toBe(cap);
+    expect(section).toMatch(/\*\*If both keys will be used\s+from one address during the overlap\*\*/);
+    expect(section).toMatch(/\*\*It is per client IP and per apps\/api instance, never per key, and every client behind one IP shares it:\*\*/);
+    // The service-wide table names every rule of the middleware, and the no-header bucket.
+    for (const row of ['| `/api/v1/chat/completions` | per IP, whatever the bearer |', '| any other request without a bearer | per IP |', '`/api/v2/users/refresh_token` | never |', '| `/api/v2/mcp-complete` | not by the middleware']) {
+      expect(section, row).toContain(row);
+    }
+    expect(section).toMatch(/\*\*A request that arrives without that header\*\*[\s\S]*is counted as `127\.0\.0\.1`/);
+    for (const [status, type, code] of [
+      ['401', 'invalid_request_error', 'invalid_api_key'],
+      ['429', 'rate_limit_error', 'rate_limit_exceeded'],
+      ['429', 'insufficient_quota', 'insufficient_quota'],
+      ['503', 'server_error', 'auth_unavailable'],
+    ]) {
+      expect(section, code).toMatch(new RegExp(`\\| ${status} \\| \`${type}\` \\| \`${code}\` \\|`));
+      expect(route, code).toContain(`'${type}'`);
+      expect(route, code).toContain(`'${code}'`);
+    }
+    expect(section).toContain('exactly `Authorization: Bearer <key>`');
+    for (const logged of ['[api-key] chat-completions key verdict', 'api_key_verdict', 'chat-completions client mismatch']) {
+      expect(section, logged).toContain(logged);
+    }
+    // The log lines and the warning are built from the route's name in the gate.
+    expect(route).toContain("const ROUTE = 'chat-completions';");
+    expect(route).toContain('`[api-key] ${route} key verdict`');
+    expect(route).toContain("Sentry.setTag('api_key_verdict', check.verdict)");
+    expect(route).toContain('`${route} client mismatch`');
+  });
+
+  it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {
+    expect(section).toMatch(/\*\*A verify refused for the window has already spent its unit of budget\*\*/);
+    expect(section).toMatch(/\*\*The memory is per apps\/api instance\.\*\*/);
+    expect(section).toMatch(/a\s+few refused attempts per window still reach apps\/auth and spend a unit each/);
+    expect(section).toMatch(/\*\*The window edge\.\*\*[\s\S]*one more 429\s+with `Retry-After: 1`, which costs one unit/);
+    expect(section).toMatch(/\*\*revoked while it is remembered\*\* gets 429 instead of 401/);
+    expect(section).toMatch(/\*\*Accepted residual on limit answers\.\*\*/);
+  });
+
+  it('explains every verify alert kind under the api message and tags, with its thresholds', () => {
+    const alerts = read('apps/auth/src/alerts.ts');
+    expect(alerts).toContain("API_VERIFY_ALERT_MESSAGE = 'auth: api key verify alert'");
+    expect(alerts).toContain("tagPrefix: 'api-verify'");
+    const alertsSection = section.slice(section.indexOf('\n### Alerts\n'), section.indexOf('\n### Rotation\n'));
+    expect(alertsSection).toContain('`auth: api key verify alert: <kind>`');
+    expect(alertsSection).toContain('`alert: api-verify-<kind>`');
+    const mcp = doc.slice(doc.indexOf('\n## The `ansari-mcp` key (#314)'), start);
+    // The same kinds as the MCP table, in its order (each table's header row is `kind`).
+    const rowsOf = (text: string) => [...text.matchAll(/^\| `([a-z-]+)`/gm)].map((m) => m[1]).filter((kind) => kind !== 'kind');
+    const kinds = rowsOf(mcp.slice(mcp.indexOf('\n### Alerts\n'), mcp.indexOf('\n### Rotation\n')));
+    expect(kinds.length).toBe(6);
+    expect(rowsOf(alertsSection)).toEqual(kinds);
+    expect(alertsSection).toContain(`\`API_VERIFY_KEY_ALERT\` (${n(limits.API_VERIFY_KEY_ALERT)})`);
+    expect(alertsSection).toContain(`\`API_VERIFY_DAILY_ALERT\` (${n(limits.API_VERIFY_DAILY_ALERT)})`);
+    expect(alertsSection).toContain(`reached ${limits.API_VERIFY_UNAUTHORIZED_ALERT.max} in a window`);
+  });
+});
+
+describe('RELEASE.md: the API key release (#441)', () => {
+  const release = read('RELEASE.md');
+  const start = release.indexOf('\n## The API key release (#441)');
+  const section = release.slice(start, release.indexOf('\n## Rollback\n'));
+
+  it('orders the release: keys before the merge, both services live before the switch, then the owner steps', () => {
+    expect(start).toBeGreaterThan(0);
+    const order = [
+      '**Precondition, before the merge: issue the keys.**',
+      "**Hand each key to its client's operator**",
+      '**Schedule the merge when no run is in flight**',
+      '**Merge** (staging) or **promote**',
+      "**Only when both are live, tell the clients' operators to switch**",
+      '**Owner:** delete',
+      '**Owner:** register the `ansari_api_` secret-scanning pattern',
+      '**The per-IP cap needs no action at the default.**',
+      '**Owner, before production:**',
+    ].map((step) => section.indexOf(step));
+    expect(order.every((at) => at > 0), String(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(section).toMatch(/\*\*If step 1 was skipped,\*\* every request to the endpoint is 401 `invalid_api_key`/);
+    expect(section).toMatch(/every keyed request to the endpoint is 503 `auth_unavailable` until the\s+new auth is live/);
+    expect(section).toMatch(/\*\*Production's keys are issued only after staging's\s+run\.\*\*/);
+    expect(section).toMatch(/\*\*Also on staging, one streamed chat turn through the middleware:\*\*[\s\S]*`text\/event-stream`/);
+    // The procedure runs once per environment: staging's run must not delete production's variable,
+    // which the old code still serving production needs.
+    expect(section).toMatch(/\*\*in this environment only\*\*/);
+    expect(section).toMatch(/production's variable \*\*stays\s+set\*\*: production still runs the old code, which needs it/);
+    expect(section).not.toMatch(/on staging and\s+on production/);
+    // The edge-check row the per-IP cap now rests on is owed by the owner: closed, or accepted open, before production.
+    expect(section).toMatch(/`docs\/cutover\/edge-check\.md` still marks the two-client\s+distinctness check as owed/);
+    expect(read('docs/cutover/edge-check.md')).toMatch(/owed by the owner/);
+    expect(section).toMatch(/\*\*The\s+leaderboard's key takes `--client-id leaderboard`\*\*/);
+    expect(section).toMatch(/has two owners and one\s+source/);
+  });
+
+  it("gives the issuance commands with limits.ts's initial values", () => {
+    const initial = limits.API_KEY_INITIAL;
+    expect(section).toContain('pnpm exec tsx scripts/service-keys.ts create-service api ');
+    expect(section).toContain(
+      `pnpm exec tsx scripts/service-keys.ts create-key api --rate-max ${initial.rateLimitMax} --rate-window ${initial.rateLimitTimeWindow / 1000} --daily ${initial.refillAmount}`
+    );
   });
 });
 

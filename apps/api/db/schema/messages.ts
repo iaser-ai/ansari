@@ -98,6 +98,8 @@ export const messages = pgTable('messages', {
   source: text('source').default('web'),
   // Per-request client attribution from the X-Ansari-Client header (spec 56).
   // Nullable, no default: absent header => NULL; malformed => sentinel 'invalid'.
+  // On the two keyed routes it is the verified key's client id instead, and on
+  // /v1/chat/completions `source` is that same id (#314, #441).
   client: text('client'),
   // Per-message LLM token usage (summed across the tool-loop iterations
   // that produced this assistant turn). Null for user messages and any

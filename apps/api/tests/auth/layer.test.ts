@@ -41,6 +41,7 @@ import { GET as threadGet } from '../../src/app/api/v2/threads/[id]/route';
 import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
 import { POST as chatCompletions } from '../../src/app/api/v1/chat/completions/route';
 import { resetEnvCache } from '@/lib/config';
+import { SERVICE_KEY_MAX_LENGTH } from '@/lib/auth-service/client';
 import { banUserByEmail } from '../../../../packages/auth/src/users';
 import {
   API_EGRESS_IP,
@@ -488,20 +489,14 @@ describe('scenario 25: ownership is unchanged on the switched routes', () => {
 });
 
 describe('the machine callers, both directions', () => {
-  const LEADERBOARD_KEY = 'leaderboard-key-for-the-layer-suite-0123456789';
-
-  beforeEach(() => {
-    process.env.LEADERBOARD_API_KEY = LEADERBOARD_KEY;
-    resetEnvCache();
-  });
-
-  afterEach(() => {
-    delete process.env.LEADERBOARD_API_KEY;
-    resetEnvCache();
-  });
+  // An api service key in the issued shape (#441). No variable holds one.
+  const API_KEY = `ansari_api_development_${'qT'.repeat(32)}`;
 
   it('a user JWT on /api/v1/chat/completions gets 401 and is never verified as a JWT', async () => {
     const { access } = await registerUser(nextEmail('machine'));
+    // A JWT is longer than any service key (256 characters at most), so the
+    // route refuses it as no key at all: not even the key verify is called.
+    expect(access.length).toBeGreaterThan(SERVICE_KEY_MAX_LENGTH);
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const res = await call(chatCompletions, {
       token: access,
@@ -511,16 +506,29 @@ describe('the machine callers, both directions', () => {
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).startsWith(service.publicUrl))).toHaveLength(0);
   });
 
-  it('LEADERBOARD_API_KEY on a JWT route gets 401', async () => {
-    expect(await call(threadsGet, { token: LEADERBOARD_KEY })).toEqual({
+  it('an api service key on a JWT route gets 401', async () => {
+    expect(await call(threadsGet, { token: API_KEY })).toEqual({
       status: 401,
       body: { detail: 'Invalid or expired token' },
     });
   });
 
-  it('there is no Next.js middleware in front of the routes', () => {
-    expect(existsSync(path.resolve(__dirname, '../../src/middleware.ts'))).toBe(false);
+  // Until #441's Amendment A3 this pinned "no middleware at all". The owner
+  // then asked for a service-wide per-IP cap in middleware, so the pin is now
+  // what the first one protected: authentication happens in the routes, and
+  // the one middleware only counts.
+  it('the one Next.js middleware only rate-limits: it imports nothing that authenticates, calls nothing and reads no token', () => {
     expect(existsSync(path.resolve(__dirname, '../../middleware.ts'))).toBe(false);
+    const importsOf = (file: string) =>
+      [...readFileSync(path.resolve(__dirname, '../..', file), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort();
+    expect(importsOf('src/middleware.ts')).toEqual(['@/lib/config', '@/lib/ip-rate-limit', 'next/server', 'next/server']);
+    expect(importsOf('lib/ip-rate-limit.ts')).toEqual(['./cors-headers', './rate-limit', 'next/server', 'node:crypto']);
+    expect(importsOf('lib/rate-limit.ts')).toEqual(['next/server', 'node:net']);
+    expect(importsOf('lib/cors-headers.ts')).toEqual([]);
+    for (const file of ['src/middleware.ts', 'lib/ip-rate-limit.ts', 'lib/rate-limit.ts']) {
+      const source = readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
+      expect(source).not.toMatch(/\bfetch\(|jose|jwtVerify|verifyServiceKey|authServiceFetch/);
+    }
   });
 });
 

@@ -5,7 +5,7 @@
 //   /api/auth/*     Better Auth's router (its JWKS at /api/auth/jwks included)
 //   /api/account/*  the account endpoints, bound to the caller's own JWT
 //   /api/whatsapp/session  the WhatsApp token exchange, bound to a service key
-//   /api/service/verify-key  the MCP key verify route (#314), for apps/api
+//   /api/service/verify-key  the key verify route (#314, #441), for apps/api
 //   /health and the diag route
 import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
@@ -28,7 +28,7 @@ export type AppOptions = {
   production?: boolean;
   /** The WhatsApp exchange's alerts and clock; the defaults in production. */
   exchange?: ExchangeOptions;
-  /** The MCP verify route's alerts and clock; the defaults in production. */
+  /** The verify route's alerts (per served service) and clock; the defaults in production. */
   verify?: VerifyOptions;
   /** This deployment's ENVIRONMENT for both key routes (#314 Amendment 3); defaults to getEnv(). */
   environment?: Environment;
