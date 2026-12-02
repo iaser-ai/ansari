@@ -94,6 +94,15 @@ export const REMOVED_VARIABLE_RECORD_DIRS = [
 ] as const;
 
 /**
+ * Out of the scan altogether: the old projects under `legacy/` (owner,
+ * 2026-12-02; issue #462: no check reads them). They are not opened.
+ */
+export const REMOVED_VARIABLE_UNSCANNED_DIRS = ['legacy/'] as const;
+
+/** Whether the removal scan reads this tracked path at all. */
+export const removedVariableReads = (path: string): boolean => !REMOVED_VARIABLE_UNSCANNED_DIRS.some((dir) => path.startsWith(dir));
+
+/**
  * The only places a current file may name the variable. `line` allows that
  * exact line and nothing else in the file; without it the whole file is
  * allowed. Each entry must still be needed: the tree test fails on one that
@@ -128,8 +137,8 @@ export function trackedFiles(): string[] {
 }
 
 /**
- * Each line naming the removed variable, by file, with the records excluded
- * and the allowances applied. `used` holds the index of every allowance that
+ * Each line naming the removed variable, by file, with `legacy/` and the
+ * records excluded and the allowances applied. `used` holds the index of every allowance that
  * excused at least one line.
  */
 export function removedVariableHits(
@@ -140,6 +149,7 @@ export function removedVariableHits(
   const used = new Set<number>();
   let scanned = 0;
   for (const file of files) {
+    if (!removedVariableReads(file.path)) continue;
     if (REMOVED_VARIABLE_RECORD_DIRS.some((dir) => file.path.startsWith(dir))) continue;
     scanned++;
     if (!REMOVED_VARIABLE_PATTERN.test(file.text)) continue;

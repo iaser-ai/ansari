@@ -222,14 +222,13 @@ describe('the window runbook', () => {
     for (const rel of [RUNBOOK, GUIDE, ROLLBACK, 'RELEASE.md']) {
       expect(read(rel), rel).toMatch(/EXPO_PUBLIC_MAINTENANCE_MODE`\s+(?:set\s+)?on the\s+service has \*\*no effect\*\*|EXPO_PUBLIC_MAINTENANCE_MODE`\s+(?:set\s+)?on the\s+service has no effect/);
     }
-    expect(read('legacy/frontend-web/Dockerfile')).not.toMatch(/ARG EXPO_PUBLIC_MAINTENANCE_MODE/);
     expect((steps[0] as string)).toContain('**No `EXPO_PUBLIC_MAINTENANCE_MODE` variable is\n    left on the service**');
     expect(step3).toMatch(/\*\*production:\*\* `MAINTENANCE_MODE=false` on the\s+legacy web service too/);
-    // The switch the runbook relies on exists in the tree.
-    expect(read('legacy/frontend-web/Dockerfile')).toMatch(/ENV EXPO_PUBLIC_MAINTENANCE_MODE=\$MAINTENANCE_MODE/);
-    expect(read('legacy/frontend-web/src/app/_layout.tsx')).toMatch(/if \(maintenanceMode\) \{\s*return fontsLoaded \? <MaintenanceScreen \/>/);
+    // No test reads legacy/frontend-web to see that the switch is still there (owner, 2026-12-02;
+    // #462: no check reads the contents of a file under legacy/). Step 1 tells the operator to look.
     // Step 1: the switch is ready, service-scoped, and the api origin is confirmed.
     const step1 = steps[0] as string;
+    expect(step1).toMatch(/No test checks that the\s+legacy web sources still honour the flag/);
     expect(step1).toContain('**Production: legacy web\'s maintenance switch is ready**');
     expect(step1).toContain('legacy/frontend-web/src/components/MaintenanceScreen.tsx && echo web-has-switch');
     expect(step1).toMatch(/\*\*Its `EXPO_PUBLIC_API_V2_URL` is an absolute api origin\*\*/);

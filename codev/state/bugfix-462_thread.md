@@ -76,3 +76,34 @@ Mutation checks: dropping `eval` from RELEASE.md's list fails the RELEASE.md tes
   made while it was reading.
 - After round 1 only `contributor-docs.test.ts` changed; that file was rerun alone (16 pass, count
   mutation fails as it should). The full serial run was on the commit before.
+
+## 2026-12-02 architect review of d1bde0f6 + owner decision on survey rows 1 and 5
+
+Review items, all done:
+- The legacy sentence was wider than true. Both documents (and the ci.yml and arch.md mentions) now
+  say "No CI job builds, lints or tests the old projects under `legacy/`". Re-checked after rows 1
+  and 5 went: what still touches `legacy/` is path existence for documents (row 2),
+  `legacy/whatsapp/railway.toml` against RELEASE.md (row 3) and gitleaks, so the sentence stays as is.
+- `emittedChecks()` now normalises `on:` (string, list or map) through `triggers()`, tested in all
+  three shapes.
+- The passage reader stops at an indented block quote or list item, or a blank line
+  (`passageFrom`), with a test on RELEASE.md and on samples.
+- New `apps/whatsapp/turbo.json`: `.github/workflows/**` is an input of `ansari-whatsapp#test`.
+  Trace: `repoWiring.test.ts` is the only test reading outside the package (root turbo.json and
+  package.json, which turbo hashes already, and ci.yml). Hash proof, appending one comment line to
+  ci.yml: with the file ff329c14 -> bc24010b; without it 8b6402af -> 8b6402af.
+- Comment-stripping limit stated; header comment of contributor-docs.test.ts updated; the
+  "every job of ci.yml" checks moved to where they belong; drift note added to the record.
+
+Owner decision (issue comment): remove rows 1 and 5.
+- Row 1: the three assertions on the contents of `legacy/frontend-web/Dockerfile` and
+  `src/app/_layout.tsx` are gone from cutover-docs.test.ts. The rest of that test checks the
+  runbook's own text and stays. The `legacy/frontend-web/Dockerfile` input is gone from both
+  apps/api tasks. `legacy/frontend-web/src/**` STAYS: the existence checks (row 2, kept) still
+  depend on the src paths the cutover documents name. Runbook step 1 now tells the operator no
+  test stands behind the switch and what to read before relying on it.
+- Row 5: scan 7 leaves `legacy/` out (`REMOVED_VARIABLE_UNSCANNED_DIRS`), and the tree walk no
+  longer opens those files. Near-miss test added. Scanned floor 1500 -> 850 (929 files today).
+
+Mistake caught on the way: my hash probe restored ci.yml with `git checkout`, which also dropped
+an uncommitted comment edit there. Redone before committing.
