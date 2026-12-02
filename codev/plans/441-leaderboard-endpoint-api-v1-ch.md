@@ -352,3 +352,7 @@ Runbook (the `api` key section: issuance with `--client-id`, the client-id rule,
 ### A-6. Review record and re-review
 
 The review document gains an Amendment A section (what changed, the runs above, mutation results); the thread is updated; the architects run a full review on the new head before the `pr` gate returns to the owner.
+
+### A-7. The leaderboard derived like any other client (spec A6, 2026-12-02)
+
+`lib/auth/system-accounts.ts`: remove `CLIENT_ACCOUNT_EXCEPTIONS`, the `client` marker and the `leaderboard` registry entry; `clientSystemAccount` has one path. Tests: the derivation for `leaderboard` is `client:leaderboard`; against the real database, a pre-existing `system_key = 'leaderboard'` row is left untouched and the key's threads land under a new `client:leaderboard` row with `source = 'leaderboard'`; the registry is `ai-skill` alone; the wording scan asserts zero occurrences in `src`, `lib` and `db`. Runbook, `RELEASE.md`, `arch.md`, `arch-critical.md` and the review follow.

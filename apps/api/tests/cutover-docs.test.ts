@@ -1096,8 +1096,8 @@ describe('the service-keys runbook: the api key (#441)', () => {
     expect(section).toContain('`client:<client id>`');
     expect(section).toContain('`client-<client id>@system.ansari.chat`');
     expect(clientSystemAccount('some-client')).toMatchObject({ systemKey: 'client:some-client', email: 'client-some-client@system.ansari.chat' });
-    expect(section).toMatch(/client id `leaderboard` writes under\s+the existing `leaderboard` system user/);
-    expect(clientSystemAccount('leaderboard').systemKey).toBe('leaderboard');
+    expect(section).toMatch(/There is no exception for any client/);
+    expect(clientSystemAccount('leaderboard').systemKey).toBe('client:leaderboard');
   });
 
   it('states the one-live-key rule, that rotate is the way to a second key, and the two sets of limits during the overlap', () => {
@@ -1223,6 +1223,7 @@ describe('RELEASE.md: the API key release (#441)', () => {
     expect(section).toMatch(/`docs\/cutover\/edge-check\.md` still marks the two-client\s+distinctness check as owed/);
     expect(read('docs/cutover/edge-check.md')).toMatch(/owed by the owner/);
     expect(section).toMatch(/\*\*The\s+leaderboard's key takes `--client-id leaderboard`\*\*/);
+    expect(section).toMatch(/has two owners and one\s+source/);
   });
 
   it("gives the issuance commands with limits.ts's initial values", () => {

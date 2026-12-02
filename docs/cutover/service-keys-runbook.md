@@ -533,8 +533,11 @@ answer for the verified key, never from the request:
   read;
 - the threads' owner is **that client's own system user** in the app database, created on its
   first request: `system_key` `client:<client id>`, address
-  `client-<client id>@system.ansari.chat`. One exception: client id `leaderboard` writes under
-  the existing `leaderboard` system user, so the leaderboard's history is continuous. A system
+  `client-<client id>@system.ansari.chat`. There is no exception for any client: the
+  leaderboard's key, with client id `leaderboard`, writes under `client:leaderboard`. The
+  threads the endpoint wrote before #441 stay where they are, under the old `leaderboard` system
+  user (`system_key` `leaderboard`); both sets carry `source = 'leaderboard'`, so a query by
+  source finds all of them, and a query by owner finds one set. A system
   user in the app database and the `api` service user in the auth database are different rows
   in different databases; nothing joins them.
 

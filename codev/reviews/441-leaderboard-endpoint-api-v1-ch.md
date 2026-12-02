@@ -180,6 +180,17 @@ M21 every refusal is logged:  Tests 1 failed | 70 passed (71) | first failing:  
 M22 the script states --rate-max alone as the rate per minute:  Tests 1 failed | 174 passed (175) | first failing:        × 500 per 5 s reads below 600 as --rate-max, and is 6,000 a minute: create-key and update-limits both w
 ```
 
+### A6: the leaderboard derived like any other client (owner, 2026-12-02)
+
+After the review round, the owner decided in the builder's session that the leaderboard gets no exception: its key (client id `leaderboard`) writes under a derived `client:leaderboard` system user, like every client. This replaces the "one fixed exception" recorded above and in the "What was built" table, and requirement (1) of the owner's earlier decision on per-client accounts (the leaderboard keeps the existing account).
+
+- Removed: `CLIENT_ACCOUNT_EXCEPTIONS`, the `client` marker on registry accounts (it existed only to guard that table) and the `leaderboard` entry of the system-account registry, which now holds `ai-skill` alone.
+- **Existing data is not touched.** The row with `system_key = 'leaderboard'` and its threads stay. The leaderboard's history has two owners (the old account before the release, `client:leaderboard` after) and one `source`, `leaderboard`, before and after. No reader selects threads by a system account's owner (the reader facts in the spec's A2), so nothing breaks; a query by `source` finds all of it.
+- The old row keeps its `system_key`, so it is still refused for deletion and still reported as a system email. No code path can write under it.
+- Tests: the derivation for `leaderboard`; against the real database, a pre-existing `leaderboard` row left untouched while the key's two requests land under one new `client:leaderboard` row; the registry is `ai-skill` alone; the wording scan now asserts **zero** occurrences of the word in apps/api's `src`, `lib` and `db` (it was 9 in 2 files).
+- Mutant M10 above ("leaderboard exception dropped") is now the code's behaviour, not a mutant; its test was replaced by the ones named here.
+- Spec A6, plan A-7, the runbook, `RELEASE.md` step 1, `arch.md` and `arch-critical.md` say the same.
+
 ### Not done here
 
 - **`docs/cutover/edge-check.md`, the two-client distinctness row**: owed by the owner (it needs a second network). `RELEASE.md` step 10 requires it closed, or recorded as accepted open, before production.

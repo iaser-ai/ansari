@@ -714,11 +714,11 @@ describe('source and owner come from the key\'s client id alone (Amendment A2)',
     ]);
   });
 
-  it('the client id `leaderboard` resolves to the existing leaderboard system account', async () => {
+  it('the client id `leaderboard` is derived like any other: its own client account, source leaderboard', async () => {
     authAnswers(200, { ...VALID, client_id: 'leaderboard' });
     expect((await call()).status).toBe(200);
     expect(accountFor('leaderboard')).toEqual([
-      { systemKey: 'leaderboard', email: 'leaderboard@system.ansari.chat', firstName: 'Leaderboard', lastName: 'System User', source: 'leaderboard' },
+      { systemKey: 'client:leaderboard', email: 'client-leaderboard@system.ansari.chat', firstName: 'API Client', lastName: 'leaderboard', source: 'leaderboard' },
     ]);
     expect((await client.query('SELECT source, client FROM threads')).rows).toEqual([{ source: 'leaderboard', client: 'leaderboard' }]);
   });

@@ -1,7 +1,7 @@
 /**
- * One system account per API client (#441, Amendment A2): the derivation, its
- * one exception, and the proof that no client id can resolve to a non-client
- * system account. First-use creation and its race are in
+ * One system account per API client (#441, Amendment A2): the derivation, the
+ * same for every client, and the proof that no client id can resolve to a
+ * registry system account. First-use creation and its race are in
  * contract/api-key.test.ts, against the real database.
  */
 import { describe, it, expect } from 'vitest';
@@ -9,14 +9,12 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { API_CLIENT_ID_RESERVED, isApiClientId } from '@ansari/types/attribution';
 import {
-  CLIENT_ACCOUNT_EXCEPTIONS,
   CLIENT_SYSTEM_EMAIL_PREFIX,
   CLIENT_SYSTEM_KEY_PREFIX,
   SYSTEM_ACCOUNTS,
   SYSTEM_EMAIL_DOMAIN,
   clientSystemAccount,
   isSystemAddress,
-  registryAccount,
   type SystemKey,
 } from '@/lib/auth/system-accounts';
 
@@ -37,19 +35,20 @@ describe('the derivation', () => {
     }
   );
 
-  it('the one exception: client id leaderboard is the existing leaderboard account', () => {
-    expect(CLIENT_ACCOUNT_EXCEPTIONS).toStrictEqual({ leaderboard: 'leaderboard' });
+  it('the leaderboard is derived like any other client: no exception, and never the pre-#441 account', () => {
     expect(clientSystemAccount('leaderboard')).toStrictEqual({
-      systemKey: 'leaderboard',
-      email: 'leaderboard@system.ansari.chat',
-      firstName: 'Leaderboard',
-      lastName: 'System User',
+      systemKey: 'client:leaderboard',
+      email: 'client-leaderboard@system.ansari.chat',
+      firstName: 'API Client',
+      lastName: 'leaderboard',
       source: 'leaderboard',
     });
-    expect(clientSystemAccount('leaderboard')).toStrictEqual(registryAccount('leaderboard'));
-    // A near-miss of the exception is an ordinary client with its own account.
-    expect(clientSystemAccount('leaderboard-x').systemKey).toBe('client:leaderboard-x');
-    expect(clientSystemAccount('leaderboards').systemKey).toBe('client:leaderboards');
+    // The account that owned the endpoint's threads before #441 is not in the registry any more.
+    expect(Object.keys(SYSTEM_ACCOUNTS)).toEqual(['ai-skill']);
+    // Every valid id derives inside the namespace: there is no table of exceptions to consult.
+    for (const id of ['leaderboard', 'leaderboard-x', 'muslimpedia', '9lives']) {
+      expect(clientSystemAccount(id).systemKey).toBe(`client:${id}`);
+    }
   });
 
   it('a 64-character id gives a 71-character local part; the address is an identifier and nothing mails it', () => {
@@ -103,39 +102,24 @@ describe('no client id can resolve to a non-client system account', () => {
     const accounts = ids.map(clientSystemAccount);
     expect(new Set(accounts.map((a) => a.systemKey)).size).toBe(ids.length);
     expect(new Set(accounts.map((a) => a.email)).size).toBe(ids.length);
-    const nonClient = registryKeys.filter((key) => !SYSTEM_ACCOUNTS[key].client);
-    expect(nonClient).toContain('ai-skill');
+    expect(registryKeys).toContain('ai-skill');
     for (const account of accounts) {
-      expect(nonClient as string[]).not.toContain(account.systemKey);
-      expect(nonClient.map((key) => SYSTEM_ACCOUNTS[key].email) as string[]).not.toContain(account.email);
+      expect(account.systemKey.startsWith(CLIENT_SYSTEM_KEY_PREFIX)).toBe(true);
+      expect(registryKeys as string[]).not.toContain(account.systemKey);
+      expect(registryKeys.map((key) => SYSTEM_ACCOUNTS[key].email) as string[]).not.toContain(account.email);
     }
-  });
-
-  it('the exception table names only registry accounts marked as a client\'s, under ids that pass the rule', () => {
-    for (const [clientId, key] of Object.entries(CLIENT_ACCOUNT_EXCEPTIONS)) {
-      expect(isApiClientId(clientId)).toBe(true);
-      expect(SYSTEM_ACCOUNTS[key].client).toBe(true);
-    }
-    expect(Object.values(CLIENT_ACCOUNT_EXCEPTIONS)).not.toContain('ai-skill');
-    expect(SYSTEM_ACCOUNTS['ai-skill'].client).toBe(false);
-    expect(registryKeys.filter((key) => SYSTEM_ACCOUNTS[key].client)).toEqual(['leaderboard']);
   });
 });
 
 /**
  * apps/api is not written in leaderboard terms (owner, 2026-12-01). The word
- * may appear only where it names the leaderboard CLIENT's retained system
- * account: its registry entry, and the schema comment on `system_key`.
+ * appears nowhere: the leaderboard is a client id like any other, a value in
+ * the data and never a name in the code.
  * A verification pattern is code: the scan is negative-tested below, and it
  * reports counts.
  */
 describe('apps/api source does not speak of the leaderboard', () => {
   const ROOT = path.resolve(__dirname, '..');
-  const ALLOWED: Record<string, number> = {
-    'lib/auth/system-accounts.ts': 8,
-    'db/schema/users.ts': 1,
-  };
-
   function walk(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
       const full = path.join(dir, name);
@@ -150,7 +134,7 @@ describe('apps/api source does not speak of the leaderboard', () => {
     expect(hitsIn('leader board, leaderboar, scoreboard')).toBe(0);
   });
 
-  it('src, lib and db: the word appears only in the allowed files, exactly as often as recorded', () => {
+  it('src, lib and db: the word appears nowhere', () => {
     const files = ['src', 'lib', 'db'].flatMap((dir) => walk(path.join(ROOT, dir)));
     expect(files.length).toBeGreaterThan(80);
     const found: Record<string, number> = {};
@@ -158,6 +142,6 @@ describe('apps/api source does not speak of the leaderboard', () => {
       const n = hitsIn(readFileSync(file, 'utf8'));
       if (n > 0) found[path.relative(ROOT, file)] = n;
     }
-    expect(found).toEqual(ALLOWED);
+    expect(found).toEqual({});
   });
 });

@@ -451,8 +451,10 @@ the old secret is dead, and there is no moment in between in which to issue keys
 
    One `create-key` per client; the script refuses a second live key for one client id. **The
    leaderboard's key takes `--client-id leaderboard`**: its threads then keep `source`
-   `leaderboard` and stay under the existing `leaderboard` system user, so its history is
-   continuous. Any other client id starts its own source and its own system user. Check the script's database and `ENVIRONMENT` lines before each
+   `leaderboard`, as before the release. Like every client it gets a system user of its own
+   (`client:leaderboard`) on its first request; the threads written before the release stay
+   under the old `leaderboard` system user, so the leaderboard's history has two owners and one
+   source. Any other client id starts its own source and its own system user. Check the script's database and `ENVIRONMENT` lines before each
    `--confirm`. The auth service's Railway shell cannot do this yet: it runs the deployed code,
    whose script does not know the service. The rows are inert until the merge.
 2. **Hand each key to its client's operator** (the runbook's handoff), and tell them to keep

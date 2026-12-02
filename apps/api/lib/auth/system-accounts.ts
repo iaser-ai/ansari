@@ -15,21 +15,17 @@ import { isApiClientId } from '@ansari/types/attribution';
 export const SYSTEM_EMAIL_DOMAIN = '@system.ansari.chat';
 
 /**
- * `client` marks an account that belongs to one API client (#441, Amendment
- * A2): only such an account may appear in CLIENT_ACCOUNT_EXCEPTIONS.
+ * The registry: system accounts that are not an API client's. Today one, the
+ * owner of `/v2/mcp-complete`'s threads. An API client's account is never
+ * listed here; it is derived from the client's id (`clientSystemAccount`).
+ * The account that owned `/v1/chat/completions` threads before #441 keeps its
+ * rows in the database (as history) and is no longer known to the code.
  */
 export const SYSTEM_ACCOUNTS = {
   'ai-skill': {
     email: 'ai-skill@system.ansari.chat',
     firstName: 'AI Skill',
     lastName: 'System User',
-    client: false,
-  },
-  leaderboard: {
-    email: 'leaderboard@system.ansari.chat',
-    firstName: 'Leaderboard',
-    lastName: 'System User',
-    client: true,
   },
 } as const;
 
@@ -61,16 +57,8 @@ export const CLIENT_SYSTEM_KEY_PREFIX = 'client:';
 export const CLIENT_SYSTEM_EMAIL_PREFIX = 'client-';
 
 /**
- * The one exception to the derivation: client ids whose threads belong to a
- * registry account. The leaderboard's key carries client id `leaderboard` and
- * keeps writing under the account that owns the leaderboard's history. Only
- * registry accounts marked `client` may be named here (tested).
- */
-export const CLIENT_ACCOUNT_EXCEPTIONS: Readonly<Record<string, SystemKey>> = { leaderboard: 'leaderboard' };
-
-/**
  * The system account that owns the threads of the API client `clientId`: one
- * per client id. `clientId` must be the id apps/auth returned for a verified
+ * per client id, derived the same way for every client, with no exceptions. `clientId` must be the id apps/auth returned for a verified
  * key; it is re-checked against the client-id rule here and anything else
  * throws, so nothing that is not a valid client id is ever turned into an
  * account. Nothing from a request may be passed here.
@@ -82,7 +70,6 @@ export const CLIENT_ACCOUNT_EXCEPTIONS: Readonly<Record<string, SystemKey>> = { 
  */
 export function clientSystemAccount(clientId: string): SystemAccount {
   if (!isApiClientId(clientId)) throw new Error('clientSystemAccount: not an API client id');
-  if (Object.hasOwn(CLIENT_ACCOUNT_EXCEPTIONS, clientId)) return registryAccount(CLIENT_ACCOUNT_EXCEPTIONS[clientId]);
   return {
     systemKey: `${CLIENT_SYSTEM_KEY_PREFIX}${clientId}`,
     email: `${CLIENT_SYSTEM_EMAIL_PREFIX}${clientId}${SYSTEM_EMAIL_DOMAIN}`,

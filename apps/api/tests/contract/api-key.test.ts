@@ -228,20 +228,26 @@ describe('an api key at the real apps/auth', () => {
     expect(logged).toContainEqual(['[api-key] chat-completions key verdict', { verdict: 'valid', keyId: lb.id }]);
   });
 
-  it('the leaderboard client keeps writing under the existing leaderboard system user: no second row, source leaderboard', async () => {
+  it('the leaderboard client is derived like any other: a row of its own, and the pre-#441 leaderboard account is left alone', async () => {
     // The row production already has (migration 0003 marked it; the old route wrote under it).
-    const { rows: existing } = await app.query<{ id: string }>(
-      "insert into users (email, first_name, last_name, source, system_key) values ('leaderboard@system.ansari.chat', 'Leaderboard', 'System User', 'leaderboard', 'leaderboard') on conflict (system_key) do update set source = excluded.source returning id"
+    const { rows: old } = await app.query<{ id: string }>(
+      "insert into users (email, first_name, last_name, source, system_key) values ('leaderboard@system.ansari.chat', 'Leaderboard', 'System User', 'leaderboard', 'leaderboard') returning id"
     );
     const lb = await createKey('api', limits.API_KEY_INITIAL, 'leaderboard');
     for (let i = 0; i < 2; i += 1) expect((await ask(lb.key)).status).toBe(200);
-    expect(await threads()).toEqual([
-      { user_id: existing[0].id, source: 'leaderboard', client: 'leaderboard' },
-      { user_id: existing[0].id, source: 'leaderboard', client: 'leaderboard' },
-    ]);
-    const { rows } = await app.query<{ n: number }>(
-      "select count(*)::int as n from users where system_key = 'leaderboard' or system_key = 'client:leaderboard' or email like '%leaderboard@system.ansari.chat'"
+    const { rows: derived } = await app.query<{ id: string; email: string }>(
+      "select id, email from users where system_key = 'client:leaderboard'"
     );
+    expect(derived).toHaveLength(1);
+    expect(derived[0].email).toBe('client-leaderboard@system.ansari.chat');
+    expect(derived[0].id).not.toBe(old[0].id);
+    // New threads belong to the derived account; the source is still the client id.
+    expect(await threads()).toEqual([
+      { user_id: derived[0].id, source: 'leaderboard', client: 'leaderboard' },
+      { user_id: derived[0].id, source: 'leaderboard', client: 'leaderboard' },
+    ]);
+    // The old account is untouched: still one row, still its own key.
+    const { rows } = await app.query<{ n: number }>("select count(*)::int as n from users where system_key = 'leaderboard'");
     expect(rows[0].n).toBe(1);
   });
 

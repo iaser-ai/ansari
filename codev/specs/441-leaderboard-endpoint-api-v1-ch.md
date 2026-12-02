@@ -504,3 +504,14 @@ The verify request body changes (`{ api: ['complete'] }` in place of the leaderb
 ### A5. Documents and tests
 
 The runbook, `docs/self-hosting.md`, `arch.md`, `arch-critical.md`, `RELEASE.md`, the README row and the lessons are rewritten for the `api` service, the client-id rule, the source rule and the middleware. Tests follow: the registry, issuance and verify tests under the new names; the client-id rule negative-tested on every reserved value; the route tests asserting `source` and `client` equal the key's client id for two different clients; middleware tests for every row of A3's table (each exemption, each bucket, each body), `X-Real-IP` only, and that the `/v2/users` and `mcp-complete` budgets are neither consumed nor changed. Staging run (scenario 25) is unchanged except for the key's service and prefix.
+
+### A6. The leaderboard is derived like any other client (owner, 2026-12-02)
+
+**Decided by the owner** in the builder's session, after the review round on `02ee70ee`. It replaces the "one fixed exception" of A2 and requirement (1) of the owner's earlier decision on per-client accounts.
+
+- **No exception table.** Client id `leaderboard` derives `system_key` `client:leaderboard` and `client-leaderboard@system.ansari.chat`, exactly as any other id does. `clientSystemAccount` has one path.
+- **The system-account registry holds `ai-skill` alone.** The `leaderboard` entry is removed from the code, with the `client` marker that existed only to guard the exception table.
+- **Existing rows are not touched.** The row with `system_key = 'leaderboard'` and every thread it owns stay as they are: no migration, no reassignment. The leaderboard's history therefore has two owners (the old account before the release, `client:leaderboard` after it) and one `source` (`leaderboard`, before and after), so a query by `source` finds all of it. Nothing in the code reads threads by owner for a system account (A2's reader facts).
+- **The old row stays a system account in the database**: its `system_key` is set, so `users/me` still refuses to delete it and `resolve-user` still reports its address as a system email. No code path can write under it again.
+- The namespace proof gets simpler: every client account's key starts with `client:`, no registry key does, and there is no table through which a client id could reach a registry account.
+- apps/api's source (`src`, `lib`, `db`) no longer contains the word at all; the scan asserts zero occurrences.

@@ -339,3 +339,11 @@ Both architects reviewed `02ee70ee` (Codex and Claude lanes each; Gemini skipped
 Two slips of mine, both harmless and both in the session shell: a `pkill -f` whose pattern matched its own shell killed a compound command before it ran (twice; nothing was half-done either time), and a heredoc without quotes ran backticks from a document as commands and failed before writing anything. After the first I wrote such scripts to files.
 
 A mutant inside `packages/auth` did not take effect in the scratch worktree, because its `node_modules` symlinks resolve `@ansari/auth` to this worktree. The mutant was moved to the caller in apps/auth, where it is caught.
+
+## 2026-12-02 — A6: the leaderboard is derived like any other client
+
+The owner, reading `system-accounts.ts` in my session, asked what the `client` flag was for, then what system accounts are for at all, and decided: the leaderboard should be derived like any other client. That reverses requirement (1) of the decision relayed on 2026-12-01 (the leaderboard key keeps writing under the existing `leaderboard` system user).
+
+Done: the exception table, the `client` marker and the registry's `leaderboard` entry are gone; `clientSystemAccount` has one path; the registry is `ai-skill` alone. No data is touched: the old row and its threads stay, the new threads go under `client:leaderboard`, and `source` is `leaderboard` on both sides of the release. apps/api's `src`, `lib` and `db` no longer contain the word at all.
+
+The owner also asked whether `ai-skill` (the owner of `/v2/mcp-complete`'s threads) should become a client too. Answered, not acted on: it would change `mcp-complete`'s stored `source` and owner, and the standing order is that `mcp-complete` and its tests stay untouched in this PR. It belongs with the follow-up that converges the two keyed routes (#459).
