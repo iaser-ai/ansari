@@ -119,6 +119,12 @@ window goes on. **Overwrite passes on every measured path**: `x_real_ip` was the
 by the owner), IPv6 on every path, and `auth.askansari.ai` direct to the Railway edge. The staging
 rows above stay blank (the rehearsal precondition was waived; [`release-record.md`](release-record.md)).
 
+**Accepted open at #441's production release (2026-12-02).** #441 made the per-IP cap on
+`backend` rest on distinctness for every unauthenticated request (`RELEASE.md`, "The API key
+release (#441)", step 10). The owner released production with the two-client distinctness check
+accepted open (owner's word "let's release"). It is still not measured and still owed by the
+owner (#439).
+
 ## Finding: `api.askansari.ai` is Cloudflare-proxied (2026-10-17; revised the same day)
 
 **Measured:** Cloudflare sits in front of Railway's edge on `api.askansari.ai` (the passive check

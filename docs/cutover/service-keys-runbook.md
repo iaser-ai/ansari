@@ -281,6 +281,7 @@ per prefix, with exactly these patterns (the `.source` of `SECRET_SCANNING_PATTE
 The first two replace the patterns registered before #314 (`ansari_wa_[A-Za-z]{64}` and
 `ansari_mcp_[A-Za-z]{64}`), which miss an environment-labelled key: edit each pattern in place.
 The `api` pattern is new with #441: register it when the first `api` key is issued.
+*Still open on 2026-12-02, after production's `api` key was issued and #441 was released.*
 The WhatsApp pattern's environment segment is optional while unlabelled WhatsApp keys are live
 (next paragraphs); the `ansari-mcp` and `api` patterns' is not, since no unlabelled key
 of either service can exist (their key paths ship with #314 and #441).
@@ -567,6 +568,13 @@ the new apps/api is live the old secret is dead. So the keys must exist first:
   permission these keys lack. A client that tries its new key early gets 401 from the old
   apps/api.
 - Staging first. Production's keys are issued only after the staging run (`RELEASE.md`).
+
+> **Production, 2026-12-02.** The owner states that production's `api` key (client id
+> `leaderboard`) was issued before #441's production release; how it was issued is not recorded.
+> The owner states a real call with it to production's `/api/v1/chat/completions` succeeded after
+> the release (2026-12-02; not measured by an architect). The staging run and the release are recorded in
+> `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md` and `RELEASE.md` ("The API key release
+> (#441)"); the revoked-key check was not run and was accepted open by the owner at the release.
 
 After the merge, issuance is the ordinary procedure in the auth service's Railway shell.
 
