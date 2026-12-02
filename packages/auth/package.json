@@ -20,7 +20,7 @@
   "dependencies": {
     "@ansari/types": "workspace:*",
     "@better-auth/api-key": "1.7.7",
-    "@better-auth/expo": "1.7.7",
+    "@better-auth/expo": "1.7.28",
     "bcrypt": "^6.0.0",
     "better-auth": "1.7.7",
     "drizzle-orm": "^0.45.2",
