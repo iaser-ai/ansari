@@ -8,9 +8,9 @@
 // the tree, asserts a file floor so an empty walk cannot pass, and prints its
 // counts for the review.
 //
-// A warm turbo cache replays this test unless a file it reads is in the task's
-// hash, so every scanned file must be covered by the inputs in
-// apps/api/turbo.json. The last test asserts that, file by file.
+// It runs uncached (issue #458): its input is the whole tracked tree, which no
+// list of turbo inputs can name, so this package's `test` task is `cache: false`
+// and tests/task-config.test.ts pins that.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,27 +34,6 @@ function readTracked(): { path: string; text: string }[] {
 }
 
 const ENV_TEMPLATE = 'apps/api/.env.example';
-
-/** A turbo input glob as a pattern over repo-relative paths: `**` crosses directories, `*` stays inside one name. */
-function globPattern(glob: string): RegExp {
-  const source = glob
-    .split(/(\*\*|\*)/)
-    .map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')))
-    .join('');
-  return new RegExp(`^${source}$`);
-}
-
-/** The repo-root globs of apps/api's test tasks. The package's own files are in its hash by default. */
-function rootInputGlobs(): string[] {
-  const turbo = readFileSync(path.join(REPO_ROOT, 'apps/api/turbo.json'), 'utf8');
-  return [...new Set([...turbo.matchAll(/^\s*"\$TURBO_ROOT\$\/([^"]+)",?$/gm)].map((m) => m[1] as string))];
-}
-
-/** The scanned files no input covers. */
-function outsideTheHash(paths: readonly string[], globs: readonly string[]): string[] {
-  const patterns = globs.map(globPattern);
-  return paths.filter((file) => !file.startsWith('apps/api/') && !patterns.some((pattern) => pattern.test(file)));
-}
 
 describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
   const files = readTracked();
@@ -153,21 +132,5 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
     expect(hits).toEqual({});
     expect(scanned).toBeGreaterThan(1500);
     expect([...used].sort()).toEqual(REMOVED_VARIABLE_ALLOWED.map((_, index) => index));
-  });
-
-  it("every scanned file is in the test task's hash, so a warm cache cannot replay a stale pass", () => {
-    const globs = rootInputGlobs();
-    expect(globs.length).toBeGreaterThan(40);
-    // The matcher, on the two glob forms the list uses.
-    expect(outsideTheHash(['docs/a/b.md', 'docs/x.md'], ['docs/**'])).toEqual([]);
-    expect(outsideTheHash(['apps/mcp/wrangler.jsonc', 'apps/mcp/sub/x.jsonc', 'apps/mcp/x.json5'], ['apps/*/*.jsonc'])).toEqual([
-      'apps/mcp/sub/x.jsonc',
-      'apps/mcp/x.json5',
-    ]);
-    // A file in a directory no glob names is reported.
-    expect(outsideTheHash(['apps/frontend/newdir/x.ts', 'tools/x.sh'], globs)).toEqual(['apps/frontend/newdir/x.ts', 'tools/x.sh']);
-    const scanned = files.map((file) => file.path).filter((file) => !REMOVED_VARIABLE_RECORD_DIRS.some((dir) => file.startsWith(dir)));
-    expect(scanned.length).toBeGreaterThan(1500);
-    expect(outsideTheHash(scanned, globs)).toEqual([]);
   });
 });

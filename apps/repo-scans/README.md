@@ -1,0 +1,36 @@
+# Repo-wide source scans
+
+Invariants over the whole repository, as tests. Workspace package `ansari-repo-scans`;
+never deployed, in no image.
+
+| Scan | Reads | Rule |
+|---|---|---|
+| `tests/railway-env.test.ts` (scan 6, #314, #377) | every app's `src/` and `lib/`, every package, the api and auth scripts and config files | no code reads a `RAILWAY_*` variable |
+| `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks | the removed leaderboard secret's variable is named nowhere current |
+
+The scan numbers continue those of `apps/api/tests/source-scan/`, where scans 1 to 5
+(and these two, until issue #458) live. A scan belongs **there** when it reads apps/api
+and a short, fixed list of other files that `apps/api/turbo.json` can name as inputs. It
+belongs **here** when it reads a tree nobody can list: everything tracked, or every app.
+
+## Why a package of its own
+
+Turbo replays a cached test unless a file the test read is in the task's hash. For a
+scan of the whole tree that means the whole tree, which made apps/api's test tasks miss
+their cache on nearly every pull request and fail whenever a tracked file appeared in a
+directory no input glob named (#458). Here `test` is declared `cache: false` in
+`turbo.json`: it always runs, against the tree as it is, and takes a few seconds.
+
+## Running
+
+```bash
+pnpm --filter ansari-repo-scans test
+```
+
+The root `pnpm test` runs it too. CI runs it in the `repo scans` job. Scan 7 asks git
+for the tracked files, so it needs a checkout, not an exported tarball.
+
+## Adding a scan
+
+Prove it on planted lines (a known-bad line and a near-miss) before trusting it on the
+tree, assert a file floor so an empty walk cannot pass, and print the hit count.

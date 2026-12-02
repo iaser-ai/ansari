@@ -120,7 +120,9 @@ pnpm build         # both apps
 ```
 
 Turbo prints which packages each task ran in, so the scope is always visible
-rather than implied. A second identical run is a cache hit.
+rather than implied. A second identical run is a cache hit, except for the
+repo-wide source scans (`apps/repo-scans`), which read the whole tree and so run
+every time; they take a few seconds.
 
 CI runs the same tasks (with `test:coverage` for the api) using the dummy env in
 `apps/api/.env.ci` — no secrets needed. `pnpm build` needs no env at all. The
@@ -151,7 +153,8 @@ You can still target one package directly — `pnpm api lint`, `pnpm frontend we
   harness, `apps/eval/`) also runs on every pull request and is not a required
   check. `whatsapp service (lint, typecheck, test, build)` (the TypeScript
   service, `apps/whatsapp`) runs the same way and is not required until the
-  branch protection rule names it. The
+  branch protection rule names it; so does `repo scans (lint, typecheck, test)`
+  (the repo-wide source scans, `apps/repo-scans`). The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
   predictor. If the secret scan fails, see [Secret scanning](#secret-scanning).
 - Stage files explicitly (`git add path/to/file`). Please don't use `git add -A`

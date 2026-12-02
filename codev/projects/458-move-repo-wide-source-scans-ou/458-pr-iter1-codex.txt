@@ -1,0 +1,7 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: The scan move is sound, but API cache inputs now omit files still read by scan 4.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `apps/api/tests/source-scan/source-scan.test.ts` still reads `apps/auth/Dockerfile`, `apps/auth/.env.example`, and `apps/auth/.env.ci`. The removed broad globs previously hashed these, but neither task in `apps/api/turbo.json` now does. A warm cache can therefore replay a stale pass after these files change. Add them as named inputs to both `test` and `test:coverage`, ideally with a regression assertion.
