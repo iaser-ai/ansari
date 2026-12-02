@@ -37,3 +37,28 @@ If porch's root tests check times out in a test I did not touch, report it, do n
   against it. Seen failing on the unfixed docs (2 failures) and passing after.
 - No turbo input change needed: both documents and `.github/workflows/**` were already inputs of
   `ansari-api#test` and `#test:coverage`.
+
+## 2026-12-02 scope added by the owner (architect main, issue comment)
+
+"No checks run on legacy/*." Done in this PR (item 1): the CI job `whatsapp (lint, format, test)`
+(working directory `legacy/whatsapp`) is removed from `ci.yml`; the comment on the
+`whatsapp-service` job, `CONTRIBUTING.md`, `RELEASE.md`, `codev/resources/arch.md` and
+`apps/whatsapp/tests/repoWiring.test.ts` (which asserted the job's name) follow. The recorded
+split is now six required, one not required (`whatsapp service`). A new test in
+`contributor-docs.test.ts` fails if any workflow names a `legacy/` path outside a comment.
+The removed job was not a required check, so no branch protection change is needed.
+
+Item 2 (other checks that read `legacy/`): surveyed and listed in the PR body with a
+recommendation each; nothing beyond item 1 removed, per "report the list in the PR before
+removing anything beyond item 1". Nothing under `legacy/` and no deploy config was touched.
+
+## 2026-12-02 second owner decision (architect main, issue comment)
+
+`whatsapp service (lint, typecheck, test, build)` is now required; branch protection re-read and
+shows seven contexts. Record, CONTRIBUTING.md and RELEASE.md say seven, which is every job of
+`ci.yml`. The one check that runs and is not required is `MCP application` (`mcp.yml`, path
+filtered); the test now takes job names from every workflow with a `pull_request` trigger, so it
+is on the recorded not-required side. (This supersedes "six required, one not" above.)
+
+Mutation checks: dropping `eval` from RELEASE.md's list fails the RELEASE.md test; adding
+`ls legacy/whatsapp` to a ci.yml step fails the legacy test. Both restored, 16/16 pass.

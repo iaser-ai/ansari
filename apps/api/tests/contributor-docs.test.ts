@@ -37,8 +37,8 @@ const slug = (heading: string) =>
     .trim()
     .replace(/\s+/g, '-');
 
-// The checks branch protection requires on `develop`, and the CI jobs that run
-// on every pull request without being required. A test cannot read branch
+// The checks branch protection requires on `develop`, and the jobs that run on
+// pull requests without being required. A test cannot read branch
 // protection, so THIS LIST IS THE RECORD: it is what
 //   gh api repos/iaser-ai/ansari/branches/develop/protection/required_status_checks
 // returned on 2026-12-02 (issue #462). When the rule changes, change this list
@@ -51,13 +51,23 @@ const REQUIRED_ON_DEVELOP = [
   'frontend (lint, typecheck)',
   'eval (lint, typecheck, test)',
   'repo scans (lint, typecheck, test)',
+  'whatsapp service (lint, typecheck, test, build)',
 ];
-const RUN_BUT_NOT_REQUIRED = ['whatsapp (lint, format, test)', 'whatsapp service (lint, typecheck, test, build)'];
+// `mcp.yml`'s one job. It runs only on pull requests that touch its paths; a
+// required check that never reports would leave every other pull request pending.
+const RUN_BUT_NOT_REQUIRED = ['MCP application'];
 const recordedSplit = { required: [...REQUIRED_ON_DEVELOP].sort(), notRequired: [...RUN_BUT_NOT_REQUIRED].sort() };
 
+// The name of every job a pull request can start: the jobs of each workflow
+// with a `pull_request` trigger (today ci.yml and mcp.yml; the EAS workflows
+// are started by hand).
 const emittedChecks = (): string[] => {
-  const ci = parse(readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8'));
-  return Object.values(ci.jobs as Record<string, { name: string }>).map((j) => j.name);
+  const dir = resolve(repoRoot, '.github/workflows');
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.yml'))
+    .map((f) => parse(readFileSync(resolve(dir, f), 'utf8')) as { on: object; jobs: Record<string, { name: string }> })
+    .filter((workflow) => 'pull_request' in workflow.on)
+    .flatMap((workflow) => Object.values(workflow.jobs).map((j) => j.name));
 };
 
 // The check names a document's passage puts on each side of the split. The
@@ -73,7 +83,8 @@ const checksNamed = (doc: string, opening: string) => {
   const passage = [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join(' ').replace(/\s+/g, ' ');
   const sides = passage.split('not required');
   expect(sides.length, 'the passage must say "not required" exactly once').toBe(2);
-  const names = (text: string) => [...text.matchAll(/`([a-z ]+ \([a-z, ]+\))`/g)].map((m) => m[1]).sort();
+  const known = [...REQUIRED_ON_DEVELOP, ...RUN_BUT_NOT_REQUIRED, ...emittedChecks()];
+  const names = (text: string) => [...new Set(known)].filter((check) => text.includes(`\`${check}\``)).sort();
   return { required: names(sides[0]), notRequired: names(sides[1]) };
 };
 
@@ -199,6 +210,22 @@ describe('CONTRIBUTING.md', () => {
     const lines = doc.split('\n').filter((l) => l.includes('git add -A'));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line).toMatch(/don't|never|not/i);
+  });
+});
+
+describe('CI workflows', () => {
+  it('run nothing on the old projects under legacy/ (owner, 2026-12-02; #462)', () => {
+    const dir = resolve(repoRoot, '.github/workflows');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.yml'));
+    expect(files).toContain('ci.yml');
+    // Comments may still say what a job once checked; a path in a step, a
+    // working directory or a trigger filter may not.
+    const namesLegacy = (text: string) => /\blegacy\//.test(text.replace(/#.*$/gm, ''));
+    expect(namesLegacy('        working-directory: legacy/whatsapp')).toBe(true);
+    expect(namesLegacy('  # the Python service in legacy/whatsapp')).toBe(false);
+    for (const file of files) {
+      expect(namesLegacy(readFileSync(resolve(dir, file), 'utf8')), file).toBe(false);
+    }
   });
 });
 
