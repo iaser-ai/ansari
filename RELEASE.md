@@ -471,6 +471,8 @@ the old secret is dead, and there is no moment in between in which to issue keys
      healthcheck the 503 lasts until that is fixed;
    - `mcp-complete` is unaffected in either order.
 5. **Only when both are live, tell the clients' operators to switch** to the new key.
+   *Production, 2026-12-02: both were live (auth before api); that the leaderboard's operator
+   was told to switch is not confirmed, so this stays open.*
 6. **Check:** `curl -fsS https://<api domain>/api/v1/chat/completions` (the GET health check)
    answers 200; a POST with no key answers 401 `invalid_api_key`; a POST with a new key is
    served. On staging, run the staging check of the spec (one multiple-choice and one long-form
@@ -481,12 +483,25 @@ the old secret is dead, and there is no moment in between in which to issue keys
    (the per-IP middleware now sits in front of the product's main route, and no test drives a
    stream through a real server with it). **Production's keys are issued only after staging's
    run.**
+
+   > **Recorded, 2026-12-02** (details in `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md`,
+   > "Verify phase" and "Production release"). Staging, on `develop` `22ebe3e3`: the streamed
+   > chat turn (200, `text/event-stream`, arriving incrementally), the per-IP cap (429 after 600
+   > in a minute) and the burst past the key's window (429 `rate_limit_exceeded` with
+   > `Retry-After`) were run; the revoked key was **not** run, and multiple-choice and long-form
+   > questions were not distinguished. Production was released the same day; after it, the GET
+   > health check answered 200 and a POST with no key 401 `invalid_api_key`. A POST with
+   > production's new key: **the owner states a real call with it succeeded** (after the release,
+   > 2026-12-02; not measured by an architect). The revoked-key check is still open, accepted open
+   > by the owner at the release (step 10).
 7. **Owner:** delete `LEADERBOARD_API_KEY` from the Railway variables of `backend`, **in this environment only**,
    and only once its release is settled. After staging's release, production's variable **stays
    set**: production still runs the old code, which needs it, until production's own release.
    The new code does not read it; until it is deleted it is ignored and does not stop boot.
+   *Production, 2026-12-02: the owner states the variable was deleted from production's
+   `backend` after the release. A rollback now needs it set again first (Rollback, below).*
 8. **Owner:** register the `ansari_api_` secret-scanning pattern (the runbook's "Secret
-   scanning" table).
+   scanning" table). *Still open after production's release (2026-12-02).*
 9. **The per-IP cap needs no action at the default.** `API_IP_RATE_LIMIT_PER_MINUTE` is unset
    on `backend` and reads as 600. Set it only to change the number, and keep it above the
    largest per-minute window of any `api` key. After the release, check that
@@ -498,6 +513,10 @@ the old secret is dead, and there is no moment in between in which to issue keys
     distinctness check as owed (it needs a second network). Close that row, or record here
     that it is accepted open, before production's release.
 
+    > **Accepted open, 2026-12-02.** The owner released production with the two-client
+    > distinctness check (#439) and the revoked-key check (step 6) **accepted open**: the owner's
+    > word was "let's release". Both are still open after the release.
+
 **If step 1 was skipped,** every request to the endpoint is 401 `invalid_api_key` from the moment the
 new `backend` is live. Nothing is served and nothing is corrupted. Issue the keys the ordinary
 way (now possible in the auth service's Railway shell) and hand them over; the endpoint is
@@ -506,7 +525,14 @@ release back.
 
 **Rollback** is the ordinary redeploy of the previous `backend` (below), while its variable is
 still set: the previous code compares against the static secret again, so do step 7 only once
-the release is settled. The `api` rows in the auth database stay and are inert under the
+the release is settled. **Production, from 2026-12-02, the variable is deleted** (step 7, owner's
+statement): redeploying the previous `backend` as it stands would answer every request to the
+endpoint with 503 `not_configured`. Set step 7's variable on `backend` again first, then
+redeploy. Its value is a static secret that the client also holds. If the old value was not
+kept, generate a new one of at least 32 characters and hand it to the client's operator. A
+client already using its `ansari_api_` key gets 401 from the previous `backend` until it has
+that static secret again, so a rollback is an outage for that client until its operator acts.
+Never set the variable to the client's `ansari_api_` key. The `api` rows in the auth database stay and are inert under the
 old code. The middleware goes with the code: the previous `backend` has no service-wide cap.
 
 **Later contract changes to the verify answers ship in two releases.** `backend` accepts only
@@ -518,7 +544,14 @@ to any verify answer on auth turns every `mcp-complete` and chat-completions req
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the
   previous good deployment → **Redeploy**. No git operation required. Re-run
-  the health checks on both domains afterwards. Follow up by reverting the
+  the health checks on both domains afterwards. **Production, a deployment before #441
+  (`3b77c3a8` or earlier):** set the variable that step 7 of "The API key release (#441)" deleted
+  on 2026-12-02 on `backend` again first; without it the old endpoint answers 503 `not_configured`.
+  Its value is a static secret that the client also holds. If the old value was not kept,
+  generate a new one of at least 32 characters and hand it to the client's operator. A client
+  already using its `ansari_api_` key gets 401 from the previous `backend` until it has that
+  static secret again, so the rollback is an outage for that client until its operator acts.
+  Never set the variable to the client's `ansari_api_` key. Follow up by reverting the
   offending change on `develop` through the normal PR flow — never by
   force-pushing `main`.
 - **Within 24 hours of the Better Auth cutover:** follow
