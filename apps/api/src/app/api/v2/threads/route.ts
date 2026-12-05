@@ -34,7 +34,9 @@ export async function GET(request: NextRequest) {
 
 const createThreadSchema = z.object({
   name: z.string().optional(),
-  source: z.string().optional(),
+  // The generic thread-create route does not create the non-streaming source's
+  // threads; that route creates its own (spec 360).
+  source: z.enum(['web', 'ai-skill', 'leaderboard']).optional(),
 });
 
 // POST /api/v2/threads - Create a new thread

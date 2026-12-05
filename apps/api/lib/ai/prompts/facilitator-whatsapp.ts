@@ -52,4 +52,22 @@ boundaries when possible. Do not include continuation markers.`;
 export const WHATSAPP_FACILITATOR_SYSTEM_PROMPT =
   `${SHARED_FACILITATOR_INSTRUCTIONS}${WHATSAPP_FORMATTING_AND_CITATIONS}`;
 
+/**
+ * JSON response contract paired with the WhatsApp system prompt (spec 360). The
+ * model must return one object with a `messages` array of WhatsApp-formatted
+ * strings. Lives here, beside the prompt, so the route passes both together and
+ * the facilitator core stays source-agnostic.
+ */
+export const WHATSAPP_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    messages: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      maxItems: 10,
+    },
+  },
+  required: ['messages'],
+} as const;
+
 export default WHATSAPP_FACILITATOR_SYSTEM_PROMPT;

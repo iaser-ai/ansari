@@ -171,12 +171,15 @@ export function removedHopTextHits(text: string): string[] {
  * Spec 360 deliberately breaks the "no WhatsApp code" rule for one reason: the
  * WhatsApp answer must be formatted by the model from the first token (WhatsApp
  * markup, chunking, citations), which is intrinsic to generation and cannot be
- * layered on afterward without re-streaming. That requires the core to know the
- * output target, so spec 360 introduces a WhatsApp-specific system prompt, a
- * `source` selector in the facilitator, and a dedicated non-streaming endpoint.
- * These specific files are the ONLY sanctioned exception; the guard still
- * protects the rest of apps/api, so any OTHER WhatsApp-aware line fails the
- * build. The allow-list below is exhaustive and each entry cites spec 360.
+ * layered on afterward without re-streaming. Spec 360 therefore introduces a
+ * WhatsApp-specific system prompt + response schema and a dedicated
+ * non-streaming endpoint — but the facilitator CORE stays source-agnostic: the
+ * route passes the WhatsApp prompt/schema through a generic `output` option, so
+ * `lib/facilitator/agent.ts` and `lib/ai/gemini-client.ts` carry no WhatsApp
+ * identifier. Only the prompt file and the route are the sanctioned exception;
+ * the guard still protects the rest of apps/api (including the facilitator
+ * core), so any OTHER WhatsApp-aware line fails the build. The allow-list below
+ * is exhaustive and each entry cites spec 360.
  */
 export const WHATSAPP_SCAN_DIRS = ['apps/api/src/', 'apps/api/lib/'] as const;
 
@@ -186,9 +189,8 @@ export const WHATSAPP_SCAN_DIRS = ['apps/api/src/', 'apps/api/lib/'] as const;
  * Keep this list minimal: a new entry needs a spec that justifies it.
  */
 export const WHATSAPP_SCAN_ALLOWLIST: ReadonlySet<string> = new Set([
-  'apps/api/lib/ai/prompts/facilitator-whatsapp.ts', // spec 360: WhatsApp system prompt
+  'apps/api/lib/ai/prompts/facilitator-whatsapp.ts', // spec 360: WhatsApp system prompt + response schema
   'apps/api/src/app/api/v2/chat/complete/route.ts', // spec 360: non-streaming endpoint
-  'apps/api/lib/facilitator/agent.ts', // spec 360: `source` selector picks the WhatsApp prompt
 ]);
 
 const WHATSAPP = /whatsapp/i;
