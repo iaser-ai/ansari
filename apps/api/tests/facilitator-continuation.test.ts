@@ -130,6 +130,10 @@ vi.mock('@/lib/tools', () => ({
 // Import AFTER mocks.
 import { runFacilitator, type Message } from '../lib/facilitator/agent';
 import { TOOL_CONTINUATION_DIRECTIVE } from '../lib/ai/prompts/facilitator';
+import {
+  WHATSAPP_FACILITATOR_SYSTEM_PROMPT,
+  WHATSAPP_RESPONSE_SCHEMA,
+} from '../lib/ai/prompts/facilitator-whatsapp';
 
 type Event = { type: string; data?: string };
 
@@ -175,7 +179,13 @@ describe('post-tool-round continuation directive (issue #73)', () => {
     h.scripts = [toolRound(['search_quran']), textRound('{"messages":["Sabr means patience."]}')];
 
     await collect(
-      runFacilitator([userMessage('What is sabr?')], undefined, { source: 'whatsapp' }) as AsyncGenerator<Event>,
+      runFacilitator([userMessage('What is sabr?')], undefined, {
+        output: {
+          systemPrompt: WHATSAPP_FACILITATOR_SYSTEM_PROMPT,
+          responseMimeType: 'application/json',
+          responseSchema: WHATSAPP_RESPONSE_SCHEMA,
+        },
+      }) as AsyncGenerator<Event>,
     );
 
     expect(h.calls).toHaveLength(2);

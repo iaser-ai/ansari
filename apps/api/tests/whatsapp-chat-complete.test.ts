@@ -227,7 +227,13 @@ describe('POST /api/v2/chat/complete', () => {
       expect(mockRunFacilitator).toHaveBeenCalledWith(
         expect.any(Array),
         undefined,
-        { source: 'whatsapp' }
+        {
+          output: {
+            systemPrompt: expect.any(String),
+            responseMimeType: 'application/json',
+            responseSchema: expect.any(Object),
+          },
+        }
       );
     });
 
@@ -332,7 +338,7 @@ describe('POST /api/v2/chat/complete', () => {
       expect(response.status).toBe(500);
       expect(mockCreateMessage).not.toHaveBeenCalled();
       expect(mockPersistOrphanToolCalls).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'empty_final', toolCalls }),
+        expect.objectContaining({ reason: 'invalid_json', toolCalls }),
       );
     });
 

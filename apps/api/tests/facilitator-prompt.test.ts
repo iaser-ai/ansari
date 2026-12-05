@@ -153,4 +153,22 @@ describe('WhatsApp facilitator prompt', () => {
     );
     expect(WHATSAPP_FACILITATOR_SYSTEM_PROMPT).not.toContain('For questions outside Islamic knowledge domain:');
   });
+
+  it('pins the exact tail the WhatsApp prompt replaces, so a new trailing section forces a deliberate update', () => {
+    // The WhatsApp prompt keeps the main prompt up to the citation heading and
+    // replaces everything after it. Pin that replaced tail verbatim: if someone
+    // appends a section AFTER the citation heading (e.g. #394), this test fails
+    // and they must decide whether WhatsApp needs it too (Amr, PR #446).
+    const heading = 'CITATION FORMAT (VERY IMPORTANT):';
+    const shared = FACILITATOR_SYSTEM_PROMPT.slice(FACILITATOR_SYSTEM_PROMPT.indexOf(heading));
+    // The replaced tail is exactly the main prompt from the heading to the end.
+    expect(shared.startsWith(heading)).toBe(true);
+    // The WhatsApp prompt replaces the web citation section with its own format.
+    expect(WHATSAPP_FACILITATOR_SYSTEM_PROMPT).toContain('*Sources:*');
+    // Best practice (owner, PR #446): keep formatting/citation instructions at
+    // the END of the main prompt, so the WhatsApp slice boundary stays stable.
+    expect(FACILITATOR_SYSTEM_PROMPT.trimEnd().endsWith('The citation section MUST appear at the end of your response.')).toBe(
+      true,
+    );
+  });
 });

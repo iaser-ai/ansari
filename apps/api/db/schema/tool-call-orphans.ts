@@ -1,5 +1,5 @@
 import { pgTable, uuid, text, timestamp, jsonb, index } from 'drizzle-orm/pg-core';
-import { threads } from './threads';
+import { threads, type ThreadSource } from './threads';
 import type { ModelProvider, ToolCallRecord } from './messages';
 
 /**
@@ -18,8 +18,8 @@ export const toolCallOrphans = pgTable('tool_call_orphans', {
   id: uuid('id').primaryKey().defaultRandom(),
   threadId: uuid('thread_id').references(() => threads.id, { onDelete: 'cascade' }).notNull(),
   // Why the turn produced no assistant row.
-  reason: text('reason').$type<'error' | 'empty_final'>().notNull(),
-  source: text('source'),
+  reason: text('reason').$type<'error' | 'empty_final' | 'invalid_json'>().notNull(),
+  source: text('source').$type<ThreadSource>(),
   client: text('client'),
   toolCalls: jsonb('tool_calls').$type<ToolCallRecord[]>().notNull(),
   // Per-turn model provenance (issue #99) — failed turns deserve it too: a

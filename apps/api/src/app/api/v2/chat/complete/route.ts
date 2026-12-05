@@ -11,6 +11,10 @@ import {
 import { getClientId } from '@/lib/attribution';
 import { runFacilitator, type Message } from '@/lib/facilitator/agent';
 import {
+  WHATSAPP_FACILITATOR_SYSTEM_PROMPT,
+  WHATSAPP_RESPONSE_SCHEMA,
+} from '@/lib/ai/prompts/facilitator-whatsapp';
+import {
   assessHistory,
   HISTORY_BLOCK_MESSAGE,
   HISTORY_MESSAGE_TOO_LONG_MESSAGE,
@@ -120,7 +124,13 @@ export async function POST(request: NextRequest) {
     let fullText = '';
 
     try {
-      for await (const event of runFacilitator(messageHistory, undefined, { source: 'whatsapp' })) {
+      for await (const event of runFacilitator(messageHistory, undefined, {
+        output: {
+          systemPrompt: WHATSAPP_FACILITATOR_SYSTEM_PROMPT,
+          responseMimeType: 'application/json',
+          responseSchema: WHATSAPP_RESPONSE_SCHEMA,
+        },
+      })) {
         switch (event.type) {
           case 'text':
             fullText += event.data;
@@ -164,7 +174,7 @@ export async function POST(request: NextRequest) {
                 });
                 await persistOrphanToolCalls({
                   threadId,
-                  reason: 'empty_final',
+                  reason: 'invalid_json',
                   source: 'whatsapp',
                   client,
                   toolCalls: event.toolCalls,

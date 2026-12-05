@@ -288,7 +288,7 @@ describe('scan 5: apps/api has no WhatsApp-specific code (spec 329)', () => {
     expect(hits).toEqual({});
   });
 
-  it('the spec 360 allow-list is what lets the WhatsApp endpoint, prompt and selector through', () => {
+  it('the spec 360 allow-list is what lets the WhatsApp endpoint and prompt through', () => {
     // Each allow-listed file legitimately names WhatsApp; the same line in any
     // other in-scope file must still fail. This proves the allow-list is narrow.
     const line = "const source = 'whatsapp';";

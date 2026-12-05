@@ -20,7 +20,6 @@ import {
 import { streamInkling, isInklingConfigured } from '../ai/inkling-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../ai/prompts/facilitator';
 import { convertToGeminiHistory } from './history';
-import { WHATSAPP_FACILITATOR_SYSTEM_PROMPT } from '../ai/prompts/facilitator-whatsapp';
 import { config } from '../config';
 import { createToolMap, getGeminiToolDescriptions } from '../tools';
 import { citabilityOf, type ToolResult } from '../tools/types';
@@ -35,27 +34,17 @@ import type {
 type ToolResultRecord = Extract<ToolCallRecord, { type: 'tool_result' }>;
 
 /**
- * Choose the appropriate system prompt based on the request source.
- * WhatsApp requests get WhatsApp-specific formatting instructions.
+ * Output-shaping override for a request (spec 360). The facilitator core stays
+ * source-agnostic: a route that needs a specific system prompt and/or a JSON
+ * response contract passes it here, and the core never names the source. When
+ * omitted, the default facilitator prompt and no response schema are used —
+ * exactly the pre-spec-360 behaviour.
  */
-function getSystemPrompt(source?: string): string {
-  if (source === 'whatsapp') {
-    return WHATSAPP_FACILITATOR_SYSTEM_PROMPT;
-  }
-  return FACILITATOR_SYSTEM_PROMPT;
+export interface FacilitatorOutputOptions {
+  systemPrompt: string;
+  responseMimeType?: GeminiCallOptions['responseMimeType'];
+  responseSchema?: GeminiCallOptions['responseSchema'];
 }
-
-const WHATSAPP_RESPONSE_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    messages: {
-      type: 'ARRAY',
-      items: { type: 'STRING' },
-      maxItems: 10,
-    },
-  },
-  required: ['messages'],
-} satisfies NonNullable<GeminiCallOptions['responseSchema']>;
 
 // Maximum iterations to prevent infinite loops
 const MAX_ITERATIONS = 10;
@@ -437,11 +426,12 @@ export async function* runFacilitator(
      */
     model?: string;
     /**
-     * Request source for client-specific formatting (Spec 360).
-     * 'whatsapp' uses WhatsApp-specific system prompt with formatting rules.
-     * When omitted, uses the default facilitator prompt.
+     * Output-shaping override (spec 360). A route that needs a specific system
+     * prompt and/or a JSON response contract passes it here; the core stays
+     * source-agnostic. When omitted, the default prompt and no response schema
+     * are used.
      */
-    source?: string;
+    output?: FacilitatorOutputOptions;
   }
 ): AsyncGenerator<FacilitatorStreamEvent> {
   const pinnedModel = options?.model;
@@ -451,11 +441,15 @@ export async function* runFacilitator(
   // Spread into every Gemini call's options; empty when the request is not pinned, so
   // an unpinned request's calls are exactly what they were before the seam existed.
   const pinnedCallOptions = pinnedModel !== undefined ? { model: pinnedModel, noModelFallback: true } : {};
-  const whatsappOutputOptions: Pick<GeminiCallOptions, 'responseMimeType' | 'responseSchema'> =
-    options?.source === 'whatsapp'
-      ? { responseMimeType: 'application/json', responseSchema: WHATSAPP_RESPONSE_SCHEMA }
-      : {};
-  const systemPrompt = getSystemPrompt(options?.source);
+  // Output contract for this request, spread into every Gemini call. Empty for the
+  // default (web) path, so its calls are unchanged.
+  const outputOptions: Pick<GeminiCallOptions, 'responseMimeType' | 'responseSchema'> = options?.output
+    ? {
+        ...(options.output.responseMimeType !== undefined ? { responseMimeType: options.output.responseMimeType } : {}),
+        ...(options.output.responseSchema !== undefined ? { responseSchema: options.output.responseSchema } : {}),
+      }
+    : {};
+  const systemPrompt = options?.output?.systemPrompt ?? FACILITATOR_SYSTEM_PROMPT;
   const tools = getGeminiToolDescriptions();
   const tracker: ToolUsageTracker = { history: [], callsWithArgs: [] };
 
@@ -665,7 +659,7 @@ export async function* runFacilitator(
             ...synthesisOptions,
             timeoutMs: Math.min(remainingMs, config.inkling.timeoutMs),
           })
-        : streamGemini('', { ...synthesisOptions, ...pinnedCallOptions, ...whatsappOutputOptions });
+        : streamGemini('', { ...synthesisOptions, ...pinnedCallOptions, ...outputOptions });
       for await (const event of stream) {
         if (event.type === 'text') {
           synthText += event.data;
@@ -769,7 +763,7 @@ export async function* runFacilitator(
             ...callOptions,
             timeoutMs: Math.min(remainingToSoft, config.inkling.timeoutMs),
           })
-        : streamGemini(currentQuery, { ...callOptions, ...pinnedCallOptions, ...whatsappOutputOptions });
+        : streamGemini(currentQuery, { ...callOptions, ...pinnedCallOptions, ...outputOptions });
 
       const toolCallsCollected: GeminiToolCall[] = [];
       let response: GeminiResponse | null = null;
