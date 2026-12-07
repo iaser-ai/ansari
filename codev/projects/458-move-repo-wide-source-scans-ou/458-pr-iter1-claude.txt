@@ -1,0 +1,74 @@
+I'll start by reading the diff file.## Review of PR #460 — `[Air #458] feat: repo-wide source scans run uncached in apps/repo-scans`
+
+I read the diff, the new package, `apps/api/turbo.json`, the root `turbo.json`, and every remaining file-reading test under `apps/api/tests/`. I did not modify anything in the tree.
+
+### What's good
+
+- **The decision is right and well-argued.** A whole-tree scan inside a cached task is a contradiction; `cache: false` in a package nothing depends on is the cheapest honest fix. Under `apps/` (not `packages/`) is correct — I confirmed every image does `COPY apps/<app> apps/<app>` and `COPY packages packages`, so a scan under `packages/` would have landed in all three images and in the Railway watch paths.
+- **Scan 6's file set survives the move intact.** Old: `railwayScanDirs()` + `API_RUNTIME` (api src/lib/db + 4 config files) + `apps/api/scripts` + `AUTH_RUNTIME`. New: `railwayScanDirs()` + `apps/api/db` + `apps/api/scripts` + `apps/auth/scripts` + the same 4 config files. Since `SCAN_DIRS` already yields `apps/*/src`, `apps/*/lib` and `packages/*`, the two sets are equal — consistent with the reported 323 files both sides. The floor assertions were kept and strengthened (`apps/api/db`, `next.config.ts`).
+- **`task-config.test.ts` is a genuine pin**, not a tautology: flipping `cache` or re-adding `apps/*/src/**` each breaks a named assertion, and the JSONC-parser self-test guards the parse step. The mutation table in the PR body matches what the code would do.
+- Dead code genuinely removed: `existsSync`/`spawnSync` are gone from `apps/api/tests/source-scan/scan.ts` and nothing left in apps/api imports `railway*` or `REMOVED_VARIABLE*`; `report()` is still used by scans 1–5. `turbo-coverage-inputs.test.ts` still holds on the shortened lists. No stale doc references to the moved files anywhere outside `codev/` records.
+- Lockfile: the `vitest@5.1.1(...)(@types/node@25.9.5)(...)` snapshot the new importer points at already exists (line 16704), so the hand-added importer should survive `--frozen-lockfile`. The image builds are unaffected (`pnpm install --frozen-lockfile --filter ansari-api`, same shape as `apps/eval` today).
+
+### The one real defect: apps/api still reads six-to-eight files the trimmed input list no longer hashes
+
+You asked for exactly this check, so here it is file by file. All of these are **covered on `develop`** by globs this PR deletes, and all are read by tests that **stay** in apps/api.
+
+Content reads — a content edit can flip the assertion, so a warm cache can replay a stale pass:
+
+| File | Read by | Was covered by |
+|---|---|---|
+| `turbo.json` (root) | `source-scan.test.ts` scan 4 `CONFIG` (`removedHopTextHits(readSource('turbo.json'))`, line 188/247) | `$TURBO_ROOT$/turbo.json` |
+| `apps/auth/Dockerfile` | same, line 190 | `apps/*/Dockerfile*` |
+| `apps/auth/.env.example` | same, line 194 | `apps/*/.env.example` |
+| `apps/auth/.env.ci` | same, line 195 | `apps/*/.env.ci` |
+| `legacy/frontend-web/Dockerfile` | `cutover-docs.test.ts` lines 225, 229 | `legacy/*/*` |
+| `legacy/frontend-web/src/app/_layout.tsx` | `cutover-docs.test.ts` line 230 | `legacy/*/src/**` |
+
+Concretely: add `INTERNAL_PORT=3101` to `apps/auth/.env.ci`, or delete `ENV EXPO_PUBLIC_MAINTENANCE_MODE=$MAINTENANCE_MODE` from `legacy/frontend-web/Dockerfile`, and `ansari-api#test`/`#test:coverage` keep their hash and replay green. That is the same failure mode as #330, #314, #364, #377, #381 and #409 — and the one `lessons-learned.md` now says to handle by "List inputs only for a test whose reads are a short, fixed set of files." These *are* a short fixed set.
+
+Existence-only reads (lower risk — only a delete/rename produces a stale pass, but same class):
+
+- `SECURITY.md` and `apps/mcp/README.md` — `contributor-docs.test.ts:121` existence-checks every relative link in `CONTRIBUTING.md`; those two targets are now unhashed (were `SECURITY.md`, `apps/*/*.md`).
+- Runbook-named paths under `legacy/**` — `cutover-docs.test.ts:50` existence-checks every `apps|packages|docs|legacy/...` path the runbooks name (e.g. `legacy/frontend-web/src/app/(public)/reset-password.tsx`, `legacy/whatsapp/src/.../auth_client_real.py`). Previously covered by `legacy/*/*`, `legacy/*/src/**`.
+
+**Suggested fix** (both lists, to keep `turbo-coverage-inputs.test.ts` green). I checked each against your own `treeWideInputs` regex — none is flagged, so `task-config.test.ts` stays green:
+
+```
+"$TURBO_ROOT$/turbo.json",
+"$TURBO_ROOT$/apps/auth/Dockerfile",
+"$TURBO_ROOT$/apps/auth/.env.ci",
+"$TURBO_ROOT$/apps/auth/.env.example",
+"$TURBO_ROOT$/legacy/frontend-web/Dockerfile",
+"$TURBO_ROOT$/legacy/frontend-web/src/app/**",
+"$TURBO_ROOT$/SECURITY.md",
+"$TURBO_ROOT$/apps/mcp/README.md"
+```
+
+Eight rarely-edited entries; the cache-miss cost is ~zero and it keeps the "21 named entries" shape. (The alternative — argue these were also unprotected pre-#441 — is true historically but irrelevant: the merge target protects them today.)
+
+One nuance on root `turbo.json`: the most likely bad edit (adding `AUTH_INTERNAL_SECRET` to `globalEnv`) *would* move turbo's global hash, so that path is self-protecting. A hop name reintroduced in a comment or in another task's config would not be. Cheap to list either way.
+
+### Comments (no change required)
+
+1. **`treeWideInputs` is narrower than the problem it guards.** It catches `apps/*/src/**`, `apps/*/lib/**`, `packages/**`, `codev/`, `legacy/*/src`, `legacy/*/*` — i.e. exactly the globs this PR removes. It does **not** catch `apps/*/tests/**`, `apps/*/scripts/**`, `apps/*/docs/**`, `apps/*/*.md`, `legacy/*/tests/**` or `.claude/skills/**`, several of which were in the #441 list and are most of the reason `apps/whatsapp/README.md` used to bust the hash. A rule like "any input whose path has a `*` segment **and** ends in `/**`" would cover the class rather than the five instances, while still allowing `apps/*/railway.toml` and `packages/auth/drizzle/**`.
+2. **Enforcement strength drops until the owner acts.** Today scans 6 and 7 run inside `backend (lint, typecheck, test:coverage)`, a required check. After this PR they run only in `repo scans`, which branch protection does not name — so for however long that takes, a reintroduced `RAILWAY_*` read or a resurrected leaderboard variable can merge with a red (non-blocking) job. The PR body says this; I'd make it the one explicit owner ask in the handoff, since it's the only invariant this PR weakens.
+3. **Duplicated helpers** (`REPO_ROOT`, `sourceFiles`, `readSource`, `codeWithoutComments`) are the right call over a cross-package import, but `sourceFiles`' skip list (`node_modules`, `dist`, `.next*`) is the kind of thing that gets fixed in one copy only. A one-line "the twin of this is in …" note in each would cost nothing. (The file-header comments already gesture at this; a pointer on `sourceFiles` itself would be more durable.)
+4. `vitest.config.ts`'s 30 s `testTimeout` is justified by the TypeScript printer over ~320 files; no concern, just noting it means a genuinely hung scan takes 30 s to report in CI.
+5. Base freshness: I have no shell in this session, so I could not verify the branch is current with `develop` (`mergeStateStatus: BLOCKED` is consistent with pending/unnamed checks rather than staleness). Worth a glance before merge.
+
+### Scope, docs, cleanliness
+
+In scope (the move plus the two inputs the wide globs had been covering by accident — both named in the body). No debug code, no stray `TODO`, no skipped tests; the three flaky frontend/auth timeouts are named with file and failure and were left running. `arch.md` gets a placement rule, `lessons-learned.md`'s #441 entry is correctly rewritten rather than left contradicting the new design, and `CONTRIBUTING.md` + the 8-job assertion match the new workflow. PR body links the issue and the test plan is unusually complete (hash probe table + mutation list is exactly the evidence this change needs).
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Right design, clean move, solid pins — but the trimmed apps/api input list drops six files its remaining tests still read, reopening the stale-cache hole the list exists to close.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- `apps/api` tests still read `turbo.json` (root), `apps/auth/Dockerfile`, `apps/auth/.env.ci`, `apps/auth/.env.example` (scan 4 `CONFIG` in `source-scan.test.ts`) and `legacy/frontend-web/Dockerfile`, `legacy/frontend-web/src/app/_layout.tsx` (`cutover-docs.test.ts`), none of which is in the new `test`/`test:coverage` inputs — a content edit to any of them leaves both hashes unchanged and a warm cache replays a stale pass. All six are covered on `develop` today; add them as named entries (they pass `treeWideInputs`).
+- Lower-risk same class: `SECURITY.md` and `apps/mcp/README.md` (existence-checked via `CONTRIBUTING.md` links in `contributor-docs.test.ts`) and runbook-named `legacy/**` paths (existence-checked in `cutover-docs.test.ts`) are also no longer hashed.
+- `treeWideInputs` flags only the five globs this PR removed; `apps/*/tests/**`, `apps/*/docs/**`, `apps/*/*.md`, `legacy/*/tests/**` and `.claude/skills/**` would pass the guard while reintroducing most of the cache-miss cost. Consider "a `*` segment plus a `/**` tail" as the rule.
+- Enforcement gap for the owner: scans 6 and 7 move from a required check (`backend …`) to the unnamed `repo scans` job, so a failing repo-wide scan does not block a merge until branch protection names it.

@@ -1,0 +1,13 @@
+{
+  "extends": "@ansari/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "target": "ES2022"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}

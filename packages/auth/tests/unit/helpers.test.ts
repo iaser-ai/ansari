@@ -4,10 +4,12 @@
 import { CLIENT_HEADER, INVALID_CLIENT, parseClientId } from '@ansari/types/attribution';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import * as auth from '../../src';
 import { getEnv, resetEnvCache } from '../../src/env';
 import { deriveName } from '../../src/name';
 import { checkPasswordStrength, isBcryptHash, weakPasswordMessage } from '../../src/password';
 import { isReservedAddress, isSystemAddress } from '../../src/reserved';
+import { clientIdOf } from '../../src/service-users';
 import { BASE } from '../helpers/http';
 import { setAuthEnv } from '../helpers/auth-db';
 
@@ -147,5 +149,128 @@ describe('parseClientId (shared with apps/api)', () => {
   it('reports which source a value came from', () => {
     expect(parseClientId('x', 'y')).toMatchObject({ source: 'header' });
     expect(parseClientId(null, 'y')).toMatchObject({ source: 'query' });
+  });
+});
+
+describe('isMcpClientId (#314: shared by the script, the verify route and apps/api)', () => {
+  const { isMcpClientId, MCP_CLIENT_ID_PATTERN } = auth;
+
+  it.each([['ansari-mcp'], ['ansari-mcp-production'], ['ansari-mcp-beta'], ['ansari-mcp-a.b_c-2'], [`ansari-mcp-${'a'.repeat(53)}`]])(
+    'accepts %s, which parseClientId also accepts unchanged',
+    (id) => {
+      expect(isMcpClientId(id)).toBe(true);
+      expect(parseClientId(id, null)).toMatchObject({ kind: 'valid', clientId: id });
+    }
+  );
+
+  it.each([
+    ['another client', 'claude-skill'],
+    ['upper case', 'ANSARI-MCP'],
+    ['mixed case suffix', 'ansari-mcp-Prod'],
+    ['an underscore separator', 'ansari-mcp_x'],
+    ['no separator', 'ansari-mcpx'],
+    ['an empty suffix', 'ansari-mcp-'],
+    ['a prefix before the name', 'x-ansari-mcp'],
+    ['a space', 'ansari-mcp prod'],
+    ['a trailing newline', 'ansari-mcp\n'],
+    ['65 characters', `ansari-mcp-${'a'.repeat(54)}`],
+    ['the empty string', ''],
+  ])('refuses %s', (_case, id) => {
+    expect(isMcpClientId(id)).toBe(false);
+  });
+
+  it.each([[null], [undefined], [42], [{ clientId: 'ansari-mcp' }], [['ansari-mcp']]])('refuses a non-string (%j)', (value) => {
+    expect(isMcpClientId(value)).toBe(false);
+  });
+
+  it('is the one pattern, re-exported through @ansari/auth', () => {
+    expect(MCP_CLIENT_ID_PATTERN.source).toBe('^ansari-mcp(-[a-z0-9._-]+)?$');
+  });
+});
+
+describe('isApiClientId (#441, Amendment A2: shared by the script, the verify route and apps/api)', () => {
+  const { isApiClientId, isMcpClientId, API_CLIENT_ID_RESERVED } = auth;
+
+  it.each([
+    ['leaderboard'],
+    ['leaderboard-islamicmmlu'],
+    ['muslimpedia'],
+    ['partner.name_2'],
+    ['9lives'],
+    // Near-misses of every reserved value and prefix: these name a client and must pass.
+    ['webapp'],
+    ['web-partner'],
+    ['api-partner'],
+    ['apis'],
+    ['legacy-importer'],
+    ['whatsapp-bot'],
+    ['ai-skills'],
+    ['invalid-co'],
+    ['askansari'],
+    ['ansari-mc'],
+    ['x-ansari-mcp'],
+    ['a'.repeat(64)],
+  ])('accepts %s, which parseClientId also accepts unchanged and the MCP rule refuses', (id) => {
+    expect(id.length).toBeLessThanOrEqual(64);
+    expect(isApiClientId(id)).toBe(true);
+    expect(parseClientId(id, null)).toMatchObject({ kind: 'valid', clientId: id });
+    expect(isMcpClientId(id)).toBe(false);
+  });
+
+  it('accepts exactly 64 characters and refuses 65', () => {
+    expect(isApiClientId('a'.repeat(64))).toBe(true);
+    expect(isApiClientId('a'.repeat(65))).toBe(false);
+  });
+
+  it('the reserved list is the sentinel and the source names other writers use', () => {
+    expect([...API_CLIENT_ID_RESERVED]).toEqual(['invalid', 'web', 'legacy', 'ai-skill', 'whatsapp', 'api']);
+  });
+
+  it.each([...auth.API_CLIENT_ID_RESERVED].map((id) => [id]))('refuses the reserved id %s', (id) => {
+    expect(isApiClientId(id)).toBe(false);
+  });
+
+  it.each([
+    ["an MCP key's id", 'ansari-mcp'],
+    ["an MCP key's id with a suffix", 'ansari-mcp-production'],
+    ['anything else starting with ansari-mcp', 'ansari-mcpx'],
+    ['a first-party web id', 'askansari-web'],
+    ['a first-party id of any suffix', 'askansari-x'],
+    ['a capital', 'Leaderboard'],
+    ['upper case', 'LEADERBOARD'],
+    ['a leading hyphen', '-leaderboard'],
+    ['a leading dot', '.leaderboard'],
+    ['a colon (the system-key namespace separator)', 'client:leaderboard'],
+    ['a slash', 'a/b'],
+    ['an at sign', 'a@b'],
+    ['a space', 'leaderboard x'],
+    ['a trailing newline', 'leaderboard\n'],
+    ['the empty string', ''],
+  ])('refuses %s', (_case, id) => {
+    expect(isApiClientId(id)).toBe(false);
+  });
+
+  it.each([[null], [undefined], [42], [{ clientId: 'leaderboard' }], [['leaderboard']]])('refuses a non-string (%j)', (value) => {
+    expect(isApiClientId(value)).toBe(false);
+  });
+});
+
+describe('clientIdOf (a key\'s metadata, either plugin shape)', () => {
+  it.each([
+    ['JSON text (plugin 1.7.7)', '{"clientId":"ansari-mcp-production"}', 'ansari-mcp-production'],
+    ['an object (plugin 1.7.20)', { clientId: 'ansari-mcp-production' }, 'ansari-mcp-production'],
+    ['an off-pattern id, returned as stored', { clientId: 'claude-skill' }, 'claude-skill'],
+    ['null', null, null],
+    ['undefined', undefined, null],
+    ['malformed JSON', '{"clientId":', null],
+    ['JSON that is not an object', '"ansari-mcp"', null],
+    ['JSON null', 'null', null],
+    ['an array', ['ansari-mcp'], null],
+    ['no clientId', { other: 'x' }, null],
+    ['a numeric clientId', { clientId: 7 }, null],
+    ['a numeric clientId in text', '{"clientId":7}', null],
+    ['a nested clientId', { clientId: { id: 'ansari-mcp' } }, null],
+  ])('%s', (_case, metadata, expected) => {
+    expect(clientIdOf(metadata)).toBe(expected);
   });
 });

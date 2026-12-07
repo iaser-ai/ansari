@@ -19,6 +19,44 @@
     // The root package.json is here for root-test-script.test.ts (issue #330),
     // which pins the root `test` script's worker cap: without it, removing the
     // cap left this task at the same hash and a warm cache replayed the pin green.
+    //
+    // apps/auth/src is here for the auth suites above, for the source scans
+    // that read it (scans 1, 2 and 4) and for self-hosting-docs.test.ts.
+    // (packages/auth/src is in the root globalDependencies.)
+    //
+    // The railway tomls are here for release-doc.test.ts (issue #364), which
+    // checks each one against RELEASE.md: without them a toml-only edit left this
+    // task at the same hash and a warm cache replayed the check green.
+    //
+    // skills/ is here for skill-docs.test.ts (issue #409), which checks the public
+    // agent skill (skills/ansari/SKILL.md) calls only the MCP server and carries no
+    // credential. skills/ is outside the workspace, so without it a skill-only edit
+    // left this task at the same hash and a warm cache replayed the check green.
+    //
+    // apps/eval/lib/score.ts is here for facilitator-model-pin.test.ts, which
+    // asserts the harness still lives there.
+    //
+    // The entries after it were found by tracing every file this suite opens
+    // outside apps/api (issue #458), and each is read by a test that stays here:
+    // the root turbo.json and apps/auth's Dockerfile and env templates by
+    // source-scan 4; legacy/frontend-web's sources by cutover-docs.test.ts,
+    // which opens none of them and only checks that each path the cutover
+    // documents name exists (#416; the test of their contents, and the
+    // Dockerfile input only it needed, went with #462); SECURITY.md, apps/mcp/README.md, the two
+    // named test files and legacy/frontend-web/README.md by the doc tests that
+    // check every path a document names still exists; the three tsconfig.json
+    // files by vite, which resolves one for each auth and types module it
+    // transforms. A doc test that starts naming a path outside this list needs
+    // that path added here: the existence checks follow the documents' text.
+    //
+    // NOT here, on purpose (issue #458): any glob that takes in every app, a whole
+    // package tree or the whole repository. The scans that read those (scan 6,
+    // RAILWAY_* names in every app and package; scan 7, the removed leaderboard
+    // variable in every tracked file outside legacy/) are in apps/repo-scans, whose test task is
+    // never cached. Listing their trees here made this suite, the slowest in
+    // the repo, miss its cache on nearly every pull request. A new test that
+    // reads a tree this list cannot name goes there, not here;
+    // apps/repo-scans/tests/task-config.test.ts fails on a tree-wide glob here.
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -31,21 +69,77 @@
         "$TURBO_ROOT$/RELEASE.md",
         "$TURBO_ROOT$/CONTRIBUTING.md",
         "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/skills/**",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/.github/ISSUE_TEMPLATE/**",
         "$TURBO_ROOT$/.github/scripts/**",
         "$TURBO_ROOT$/.github/workflows/**",
         "$TURBO_ROOT$/.gitleaksignore",
         "$TURBO_ROOT$/.gitleaks.toml",
-        "$TURBO_ROOT$/package.json"
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/railway.toml",
+        "$TURBO_ROOT$/legacy/*/railway.toml",
+        "$TURBO_ROOT$/apps/eval/lib/score.ts",
+        "$TURBO_ROOT$/SECURITY.md",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/apps/mcp/README.md",
+        "$TURBO_ROOT$/apps/auth/.env.ci",
+        "$TURBO_ROOT$/apps/auth/.env.example",
+        "$TURBO_ROOT$/apps/auth/Dockerfile",
+        "$TURBO_ROOT$/apps/auth/tsconfig.json",
+        "$TURBO_ROOT$/apps/auth/tests/blocked-paths.test.ts",
+        "$TURBO_ROOT$/packages/auth/tsconfig.json",
+        "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
+        "$TURBO_ROOT$/packages/types/tsconfig.json",
+        "$TURBO_ROOT$/legacy/frontend-web/README.md",
+        "$TURBO_ROOT$/legacy/frontend-web/src/**"
       ]
     },
 
-    // CI runs the same pin through test:coverage, so it needs the root
-    // package.json too. Overriding `inputs` replaces the root task's list, so
-    // the inherited entries are repeated.
+    // CI runs this task, not `test`, so it lists EXACTLY the same inputs:
+    // overriding `inputs` replaces the root task's list, and turbo cannot share
+    // one between tasks, so the list is repeated. Every entry `test` has and
+    // this lacked left ansari-api#test:coverage at the same hash when only that
+    // file changed, and a warm cache replayed a stale doc or scan result (#381;
+    // patched one entry at a time before by #330, #314, #377).
+    // tests/turbo-coverage-inputs.test.ts fails if the two lists differ.
     "test:coverage": {
-      "inputs": ["$TURBO_DEFAULT$", ".env.ci", "$TURBO_ROOT$/package.json"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env.ci",
+        "$TURBO_ROOT$/apps/auth/src/**",
+        "$TURBO_ROOT$/apps/auth/scripts/**",
+        "$TURBO_ROOT$/apps/auth/tests/helpers/**",
+        "$TURBO_ROOT$/packages/auth/drizzle/**",
+        "$TURBO_ROOT$/packages/auth/tests/helpers/**",
+        "$TURBO_ROOT$/RELEASE.md",
+        "$TURBO_ROOT$/CONTRIBUTING.md",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/skills/**",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/.github/ISSUE_TEMPLATE/**",
+        "$TURBO_ROOT$/.github/scripts/**",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.gitleaksignore",
+        "$TURBO_ROOT$/.gitleaks.toml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/railway.toml",
+        "$TURBO_ROOT$/legacy/*/railway.toml",
+        "$TURBO_ROOT$/apps/eval/lib/score.ts",
+        "$TURBO_ROOT$/SECURITY.md",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/apps/mcp/README.md",
+        "$TURBO_ROOT$/apps/auth/.env.ci",
+        "$TURBO_ROOT$/apps/auth/.env.example",
+        "$TURBO_ROOT$/apps/auth/Dockerfile",
+        "$TURBO_ROOT$/apps/auth/tsconfig.json",
+        "$TURBO_ROOT$/apps/auth/tests/blocked-paths.test.ts",
+        "$TURBO_ROOT$/packages/auth/tsconfig.json",
+        "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
+        "$TURBO_ROOT$/packages/types/tsconfig.json",
+        "$TURBO_ROOT$/legacy/frontend-web/README.md",
+        "$TURBO_ROOT$/legacy/frontend-web/src/**"
+      ]
     }
   }
 }

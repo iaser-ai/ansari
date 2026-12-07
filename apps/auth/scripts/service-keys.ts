@@ -23,10 +23,19 @@
  * name for create-service, which has no user yet. A mismatch writes nothing
  * and exits 2. `--name` and `--client-id` take 1 to 64 letters, digits,
  * spaces, dots, underscores and hyphens, and never a key-shaped value: both
- * are printed by list and sent to Sentry.
+ * are printed by list and sent to Sentry. For `ansari-mcp`, `--client-id` is
+ * required and must be `ansari-mcp` or `ansari-mcp-<suffix>` (#314); for
+ * `api` it is required and names the client the key is for
+ * (`leaderboard`, a partner's name), one key per client (#441). It is the thread
+ * attribution apps/api stores for every request the key makes.
  *
  * - It prints the database as `hostname:port` only, never the URL.
- * - Permissions and the key prefix are fixed per service (SERVICES); limits are
+ * - The script reads `ENVIRONMENT` (development, staging or production; #314
+ *   Amendment 3) from its process env and refuses to run without it. It is
+ *   printed under the database line before anything connects, and a new key's
+ *   prefix carries it (`ansari_<service>_<environment>_`); the routes refuse a
+ *   key labelled for another environment.
+ * - Permissions and the base key prefix are fixed per service (SERVICES); limits are
  *   required flags with no defaults, checked against limits.ts's bounds. The
  *   budget is daily and always refills: a budget without a refill deletes the
  *   key the first time it is exhausted. There is no expiry option: a key lives
@@ -44,12 +53,14 @@ import * as Sentry from '@sentry/node';
 import {
   createAuth,
   createDb,
+  ENVIRONMENTS,
   getEnv,
   limits,
   serviceAddress,
   serviceUsers,
   type Auth,
   type Db,
+  type Environment,
 } from '@ansari/auth';
 
 import { urlHostPort } from './url-host';
@@ -67,6 +78,11 @@ export type ServiceKeysCommand =
   | { kind: 'update-limits'; service: ServiceName; keyId: string; limits: KeyLimits; confirm: string | null }
   | { kind: 'revoke'; service: ServiceName; keyId: string; confirm: string | null };
 
+/** The services whose keys must name their caller (a `clientId` rule in SERVICES). */
+const CLIENT_ID_REQUIRED = Object.entries(serviceUsers.SERVICES)
+  .filter(([, entry]) => entry.clientId !== null)
+  .map(([name]) => name);
+
 export const USAGE = [
   'Usage: tsx scripts/service-keys.ts create-service <service> [--confirm <service>]',
   '       tsx scripts/service-keys.ts create-key <service> --rate-max <n> --rate-window <seconds> --daily <n> [--name <text>] [--client-id <text>] [--confirm <user id>]',
@@ -75,7 +91,16 @@ export const USAGE = [
   '       tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n> [--confirm <key id>]',
   '       tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]',
   `Services: ${Object.keys(serviceUsers.SERVICES).join(', ')}`,
+  `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}: ansari-mcp or ansari-mcp-<suffix> for ansari-mcp; for api, the name of the client the key is for (one live key per client id; rotate issues its replacement).`,
+  `ENVIRONMENT (${ENVIRONMENTS.join(', ')}) must be set, as on the auth service: a new key's prefix carries it`,
+  '(ansari_<service>_<environment>_), and each environment\'s routes refuse a key labelled for another. Check it against the',
+  'database line before --confirm.',
 ].join('\n');
+
+/** The refusal when ENVIRONMENT is absent or not one of ENVIRONMENTS: fixed words, never the value. */
+export const ENVIRONMENT_RULE = `ENVIRONMENT is not set to one of ${ENVIRONMENTS.join(', ')} (set it as on the auth service). Refusing to run.`;
+
+const isEnvironment = (value: string): value is Environment => (ENVIRONMENTS as readonly string[]).includes(value);
 
 /** The exit code of a run that wrote nothing on purpose (show step, confirm mismatch). */
 export const EXIT_NOTHING_WRITTEN = 2;
@@ -139,7 +164,6 @@ function limitsFrom(flags: Map<string, string>): KeyLimits {
   };
 }
 
-/** Parses the command line; throws RefusedError with the reason when it is not a valid command. */
 /** A key name or client id: printed by list and sent to Sentry, so a bounded, inert charset. */
 const LABEL = /^[A-Za-z0-9 ._-]{1,64}$/;
 
@@ -162,6 +186,26 @@ function label(flag: string, value: string | undefined): string | null {
     /[A-Za-z]{32}/.test(value);
   if (keyShaped) throw new RefusedError(`${flag} looks like a key. Never paste a key into a flag; nothing was written.`);
   return value;
+}
+
+/** The refusal for an `ansari-mcp` key without a valid client id: fixed words, never the value. */
+export const MCP_CLIENT_ID_RULE = serviceUsers.SERVICES['ansari-mcp'].clientId.refusal;
+
+/** The refusal for an `api` key without a valid client id: fixed words, never the value. */
+export const API_CLIENT_ID_RULE = serviceUsers.SERVICES.api.clientId.refusal;
+
+/**
+ * The client id a new key of `service` carries, by the service's one rule in
+ * SERVICES. A service with a rule (`ansari-mcp`, `api`) must name its
+ * caller with an id the rule accepts, since apps/auth and apps/api refuse a
+ * key without one; a service without a rule defaults to its name. The value is
+ * never echoed back.
+ */
+export function clientIdFor(service: ServiceName, clientId: string | null): string {
+  const rule = serviceUsers.SERVICES[service].clientId;
+  if (rule === null) return clientId ?? service;
+  if (!rule.accepts(clientId)) throw new RefusedError(rule.refusal);
+  return clientId;
 }
 
 export function parseArgs(argv: readonly string[]): ServiceKeysCommand {
@@ -195,15 +239,18 @@ export function parseArgs(argv: readonly string[]): ServiceKeysCommand {
     case 'list':
       return { kind, service };
     case 'create-key':
-    case 'rotate':
+    case 'rotate': {
+      const clientId = label('--client-id', flags.get('--client-id'));
+      clientIdFor(service, clientId);
       return {
         kind,
         service,
         confirm,
         limits: limitsFrom(flags),
         name: label('--name', flags.get('--name')),
-        clientId: label('--client-id', flags.get('--client-id')),
+        clientId,
       };
+    }
     case 'update-limits':
       return { kind, service, keyId: keyId(), limits: limitsFrom(flags), confirm };
     case 'revoke':
@@ -249,7 +296,28 @@ export type KeyEvent = {
 
 export type ScriptResult = { lines: string[]; exitCode: number; events: KeyEvent[] };
 
-export type ScriptContext = { db: Db; auth: Auth; now?: Date };
+/** `environment` is the validated ENVIRONMENT: a new key's prefix names it. */
+/**
+ * For an `api` key: its rate as requests per minute, beside apps/api's per-IP
+ * cap, which is per minute and counts the client before its key is verified
+ * (#441, Amendment A3). The script cannot read apps/api's variable, so it
+ * states the rate, compares it with the default and leaves the variable to the
+ * operator. Nothing for the other services: the cap does not sit in front of
+ * their keys' limits in the same way.
+ */
+function perMinuteLines(service: ServiceName, l: { rateLimitMax: number; rateLimitTimeWindow: number }): string[] {
+  if (service !== 'api') return [];
+  const rate = limits.maxPerMinute(l);
+  const cap = limits.API_IP_CAP_DEFAULT_PER_MINUTE;
+  return [
+    `  That is up to ${rate} requests in one minute. apps/api's per-IP cap (API_IP_RATE_LIMIT_PER_MINUTE, default ${cap}) is per minute and must stay above it.`,
+    ...(rate >= cap
+      ? [`  !! ${rate} a minute is not below the default cap of ${cap}: raise API_IP_RATE_LIMIT_PER_MINUTE on apps/api FIRST, or the cap answers this client 429 before its key's own limit.`]
+      : []),
+  ];
+}
+
+export type ScriptContext = { db: Db; auth: Auth; environment: Environment; now?: Date };
 
 const describeLimits = (l: {
   rateLimitMax: number | null;
@@ -268,6 +336,7 @@ function keyLines(key: serviceUsers.ServiceKey): string[] {
     `    name          ${key.name ?? ''}`,
     `    prefix        ${key.prefix ?? ''}`,
     `    permissions   ${key.permissions ?? ''}`,
+    `    client_id     ${serviceUsers.clientIdOf(key.metadata) ?? ''}`,
     `    enabled       ${key.enabled}`,
     `    limits        ${describeLimits(key)}; remaining ${key.remaining}`,
     `    created       ${iso(key.createdAt)}`,
@@ -318,7 +387,8 @@ async function createKey(
   flags: KeyFlags
 ): Promise<{ id: string; key: string; name: string }> {
   const checked = checkKeyLimits(service, flags.limits);
-  const { permissions, prefix } = serviceUsers.SERVICES[service];
+  const { permissions } = serviceUsers.SERVICES[service];
+  const prefix = serviceUsers.keyPrefix(service, ctx.environment);
   // Default name: the service and the minute it was created, so a rotation's two keys differ.
   const name = flags.name ?? `${service} ${(ctx.now ?? new Date()).toISOString().slice(0, 16)}Z`;
   const created = await ctx.auth.api.createApiKey({
@@ -327,7 +397,7 @@ async function createKey(
       prefix,
       name,
       permissions: Object.fromEntries(Object.entries(permissions).map(([k, v]) => [k, [...v]])),
-      metadata: { clientId: flags.clientId ?? service },
+      metadata: { clientId: clientIdFor(service, flags.clientId) },
       rateLimitEnabled: true,
       rateLimitTimeWindow: checked.rateLimitTimeWindow,
       rateLimitMax: checked.rateLimitMax,
@@ -392,9 +462,29 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
 
   if (cmd.kind === 'create-key' || cmd.kind === 'rotate') {
     checkKeyLimits(cmd.service, cmd.limits);
-    const live = keys.filter((k) => k.enabled);
+    clientIdFor(cmd.service, cmd.clientId);
+    // One active key per client id (#441, Amendment A2a): where the service
+    // has the rule, "live" is the client's own enabled keys, create-key refuses
+    // a client that has one, and rotate is the one way to issue a second.
+    const perClient = serviceUsers.SERVICES[cmd.service].oneActiveKeyPerClientId;
+    const live = keys.filter(
+      (k) => k.enabled && (!perClient || serviceUsers.clientIdOf(k.metadata) === cmd.clientId)
+    );
     if (cmd.kind === 'rotate' && live.length === 0) {
-      throw new RefusedError(`Service "${cmd.service}" has no live key to rotate; use create-key.`);
+      throw new RefusedError(
+        perClient
+          ? `Service "${cmd.service}" has no live key for this client id to rotate; use create-key.`
+          : `Service "${cmd.service}" has no live key to rotate; use create-key.`
+      );
+    }
+    if (cmd.kind === 'create-key' && perClient && live.length > 0) {
+      throw new RefusedError(
+        [
+          `Service "${cmd.service}" already has a live key for this client id: ${live.map((k) => k.id).join(', ')}.`,
+          'Limits are per key, so a client holds one live key. Nothing was written.',
+          'To replace it, run rotate with the same flags, then revoke the old key once the client has switched.',
+        ].join('\n')
+      );
     }
     const extra = [cmd.name && `--name ${quote(cmd.name)}`, cmd.clientId && `--client-id ${quote(cmd.clientId)}`]
       .filter(Boolean)
@@ -404,7 +494,9 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         `${live.length} live key(s): ${live.map((k) => k.id).join(', ') || 'none'}`,
         `This would create a key with ${describeLimits(cmd.limits)}.`,
-        'Nothing was written. If this is the service you mean, run:',
+        ...perMinuteLines(cmd.service, cmd.limits),
+        `  environment ${ctx.environment} (prefix ${serviceUsers.keyPrefix(cmd.service, ctx.environment)})`,
+        'Nothing was written. If this is the service and environment you mean, run:',
         command(`${cmd.kind} ${cmd.service} ${flagsText(cmd.limits)}${extra ? ` ${extra}` : ''} --confirm ${user.id}`),
       ]);
     }
@@ -416,12 +508,13 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
             `Old live key(s): ${live.map((k) => k.id).join(', ')}`,
             'Once the consumer runs on the new key, revoke each old one:',
             ...live.map((k) => command(`revoke ${cmd.service} --key ${k.id} --confirm ${k.id}`)),
-            'Until then both keys are live and the daily budget is doubled; keep the overlap short.',
+            'Until then both keys are live, each with its own limits, so the client has two sets; keep the overlap short.',
           ]
         : [];
     return {
       lines: [
-        `Created key ${created.id} (${created.name}) for ${cmd.service}: ${describeLimits(cmd.limits)}.`,
+        `Created ${ctx.environment} key ${created.id} (${created.name}) for ${cmd.service}: ${describeLimits(cmd.limits)}.`,
+        ...perMinuteLines(cmd.service, cmd.limits),
         ...rawKeyLines(created.key),
         ...rotated,
       ],
@@ -438,6 +531,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         ...userLines(cmd.service, user),
         ...keyLines(key),
         `This would set ${describeLimits(checked)}, and today's remaining budget to ${checked.refillAmount}.`,
+        ...perMinuteLines(cmd.service, checked),
         'Nothing was written. To apply it, run:',
         command(`update-limits ${cmd.service} --key ${key.id} ${flagsText(checked)} --confirm ${key.id}`),
       ]);
@@ -448,7 +542,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
       body: { keyId: key.id, userId: user.id, ...checked, remaining: checked.refillAmount },
     });
     return {
-      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`],
+      lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`, ...perMinuteLines(cmd.service, checked)],
       exitCode: 0,
       events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
     };
@@ -511,10 +605,28 @@ export const unrecordedRecorder: Recorder = {
   reason: 'SENTRY_DSN is not set: no record was attempted.',
 };
 
+/**
+ * The script's Sentry init: its events carry ENVIRONMENT, like apps/auth's own
+ * (#314 Amendment 3), never NODE_ENV, which is `production` on staging too. An
+ * absent or unknown ENVIRONMENT never gets here: main() refuses it first.
+ */
+export function scriptSentryInit(dsn: string, environment: Environment) {
+  return { dsn, environment, ...SCRIPT_SENTRY_OPTIONS };
+}
+
+/**
+ * The validated ENVIRONMENT, or null when it is absent or not one of
+ * ENVIRONMENTS. main() checks it before scriptRecorder, so Sentry is never
+ * initialised under an operator's typo (second review, finding 8).
+ */
+export function validEnvironment(value: string | undefined): Environment | null {
+  return value !== undefined && isEnvironment(value) ? value : null;
+}
+
 /** The script's recorder: Sentry when a DSN is set (initialised here), otherwise none. */
-export function scriptRecorder(dsn: string | undefined): Recorder {
+export function scriptRecorder(dsn: string | undefined, environment: Environment): Recorder {
   if (!dsn) return unrecordedRecorder;
-  Sentry.init({ dsn, environment: process.env.NODE_ENV ?? 'development', ...SCRIPT_SENTRY_OPTIONS });
+  Sentry.init(scriptSentryInit(dsn, environment));
   return sentryRecorder;
 }
 
@@ -540,7 +652,9 @@ export function scriptError(err: unknown): string {
 
 export type ScriptDeps = {
   databaseUrl: string | undefined;
-  connect: () => ScriptContext;
+  /** ENVIRONMENT as the process has it, unvalidated: the script refuses an absent or unknown value. */
+  environment: string | undefined;
+  connect: () => Omit<ScriptContext, 'environment'>;
   recorder: Recorder;
   /** Prints one line at once (console.log in the script). */
   print: (line: string) => void;
@@ -571,10 +685,16 @@ export async function serviceKeys(argv: readonly string[], deps: ScriptDeps): Pr
     return { lines, exitCode: 1 };
   }
   emit(`Auth database: ${host}`);
+  const environment = deps.environment;
+  if (environment === undefined || !isEnvironment(environment)) {
+    emit(ENVIRONMENT_RULE);
+    return { lines, exitCode: 1 };
+  }
+  emit(`Environment: ${environment} (a new key's prefix carries it: ansari_<service>_${environment}_)`);
   let result: ScriptResult;
   try {
     const cmd = parseArgs(argv);
-    result = await runServiceKeys(deps.connect(), cmd);
+    result = await runServiceKeys({ ...deps.connect(), environment }, cmd);
   } catch (err) {
     emit(`service-keys refused: ${scriptError(err)}`);
     return { lines, exitCode: 1 };
@@ -612,9 +732,15 @@ export function printLine(line: string): void {
 }
 
 async function main(): Promise<void> {
-  const recorder = scriptRecorder(process.env.SENTRY_DSN);
+  const environment = validEnvironment(process.env.ENVIRONMENT);
+  if (environment === null) {
+    printLine(ENVIRONMENT_RULE);
+    process.exit(1);
+  }
+  const recorder = scriptRecorder(process.env.SENTRY_DSN, environment);
   const { exitCode } = await serviceKeys(process.argv.slice(2), {
     databaseUrl: process.env.DATABASE_URL,
+    environment, // validated above: one validation
     connect: () => {
       try {
         getEnv();

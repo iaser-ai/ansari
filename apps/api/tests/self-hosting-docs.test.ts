@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { limits } from '../../../packages/auth/src';
+import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, envSchema } from '@/lib/config';
+import { TOO_MANY_REQUESTS_DETAIL } from '@/lib/ip-rate-limit';
 
 /**
  * docs/self-hosting.md against the code (issue #21; spec 300 amendment H-7).
@@ -82,5 +84,55 @@ describe('self-hosting docs: service keys and the WhatsApp exchange (spec 329)',
     expect(existsSync(resolve(__dirname, '../../../packages/auth/drizzle/0001_api_key.sql'))).toBe(true);
     expect(section).toMatch(/refuses to boot\s+without it/);
     expect(doc).toMatch(/refuses to start when the auth database lacks `auth\.apikey`/);
+  });
+});
+
+describe('self-hosting docs: the OpenAI-compatible endpoint needs a service key (#441)', () => {
+  const section = doc.slice(doc.indexOf('### The OpenAI-compatible endpoint needs a service key (#441)'));
+
+  it('says what the endpoint needs now, and points at the runbook for issuing a key', () => {
+    expect(section.length).toBeGreaterThan(500);
+    expect(section).toMatch(/no longer turns on with\s+one variable/);
+    expect(section).toMatch(/\*\*A running `apps\/auth`\*\*/);
+    expect(section).toMatch(/\*\*The `api` service user\*\*/);
+    expect(section).toMatch(/\*\*An issued `api` key\*\* per client, made with the same script: one live key per client id/);
+    expect(section).toMatch(/both the `source` and the\s+`client` of the threads the key makes/);
+    expect(section).toMatch(/Without the `AUTH_\*` settings every request that carries\s+a bearer is `503` `auth_unavailable`/);
+    expect(section).toContain('`docs/cutover/service-keys-runbook.md`, section "The `api` key"');
+    // The command lines live in the runbook and RELEASE.md only.
+    expect(doc).not.toMatch(/create-(?:service|key) (?:leaderboard|api)/);
+  });
+
+  it("states limits.ts's initial values and the route's cap as they are", () => {
+    const initial = limits.API_KEY_INITIAL;
+    expect(initial.rateLimitTimeWindow).toBe(60_000);
+    expect(section).toContain(
+      `(\`API_KEY_INITIAL\` in \`packages/auth/src/limits.ts\`: ${initial.rateLimitMax} per minute, ${initial.refillAmount.toLocaleString('en-US')} a day)`
+    );
+    const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
+    expect(section).toContain(`per-IP cap (${cap} a minute)`);
+  });
+
+  it('documents the service-wide per-IP cap: its variable, its rules, its exemptions and the X-Real-IP requirement', () => {
+    const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
+    const capSection = doc.slice(doc.indexOf('### The per-IP cap on `apps/api` (#441)'));
+    expect(capSection.length).toBeGreaterThan(500);
+    expect(capSection).toContain(`| \`API_IP_RATE_LIMIT_PER_MINUTE\` | \`${cap}\` |`);
+    expect(capSection).toMatch(/It only counts: it verifies no token and calls nothing/);
+    for (const exempt of ['`GET /api/health`', 'CORS preflights', '`/api/v2/users/refresh_token`', '`/api/v2/mcp-complete`']) {
+      expect(capSection, exempt).toContain(exempt);
+    }
+    expect(capSection).toContain(`{"detail": "${TOO_MANY_REQUESTS_DETAIL}"}`);
+    expect(capSection).toMatch(/a request with no `X-Real-IP` is counted as\s+`127\.0\.0\.1`/);
+    expect(capSection).toMatch(/\*\*Put `apps\/api` behind a proxy that sets\s+`X-Real-IP`/);
+  });
+});
+
+describe('self-hosting docs: the env surface', () => {
+  // Every variable apps/api's Zod schema reads is a documented one: a new
+  // setting (MCP_COMPLETE_KEY_MODE, #314) cannot ship without its docs row.
+  it('names every variable in the apps/api config schema', () => {
+    const undocumented = Object.keys(envSchema.shape).filter((name) => !doc.includes(`\`${name}\``));
+    expect(undocumented).toEqual([]);
   });
 });

@@ -1,0 +1,54 @@
+I'll start by reading the key implementation files for phase 2.I've read the phase-2 implementation and its tests, plus the registry/limits/script pieces they depend on. Here's my assessment.
+
+## Spec adherence (§3 of the spec)
+
+Verified point by point against `apps/auth/src/routes/service-verify.ts`:
+
+| Spec requirement | Status |
+|---|---|
+| Served list derived from the registry (`verify !== null`) | ✓ `SERVED_SERVICES` (module-level, `flatMap` over `SERVICES`); `whatsapp` excluded by `verify: null`, and `VerifiableServiceName` is derived from the same field |
+| Exact-match dispatch on the permission set, before any key is touched | ✓ `isPermissionSetOf` compares entry count, resource, action count, **and order**; `presentedKey` returns null → the one 400 with no plugin call |
+| Every later check bound to the selected service | ✓ plugin set, `findServiceUser(served.name)`, `isAcceptedKeyPrefix(served.name, environment, …)`, `served.acceptsClientId` |
+| Limit disclosure a registry property | ✓ `served.discloseLimits`; MCP falls through to `refuse()` |
+| Relation check skipped for the two limit codes, for any service | ✓ `isLimitCode` branch returns before `checkApiKeyRelation()` |
+| `retry_after_ms` from `error.details.tryAgainIn`, via narrowing on `unknown`, clamped ≥ 0 and ≤ the bounds' longest window, never a 500 | ✓ `retryAfterMs()` — no cast, `Number.isFinite` guard, `Math.ceil`, `Math.min/max` |
+| Limit refusal not counted toward `unauthorized-volume` for a disclosing service; `key-refused` once per window per code | ✓ `keyRefused` then early return; `unauthorized()` only inside `refuse()` |
+| Per-service alerts, exhaustive labels | ✓ `VERIFY_ALERT_LABELS: Record<VerifiableServiceName, …>` — a new verifiable entry won't compile without labels, as the plan asked |
+| MCP byte-identity | ✓ `createMcpVerifyAlerts` preserved (same message, `mcp-verify-*`, same `keyWindowFloorMs`); `REFUSED` body and the 400/500 bodies unchanged |
+
+One nice defensive touch worth calling out: the plugin is handed a freshly built `permissions` object with copied action arrays each call, so the plugin can't mutate the registry's shared arrays.
+
+## MCP regression risk — checked by reading, not mutating
+
+- `service-verify.test.ts`'s 400 table (lines 290–303) no longer contains the leaderboard set (correct — it is now served), and still pins `res.text` and "no plugin call" for every near-miss.
+- The MCP refusal table (lines 230–261) includes the rate-limited and exhausted cases and still expects `{"valid":false}` + rows kept; the `key-refused` codes assertion at 263 is intact.
+- The outage tests (472–505) drive `INVALID_API_KEY` paths (unknown/valid keys), so the new relation-check skip for limit codes cannot change them.
+- The raw-body pin the plan required for an MCP key at its window and budget exists — `service-verify-leaderboard.test.ts` scenario 5, which also proves no relation check runs and that the refusals count for MCP's tracker only.
+
+## Test coverage
+
+Scenarios 1–10 and 13 are all present and non-vacuous. The parts I'd single out as genuinely load-bearing:
+
+- The pinned plugin facts (line 279): budget spent *before* the window check, `key` null on refusal, `tryAgainIn` a number in `[0, window]`. This is the test that keeps phase 3's memory honest.
+- `retry_after_ms > windowMs - 10_000` (line 312) — a hardcoded `1` or a dropped field fails here.
+- The `retryAfterMs` case table (line 367) covers `undefined`, `{}`, string, `NaN`, negative, `0`, fractional, and over-clamp.
+- "the spy sees the plugin call … for each served set (so the cases above are not vacuous)" — the anti-vacuity control on the 400 table.
+- Alert isolation in both directions, plus `service-verify-sentry.test.ts` asserting `not.toContain('mcp-verify-')` on the leaderboard envelopes.
+
+## Minor notes (none blocking)
+
+1. **Stale comment in `alerts.ts:126`**: `key-refused` is documented as "the caller saw a 401". For a disclosing service the caller now sees 429. Same for `apikey-relation.ts`'s header, which still enumerates "(the WhatsApp exchange, the MCP verify route)" — that file isn't in this PR's scope, so take it or leave it.
+2. **Redundant local in `verify()`**: `service = presented.service` then `const served = presented.service`. TS narrows `service` to non-null after the assignment, so `served` only buys you protection against a future reassignment. Harmless, slightly confusing.
+3. **Low-probability flake**: the `key-window-volume` test issues 205 sequential verifies against a key with a 60 s window and asserts `requests: 200` exactly. The plugin resets `request_count` when `now - last_request > window`, so a single >60 s stall mid-loop would both suppress the alert and break the exact match. Using `lbFlags(300, 3600, …)` for that key would make it time-independent. Same shape as the pre-existing MCP test, so this is a pre-existing pattern, not a new defect.
+4. **Untested documented residual**: §3's accepted residual — a key carrying the leaderboard permission but owned by another user is answered `limited` rather than refused, because a limit refusal carries no key row. A one-line test (`outsideKey(memberId, { rateLimitEnabled: true, rateLimitMax: 1 })` → second verify is `limited`) would pin the check order so a future reorder is visible rather than silent. Optional; the residual is never served either way.
+
+I did not modify, create, or delete anything in the worktree, and ran no state-changing commands.
+
+---
+VERDICT: APPROVE
+SUMMARY: The registry-driven verify route, per-service alerts and leaderboard limit disclosure match spec §3 and the plan's phase 2; MCP answers and alerts are preserved and pinned, and the plugin facts phase 3 depends on are asserted against the real plugin.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None blocking. Minor: `alerts.ts:126` comment ("the caller saw a 401") is now inaccurate for a disclosing service; redundant `served`/`service` locals in `verify()`; the 205-request `key-window-volume` test depends on the loop finishing inside the key's 60 s window; the §3 "limited answer skips the owner check" residual is documented but not pinned by a test.

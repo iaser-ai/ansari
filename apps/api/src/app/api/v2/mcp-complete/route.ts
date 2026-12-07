@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { runFacilitator, type Message, type FacilitatorStreamEvent } from '@/lib/facilitator/agent';
+import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitator/history-limit';
 import {
   toolCallsOrNull,
   type ContentBlock,
@@ -11,14 +12,18 @@ import {
 import { db } from '@/lib/db/index';
 import { getOrCreateSystemUser } from '@/lib/db/users';
 import { createThread, createMessage, persistOrphanToolCalls } from '@/lib/db/threads';
-import { getClientId } from '@/lib/attribution';
+import { CLIENT_HEADER, getClientId } from '@/lib/attribution';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { config } from '@/lib/config';
+import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
+import { bearerOf } from '@/lib/auth-service/limited-keys';
+import { parseClientId } from '@ansari/types/attribution';
 
 const CONCISE_INSTRUCTION =
   'Please provide a concise and brief answer. References are not required unless specifically asked for. Focus on delivering key information clearly and succinctly.';
 
 const ATTRIBUTION =
-  '\n\n---\n**This information came from [ansari.chat](https://ansari.chat). Full references and citations are available upon request.**';
+  '\n\n---\n**This information came from [askansari.ai](https://askansari.ai). Full references and citations are available upon request.**';
 
 // Cached system user ID to avoid repeated DB lookups
 let cachedSystemUserId: string | null = null;
@@ -62,6 +67,93 @@ function applyRateLimit(request: NextRequest): NextResponse | null {
     });
   }
   return null;
+}
+
+/**
+ * What the key check found (#314), recorded on every request:
+ * - `valid`: apps/auth confirmed a live `ansari-mcp` key holding `mcp: complete`;
+ * - `missing`: no `Authorization: Bearer <token>`, or a malformed one (no call made);
+ * - `refused`: apps/auth answered `{ valid: false }`;
+ * - `unverified`: apps/auth gave no usable answer (AuthServiceUnavailableError).
+ */
+type McpKeyVerdict = 'valid' | 'missing' | 'refused' | 'unverified';
+
+/**
+ * On a valid key the thread belongs to the key's client (#320), never to the
+ * header or `?src=`. The header is parsed alone, so getClientId's own
+ * invalid-header warning never fires here; a header that is malformed or names
+ * another client raises one mismatch warning carrying ids only (never the raw
+ * value) and is otherwise ignored.
+ */
+function keyAttribution(request: NextRequest, keyClientId: string): string {
+  Sentry.setTag('client', keyClientId);
+  const header = parseClientId(request.headers.get(CLIENT_HEADER), null);
+  if (header.kind !== 'absent' && header.clientId !== keyClientId) {
+    Sentry.captureMessage('mcp-complete client mismatch', {
+      level: 'warning',
+      tags: { client: keyClientId, header_client: header.clientId },
+    });
+  }
+  return keyClientId;
+}
+
+/**
+ * The key gate (#314), run after the per-IP cap and before the body or query
+ * is read. Resolves with the request's attribution, or with the response that
+ * ends it. In `enforce` mode a missing or refused key gets 401 and an apps/auth
+ * failure 503 (fail closed: nothing persisted, no Gemini call). In `log-only`
+ * mode every verdict is served. The verdict and key id are recorded; the key
+ * never is. Any error other than AuthServiceUnavailableError propagates to the
+ * route's own catch.
+ */
+async function authorizeMcpRequest(
+  request: NextRequest
+): Promise<{ client: string | null } | { response: NextResponse }> {
+  const mode = config.mcpCompleteKeyMode;
+  const token = bearerOf(request);
+
+  let verdict: McpKeyVerdict;
+  let key: { clientId: string; keyId: string } | null = null;
+  let unavailableStatus: number | null = null;
+  if (token === null) {
+    verdict = 'missing';
+  } else {
+    try {
+      const result = await verifyServiceKey('ansari-mcp', token);
+      if (result.valid) {
+        verdict = 'valid';
+        key = { clientId: result.clientId, keyId: result.keyId };
+      } else {
+        verdict = 'refused';
+      }
+    } catch (error) {
+      if (!(error instanceof AuthServiceUnavailableError)) throw error;
+      verdict = 'unverified';
+      unavailableStatus = error.status;
+    }
+  }
+
+  Sentry.setTag('mcp_key_verdict', verdict);
+  console.log('[ai-skill] mcp-complete key verdict', key ? { verdict, keyId: key.keyId } : { verdict });
+
+  if (key) return { client: keyAttribution(request, key.clientId) };
+
+  if (mode === 'enforce') {
+    if (verdict === 'unverified') {
+      console.warn('[ai-skill] mcp-complete key verify unavailable', { status: unavailableStatus });
+      return { response: createErrorResponse('Authentication service unavailable', 503) };
+    }
+    return { response: createErrorResponse('Unauthorized', 401) };
+  }
+
+  if (verdict === 'unverified') {
+    Sentry.captureMessage('mcp-complete key unverified (log-only)', {
+      level: 'warning',
+      tags: { mcp_key_verdict: verdict },
+      extra: { status: unavailableStatus },
+    });
+  }
+  return { client: getClientId(request) };
 }
 
 /**
@@ -146,9 +238,23 @@ async function handleMcpComplete(
 
   const messages = prepareMessages(inputMessages);
 
+  // Thread history limit (issue #400), before anything is saved. The body caps
+  // above keep a request far below the default threshold; this holds the rule
+  // if they change.
+  const history = assessHistory(messages);
+  if (history.verdict === 'block') {
+    console.warn('[history-limit] request refused', {
+      route: 'mcp-complete',
+      estimatedTokens: history.estimatedTokens,
+    });
+    return createErrorResponse(HISTORY_REQUEST_TOO_LONG_MESSAGE, 400);
+  }
+
   // Log to DB: create system user, thread, and user messages. `source` stays
-  // 'ai-skill' (product surface); `client` is the per-request X-Ansari-Client
-  // attribution (spec 56), NULL when the header is absent.
+  // 'ai-skill' (product surface). `client` is the key's client_id whenever a
+  // valid key was presented (#314, #320); the X-Ansari-Client header or
+  // `?src=` (spec 56, #87) decides only in log-only mode without a valid key,
+  // and is NULL when neither was sent.
   const systemUserId = await getSystemUserId();
 
   // Thread + inbound messages persist atomically (issue #20): a failed message
@@ -249,6 +355,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (rateLimitResponse) return rateLimitResponse;
 
   try {
+    const gate = await authorizeMcpRequest(request);
+    if ('response' in gate) return gate.response;
+
     const body = await request.json();
     const parseResult = postBodySchema.safeParse(body);
     if (!parseResult.success) {
@@ -256,7 +365,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return createErrorResponse(errors, 400);
     }
 
-    return await handleMcpComplete(parseResult.data.messages, getClientId(request));
+    return await handleMcpComplete(parseResult.data.messages, gate.client);
   } catch (error) {
     console.error('[ai-skill] mcp-complete POST error:', error);
     Sentry.captureException(error);
@@ -271,6 +380,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (rateLimitResponse) return rateLimitResponse;
 
   try {
+    const gate = await authorizeMcpRequest(request);
+    if ('response' in gate) return gate.response;
+
     const q = request.nextUrl.searchParams.get('q');
     if (!q || q.trim().length === 0) {
       return createErrorResponse('Query parameter "q" is required', 400);
@@ -279,7 +391,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return createErrorResponse('Query parameter "q" must be at most 2000 characters', 400);
     }
 
-    return await handleMcpComplete([{ role: 'user', content: q.trim() }], getClientId(request));
+    return await handleMcpComplete([{ role: 'user', content: q.trim() }], gate.client);
   } catch (error) {
     console.error('[ai-skill] mcp-complete GET error:', error);
     Sentry.captureException(error);

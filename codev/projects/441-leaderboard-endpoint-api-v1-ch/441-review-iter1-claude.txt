@@ -1,0 +1,59 @@
+I'll start by reading the diff and key project files.Now let me read the key implementation files from disk.I've read the implementation, the tests, the docs and the review document from disk. Here is my assessment.
+
+## What I verified
+
+**Completeness / spec alignment**
+- All five plan phases are present as commits in `[Spec 441][Phase: phase_N]` format (`.git/worktrees/spir-441/logs/HEAD`); review doc at `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md` is thorough and honest.
+- Branch base: local `develop` is `1eae3897`, which is exactly this branch's start point — the branch is not behind the local integration branch. (I could not check `origin/develop`; `git fetch` is a write and I did not run it.)
+- The one unchecked spec box (scenario 25, the staging run) is correctly deferred to the verify phase and is flagged in both the PR body and the review doc.
+
+**Correctness**
+- `apps/auth/src/routes/service-verify.ts`: dispatch is driven off `SERVICES[*].verify`, the permission set must equal one served set exactly (checked before any plugin call), and every subsequent check (owner, prefix, client id) is bound to the matched service. The `ansari-mcp` answer bodies are unchanged. The only behavioural delta for MCP is that a limit-code refusal now skips `checkApiKeyRelation()` — sound, since the plugin only reports a limit after reading the key's row, and the response body is byte-identical.
+- `apps/api/lib/auth-service/client.ts`: strict per-service answer schemas; `isLeaderboardClientId` and `isMcpClientId` are provably disjoint, so one service's verdict cannot be read as the other's. Fails closed on everything else.
+- `limited-keys.ts`: the memory can only refuse, expires itself, is bounded, clamps `[1s, 24h]`, handles `NaN`/`±Infinity`, and is keyed by SHA-256. It is only ever written after a *live* key's rate refusal, so it cannot be flooded by an attacker.
+- Route order is per-IP cap → bearer → memory → verify → body, with nothing persisted and no model call on any refusal path. `client` comes from the key, never the header.
+
+**Tests** — unusually strong. `chat-completions-key.test.ts` (real route + real verify client + real limiter over pglite, stubbed only at the HTTP boundary), `contract/leaderboard-key.test.ts` (real apps/auth, real plugin, real window edge, revoked key, cross-service keys, budget spend asserted row-by-row), `verify-service-key.test.ts` (registry↔literal contract comparison incl. JSON key order), `service-verify-leaderboard.test.ts` (16 permission-set 400 cases proven non-vacuous by a spy), plus leak scans with negative controls. The 17/18 mutation table is credible and the survivor genuinely changes no answer.
+
+## Non-blocking observations
+
+1. **`apps/api/turbo.json` is now a repo-wide tripwire.** `removed-variable.test.ts` asserts *every* tracked file outside `codev/{specs,plans,reviews,state,projects}/` matches one of ~77 root globs. Any unrelated PR that adds a new top-level file or directory (`tools/`, a new root dotfile, a new `apps/*/somedir/`) will fail `ansari-api#test` with a message about the leaderboard variable. It fails loud and names the file, and the follow-up ("a dedicated uncached scan task") is recorded — but I'd push that follow-up to the front of the queue rather than let an unrelated contributor hit it first. Also worth noting the glob matcher in the test approximates turbo's semantics (`*` → `[^/]*`, `**` → `.*`); it agrees with turbo today but is a second implementation of someone else's globbing.
+
+2. **`docs/self-hosting.md` line ~337**: "no other verdict is cached, so a revoked key stops at its next request" — strictly, a key revoked while a rate answer is remembered keeps getting 429 until the hold expires. The preceding sentence describes the memory, so the paragraph as a whole is right; the clause alone is slightly over-stated. The code comment in `limited-keys.ts` states the residual correctly.
+
+3. **Mismatch-warning dedup is leaderboard-only.** `mcp-complete`'s `keyAttribution` still fires one Sentry event per request for a stale `X-Ansari-Client`. That was the pre-existing behaviour, but `shouldWarnMismatch` now sits two imports away and is keyed by key id, so the inconsistency is a cheap follow-up (the review's own "whether `mcp-complete` should also answer 429" item is adjacent).
+
+4. **The `verifyServiceKey(service: 'ansari-mcp', …)` overload is sound only while `ansari-mcp` has `discloseLimits: false`.** The registry-comparison test catches a one-sided flip, but if both sides were flipped the overload would under-report the type. The runtime consequence is a safe degradation (`result.valid === false` → 401 instead of 429), not an open door — worth a sentence in the comment at most.
+
+5. **Residual worth the architect's eye:** the per-IP cap (600/min, per instance) is the only thing bounding how much *invalid*-bearer verify load a distributed caller can push into apps/auth, which has no per-IP rule of its own on that path. Detection is `leaderboard-verify-unauthorized-volume`. This is inherited from #314's shape, not introduced here, and the route comment shows it was considered.
+
+6. **Process, not code:** the Gemini lane never ran in any round of a high-risk-tier change. The review doc says so plainly, which is the right call; the decision about whether a third review is needed after the fact belongs to the architect, not to this PR.
+
+I did not modify, create or revert anything in the tree, and ran no state-changing commands.
+
+---
+VERDICT: APPROVE
+SUMMARY: High-quality, well-tested hard switch to a `leaderboard` service key; no correctness or security defects found, only non-blocking maintenance and documentation nits.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None blocking. Items to track: (a) `apps/api/turbo.json`'s ~77 root input globs make any new top-level tracked file fail the API test task — prioritise the recorded "dedicated uncached scan task" follow-up; (b) `docs/self-hosting.md`'s "a revoked key stops at its next request" is slightly over-stated given the rate-answer memory; (c) `mcp-complete`'s client-mismatch warning is still undeduplicated while the leaderboard's is; (d) the `'ansari-mcp'` overload of `verifyServiceKey` is sound only while that service keeps `discloseLimits: false`; (e) the Gemini review lane never ran on a high-risk change — an architect decision, not a PR fix.
+
+PR_SUMMARY: |
+  ## Summary
+  `POST /api/v1/chat/completions` stops comparing its bearer against the static `LEADERBOARD_API_KEY` secret and instead takes a `leaderboard` Better Auth service key — one per harness, issued by `apps/auth/scripts/service-keys.ts` and verified at apps/auth on every request, the way `/api/v2/mcp-complete` has worked since #314. It is a hard switch (owner decision): no period accepts both, and there is no database migration. Closes #441.
+
+  ## Key Changes
+  - **`packages/auth`**: a `leaderboard` entry in the `SERVICES` registry (permission `{ leaderboard: ['complete'] }`, prefix `ansari_lb_<environment>_`, required `leaderboard` / `leaderboard-<suffix>` client id, own bounds, 300/min and 50,000/day initial limits). Each entry now also declares whether the verify route serves it, whether its limit refusals are disclosed, and its alert thresholds.
+  - **apps/auth verify route**: generic over the registry's closed list; the request's permission set must equal one served service's set exactly, else 400 with no key touched. For `leaderboard` only, a key at its window or budget is answered `{ valid: false, limited: 'rate', retry_after_ms }` or `{ valid: false, limited: 'budget' }`. `ansari-mcp` answers are byte-identical.
+  - **apps/api verify client**: `verifyServiceKey(service, key)` with a per-service contract compared against the registry by a test. Valid answers are now strict on both paths, so a verify-answer contract change must ship in two releases (apps/api first) — documented in `arch.md`, `RELEASE.md` and the code.
+  - **The route**: per-IP cap (600/min, own bucket) → bearer → remembered rate answer → verify → body. 401 `invalid_api_key`, 429 `rate_limit_exceeded` with `Retry-After` or `insufficient_quota`, 503 `auth_unavailable`, all in the OpenAI error shape, with nothing persisted and no model call. `client` is the key's client id.
+  - **Removal**: `LEADERBOARD_API_KEY` is gone from the config schema, `turbo.json`, the env template and the docs; a value still set is ignored and does not block boot. A tested whole-tree scan proves the removal.
+  - **Docs**: service-keys runbook, `docs/self-hosting.md`, `arch.md`, `arch-critical.md`, `RELEASE.md`, `apps/api/README.md`, lessons learned.
+
+  ## Test Plan
+  - `apps/api/tests/chat-completions-key.test.ts`: the real route, verify client, limiter and memory over pglite, with apps/auth stubbed at the HTTP boundary — every verdict, the per-IP cap, body-after-key ordering, attribution and a key-material leak scan.
+  - `apps/api/tests/contract/leaderboard-key.test.ts`: the real apps/auth in process — served key, revoked key, WhatsApp/`ansari-mcp` keys, a real rate window including its zero-millisecond edge, daily budget, and apps/auth stopped → 503.
+  - `apps/auth/tests/service-verify-leaderboard.test.ts`: registry dispatch, 16 non-served permission sets → 400 with no plugin call, limit disclosure, owner/client-id/prefix refusals, per-service alerts.
+  - `apps/api/tests/source-scan/removed-variable.test.ts`: 0 hits across 1,559 tracked current files, negative-tested, with every scanned file proven to be in the test task's hash.
+  - **Before merging**: keys must be issued per environment *before* the merge (`RELEASE.md`, "The leaderboard key release (#441)"); delete `LEADERBOARD_API_KEY` only after that environment's own release.

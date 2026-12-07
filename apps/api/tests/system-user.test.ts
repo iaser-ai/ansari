@@ -15,6 +15,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { findSystemUser, getOrCreateSystemUser, isUniqueViolation } from '@/lib/db/users';
+import { clientSystemAccount } from '@/lib/auth/system-accounts';
 
 let client: PGlite;
 
@@ -61,21 +62,21 @@ describe('getOrCreateSystemUser', () => {
   });
 
   it('is idempotent — a second call returns the same row (no duplicate)', async () => {
-    const a = await getOrCreateSystemUser('leaderboard');
-    const b = await getOrCreateSystemUser('leaderboard');
+    const a = await getOrCreateSystemUser('ai-skill');
+    const b = await getOrCreateSystemUser('ai-skill');
     expect(b.id).toBe(a.id);
     const count = await client.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM users WHERE system_key = 'leaderboard'`
+      `SELECT count(*)::int AS n FROM users WHERE system_key = 'ai-skill'`
     );
     expect(count.rows[0].n).toBe(1);
   });
 
-  it('resolves the two system identities to distinct rows', async () => {
+  it('resolves the registry account and an API client\'s derived account to distinct rows', async () => {
     const aiSkill = await getOrCreateSystemUser('ai-skill');
-    const leaderboard = await getOrCreateSystemUser('leaderboard');
-    expect(aiSkill.id).not.toBe(leaderboard.id);
+    const client = await getOrCreateSystemUser(clientSystemAccount('some-client'));
+    expect(aiSkill.id).not.toBe(client.id);
     expect((await findSystemUser('ai-skill'))?.id).toBe(aiSkill.id);
-    expect((await findSystemUser('leaderboard'))?.id).toBe(leaderboard.id);
+    expect((await findSystemUser('client:some-client'))?.id).toBe(client.id);
   });
 
   it('does NOT resolve a pre-registered look-alike (email match, system_key NULL)', async () => {

@@ -18,6 +18,7 @@ import {
 } from '../ai/gemini-client';
 import { streamInkling, isInklingConfigured } from '../ai/inkling-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../ai/prompts/facilitator';
+import { convertToGeminiHistory } from './history';
 import { config } from '../config';
 import { createToolMap, getGeminiToolDescriptions } from '../tools';
 import { citabilityOf, type ToolResult } from '../tools/types';
@@ -76,16 +77,20 @@ const BUDGET_ERROR_MESSAGE = 'This is taking longer than expected. Please try ag
 // (never retry after a finishReason) exists to avoid duplicating tokens already delivered
 // to the client — in the empty case nothing was delivered, so bounded retries duplicate
 // nothing. Retryable reasons are STOP and MALFORMED_FUNCTION_CALL (both transient provider
-// flakiness, #70). The ladder (#79): retry 1 re-issues on the same model (cheap, handles
-// blips); retry 2 leaves Vertex entirely for thinkingmachines/Inkling (Tinker
-// infrastructure, #74). Degradation that survives a same-model retry is overwhelmingly the
-// capacity-wave family that hits BOTH Vertex pools at once, so the second Vertex pool is
-// no longer a rung — config.gemini.fallbackModel now serves only gemini-client's
-// intra-Vertex 429 fast-failover (#45). When TINKER_API_KEY is unset the ladder is the
-// single same-model retry (the Inkling rung is skipped cleanly; warned once at boot-style
-// first use). Other reasons are NOT retried: SAFETY = blocked (a retry would likely
-// re-block), MAX_TOKENS = the thinking budget consumed the output cap (a config bug to
-// surface loudly — coordinate cap sizing with issue #51).
+// flakiness, #70) and MALFORMED_RESPONSE (#444: gemini-4-hydrogen ended 11 of 7,080
+// benchmark requests this way and answered every one of those questions on a retry; the
+// value is not in the @google/genai FinishReason enum, it arrives as a bare string). The
+// ladder (#79): retry 1 re-issues on the same model (cheap, handles blips); retry 2 leaves
+// Vertex entirely for thinkingmachines/Inkling (Tinker infrastructure, #74); a pinned
+// request (#393) never leaves its model, so it gets retry 1 only. Degradation that
+// survives a same-model retry is overwhelmingly the capacity-wave family that hits BOTH
+// Vertex pools at once, so the second Vertex pool is no longer a rung —
+// config.gemini.fallbackModel now serves only gemini-client's intra-Vertex 429
+// fast-failover (#45). When TINKER_API_KEY is unset the ladder is the single same-model
+// retry (the Inkling rung is skipped cleanly; warned once at boot-style first use). Other
+// reasons are NOT retried: SAFETY = blocked (a retry would likely re-block), MAX_TOKENS =
+// the thinking budget consumed the output cap (a config bug to surface loudly —
+// coordinate cap sizing with issue #51).
 const MAX_EMPTY_FINAL_RETRIES = 2;
 
 // Terminal-Gemini-error rescue (#79): minimum time remaining before the soft deadline for
@@ -93,11 +98,33 @@ const MAX_EMPTY_FINAL_RETRIES = 2;
 // budget anyway — surface the error (or synthesize) rather than start a doomed
 // off-Vertex call, and Spec 49's synthesis reserve beyond the soft deadline stays intact.
 const INKLING_RESCUE_MIN_REMAINING_MS = 20_000;
-const RETRYABLE_EMPTY_FINISH_REASONS = new Set(['STOP', 'MALFORMED_FUNCTION_CALL']);
+const RETRYABLE_EMPTY_FINISH_REASONS = new Set([
+  'STOP',
+  'MALFORMED_FUNCTION_CALL',
+  'MALFORMED_RESPONSE',
+]);
 const EMPTY_ANSWER_ERROR_MESSAGE =
   'The model returned an empty answer. Please try again.';
 const SAFETY_BLOCKED_ERROR_MESSAGE =
   'The response was blocked by the provider. Please rephrase your question and try again.';
+
+// A model refused the request because the prompt exceeds its limit (issue #400): Gemini's
+// 1,048,576-token input limit, or Inkling's 65,536-token window on a rescue of a thread it
+// cannot fit. Recognised by each provider's own wording, since neither error carries a code
+// that says so. The user is told in plain words; the provider's text goes to the log and
+// Sentry only. An error that matches neither wording still surfaces with its own text.
+const PROMPT_TOO_LARGE_ERRORS = [
+  /input token count.{0,40}exceeds the maximum number of tokens/i,
+  /exceeds the model's context window/i,
+];
+export const PROMPT_TOO_LARGE_MESSAGE =
+  'Ansari could not answer because this conversation is too long. Please try again, or start a new conversation.';
+
+/** What the user is told for a terminal model error: plain words for a prompt too large, else the error's own text. */
+export function userFacingModelError(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'Unknown error';
+  return PROMPT_TOO_LARGE_ERRORS.some((pattern) => pattern.test(message)) ? PROMPT_TOO_LARGE_MESSAGE : message;
+}
 
 // Degenerate-fragment detection (issue #66). Beyond a fully empty final (#60), Vertex's
 // capacity-cut family can end a turn with a real finishReason and a single trivial token as
@@ -329,61 +356,13 @@ export interface FacilitatorStreamEvent {
    * Set on every terminal event (`done` AND `error`) that a model call produced
    * (issue #99): the serving backend + model id of the call that produced —
    * or failed to produce — the final turn. A #79-rescued turn reports
-   * provider 'inkling' even though the request's primary was gemini, and the
-   * synthesis path reports the model that wrote the synthesis. Absent only
+   * provider 'inkling' even though the request's primary was gemini, a turn
+   * gemini-client served from GEMINI_FALLBACK_MODEL reports that model (#402), and
+   * the synthesis path reports the model that wrote the synthesis. Absent only
    * when no provider was ever engaged (e.g. no user message to process);
    * persist sites map absence to NULL.
    */
   provenance?: ModelProvenance;
-}
-
-/**
- * Convert our message history to Gemini's Content[] format
- *
- * For assistant messages with rawPayload, uses the preserved Gemini Content
- * which includes tool calls and thought signatures. Falls back to text-only
- * for legacy messages without rawPayload.
- */
-function convertToGeminiHistory(messages: Message[]): Content[] {
-  const history: Content[] = [];
-
-  for (const msg of messages) {
-    if (msg.role === 'user') {
-      // Extract text from user messages
-      const textContent = msg.content
-        .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
-        .map((c) => c.text)
-        .join('\n');
-
-      if (textContent) {
-        history.push({
-          role: 'user',
-          parts: [{ text: textContent }],
-        });
-      }
-    } else {
-      // For assistant messages, prefer rawPayload if available
-      // This preserves tool calls, citations, and thought signatures
-      if (msg.rawPayload) {
-        history.push(msg.rawPayload);
-      } else {
-        // Fallback for legacy messages without rawPayload
-        const textContent = msg.content
-          .filter((c): c is { type: 'text'; text: string } => c.type === 'text')
-          .map((c) => c.text)
-          .join('');
-
-        if (textContent) {
-          history.push({
-            role: 'model',
-            parts: [{ text: textContent }],
-          });
-        }
-      }
-    }
-  }
-
-  return history;
 }
 
 /**
@@ -414,15 +393,33 @@ export async function* runFacilitator(
      * 'inkling' runs EVERY call of the request — all tool-loop iterations,
      * continuations, and the synthesis pass — on the OpenAI-compatible
      * Inkling client, with no Gemini fallback of any kind: if Inkling fails,
-     * the request fails loudly (benchmark integrity for the leaderboard
+     * the request fails loudly (benchmark integrity for the OpenAI-compatible
      * adapter's 'ansari-facilitator-inkling' model id). When omitted, the
      * env-gated PRIMARY_BACKEND switch decides (issue #95): 'gemini' by
      * default — Gemini primary with Inkling only as the final empty-final
      * ladder rung and the #79 rescue.
      */
     provider?: 'gemini' | 'inkling';
+    /**
+     * Pin the whole request to one Gemini model (issue #393). EVALUATION ONLY: no
+     * route passes it. Every call of the request (tool-loop iterations, same-model
+     * retries, the synthesis pass) targets this model instead of config.gemini.model,
+     * and no other model may answer: the intra-Vertex 429 failover, the empty-final
+     * ladder's Inkling rung and the #79 Inkling rescue are all off, so a failure
+     * surfaces as a failure rather than as another model's answer under this model's
+     * name. Same reasoning as `provider: 'inkling'` above. Selects Gemini whatever
+     * PRIMARY_BACKEND says; combining it with `provider: 'inkling'` throws.
+     */
+    model?: string;
   }
 ): AsyncGenerator<FacilitatorStreamEvent> {
+  const pinnedModel = options?.model;
+  if (pinnedModel !== undefined && options?.provider === 'inkling') {
+    throw new Error("runFacilitator: `model` pins a Gemini model and cannot be combined with provider 'inkling'");
+  }
+  // Spread into every Gemini call's options; empty when the request is not pinned, so
+  // an unpinned request's calls are exactly what they were before the seam existed.
+  const pinnedCallOptions = pinnedModel !== undefined ? { model: pinnedModel, noModelFallback: true } : {};
   const tools = getGeminiToolDescriptions();
   const tracker: ToolUsageTracker = { history: [], callsWithArgs: [] };
 
@@ -480,14 +477,16 @@ export async function* runFacilitator(
   // later call in the request (tool loop and synthesis alike) stays on Inkling, because
   // either engagement means Gemini has already failed this request and must not be
   // re-asked. Seeded true when the request's provider resolves to 'inkling' — an
-  // explicit caller option (leaderboard adapter) wins, else the env-gated
+  // explicit caller option (the OpenAI-compatible adapter) wins, else the env-gated
   // PRIMARY_BACKEND switch (issue #95, default 'gemini'): then no Gemini call is ever
   // made and any Inkling failure surfaces loudly instead of degrading the benchmark.
   // Seeding also inherently short-circuits the #79 terminal-error rescue below (its
   // `!useInklingRung` guard): rescuing an inkling-primary request with Inkling would
   // be meaningless, so inkling-primary failures fail loudly instead. The empty-final
   // ladder still applies, as same-model (Inkling) retries.
-  let useInklingRung = (options?.provider ?? config.primaryBackend) === 'inkling';
+  const inklingPrimary =
+    pinnedModel === undefined && (options?.provider ?? config.primaryBackend) === 'inkling';
+  let useInklingRung = inklingPrimary;
   // Terminal-Gemini-error rescue (#79): at most ONE Inkling rescue attempt per request
   // (cost guardrail), tracked separately from the ladder's emptyFinalRetries.
   let inklingRescueUsed = false;
@@ -497,10 +496,15 @@ export async function* runFacilitator(
   // to produce) the final turn — after any ladder escalation or #79 rescue flipped
   // useInklingRung. config.gemini is only read on the gemini path (same lazy-read
   // rule as the ladder's model label: an inkling-only deployment's getter throws).
+  // On the gemini path the model is the one that ANSWERED the latest Gemini call (issue
+  // #402): gemini-client can fail over to config.gemini.fallbackModel inside a call, and
+  // only the response says so. Cleared before every call, so a call that fails without a
+  // response names the model it asked for.
+  let answeringGeminiModel: string | undefined;
   const currentProvenance = (): ModelProvenance =>
     useInklingRung
       ? { provider: 'inkling', modelId: config.inkling.model }
-      : { provider: 'gemini', modelId: config.gemini.model };
+      : { provider: 'gemini', modelId: answeringGeminiModel ?? pinnedModel ?? config.gemini.model };
 
   // Overall request-time budget (Spec 49). softDeadline = when we stop starting new tool
   // work; the reserve between it and hardDeadline is the window for one synthesis pass.
@@ -509,6 +513,22 @@ export async function* runFacilitator(
   const startTime = Date.now();
   const softDeadline = startTime + budgetMs - reserveMs;
   const hardDeadline = startTime + budgetMs;
+
+  // No silent escalation (issue #399): when a request that left Gemini for Inkling — the
+  // empty-final ladder's rung (#74) or the terminal-error rescue (#79), never an
+  // inkling-primary request — ends in an answer, name the model that wrote it. Engagement
+  // is logged where it happens; without this line an answered escalation leaves no trace,
+  // and the logs cannot tell it from one that never finished. No PII: provider, model id
+  // and counters only.
+  const logEscalatedAnswer = () => {
+    if (!useInklingRung || inklingPrimary) return;
+    console.warn('[facilitator] escalated request answered', {
+      ...currentProvenance(),
+      escalation: inklingRescueUsed ? 'terminal-error rescue' : 'empty-final ladder',
+      elapsedMs: Date.now() - startTime,
+      iterations,
+    });
+  };
 
   // Token usage summed across every Gemini call in this turn (initial + tool-loop continuations).
   const totalUsage: GeminiUsageMetadata = {
@@ -591,6 +611,7 @@ export async function* runFacilitator(
 
     let synthText = '';
     let synthResponse: GeminiResponse | null = null;
+    answeringGeminiModel = undefined;
     try {
       // Tools omitted → the model cannot emit a functionCall, so it must answer from context.
       // Once the request escalated to Inkling (#74/#79 — ladder rung or error rescue),
@@ -608,13 +629,14 @@ export async function* runFacilitator(
             ...synthesisOptions,
             timeoutMs: Math.min(remainingMs, config.inkling.timeoutMs),
           })
-        : streamGemini('', synthesisOptions);
+        : streamGemini('', { ...synthesisOptions, ...pinnedCallOptions });
       for await (const event of stream) {
         if (event.type === 'text') {
           synthText += event.data;
           yield { type: 'text', data: event.data };
         } else if (event.type === 'done') {
           synthResponse = event.response;
+          if (!useInklingRung) answeringGeminiModel = event.response.modelId;
         }
       }
     } catch (error) {
@@ -664,6 +686,7 @@ export async function* runFacilitator(
       });
     }
     logShortCircuit('done');
+    logEscalatedAnswer();
     yield {
       type: 'done',
       data: '',
@@ -688,6 +711,7 @@ export async function* runFacilitator(
     // rescue: re-issuing a call whose text partially reached the client would duplicate
     // delivered tokens (the #42 rule) — such failures must still surface as errors.
     let visibleTextDelivered = false;
+    answeringGeminiModel = undefined;
 
     try {
       // Stream the model response with real-time event delivery. Bound the tool-gathering
@@ -709,7 +733,7 @@ export async function* runFacilitator(
             ...callOptions,
             timeoutMs: Math.min(remainingToSoft, config.inkling.timeoutMs),
           })
-        : streamGemini(currentQuery, callOptions);
+        : streamGemini(currentQuery, { ...callOptions, ...pinnedCallOptions });
 
       const toolCallsCollected: GeminiToolCall[] = [];
       let response: GeminiResponse | null = null;
@@ -765,6 +789,7 @@ export async function* runFacilitator(
       if (!response) {
         throw new Error('Stream ended without response');
       }
+      if (!useInklingRung) answeringGeminiModel = response.modelId;
 
       addUsage(response.usage);
 
@@ -774,13 +799,14 @@ export async function* runFacilitator(
       if (toolCallsCollected.length === 0) {
         // Degenerate final completion (issues #60 + #66 + #70 + #79): a terminal answer
         // that is empty OR a trivial punctuation-only fragment (a lone '}' etc.) must
-        // never become a silent `done` that ships as a real reply. STOP and
-        // MALFORMED_FUNCTION_CALL get bounded retries (nothing usable was delivered, so
-        // re-issuing duplicates nothing, and the loop's soft-deadline check keeps them
-        // inside the #49 budget): retry 1 on the same model, retry 2 straight to Inkling
-        // off Vertex (#79 — no second-Vertex-pool rung). Anything else — SAFETY,
-        // MAX_TOKENS, or an unknown reason — fails fast with an explicit error. No PII in
-        // logs: reason + model + counters + fragment length only, never query text.
+        // never become a silent `done` that ships as a real reply. STOP,
+        // MALFORMED_FUNCTION_CALL and MALFORMED_RESPONSE (#444) get bounded retries
+        // (nothing usable was delivered, so re-issuing duplicates nothing, and the loop's
+        // soft-deadline check keeps them inside the #49 budget): retry 1 on the same
+        // model, retry 2 straight to Inkling off Vertex (#79 — no second-Vertex-pool
+        // rung). Anything else — SAFETY, MAX_TOKENS, or an unknown reason — fails fast
+        // with an explicit error. No PII in logs: reason + model + counters + fragment
+        // length only, never query text.
         const degenerateKind = classifyDegenerateFinal(assistantText);
         if (degenerateKind) {
           const finishReason = response.finishReason ?? 'MISSING';
@@ -789,10 +815,13 @@ export async function* runFacilitator(
           // config.gemini is never read AT ALL: on an inkling-only deployment (no
           // Gemini credentials) that getter throws, which would break the documented
           // same-model retry.
-          const currentModel = useInklingRung ? config.inkling.model : config.gemini.model;
+          const currentModel = useInklingRung
+            ? config.inkling.model
+            : (pinnedModel ?? config.gemini.model);
           // Rung 2 (#74/#79) runs on Inkling's separate (non-Vertex) infrastructure;
           // without TINKER_API_KEY the ladder is the single same-model retry.
-          const inklingAvailable = isInklingConfigured();
+          // A pinned request (#393) never leaves its model: same-model retry only.
+          const inklingAvailable = pinnedModel === undefined && isInklingConfigured();
           const maxRetries = inklingAvailable ? MAX_EMPTY_FINAL_RETRIES : 1;
           const summary = {
             degenerateKind,
@@ -801,7 +830,8 @@ export async function* runFacilitator(
             iterations,
             toolCallCount: tracker.history.length,
             emptyFinalRetries,
-            model: currentModel,
+            // The model that wrote this final; `currentModel` is the one a retry asks for.
+            model: currentProvenance().modelId,
           };
           if (RETRYABLE_EMPTY_FINISH_REASONS.has(finishReason) && emptyFinalRetries < maxRetries) {
             emptyFinalRetries++;
@@ -867,6 +897,7 @@ export async function* runFacilitator(
           });
         }
 
+        logEscalatedAnswer();
         yield {
           type: 'done',
           data: '',
@@ -1021,8 +1052,10 @@ export async function* runFacilitator(
       //     delivered tokens would duplicate them),
       //   - enough gathering budget remains for a real attempt (≥20s before the soft
       //     deadline, which also keeps Spec 49's synthesis reserve intact), and
-      //   - TINKER_API_KEY is configured.
+      //   - TINKER_API_KEY is configured, and
+      //   - the request is not pinned to one model (#393).
       if (
+        pinnedModel === undefined &&
         !useInklingRung &&
         !inklingRescueUsed &&
         !visibleTextDelivered &&
@@ -1057,7 +1090,7 @@ export async function* runFacilitator(
       Sentry.captureException(error);
       yield {
         type: 'error',
-        data: error instanceof Error ? error.message : 'Unknown error',
+        data: userFacingModelError(error),
         toolCalls: collectedToolCalls(),
         provenance: currentProvenance(),
       };

@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
 import { users, type User } from '@/db/schema';
-import { SYSTEM_ACCOUNTS, type SystemKey } from '@/lib/auth/system-accounts';
+import { registryAccount, type SystemAccount, type SystemKey } from '@/lib/auth/system-accounts';
 
 // User operations. Credentials, sessions and roles live in apps/auth's
 // database (spec 300); the app row carries identity and attribution only.
@@ -11,7 +11,7 @@ import { SYSTEM_ACCOUNTS, type SystemKey } from '@/lib/auth/system-accounts';
  * Returns undefined if no row carries that key (a pre-registered look-alike, which
  * has `system_key = NULL`, is therefore never resolved as a system account).
  */
-export async function findSystemUser(systemKey: SystemKey): Promise<User | undefined> {
+export async function findSystemUser(systemKey: string): Promise<User | undefined> {
   const result = await db.select().from(users).where(eq(users.systemKey, systemKey)).limit(1);
   return result[0];
 }
@@ -40,11 +40,15 @@ export function isUniqueViolation(err: unknown): boolean {
   return false;
 }
 
-export async function getOrCreateSystemUser(systemKey: SystemKey): Promise<User> {
+export async function getOrCreateSystemUser(key: SystemKey | SystemAccount): Promise<User> {
+  // A registry key, or an account record: a registry account, or one derived
+  // for an API client by `clientSystemAccount` (#441, Amendment A2). Both take
+  // the same path, so first use is race-safe for both.
+  const account = typeof key === 'string' ? registryAccount(key) : key;
+  const { systemKey } = account;
   const existing = await findSystemUser(systemKey);
   if (existing) return existing;
 
-  const account = SYSTEM_ACCOUNTS[systemKey];
   try {
     const result = await db
       .insert(users)
@@ -52,7 +56,7 @@ export async function getOrCreateSystemUser(systemKey: SystemKey): Promise<User>
         email: account.email,
         firstName: account.firstName,
         lastName: account.lastName,
-        source: systemKey,
+        source: account.source,
         systemKey,
       })
       .returning();

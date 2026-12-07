@@ -291,6 +291,52 @@ describe('Inkling final fallback rung (issues #74/#79)', () => {
     expect(events.find((e) => e.type === 'error')?.data).toMatch(/empty answer/i);
   });
 
+  it('MALFORMED_RESPONSE climbs the same ladder as STOP: same-model retry, then Inkling (#444)', async () => {
+    const Sentry = await import('@sentry/nextjs');
+    h.scripts = [
+      emptyRound('MALFORMED_RESPONSE'),
+      emptyRound('MALFORMED_RESPONSE'),
+      textRound('should never be reached'),
+    ];
+    h.inklingScripts = [textRound('Answer from Inkling.')];
+
+    const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+    const types = events.map((e) => e.type);
+
+    expect(h.calls).toHaveLength(2); // attempt + same-model retry
+    expect(h.calls[1].options.model).toBeUndefined();
+    expect(h.inklingCalls).toHaveLength(1);
+    expect(types).toContain('done');
+    expect(types).not.toContain('error');
+    expect(textOf(events)).toBe('Answer from Inkling.');
+    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: 'inkling',
+        message: expect.stringContaining('ladder escalated'),
+        data: expect.objectContaining({ finishReason: 'MALFORMED_RESPONSE', emptyFinalRetries: 2 }),
+      })
+    );
+  });
+
+  it('MALFORMED_RESPONSE on every rung → explicit error after MAX_EMPTY_FINAL_RETRIES retries (#444)', async () => {
+    h.scripts = [
+      emptyRound('MALFORMED_RESPONSE'),
+      emptyRound('MALFORMED_RESPONSE'),
+      textRound('should never be reached'),
+    ];
+    h.inklingScripts = [emptyRound('MALFORMED_RESPONSE'), textRound('should never be reached')];
+
+    const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+    const types = events.map((e) => e.type);
+
+    // The first call plus exactly two retries (same model, then Inkling) — never a fourth.
+    expect(h.calls).toHaveLength(2);
+    expect(h.inklingCalls).toHaveLength(1);
+    expect(types).toContain('error');
+    expect(types).not.toContain('done');
+    expect(events.find((e) => e.type === 'error')?.data).toMatch(/empty answer/i);
+  });
+
   it('fallbackModel config (distinct or not) is irrelevant to the ladder (#79)', async () => {
     h.gemini = { model: 'primary-model', fallbackModel: 'primary-model' };
     h.scripts = [emptyRound('STOP'), emptyRound('STOP')];
@@ -449,6 +495,98 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(types).toContain('done');
     expect(types).not.toContain('error');
     expect(textOf(events)).toBe('Rescued continuation.');
+  });
+});
+
+describe('an escalated request logs which model answered (issue #399)', () => {
+  const answeredLogs = () =>
+    vi.mocked(console.warn).mock.calls.filter(([label]) => label === '[facilitator] escalated request answered');
+
+  it('terminal-error rescue answered on Inkling → one line naming provider and model', async () => {
+    h.scripts = [errorRound('No response from Gemini for 60s - possible hang')];
+    h.inklingScripts = [toolRound(['search_quran']), textRound('Rescued answer.')];
+
+    const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+
+    expect(events.map((e) => e.type)).toContain('done');
+    expect(answeredLogs()).toEqual([
+      [
+        '[facilitator] escalated request answered',
+        {
+          provider: 'inkling',
+          modelId: 'thinkingmachines/Inkling',
+          escalation: 'terminal-error rescue',
+          elapsedMs: expect.any(Number),
+          iterations: 3, // failed Gemini call, Inkling tool round, Inkling answer
+        },
+      ],
+    ]);
+  });
+
+  it('empty-final ladder answered on Inkling → the line names the ladder', async () => {
+    h.scripts = [emptyRound('STOP'), emptyRound('STOP')];
+    h.inklingScripts = [textRound('Ladder answer.')];
+
+    await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+
+    expect(answeredLogs()).toHaveLength(1);
+    expect(answeredLogs()[0][1]).toMatchObject({
+      provider: 'inkling',
+      modelId: 'thinkingmachines/Inkling',
+      escalation: 'empty-final ladder',
+    });
+  });
+
+  it('an escalated request that ends in the synthesis pass logs the line too', async () => {
+    // The rescued Inkling tool round returns after the soft deadline (95 s of the default
+    // 120 s budget), so the answer comes from the tools-disabled synthesis pass, on Inkling.
+    h.scripts = [errorRound('No response from Gemini for 60s - possible hang')];
+    h.inklingScripts = [
+      async function* () {
+        await new Promise((resolve) => setTimeout(resolve, 96_000));
+        yield* toolRound(['search_quran'])();
+      },
+      textRound('Synthesized answer.'),
+    ];
+
+    const { events } = await collectOnVirtualClock(
+      runFacilitator([userMessage('q')]) as AsyncGenerator<Event>,
+      120_000
+    );
+
+    expect(h.inklingCalls).toHaveLength(2);
+    expect(h.inklingCalls[1].options.tools).toBeUndefined(); // the synthesis call
+    expect(textOf(events)).toBe('Synthesized answer.');
+    expect(events.map((e) => e.type)).toContain('done');
+    expect(answeredLogs()).toHaveLength(1);
+    expect(answeredLogs()[0][1]).toMatchObject({
+      provider: 'inkling',
+      modelId: 'thinkingmachines/Inkling',
+      escalation: 'terminal-error rescue',
+    });
+  });
+
+  it('a rescue that fails logs no answer: the error names Inkling instead', async () => {
+    h.scripts = [errorRound('No response from Gemini for 60s - possible hang')];
+    h.inklingScripts = [errorRound('[inkling] provider error in stream — invalid_request_error: too long')];
+
+    const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+
+    expect(events.find((e) => e.type === 'error')?.data).toBe(
+      '[inkling] provider error in stream — invalid_request_error: too long'
+    );
+    expect(answeredLogs()).toHaveLength(0);
+  });
+
+  it('no escalation, no line: a healthy Gemini answer and an inkling-primary request', async () => {
+    h.scripts = [textRound('Gemini answer.')];
+    await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
+
+    h.inklingScripts = [textRound('Primary Inkling answer.')];
+    await collect(runFacilitator([userMessage('q')], undefined, { provider: 'inkling' }) as AsyncGenerator<Event>);
+
+    expect(h.inklingCalls).toHaveLength(1);
+    expect(answeredLogs()).toHaveLength(0);
   });
 });
 

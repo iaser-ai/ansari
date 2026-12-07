@@ -1,0 +1,8 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Strong and feasible spec, but two behavioral ambiguities could cause cross-route throttling and inconsistent alert implementation.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- The new per-IP limiter must use a route-scoped bucket such as `leaderboard:<ip>`. The shared in-memory limiter currently keys MCP directly by IP; reusing that pattern would couple leaderboard and MCP counters, violating “MCP behavior unchanged.” Add an explicit isolation requirement and cross-route test.
+- Clarify alert semantics. The “20 refusals” threshold appears to mean `unauthorized-volume`, while MCP also emits immediate `key-refused` alerts for `RATE_LIMITED`/`USAGE_EXCEEDED`. Specify which alerts each plain refusal and disclosed limited response increments, and test both thresholds.

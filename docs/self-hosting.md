@@ -50,6 +50,7 @@ calling its account endpoints with the user's own JWT.
 | `DATABASE_URL` | Postgres connection string |
 | `KALEMAT_API_KEY` | Non-empty required — see caveat above |
 | `USUL_API_TOKEN` | Non-empty required — see caveat above |
+| `ENVIRONMENT` | The deployment label (#314 Amendment 3): `development`, `staging` or `production`, the same vocabulary as `apps/auth`, named after the legacy frontend's `EXPO_PUBLIC_ENVIRONMENT` (apps/frontend has no such variable). It is the Sentry environment. **No default** (owner, 2026-11-12): local and CI processes set `development` (the `.env.example` and `.env.ci` files do). When `NODE_ENV=production` it must be `staging` or `production`: a production boot without it, or labelled `development`, fails the boot check. `NODE_ENV` keeps its own jobs (test detection, production hardening) |
 
 ### Auth service (`apps/auth`; required when `NODE_ENV=production`)
 
@@ -109,7 +110,9 @@ empty-final retry ladder still applies as same-model retries.
 | `INKLING_TIMEOUT_MS` | `180000` | Per-call timeout for Inkling requests: the default when a caller passes no timeout, and a cap on the facilitator's budget-derived Inkling call timeouts (`min(remaining request budget, this value)`) — it can shorten Inkling calls, never lengthen them past the request budget. Must be within 30000–600000; out-of-window values fail validation (no clamping) |
 | `USUL_BASE_URL` | `https://api.usul.ai/v1/vector-search` | |
 | `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex fallback rung and terminal-error rescue (issues #74/#79). When unset (and `INKLING_API_KEY` too), both are skipped cleanly |
-| `LEADERBOARD_API_KEY` | unset | Bearer token for `/api/v1/chat/completions` (OpenAI-compat endpoint for evaluation harnesses). Min 32 chars when set; the endpoint returns 503 when unset |
+| `MCP_COMPLETE_KEY_MODE` | `enforce` | How `/api/v2/mcp-complete` treats its `Authorization: Bearer` service key (#314): `enforce` refuses a missing or invalid key with 401; an unreachable apps/auth is 503. `log-only` (rollout only) verifies and records the verdict (`unverified` when apps/auth is unreachable, with a Sentry warning) and always serves. Any other value fails validation |
+| `THREAD_HISTORY_WARN_TOKENS` | `150000` | From this many estimated tokens of thread history (the UTF-8 bytes of the text a turn would send, divided by 4), an answer on the thread routes opens with a notice asking the user to start a new conversation soon (#400). Must be a positive integer below `THREAD_HISTORY_BLOCK_TOKENS`; anything else fails validation |
+| `THREAD_HISTORY_BLOCK_TOKENS` | `200000` | From this many estimated tokens, no model is called: the thread routes answer with a notice to start a new conversation, and `/api/v2/mcp-complete` and `/api/v1/chat/completions` answer 400 (#400). One incoming message of this size on its own is told the message is too long and is not stored. Must be a positive integer |
 | `MAINTENANCE_MODE` | `false` | Served by `/api/v2/app-check` |
 | `IOS_MINIMUM_BUILD_VERSION` | `1` | App-version gate (`/api/v2/app-check`) |
 | `IOS_LATEST_BUILD_VERSION` | `1` | |
@@ -122,7 +125,6 @@ empty-final retry ladder still applies as same-model retries.
 | Variable | Where used | Notes |
 |----------|-----------|-------|
 | `SENTRY_DSN` | `sentry.*.config.ts` | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
-| `RAILWAY_ENVIRONMENT` | `sentry.server.config.ts` | Auto-injected by Railway; used as the Sentry environment tag. Falls back to `NODE_ENV`; never set manually |
 | `SENTRY_AUTH_TOKEN` | build-time only | Optional — source-map uploads during `next build`. The build succeeds without it |
 
 ### Provisioning admins
@@ -226,15 +228,29 @@ Verify admins with `grant-admin.ts --list` from `apps/auth/`.
 
 `apps/api`'s own boot check is the environment validation above; it queries nothing.
 
+Both services require `ENVIRONMENT` (`staging` or `production`) when `NODE_ENV=production`
+(#314 Amendment 3): it labels their Sentry events and is the environment segment of every service
+key's prefix (`ansari_<service>_<ENVIRONMENT>_`). Set it on each deployed `apps/api` and `apps/auth`
+**before** deploying a version that requires it, or the new deployment fails its boot (on
+Railway, a failed healthcheck keeps the previous deployment serving). Nothing reads it at build
+time.
+
 ### Service keys and the WhatsApp exchange (spec 329)
 
-`apps/auth` issues API keys to services (the WhatsApp service today; `ansari-mcp` is reserved
-for #314) through `@better-auth/api-key`. A service is one auth user under
+`apps/auth` issues API keys to services (the WhatsApp service, `ansari-mcp` for
+`/api/v2/mcp-complete`, #314, and `api` for `/api/v1/chat/completions`, #441) through
+`@better-auth/api-key`. A service is one auth user under
 `@noreply.askansari.ai` with no credential. Keys are stored hashed in `auth.apikey`; the
 plugin's HTTP surface is blocked, so keys are created, listed, rotated, changed and revoked only
 with `apps/auth/scripts/service-keys.ts`, run from `apps/auth/` in the auth service's shell
 (`create-service`, `create-key`, `list`, `rotate`, `update-limits`, `revoke`; every write is
-shown first and confirmed by id). The create and rotate commands print the raw key once.
+shown first and confirmed by id). The create and rotate commands print the raw key once. The
+script reads `ENVIRONMENT` from its process env (it refuses to run without it) and puts it in the
+key's prefix: `ansari_<service>_<ENVIRONMENT>_`, e.g. `ansari_wa_production_`. Each route serves
+only a key whose stored prefix names its own service and its own `ENVIRONMENT`, so a key leaked
+from one environment is refused in another; a WhatsApp key issued before #314 (bare `ansari_wa_`, or the
+pre-rename `wa_`) is still accepted during the compatibility window the runbook describes. MCP
+and `api` keys have no window: only labelled ones are served.
 `docs/cutover/service-keys-runbook.md` is the operator's procedure: issuance, handoff, rotation,
 revocation, the alerts and the eligibility repair.
 
@@ -261,4 +277,101 @@ auth database (after the duplicate check in the runbook, in a quiet window: it l
 `auth.account`) before the `apps/auth` that uses it deploys; that `apps/auth` refuses to boot
 without it. On a deployment that tracks Ansari's own order: staging gets `0001` before the merge,
 and production gets the whole auth journal, in order, at its cutover
-(`docs/cutover/better-auth-cutover.md`).
+(`docs/cutover/better-auth-cutover.md`; Ansari's own production had it applied ahead of the window
+on 2026-11-21, `docs/cutover/release-record.md`).
+
+### MCP completions need a service key (#314)
+
+`POST /api/v2/mcp-complete` on `apps/api` requires `Authorization: Bearer <key>` (the scheme word
+in any case), where the key is an `ansari-mcp` service key made with `service-keys.ts`
+(`create-key ansari-mcp … --client-id <ansari-mcp id>`; the client id is required and must be
+`ansari-mcp` or `ansari-mcp-<suffix>`). For every request, `apps/api` asks `apps/auth` at its
+public origin, `POST /api/service/verify-key` with `{"key": "...", "permissions": {"mcp":
+["complete"]}}`; the route serves only the exact permission set of a service it is open to
+(`ansari-mcp`'s, and `api`'s, next section), so a WhatsApp key is refused, and so is a
+key of one of those services presented for the other's set. For an `ansari-mcp` request it
+answers `200 {valid: true, client_id, key_id}` or one `200 {valid: false}` for every refusal,
+`400` for a malformed body or any other permission set, and `500` otherwise; it sits outside Better Auth's router (no per-IP
+rule, no CORS) and carries no credential but the key itself, which also spends one unit of the
+key's own budget and window.
+
+In `enforce` mode (`MCP_COMPLETE_KEY_MODE`, above) a missing or refused key is `401
+{"error":"Unauthorized"}`, and `apps/auth` unreachable, or slower than apps/api's client timeout
+(`AUTH_SERVICE_TIMEOUT_MS` in `apps/api/lib/auth-service/client.ts`, 3 s), is `503 {"error":"Authentication service unavailable"}`, with nothing persisted and no
+model call. The thread's `client` is the key's client id; a different `X-Ansari-Client` is
+ignored. The route's per-IP cap (120 a minute) stays. An MCP server built from `apps/mcp` sends
+its `ANSARI_API_AUTHORIZATION` verbatim, so that variable holds `Bearer ` and the key (`Bearer ansari_mcp_<environment>_<64 letters>`). Issuance,
+handoff, rollout, limits, alerts and rotation: `docs/cutover/service-keys-runbook.md`.
+
+### The OpenAI-compatible endpoint needs a service key (#441)
+
+`POST /api/v1/chat/completions` on `apps/api` (for API clients: an evaluation harness, a partner
+integration) no longer turns on with
+one variable on `apps/api`. The static secret it used to compare against is gone, with its
+variable: a value still set for it is ignored and does not stop boot. The endpoint now needs
+three things:
+
+1. **A running `apps/auth`**, and the four `AUTH_*` settings above on `apps/api`. You already
+   have both if any user can sign in. Without the `AUTH_*` settings every request that carries
+   a bearer is `503` `auth_unavailable` (a production server refuses to boot without them, so
+   this is seen on a development server only).
+2. **The `api` service user** in the auth database, made once with `service-keys.ts`.
+3. **An issued `api` key** per client, made with the same script: one live key per client id.
+   The client id is required and names the client (lowercase letters, digits, dots,
+   underscores and hyphens; a few names are reserved). It becomes both the `source` and the
+   `client` of the threads the key makes, and those threads belong to a system user of that
+   client's own, created on its first request. The key is `ansari_api_<ENVIRONMENT>_` and 64
+   letters.
+
+The client sends the key as `Authorization: Bearer <key>` (what an OpenAI client does with its
+API key). For every request `apps/api` asks `apps/auth`, `POST /api/service/verify-key` with
+`{"key": "...", "permissions": {"api": ["complete"]}}`. Answers are in the OpenAI error
+shape, with nothing persisted and no model call on any of them:
+
+| Status | `code` | When |
+|---|---|---|
+| `401` | `invalid_api_key` | No bearer, a malformed one, or a key `apps/auth` refuses (unknown, revoked, another service's or another environment's) |
+| `429` | `rate_limit_exceeded`, with `Retry-After` | The key's rate-limit window is full, or the per-IP cap (600 a minute) is reached |
+| `429` | `insufficient_quota` | The key's daily budget is spent |
+| `503` | `auth_unavailable` | `apps/auth` is unreachable, slower than the client timeout (3 s), answers outside the contract, or is not configured |
+
+Unlike `mcp-complete`, a key at its own limit is told so (`429`, not `401`): for this service the
+verify route answers `{valid: false, limited: "rate", retry_after_ms}` or `{valid: false,
+limited: "budget"}`, so a client waits instead of failing. `apps/api` remembers a rate-limit
+answer in process until the stated time and refuses that key itself meanwhile; no other verdict
+is cached, so a revoked key stops at its next request (a key revoked while it is remembered as
+rate-limited gets `429` instead of `401` until that time passes, at most one window). The initial limits
+(`API_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
+flags of the script and can be changed per key without a deploy. `GET` on the route stays an
+unauthenticated health check.
+
+Issuing the service user and a key, the handoff to a client's operator, limits, alerts and
+rotation: `docs/cutover/service-keys-runbook.md`, section "The `api` key".
+
+### The per-IP cap on `apps/api` (#441)
+
+One Next.js middleware (`apps/api/src/middleware.ts`) counts every `/api/*` request before its
+route runs. It only counts: it verifies no token and calls nothing. One optional variable on
+`apps/api` sets the number:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `API_IP_RATE_LIMIT_PER_MINUTE` | `600` | Requests per minute, an integer from 1 to 100000. Anything else stops boot. |
+
+- `/api/v1/chat/completions` is counted per client IP, whatever the bearer, before the key is
+  verified.
+- Any other request with `Authorization: Bearer …` is counted per IP **and** bearer, so users
+  who arrive through one address (the WhatsApp service, a carrier NAT) each have their own
+  count.
+- Any other request without a bearer is counted per IP.
+- Never counted: `GET /api/health`, CORS preflights, `/api/v2/users/refresh_token`, and
+  `/api/v2/mcp-complete`, which keeps its own 120 a minute in its route.
+
+Over the number the answer is `429` with `Retry-After`: the OpenAI error shape under `/api/v1/`,
+`{"detail": "Too many requests. Please try again later."}` elsewhere. The sign-in limits of the
+`/v2/users` routes are separate, tighter and unchanged. The client IP is the `X-Real-IP` header
+your edge sets; `X-Forwarded-For` is never read, and a request with no `X-Real-IP` is counted as
+`127.0.0.1` together with every other such request. **Put `apps/api` behind a proxy that sets
+`X-Real-IP` to the real client address and strips any value the client sent**, or every caller
+shares one count. Keep the number above the largest per-minute window of any `api` key. The
+counts are in memory, per instance.

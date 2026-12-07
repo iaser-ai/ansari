@@ -1,0 +1,58 @@
+I'll verify the spec against the actual codebase.I read the spec and verified its claims against the tree: the current route, the verify route, the service registry, the limits module, the alerts factory, the api-key plugin source, the per-IP limiter, and the key script's command surface.
+
+## Verification of the spec's factual claims
+
+Everything load-bearing in **Current State** checks out:
+
+- `authorize()` in `apps/api/src/app/api/v1/chat/completions/route.ts:122` — 503 `not_configured`, 401 `invalid_api_key`, constant-time compare, no per-IP limit, transaction that logs-and-continues, unauthenticated `GET`. ✓
+- `SERVICES` has exactly `whatsapp` and `ansari-mcp` (`packages/auth/src/service-users.ts:30`); `keyPrefix`, `LEGACY_PREFIXES['ansari-mcp'] = []`, bounds per service in `limits.ts`. ✓
+- `service-verify.ts` is closed to `{ mcp: ['complete'] }` with exact-order matching (`isServedPermissionSet`), owner check, prefix check, `isMcpClientId`, byte-identical `{ valid: false }`, relation check on every refusal. ✓
+- `verifyServiceKey`'s refusal branch is `.strict()` (`client.ts:161`), so a `{ valid:false, limited:… }` body genuinely does become `AuthServiceUnavailableError` → 503 on the MCP path. The spec's claim is right, and the `.strict()` is what enforces it.
+- **Plugin order confirmed from source.** `claimUsageInDatabase` (`index.mjs:1717`) calls `consumeRemaining` *then* `consumeRateLimit`, and `consumeRateLimit` throws `RATE_LIMITED` with `details: { tryAgainIn }`. So "the budget is spent before the window is checked" and "`tryAgainIn` on a window refusal, nothing on `USAGE_EXCEEDED`" are both correct. Good that you read the source rather than the docs.
+
+The spec follows the 314 heading structure exactly, answers all six issue questions, and the "Baked Decisions: N/A" is correct (the issue has no such section).
+
+## Findings
+
+**1. `retry_after_ms` is not guaranteed positive — the contract as written can be violated by the plugin.**
+`evaluateRateLimit` resets only when `timeSinceLastRequest > rateLimitTimeWindow` (`index.mjs:1603`), so the deny branch is reachable at `timeSinceLastRequest == window`, giving `tryAgainIn = Math.ceil(0) = 0`. §3 states `retry_after_ms: <positive integer>` and scenario 4 asserts "a positive integer". A builder will write `z.number().int().positive()` in `verifyServiceKey`, and a legitimate `limited` answer with `0` then becomes a 503 — a fail-closed bug in the one path the whole design exists to make graceful. Fix: state `retry_after_ms: <non-negative integer>`, and clamp `Retry-After` to a floor of 1 second (a `Retry-After: 0` also invites an immediate-retry hot loop, which is the budget drain in §2's own risk row).
+
+**2. The 50,000 daily budget is sized for served requests, but the spec itself pins that refused attempts also spend budget.**
+The rationale is "two full runs of a 10,000-question benchmark on each of the two served model ids, with room for retries" = 40,000 served. With the window at 300/min and the per-IP cap at 600/min, an unpaced harness running N parallel workers spends *two* budget units per minute for every one it gets served once it's above the window. A harness is the archetypal unpaced client: it will sit above 300/min for most of a run, so refusals are the expected case, not the exception. The failure mode is the bad one — budget exhaustion yields `insufficient_quota` with no `Retry-After`, which OpenAI clients treat as terminal, so the run aborts. That breaks the mitigation chain "429 with `Retry-After` slows a run without failing it" exactly where it's needed, and I'd put "a retry storm drains the daily budget" at Medium–High, not Low.
+
+This routes to the owner via Critical Q2, which is right — but the arithmetic isn't in front of them. Add it, and consider the cheap structural fix the spec rules out by a slightly-too-broad rule: **"No verdict cache" is correct for positive verdicts and essential for revocation, but caching only the `limited` verdict, keyed by a hash of the key, for `retry_after_ms`, is monotone-safe** (it can only ever refuse, never serve, and it expires on its own). That removes the drain entirely and cuts the relayed load on apps/auth during a burst. Worth an Approach or at least an Open Question rather than being excluded by the general no-cache rule.
+
+**3. The per-IP cap needs a route-scoped bucket key, and the number is per instance.**
+`apps/api/lib/rate-limit.ts` keeps one module-level `Map` keyed by whatever string the caller passes. `mcp-complete` passes the bare IP (`route.ts:62`); `auth-service/limits.ts:44` passes `legacyLimitKey(route, ip)`. If the leaderboard route passes the bare IP too, its 600/min counter and `mcp-complete`'s 120/min counter **share one entry per IP** — leaderboard traffic would then trip `mcp-complete`'s cap for the same client IP (and vice versa). §4 should say the cap uses a route-scoped key. Separately, the store is per-process, so "600 per minute" bounds the relayed load at 600 × instances; §4's reasoning about protecting apps/auth should say so.
+
+**4. The client-mismatch warning is undeduplicated and this route runs 10,000× the volume.**
+§5 says a mismatched `X-Ansari-Client` "raises one Sentry warning … as on `mcp-complete`". On `mcp-complete`, `keyAttribution` (`route.ts:101`) calls `Sentry.captureMessage` on *every* mismatching request with no dedup. A harness that sends a stale header sends it on all 10,000 requests of a run — that's 10,000 Sentry events, a quota incident. "One" needs to mean one per key per alert window here, not one per request. Say which.
+
+**5. A leaderboard key must never have `refillAmount` null — worth pinning.**
+`validateApiKey` (`index.mjs:1668`) **deletes the key row** when `remaining === 0 && refillAmount === null`. The success criterion "the key's row is kept and serves again after the refill" holds only because the script always requires `--daily`. Given you already pin the budget-before-window fact against a plugin upgrade, pin this one too: a key with no refill amount is destroyed by its own exhaustion.
+
+**6. Does the relation check run on a `limited` refusal?**
+§3 says spec 314's relation check holds. But `RATE_LIMITED`/`USAGE_EXCEEDED` prove the row was read, so the check can't be disambiguating an outage there — and it adds a database round-trip per refused request precisely during the burst this spec is designed for. State explicitly that the check is skipped for the two known limit codes (it is still needed for `INVALID_API_KEY`, which is the ambiguous one).
+
+**7. Minor: the bearer envelope is a tightening.** Today's route accepts `Bearer\s+(.+)` and trims; the 314 envelope is `^Bearer ([^\s]+)$`. A harness sending extra whitespace works today and gets 401 after. Scenario 17 makes this intentional, but §7's risk table should name it alongside the hard-switch 401 risk — it's the same class of surprise.
+
+**8. Trivial:** success criterion "a leaderboard key presented to `/api/v2/mcp-complete` gets 401" is true only in `enforce` mode (the default when `MCP_COMPLETE_KEY_MODE` is unset, `config.ts:313`). Pin the mode in the test.
+
+## What's good
+
+The registry-driven dispatch is the right call and Approach 2's "two near-copies of a security-sensitive route" argument is the decisive one. The asymmetry — limit disclosure as a per-service registry property, on for leaderboard, off for MCP, with MCP's bodies pinned byte-for-byte — is a well-chosen way to change a security contract for one consumer without touching the other, and the residual (no key row on a limit refusal, so owner and prefix go unchecked) is stated honestly rather than hidden. Reading the plugin source for the verify order, and then writing a test that pins it against an upgrade, is exactly right. The 429-not-401 reasoning ("a 401 at a rate limit would make a harness record thousands of failed answers as the model's") is the strongest argument in the document and it's correct.
+
+None of my findings invalidate the design or require rework; items 1 and 2 are one-line spec edits, the rest land naturally in the plan.
+
+---
+VERDICT: COMMENT
+SUMMARY: Thorough, factually accurate spec with a sound registry-driven design; the `retry_after_ms` positivity contract is violable by the plugin and the daily budget isn't sized for the refusal burn the spec itself pins.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `retry_after_ms`/`Retry-After` can be 0: the plugin's deny branch is reachable at `timeSinceLastRequest == window`, so `tryAgainIn = 0`. §3's "positive integer" contract would turn a legitimate `limited` answer into a 503; change to non-negative and floor `Retry-After` at 1s.
+- The 50,000 daily budget is sized for 40,000 served requests, but a refused window attempt also spends a unit and the per-IP cap (600/min) is twice the key window (300/min), so an unpaced harness burns ~2 units per served request. Exhaustion yields `insufficient_quota` with no `Retry-After`, which aborts a run — the opposite of §2's intent. Add the arithmetic to Critical Q2, and consider that caching *only* the `limited` verdict for `retry_after_ms` is monotone-safe and exempt from the "no verdict cache" rule.
+- `apps/api/lib/rate-limit.ts` keys one shared module-level Map by the string passed in; `mcp-complete` passes the bare IP. §4 must specify a route-scoped bucket key or the 600/min and 120/min caps collide on the same IP. Also note the cap is per instance.
+- §5's mismatch warning: `mcp-complete`'s `keyAttribution` has no dedup, so a stale `X-Ansari-Client` on a 10,000-request run means 10,000 Sentry events. Specify one per key per alert window.
+- Pin that a leaderboard key always carries `refillAmount`: the plugin deletes the key row on exhaustion when `refillAmount` is null (`index.mjs:1668`), contradicting "the key's row is kept".
+- Clarify that the `auth.apikey` relation check is skipped for `RATE_LIMITED`/`USAGE_EXCEEDED` — it adds a database round-trip per refused request during exactly the burst this spec designs for, and those codes are unambiguous.

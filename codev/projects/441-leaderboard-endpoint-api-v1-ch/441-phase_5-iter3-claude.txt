@@ -1,0 +1,38 @@
+I'll review phase 5 by reading the actual files on disk.## Review — phase_5 (docs, release notes, removal scan, boot checks)
+
+I read the phase-5 artefacts from disk and checked each documentary claim against the code it describes, rather than against the builder's summaries.
+
+### Spec/plan adherence — verified against the tree
+
+**Runbook** (`docs/cutover/service-keys-runbook.md`, new "The `leaderboard` key (#441)"): has every sub-section the plan asks for (Issuance, The handoff, Limits, Alerts, Rotation, Key log), the pre-merge off-Railway issuance with the reason the Railway shell cannot do it, the handoff rule (`Authorization: Bearer <key>` exactly), the 429/`Retry-After`/`insufficient_quota` table, the refusal-cost paragraph (spent unit, per-instance memory, window edge), the alert table under `leaderboard-verify-*`, and the accepted residual. Spot-checks against code all hold: `RATE_LIMIT_PER_MINUTE = 600` (route:134), the four `type`/`code` pairs exist in the route, `[leaderboard] chat-completions key verdict`, `leaderboard_key_verdict`, `chat-completions client mismatch` all present, `list` really prints `client_id` (`service-keys.ts:319`), and `update-limits` really sets `remaining: checked.refillAmount` (`service-keys.ts:500`) — so "it sets the key's remaining budget to the new `--daily` at once" is accurate, not aspirational. Anchors (`#limits-2`, `#the-handoff`, `#key-log`) resolve to the intended headings.
+
+**Self-hosting** (`docs/self-hosting.md`): the variable's row is gone and the new section states the three requirements, the 503-without-`AUTH_*` behaviour, the answer table and the memory, with no `create-*` command lines (pinned by `self-hosting-docs.test.ts`), and `LEADERBOARD_KEY_INITIAL` / the per-IP cap read from code in the test rather than typed.
+
+**arch pair**: `arch.md`'s verify-route paragraph now describes the closed registry list, and the new leaderboard paragraph matches the implementation (gate order, `discloseLimits`, `limited-keys.ts`, `mismatch-warnings.ts`, attribution, per-service alerts). `arch-critical.md` fact 4 is reworded in place — still 10 facts, 5 map topics, 26 lines, inside the stated cap.
+
+**RELEASE.md**: eight ordered steps, the skipped-step path, the 503 window while the two deploys race, the rollback note, and the two-release contract rule. Step 7 is now per-environment — I confirmed the exact text at `RELEASE.md:473-476` and the pin in `cutover-docs.test.ts:1159-1163` (including `not.toMatch(/on staging and\s+on production/)`), which is the iteration-2 Codex finding genuinely closed, and the rollback paragraph is consistent with it.
+
+**Removal scan**: `scan.ts` scan 7 + `removed-variable.test.ts` are properly negative-tested — planted env-template line (named by file), five near-miss names that must not hit, the `…S_NOTE` case documented as a deliberate hit, record dirs proven excluded *and* proven not over-excluded, and the allowance semantics tested three ways (exact line passes, edited line fails, same line in another file fails, whole-file allowance is path-exact). Allowance 1's `line` matches `RELEASE.md:473` byte-for-byte, and allowances 2/3 are genuinely needed (`config.test.ts:50-61`, `boot-check.test.ts:70-79` both hold the literal, and both test the "still set is ignored / absent boots" criterion). `expect([...used].sort()).toEqual(...)` makes a stale allowance fail.
+
+**Turbo-input coverage** (iteration-1 Codex finding): the per-file assertion is real and can fail — `outsideTheHash` is exercised on both glob forms plus two uncovered paths before being applied to the scanned set, and `turbo-coverage-inputs.test.ts` pins the two input lists equal, which is what makes `rootInputGlobs()`'s union safe. I could not re-run `turbo --dry=json`, but the test enforces the property at run time, so a drift fails loudly rather than silently.
+
+### Code quality / error handling
+
+`readTracked()` tolerates tracked-but-absent paths and submodule entries; `trackedFiles()` throws on a git failure instead of silently scanning nothing; latin1 reads are justified for an ASCII needle. `config.test.ts` restores `process.env` in `afterEach`, so the new case cannot leak into others.
+
+### Comments (non-blocking)
+
+1. **The broadened inputs are now a repo-wide hash for `ansari-api#test`/`test:coverage`.** Correct for scan freshness, and cheap in CI (no turbo cache is restored there), but locally any tracked-file change anywhere invalidates a ~5-minute suite. A later refactor worth considering: move the whole-tree scan into its own task with the broad inputs and let `test` keep a narrow list.
+2. **`legacy/*/*` and `legacy/*/.*` are the shape the file's own comment warns against** (`apps/*/*` was rejected for pulling in `tsconfig.tsbuildinfo`, `.claude/**` for local settings). The builder measured cache behaviour, so I am not claiming a defect — but these two entries are the ones most likely to start hashing ignored output in a legacy app later; a note beside them naming what they are for would help the next maintainer.
+3. **`/api/health` 200 evidence** is now recorded in `codev/state/spir-441_thread.md:269-279` against pglite-over-TCP, with the failed-bind false negative explained, and the control (`ENVIRONMENT=development` → 500) proves the probe can fail. That closes the plan's criterion as written; the staging run (scenario 25) correctly remains for the verify phase.
+
+No phase-5 deliverable is missing, and I found no inaccurate documentary claim.
+
+---
+VERDICT: APPROVE
+SUMMARY: Phase 5 is complete — every doc claim I checked matches the code, the removal scan is negative-tested with live-and-needed allowances and per-file turbo-input coverage, and all three prior review findings (turbo hash, `/api/health` 200, per-environment variable deletion) are genuinely closed.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- None (blocking). Non-blocking: the repo-wide turbo inputs make `ansari-api#test` miss its local cache on almost any change — consider a dedicated scan task later; and `legacy/*/*` / `legacy/*/.*` are the broad glob shape the file's own comment cautions against, worth an explanatory note.

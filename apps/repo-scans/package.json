@@ -1,0 +1,23 @@
+{
+  "name": "ansari-repo-scans",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Repo-wide source scans: invariants over the whole tracked tree, run uncached. Never deployed.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@ansari/eslint-config": "workspace:*",
+    "@ansari/tsconfig": "workspace:*",
+    "@types/node": "25.9.5",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "5.1.1"
+  }
+}

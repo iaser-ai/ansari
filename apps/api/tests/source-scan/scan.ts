@@ -1,6 +1,10 @@
 // Source scans for spec 300 (plan phase 9): the legacy auth model is gone from
 // runtime code and stays gone. The scanner reads code through the TypeScript
 // parser, so comments never count: a column named in a comment is not a query.
+//
+// Scans 6 and 7 are not here (issue #458): they read every app or every tracked
+// file, so they live in apps/repo-scans, whose test task is never cached. A
+// scan belongs here only if every file it reads is an input in ../../turbo.json.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -9,7 +13,7 @@ export const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
 const SOURCE_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
 
-/** Every source file under `dir` (repo-relative), skipping build output and dependencies. */
+/** Every source file under `dir` (repo-relative), skipping build output and dependencies. Its twin is in apps/repo-scans/tests/scan.ts: change both. */
 export function sourceFiles(dir: string): string[] {
   const abs = path.join(REPO_ROOT, dir);
   return readdirSync(abs).flatMap((name) => {

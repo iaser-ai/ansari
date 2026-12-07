@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // tests/repoWiring.test.ts reads three files outside this package: the root
+    // turbo.json and package.json, which turbo already hashes into every task,
+    // and .github/workflows/ci.yml, which it does not. Without the workflows
+    // entry an edit to ci.yml left ansari-whatsapp#test at the same hash and a
+    // warm cache replayed the "CI job" tests (issue #462; verified in both
+    // directions). Overriding `inputs` replaces the root task's list, so its two
+    // entries are repeated. No other test here reads outside the package.
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", ".env.ci", "$TURBO_ROOT$/.github/workflows/**"]
+    }
+  }
+}
