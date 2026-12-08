@@ -31,11 +31,11 @@ const google = vi.hoisted(() => ({
   isCancelledResponse: (r: Response) => r.type === 'cancelled',
   isSuccessResponse: (r: Response) => r.type === 'success' && r.data != null,
 }));
+// Real random bytes from Node's Web Crypto: two nonces drawn in the same
+// millisecond must differ, as they do from expo-crypto's native generator.
+// (A stand-in seeded from Date.now() gave equal nonces within one ms.)
 const expoCrypto = vi.hoisted(() => ({
-  getRandomValues: (bytes: Uint8Array) => {
-    for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor((i * 97 + Date.now()) % 256);
-    return bytes;
-  },
+  getRandomValues: (bytes: Uint8Array) => globalThis.crypto.getRandomValues(bytes),
 }));
 
 const IDS: import('./config').ProviderIds = {
