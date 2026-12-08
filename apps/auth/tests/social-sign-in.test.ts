@@ -115,7 +115,7 @@ async function appleBody(claims = appleClaims(), idToken: Record<string, unknown
 }
 
 const post = (payload: unknown, options: SendOptions = {}) =>
-  send(options.headers?.['x-target'] ?? SOCIAL_SIGN_IN_PATH, { ...options, body: JSON.stringify(payload) });
+  send(SOCIAL_SIGN_IN_PATH, { ...options, body: JSON.stringify(payload) });
 
 /** A chunked body with no Content-Length that keeps coming past `bytes`; the answer once the server replies. */
 function streamWithoutLength(ip: string, bytes: number): Promise<{ status: number; json: unknown }> {
@@ -348,6 +348,24 @@ describe('request shape (S2)', () => {
     expect(res.status).toBe(200);
     expect((await rows('select registered_via from auth.users where email = $1', ['via-src@gmail.com']))[0]).toEqual({ registered_via: 'askansari-ios' });
     expect((await send(`${SOCIAL_SIGN_IN_PATH}?`, { body: JSON.stringify(await googleBody()) })).status).toBe(200);
+  });
+
+  // A bare ?src is present but empty, so parseClientId's lenient rule (#87)
+  // stores the INVALID_CLIENT sentinel, as it does for email sign-up; no
+  // query at all stores null.
+  it('a bare ?src (no value) is admitted and records registered_via "invalid"; no query records null', async () => {
+    const send2 = async (target: string, email: string) => {
+      const res = await send(target, {
+        headers: { 'x-ansari-client': '' },
+        body: JSON.stringify(await googleBody(googleClaims({ email, sub: `sub-${email}` }))),
+      });
+      expect(res.status).toBe(200);
+      return (await rows('select registered_via from auth.users where email = $1', [email]))[0];
+    };
+    const bare = await send2(`${SOCIAL_SIGN_IN_PATH}?src`, 'bare-src@gmail.com');
+    const none = await send2(SOCIAL_SIGN_IN_PATH, 'no-src@gmail.com');
+    expect(bare).toEqual({ registered_via: 'invalid' });
+    expect(none).toEqual({ registered_via: null });
   });
 });
 

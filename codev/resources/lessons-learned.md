@@ -317,3 +317,18 @@ See `codev/reviews/467-upgrade-better-auth-to-the-lat.md` for the full context.
 - **`disabledPaths` is an exact match on the concrete path.** It can never refuse a parametric route (`/callback/:id`); refuse those by prefix in the service middleware, and pin the near misses (`/reset-password` stays open, `/reset-password/` is better-call's own 404).
 - **A history scan of "who calls this" must cover every ref that can ship, and only those.** Scanning all refs found a path called only by an unmerged branch; scanning the release line (develop, with main as its ancestor) is what "no released client calls it" means.
 
+
+## Google and Apple sign-in (issue #466)
+
+See `codev/reviews/466-google-and-apple-sign-in-end-t.md` for the full context.
+
+- **`fetch()` normalizes a path before it sends it.** `/./`, `/x/../` and backslashes reach the server as the plain path, so a path-variant test written with `fetch()` tests nothing new for those variants. Send each variant raw (`apps/auth/tests/helpers/path-variants.ts`, `sendRaw`).
+- **pglite runs one query at a time, so a "concurrent" race test never overlaps.** Two simultaneous first sign-ins both got 200 until the test held both requests after their email lookup. Only then did the real loser's answer (401 `OAUTH_LINK_ERROR`) appear.
+- **Express 5 routers match without case and with a trailing slash.** `/api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` all answered 200. A route with exactly one spelling needs its own guard, and a test that sends the exact spelling in the same run so the matrix is not vacuous.
+- **A body parser drains a never-ending body forever.** A route with a size rule reads the body itself, with a bounded reader, and closes the connection on an unread oversized body.
+- **Count a refusal on the final answer, and look at preflights.** An untrusted origin's `OPTIONS` passed through CORS to better-auth's 404 and was counted, so ten preflights locked an IP out. The route now answers `OPTIONS` itself, uncounted.
+- **Metro tries `x.web.ts` and then `x.ts` before `x.web.tsx`.** A `google.ts` native placeholder hid `google.web.tsx`, and the web bundle had no Google button at all. Only the bundle check (`tests/bundle-providers.test.ts`) caught it. Give a placeholder the same extension as the file it stands beside.
+- **Expo applies an installed package's config plugin without being asked.** `expo-apple-authentication` added the Sign in with Apple entitlement to every iOS build. `app.config.ts` removes it unless the switch is on, and a test fails if Expo stops auto-applying the plugin.
+- **`vi.mock` intercepts `await import()`, not `require`.** Lazy native modules are loaded with `import()`. That way the tests can stub them, and an over-the-air bundle on an older binary evaluates none of them until a tap.
+- **`Number(null)` is 0.** A missing `X-Retry-After` header read as "retry now" until a test sent no header.
+- **A library's peer range and its compatibility matrix are different claims.** `react-native-nitro-google-signin` asks for React Native ≥ 0.76 with no ceiling, but its `compatibility.json` stops at 0.87, for an older minor. Name a pairing missing from both "untested", not "unsupported", and let a real build decide.
