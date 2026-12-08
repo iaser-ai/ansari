@@ -327,7 +327,7 @@ describe('the body: the same 400, nothing outbound', () => {
   const cases: [string, { body?: string; contentType?: string | null }][] = [
     ['malformed JSON', { body: '{"code":' }],
     ['a wrong content type', { body: body('ios'), contentType: 'text/plain' }],
-    ['a charset parameter', { body: body('ios'), contentType: 'application/json; charset=utf-8' }],
+    ['a charset other than utf-8', { body: body('ios'), contentType: 'application/json; charset=latin1' }],
     ['no content type', { body: body('ios'), contentType: null }],
     ['more than 2 KB', { body: JSON.stringify({ code: 'c', client: 'ios', pad: 'x'.repeat(limits.APPLE_REVOKE_BODY_LIMIT) }) }],
     ['an extra key', { body: JSON.stringify({ code: 'c', client: 'ios', id: 'x' }) }],
@@ -340,6 +340,54 @@ describe('the body: the same 400, nothing outbound', () => {
     const user = await appleUser();
     const res = await revoke(on, { jwt: user.jwt, ...opts });
     expect({ status: res.status, json: res.json }).toEqual({ status: 400, json: APPLE_REVOKE_INVALID });
+    expect(apple.calls).toEqual([]);
+  });
+});
+
+describe('the media type: the one rule /sign-in/social uses', () => {
+  it.each(['application/json; charset=utf-8', 'Application/JSON', 'application/json;charset=UTF-8'])('%s is admitted', async (contentType) => {
+    const user = await appleUser();
+    await answerFor(user.sub, APPLE_BUNDLE);
+    expect((await revoke(on, { jwt: user.jwt, body: body('ios'), contentType })).status).toBe(204);
+  });
+});
+
+describe('a body that does not end', () => {
+  it('is cut at the bound and answered 400, never read to its end', async () => {
+    const user = await appleUser();
+    const { hostname, port } = new URL(on.publicUrl);
+    const answer = await new Promise<{ status: number; json: unknown }>((resolve, reject) => {
+      const req = request(
+        {
+          host: hostname,
+          port: Number(port),
+          method: 'POST',
+          path: REVOKE_PATH,
+          headers: { authorization: `Bearer ${user.jwt}`, 'content-type': 'application/json', 'transfer-encoding': 'chunked' },
+        },
+        (res) => {
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (c: string) => (text += c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null }));
+        }
+      );
+      req.on('error', () => {
+        /* the server closes the socket after answering */
+      });
+      req.write('{"code":"');
+      const chunk = 'x'.repeat(1024);
+      let sent = 0;
+      const pump = () => {
+        while (sent < limits.APPLE_REVOKE_BODY_LIMIT * 8) {
+          sent += chunk.length;
+          if (!req.write(chunk)) return void req.once('drain', pump);
+        }
+      };
+      pump();
+      setTimeout(() => reject(new Error('no answer at the bound')), 10_000).unref();
+    });
+    expect(answer).toEqual({ status: 400, json: APPLE_REVOKE_INVALID });
     expect(apple.calls).toEqual([]);
   });
 });

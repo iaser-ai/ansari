@@ -32,7 +32,7 @@ import { createAppleRevokeAlerts } from '../alerts';
 import { APPLE_WEB_REDIRECT_PATH, revokeAppleIdentity } from '../apple/client';
 import type { AppleRevocation } from '../apple/revocation-config';
 import { ABSOLUTE_FORM, canonicalPath } from '../middleware/blocked-paths';
-import { boundedBody } from './social-sign-in';
+import { boundedBody, closeAfterUnreadBody, isJsonMediaType } from '../http/body';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -243,7 +243,7 @@ export function accountRouter({ auth, db }: ServiceDeps, options: AccountRouterO
   const apple = options.apple ?? null;
   const corsOrigins = new Set(options.corsOrigins ?? []);
   const appleFetch = options.fetch ?? ((input, init) => fetch(input, init));
-  const appleKeys = new JwksCache(APPLE_JWKS_URL, { fetch: appleFetch, now: options.now });
+  const appleKeys = new JwksCache(APPLE_JWKS_URL, { fetch: appleFetch, now: options.now }, 'apple');
   const appleAlert = options.appleAlert ?? createAppleRevokeAlerts({ now: options.now });
 
   /** True when the caller's own account has an Apple identity and revocation is on. */
@@ -311,9 +311,11 @@ export function accountRouter({ auth, db }: ServiceDeps, options: AccountRouterO
       }
       if (!(await requireLiveSession(db, subject, res))) return;
 
-      const contentType = req.headers['content-type'];
-      const body = contentType === 'application/json' ? await boundedBody(req, limits.APPLE_REVOKE_BODY_LIMIT) : undefined;
+      const body = isJsonMediaType(req.headers['content-type'])
+        ? await boundedBody(req, limits.APPLE_REVOKE_BODY_LIMIT)
+        : undefined;
       if (!isRevokeBody(body)) {
+        closeAfterUnreadBody(req, res);
         res.status(400).json(APPLE_REVOKE_INVALID);
         return;
       }

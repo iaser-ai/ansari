@@ -181,3 +181,4 @@
 - Adjacent: apps/auth's turbo test inputs gain packages/auth/tests/social/** (phase 3's suites import those helpers).
 - Next: phase 5 (shared client and web sign-in).
 - Pending: the /auth/apple page conditions (phase 5 or 7); the #470 swap once the architect says #477 merged; the staging checks after merge.
+- Phase 4 review, iteration 1: Codex and Claude asked for changes; all done. Blank variables warn. The body helpers are in one module (http/body.ts, with one JSON media-type rule for both routes, per the architect). The revoke route closes an unread oversized body's connection. An env wiring test (mutation-checked). The Apple key cache is labelled.

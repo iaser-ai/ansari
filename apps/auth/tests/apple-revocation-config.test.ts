@@ -58,6 +58,9 @@ describe('resolveAppleRevocation', () => {
     ['a SEC1 key, not PKCS#8', { APPLE_PRIVATE_KEY: sec1 }, 'APPLE_PRIVATE_KEY'],
     ['a bad team id', { APPLE_TEAM_ID: 'team-1' }, 'APPLE_TEAM_ID'],
     ['a bad key id', { APPLE_KEY_ID: 'KEY123456789' }, 'APPLE_KEY_ID'],
+    ['a blank team id with nothing else', { ...NONE, APPLE_TEAM_ID: '' }, 'APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY'],
+    ['all three whitespace', { APPLE_TEAM_ID: '  ', APPLE_KEY_ID: ' ', APPLE_PRIVATE_KEY: '\n' }, 'APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY'],
+    ['a blank key', { APPLE_PRIVATE_KEY: '' }, 'APPLE_PRIVATE_KEY'],
     ['Apple sign-in unconfigured', { APPLE_CLIENT_ID: undefined, APPLE_APP_BUNDLE_IDENTIFIER: [] }, 'APPLE_CLIENT_ID or APPLE_APP_BUNDLE_IDENTIFIER'],
   ])('%s: off, and one warning naming only the variables', (_label, env, named) => {
     const { config, warnings } = resolve(env);

@@ -34,6 +34,7 @@ import { INVALID_SOCIAL_REQUEST, isSocialSignInBody, limits, type Auth, type Db 
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
 
+import { boundedBody, closeAfterUnreadBody, isJsonMediaType } from '../http/body';
 import { createSocialLimiter } from '../limits/social-limiter';
 import { canonicalPath } from '../middleware/blocked-paths';
 import { singleIp } from '../middleware/client-ip';
@@ -129,61 +130,9 @@ export async function finalAnswer(response: globalThis.Response): Promise<global
   return response;
 }
 
-/**
- * The body as JSON, read at most SIGN_IN_SOCIAL_BODY_LIMIT bytes; undefined
- * when it is larger (a declared length over the bound is refused before any
- * read; a stream is cut the moment it passes it, never drained), not JSON, or
- * the read fails. On success `req.body` holds it and the stream has ended, so
- * better-call's adapter re-serializes it for Better Auth (better-call 1.4.6
- * dist/adapters/node/request.mjs:38-40, :108-117). Express's own parser is not
- * used: past its limit it drains the rest of the request before it answers,
- * so a body that never ends would never be answered.
- */
-export function boundedBody(req: Request, limit = limits.SIGN_IN_SOCIAL_BODY_LIMIT): Promise<unknown> {
-  const declared = Number(req.headers['content-length']);
-  if (Number.isFinite(declared) && declared > limit) return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    const finish = (value: unknown) => {
-      req.off('data', onData);
-      req.off('end', onEnd);
-      req.off('error', onFail);
-      req.off('aborted', onFail);
-      resolve(value);
-    };
-    const onData = (chunk: Buffer) => {
-      total += chunk.length;
-      if (total > limit) {
-        req.pause();
-        finish(undefined);
-        return;
-      }
-      chunks.push(chunk);
-    };
-    const onEnd = () => {
-      try {
-        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        req.body = parsed;
-        finish(parsed);
-      } catch {
-        finish(undefined);
-      }
-    };
-    const onFail = () => finish(undefined);
-    req.on('data', onData);
-    req.on('end', onEnd);
-    req.on('error', onFail);
-    req.on('aborted', onFail);
-  });
-}
-
-const JSON_TYPE = /^application\/json\s*(?:;\s*charset\s*=\s*"?utf-8"?\s*)?$/i;
-
 /** Step 3: true when the media type and query are what the app sends. */
 export function admissibleRequest(req: Request): boolean {
-  const type = req.headers['content-type'];
-  if (typeof type !== 'string' || !JSON_TYPE.test(type.trim())) return false;
+  if (!isJsonMediaType(req.headers['content-type'])) return false;
   const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '';
   if (query === '') return true;
   const params = [...new URLSearchParams(query)];
@@ -303,13 +252,8 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
       // check reads `callbackURL` before any hook (better-auth 1.7.29
       // dist/api/index.mjs:164), so an extra key must be refused first. The
       // read is bounded.
-      if (req.method === 'POST' && !isSocialSignInBody(await boundedBody(req))) {
-        // The rest of an oversized body is never read: close the connection
-        // once the answer is out.
-        if (!req.readableEnded) {
-          res.set('Connection', 'close');
-          res.on('finish', () => req.destroy());
-        }
+      if (req.method === 'POST' && !isSocialSignInBody(await boundedBody(req, limits.SIGN_IN_SOCIAL_BODY_LIMIT))) {
+        closeAfterUnreadBody(req, res);
         return refuse(() => res.status(400).json(INVALID_REQUEST_BODY));
       }
       await toNodeHandler(async (request: globalThis.Request) => {

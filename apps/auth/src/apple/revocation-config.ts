@@ -1,9 +1,9 @@
 // Disconnecting Apple at account deletion (#466, S10): is revocation on, and
 // with what? Read once, at boot.
 //
-// - None of APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY set: off, silently
+// - None of APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY present: off, silently
 //   (self-hosting, local development).
-// - Some set, any of them invalid, or Apple sign-in itself not configured: off,
+// - Some present (a blank value included), any of them invalid, or Apple sign-in itself not configured: off,
 //   with ONE warning that names the variables at fault and nothing else: never
 //   a value, a fragment of one, or a parser's message (which can quote its
 //   input). A bad key never fails boot.
@@ -55,10 +55,12 @@ export function resolveAppleRevocation(
   env: RevocationEnv,
   warn: (message: string) => void = (message) => console.warn(message)
 ): AppleRevocation | null {
+  // Set means present in the environment, even blank: a blank value is a
+  // value at fault, never "unset", so it warns.
+  if (env.APPLE_TEAM_ID === undefined && env.APPLE_KEY_ID === undefined && env.APPLE_PRIVATE_KEY === undefined) return null;
   const teamId = env.APPLE_TEAM_ID?.trim() || undefined;
   const keyId = env.APPLE_KEY_ID?.trim() || undefined;
   const rawKey = env.APPLE_PRIVATE_KEY?.trim() || undefined;
-  if (!teamId && !keyId && !rawKey) return null;
 
   const atFault: string[] = [];
   if (!teamId || !APPLE_ID.test(teamId)) atFault.push('APPLE_TEAM_ID');
