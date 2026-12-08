@@ -319,3 +319,10 @@
   - the /token-after-post copy;
   - the onGoogleCredential comment fixed.
 - Variable check, hit counts: all 12 new variables are in self-hosting, the runbook and an env example; every sign-in variable the docs name exists in env.ts or the frontend; all 8 server ones are in turbo.json.
+
+## Phase 8 — docs (resume note)
+- Done: arch.md, arch-critical (the `workspace:*` cache-hash fact demoted to arch.md for the social sign-in fact), self-hosting.md, docs/social-sign-in-runbook.md (new), RELEASE.md's #466 section, the account.ts header.
+- Reviews: iter 1 (Codex: EAS holds all four ids; Android aud/azp is an assumption), iter 2 (the EAS build check is a release precondition, not done; .env.local.example is a turbo input). New pins in apps/api/tests/self-hosting-docs.test.ts: the four EXPO_PUBLIC_* names derived from the code, and the eight GOOGLE_/APPLE_ apps/auth variables, each negative-tested.
+- Follow-up candidate: self-hosting.md does not document seven pre-#466 apps/auth variables (BETTER_AUTH_SECRET among them).
+- Correction to the phase 6 note: the Google library's peer range is react-native >=0.76 with no ceiling. "Up to 0.87" is its compatibility.json, whose newest row is 2.0.x (we run 2.3.1). So 0.88.1 is untested, not unsupported; the EAS builds (O5) remain the gate.
+- Still open: O5 (both EAS builds), the architect's read of phase 7's last fix.
