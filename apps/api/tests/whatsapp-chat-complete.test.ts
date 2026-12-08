@@ -358,7 +358,7 @@ describe('POST /api/v2/chat/complete', () => {
       const response = await POST(makeRequest({ message: 'test' }));
       expect(response.status).toBe(500);
       expect(mockPersistOrphanToolCalls).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'empty_final', toolCalls }),
+        expect.objectContaining({ reason: 'invalid_json', toolCalls }),
       );
     });
 

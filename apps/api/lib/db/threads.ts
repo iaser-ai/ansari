@@ -13,7 +13,6 @@ import {
   type NewToolCallOrphan,
   type ToolCallRecord,
   type ModelProvenance,
-  type ThreadSource,
 } from '@/db/schema';
 
 /**
@@ -83,7 +82,7 @@ export async function createThread(
   data: {
     userId: string;
     name?: string;
-    source?: ThreadSource;
+    source?: string;
     client?: string | null;
   },
   exec: Executor = db
@@ -157,13 +156,6 @@ export async function createMessage(data: NewMessage, exec: Executor = db): Prom
 const THREAD_LOCK_NAMESPACE = 4600;
 
 async function lockUserThreads(exec: Executor, userId: string): Promise<void> {
-  // PGlite (the in-memory engine some integration tests inject) does not
-  // implement the two-key advisory lock and cannot recover inside the
-  // transaction once the call fails, so skip it there. Real PostgreSQL (incl.
-  // the postgres:18 integration test) runs the lock. Detection is by the
-  // executor/transaction constructor name — no production path is PGlite.
-  const ctorName = (exec as unknown as { constructor?: { name?: string } }).constructor?.name ?? '';
-  if (ctorName.startsWith('Pglite')) return;
   await exec.execute(
     sql`select pg_advisory_xact_lock(${THREAD_LOCK_NAMESPACE}::int, hashtext(${userId})::int)`,
   );
@@ -172,7 +164,7 @@ async function lockUserThreads(exec: Executor, userId: string): Promise<void> {
 async function getOrCreateThreadInTransaction(
   tx: Executor,
   userId: string,
-  source: ThreadSource,
+  source: string,
   expiryHours: number,
 ): Promise<Thread> {
   await lockUserThreads(tx, userId);
@@ -205,7 +197,7 @@ async function getOrCreateThreadInTransaction(
  */
 export async function getOrCreateThreadWithUserMessage(
   userId: string,
-  source: ThreadSource,
+  source: string,
   expiryHours: number,
   message: Omit<NewMessage, 'threadId'>,
 ): Promise<{ thread: Thread; message: Message; history: MessageRow[] }> {

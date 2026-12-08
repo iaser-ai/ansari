@@ -165,7 +165,7 @@ describe('WhatsApp facilitator prompt', () => {
     expect(shared.startsWith(heading)).toBe(true);
     // The WhatsApp prompt replaces the web citation section with its own format.
     expect(WHATSAPP_FACILITATOR_SYSTEM_PROMPT).toContain('*Sources:*');
-    // Best practice (owner, PR #446): keep formatting/citation instructions at
+    // Best practice (this PR, #446): keep formatting/citation instructions at
     // the END of the main prompt, so the WhatsApp slice boundary stays stable.
     expect(FACILITATOR_SYSTEM_PROMPT.trimEnd().endsWith('The citation section MUST appear at the end of your response.')).toBe(
       true,

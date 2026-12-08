@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
               } else {
                 await persistOrphanToolCalls({
                   threadId,
-                  reason: 'empty_final',
+                  reason: 'invalid_json',
                   source: 'whatsapp',
                   client,
                   toolCalls: event.toolCalls,
@@ -210,10 +210,13 @@ export async function POST(request: NextRequest) {
               return createErrorResponse('Invalid response format from AI model', 500);
             }
 
+            // Count the warning within the 10-message cap (Amr, PR #446).
+            // If warn verdict would exceed the cap, send only the first 10 parts.
+            const modelMessages = finalValidation.data.messages;
             const answer: string[] =
               history.verdict === 'warn'
-                ? [HISTORY_WARNING_MESSAGE, ...finalValidation.data.messages]
-                : finalValidation.data.messages;
+                ? [HISTORY_WARNING_MESSAGE, ...modelMessages].slice(0, MAX_WHATSAPP_MESSAGES)
+                : modelMessages.slice(0, MAX_WHATSAPP_MESSAGES);
             const storedText = answer.join('\n\n');
             await createMessageIfThreadExists({
               threadId,

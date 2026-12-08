@@ -38,7 +38,13 @@ function getPool(): Pool {
   return pool;
 }
 
-describe.skipIf(!POSTGRES_TEST_URL)('WhatsApp thread lifecycle with concurrent PostgreSQL requests', () => {
+// In CI, fail loud if the variable is absent; locally, skip is fine (Amr, PR #446).
+const isCI = process.env.CI === 'true';
+if (isCI && !POSTGRES_TEST_URL) {
+  throw new Error('POSTGRES_TEST_URL must be set in CI');
+}
+
+describe('WhatsApp thread lifecycle with concurrent PostgreSQL requests', () => {
   beforeAll(async () => {
     const client = new Pool({ connectionString: POSTGRES_TEST_URL, max: 10 });
     pool = client;
