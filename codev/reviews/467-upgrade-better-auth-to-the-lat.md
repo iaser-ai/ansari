@@ -14,7 +14,8 @@ calls). A test fails when a routed path is in none of these sets. Everything els
 the pins moved and run unchanged after.
 
 `/sign-in/social` and `/callback/*` are refused here; #466 will open them again when it adds
-Google and Apple sign-in.
+Google and Apple sign-in. `/error`, also refused here, is better-auth's default failure page for
+that callback (`dist/api/routes/callback.mjs:35`); #466 decides whether it opens too.
 
 ## The target
 
@@ -138,7 +139,7 @@ feature the entry names, and what was checked where it does.
 | 76 | 1.7.16 | `better-auth` | Fixed anonymous users being linked on a sign-in still waiting for a second factor | no |
 | 77 | 1.7.16 | `@better-auth/core` | Fixed the Zoom provider ignoring `disableSignUp`, `requireEmailVerification`, and `overrideUserInfoOnSignIn` | no |
 | 78 | 1.7.16 | `@better-auth/core` | Fixed string `email_verified` claims from Cognito and Microsoft Entra ID being read as verified | no |
-| 79 | 1.7.16 | `@better-auth/expo` | Fixed the authorization proxy signing a state the server did not issue and redirecting to hosts that are not configured providers | expo plugin installed; its route `/expo-authorization-proxy` is refused in this PR |
+| 79 | 1.7.16 | `@better-auth/expo` | Fixed the authorization proxy signing a state the server did not issue and redirecting to hosts that are not configured providers | no |
 | 80 | 1.7.16 | `@better-auth/drizzle-adapter` | Fixed MySQL with `generateId: "serial"` returning another request's record on connection pools | no |
 | 81 | 1.7.17 | `better-auth` | Fixed sessions created by a `session.delete.after` hook being treated as revoked during "revoke all sessions" when using `secondaryStorage` with `storeSessionInDatabase` | no |
 | 82 | 1.7.17 | `better-auth` | Fixed remembered sign-ins and sign-ups to refresh their session even if an earlier sign-in in the same browser used `rememberMe: false` | no |
@@ -343,7 +344,7 @@ refused routes were all routed at 1.7.7 too.
 | Set | Paths |
 |---|---|
 | **Used (7)** | `POST /sign-in/email`, `POST /sign-up/email`, `GET /token`, `POST /request-password-reset`, `POST /reset-password`, `POST /sign-out`, `GET /jwks` |
-| **Kept, no client (1)** | `/get-session`: the suites' session probe. A follow-up refuses it and re-points the probes |
+| **Kept, no client (1)** | `/get-session`: the suites' session probe. A follow-up, #474, refuses it and re-points the probes |
 | **Refused before this PR (23)** | the admin plugin's 15, the api-key plugin's 5, `/change-email`, `/update-user`, `/change-password` |
 | **Refused here, exact (20)** | `/account-info`, `/delete-user`, `/delete-user/callback`, `/error`, `/expo-authorization-proxy`, `/get-access-token`, `/link-social`, `/list-accounts`, `/list-sessions`, `/ok`, `/refresh-token`, `/revoke-other-sessions`, `/revoke-session`, `/revoke-sessions`, `/send-verification-email`, `/sign-in/social`, `/unlink-account`, `/update-session`, `/verify-email`, `/verify-password` |
 | **Refused here, by prefix (2)** | `/callback/:id`, `/reset-password/:token`: `disabledPaths` cannot match a concrete parametric path, so apps/auth refuses every path under `/api/auth/callback/` and `/api/auth/reset-password/`. The bare `POST /reset-password` stays used |
@@ -530,12 +531,21 @@ its triggers (upgrading better-auth, classifying its routes, mirroring a depende
 - **Refusing 22 routes is a behaviour change.** It rests on the history scan above and on the
   released mobile app reaching apps/auth only through apps/api's `/v2/users` layer. The staging
   checks with the released app are the real test, so they come before production.
-- **`/sign-in/social` and `/callback/*` are refused here, and #466 opens them again.**
+- **`/sign-in/social` and `/callback/*` are refused here, and #466 opens them again.** `/error`
+  is better-auth's default failure page for that callback (`dist/api/routes/callback.mjs:35`);
+  #466 decides whether it opens too.
 - **The prefix refusal of `/api/auth/reset-password/`** sits beside the used bare
   `POST /api/auth/reset-password`. The near-miss tests and the four canonicalizing forms are the
   place to check.
 - **The `/ok` → `/jwks` probe moves** are in three files, not the one the plan named. Each is
   backed by a negative proof.
+- **Two consultation notes, known and left as the owner approved the code:**
+  - `UNUSED_AUTH_ROUTE_PREFIXES` derives each prefix with `slice(0, indexOf(':'))`, which would be
+    wrong for a path without `:` or with a parameter mid-path. Left: `routes.test.ts` freezes the
+    derived array, so any drift fails there by name.
+  - `replaceDottedIPv4Tail` (`apps/auth/src/middleware/client-ip.ts`) assumes an address that
+    contains a colon. Left: it is unreachable with anything else, because `ipBucket` and
+    `mappedIPv4` call it only for IPv6.
 - **The target is 1.7.29, not the latest (1.7.30).** The difference is listed in the plan
   ("The target, and its age"); a later 1.7.x upgrade picks it up.
 
