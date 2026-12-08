@@ -20,3 +20,12 @@ Escalated to the architect with options; waiting.
 - Surprise: setAuthEnv forces NODE_ENV=test; the production-shaped app is built separately with NODE_ENV=production.
 - Revert run (parent src, new test, expect.soft): 21 assertions fail; '# SERVER_ERROR' cannot fail for (A) by nature.
 - tests/service-verify.test.ts needs apps/auth/.env.ci loaded (getEnv at collection), pre-existing.
+
+## 2026-12-08 — PR #477, CMAP iteration 1
+- gemini: skipped (agy CLI not installed). codex: REQUEST_CHANGES. claude: findings, no blocking defect in the mechanism.
+- Fixed: /health's 503 now reported (`health`); call sites read only after the stack's exact `String(err)` header (a
+  message line shaped like a frame could pass the old filter; V8 formats `stack` lazily, so a stale header = no frames);
+  direct tests for `unhandledError` (4xx passes through, 5xx scrubbed with status); whatsapp outcome 500s tagged by
+  kind (a report carries no message, so `new Error('label')` labels were dropped); `onAPIError` pinned in
+  packages/auth options.test.ts. Each new check mutation-tested.
+- Open for the architect: /health 503s are one event per probe during a DB outage (no fire-once window).

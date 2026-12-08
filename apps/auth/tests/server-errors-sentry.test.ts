@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { createApp } from '../src/app';
-import { scrubbedError } from '../src/server-errors';
+import { scrubbedError, unhandledError } from '../src/server-errors';
 import { send, serveApp, signUpTokens, startService, STRONG_PASSWORD, type Service } from './helpers/service';
 
 // Joined at run time: Sentry's ContextLines integration sends the source
@@ -243,6 +243,49 @@ describe('GET /health with the database down', () => {
     } finally {
       restore();
     }
+  });
+});
+
+// Reached by an error a middleware or a route throws into Express's error
+// chain (none does today); called directly, as Express calls it.
+describe('unhandledError, the last Express middleware', () => {
+  const call = (err: unknown) => {
+    const next = vi.fn();
+    unhandledError(err, {} as never, {} as never, next);
+    return next;
+  };
+
+  it('hands a 4xx error on to Express as it is, unreported', async () => {
+    const err = Object.assign(new Error('request entity too large'), { status: 413 });
+    const observed = await observe(async () => call(err));
+    expect(observed.result.mock.calls).toEqual([[err]]);
+    expect(observed.events).toEqual([]);
+    expect(observed.output).toBe('');
+  });
+
+  it('reports a 5xx once and hands Express a scrubbed error with its status', async () => {
+    const observed = await observe(async () => call(Object.assign(driverError(), { status: 503 })));
+    // Called outside a request, so the event has no request to check.
+    expect(observed.events).toHaveLength(1);
+    expect(observed.events[0].tags?.['server-error']).toBe('express');
+    expect(observed.events[0].exception?.values?.map(({ type, value }) => ({ type, value }))).toEqual([
+      { type: 'Error', value: 'express (code XX000)' },
+    ]);
+    expect(observed.leakedToSentry).toEqual([]);
+    for (const raw of RAW_OUTPUT) expect(observed.output).not.toContain(raw);
+    expect(observed.output).toContain("{ name: 'Error', code: 'XX000' }");
+    expect(observed.result).toHaveBeenCalledTimes(1);
+    const [handed] = observed.result.mock.calls[0] as [Error & { status: number }];
+    expect(handed.status).toBe(503);
+    expect(handed.message).toBe('express (code XX000)');
+    for (const raw of RAW_OUTPUT) expect(handed.stack).not.toContain(raw);
+  });
+
+  it('treats an error with no usable status as a 500', async () => {
+    const observed = await observe(async () => call(driverError()));
+    expect(observed.events).toHaveLength(1);
+    const [handed] = observed.result.mock.calls[0] as [Error & { status: number }];
+    expect(handed.status).toBe(500);
   });
 });
 
