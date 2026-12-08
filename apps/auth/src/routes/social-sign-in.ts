@@ -133,6 +133,49 @@ export function admissibleRequest(req: Request): boolean {
   return params.length === 1 && params[0]?.[0] === 'src';
 }
 
+/** Better Auth's base path; the router slices it off before it matches (better-call 1.4.6 router.mjs:27-38). */
+export const AUTH_BASE_PATH = '/api/auth';
+const SOCIAL_ROUTE = SOCIAL_SIGN_IN_PATH.slice(AUTH_BASE_PATH.length);
+
+/**
+ * True when Better Auth's router could route this Request to `/sign-in/social`:
+ * the pathname it computes (`new URL(request.url).pathname`, the base path
+ * sliced off), as it is, or decoded, lower-cased and without trailing slashes.
+ * The looser forms only ever add spellings of the same path, which the social
+ * handler refuses anyway.
+ */
+export function routesToSocialSignIn(url: string): boolean {
+  let path: string;
+  try {
+    const pathname = new URL(url).pathname;
+    if (!pathname.toLowerCase().startsWith(`${AUTH_BASE_PATH}/`)) return false;
+    path = pathname.slice(AUTH_BASE_PATH.length);
+  } catch {
+    return false;
+  }
+  if (path === SOCIAL_ROUTE) return true;
+  let loose = path;
+  try {
+    loose = decodeURIComponent(path);
+  } catch {
+    // Undecodable: compare as it is.
+  }
+  return loose.toLowerCase().replace(/\/+$/, '') === SOCIAL_ROUTE;
+}
+
+/**
+ * The general Better Auth handler, closed to `/sign-in/social` by construction
+ * (architect, 2026-12-08). The only way into that route is socialSignIn above,
+ * which matches by `canonicalPath`; whatever that and the router's own
+ * normalizer ever disagree on, a request the general handler would route there
+ * is the empty 404 instead. When #470 lands, this sits in front of its
+ * authHandler.
+ */
+export function withoutSocialSignIn(handle: FetchHandler): FetchHandler {
+  return async (request) =>
+    routesToSocialSignIn(request.url) ? new globalThis.Response(null, { status: 404 }) : handle(request);
+}
+
 export type SocialSignInOptions = {
   /** Production refuses a request with no usable X-Real-IP (400), as for the router. */
   production: boolean;

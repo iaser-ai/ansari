@@ -158,3 +158,4 @@
 - Commit B: a key outage gives the fixed 503 via the before hook's availability check (a verifier throw would be swallowed into a 401). Architect-approved.
 - C committed: the origin rule. Removing the call fails 7 tests.
 - B committed: key outage → 503 via the before hook's availability check. Removing the check fails 6 tests.
+- Addition 1 committed: the general Better Auth handler refuses the social path by construction (generalAuthHandler/withoutSocialSignIn); a pass-through guard fails the test.

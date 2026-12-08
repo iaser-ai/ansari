@@ -19,7 +19,7 @@ import { corsFor, mergeExposedHeaders } from './middleware/cors';
 import { ACCOUNT_PATH, accountRouter, accountSpellings } from './routes/account';
 import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
-import { socialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
+import { socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
 
@@ -67,6 +67,14 @@ function isProduction(options: AppOptions): boolean {
  */
 export const JWKS_ROUTE = '/api/auth/jwks';
 
+/**
+ * Better Auth's handler for every path but `/sign-in/social`, which only the
+ * social sign-in handler may reach (architect, 2026-12-08).
+ */
+export function generalAuthHandler(auth: Auth) {
+  return withoutSocialSignIn((request) => auth.handler(request));
+}
+
 function notFound(_req: Request, res: Response): void {
   res.status(404).end();
 }
@@ -95,7 +103,8 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // path itself, ahead of the router, so it sees every final answer.
   app.use(socialSignIn({ auth, db }, { production: isProduction(options), ...options.social }));
   // Better Auth reads the raw body, so no body parser runs before it.
-  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(auth));
+  // Closed to /sign-in/social: only the handler above may reach that route.
+  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(generalAuthHandler(auth)));
   app.use(notFound);
   return app;
 }

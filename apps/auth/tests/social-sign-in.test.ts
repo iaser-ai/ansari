@@ -36,6 +36,8 @@ import {
   UNABLE_TO_CREATE_USER,
 } from '../src/routes/social-sign-in';
 import { socialRefusalKey } from '../src/limits/social-limiter';
+import { generalAuthHandler } from '../src/app';
+import { routesToSocialSignIn } from '../src/routes/social-sign-in';
 
 let service: Service;
 let endpoints: KeyEndpoints;
@@ -156,6 +158,34 @@ describe('one spelling (S1)', () => {
     const exact = await post(await googleBody());
     expect(exact.status).toBe(200);
     expect(reachedSince(mark)).toBe(1);
+  });
+
+  it('the general Better Auth handler refuses the route by construction: only the social handler can reach it', async () => {
+    const general = generalAuthHandler(service.auth);
+    const spellings = [
+      SOCIAL_SIGN_IN_PATH,
+      '/api/auth/sign-in/social/',
+      '/api/auth/sign-in/Social',
+      '/api/auth/sign-in/%73ocial',
+      '/api/auth/sign-in/social%2F',
+    ];
+    const mark = roleLines.length;
+    for (const path of spellings) {
+      const res = await general(
+        new Request(`${BASE}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: BASE, 'x-real-ip': freshIp() },
+          body: JSON.stringify(await googleBody()),
+        })
+      );
+      expect({ path, status: res.status, text: await res.text() }).toEqual({ path, status: 404, text: '' });
+    }
+    expect(reachedSince(mark)).toBe(0);
+    // Every other path still goes through.
+    const jwks = await general(new Request(`${BASE}/api/auth/jwks`, { headers: { 'x-real-ip': freshIp() } }));
+    expect(jwks.status).toBe(200);
+    expect(routesToSocialSignIn(`${BASE}/api/auth/sign-in/email`)).toBe(false);
+    expect(routesToSocialSignIn(`${BASE}/api/auth/sign-in/socialx`)).toBe(false);
   });
 
   it.each(['GET', 'PUT', 'DELETE', 'PATCH'])('%s on the exact path gets better-auth’s own answer', async (method) => {
