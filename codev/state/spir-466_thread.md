@@ -118,3 +118,4 @@
 - **Pending stop rules:** Apple docs (before phase 4); native build check, needs O5 (before phase 6).
 - **Pending owner steps:** none needed yet. O5 is the first that can block, at phase 6.
 - **Pending #470 check:** before phase 3.
+- Phase 1 review: Claude approved; Codex asked for the planned real-service test and a query on every variant. Both are done. A route drift check (ACCOUNT_SPELLINGS equals the router's declared paths) was added, and apps/api/tests/auth/account-client-real-service.test.ts runs getAuthAccount and deleteAuthUser against the real apps/auth. The earlier "deviation" note above is therefore void.
