@@ -38,3 +38,12 @@
 - The spec gate stays unapproved and the spec is not changed yet.
 - When #467 is released to production the architect will say so. Then: merge the latest develop into this branch; remove the upgrade section, phase, criteria and risk from the spec; state the installed version as the starting point; re-read the better-auth fact table against the installed copy; keep everything else for the gate as it stands.
 - Stopped at the gate until then.
+
+## 2026-12-08 — spec update, part 1 (after #467 merged)
+
+- Merged origin/develop (9f3299a5, #467 / PR #473) as a merge commit; no conflicts.
+- Spec revised per the architect's part-1 message: the upgrade section, its criteria and risk row are gone; Current State now starts from the installed better-auth 1.7.29 and describes #467's route classification (used / kept / refused, 53-path inventory, canonicalizing block) as existing.
+- Fact table re-read in the published 1.7.29 tarballs: the five source files it cites are byte-identical to 1.7.30, so no row differs. Two rows added: the ID-token branch never redirects to `/error` (that page belongs to the callback flow, `callback.mjs:35`); 403 `EMAIL_NOT_VERIFIED` needs the provider's own `requireEmailVerification`, which Ansari does not set.
+- S1 now says which refused paths #466 opens: only `/sign-in/social` (POST, exact spelling, ID-token mode). `/callback/:id` and `/error` stay refused. Moving the path out of the blocked list also drops its variant refusal, so the one-spelling rule keeps that cover; the tests that change are named.
+- New constraint: the client never calls `/get-session` (#474 will refuse it); flow is sign-in/social → startSession() → GET /token.
+- D1–D4 and Q5–Q8 untouched, waiting for part 2 (the owner's rulings). Still stopped at spec-approval.

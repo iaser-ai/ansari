@@ -15,21 +15,27 @@ A person can only create or reach an Ansari account with an email and a password
 
 The work is security-sensitive: it adds a new way to obtain a session on the auth service, and the provider's claim about an email meets accounts whose email was never proven.
 
-Affected: every person who signs in on the web, iOS or Android; the owner, who must configure both providers; and the released mobile app, which must keep working unchanged through the better-auth upgrade this work starts with.
+Affected: every person who signs in on the web, iOS or Android; the owner, who must configure both providers; and the released mobile app, which must keep working unchanged.
 
 ## Current State
 
-Checked on `develop` at `a715fce5`.
+Checked on `builder/spir-466` at `71a3c9d5`, which is `develop` at `9f3299a5` (the better-auth upgrade, #467, merged as PR #473) plus this spec.
 
 **Server**
 
 - `createAuth()` (`packages/auth/src/index.ts`) configures `emailAndPassword` only. There is no `socialProviders` and no `account` block. Plugins: `expo()`, `bearer()`, `jwt()` (EdDSA, payload `{sub, sid}`), `admin()`, `apiKey()`.
-- `better-auth`, `@better-auth/expo` and `@better-auth/api-key` are pinned at 1.7.7. The latest stable is 1.7.30 (registry, 2026-12-08); 1.8 is in beta.
+- **The starting point is the installed better-auth 1.7.29.** `better-auth`, `@better-auth/expo` and `@better-auth/api-key` are exact pins at 1.7.29 in `packages/auth/package.json`, and `better-auth` at 1.7.29 in `apps/auth/package.json`. The lockfile resolves one `@better-auth/core` 1.7.29, `better-call` 1.4.6 and `jose` 6.2.9. This work changes none of these versions.
 - `auth.account` already has the provider columns, `unique(user_id, provider_id)` and `unique(provider_id, account_id)`.
 - `databaseHooks.user.create.before` runs on every creation path: it refuses reserved addresses (`@system.ansari.chat`, `@noreply.askansari.ai`) with the same 409 as a taken address, derives `name`, and records `registered_via` from `X-Ansari-Client`.
 - `deriveName()` falls back to the email's local part when no name is given.
 - The env contract (`packages/auth/src/env.ts`) has no Google or Apple variable.
-- `BLOCKED_AUTH_PATHS` and `apps/auth/src/middleware/blocked-paths.ts` refuse the admin and api-key surfaces, `/change-email`, `/update-user` and `/change-password`. No OAuth route is listed. better-auth's core router also serves `/callback/:id`, `/link-social`, `/unlink-account`, `/list-accounts`, `/refresh-token`, `/get-access-token` and `/account-info`; they answer today, though with no provider configured they can do nothing useful.
+- **Every routed endpoint is already classified (#467).** `packages/auth/src/index.ts` sorts the 53 routed paths of the configured instance into three sets:
+  - *used* (`USED_AUTH_PATHS`, seven): `/sign-in/email`, `/sign-up/email`, `/token`, `/request-password-reset`, `/reset-password`, `/sign-out`, `/jwks`;
+  - *kept, with no client* (`KEPT_AUTH_PATHS`, one): `/get-session`, kept only as the test suites' session probe. It is slated to be refused (#474);
+  - *refused*: `BLOCKED_AUTH_PATHS` (43 exact paths: the 15 admin and 5 api-key routes, `/change-email`, `/update-user`, `/change-password`, and the 20 `UNUSED_AUTH_PATHS`), plus the two parametric routes in `UNUSED_PARAMETRIC_AUTH_PATHS`, `/callback/:id` and `/reset-password/:token`, refused by prefix.
+- **`/sign-in/social`, `/error` and `/callback/:id` are all refused today.** The first two are in `UNUSED_AUTH_PATHS`; `/callback/:id` is refused under the prefix `/callback/`. `/link-social`, `/unlink-account`, `/list-accounts`, `/refresh-token`, `/get-access-token`, `/account-info` and `/expo-authorization-proxy` are refused too. The comment above `UNUSED_AUTH_PATHS` says `/sign-in/social` and `/callback/:id` "open again with social sign-in (#466)"; this spec opens only the first (S1), so that comment changes.
+- **How a refusal works.** The one list feeds better-auth's `disabledPaths`, which matches the exact normalized path only (better-auth 1.7.29 `dist/api/index.mjs:169-171`), and `apps/auth/src/middleware/blocked-paths.ts`, which canonicalizes first (`canonicalPath`: absolute-form target stripped, percent-decoding up to four passes, backslashes as slashes, doubled slashes collapsed, dot segments resolved, lower-cased, no trailing slash; malformed encoding is refused) and answers 404 with an empty body. A refused path still answers an in-process `auth.api.*` call.
+- **The tests that hold this.** `packages/auth/tests/config/routes.test.ts` freezes the 53-path inventory, fails on a path that is unclassified or in two sets, and counts each set (seven used, one kept, 43 blocked). `apps/auth/tests/blocked-paths.test.ts` sends every refused path in the variant matrix and checks the block response, checks that every routed path is open exactly when it is used or kept, and checks near misses such as `/api/auth/sign-in/socialx` and `/api/auth/error-x`. `apps/auth/tests/request-shapes.test.ts` pins which content types and bodies the five used POST routes admit (`better-call` 1.4.6 now requires the media type to equal an allowed one, and admits an empty body with no `Content-Type`).
 - `ROUTER_RULES` (`packages/auth/src/limits.ts`) switches the router's per-IP limiter off for exactly the five paths `apps/api`'s legacy layer calls. `/sign-in/social` is not one of them, so it falls under the default (100 per minute per IP).
 - Account deletion starts at `apps/api`: the app calls `DELETE /api/v2/users/me` with its JWT, `apps/api` deletes the app data and writes a tombstone, then deletes the account at apps/auth (`DELETE /api/account`) with that same JWT. The app never calls apps/auth to delete.
 - Neither apps/auth nor the web build sets a `Content-Security-Policy` or a `Cross-Origin-Opener-Policy` header today (searched `apps/auth/src`, `apps/frontend/app`, `apps/frontend/public` and `apps/frontend/Caddyfile`: no match).
@@ -38,14 +44,15 @@ Checked on `develop` at `a715fce5`.
 
 - `components/AuthSheet.tsx`: the Apple and Google buttons render and only set a notice. `components/BrandMarks.tsx` has both marks.
 - `lib/auth/api.ts`: email sign-in, sign-up, `/token`, sign-out and the two reset calls, through `customFetch` (the app's one fetch wrapper, which sets `credentials: 'omit'` and raises the error the copy is chosen from) with the session token as `Authorization: Bearer`. No cookie is used anywhere. For a 4xx it shows the server's own message when there is one.
+- No frontend code calls `/get-session` (searched `apps/frontend/lib`, `components` and `app`).
 - `lib/auth/context.tsx`: `startSession()` mints the first JWT, stores both tokens and switches principal. A device with no account runs as an auto-provisioned guest (`guest_…@ansari.chat`).
 - `app.json` is static. Bundle id and Android package are `chat.ansari.app`; `runtimeVersion.policy` is `fingerprint`. No Apple, Google or crypto module is installed: `lib/auth/guest.ts` uses `crypto.getRandomValues` when present and falls back to `Math.random`, and the native JavaScript engine has no SHA-256.
 
-**What better-auth does, read from the 1.7.30 source and compared with 1.7.7**
+**What better-auth does, read from the installed 1.7.29 source and compared with 1.7.7**
 
-The issue's statements about 1.7.7 were re-read in the 1.7.30 packages (`better-auth/dist/oauth2/link-account.mjs`, `better-auth/dist/api/routes/sign-in.mjs`, `@better-auth/core/dist/social-providers/{google,apple}.mjs`, `@better-auth/core/dist/oauth2/verify-id-token.mjs`). All of them still hold. The plan re-reads them once more against the installed copy.
+The issue's statements about 1.7.7 were first re-read at 1.7.30, then again in the published 1.7.29 packages, the version now installed (`better-auth/dist/oauth2/link-account.mjs`, `better-auth/dist/api/routes/sign-in.mjs`, `@better-auth/core/dist/social-providers/{google,apple}.mjs`, `@better-auth/core/dist/oauth2/verify-id-token.mjs`). All of them hold at 1.7.29. **No row differs between 1.7.29 and 1.7.30.** Those five files are byte-identical in the two versions. The files 1.7.30 does change (the JWT plugin, verification storage, the username plugin, DPoP key fields, the global context and tracing) are not on this route's path. The last two rows are new; they were checked at 1.7.29 only.
 
-| Fact | 1.7.30 | Changed since 1.7.7? |
+| Fact | 1.7.29 | Changed since 1.7.7? |
 |---|---|---|
 | `POST /sign-in/social` with `idToken` verifies the token, then answers `{redirect: false, token, user}` | Yes | No |
 | The same route with no `idToken` starts the browser code flow | Yes | No |
@@ -62,30 +69,14 @@ The issue's statements about 1.7.7 were re-read in the 1.7.30 packages (`better-
 | The client secret is read only by the browser code flow | Yes | No |
 | Apple's name reaches the profile mapper only as one joined string | Yes | No |
 | `POST /reset-password` sets a password for a user who has none | Yes | Not compared; the plan pins it with a test |
+| The ID-token branch (`sign-in.mjs:155-222`) answers every failure as an API error (404, 401 or 403) and never redirects. `/error` is the failure page of the callback route only (`dist/api/routes/callback.mjs:35`, `defaultErrorURL`) | Yes | Not compared |
+| The ID-token branch answers 403 `EMAIL_NOT_VERIFIED` only when the provider's own `requireEmailVerification` option is set and the user's `email_verified` is false (`link-account.mjs:363-368`). Ansari does not set it, and a pinned configuration test keeps it unset | Yes | Not compared |
 
 ## Desired State
 
 A person taps "Continue with Google" or "Continue with Apple", confirms in the provider's own sheet, and is signed in. A first-time person gets a new Ansari account; a returning person gets the same one. Everything after sign-in is unchanged: the same session token, the same `GET /api/auth/token` exchange, the same 15-minute JWT for `apps/api`, the same sign-out, refresh, deletion and guest fallback.
 
-### 1. better-auth upgrade (lands and is verified before any sign-in work)
-
-`better-auth`, `@better-auth/expo` and `@better-auth/api-key` move from 1.7.7 to the latest 1.7.x stable release (1.7.30 today; the plan re-checks the registry and never takes a beta). The three stay exact pins on one version in `packages/auth/package.json` and `apps/auth/package.json`, and `@better-auth/core` resolves to a single copy of the same version.
-
-**The upgrade is its own pull request.** It is merged, deployed to staging, checked there with the released mobile app, and released to production before the sign-in pull request is opened for merge. A behaviour change is then attributed to the right cause, and production runs the new version on its own for a while before a new sign-in path depends on it. (This is the architect's recommendation and the builder's; the owner confirms it at the gate, because it means two releases.) The sign-in work may be developed on top of the upgrade branch in the meantime, but it does not merge first.
-
-What the upgrade pull request contains and proves:
-
-- The release notes of every version from 1.7.8 to the target are read, and each change that touches something Ansari configures or relies on is listed in the review.
-- Every claim the code makes about better-auth's internals is re-read at the new version (comments cite the installed source by file and line, for example the unsigned bearer rule and the exact-match rule for `disabledPaths`). Each comment is corrected, or the code is changed.
-- The routed endpoints of the configured instance are enumerated at the new version, and a route the new version adds is classified before anything ships (S1).
-- The Drizzle schema is re-checked against what the new version expects. A difference goes through the normal migration path (`drizzle-kit generate`, reviewed SQL, human-applied, `DEPLOYED_THROUGH`). None is expected.
-- The whole existing suite passes with no test weakened, the cutover and legacy-layer contract suites included.
-- **Why upgrade at all**, given that the sign-in route behaves the same at 1.7.7: the owner's brief puts the new sign-in path on the current release, not on one 23 patch releases behind, and the comparison above found hardening in the code this feature leans on (an explicit algorithm allow-list for Apple, explicit required claims, a key fetch that refuses redirects). The release-notes review records any security fix in the range.
-- The released mobile app's sign-in, refresh and reset are exercised against staging on the new version before production takes it.
-
-If the upgrade cannot be made green without weakening a test or changing a contract the released app depends on, the work stops and the owner decides.
-
-### 2. One route
+### 1. One route
 
 Every platform obtains an ID token on the device and posts it. This is an existing better-auth route, used in one of its two modes:
 
@@ -126,7 +117,7 @@ The "already has an account" answer and its copy are the same whatever that acco
 
 A person who signed up with one provider and later uses the other gets a second, separate account only when the two providers report different emails (for example Apple's "Hide My Email"). Nothing joins the two until linking exists.
 
-### 3. Server rules (`packages/auth`, `apps/auth`)
+### 2. Server rules (`packages/auth`, `apps/auth`)
 
 **Providers.** `google` and `apple` are each registered only when its ids are set. A deployment with none set (self-hosting, local development) behaves exactly as today, and the route answers 404 for that provider.
 
@@ -148,14 +139,33 @@ Every list is trimmed, de-duplicated and free of blanks; a blank value counts as
 
 **No provider secret is needed for sign-in.** Neither a Google client secret nor an Apple `.p8` key is configured for it. (D3 may bring the Apple key back for revocation.)
 
-**S1. One route.** `POST /sign-in/social` with an ID token is the only OAuth surface. Every routed endpoint of the configured instance, plugins included, is in exactly one of two sets, and a test fails when a routed path is in neither:
+**S1. One route, opened in the existing classification.** `POST /sign-in/social` with an ID token is the only OAuth surface. This builds on what #467 put in place (Current State): the three sets in `packages/auth/src/index.ts`, the frozen inventory in `routes.test.ts`, and the canonicalizing block in `blocked-paths.ts` with its variant matrix. None of that is new here. #466 makes one move in it.
 
-- *Used*: the routes that answer today and stay, plus `/sign-in/social`.
-- *Refused*: the existing blocked set, plus `/callback/:id` (every provider id), `/link-social`, `/unlink-account`, `/list-accounts`, `/refresh-token`, `/get-access-token`, `/account-info`, and any other OAuth or account-token route the enumeration finds, the Expo plugin's included.
+*Which of the three refused paths #466 opens:*
 
-Refusals go through `blocked-paths.ts` and `disabledPaths` from the one list, with the existing variant matrix: case, trailing slash, percent-encoding, backslashes, doubled slashes, dot segments and absolute-form targets. A refused path answers 404 with an empty body, as today. For `/callback/:id` the whole prefix is refused, so an id added later is covered.
+| Path | After #466 | Why |
+|---|---|---|
+| `/sign-in/social` | **Opened**: `POST`, exact spelling only, ID-token mode only | The one route this design uses (section 1). S2 refuses a request without `idToken`, so the browser code flow it would otherwise start can never begin. |
+| `/callback/:id` (every id, by prefix) | **Stays refused** | It completes the browser code flow, which this design never starts on any platform (D2, Approach 1). Opening it would also accept an authorization code with no ID-token nonce and no S2. |
+| `/error` | **Stays refused** | It is better-auth's failure page for the callback flow only (`callback.mjs:35`). The ID-token branch answers every failure as an API error and never redirects there (fact table), so nothing in this design can send a person to it. |
 
-**The route itself has exactly one spelling.** S2 and the per-IP rule in S6 are matched by path, so a variant that reached the route under another spelling could skip them, start the browser code flow or store an unverified token. Therefore: a request whose canonical path (the same canonicalization as the block list) is `/api/auth/sign-in/social`, but whose raw path is not exactly that string, answers 404 with an empty body before better-auth sees it. Only `POST` to the exact path reaches the route, and S2 and the per-IP rule apply to every request that does. Any other method on the exact path is refused as better-auth refuses it today (the plan pins the status with a test).
+Every other refused path stays refused, `/link-social`, `/unlink-account`, `/list-accounts`, `/refresh-token`, `/get-access-token`, `/account-info` and `/expo-authorization-proxy` included. `/get-session` stays where #467 put it (kept, no client) until #474 refuses it; this work adds no caller to it (section 5).
+
+*What moves `/sign-in/social` from refused to used:* the path moves from `UNUSED_AUTH_PATHS` to `USED_AUTH_PATHS`, and nothing else. Because `disabledPaths` and the middleware's exact set are built from `BLOCKED_AUTH_PATHS`, both stop refusing it in the same change and cannot drift apart. The comment above `UNUSED_AUTH_PATHS` is corrected: only `/sign-in/social` opens with social sign-in, and `/callback/:id` stays refused.
+
+*Configuring the providers adds no route.* The inventory is the same with both providers configured as with none. `routes.test.ts` runs the classification on an instance with Google and Apple configured as well as on the unconfigured one, so a provider-dependent route fails it by name.
+
+**The route itself has exactly one spelling.** Leaving the blocked list also takes `/sign-in/social` out of the middleware's variant refusal, which until now covered its case, slash, encoding and dot-segment variants. That cover must not be lost. S2 and the per-IP rule in S6 are matched by path, so a variant that reached the route under another spelling could skip them, start the browser code flow or store an unverified token. Therefore a request whose canonical path (the existing `canonicalPath`) is `/api/auth/sign-in/social`, but whose raw path is not exactly that string, still answers 404 with an empty body before better-auth sees it, whatever its method. Only the exact path reaches the route, and S2 and the per-IP rule apply to every request that does. Any method other than `POST` on the exact path is refused as better-auth refuses it today (the plan pins the status with a test).
+
+*Tests that change:*
+
+- `packages/auth/tests/config/routes.test.ts`: the used set becomes eight paths, `/sign-in/social` added; `BLOCKED_AUTH_PATHS` goes from 43 to 42 (19 unused); the inventory stays at 53 and is also checked with both providers configured; `/callback/:id` and `/error` are asserted still refused.
+- `apps/auth/tests/blocked-paths.test.ts`:
+  - `/sign-in/social` leaves the unused-route variant cases. Its variants move to a new block for the one-spelling rule, which sends every variant in the matrix, absolute-form included, and expects the empty 404.
+  - The block also shows the matrix is not vacuous: the exact path reaches the route.
+  - The existing "open exactly when used or kept" and "used routes answer from better-auth" cases pick the path up from `USED_AUTH_PATHS` unchanged. The second sees S2's 400, not the block response.
+  - The `/callback/*` and `/error` cases are unchanged.
+- `apps/auth/tests/request-shapes.test.ts`: the new route's rows are S2's, stricter than the five existing routes. No `Content-Type`, an empty body, and every non-JSON type answer 400, whatever better-call 1.4.6 would admit.
 
 **S2. Request shape.** Checked before any verification and before any outbound request. Anything else is 400:
 
@@ -212,7 +222,7 @@ Refusals go through `blocked-paths.ts` and `disabledPaths` from the one list, wi
 
 **Password reset for an account with no password.** A person whose account was created with Google or Apple may request a reset and set a password through the emailed link. The link proves control of the address, the reset ends every session as it does today, and the provider identity stays attached. This is how a person who signed up with Apple reaches the account on Android. A test pins it.
 
-### 4. iOS and Android
+### 3. iOS and Android
 
 - **Google, both platforms**: the system sheet through `react-native-nitro-google-signin` (Credential Manager on Android, the Google Sign-In SDK on iOS), at the version current at plan time for Expo SDK 58.
   - The module is configured before every attempt with the web client id, the iOS client id and a fresh nonce, because this library takes the nonce at configure time.
@@ -233,7 +243,7 @@ Refusals go through `blocked-paths.ts` and `disabledPaths` from the one list, wi
   - The new native modules are `expo-crypto`, `expo-apple-authentication`, `react-native-nitro-google-signin` and its peer `react-native-nitro-modules`. They need new store builds; an over-the-air update cannot deliver this feature. They also change the `fingerprint` runtime version, so binaries already released stop receiving over-the-air updates built from this branch onward, whatever those updates contain.
 - **Sign-out and account deletion** also clear the Google SDK's remembered account, so the next tap shows the account chooser. That call never throws and is not made when a session ends because of a 401.
 
-### 5. Web
+### 4. Web
 
 - **Google**: Google Identity Services returns an ID token to the page, with the nonce passed at initialization. `aud` and `azp` are both the web client id.
 - **Apple**: Sign in with Apple JS in popup mode, with the Services ID as the client id. Apple accepts only registered https origins, so on a plain-http origin the Apple button is not rendered.
@@ -245,10 +255,11 @@ Refusals go through `blocked-paths.ts` and `disabledPaths` from the one list, wi
   - Google documents these CSP sources: `script-src https://accounts.google.com/gsi/client`, `frame-src https://accounts.google.com/gsi/`, `connect-src https://accounts.google.com/gsi/`, `style-src https://accounts.google.com/gsi/style`; and a `Cross-Origin-Opener-Policy` of `same-origin-allow-popups` where the browser does not use FedCM, otherwise the popup is blank.
   - Apple's script and popup come from `appleid.cdn-apple.com` and `appleid.apple.com`. Apple's requirements were not checked against its documentation here; the plan checks them before recording them in `arch.md`.
 
-### 6. Shared client
+### 5. Shared client
 
-- `lib/auth/api.ts` gains `signInWithProvider(provider, idToken)`, with the fixed copy in section 2, chosen from the status and `code` alone. Unlike the module's other calls it never shows the server's message: better-auth's own text ("account not linked") must not reach a person.
+- `lib/auth/api.ts` gains `signInWithProvider(provider, idToken)`, with the fixed copy in section 1, chosen from the status and `code` alone. Unlike the module's other calls it never shows the server's message: better-auth's own text ("account not linked") must not reach a person.
 - `lib/auth/context.tsx` gains `loginWithProvider(provider)`: it runs the platform module, posts the token and calls `startSession(auth, false)`. It is the same principal transition as an email sign-in, the guest-to-account case included.
+- **The flow is `POST /sign-in/social` → `startSession()` → `GET /token`, and nothing else.** The session token comes from the sign-in body, and the user from that body and the JWT. The client never calls `/get-session` for social sign-in or for anything else, because #474 will refuse that path. A test pins the exact request sequence of a social sign-in.
 - **S9.** The app sends only the ID token, the nonce and Apple's first-authorization name. A test pins the exact key set.
 - `AuthSheet`:
   - A button renders only when its provider is configured for the platform. Every value is trimmed, and blank counts as unset:
@@ -268,7 +279,7 @@ Refusals go through `blocked-paths.ts` and `disabledPaths` from the one list, wi
 
 **Mixed versions.** The server ships first and is inert until its ids are set. A web or store build made without the `EXPO_PUBLIC_*` ids shows no provider button. A build made with them against a server that has none shows the buttons and gets the 404 copy; the release order below avoids it. The released legacy mobile app never calls this route.
 
-### 7. Operator setup and release
+### 6. Operator setup and release
 
 A runbook with these steps and no values is part of the work. Values never enter the repository.
 
@@ -278,12 +289,6 @@ A runbook with these steps and no values is part of the work. Values never enter
 - **Release order**: apps/auth first, then the web build, then the store builds. The iOS build ships Google and Apple together, never Google alone (Guideline 4.8).
 
 ## Success Criteria
-
-**Upgrade**
-
-- [ ] `better-auth`, `@better-auth/expo`, `@better-auth/api-key` and `@better-auth/core` resolve to one version, the latest 1.7.x stable, with exact pins.
-- [ ] The existing suites pass with no test weakened. The release-notes review and the re-read of cited internals are recorded in the review.
-- [ ] The released mobile app signs in, refreshes and resets against staging on the new version.
 
 **Server** (a real database, real ID tokens signed by test keys, only the providers' key endpoints stubbed)
 
@@ -296,7 +301,7 @@ A runbook with these steps and no values is part of the work. Values never enter
 - [ ] Returning person: the same user id; the user row's email and names and the account row are unchanged, also when the provider's email changed.
 - [ ] Two concurrent first sign-ins with one identity create one user and one account row. The winner gets a session. The loser gets a session for the same user or a refusal, and the same request sent again then signs in. A refusal for the loser is accepted: the sheet's busy state prevents a double tap, so the race needs two devices in the same instant. The test pins the loser's actual status.
 - [ ] D1's rule holds for a copied account, a post-cutover account, an account with a provider identity and no password (the other provider, same email), a guest account, a reserved address and a banned user, with no row changed on a refusal. The answer for the first four is byte-identical.
-- [ ] S1: every routed path is classified, and every refused route answers 404 in every path variant.
+- [ ] S1: `/sign-in/social` is the only path that moves, from `UNUSED_AUTH_PATHS` to `USED_AUTH_PATHS`. The 53-path inventory and its classification hold with both providers configured and with none. `/callback/*` (any id) and `/error` still answer the empty 404 in every variant, and every other refused path is unchanged.
 - [ ] The route's one spelling: every variant of `/api/auth/sign-in/social` in the matrix answers 404 and reaches neither better-auth nor a verifier; the test proves the matrix is not vacuous by showing the exact path does reach the route.
 - [ ] S2: every refused request shape is 400 and reaches no verifier and no outbound request, including a form-encoded body, a text body, a missing content type, and each OAuth field sent in the query string.
 - [ ] S6: the refusal limit answers 429 at its limit and successful sign-ins do not spend it; the request ceiling answers 429 at its limit; a burst of tokens naming unknown keys causes at most one outbound key request per 30 seconds per provider, concurrent requests included; a failed fetch is not retried inside the 30 seconds; an unreachable key endpoint with no usable key is a 401.
@@ -309,7 +314,8 @@ A runbook with these steps and no values is part of the work. Values never enter
 
 - [ ] Provider modules: every failure before a token returns `unavailable`; a cancel returns `canceled`; a Google token without this attempt's nonce is never sent; the payload key set is exact (S9).
 - [ ] A contract test loads the installed Google library's JavaScript with only the native boundary stubbed, and pins the literals and methods the module relies on.
-- [ ] `lib/auth/api.ts` against a real apps/auth, in `apps/auth/tests/frontend-client.test.ts`, for each answer in section 2; the server's message text is never shown.
+- [ ] A social sign-in sends exactly `POST /sign-in/social` then `GET /token`; no request names `/get-session`.
+- [ ] `lib/auth/api.ts` against a real apps/auth, in `apps/auth/tests/frontend-client.test.ts`, for each answer in section 1; the server's message text is never shown.
 - [ ] The resolved dynamic app config equals today's `app.json` in every existing field.
 - [ ] `AuthSheet`: which buttons render per platform and configuration, the busy state, the copy for each failure, and closing on success.
 - [ ] The trimmed-id rule: a blank or padded iOS client id never reaches the iOS sheet.
@@ -338,7 +344,8 @@ A runbook with these steps and no values is part of the work. Values never enter
 - Only apps/auth connects to the auth database. Schema changes follow the migration path and are human-applied; none is expected.
 - Turborepo strict env mode: every new variable is declared in `turbo.json` `globalEnv`.
 - App Store Review Guidelines 4.8 and 5.1.1(v), and Google's rule on authoritative emails. The issue cited these from memory; what each source says, and what could not be checked, is under References.
-- better-auth stays on the 1.7 line. 1.8 and any pre-release are out of scope.
+- No Ansari client calls `/get-session`; #474 will refuse it. Social sign-in is `POST /sign-in/social`, then `startSession()`, then `GET /token`.
+- better-auth stays at the installed 1.7.29. This work changes no better-auth version; a bump is its own issue, as #467 was.
 - The issue has no Baked Decisions section.
 
 **Out of scope**: linking or unlinking a provider from a signed-in session; other providers; email verification for password accounts; the privacy and terms pages (verbatim legal copy; whether they need a line about Google and Apple is the owner's call).
@@ -393,7 +400,7 @@ By default better-auth links the new identity to the existing user when the prov
 
 **Recommendation: A for the first release**, with explicit linking as its own issue. B only if the owner wants seamless linking, and then only for authoritative addresses. This spec is written for A.
 
-Under A the owner also confirms the refusal copy in section 2. It differs from the issue's, because the issue's copy sends a person who signed up with one provider and then taps the other to a password they do not have. Under B, section 2's "already has an account" row becomes a sign-in, and the criteria gain the password and session deletion and the authoritative-address rule.
+Under A the owner also confirms the refusal copy in section 1. It differs from the issue's, because the issue's copy sends a person who signed up with one provider and then taps the other to a password they do not have. Under B, section 1's "already has an account" row becomes a sign-in, and the criteria gain the password and session deletion and the authoritative-address rule.
 
 **D2. The web flow.** Approach 1 (recommended) or Approach 2. This spec is written for Approach 1.
 
@@ -474,7 +481,7 @@ The spec is written for the strict rule. If the device check shows a platform wi
 9. Two concurrent first sign-ins with one identity.
 10. Every S2 shape, including non-JSON content types and OAuth fields in the query string; every S1 path in every variant; every variant of the route's own path.
 11. Per-IP limit; key-fetch bound under a concurrent burst; a failed fetch inside the cooldown; key endpoint down, with no cached set, with a fresh one, and with one older than 2 hours; a key added by the provider; a key removed by the provider; a malformed 200.
-12. Providers unset: 404, and every existing suite unchanged.
+12. Providers unset: 404. Every existing suite unchanged except the S1 counts in `routes.test.ts` and the `/sign-in/social` cases S1 moves in `blocked-paths.test.ts`.
 13. Reset adds a password to a provider-only account.
 14. Sentry request data for the route.
 15. D3b, with Apple's token and revoke endpoints stubbed: a valid code for this account's Apple ID revokes (204); a code for another Apple ID is 409 and no revoke request is sent; an account with no Apple identity is 400; Apple unreachable is 502 with an alert; no JWT or a dead session is refused; nothing is stored or logged. In the app: cancel deletes nothing; 204 then delete; 409 offers retry or delete without disconnecting; 502 deletes anyway; `apps/api`'s delete request is unchanged.
@@ -494,7 +501,6 @@ The spec is written for the strict rule. If the device check shows a platform wi
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| The upgrade changes behaviour the released app depends on | Medium | High | Its own pull request, released first; contract suites unchanged; staging check with the released app before production |
 | Account takeover through an unproven email | Low under A | High | D1 option A; Q5; identity by `(provider, sub)` |
 | A token minted for another client is accepted | Low | High | Exact audience lists; Google `azp`; configuration pins |
 | A missing Play App Signing client looks like a cancel | High | Medium | The Play internal-track check; the runbook names all three Android clients |
@@ -516,7 +522,8 @@ The spec is written for the strict rule. If the device check shows a platform wi
 
 - Issue #466 (this work); #324 (superseded); #245 (the sign-in sheet); spec 300 (Better Auth migration); spec 329 (service keys).
 - `codev/resources/arch.md`, Authentication & Authorization; `codev/resources/lessons-learned.md`, Better Auth migration.
-- better-auth 1.7.30 source: `dist/api/routes/sign-in.mjs`, `dist/oauth2/link-account.mjs`; `@better-auth/core` 1.7.30: `dist/social-providers/google.mjs`, `dist/social-providers/apple.mjs`, `dist/oauth2/verify-id-token.mjs`.
+- better-auth 1.7.29 source, the installed version (first read at 1.7.30; the files below are byte-identical in the two): `dist/api/routes/sign-in.mjs`, `dist/api/routes/callback.mjs`, `dist/api/index.mjs`, `dist/oauth2/link-account.mjs`; `@better-auth/core` 1.7.29: `dist/social-providers/google.mjs`, `dist/social-providers/apple.mjs`, `dist/oauth2/verify-id-token.mjs`.
+- #467 / PR #473 (the better-auth 1.7.29 upgrade and the route classification this spec builds on); #474 (refusing `/get-session`).
 
 **External rules, checked against their sources on 2026-12-08**
 
