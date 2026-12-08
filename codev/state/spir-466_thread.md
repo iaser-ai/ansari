@@ -298,3 +298,4 @@
 - Phase 7 review, iteration 1: Codex REQUEST_CHANGES (any 409 or 2xx), Claude COMMENT (web popup preload; tests). Fixed in 64cda3e0.
 - Phase 7 review, iteration 2: Claude APPROVE, Codex REQUEST_CHANGES (a tap could still wait for Apple JS). Fixed in 9b05e838: readyAppleAuth, no tap ever waits for the script, at sign-in (an adjacent fix to phase 5) or deletion.
 - Phase 7 review, iteration 3: Claude APPROVE, Codex REQUEST_CHANGES (the tap could wait on the apple_linked read). Fixed in e5b1e9e8; plan row 16.
+- Architect 18:14: the apple_linked read is bounded at 5 s and cannot reject: 50016760, sha sent.
