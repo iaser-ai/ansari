@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withEntitlementsPlist, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * The app config (#466): `app.json`, which Expo passes in as `config`, with
@@ -9,7 +10,21 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * - EXPO_PUBLIC_APPLE_SIGN_IN: `true` turns on Sign in with Apple on iOS.
  * Guideline 4.8: an iOS build never offers Google without Apple, so a Google
  * iOS client id without EXPO_PUBLIC_APPLE_SIGN_IN=true fails the build.
+ *
+ * Expo applies expo-apple-authentication's own config plugin whenever the
+ * package is installed, and that plugin adds the Sign in with Apple
+ * entitlement unconditionally. So without EXPO_PUBLIC_APPLE_SIGN_IN=true this
+ * config removes the entitlement again, and a build without Apple (a
+ * self-hosted one) needs no Apple capability (app.config.test.ts pins both).
  */
+export const APPLE_SIGN_IN_ENTITLEMENT = 'com.apple.developer.applesignin';
+
+/** Removes the Sign in with Apple entitlement from the iOS build. */
+const withoutAppleSignInEntitlement: ConfigPlugin = (config) =>
+  withEntitlementsPlist(config, (mod) => {
+    delete mod.modResults[APPLE_SIGN_IN_ENTITLEMENT];
+    return mod;
+  });
 const GOOGLE_SUFFIX = '.apps.googleusercontent.com';
 
 const trimmed = (value: string | undefined): string | null => {
@@ -39,9 +54,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (iosClientId) {
     plugins.push(['react-native-nitro-google-signin', { iosUrlScheme: reversedClientId(iosClientId) }]);
   }
-  return {
+  const resolved = {
     ...config,
     plugins,
     ios: { ...config.ios, ...(appleSignIn ? { usesAppleSignIn: true } : {}) },
   } as ExpoConfig;
+  return appleSignIn ? resolved : withoutAppleSignInEntitlement(resolved);
 };
