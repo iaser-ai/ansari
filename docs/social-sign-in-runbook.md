@@ -73,7 +73,7 @@ In the Google Cloud project used for Ansari sign-in:
 |---|---|
 | apps/auth (the `auth` service) | `GOOGLE_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`, `APPLE_CLIENT_ID`, `APPLE_APP_BUNDLE_IDENTIFIER`; for revocation `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` |
 | The web service (build arguments) | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_APPLE_SERVICES_ID` (with the two URLs it already has) |
-| The EAS environment (`development`, `preview`, `production`) | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_APPLE_SIGN_IN` (`true`) |
+| The EAS environment (`development`, `preview`, `production`) | All four: `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_APPLE_SIGN_IN` (`true`) and `EXPO_PUBLIC_APPLE_SERVICES_ID` (the native app does not read the Services ID; it is set so each EAS environment holds the same four as the spec asks) |
 
 - **Guideline 4.8:** `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` without `EXPO_PUBLIC_APPLE_SIGN_IN=true`
   fails the app's build config, for every build. Set both or neither.

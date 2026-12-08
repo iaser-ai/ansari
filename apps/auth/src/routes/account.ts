@@ -4,7 +4,7 @@
 // no shared credential and no id in the path: the user is always the token's
 // `sub`, so no caller can ask about anyone else.
 //
-//   GET    /api/account/me               live sid; {id, email, first_name, last_name, registered_via, role, banned}
+//   GET    /api/account/me               live sid; {id, email, first_name, last_name, registered_via, role, banned, apple_linked}
 //   POST   /api/account/revoke-sessions  live sid; 204, every session of the user (legacy logout)
 //   DELETE /api/account                  204; the user already gone is 204 too, else live sid
 //   POST   /api/account/apple/revoke     S10 (#466): disconnect the caller's own Apple identity

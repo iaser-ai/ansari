@@ -136,3 +136,38 @@ describe('self-hosting docs: the env surface', () => {
     expect(undocumented).toEqual([]);
   });
 });
+
+describe('self-hosting docs: the app\'s sign-in ids (#466)', () => {
+  // The client half of the env surface: every EXPO_PUBLIC_* the app's sign-in
+  // code or its build config reads has a docs row. Both files are in this
+  // package's turbo inputs, so a new name misses the cache and lands here.
+  const frontend = resolve(__dirname, '../../frontend');
+  const read = (rel: string) => readFileSync(resolve(frontend, rel), 'utf8');
+  const names = (text: string) => [...text.matchAll(/process\.env\.(EXPO_PUBLIC_[A-Z0-9_]+)/g)].map((m) => m[1]);
+  const signInNames = [...new Set([...names(read('lib/auth/providers/config.ts')), ...names(read('app.config.ts'))])].filter(
+    (name) => name !== 'EXPO_PUBLIC_API_URL' && name !== 'EXPO_PUBLIC_AUTH_URL',
+  );
+
+  it('finds the four names the code reads', () => {
+    expect([...signInNames].sort()).toEqual([
+      'EXPO_PUBLIC_APPLE_SERVICES_ID',
+      'EXPO_PUBLIC_APPLE_SIGN_IN',
+      'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
+      'EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID',
+    ]);
+  });
+
+  it('documents each in self-hosting.md, the env template and the runbook', () => {
+    const runbook = readFileSync(resolve(__dirname, '../../../docs/social-sign-in-runbook.md'), 'utf8');
+    const template = read('.env.local.example');
+    for (const name of signInNames) {
+      expect(doc, `${name} missing from docs/self-hosting.md`).toContain(`\`${name}\``);
+      expect(runbook, `${name} missing from the runbook`).toContain(`\`${name}\``);
+      expect(template, `${name} missing from .env.local.example`).toContain(name);
+    }
+  });
+
+  it('the name scan matches a static read and ignores a dynamic one', () => {
+    expect(names('process.env.EXPO_PUBLIC_X; process.env[`EXPO_PUBLIC_Y`]')).toEqual(['EXPO_PUBLIC_X']);
+  });
+});

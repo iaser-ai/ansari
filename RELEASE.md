@@ -587,9 +587,9 @@ Google clients, the Apple Services ID, the private relay and the Sign in with Ap
 every variable are in `docs/social-sign-in-runbook.md`. All of it is optional, per provider
 and per environment: with no ids set, nothing changes.
 
-**Before the PR asks for approval** (plan departures row 15): the two EAS development builds of
-the native modules (Android, then iPhone) have passed, and their results are in the review.
-The Google library lists React Native up to 0.87 only, and this app runs 0.88.1.
+The Google sign-in library lists React Native up to 0.87 only, and this app runs 0.88.1; its
+native build was checked on EAS for Android and iPhone (`codev/reviews/466-google-and-apple-sign-in-end-t.md`).
+An Expo or Google-library upgrade must re-run that check.
 
 **The order, once per environment** (staging when the PR merges to `develop`, production at the
 promotion that carries it):
@@ -599,7 +599,8 @@ promotion that carries it):
    read the boot log (the runbook says what each warning means).
 2. **The web build.** Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID`
    on the web service, and redeploy it (the values are baked in at build time).
-3. **The store builds.** Set the three EAS variables in the environment, then build. The iOS
+3. **The store builds.** Set the four `EXPO_PUBLIC_*` sign-in variables in the EAS environment
+   (`docs/social-sign-in-runbook.md`, section 3), then build. The iOS
    build ships Google and Apple together, never Google alone. **The new native modules change the
    `fingerprint` runtime version**: binaries released before this build stop receiving
    over-the-air updates built from it onward, whatever those updates contain. Ship the builds

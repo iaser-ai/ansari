@@ -137,9 +137,9 @@ blanks and duplicates are dropped. A blank value counts as unset.
 
 | Variable | Notes |
 |----------|-------|
-| `GOOGLE_CLIENT_ID` | The Google **Web** client id. Turns Google on. Web tokens carry it as `aud`, and so do Android tokens |
+| `GOOGLE_CLIENT_ID` | The Google **Web** client id. Turns Google on. Web tokens carry it as `aud`; Android tokens are expected to as well (an assumption until the first staging sign-in records it, RELEASE.md's `azp` record) |
 | `GOOGLE_IOS_CLIENT_ID` | Google iOS client ids (comma list) |
-| `GOOGLE_ANDROID_CLIENT_ID` | Google Android client ids, one per signing key (comma list). An Android token names its client only in `azp`, which must be one of the configured ids |
+| `GOOGLE_ANDROID_CLIENT_ID` | Google Android client ids, one per signing key (comma list). An Android token is expected to name its client only in `azp`, which must be one of the configured ids. Google does not document this; the first staging sign-in on each platform records what Google sends, and a token with no `azp` stops the release (RELEASE.md, the `azp` record) |
 | `APPLE_CLIENT_ID` | The Apple **Services ID**, the audience of web tokens |
 | `APPLE_APP_BUNDLE_IDENTIFIER` | iOS bundle ids (comma list), the audience of tokens from the iPhone sheet. Apple is on when this or `APPLE_CLIENT_ID` is set |
 
@@ -167,7 +167,7 @@ Trimmed; a blank value counts as unset. There is no default for any of them.
 | Variable | Where | Notes |
 |----------|-------|-------|
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | web image and EAS | The same Web client id as `GOOGLE_CLIENT_ID`. The web's Google button; on iOS and Android, the server client the token is minted for |
-| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple |
+| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image and EAS | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple. The native app does not read it; each EAS environment holds it so the four are the same everywhere |
 | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | EAS only | One iOS client id. Its reversed form becomes the iOS URL scheme the Google SDK needs in the binary |
 | `EXPO_PUBLIC_APPLE_SIGN_IN` | EAS only | `true` turns on Sign in with Apple on iOS: the capability in the build, and the button |
 

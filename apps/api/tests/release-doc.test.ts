@@ -113,6 +113,7 @@ describe('RELEASE.md consistency', () => {
       'apps/api/drizzle/0000_baseline.sql',
       'apps/api/sentry.server.config.ts',
       'docs/self-hosting.md',
+      'docs/social-sign-in-runbook.md',
     ];
     for (const rel of referenced) {
       expect(doc, `expected RELEASE.md to reference ${rel}`).toContain(rel);
