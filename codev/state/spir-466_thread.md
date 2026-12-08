@@ -16,3 +16,18 @@
   - D3b needs failure rules (cancel deletes nothing; Apple outage still deletes); proposed, for the owner.
   - Apple's name reaches better-auth's profile mapper as one joined string, so the plan needs another way to keep first and last apart.
 - Dependencies are not installed in this worktree yet; the source reading used registry tarballs.
+
+## 2026-12-08 — specify, review round 1
+
+- Reviews: Codex REQUEST_CHANGES, Claude REQUEST_CHANGES, Gemini skipped (its CLI is not installed on this machine). The architect sent nine points of their own. All folded into the spec.
+- Main changes:
+  - The route has exactly one spelling: any path variant of `/api/auth/sign-in/social` answers 404, so the S2 gate and the limits cannot be skipped. S2 also refuses non-JSON bodies and any query parameter but `src`.
+  - S3 now says plainly that Ansari supplies the verifier (better-auth's has no `azp` rule and no key cache); `jose` becomes a direct dependency.
+  - S6 key cache: one fetch per 30 s per provider, 1 hour maximum age, 1 more hour on a failed refresh. Limits split into refusals (10/min/IP) and all requests (60/min/IP) because of carrier NAT.
+  - D1-A copy changed so it works for an account with no password (provider-to-provider collision); one answer for every kind of existing account.
+  - D3b redesigned: the app's delete goes through apps/api, so revocation is a separate apps/auth endpoint called before the unchanged delete. The Apple code's `sub` must match the linked account.
+  - iOS button rule: one switch (`EXPO_PUBLIC_APPLE_SIGN_IN`) for Apple; Google never renders without Apple.
+  - The upgrade is its own pull request, released to production before the sign-in PR merges (architect's recommendation; owner confirms).
+  - New Q8: Google's docs do not promise `azp` on every token. Spec keeps the issue's strict rule; the first device check records real `aud`/`azp` per platform.
+- Source checks (References table in the spec): Google's authoritative-email rule verified; guideline 4.8 checked from a page summary only; Apple's revocation wording is "should" and lives on the support page, not in 5.1.1(v); Apple's REST API pages could not be loaded, so D3b's mechanics are unverified until the plan.
+- `afx` and plain `node` resolve to Node 26 here; codev needs Node 22 first on PATH.
