@@ -85,10 +85,12 @@ async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
   const ios = Platform.OS === 'ios';
   if (!webClientId) return UNAVAILABLE;
   if (ios && !ids.googleIosClientId) return UNAVAILABLE;
-  if (!(await clearingsFinished())) return UNAVAILABLE;
-  const google = await loadGoogle();
-  if (!google) return UNAVAILABLE;
+  let google: GoogleModule | null = null;
   try {
+    // Inside the try, like everything else: the sheet relies on this never throwing.
+    if (!(await clearingsFinished())) return UNAVAILABLE;
+    google = await loadGoogle();
+    if (!google) return UNAVAILABLE;
     const nonce = await generateNonce();
     if (nonce.kind !== 'nonce') return UNAVAILABLE;
     const client = google.GoogleOneTapSignIn;
@@ -113,7 +115,7 @@ async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
     }
     return UNAVAILABLE;
   } catch (error) {
-    return isCancelCode(google, error) ? CANCELED : UNAVAILABLE;
+    return google && isCancelCode(google, error) ? CANCELED : UNAVAILABLE;
   }
 }
 

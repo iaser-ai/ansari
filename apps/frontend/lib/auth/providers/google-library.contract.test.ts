@@ -85,6 +85,24 @@ describe(`react-native-nitro-google-signin ${VERSION}, its JavaScript`, () => {
     expect(declarations).toContain('checkPlayServices(showErrorResolutionDialog?: boolean): Promise<void>;');
   });
 
+  it('the native side gives Google the configured nonce as it is, on iOS and on Android', () => {
+    // A library that hashed or replaced the nonce would make every token's
+    // nonce claim differ from the attempt's, and every native attempt
+    // `unavailable`, with no other test failing.
+    const packageDir = dirname(createRequire(import.meta.url).resolve('react-native-nitro-google-signin/package.json'));
+    const swift = readFileSync(join(packageDir, 'ios/HybridNitroGoogleSignin.swift'), 'utf8');
+    const kotlin = readFileSync(
+      join(packageDir, 'android/src/main/java/com/nitrogooglesignin/GoogleSignInController.kt'),
+      'utf8',
+    );
+    expect(swift).toMatch(
+      /private static func resolveNonce\(_ configured: String\?\) -> String \{\s*if let configured, !configured\.isEmpty \{\s*return configured\s*\}/,
+    );
+    expect(swift).toContain('let nonce = Self.resolveNonce(configuredNonce)');
+    expect(kotlin).toMatch(/private fun resolveNonce\(\): String =\s*configuredNonce\?\.takeIf \{ it\.isNotEmpty\(\) \} \?: generateNonce\(\)/);
+    expect(kotlin.match(/\.setNonce\(resolveNonce\(\)\)/g)?.length).toBe(2);
+  });
+
   it("the response literals: 'success', 'noSavedCredentialFound', 'cancelled'", () => {
     expect(library.OneTapResponseTypes).toEqual({
       success: 'success',

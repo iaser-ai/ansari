@@ -1,5 +1,7 @@
+import { createRequire } from 'node:module';
+
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withEntitlementsPlist, type ConfigPlugin } from 'expo/config-plugins';
+import { withEntitlementsPlist, withPodfile, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * The app config (#466): `app.json`, which Expo passes in as `config`, with
@@ -18,6 +20,50 @@ import { withEntitlementsPlist, type ConfigPlugin } from 'expo/config-plugins';
  * self-hosted one) needs no Apple capability (app.config.test.ts pins both).
  */
 export const APPLE_SIGN_IN_ENTITLEMENT = 'com.apple.developer.applesignin';
+
+/**
+ * The Podfile lines react-native-nitro-google-signin's own plugin adds
+ * (modular headers for the pods GoogleSignIn pulls in, needed with Expo's
+ * static CocoaPods). The library is autolinked into every iOS build, but
+ * its plugin runs only with an iOS client id, because it throws without the
+ * URL scheme. So without an id this config adds the same lines, under the
+ * same tag and anchor, through the same Expo helper. The generated block is
+ * identical either way (app.config.test.ts runs prebuild for each case, and
+ * pins these values against the installed plugin).
+ */
+export const GOOGLE_SIGN_IN_PODS_TAG = 'react-native-nitro-google-signin-google-pods';
+export const GOOGLE_SIGN_IN_PODS = `  pod 'AppCheckCore', :modular_headers => true
+  pod 'GoogleUtilities', :modular_headers => true
+  pod 'RecaptchaInterop', :modular_headers => true`;
+
+type MergeContents = (options: {
+  tag: string;
+  src: string;
+  newSrc: string;
+  anchor: RegExp;
+  offset: number;
+  comment: string;
+}) => { contents: string; didMerge: boolean; didClear: boolean };
+
+const withGoogleSignInPods: ConfigPlugin = (config) =>
+  withPodfile(config, (mod) => {
+    // Expo's own helper, at the path the library's plugin uses. It is not in
+    // this app's dependencies, so it is reached through Expo's.
+    const fromExpo = createRequire(require.resolve('expo/package.json'));
+    const { mergeContents } = fromExpo('@expo/config-plugins/build/utils/generateCode') as {
+      mergeContents: MergeContents;
+    };
+    const result = mergeContents({
+      tag: GOOGLE_SIGN_IN_PODS_TAG,
+      src: mod.modResults.contents,
+      newSrc: GOOGLE_SIGN_IN_PODS,
+      anchor: /use_native_modules/,
+      offset: 0,
+      comment: '#',
+    });
+    if (result.didMerge || result.didClear) mod.modResults.contents = result.contents;
+    return mod;
+  });
 
 /** Removes the Sign in with Apple entitlement from the iOS build. */
 const withoutAppleSignInEntitlement: ConfigPlugin = (config) =>
@@ -59,5 +105,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins,
     ios: { ...config.ios, ...(appleSignIn ? { usesAppleSignIn: true } : {}) },
   } as ExpoConfig;
-  return appleSignIn ? resolved : withoutAppleSignInEntitlement(resolved);
+  const withPods = iosClientId ? resolved : withGoogleSignInPods(resolved);
+  return appleSignIn ? withPods : withoutAppleSignInEntitlement(withPods);
 };
