@@ -43,11 +43,28 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 1
-build_complete: true
-history: []
+iteration: 2
+build_complete: false
+history:
+  - iteration: 1
+    plan_phase: phase_1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T09:01:32.746Z'
+updated_at: '2026-12-08T10:23:34.983Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
