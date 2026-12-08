@@ -571,6 +571,77 @@ its triggers (upgrading better-auth, classifying its routes, mirroring a depende
   `packages/**`;
 - rollback is a revert of the merge commit, with no data change to undo.
 
-The staging and production checks need the owner: the released mobile app, the web app, an API-key
-request, an MCP request and an admin request. Acceptance items 6 and 7 stay open until those runs
-are recorded in this file, as `RELEASE.md` asks.
+The staging and production checks that need an account or a key are the owner's: the released
+mobile app, the web app, an API-key request, an MCP request and an admin request. What was run, by
+whom and with what result is recorded below, as `RELEASE.md` asks. No key, email address or IP
+address is in this record.
+
+### Staging (2026-12-08)
+
+**Deployed at the merge.** PR #473 merged to `develop` as `9f3299a5` at 04:56 UTC. Staging served
+the new version from 05:05 UTC.
+
+**Account-free checks** (the security architect, 05:05 UTC, against staging's auth service):
+
+- `/health` 200; `/api/auth/jwks` 200 with one Ed25519 key.
+- Refused routes, each an empty 404 with no `Location`: `/ok`, `/error`, `/callback/google`,
+  `/reset-password/<token>`, `/sign-in/social`, `/list-sessions`.
+- Kept or used routes answer as before: `/get-session` 200; `/sign-in/email` and
+  `/reset-password` their own 400 to an empty request; `/sign-out` 200.
+
+**The owner's run, in the owner's words** (in chat to the security architect, 08:20 UTC):
+**"staging check works"**. The owner did not say which of the signed-in checks in `RELEASE.md`
+were run, so none of them is recorded here as run on that statement alone.
+
+**Through the `/v2/users` layer** (the main architect, 08:26 UTC, a throwaway account deleted
+afterwards): register, login, `users/me`, refresh and `users/me` again, all 200; the admin
+statistics route 403 as a non-admin; delete 200; then login 401 and the old token 401.
+
+### Production release (2026-12-08)
+
+**Released, on the owner's word** ("release to production", in chat, 08:25 UTC). The main architect
+pushed `develop` `9f3299a5` to `main` as a fast-forward from `22ebe3e3`, at 08:26:40 UTC. No
+migration. Railway's statuses on that commit: mcp success 08:27:21Z, auth-prod 08:27:39Z, api
+08:28:44Z. whatsapp and the legacy frontend were not redeployed (their watch paths did not change).
+
+The promotion carried four other merges besides this one: #463, #464, #349 and #443.
+
+**Probes after the push** (the main architect):
+
+- api health 200 on both api domains; auth `/health` 200; `/api/auth/jwks` 200 with a key.
+- `GET /api/auth/ok`: an empty 404. It answered 200 before the push, so production was serving the
+  new version.
+- `/api/v1/chat/completions`: `GET` 200; `POST` with no key 401.
+
+**Production smoke** (the main architect, a throwaway account deleted afterwards), through the
+`/v2/users` layer: register, login, `users/me`, refresh and `users/me` again, all 200; the admin
+statistics route 403 as a non-admin; delete 200; then login 401 and the old token 401.
+
+**The security architect's independent probes** (08:30 UTC, against production's auth service):
+`/health` 200; `/api/auth/jwks` 200; `/api/auth/get-session` 200; an empty 404 with no `Location`
+for `/ok`, `/error`, `/callback/google`, `/sign-in/social` and `/list-sessions`.
+
+### The checks in `RELEASE.md`, item by item
+
+| Check (`RELEASE.md`, "The better-auth upgrade release (#467)", step 2) | Staging | Production |
+|---|---|---|
+| The released mobile app signs in, refreshes and resets a password | **Not run as such.** Its path, the `/v2/users` layer, was run by the main architect: login and refresh 200. No password reset | **Not run as such.** The same `/v2/users` sequence: login and refresh 200. No password reset |
+| The web app signs in, signs up, resets a password, signs out and deletes an account | **Not recorded.** The owner reports "staging check works", not itemised | **Not run** |
+| JWKS answers 200 with a key, and a signed-in request to `backend` is served | **Done** (security architect; main architect: `users/me` 200) | **Done** (main architect and security architect; `users/me` 200) |
+| An API-key request to `/v1/chat/completions` is verified | **Not run** | **Not run** with a key. Without one: `POST` 401 |
+| An MCP request to `/v2/mcp-complete` is verified | **Not run** | **Not run** |
+| An admin request is authorized | **Not run** as an admin. As a non-admin: 403 | **Not run** as an admin. As a non-admin: 403 |
+| A refused route answers an empty 404 (`GET /ok`) | **Done** (security architect) | **Done** (main architect and security architect) |
+
+**Still open after production's release (2026-12-08):**
+
+- The released mobile app itself, on a device, against production.
+- The web app's sign-up, password reset and sign-out; a password reset by any path.
+- A keyed `/v1/chat/completions` request, and an MCP request to `/v2/mcp-complete`. Both verify a
+  service key at apps/auth on every request, so the first real request from each client is the
+  check.
+- An admin request as an admin.
+- The 15-minute Sentry watch after the promotion was not kept by anyone.
+
+Acceptance items 6 and 7 are met for the rows marked done, and stay open for the rows above until
+a run is recorded here.
