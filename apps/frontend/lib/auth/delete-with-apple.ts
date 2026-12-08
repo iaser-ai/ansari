@@ -13,7 +13,7 @@
  * |------------------------------------------|-------------------------------------------------|
  * | the person cancels Apple's sheet         | nothing is revoked or deleted                   |
  * | Apple's sheet fails (`unavailable`)      | choose: try again, or delete without disconnecting |
- * | 204                                      | delete                                          |
+ * | 204 (only)                               | delete                                          |
  * | 400 (web origin, or iOS)                 | delete as today                                 |
  * | 401                                      | the session-ended path; nothing deleted         |
  * | 404 (revocation turned off)              | delete as today                                 |
@@ -28,6 +28,9 @@
 import type { AppleLinked, AppleRevokeAnswer } from './api';
 import type { AppleCodeResult } from './apple-code';
 import { AccountSessionEndedError } from './errors';
+
+/** apps/auth's code for a code from another Apple ID (S10). */
+export const APPLE_ID_MISMATCH = 'APPLE_ID_MISMATCH';
 
 /** The longest X-Retry-After for which "try again" is still offered. */
 export const RETRY_OFFER_MAX_SECONDS = 60;
@@ -100,7 +103,10 @@ export async function deleteWithApple(
       await deps.checkSession();
       throw new AccountSessionEndedError();
     case 409:
-      return { kind: 'choose', reason: 'mismatch', canRetry: true };
+      // Only Apple's mismatch stops the deletion. Any other 409 is a status
+      // with no rule of its own, and deletes.
+      if (answer.code === APPLE_ID_MISMATCH) return { kind: 'choose', reason: 'mismatch', canRetry: true };
+      return deleted(deps);
     case 429:
       return {
         kind: 'choose',

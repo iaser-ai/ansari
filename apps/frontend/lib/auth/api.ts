@@ -302,9 +302,14 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
     },
 
     async revokeApple(jwt, code, client) {
+      // Plain fetch, with customFetch's transport rules (no cookies, the
+      // bearer, the client id): only a 204 means revoked, and customFetch
+      // does not tell a 204 from any other answer without a body.
+      let response: Response;
       try {
-        await customFetch<unknown>(`${baseUrl}/api/account/apple/revoke`, {
+        response = await fetch(`${baseUrl}/api/account/apple/revoke`, {
           method: 'POST',
+          credentials: 'omit',
           headers: {
             'X-Ansari-Client': clientId,
             authorization: `Bearer ${jwt}`,
@@ -312,19 +317,25 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
           },
           body: JSON.stringify({ code, client }),
         });
-        return { kind: 'revoked' };
-      } catch (error) {
-        if (!(error instanceof ApiError)) return { kind: 'no-answer' };
-        const code = errorCode(error.data);
-        const header = error.headers?.get('x-retry-after');
-        const retryAfter = header == null || header.trim() === '' ? NaN : Number(header);
-        return {
-          kind: 'answered',
-          status: error.status,
-          ...(code ? { code } : {}),
-          ...(Number.isFinite(retryAfter) && retryAfter >= 0 ? { retryAfterSeconds: retryAfter } : {}),
-        };
+      } catch {
+        return { kind: 'no-answer' };
       }
+      if (response.status === 204) return { kind: 'revoked' };
+      let data: unknown = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+      const errorCodeValue = errorCode(data);
+      const header = response.headers.get('x-retry-after');
+      const retryAfter = header == null || header.trim() === '' ? NaN : Number(header);
+      return {
+        kind: 'answered',
+        status: response.status,
+        ...(errorCodeValue ? { code: errorCodeValue } : {}),
+        ...(Number.isFinite(retryAfter) && retryAfter >= 0 ? { retryAfterSeconds: retryAfter } : {}),
+      };
     },
 
     async mintJwt(sessionToken) {

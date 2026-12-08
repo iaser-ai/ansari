@@ -400,6 +400,21 @@ describe('the account endpoints for deletion with Apple (#466, S10)', () => {
     expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 429 });
   });
 
+  it('revokeApple: only a 204 is revoked; any other 2xx is carried as its status', async () => {
+    reply = () => json(200, {});
+    expect(await api.revokeApple('j', 'c', 'web')).toEqual({ kind: 'answered', status: 200 });
+    reply = () => new Response(null, { status: 200 });
+    expect(await api.revokeApple('j', 'c', 'web')).toEqual({ kind: 'answered', status: 200 });
+    reply = () => new Response(null, { status: 205 });
+    expect(await api.revokeApple('j', 'c', 'web')).toEqual({ kind: 'answered', status: 205 });
+  });
+
+  it('revokeApple: no cookies, as every call here (credentials omit)', async () => {
+    reply = () => new Response(null, { status: 204 });
+    await api.revokeApple('j', 'c', 'web');
+    expect(calls[0]?.init.credentials).toBe('omit');
+  });
+
   it('revokeApple: no answer is no-answer, and nothing throws', async () => {
     reply = () => Promise.reject(new TypeError('Failed to fetch'));
     expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'no-answer' });

@@ -14,6 +14,9 @@ export type { AppleCodeResult } from './apple-code';
 
 export const APPLE_REVOKE_CLIENT: 'ios' | 'web' | null = 'ios';
 
+/** Nothing to load ahead: the native module is loaded on the tap. */
+export function prepareAppleCode(): void {}
+
 export function appleCodeOffered(ids: ProviderIds): boolean {
   return ids.appleSignIn;
 }

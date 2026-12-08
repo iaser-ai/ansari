@@ -67,6 +67,7 @@ describe('Android and every other platform (apple-code.ts)', () => {
   it('no Apple sheet: not offered', async () => {
     const other = await import('./apple-code');
     expect(other.APPLE_REVOKE_CLIENT).toBeNull();
+    other.prepareAppleCode();
     expect(other.appleCodeOffered(IDS)).toBe(false);
     expect(await other.requestAppleCode(IDS)).toEqual({ kind: 'not-offered' });
   });

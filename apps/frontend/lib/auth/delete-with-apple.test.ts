@@ -84,6 +84,21 @@ describe('each revoke answer has a rule', () => {
   });
 
   it.each([
+    ['no code', answered(409)],
+    ['another code', answered(409, { code: 'CONFLICT' })],
+  ])('a 409 with %s is a status with no rule of its own: deleted', async (_label, answer) => {
+    const { d } = deps({}, answer);
+    expect(await deleteWithApple(d)).toEqual({ kind: 'deleted' });
+    expect(d.onRevoked).not.toHaveBeenCalled();
+  });
+
+  it('an unexpected 2xx (200) is not a revocation: deleted, Apple not marked as disconnected', async () => {
+    const { d, order } = deps({}, answered(200));
+    expect(await deleteWithApple(d)).toEqual({ kind: 'deleted' });
+    expect(order).toEqual(['code', 'jwt', 'revoke', 'delete']);
+  });
+
+  it.each([
     ['no X-Retry-After', undefined, true],
     [`X-Retry-After of ${RETRY_OFFER_MAX_SECONDS} s`, RETRY_OFFER_MAX_SECONDS, true],
     [`X-Retry-After of ${RETRY_OFFER_MAX_SECONDS + 1} s`, RETRY_OFFER_MAX_SECONDS + 1, false],

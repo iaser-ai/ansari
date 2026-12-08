@@ -8,7 +8,7 @@
  * It never throws.
  */
 import { APPLE_WEB_REDIRECT_PATH } from './apple-web';
-import { appleAuth, APPLE_JS_URL, isAppleCancel } from './providers/apple.web';
+import { appleAuth, APPLE_JS_URL, isAppleCancel, prepareAppleSignIn } from './providers/apple.web';
 import type { ProviderIds } from './providers/config';
 import { loadScript } from './providers/load-script';
 
@@ -16,6 +16,16 @@ export type { AppleCodeResult } from './apple-code';
 import type { AppleCodeResult } from './apple-code';
 
 export const APPLE_REVOKE_CLIENT: 'ios' | 'web' | null = 'web';
+
+/**
+ * Loads Apple JS ahead of the tap. The delete page calls this once it knows
+ * the account is Apple-linked, so the popup opens inside the tap's own user
+ * activation. Loaded inside the tap instead, Safari in particular may block
+ * it, and the attempt would end as `unavailable`.
+ */
+export function prepareAppleCode(): void {
+  prepareAppleSignIn();
+}
 
 export function appleCodeOffered(ids: ProviderIds): boolean {
   return (

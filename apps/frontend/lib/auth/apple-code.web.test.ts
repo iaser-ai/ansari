@@ -50,3 +50,34 @@ describe('requestAppleCode (web)', () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 });
+
+describe('Apple JS loading (web)', () => {
+  const appleScript = () => document.head.querySelector('script[src*="appleid.cdn-apple.com"]') as HTMLScriptElement | null;
+
+  beforeEach(() => {
+    delete (window as unknown as { AppleID?: unknown }).AppleID;
+    document.head.innerHTML = '';
+  });
+
+  it('prepareAppleCode requests Apple JS before any tap', () => {
+    expect(appleScript()).toBeNull();
+    mod.prepareAppleCode();
+    expect(appleScript()).not.toBeNull();
+  });
+
+  it('not loaded at the tap: loads it, then asks Apple', async () => {
+    const attempt = mod.requestAppleCode(IDS);
+    const script = appleScript();
+    expect(script).not.toBeNull();
+    (window as unknown as { AppleID: unknown }).AppleID = { auth: { init: (c: Record<string, unknown>) => inits.push(c), signIn } };
+    script?.onload?.(new Event('load'));
+    expect(await attempt).toEqual({ kind: 'code', code: 'fresh-code' });
+  });
+
+  it('a script that fails to load: unavailable, and Apple is never asked', async () => {
+    const attempt = mod.requestAppleCode(IDS);
+    appleScript()?.onerror?.(new Event('error'));
+    expect(await attempt).toEqual({ kind: 'unavailable' });
+    expect(signIn).not.toHaveBeenCalled();
+  });
+});

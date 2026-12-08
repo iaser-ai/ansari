@@ -16,6 +16,9 @@ export type AppleCodeResult =
 /** The `client` the revoke request names for this platform, or null. */
 export const APPLE_REVOKE_CLIENT: 'ios' | 'web' | null = null;
 
+/** Nothing to load ahead here. */
+export function prepareAppleCode(): void {}
+
 export function appleCodeOffered(_ids: ProviderIds): boolean {
   return false;
 }

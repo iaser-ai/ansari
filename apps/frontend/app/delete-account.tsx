@@ -5,7 +5,12 @@ import { useColors } from '@/hooks/useColors';
 import { useAuth } from '@/lib/auth/context';
 import type { AppleLinked } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
-import { APPLE_REVOKE_CLIENT, appleCodeOffered, requestAppleCode } from '@/lib/auth/apple-code';
+import {
+  APPLE_REVOKE_CLIENT,
+  appleCodeOffered,
+  prepareAppleCode,
+  requestAppleCode,
+} from '@/lib/auth/apple-code';
 import { deleteWithApple, type ChoiceReason } from '@/lib/auth/delete-with-apple';
 import { providerIds } from '@/lib/auth/providers/config';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
@@ -94,7 +99,13 @@ export default function DeleteAccountScreen() {
     if (!hasRealAccount || !appleOffered) return;
     appleLinked.current = freshAccountToken()
       .then((jwt) => authApi.appleLinked(jwt))
-      .catch((): AppleLinked => 'unknown');
+      .catch((): AppleLinked => 'unknown')
+      .then((linked) => {
+        // On the web, Apple JS is loaded now, so the tap opens its popup
+        // without a load in between (a popup blocker would stop it).
+        if (linked === 'linked') prepareAppleCode();
+        return linked;
+      });
   }, [hasRealAccount, appleOffered, sessionToken, freshAccountToken]);
   const accountName =
     [session?.firstName, session?.lastName]

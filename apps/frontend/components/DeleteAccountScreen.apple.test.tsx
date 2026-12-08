@@ -51,6 +51,7 @@ const appleCode = vi.hoisted(() => ({
   APPLE_REVOKE_CLIENT: 'ios' as 'ios' | 'web' | null,
   offered: true,
   requestAppleCode: vi.fn(async (): Promise<{ kind: string; code?: string }> => ({ kind: 'code', code: 'fresh-code' })),
+  prepareAppleCode: vi.fn(),
 }));
 vi.mock('@/lib/auth/apple-code', () => ({
   get APPLE_REVOKE_CLIENT() {
@@ -58,6 +59,7 @@ vi.mock('@/lib/auth/apple-code', () => ({
   },
   appleCodeOffered: () => appleCode.offered,
   requestAppleCode: appleCode.requestAppleCode,
+  prepareAppleCode: appleCode.prepareAppleCode,
 }));
 const authApi = vi.hoisted(() => ({
   appleLinked: vi.fn(async (): Promise<string> => 'linked'),
@@ -102,6 +104,20 @@ describe('the account has an Apple identity, on a platform with an Apple sheet',
     await act(async () => {});
     expect(auth.freshAccountToken).toHaveBeenCalledTimes(1);
     expect(authApi.appleLinked).toHaveBeenCalledWith('fresh-jwt');
+  });
+
+  it('Apple JS is prepared once the account is known to be linked, before any tap', async () => {
+    render(<DeleteAccountScreen />);
+    await act(async () => {});
+    expect(appleCode.prepareAppleCode).toHaveBeenCalledTimes(1);
+    expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
+  });
+
+  it('on the web: the revoke names client web', async () => {
+    appleCode.APPLE_REVOKE_CLIENT = 'web';
+    await confirm();
+    expect(authApi.revokeApple).toHaveBeenCalledWith('fresh-jwt', 'fresh-code', 'web');
+    expect(deletedPage()).toBeTruthy();
   });
 
   it("204: Apple's code, the revoke, then the delete; the deleted page", async () => {
@@ -206,6 +222,7 @@ describe('deletion exactly as today: Apple is never asked', () => {
   it('apple_linked false', async () => {
     authApi.appleLinked.mockImplementation(async () => 'not-linked');
     await confirm();
+    expect(appleCode.prepareAppleCode).not.toHaveBeenCalled();
     expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
     expect(auth.deleteAccount).toHaveBeenCalledTimes(1);
     expect(deletedPage()).toBeTruthy();
