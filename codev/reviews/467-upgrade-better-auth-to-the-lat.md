@@ -621,12 +621,17 @@ statistics route 403 as a non-admin; delete 200; then login 401 and the old toke
 `/health` 200; `/api/auth/jwks` 200; `/api/auth/get-session` 200; an empty 404 with no `Location`
 for `/ok`, `/error`, `/callback/google`, `/sign-in/social` and `/list-sessions`.
 
+**The owner's run on production, in the owner's words** (in chat to the security architect,
+about 08:42 UTC): **"test web and app in production, pass"**. The owner did not itemise which
+flows of the web app and of the mobile app were exercised, so the table below records the two
+as passed on the owner's statement and does not claim each listed step.
+
 ### The checks in `RELEASE.md`, item by item
 
 | Check (`RELEASE.md`, "The better-auth upgrade release (#467)", step 2) | Staging | Production |
 |---|---|---|
-| The released mobile app signs in, refreshes and resets a password | **Not run as such.** Its path, the `/v2/users` layer, was run by the main architect: login and refresh 200. No password reset | **Not run as such.** The same `/v2/users` sequence: login and refresh 200. No password reset |
-| The web app signs in, signs up, resets a password, signs out and deletes an account | **Not recorded.** The owner reports "staging check works", not itemised | **Not run** |
+| The released mobile app signs in, refreshes and resets a password | **Not run as such.** Its path, the `/v2/users` layer, was run by the main architect: login and refresh 200. No password reset | **Passed, on the owner's statement** ("test web and app in production, pass"; steps not itemised). Its path, the `/v2/users` layer, was also run by the main architect: login and refresh 200 |
+| The web app signs in, signs up, resets a password, signs out and deletes an account | **Not recorded.** The owner reports "staging check works", not itemised | **Passed, on the owner's statement** (the same words; steps not itemised) |
 | JWKS answers 200 with a key, and a signed-in request to `backend` is served | **Done** (security architect; main architect: `users/me` 200) | **Done** (main architect and security architect; `users/me` 200) |
 | An API-key request to `/v1/chat/completions` is verified | **Not run** | **Not run** with a key. Without one: `POST` 401 |
 | An MCP request to `/v2/mcp-complete` is verified | **Not run** | **Not run** |
@@ -635,8 +640,8 @@ for `/ok`, `/error`, `/callback/google`, `/sign-in/social` and `/list-sessions`.
 
 **Still open after production's release (2026-12-08):**
 
-- The released mobile app itself, on a device, against production.
-- The web app's sign-up, password reset and sign-out; a password reset by any path.
+- Which steps of the web app and the mobile app the owner's production run covered: a password
+  reset by either path is not confirmed by anyone.
 - A keyed `/v1/chat/completions` request, and an MCP request to `/v2/mcp-complete`. Both verify a
   service key at apps/auth on every request, so the first real request from each client is the
   check.
