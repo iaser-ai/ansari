@@ -241,26 +241,28 @@ export function AuthSheet() {
     busyRef.current = next;
     setBusyState(next);
   };
-  // Bumped whenever the card goes away: an attempt compares the value it
-  // started with, and a result for a card that is gone is dropped.
+  // Each time the card goes away its epoch moves on. An attempt compares
+  // the epoch it started in (mirrored into `generation` for callbacks), and a
+  // result for a card that is gone is dropped. Closing also frees the card
+  // at once, without waiting for its exit (`reset`): reopened before then,
+  // it must not stay busy for a result it will drop, or show copy for an
+  // attempt that is gone.
+  const [epoch, setEpoch] = useState(0);
   const generation = useRef(0);
-  // Closing also frees the card at once, without waiting for its exit
-  // (`reset`): reopened before then, it must not stay busy for a result it
-  // will drop, or show copy for an attempt that is gone.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (!open) {
+      setEpoch((value) => value + 1);
       setBusyState(null);
       setProviderNote(null);
       setGoogleWebUnavailable(false);
     }
   }
   useEffect(() => {
-    if (open) return;
-    generation.current += 1;
+    generation.current = epoch;
     busyRef.current = null;
-  }, [open]);
+  }, [epoch]);
 
   // The provider scripts load only once the card is up.
   useEffect(() => {
@@ -373,13 +375,17 @@ export function AuthSheet() {
   };
 
   // Google on the web: Google's button reports a credential, and the card
-  // turns busy only then.
-  const onGoogleCredential = (idToken: ProviderIdToken) => {
-    if (busyRef.current) return;
+  // turns busy only then. The button stays mounted while the card leaves,
+  // so a credential is taken only while the card is open, in the epoch the
+  // button was drawn for; reopening remounts the button (`key`), and the
+  // old instance's popup can no longer deliver.
+  const onGoogleCredential = (idToken: ProviderIdToken, drawnIn: number) => {
+    if (drawnIn !== generation.current || busyRef.current) return;
     setError(null);
     setProviderNote(null);
-    void submitToken('google', idToken, generation.current);
+    void submitToken('google', idToken, drawnIn);
   };
+  const dropCredential = () => {};
 
   // A reset is a page, not a face of this card: it is also reached from the
   // emailed link and the legacy `/forgot-password` address (#304).
@@ -491,10 +497,15 @@ export function AuthSheet() {
                     </Text>
                   ) : (
                     <googleSignIn.Button
+                      key={epoch}
                       clientId={ids.googleWebClientId ?? ''}
                       dark={dark}
                       disabled={locked}
-                      onCredential={onGoogleCredential}
+                      onCredential={
+                        open
+                          ? (idToken) => onGoogleCredential(idToken, epoch)
+                          : dropCredential
+                      }
                       onUnavailable={() => setGoogleWebUnavailable(true)}
                     />
                   )

@@ -216,3 +216,10 @@
 - Tests: frontend 73 files / 928 tests; apps/auth frontend-client 49 (12 new, against a real apps/auth, every section 1 answer).
 - For the staging checks: record what Apple JS returns when the person presses Cancel INSIDE the popup. The spec counts only popup_closed_by_user as a cancel, so any other value shows the unavailable line.
 - Next: phase 6 (native). Step 0 needs O5 (the EAS build). Bring the architect the AppState observation and a proposal for backgrounding before building it.
+- Phase 5 review, iteration 1: Claude APPROVE, Codex REQUEST_CHANGES (Gemini skipped). All fixed:
+  - Codex: a GIS credential arriving while the sheet was leaving (still mounted through its exit animation), or after a quick reopen, could be posted. Now: the card hands the button a dropping callback while closed; each opening is an epoch, and the button is keyed by it (remounted on reopen); a credential from another epoch is dropped. Tested with a Sheet stand-in that stays mounted while leaving.
+  - Claude 1: a theme or width change re-initialised GIS with a new nonce, stranding a credential in flight. GIS now initialises once per client id and mount; theme and width only redraw.
+  - Claude 2: if the re-init after a credential fails, the nonce is cleared, so the old one can never be reused. The button also hands on a credential only when the token's own `nonce` claim is the current nonce (read without verifying; the server verifies).
+  - Each fix was mutation-checked: reverting it fails exactly its new test.
+  - Claude 3: departures row 13 (`submitProviderToken` instead of `loginWithProvider`).
+  - Claude 4, FOR PHASE 6: add app.config.ts to tests/no-test-switch.test.ts's SHIPPED, with its two env reads in ALLOWED.

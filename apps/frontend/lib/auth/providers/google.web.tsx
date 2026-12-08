@@ -8,7 +8,9 @@
  *   Google's own origin, and never before.
  * - GIS takes the nonce at initialisation. The button is initialised with a
  *   fresh nonce when it mounts, and again the moment a credential arrives,
- *   before the credential is handed on, so no nonce is ever used twice.
+ *   before the credential is handed on, so no nonce is ever used twice. A
+ *   theme or width change only redraws it. A credential is handed on only
+ *   when its own `nonce` claim is the current nonce.
  * - A dismissed or blocked popup produces no callback, so the app sees and
  *   shows nothing. A script that fails to load, or a library that fails to
  *   initialise, is `unavailable`.
@@ -45,6 +47,20 @@ function gisId(): GisId | undefined {
   return (window as unknown as { google?: { accounts?: { id?: GisId } } }).google?.accounts?.id;
 }
 
+/** The `nonce` claim of a JWT's payload, read without verifying (the server verifies). */
+export function nonceClaim(token: string): string | null {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as { nonce?: unknown };
+    return typeof claims.nonce === 'string' ? claims.nonce : null;
+  } catch {
+    return null;
+  }
+}
+
 function GoogleWebButton({
   clientId,
   dark,
@@ -55,60 +71,83 @@ function GoogleWebButton({
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const handlers = useRef({ onCredential, onUnavailable });
+  const look = useRef({ dark, width });
   useEffect(() => {
     handlers.current = { onCredential, onUnavailable };
+    look.current = { dark, width };
   });
+  // The library, once it is initialised for this mount; null before.
+  const ready = useRef<GisId | null>(null);
 
+  // Draws (or redraws) Google's button into the host element.
+  const draw = (id: GisId) => {
+    const element = host.current;
+    if (!element) return;
+    const { dark: isDark, width: hostWidth } = look.current;
+    element.replaceChildren();
+    id.renderButton(element, {
+      type: 'standard',
+      theme: isDark ? 'filled_black' : 'outline',
+      size: 'large',
+      text: 'continue_with',
+      shape: 'pill',
+      logo_alignment: 'center',
+      ...(hostWidth > 0 ? { width: Math.min(GIS_MAX_WIDTH, Math.floor(hostWidth)) } : {}),
+    });
+  };
+
+  // Initialised once per client id (and per mount): a theme or width change
+  // only redraws, so it never swaps the nonce under a popup that is open.
   useEffect(() => {
     let live = true;
     let nonce: string | null = null;
 
-    // Initialise with a fresh nonce and draw the button. False when it
-    // cannot be done (no library, no element, no nonce).
-    const setUp = (): boolean => {
-      const id = gisId();
-      const element = host.current;
-      if (!id || !element) return false;
+    // A fresh nonce, then initialise. False when it cannot be done; the
+    // nonce is then cleared, so no credential can be handed on with an old one.
+    const initialise = (id: GisId): boolean => {
+      nonce = null;
       const fresh = generateNonce();
       if (fresh.kind !== 'nonce') return false;
+      id.initialize({ client_id: clientId, nonce: fresh.nonce, callback: onResponse, auto_select: false });
       nonce = fresh.nonce;
-      id.initialize({ client_id: clientId, nonce, callback: onResponse, auto_select: false });
-      element.replaceChildren();
-      id.renderButton(element, {
-        type: 'standard',
-        theme: dark ? 'filled_black' : 'outline',
-        size: 'large',
-        text: 'continue_with',
-        shape: 'pill',
-        logo_alignment: 'center',
-        ...(width > 0 ? { width: Math.min(GIS_MAX_WIDTH, Math.floor(width)) } : {}),
-      });
       return true;
     };
 
-    const trySetUp = (): boolean => {
+    const setUp = (): boolean => {
+      const id = gisId();
+      if (!id || !host.current) return false;
       try {
-        return setUp();
+        if (!initialise(id)) return false;
+        draw(id);
       } catch {
+        nonce = null;
         return false;
       }
+      ready.current = id;
+      return true;
     };
 
     function onResponse(response: GisCredentialResponse) {
       if (!live) return;
+      const token = response?.credential;
+      // Only a credential minted for this attempt's nonce is handed on. One
+      // from an earlier initialisation (a popup left open across a close and
+      // reopen of the sheet) names another nonce and is dropped.
+      if (typeof token !== 'string' || !token || nonce === null || nonceClaim(token) !== nonce) {
+        return;
+      }
       const used = nonce;
       // A new nonce before the button can be used again.
-      const ready = trySetUp();
-      const token = response?.credential;
-      if (typeof token === 'string' && token && used) {
-        handlers.current.onCredential({ token, nonce: used });
-      }
-      if (!ready) handlers.current.onUnavailable();
+      const again = setUp();
+      handlers.current.onCredential({ token, nonce: used });
+      // Practically unreachable (the generator worked a moment ago); the
+      // button then can no longer be used, so it says so.
+      if (!again) handlers.current.onUnavailable();
     }
 
     loadScript(GIS_URL).then(
       () => {
-        if (live && !trySetUp()) handlers.current.onUnavailable();
+        if (live && !setUp()) handlers.current.onUnavailable();
       },
       () => {
         if (live) handlers.current.onUnavailable();
@@ -116,8 +155,21 @@ function GoogleWebButton({
     );
     return () => {
       live = false;
+      ready.current = null;
     };
-  }, [clientId, dark, width]);
+    // `draw` reads refs only, so the client id alone re-initialises.
+  }, [clientId]);
+
+  // A theme or width change redraws the button, with the same initialisation.
+  useEffect(() => {
+    const id = ready.current;
+    if (!id) return;
+    try {
+      draw(id);
+    } catch {
+      handlers.current.onUnavailable();
+    }
+  }, [dark, width]);
 
   return (
     <View

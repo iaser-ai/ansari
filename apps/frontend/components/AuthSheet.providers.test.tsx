@@ -38,14 +38,30 @@ vi.mock('@/components/PressableScale', async () => {
 });
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
 vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
+// By default the sheet is gone the moment it closes. With `leaving` set it
+// stays mounted after closing, as the real `Sheet` does through its exit
+// animation, until `exit()` (its `onExited`).
+const sheet = vi.hoisted(() => ({ leaving: false, exited: null as null | (() => void) }));
 vi.mock('@/components/Sheet', () => ({
-  Sheet: ({ open, header, children }: { open: boolean; header: React.ReactNode; children: React.ReactNode }) =>
-    open ? (
-      <div data-testid="sheet">
+  Sheet: ({
+    open,
+    header,
+    children,
+    onExited,
+  }: {
+    open: boolean;
+    header: React.ReactNode;
+    children: React.ReactNode;
+    onExited?: () => void;
+  }) => {
+    sheet.exited = onExited ?? null;
+    return open || sheet.leaving ? (
+      <div data-testid="sheet" data-open={String(open)}>
         {header}
         {children}
       </div>
-    ) : null,
+    ) : null;
+  },
 }));
 
 const auth = vi.hoisted(() => ({
@@ -69,8 +85,12 @@ const google = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/providers/google', () => google);
 
+const gisMounts = vi.hoisted(() => ({ count: 0 }));
 function FakeGisButton(props: GisProps) {
   gis.props = props;
+  React.useEffect(() => {
+    gisMounts.count += 1;
+  }, []);
   return <div data-testid="gis-button" data-disabled={String(props.disabled)} />;
 }
 
@@ -133,6 +153,8 @@ const isDisabled = (element: HTMLElement) =>
 beforeEach(() => {
   google.googleSignIn = { kind: 'rendered', Button: FakeGisButton };
   gis.props = null;
+  gisMounts.count = 0;
+  sheet.leaving = false;
 });
 
 afterEach(() => {
@@ -427,5 +449,47 @@ describe('a result that arrives after the card closed', () => {
     await act(async () => posting.reject(new AuthError(REFUSED_APPLE, 401, 'sign-in-social')));
     expect(note()).toBeNull();
     expect(isDisabled(screen.getByTestId('auth-submit'))).toBe(false);
+  });
+});
+
+describe('Google credentials and a card that stays mounted while it leaves', () => {
+  beforeEach(() => {
+    configure();
+    sheet.leaving = true;
+  });
+
+  const credential = { token: 'google.token', nonce: 'g'.repeat(64) };
+
+  it('a credential that arrives while the card is leaving is dropped', () => {
+    raise();
+    act(() => closeAuthSheet());
+    expect(screen.getByTestId('sheet').getAttribute('data-open')).toBe('false');
+    // The button is still mounted, with the props the closed card gave it.
+    act(() => gis.props?.onCredential(credential));
+    expect(auth.submitProviderToken).not.toHaveBeenCalled();
+  });
+
+  it('closed and reopened before the exit ends: the button is remounted, and the old one is not heard', async () => {
+    raise();
+    const old = gis.props;
+    expect(gisMounts.count).toBe(1);
+    act(() => closeAuthSheet());
+    act(() => openAuthSheet('login'));
+    expect(gisMounts.count).toBe(2);
+    act(() => old?.onCredential(credential));
+    expect(auth.submitProviderToken).not.toHaveBeenCalled();
+    // The new button is heard.
+    act(() => gis.props?.onCredential(credential));
+    expect(auth.submitProviderToken).toHaveBeenCalledWith('google', credential);
+    await waitFor(() => expect(mode).toBeNull());
+  });
+
+  it('after the exit, the card opens clean and its button is heard', () => {
+    raise();
+    act(() => closeAuthSheet());
+    act(() => sheet.exited?.());
+    act(() => openAuthSheet('login'));
+    act(() => gis.props?.onCredential(credential));
+    expect(auth.submitProviderToken).toHaveBeenCalledTimes(1);
   });
 });

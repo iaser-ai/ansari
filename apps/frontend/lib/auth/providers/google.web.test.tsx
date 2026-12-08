@@ -74,6 +74,15 @@ function mount(props: Partial<GoogleRenderedButtonProps> = {}) {
 
 const lastCallback = () => inits[inits.length - 1]?.callback;
 
+/** An ID-token-shaped credential whose payload carries `nonce`. */
+function credential(nonce: string | undefined, label = 'x'): string {
+  const payload = btoa(JSON.stringify({ nonce, label }))
+    .replace(/=+$/, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  return `header.${payload}.sig-${label}`;
+}
+
 beforeEach(async () => {
   vi.resetModules();
   document.head.innerHTML = '';
@@ -143,22 +152,86 @@ describe('the button', () => {
   it("a credential is handed on with that attempt's nonce; the next attempt has a new one", async () => {
     mount();
     await answerScript(true);
-    const firstNonce = inits[0]?.nonce;
-    act(() => lastCallback()?.({ credential: 'google.token.one' }));
-    expect(onCredential).toHaveBeenLastCalledWith({ token: 'google.token.one', nonce: firstNonce });
+    const firstNonce = inits[0]?.nonce as string;
+    const one = credential(firstNonce, 'one');
+    act(() => lastCallback()?.({ credential: one }));
+    expect(onCredential).toHaveBeenLastCalledWith({ token: one, nonce: firstNonce });
     // Re-initialised with a new nonce before the button can be used again.
     expect(inits).toHaveLength(2);
-    const secondNonce = inits[1]?.nonce;
+    const secondNonce = inits[1]?.nonce as string;
     expect(secondNonce).not.toBe(firstNonce);
-    act(() => lastCallback()?.({ credential: 'google.token.two' }));
-    expect(onCredential).toHaveBeenLastCalledWith({ token: 'google.token.two', nonce: secondNonce });
+    const two = credential(secondNonce, 'two');
+    act(() => lastCallback()?.({ credential: two }));
+    expect(onCredential).toHaveBeenLastCalledWith({ token: two, nonce: secondNonce });
+    expect(onCredential).toHaveBeenCalledTimes(2);
     expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('a credential minted for another nonce (an earlier initialisation) is dropped', async () => {
+    mount();
+    await answerScript(true);
+    const firstNonce = inits[0]?.nonce as string;
+    act(() => lastCallback()?.({ credential: credential(firstNonce, 'one') }));
+    expect(onCredential).toHaveBeenCalledTimes(1);
+    // The same popup's nonce again, a stranger's, none, and a non-JWT.
+    for (const stale of [credential(firstNonce, 'again'), credential('n'.repeat(64)), credential(undefined), 'not-a-jwt']) {
+      act(() => lastCallback()?.({ credential: stale }));
+    }
+    expect(onCredential).toHaveBeenCalledTimes(1);
+    expect(inits).toHaveLength(2);
+  });
+
+  it('a theme or width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {
+    const view = mount();
+    await answerScript(true);
+    const nonce = inits[0]?.nonce as string;
+    const { googleSignIn } = mod;
+    if (googleSignIn.kind !== 'rendered') throw new Error('expected the rendered button');
+    const Button = googleSignIn.Button;
+    view.rerender(
+      <Button clientId="web.apps.googleusercontent.com" dark disabled={false} onCredential={onCredential} onUnavailable={onUnavailable} />,
+    );
+    expect(inits).toHaveLength(1);
+    expect(renders).toHaveLength(2);
+    expect(renders[1]?.options).toMatchObject({ theme: 'filled_black' });
+    const token = credential(nonce, 'in-flight');
+    act(() => lastCallback()?.({ credential: token }));
+    expect(onCredential).toHaveBeenCalledWith({ token, nonce });
+  });
+
+  it('a new client id re-initialises', async () => {
+    const view = mount();
+    await answerScript(true);
+    const { googleSignIn } = mod;
+    if (googleSignIn.kind !== 'rendered') throw new Error('expected the rendered button');
+    const Button = googleSignIn.Button;
+    view.rerender(
+      <Button clientId="other.apps.googleusercontent.com" dark={false} disabled={false} onCredential={onCredential} onUnavailable={onUnavailable} />,
+    );
+    await act(async () => {});
+    expect(inits.map((init) => init.client_id)).toEqual([
+      'web.apps.googleusercontent.com',
+      'other.apps.googleusercontent.com',
+    ]);
+  });
+
+  it('if the fresh nonce cannot be had after a credential: the credential still goes, the button says unavailable, and the old nonce is never reused', async () => {
+    mount();
+    await answerScript(true);
+    const nonce = inits[0]?.nonce as string;
+    vi.stubGlobal('crypto', undefined);
+    act(() => lastCallback()?.({ credential: credential(nonce, 'one') }));
+    expect(onCredential).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    act(() => lastCallback()?.({ credential: credential(nonce, 'two') }));
+    expect(onCredential).toHaveBeenCalledTimes(1);
   });
 
   it('a callback with no credential hands nothing on', async () => {
     mount();
     await answerScript(true);
     act(() => lastCallback()?.({}));
+    act(() => lastCallback()?.({ credential: 42 }));
     expect(onCredential).not.toHaveBeenCalled();
   });
 
@@ -167,7 +240,7 @@ describe('the button', () => {
     await answerScript(true);
     const callback = lastCallback();
     view.unmount();
-    callback?.({ credential: 'late.token' });
+    callback?.({ credential: credential(inits[0]?.nonce, 'late') });
     expect(onCredential).not.toHaveBeenCalled();
     expect(inits).toHaveLength(1);
   });
