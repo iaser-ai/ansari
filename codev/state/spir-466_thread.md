@@ -141,3 +141,7 @@
 - Phase 2 review, iteration 2: Claude approved; Codex asked for two changes, both done. Every fetched key must resolve for RS256 through the verifier's own resolver (so alg, use and key_ops are honoured), or the set is refused. Hand-over entries expire on their own unref'd timer. All of it is mutation-checked.
 - Architect, 11:29: #470 is not merged (PR #477 awaits the owner), so phase 3 builds its own narrow handler on the exact social path, named and shaped like #477's exports for a later swap. The race loser (401 OAUTH_LINK_ERROR 'unable to create user') becomes the 503 fixed body in that handler, with five conditions (see phase 3).
 - Phase 2 review, iteration 3: Claude approved; Codex asked for per-hand-over expiry in VerifiedTokens (a re-verification must never extend an orphan). Done and mutation-checked.
+- **Phase 2 closed** by porch force-advance at the iteration ceiling (Claude approved all three rounds; every Codex point fixed). 4616f1eb was not model-reviewed; the architect has been asked to read it.
+- **Next:** phase 3, under the 11:29 rulings.
+- **Pending with the architect:** whether a key-fetch outage answers 503 (not counted) and logs a warning; all-or-nothing key sets vs an RS256-usable subset.
+- **Pending stop rules:** Apple docs (before phase 4; createFixedWindowTally from #470 is also asked about then); native build check, needs O5 (before phase 6).
