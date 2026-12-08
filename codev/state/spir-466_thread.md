@@ -260,3 +260,9 @@
 - The over-the-air launch safety now has its own tests:
   - components/AuthSheet.lazy-native.test.tsx runs the real sheet and the real context with the iOS provider files and each native module throwing on evaluation. Importing evaluates none; each first tap is unavailable. A static-import mutation fails it.
   - tests/native-lazy-imports.test.ts pins at source level that the native packages are reached only through import().
+- Phase 6 review, iteration 1: Codex REQUEST_CHANGES, Claude COMMENT (Gemini skipped). All fixed in 2c828947:
+  - a Google attempt waits, bounded at 3 s, for a sign-out's clearing;
+  - checkPlayServices(false) is explicit;
+  - the cancel check is defensive;
+  - Dockerfile.web no longer takes the two iOS-only variables, so the 4.8 check cannot fail a web export.
+  - FOR PHASE 8: the runbook says the web service takes only EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID and EXPO_PUBLIC_APPLE_SERVICES_ID (plus the URLs), and the EAS environments take all four.
