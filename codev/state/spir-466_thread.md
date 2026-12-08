@@ -254,3 +254,9 @@
 - Lazy loading uses `await import()`, as #406 did. Metro bundles the module but evaluates it on first use, and vi.mock can intercept it (it cannot intercept require).
 - Tests: the Google library contract test (its installed JavaScript with only react-native-nitro-modules stubbed); native provider suites. The bundle check is now armed: the iOS bundle carries ExpoAppleAuthentication, ExpoCrypto and NitroGoogleSignin, and the web bundle none.
 - Frontend: 79 files, 1011 tests.
+- ARCHITECT 16:22:
+  - Run porch done now, and go on to phase 7 on approval.
+  - The stop rule moves to gate the PR (departures row 15): no PR approval request until both EAS results are in the review. A failed build means stop, tell the architect, and build nothing further on the Google library.
+- The over-the-air launch safety now has its own tests:
+  - components/AuthSheet.lazy-native.test.tsx runs the real sheet and the real context with the iOS provider files and each native module throwing on evaluation. Importing evaluates none; each first tap is unavailable. A static-import mutation fails it.
+  - tests/native-lazy-imports.test.ts pins at source level that the native packages are reached only through import().
