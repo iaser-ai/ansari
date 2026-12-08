@@ -1,9 +1,33 @@
 id: '466'
 title: google-and-apple-sign-in-end-t
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: Account router answers exact spellings only
+    status: in_progress
+  - id: phase_2
+    title: Provider configuration and Ansari's ID-token verifier
+    status: pending
+  - id: phase_3
+    title: Open POST /sign-in/social with its shape, spelling and limit rules
+    status: pending
+  - id: phase_4
+    title: Disconnect Apple at account deletion (S10, server)
+    status: pending
+  - id: phase_5
+    title: Shared client and web sign-in
+    status: pending
+  - id: phase_6
+    title: Native iOS and Android sign-in
+    status: pending
+  - id: phase_7
+    title: Deletion with Apple on web and iOS
+    status: pending
+  - id: phase_8
+    title: Docs, operator runbook and release steps
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -20,11 +44,13 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T08:40:22.845Z'
+updated_at: '2026-12-08T08:40:44.324Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
     acknowledged_at: '2026-12-08T08:08:45.520Z'
+  - boundary: enter:implement
+    at: '2026-12-08T08:40:44.323Z'
