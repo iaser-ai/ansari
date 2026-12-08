@@ -1,0 +1,189 @@
+// POST /api/auth/sign-in/social, answered by apps/auth itself (#466) so it sees
+// every final answer. Mounted before Better Auth's router for every request
+// whose canonical path is the route, whatever its spelling or method. In order:
+//
+// 1. Refusal limit (S6): this IP at SIGN_IN_SOCIAL_REFUSED_PER_IP gets 429.
+// 2. One spelling (S1): a raw path (query aside) other than the exact string
+//    is the empty 404. Leaving the block list took the route out of
+//    blockedPaths' variant refusal; this keeps that cover, so a variant never
+//    reaches the route under another spelling and skips S2 or the limits.
+// 3. Shape (S2, the part decided on headers and URL alone; POST only, any
+//    other method is Better Auth's to refuse): the media type is
+//    application/json, any case, with no parameter or charset=utf-8 only, and
+//    the query carries nothing but one optional `src`. The body is checked by
+//    packages/auth's before hook.
+// 4. Better Auth, through a catching handler shaped like #470's `authHandler`
+//    (PR #477), so the swap to its export is one line.
+// 5. What leaves: any 3xx or 5xx, and the loser of two simultaneous first
+//    sign-ins (below), becomes 503 with the fixed body, no Location, no
+//    Set-Cookie. No redirect can leave the path; the app says "Couldn't reach
+//    Ansari", and trying again is right.
+// 6. Counting: only a final 4xx other than 429 is a refusal. A 2xx, the 503s
+//    and any 429 never count, so an outage cannot lock out a carrier's shared
+//    address.
+//
+// Until #470 lands, a failing database write inside Better Auth is still
+// printed raw by better-call before this handler sees the 500 (better-call
+// 1.4.6 router.mjs:94); the answer here is the 503 all the same.
+import type { Auth, Db } from '@ansari/auth';
+import { toNodeHandler } from 'better-auth/node';
+import type { NextFunction, Request, Response } from 'express';
+
+import { createSocialLimiter } from '../limits/social-limiter';
+import { canonicalPath } from '../middleware/blocked-paths';
+import { singleIp } from '../middleware/client-ip';
+
+export const SOCIAL_SIGN_IN_PATH = '/api/auth/sign-in/social';
+
+/** The one 503 body: a database outage, a key outage, a redirect, the race loser. */
+export const SERVICE_UNAVAILABLE_BODY = { code: 'SERVICE_UNAVAILABLE' } as const;
+/** The same body S2's before hook answers (packages/auth social/shape.ts). */
+export const INVALID_REQUEST_BODY = { message: 'Invalid sign-in request', code: 'INVALID_SOCIAL_REQUEST' } as const;
+
+/**
+ * better-auth 1.7.29's message when it cannot create the user, returned as
+ * `{error}` by handleOAuthUserInfo and answered by the route as 401
+ * OAUTH_LINK_ERROR (api/routes/sign-in.mjs:210-213). It has three sources in
+ * dist/oauth2/link-account.mjs, and "try again" is right or harmless for each:
+ * - :352, a non-API error while creating the user and account in one
+ *   transaction. Either the unique email or (provider, account_id) was lost
+ *   to a request that created them first (the race loser: trying again signs
+ *   in to that account), or the database failed mid-insert (an outage: 503 is
+ *   the truthful answer).
+ * - :334, createUser returned null, which only a `user.create.before` hook
+ *   returning false causes. Ansari's hook never does: it returns data or throws
+ *   an APIError, which passes through at :349. Unreachable here.
+ * - :359, no user after the branches, which 1.7.29's branches never leave.
+ *   Unreachable here.
+ * Pinned by tests/social-sign-in.test.ts, so a reworded message fails by name.
+ */
+export const UNABLE_TO_CREATE_USER = 'unable to create user';
+
+/** `name: <where>` in logs and, after #470, the reporter's `where`. */
+export const SOCIAL_SIGN_IN = 'social-sign-in';
+
+/** #470's reporter signature (PR #477 server-errors.ts); a log-only stand-in until it lands. */
+export type ReportServerError = (where: string, err: unknown) => void;
+
+type FetchHandler = (request: globalThis.Request) => Promise<globalThis.Response>;
+
+/** `{name, code}` only: a driver error's message can carry the email. */
+function errorMeta(err: unknown): { name: string; code?: unknown } {
+  if (!(err instanceof Error)) return { name: 'unknown' };
+  const own = (err as { code?: unknown }).code;
+  const cause = (err.cause as { code?: unknown } | undefined)?.code;
+  return { name: err.name, code: own ?? cause };
+}
+
+/**
+ * Shaped like #470's `authHandler(handle, report)`: a throw is logged
+ * `{name, code}`, reported, and answered with an empty 500; an answer of 500
+ * or more is logged by status and reported. Replaced by #470's export once it
+ * merges.
+ */
+export function authHandler(handle: FetchHandler, report: ReportServerError): FetchHandler {
+  return async (request) => {
+    let response: globalThis.Response;
+    try {
+      response = await handle(request);
+    } catch (err) {
+      console.error(`${SOCIAL_SIGN_IN} failed:`, errorMeta(err));
+      report(SOCIAL_SIGN_IN, err);
+      return new globalThis.Response(null, { status: 500, statusText: 'Internal Server Error' });
+    }
+    if (response.status >= 500) {
+      console.error(`${SOCIAL_SIGN_IN} answered ${response.status}`);
+      report(SOCIAL_SIGN_IN, Object.assign(new Error(), { name: 'APIError', code: response.status }));
+    }
+    return response;
+  };
+}
+
+const jsonResponse = (status: number, body: object) =>
+  new globalThis.Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** True for the race loser's answer exactly: 401, OAUTH_LINK_ERROR, that message, byte for byte. */
+async function isRaceLoser(response: globalThis.Response): Promise<boolean> {
+  if (response.status !== 401) return false;
+  try {
+    const body = (await response.clone().json()) as { code?: unknown; message?: unknown };
+    return body.code === 'OAUTH_LINK_ERROR' && body.message === UNABLE_TO_CREATE_USER;
+  } catch {
+    return false;
+  }
+}
+
+/** Step 5: what may leave the path. */
+export async function finalAnswer(response: globalThis.Response): Promise<globalThis.Response> {
+  if ((response.status >= 300 && response.status < 400) || response.status >= 500 || (await isRaceLoser(response))) {
+    return jsonResponse(503, SERVICE_UNAVAILABLE_BODY);
+  }
+  return response;
+}
+
+const JSON_TYPE = /^application\/json\s*(?:;\s*charset\s*=\s*"?utf-8"?\s*)?$/i;
+
+/** Step 3: true when the media type and query are what the app sends. */
+export function admissibleRequest(req: Request): boolean {
+  const type = req.headers['content-type'];
+  if (typeof type !== 'string' || !JSON_TYPE.test(type.trim())) return false;
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '';
+  if (query === '') return true;
+  const params = [...new URLSearchParams(query)];
+  return params.length === 1 && params[0]?.[0] === 'src';
+}
+
+export type SocialSignInOptions = {
+  /** Production refuses a request with no usable X-Real-IP (400), as for the router. */
+  production: boolean;
+  now?: () => number;
+  report?: ReportServerError;
+};
+
+export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: SocialSignInOptions) {
+  const limiter = createSocialLimiter(db, options.now);
+  const report: ReportServerError = options.report ?? (() => {});
+  const guarded = authHandler((request) => auth.handler(request), report);
+
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (canonicalPath(req.originalUrl) !== SOCIAL_SIGN_IN_PATH) return next();
+    const realIp = req.headers['x-real-ip'];
+
+    const answer = async () => {
+      if (options.production && !singleIp(realIp)) {
+        res.status(400).json({ message: 'Client IP unavailable' });
+        return;
+      }
+      const retryAfter = await limiter.blocked(realIp);
+      if (retryAfter !== null) {
+        res.status(429).set('X-Retry-After', String(retryAfter)).json({ message: 'Too many requests. Please try again later.' });
+        return;
+      }
+      if ((req.originalUrl.split('?', 1)[0] ?? '') !== SOCIAL_SIGN_IN_PATH) {
+        await limiter.record(realIp);
+        res.status(404).end();
+        return;
+      }
+      // Another method goes on to Better Auth, which refuses it as it always has.
+      if (req.method === 'POST' && !admissibleRequest(req)) {
+        await limiter.record(realIp);
+        res.status(400).json(INVALID_REQUEST_BODY);
+        return;
+      }
+      let status = 0;
+      await toNodeHandler(async (request: globalThis.Request) => {
+        const response = await finalAnswer(await guarded(request));
+        status = response.status;
+        return response;
+      })(req, res);
+      if (status >= 400 && status < 500 && status !== 429) await limiter.record(realIp);
+    };
+
+    answer().catch((err: unknown) => {
+      // The limiter's database failing is an outage, never a refusal.
+      console.error(`${SOCIAL_SIGN_IN} failed:`, errorMeta(err));
+      report(SOCIAL_SIGN_IN, err);
+      if (!res.headersSent) res.status(503).json(SERVICE_UNAVAILABLE_BODY);
+    });
+  };
+}

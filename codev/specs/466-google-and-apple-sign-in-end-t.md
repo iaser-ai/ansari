@@ -110,8 +110,17 @@ Answers other than 200, and the fixed copy the app shows for each:
 | Banned user | 403 `BANNED_USER` | the existing copy for a banned email sign-in |
 | Too many attempts | 429 | the existing "Too many attempts. Please wait a minute and try again." |
 | Network failure, timeout or 5xx | none | the existing "Couldn't reach Ansari. Check your connection and try again." |
+| The loser of two simultaneous first sign-ins with one identity *(added after approval)* | 503, the fixed body `{"code":"SERVICE_UNAVAILABLE"}`, not counted as a refusal | the line above; trying again signs the person in |
 
 No refusal creates or changes a row in `users`, `account` or `session`.
+
+*The race loser (added after approval, architect's ruling 2026-12-08).*
+- **The case:** when two requests carry one new identity at once, better-auth 1.7.29 answers the one that loses the unique insert 401 `OAUTH_LINK_ERROR` with the message `unable to create user` (`dist/oauth2/link-account.mjs:352`).
+- **The answer:** apps/auth turns exactly that answer into the 503 above, decided on the server, so the client still chooses copy from status and code alone.
+- **Other sources of the message at 1.7.29:**
+  - a database failure mid-insert, where 503 is the truthful answer;
+  - `link-account.mjs:334` and `:359`, which Ansari's configuration cannot reach.
+- **The match is exact:** every other `OAUTH_LINK_ERROR`, the existing-email answer among them, stays the byte-identical 401.
 
 **A provider sign-in is never joined to an existing account at sign-in** (D1, option A; owner's ruling, 2026-12-08). When the token's email already belongs to an Ansari account, and no account row with that `(provider, sub)` exists, the sign-in is refused. This holds whatever that account is, and however its `email_verified` is set.
 

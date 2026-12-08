@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { PGlite } from '@electric-sql/pglite';
+import { APIError } from 'better-auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createAuth, stripProviderTokens, type Auth, type EmailMessage } from '../../src/index';
@@ -77,7 +78,22 @@ type SignInOptions = {
 };
 
 async function signIn(provider: 'google' | 'apple', token: string, opts: SignInOptions = {}): Promise<Answer> {
-  const res = await auth.api.signInSocial({
+  // A before-hook refusal (S2) is thrown even with asResponse: it is rethrown
+  // outside the endpoint's own catch (better-auth 1.7.29 dist/api/dispatch.mjs:
+  // 106-108 vs :255). Over HTTP the router answers it with its own status.
+  let res: Response;
+  try {
+    res = await callSignIn(provider, token, opts);
+  } catch (err) {
+    if (!(err instanceof APIError)) throw err;
+    return { status: err.statusCode, body: err.body as Record<string, unknown> };
+  }
+  const text = await res.text();
+  return { status: res.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : null };
+}
+
+async function callSignIn(provider: 'google' | 'apple', token: string, opts: SignInOptions): Promise<Response> {
+  return auth.api.signInSocial({
     body: {
       provider,
       idToken: { token, nonce: opts.nonce ?? NONCE, ...(opts.user ? { user: opts.user } : {}), ...opts.extra },
@@ -85,8 +101,6 @@ async function signIn(provider: 'google' | 'apple', token: string, opts: SignInO
     headers: new Headers({ 'X-Ansari-Client': opts.client ?? 'askansari-web' }),
     asResponse: true,
   });
-  const text = await res.text();
-  return { status: res.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : null };
 }
 
 const google = async (claims = googleClaims(), opts?: SignInOptions) => signIn('google', await signToken(claims, { key: gKey }), opts);
@@ -146,12 +160,7 @@ async function copiedUser(email: string): Promise<string> {
 describe('a new person', () => {
   it('Google: one user row, one account row with no provider token, one session', async () => {
     const claims = googleClaims({ email: 'New.Person@Gmail.com', aud: GOOGLE_WEB, azp: GOOGLE_ANDROID });
-    // Tokens the route would store unverified (S2 refuses them over HTTP from
-    // phase 3); the create hook nulls them whatever arrives (S5).
-    const answer = await google(claims, {
-      client: 'askansari-android',
-      extra: { accessToken: 'ya29.access', refreshToken: '1//refresh', expiresAt: Date.now() + 3_600_000 },
-    });
+    const answer = await google(claims, { client: 'askansari-android' });
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({ redirect: false, token: expect.any(String), user: { email: 'new.person@gmail.com' } });
 
@@ -238,16 +247,13 @@ describe('a returning person', () => {
     expect(await sessionsOf(user!.id)).toBe(3);
   });
 
-  it('a returning sign-in carrying provider tokens writes no account update (updateAccountOnSignIn: false)', async () => {
-    const sub = nextSub('tokens');
-    expect((await google(googleClaims({ sub, email: 'tokens@gmail.com' }))).status).toBe(200);
-    const user = await userByEmail('tokens@gmail.com');
-    const before = await accountsOf(user!.id);
-    const answer = await google(googleClaims({ sub, email: 'tokens@gmail.com' }), {
-      extra: { accessToken: 'ya29.second', refreshToken: '1//second' },
-    });
-    expect(answer.status).toBe(200);
-    expect(await accountsOf(user!.id)).toEqual(before);
+  it('provider tokens in the request are refused by S2 before anything is written (phase 3)', async () => {
+    const before = await snapshot();
+    for (const extra of [{ accessToken: 'ya29.x' }, { refreshToken: '1//x' }, { expiresAt: Date.now() + 3_600_000 }]) {
+      const answer = await google(googleClaims({ email: 'tokens@gmail.com' }), { extra });
+      expect(answer).toEqual({ status: 400, body: { message: 'Invalid sign-in request', code: 'INVALID_SOCIAL_REQUEST' } });
+    }
+    expect(await snapshot()).toEqual(before);
   });
 });
 
@@ -339,6 +345,30 @@ describe('refused before any row', () => {
 });
 
 describe('the token-nulling hook is scoped to google and apple', () => {
+  it('a google or apple row created with provider tokens is stored without them (defence in depth behind S2)', async () => {
+    const context = await auth.$context;
+    await auth.api.signUpEmail({ body: { email: 'hook-direct@gmail.com', password: PASSWORD, name: 'Hook' } });
+    const user = await userByEmail('hook-direct@gmail.com');
+    for (const providerId of ['google', 'apple']) {
+      await context.internalAdapter.createAccount({
+        userId: user!.id as string,
+        providerId,
+        accountId: `${providerId}-direct`,
+        accessToken: 'ya29.x',
+        refreshToken: '1//x',
+        idToken: 'eyJ.x.y',
+        accessTokenExpiresAt: new Date(),
+        refreshTokenExpiresAt: new Date(),
+        scope: 'openid email',
+      });
+    }
+    const rowsOut = (await accountsOf(user!.id)).filter((a) => a.provider_id !== 'credential');
+    expect(rowsOut).toHaveLength(2);
+    for (const row of rowsOut) {
+      expect(row).toMatchObject({ access_token: null, refresh_token: null, id_token: null, access_token_expires_at: null, refresh_token_expires_at: null, scope: null });
+    }
+  });
+
   it('passes every other row through as the same object', () => {
     const credential = { providerId: 'credential', password: 'hash', accessToken: 'kept', idToken: 'kept' };
     expect(stripProviderTokens(credential)).toBe(credential);

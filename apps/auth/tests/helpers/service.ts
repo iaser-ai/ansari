@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import type { Auth, Db, EmailMessage, Mailer } from '@ansari/auth';
+import type { Auth, Db, EmailMessage, Mailer, SocialDeps } from '@ansari/auth';
 
 import {
   drizzleFor,
@@ -14,7 +14,7 @@ import {
   setAuthEnv,
 } from '../../../../packages/auth/tests/helpers/auth-db';
 import type { FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
-import { createApp, createServiceAuth } from '../../src/app';
+import { createApp, createServiceAuth, type AppOptions } from '../../src/app';
 import type { VerifyOptions } from '../../src/routes/service-verify';
 import type { ExchangeOptions } from '../../src/routes/whatsapp';
 
@@ -43,6 +43,10 @@ export type ServiceOptions = {
   exchange?: ExchangeOptions;
   /** The verify route's alerts (per served service) and clock. */
   verify?: VerifyOptions;
+  /** Google and Apple (#466): the key fetch, clock and log writers. */
+  socialDeps?: SocialDeps;
+  /** The social sign-in path's clock and reporter. */
+  social?: AppOptions['social'];
 };
 
 function listen(app: { listen: (port: number, cb: () => void) => Server }): Promise<Server> {
@@ -76,8 +80,14 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     alert: options.alert,
     failedSignInAlert: options.failedSignInAlert,
     mailer: options.mailer ?? capture,
+    social: options.socialDeps,
   });
-  const appOptions = { production: options.production ?? false, exchange: options.exchange, verify: options.verify };
+  const appOptions = {
+    production: options.production ?? false,
+    exchange: options.exchange,
+    verify: options.verify,
+    social: options.social,
+  };
   const publicServer = await listen(createApp({ auth, db }, appOptions));
   return {
     client,

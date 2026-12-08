@@ -134,12 +134,35 @@ export const LONGEST_WINDOW = Math.max(
  * ceilings are sized. A rule here would be `{ window: 60, max: N }` in place of
  * `false`. No number is chosen without B-1 and B-4.
  */
-export const ROUTER_RULES: Readonly<Record<string, false>> = {
+/**
+ * Google and Apple ID-token sign-in (#466, S6), every request per client IP: a
+ * ceiling. This is the one per-IP rule on apps/auth's router, and it is safe
+ * where the others are not: apps/api's /v2/users layer never calls
+ * `/sign-in/social`; the app calls it directly, so the IP is the person's.
+ * Many phones can share one public address behind a mobile carrier, so it is
+ * high; the refusal limit below is the one that bounds guessing. It replaces
+ * better-auth's built-in 3 per 10 s for `/sign-in*` (`customRules` is applied
+ * after the special rules, better-auth 1.7.29
+ * `dist/api/rate-limiter/index.mjs:262-278`).
+ */
+export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
+
+/**
+ * `/sign-in/social`, REFUSED attempts per client IP (#466, S6), counted by
+ * apps/auth on the final answer: only a 4xx other than 429. At the limit the
+ * route answers 429 for the rest of the window. A successful sign-in, a 503
+ * (a database or key-endpoint outage) and a 429 never count, so a person who
+ * signs in, or an outage, never spends it.
+ */
+export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
+
+export const ROUTER_RULES: Readonly<Record<string, false | LimitRule>> = {
   '/sign-in/email': false,
   '/sign-up/email': false,
   '/request-password-reset': false,
   '/reset-password': false,
   '/token': false,
+  '/sign-in/social': SIGN_IN_SOCIAL_PER_IP,
 };
 
 // Service keys (spec 329). These limits live in each key's own row (the

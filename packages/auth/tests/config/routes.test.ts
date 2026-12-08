@@ -13,8 +13,10 @@ import {
   UNUSED_AUTH_ROUTE_PREFIXES,
   UNUSED_PARAMETRIC_AUTH_PATHS,
   USED_AUTH_PATHS,
+  resetEnvCache,
   type Auth,
 } from '../../src/index';
+import { clearSocialEnv, SOCIAL_ENV } from '../social/helpers';
 import { drizzleFor, migrate, setAuthEnv } from '../helpers/auth-db';
 import { BASE, call, signIn } from '../helpers/http';
 
@@ -36,16 +38,16 @@ type Endpoint = {
   options?: { method?: string | string[]; metadata?: { SERVER_ONLY?: boolean } };
 };
 
-const endpoints = () => Object.entries(auth.api as unknown as Record<string, Endpoint>);
+const endpoints = (instance: Auth = auth) => Object.entries(instance.api as unknown as Record<string, Endpoint>);
 
 /**
  * What better-call's router registers (better-call 1.4.6 `dist/router.mjs`,
  * `createRouter`): an endpoint with options and a path that is not
  * `metadata.SERVER_ONLY`, once per method. Path → its methods, sorted.
  */
-function routed(): Record<string, string> {
+function routed(instance: Auth = auth): Record<string, string> {
   const methods = new Map<string, string[]>();
-  for (const [, e] of endpoints()) {
+  for (const [, e] of endpoints(instance)) {
     if (!e.options || !e.path || e.options.metadata?.SERVER_ONLY) continue;
     const m = e.options.method;
     methods.set(e.path, [...(methods.get(e.path) ?? []), ...(Array.isArray(m) ? m : [m ?? ''])]);
@@ -125,6 +127,19 @@ describe('every routed path is classified', () => {
     expect(Object.keys(INVENTORY)).toHaveLength(53);
   });
 
+  it('configuring Google and Apple adds no route: the inventory is the same with both providers (#466, S1)', () => {
+    try {
+      Object.assign(process.env, SOCIAL_ENV);
+      resetEnvCache();
+      const configured = createAuth(drizzleFor(client));
+      expect(Object.keys(configured.options.socialProviders ?? {}).sort()).toEqual(['apple', 'google']);
+      expect(routed(configured)).toEqual(INVENTORY);
+    } finally {
+      clearSocialEnv();
+      setAuthEnv(BASE);
+    }
+  });
+
   it('every routed path is in exactly one set: used, kept with no client, or refused', () => {
     const unclassified: string[] = [];
     const doubled: string[] = [];
@@ -143,14 +158,17 @@ describe('every routed path is classified', () => {
     }
   });
 
-  it('seven used, one kept with its reason, and the refused set as counted', () => {
+  it('eight used, one kept with its reason, and the refused set as counted', () => {
     expect([...USED_AUTH_PATHS].sort()).toEqual(
-      ['/jwks', '/request-password-reset', '/reset-password', '/sign-in/email', '/sign-out', '/sign-up/email', '/token']
+      ['/jwks', '/request-password-reset', '/reset-password', '/sign-in/email', '/sign-in/social', '/sign-out', '/sign-up/email', '/token']
     );
+    // #466 opens only /sign-in/social; the code flow's callback and error page stay refused.
+    expect(UNUSED_PARAMETRIC_AUTH_PATHS).toContain('/callback/:id');
+    expect(BLOCKED_AUTH_PATHS).toContain('/error');
     expect(Object.keys(KEPT_AUTH_PATHS)).toEqual(['/get-session']);
     for (const reason of Object.values(KEPT_AUTH_PATHS)) expect(reason.length).toBeGreaterThan(20);
-    // 15 admin + 5 api-key + change-email, update-user, change-password + 20 unused.
-    expect(BLOCKED_AUTH_PATHS).toHaveLength(43);
+    // 15 admin + 5 api-key + change-email, update-user, change-password + 19 unused.
+    expect(BLOCKED_AUTH_PATHS).toHaveLength(42);
     expect(new Set(BLOCKED_AUTH_PATHS).size).toBe(BLOCKED_AUTH_PATHS.length);
     expect(UNUSED_PARAMETRIC_AUTH_PATHS).toEqual(['/callback/:id', '/reset-password/:token']);
     expect(UNUSED_AUTH_ROUTE_PREFIXES).toEqual(['/callback/', '/reset-password/']);

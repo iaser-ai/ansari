@@ -7,7 +7,7 @@
 //   /api/whatsapp/session  the WhatsApp token exchange, bound to a service key
 //   /api/service/verify-key  the key verify route (#314, #441), for apps/api
 //   /health and the diag route
-import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer } from '@ansari/auth';
+import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer, type SocialDeps } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express, type Request, type Response } from 'express';
 
@@ -19,6 +19,7 @@ import { corsFor, mergeExposedHeaders } from './middleware/cors';
 import { ACCOUNT_PATH, accountRouter, accountSpellings } from './routes/account';
 import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
+import { socialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
 
@@ -32,6 +33,8 @@ export type AppOptions = {
   verify?: VerifyOptions;
   /** This deployment's ENVIRONMENT for both key routes (#314 Amendment 3); defaults to getEnv(). */
   environment?: Environment;
+  /** The social sign-in path's clock and 5xx reporter (#466); the defaults in production. */
+  social?: Omit<SocialSignInOptions, 'production'>;
 };
 
 const AUTH_ROUTE = '/api/auth{/*path}';
@@ -41,15 +44,17 @@ export type ServiceAuthOptions = {
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
   /** The reset-email transport; Resend by default. */
   mailer?: Mailer;
+  /** The providers' key fetch, clock and log writers (#466); the real ones by default. */
+  social?: SocialDeps;
 };
 
 /** The configured Better Auth instance with apps/auth's limiters as its hooks. */
 export function createServiceAuth(
   db: Db,
-  { alert, failedSignInAlert, mailer }: ServiceAuthOptions = {}
+  { alert, failedSignInAlert, mailer, social }: ServiceAuthOptions = {}
 ): Auth {
   const hooks = createPerimeterHooks({ db, alert, failedSignInAlert });
-  return createAuth(db, { ...hooks, mailer });
+  return createAuth(db, { ...hooks, mailer, social });
 }
 
 function isProduction(options: AppOptions): boolean {
@@ -86,6 +91,9 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // per-IP limits apply; each endpoint has a per-user budget instead.
   app.use(accountSpellings);
   app.use(ACCOUNT_PATH, accountRouter({ auth, db }));
+  // Google and Apple sign-in (#466): apps/auth answers every spelling of the
+  // path itself, ahead of the router, so it sees every final answer.
+  app.use(socialSignIn({ auth, db }, { production: isProduction(options), ...options.social }));
   // Better Auth reads the raw body, so no body parser runs before it.
   app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(auth));
   app.use(notFound);

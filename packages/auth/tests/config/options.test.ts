@@ -115,7 +115,7 @@ describe('createAuth() options', () => {
       '/change-password',
       ...UNUSED_AUTH_PATHS,
     ];
-    expect(UNUSED_AUTH_PATHS).toHaveLength(20);
+    expect(UNUSED_AUTH_PATHS).toHaveLength(19);
     expect(auth.options.disabledPaths).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);

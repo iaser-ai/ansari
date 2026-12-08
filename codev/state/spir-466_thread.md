@@ -145,3 +145,14 @@
 - **Next:** phase 3, under the 11:29 rulings.
 - **Pending with the architect:** whether a key-fetch outage answers 503 (not counted) and logs a warning; all-or-nothing key sets vs an RS256-usable subset.
 - **Pending stop rules:** Apple docs (before phase 4; createFixedWindowTally from #470 is also asked about then); native build check, needs O5 (before phase 6).
+
+## Phase 3 — open POST /sign-in/social (resume note, in progress)
+
+- Commit A, the main phase 3 change:
+  - the route moves to used (8 used / 42 blocked / 19 unused; the inventory is unchanged with both providers configured);
+  - S2's body allow-list in the before hook (the fixed 400);
+  - limits: 60/min per IP on the router, 10 refused/min per IP in apps/auth;
+  - apps/auth's exact-path handler (routes/social-sign-in.ts): the refusal limit, then one spelling, then the POST shape check (media type, query), then better-auth through an authHandler shaped like #477's, then any 3xx/5xx and the race loser becoming the fixed 503; a refusal is counted on the final answer (any 4xx other than 429).
+  - Tests: apps/auth/tests/social-sign-in.test.ts (the one-spelling matrix, the S2 rows, section 1 byte-identity, S6 counting, the 503 edge, the race loser, /token JWT verified against the JWKS), the S7 case in sentry-request-data.test.ts, and fact pins in packages/auth/tests/social/facts.test.ts. The one-spelling and S2 HTTP cases live there rather than in blocked-paths.test.ts and request-shapes.test.ts.
+- Commit C: S8. better-auth's own formCsrfMiddleware in the before hook (the library leaves /sign-in/social without it). Architect-approved.
+- Commit B: a key outage gives the fixed 503 via the before hook's availability check (a verifier throw would be swallowed into a 401). Architect-approved.

@@ -31,6 +31,7 @@ import { createResetPasswordSender, resendMailer, type Mailer } from './reset-em
 import * as schema from './schema';
 import { resolveSocialConfig } from './social/config';
 import { socialProviders, type SocialDeps } from './social/providers';
+import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
 
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
@@ -52,6 +53,7 @@ export * as users from './users';
 export * as serviceUsers from './service-users';
 export { resolveSocialConfig, type SocialConfig } from './social/config';
 export type { SocialDeps } from './social/providers';
+export { INVALID_SOCIAL_REQUEST, NONCE_MAX_LENGTH, NONCE_MIN_LENGTH, NAME_PART_MAX_LENGTH } from './social/shape';
 export * as whatsapp from './whatsapp';
 export * from './lifetimes';
 export {
@@ -236,6 +238,9 @@ export const USED_AUTH_PATHS: readonly string[] = [
   '/reset-password',
   '/sign-out',
   '/jwks',
+  // Google and Apple, ID-token mode only (#466): S2 refuses a request without
+  // `idToken`, so the browser code flow never starts.
+  '/sign-in/social',
 ];
 
 /**
@@ -268,7 +273,6 @@ export const UNUSED_AUTH_PATHS: readonly string[] = [
   '/revoke-session',
   '/revoke-sessions',
   '/send-verification-email',
-  '/sign-in/social',
   '/unlink-account',
   '/update-session',
   '/verify-email',
@@ -438,6 +442,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       before: createAuthMiddleware(async (ctx) => {
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
+        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx.body);
         if (ctx.path === '/reset-password') {
           return resetGuard(asBody(ctx.body), ctx.query, ctx.context);
         }
@@ -608,6 +613,17 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
   if (newPassword === undefined) return;
   const strength = checkPasswordStrength(newPassword);
   if (!strength.valid) throw weakPassword(strength.suggestions);
+}
+
+/**
+ * `/sign-in/social` (#466), in this order, nothing outbound before the last:
+ *
+ * 1. S2's shape (40/**
+ * `/sign-in/social` (#466): S2's shape. Anything but exactly what the app
+ * sends is the one fixed 400, before any verification or outbound request.
+ */
+function socialSignInGuard(body: unknown) {
+  if (!isSocialSignInBody(body)) throw invalidSocialRequest();
 }
 
 function invalidResetToken(): APIError {
