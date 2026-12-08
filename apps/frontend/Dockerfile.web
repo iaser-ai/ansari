@@ -13,7 +13,7 @@ WORKDIR /repo
 # EXPO_PUBLIC_* values are baked into the JS bundle at export time.
 # Railway service variables arrive here as build args. EXPO_PUBLIC_API_URL and
 # EXPO_PUBLIC_AUTH_URL are the app's two REQUIRED variables (lib/api/config.ts);
-# the four sign-in ids below are optional. The URLs are required in every
+# the two web sign-in ids below are optional. The URLs are required in every
 # environment (#317): the staging defaults in lib/api/config.ts are for local
 # `expo start`/`expo export` only, and an image must never fall back to them.
 # The guard below fails the build, naming the variable, when either is unset
@@ -22,15 +22,15 @@ WORKDIR /repo
 # service fails in seconds, before the install.
 ARG EXPO_PUBLIC_API_URL
 ARG EXPO_PUBLIC_AUTH_URL
-# Google and Apple sign-in (#466): optional public ids, baked in the same way.
-# Unset or blank, the provider's button is not offered; the guard below does
-# not require them. EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID and
-# EXPO_PUBLIC_APPLE_SIGN_IN only matter to the iOS build, which the web image
-# never is; they are accepted here so one set of service variables serves both.
+# Google and Apple sign-in on the web (#466): optional public ids, baked in
+# the same way. Unset or blank, the provider's button is not offered; the
+# guard below does not require them. The iOS-only two,
+# EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID and EXPO_PUBLIC_APPLE_SIGN_IN, are
+# deliberately NOT declared: an undeclared build arg never reaches the build,
+# and app.config.ts's Guideline 4.8 check would fail a web export given the
+# first without the second (tests/web-image.test.ts).
 ARG EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
-ARG EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
 ARG EXPO_PUBLIC_APPLE_SERVICES_ID
-ARG EXPO_PUBLIC_APPLE_SIGN_IN
 # A declared ARG is visible as an env var to RUN steps in this stage, so the
 # args above reach the guard and the export below without re-exporting via ENV.
 COPY apps/frontend/scripts/check-web-env.mjs /tmp/check-web-env.mjs

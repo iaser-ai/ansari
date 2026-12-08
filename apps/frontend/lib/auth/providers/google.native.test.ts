@@ -115,6 +115,8 @@ describe('configuration, before every attempt', () => {
       nonce: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(client.checkPlayServices).toHaveBeenCalledTimes(1);
+    // No Google resolution dialog: the app's own line is shown instead.
+    expect(client.checkPlayServices).toHaveBeenCalledWith(false);
     expect(client.checkPlayServices.mock.invocationCallOrder[0]).toBeLessThan(
       client.signIn.mock.invocationCallOrder[0] as number,
     );
@@ -225,6 +227,62 @@ describe('a cancel is the library’s own signal only', () => {
   ])('%s is unavailable', async (_label, error) => {
     client.signIn.mockRejectedValueOnce(error);
     expect(await start()).toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('a library whose shape changed', () => {
+  it('no statusCodes: a thrown error is unavailable, never canceled, and nothing throws', async () => {
+    const statusCodes = google.statusCodes;
+    (google as { statusCodes?: unknown }).statusCodes = undefined;
+    try {
+      client.signIn.mockRejectedValueOnce(new Error('no code at all'));
+      expect(await start()).toEqual({ kind: 'unavailable' });
+      client.signIn.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'SIGN_IN_CANCELLED' }));
+      expect(await start()).toEqual({ kind: 'unavailable' });
+    } finally {
+      google.statusCodes = statusCodes;
+    }
+  });
+});
+
+describe('sign-out, then sign-in again', () => {
+  it('the next attempt waits for the clearing to finish before it configures the library', async () => {
+    let finish!: () => void;
+    client.signOut.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    client.signIn.mockImplementation(freshToken());
+    const cleared = mod.clearGoogleAccount();
+    const attempt = start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.signOut).toHaveBeenCalledTimes(1);
+    expect(client.configure).not.toHaveBeenCalled();
+    finish();
+    await cleared;
+    expect((await attempt).kind).toBe('token');
+    expect(client.signOut.mock.invocationCallOrder[0]).toBeLessThan(
+      client.configure.mock.invocationCallOrder[0] as number,
+    );
+  });
+
+  it('a clearing that never answers holds the attempt for at most CLEAR_WAIT_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      client.signOut.mockImplementationOnce(() => new Promise<void>(() => {}));
+      client.signIn.mockImplementation(freshToken());
+      void mod.clearGoogleAccount();
+      const attempt = start();
+      await vi.advanceTimersByTimeAsync(mod.CLEAR_WAIT_MS - 1);
+      expect(client.configure).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await attempt).kind).toBe('token');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('with nothing being cleared, an attempt starts at once', async () => {
+    client.signIn.mockImplementation(freshToken());
+    await mod.clearGoogleAccount();
+    expect((await start()).kind).toBe('token');
   });
 });
 

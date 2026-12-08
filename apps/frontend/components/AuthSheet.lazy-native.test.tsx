@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 /**
  * Over-the-air safety (#466, spec section 3): JavaScript delivered to an
@@ -18,9 +18,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
  * tests/native-lazy-imports.test.ts.)
  */
 
-const os = vi.hoisted(() => ({ value: 'ios' }));
-vi.mock('react-native', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-native')>();
+const os = vi.hoisted(() => ({ value: "ios" }));
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
   return {
     ...actual,
     Platform: {
@@ -32,38 +32,38 @@ vi.mock('react-native', async (importOriginal) => {
   };
 });
 
-vi.mock('react-native-reanimated', async () => {
-  const { Text, View } = await import('react-native');
+vi.mock("react-native-reanimated", async () => {
+  const { Text, View } = await import("react-native");
   const chain = (): unknown => new Proxy({}, { get: () => () => chain() });
   return {
     default: { View, Text },
     FadeIn: chain(),
-    ReduceMotion: { System: 'system' },
+    ReduceMotion: { System: "system" },
     Easing: { bezier: () => () => 0 },
-    cubicBezier: () => 'ease-out',
+    cubicBezier: () => "ease-out",
     useAnimatedStyle: (fn: () => object) => fn(),
   };
 });
-vi.mock('react-native-keyboard-controller', () => ({
+vi.mock("react-native-keyboard-controller", () => ({
   useReanimatedKeyboardAnimation: () => ({ height: { value: 0 } }),
 }));
-vi.mock('react-native-safe-area-context', () => ({
+vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
-vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
-vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
-vi.mock('@/components/PressableScale', async () => {
-  const { Pressable } = await import('react-native');
+vi.mock("@expo/vector-icons", () => ({ Feather: () => null }));
+vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
+vi.mock("@/lib/haptics", () => ({ tapHaptic: () => {} }));
+vi.mock("@/components/PressableScale", async () => {
+  const { Pressable } = await import("react-native");
   return { PressableScale: Pressable };
 });
-vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
-vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
+vi.mock("@/components/AnsariMarkBrass", () => ({ AnsariMarkBrass: () => null }));
+vi.mock("@/components/BrandMarks", () => ({ AppleMark: () => null, GoogleMark: () => null }));
 // By default the sheet is gone the moment it closes. With `leaving` set it
 // stays mounted after closing, as the real `Sheet` does through its exit
 // animation, until `exit()` (its `onExited`).
 const sheet = vi.hoisted(() => ({ leaving: false, exited: null as null | (() => void) }));
-vi.mock('@/components/Sheet', () => ({
+vi.mock("@/components/Sheet", () => ({
   Sheet: ({
     open,
     header,
@@ -85,33 +85,35 @@ vi.mock('@/components/Sheet', () => ({
   },
 }));
 
-
 // The platform resolution Metro does on iOS: the native provider files.
-vi.mock('@/lib/auth/providers/google', async () => await import('@/lib/auth/providers/google.native'));
-vi.mock('@/lib/auth/providers/apple', async () => await import('@/lib/auth/providers/apple.ios'));
+vi.mock(
+  "@/lib/auth/providers/google",
+  async () => await import("@/lib/auth/providers/google.native")
+);
+vi.mock("@/lib/auth/providers/apple", async () => await import("@/lib/auth/providers/apple.ios"));
 
 // A binary without the native modules: each throws when evaluated, and
 // counts that it was.
 const evaluated = vi.hoisted(() => ({ google: 0, apple: 0, crypto: 0 }));
-vi.mock('react-native-nitro-google-signin', () => {
+vi.mock("react-native-nitro-google-signin", () => {
   evaluated.google += 1;
-  throw new Error('NitroModules are not available');
+  throw new Error("NitroModules are not available");
 });
-vi.mock('expo-apple-authentication', () => {
+vi.mock("expo-apple-authentication", () => {
   evaluated.apple += 1;
   throw new Error("Cannot find native module 'ExpoAppleAuthentication'");
 });
-vi.mock('expo-crypto', () => {
+vi.mock("expo-crypto", () => {
   evaluated.crypto += 1;
   throw new Error("Cannot find native module 'ExpoCrypto'");
 });
 
-vi.mock('@/lib/auth/store', () => ({
+vi.mock("@/lib/auth/store", () => ({
   loadSession: vi.fn(async () => ({
-    accessToken: 'jwt',
-    sessionToken: 'session',
-    firstName: '',
-    lastName: '',
+    accessToken: "jwt",
+    sessionToken: "session",
+    firstName: "",
+    lastName: "",
     isGuest: true,
   })),
   saveSession: vi.fn(async () => {}),
@@ -126,49 +128,61 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('an older binary without the native sign-in modules', () => {
-  it('importing the sheet and the auth context evaluates no native module and does not throw', async () => {
-    await expect(import('@/lib/auth/context')).resolves.toBeTruthy();
-    await expect(import('@/components/AuthSheet')).resolves.toBeTruthy();
+// The first tap loads modules on demand; under a loaded test machine (the
+// bundle check's exports run beside this file) that can pass a second.
+const SLOW = { timeout: 10_000 };
+
+describe("an older binary without the native sign-in modules", () => {
+  it("importing the sheet and the auth context evaluates no native module and does not throw", async () => {
+    await expect(import("@/lib/auth/context")).resolves.toBeTruthy();
+    await expect(import("@/components/AuthSheet")).resolves.toBeTruthy();
     expect(evaluated).toEqual({ google: 0, apple: 0, crypto: 0 });
   });
 
-  it('the app starts with the sheet up, and each first tap is unavailable', async () => {
-    for (const [name, value] of Object.entries({
-      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'web.apps.googleusercontent.com',
-      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'ios.apps.googleusercontent.com',
-      EXPO_PUBLIC_APPLE_SIGN_IN: 'true',
-    })) {
-      vi.stubEnv(name, value);
+  it(
+    "the app starts with the sheet up, and each first tap is unavailable",
+    { timeout: 30_000 },
+    async () => {
+      for (const [name, value] of Object.entries({
+        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "web.apps.googleusercontent.com",
+        EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: "ios.apps.googleusercontent.com",
+        EXPO_PUBLIC_APPLE_SIGN_IN: "true",
+      })) {
+        vi.stubEnv(name, value);
+      }
+      const { AuthProvider } = await import("@/lib/auth/context");
+      const { AuthSheet } = await import("@/components/AuthSheet");
+      const { openAuthSheet, closeAuthSheet } = await import("@/lib/authSheet");
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AuthProvider>
+            <AuthSheet />
+          </AuthProvider>
+        </QueryClientProvider>
+      );
+      act(() => openAuthSheet("login"));
+      expect(evaluated).toEqual({ google: 0, apple: 0, crypto: 0 });
+
+      fireEvent.click(screen.getByTestId("auth-apple"));
+      await waitFor(
+        () =>
+          expect(screen.getByTestId("auth-provider-note").textContent).toBe(
+            "Sign in with Apple isn't available right now. Use your email below."
+          ),
+        SLOW
+      );
+      fireEvent.click(screen.getByTestId("auth-google"));
+      await waitFor(
+        () =>
+          expect(screen.getByTestId("auth-provider-note").textContent).toBe(
+            "Sign in with Google isn't available right now. Use your email below."
+          ),
+        SLOW
+      );
+      // Only the taps reached for the modules.
+      expect(evaluated.apple).toBeGreaterThan(0);
+      expect(evaluated.google).toBeGreaterThan(0);
+      act(() => closeAuthSheet());
     }
-    const { AuthProvider } = await import('@/lib/auth/context');
-    const { AuthSheet } = await import('@/components/AuthSheet');
-    const { openAuthSheet, closeAuthSheet } = await import('@/lib/authSheet');
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AuthProvider>
-          <AuthSheet />
-        </AuthProvider>
-      </QueryClientProvider>,
-    );
-    act(() => openAuthSheet('login'));
-    expect(evaluated).toEqual({ google: 0, apple: 0, crypto: 0 });
-
-    fireEvent.click(screen.getByTestId('auth-apple'));
-    await waitFor(() =>
-      expect(screen.getByTestId('auth-provider-note').textContent).toBe(
-        "Sign in with Apple isn't available right now. Use your email below.",
-      ),
-    );
-    fireEvent.click(screen.getByTestId('auth-google'));
-    await waitFor(() =>
-      expect(screen.getByTestId('auth-provider-note').textContent).toBe(
-        "Sign in with Google isn't available right now. Use your email below.",
-      ),
-    );
-    // Only the taps reached for the modules.
-    expect(evaluated.apple).toBeGreaterThan(0);
-    expect(evaluated.google).toBeGreaterThan(0);
-    act(() => closeAuthSheet());
-  });
+  );
 });

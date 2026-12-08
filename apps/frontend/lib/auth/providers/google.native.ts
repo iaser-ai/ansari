@@ -41,11 +41,38 @@ async function loadGoogle(): Promise<GoogleModule | null> {
 }
 
 function isCancelCode(google: GoogleModule, error: unknown): boolean {
+  // Read defensively: a library whose shape changed must not make this throw,
+  // and must not turn a missing code into a match.
+  const cancel = (google as { statusCodes?: { SIGN_IN_CANCELLED?: unknown } } | null)?.statusCodes
+    ?.SIGN_IN_CANCELLED;
   return (
+    typeof cancel === 'string' &&
     typeof error === 'object' &&
     error !== null &&
-    (error as { code?: unknown }).code === google.statusCodes.SIGN_IN_CANCELLED
+    (error as { code?: unknown }).code === cancel
   );
+}
+
+/**
+ * A sign-out's clearing of Google's remembered account, while it runs. The
+ * next attempt waits for it, so a quick sign-out then sign-in cannot reuse
+ * the account being forgotten, or have the clearing land mid-attempt. The
+ * wait is bounded: an SDK that never answers does not block sign-in.
+ */
+let clearing: Promise<void> | null = null;
+export const CLEAR_WAIT_MS = 3000;
+
+async function afterClearing(): Promise<void> {
+  const pending = clearing;
+  if (!pending) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    pending,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLEAR_WAIT_MS);
+    }),
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
 }
 
 async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
@@ -53,6 +80,7 @@ async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
   const ios = Platform.OS === 'ios';
   if (!webClientId) return UNAVAILABLE;
   if (ios && !ids.googleIosClientId) return UNAVAILABLE;
+  await afterClearing();
   const google = await loadGoogle();
   if (!google) return UNAVAILABLE;
   try {
@@ -64,7 +92,9 @@ async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
       ...(ios ? { iosClientId: ids.googleIosClientId } : {}),
       nonce: nonce.nonce,
     });
-    if (Platform.OS === 'android') await client.checkPlayServices();
+    // No Google resolution dialog: a missing or outdated Play Services ends
+    // as `unavailable`, with the app's own fixed line (spec section 3).
+    if (Platform.OS === 'android') await client.checkPlayServices(false);
     for (const step of CASCADE) {
       const response = await client[step]();
       if (google.isCancelledResponse(response)) return CANCELED;
@@ -88,11 +118,18 @@ export const googleSignIn: GoogleSignIn = { kind: 'promise', start: startGoogleS
  * Forgets Google's remembered account, so the next tap shows the account
  * chooser. Called on sign-out; it never throws and never waits on the server.
  */
-export async function clearGoogleAccount(): Promise<void> {
-  try {
-    const google = await loadGoogle();
-    await google?.GoogleOneTapSignIn.signOut();
-  } catch {
-    // Nothing to report: the next sign-in still works, with the chooser or without.
-  }
+export function clearGoogleAccount(): Promise<void> {
+  const run = (async () => {
+    try {
+      const google = await loadGoogle();
+      await google?.GoogleOneTapSignIn.signOut();
+    } catch {
+      // Nothing to report: the next sign-in still works, with the chooser or without.
+    }
+  })();
+  const tracked = run.finally(() => {
+    if (clearing === tracked) clearing = null;
+  });
+  clearing = tracked;
+  return tracked;
 }
