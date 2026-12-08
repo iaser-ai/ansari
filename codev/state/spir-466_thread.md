@@ -326,3 +326,12 @@
 - Follow-up candidate: self-hosting.md does not document seven pre-#466 apps/auth variables (BETTER_AUTH_SECRET among them).
 - Correction to the phase 6 note: the Google library's peer range is react-native >=0.76 with no ceiling. "Up to 0.87" is its compatibility.json, whose newest row is 2.0.x (we run 2.3.1). So 0.88.1 is untested, not unsupported; the EAS builds (O5) remain the gate.
 - Still open: O5 (both EAS builds), the architect's read of phase 7's last fix.
+
+## Review phase (resume note)
+- Draft PR #478 (architect's instruction): the body opens with the two readiness conditions in bold. Merge with a merge commit or rebase so the trailers on 77d7f3b4 and 67231d46 survive.
+- Review written: codev/reviews/466-google-and-apple-sign-in-end-t.md (EAS table PENDING at the top; device checks pending). lessons-learned gained a #466 section.
+- PR review round 1: Codex asked only for the two conditions. Claude's real bug: /sign-in/social held an endless upload after an early answer. Fixed in d21e280c, and the architect accepted it. The shared helper drains up to 64 KB / 1 s, then cuts.
+- Architect: a key outage reporting twice after the #477 swap is BY DESIGN (two names, each floored to one event a minute).
+- Round 2: Codex, the same two conditions. Claude, four small items, fixed in a7dfdcd6 (not model-reviewed; the architect was asked to read it).
+- Porch requested the pr gate by itself. NOT for approval until both EAS results are recorded and #477 is merged and swapped in. Never run porch approve without the architect relaying the owner's decision.
+- Next: wait for O5 (record both builds in the review's table), then the #477 swap (wire #470's reporter into createServiceAuth and socialSignIn).
