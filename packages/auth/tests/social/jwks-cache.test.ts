@@ -3,6 +3,8 @@
 // fetch; nothing touches the network.
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
+
 import {
   GOOGLE_JWKS_URL,
   JWKS_GRACE_MS,
@@ -21,6 +23,12 @@ let k2: TestKey;
 
 const google = socialConfig().google!;
 const silent = () => {};
+
+/** A real EC P-256 public key, published as ES256. */
+async function ecKey(kid: string): Promise<JWK> {
+  const { publicKey } = await generateKeyPair('ES256', { extractable: true });
+  return { ...(await exportJWK(publicKey)), kid, alg: 'ES256' };
+}
 
 beforeEach(async () => {
   endpoints = new KeyEndpoints();
@@ -110,7 +118,8 @@ describe('the key cache (S6)', () => {
     expect(fetches()).toBe(3);
   });
 
-  it.each(['malformed', 'error', 'redirect', 'broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify'] as const)('a %s answer does not renew the age', async (mode) => {
+  it.each(['malformed', 'error', 'redirect', 'broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify', 'extra-only'] as const)('a %s answer does not renew the age', async (mode) => {
+    endpoints.extra = mode === 'extra-only' ? [await ecKey('ec1')] : [];
     expect(await accepted(await token(k1))).toBe(true);
     endpoints.mode = mode;
     // Refreshes are attempted at 1.5 h and 2 h; each answers, none counts.
@@ -124,7 +133,8 @@ describe('the key cache (S6)', () => {
     expect(await accepted(await token(k1))).toBe(false);
   });
 
-  it.each(['broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify'] as const)('a %s answer never replaces a working set', async (mode) => {
+  it.each(['broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify', 'extra-only'] as const)('a %s answer never replaces a working set', async (mode) => {
+    endpoints.extra = mode === 'extra-only' ? [await ecKey('ec1')] : [];
     expect(await accepted(await token(k1))).toBe(true);
     endpoints.mode = mode;
     // An unknown kid forces a refetch; the answer is near-valid and is refused.
@@ -133,6 +143,30 @@ describe('the key cache (S6)', () => {
     expect(fetches()).toBe(2);
     // The good key still verifies, from the set that was kept.
     expect(await accepted(await token(k1))).toBe(true);
+  });
+
+  describe('only the RS256-usable keys of a set are kept (architect, 2026-12-08)', () => {
+    it('an RS256 set plus one EC key verifies RS256 tokens', async () => {
+      endpoints.extra = [await ecKey('ec1')];
+      expect(await accepted(await token(k1))).toBe(true);
+    });
+
+    it("a token naming the EC key's kid is refused, RS256-signed or ES256-signed", async () => {
+      const ec = await generateKeyPair('ES256', { extractable: true });
+      endpoints.extra = [{ ...(await exportJWK(ec.publicKey)), kid: 'ec1', alg: 'ES256' }];
+      expect(await accepted(await token(k1))).toBe(true);
+      expect(await accepted(await token(k1, 'ec1'))).toBe(false);
+      const es = await new SignJWT(googleClaims()).setProtectedHeader({ alg: 'ES256', kid: 'ec1' }).setIssuedAt().setExpirationTime('1h').sign(ec.privateKey);
+      expect(await accepted(es)).toBe(false);
+    });
+
+    it('a key with a blank kid is dropped, not fatal', async () => {
+      endpoints.extra = [{ ...k2.jwk, kid: '' }, { ...k2.jwk, kid: '   ' }];
+      expect(await accepted(await token(k1))).toBe(true);
+      expect(fetches()).toBe(1);
+      // Dropped, not merely unreachable: a token naming the blank kid finds no key.
+      expect(await accepted(await token(k2, '   '))).toBe(false);
+    });
   });
 
   it('a redirect is refused: the redirect target is never fetched, and the fetch asks for no following', async () => {

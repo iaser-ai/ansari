@@ -111,12 +111,15 @@ export class KeyEndpoints {
     [GOOGLE_JWKS_URL, []],
     [APPLE_JWKS_URL, []],
   ]);
-  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' | 'broken-key' | 'no-kid' | 'no-rsa' | 'rs512' | 'enc' | 'no-verify' = 'ok';
+  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' | 'broken-key' | 'no-kid' | 'no-rsa' | 'rs512' | 'enc' | 'no-verify' | 'extra-only' = 'ok';
+  /** Keys served after the current set ('ok') or alone ('extra-only'). */
+  extra: JWK[] = [];
 
   readonly fetch: typeof fetch = async (input) => {
     const url = String(input);
     this.calls.push(url);
     if (this.mode === 'down') throw new TypeError('fetch failed');
+    if (this.mode === 'extra-only') return Response.json({ keys: this.extra });
     if (this.mode === 'error') return new Response('nope', { status: 503 });
     if (this.mode === 'redirect') return new Response(null, { status: 302, headers: { location: 'https://evil.example/keys' } });
     if (this.mode === 'malformed') return Response.json({ nokeys: true });
@@ -130,7 +133,7 @@ export class KeyEndpoints {
     if (this.mode === 'rs512') return Response.json({ keys: keys.map((k) => ({ ...k, alg: 'RS512' })) });
     if (this.mode === 'enc') return Response.json({ keys: keys.map((k) => ({ ...k, use: 'enc' })) });
     if (this.mode === 'no-verify') return Response.json({ keys: keys.map((k) => ({ ...k, key_ops: ['encrypt'] })) });
-    return Response.json({ keys });
+    return Response.json({ keys: [...keys, ...this.extra] });
   };
 
   count(url: string): number {

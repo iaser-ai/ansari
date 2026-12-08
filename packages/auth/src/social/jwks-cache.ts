@@ -9,8 +9,8 @@
 //   callers share one in-flight fetch;
 // - a fetch is wanted when the cache is empty, when a token names a key the
 //   cached set does not hold, or when the set is older than JWKS_MAX_AGE_MS;
-// - only a 200 whose body is a valid key set counts (every key importable,
-//   checked before it replaces anything); anything else (a redirect,
+// - only a 200 whose body is a key set with at least one key usable for RS256
+//   counts, and only its usable keys are kept; anything else (a redirect,
 //   another status, a malformed body, a timeout) leaves the cache as it was and
 //   does not renew its age;
 // - a set is used for at most JWKS_MAX_AGE_MS + JWKS_GRACE_MS after its last
@@ -44,36 +44,35 @@ export class NoUsableKeyError extends Error {
 type CachedSet = { kids: ReadonlySet<string>; getKey: JWTVerifyGetKey; fetchedAt: number };
 
 /**
- * A key set worth caching: a non-empty `keys` array in which every key has a
- * non-empty string `kid` and is usable for RS256 verification by the very
- * resolver the verifier will use (`createLocalJWKSet`, which applies `kty`,
- * `alg`, `use` and `key_ops`), its key material imported now.
- *
- * All or nothing, deliberately: Google and Apple publish only RS256 signing
- * keys, so a set holding anything else is not one of theirs as we know it,
- * and it must not replace a working set or renew its age. `jose` imports keys
- * lazily, at the first verification, so without this check a broken set would
- * be cached and fail only later.
+ * The usable part of a fetched key set: each key with a non-empty string
+ * `kid` that the verifier's own resolver (`createLocalJWKSet`, which applies
+ * `kty`, `alg`, `use` and `key_ops`) accepts for RS256, its key material
+ * imported now. Other keys are dropped silently: the verifier pins RS256, so
+ * they could never verify a token anyway, and refusing the whole set would
+ * turn a provider publishing one key of another type into a sign-in outage
+ * (architect, 2026-12-08). Null when the body is not a key set or no key is
+ * usable; then nothing is replaced and the age is not renewed. `jose` imports
+ * keys lazily, so without the import here a broken key would be cached and
+ * fail only at the first verification.
  */
-async function validKeySet(body: unknown): Promise<JSONWebKeySet | null> {
+async function usableKeySet(body: unknown): Promise<JSONWebKeySet | null> {
   if (!body || typeof body !== 'object') return null;
   const keys = (body as { keys?: unknown }).keys;
-  if (!Array.isArray(keys) || keys.length === 0) return null;
+  if (!Array.isArray(keys)) return null;
+  const kept: JWK[] = [];
   for (const key of keys) {
-    if (!key || typeof key !== 'object') return null;
-    const { kty, kid } = key as { kty?: unknown; kid?: unknown };
-    if (typeof kty !== 'string' || typeof kid !== 'string' || kid.length === 0) return null;
-  }
-  const set = { keys: keys as JWK[] };
-  const resolve = createLocalJWKSet(set);
-  try {
-    for (const key of set.keys) {
-      await resolve({ alg: 'RS256', kid: key.kid }, { payload: '', signature: '' } as never);
+    if (!key || typeof key !== 'object') continue;
+    const kid = (key as { kid?: unknown }).kid;
+    if (typeof kid !== 'string' || kid.trim().length === 0) continue;
+    if (kept.some((k) => k.kid === kid)) continue;
+    try {
+      await createLocalJWKSet({ keys: [key as JWK] })({ alg: 'RS256', kid }, { payload: '', signature: '' } as never);
+      kept.push(key as JWK);
+    } catch {
+      // Not usable for RS256: dropped.
     }
-  } catch {
-    return null;
   }
-  return set;
+  return kept.length > 0 ? { keys: kept } : null;
 }
 
 export class JwksCache {
@@ -130,7 +129,7 @@ export class JwksCache {
         headers: { accept: 'application/json' },
       });
       if (res.status !== 200) return;
-      const set = await validKeySet(await res.json());
+      const set = await usableKeySet(await res.json());
       if (!set) return;
       const kids = new Set<string>(set.keys.map((k) => k.kid as string));
       this.cached = { kids, getKey: createLocalJWKSet(set), fetchedAt: this.now() };
