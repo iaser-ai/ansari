@@ -296,3 +296,4 @@
   - apple-code tests, client tests, and the context's Google clearing on deletion.
 - Frontend: 90 files, 1125 tests.
 - Phase 7 review, iteration 1: Codex REQUEST_CHANGES (any 409 or 2xx), Claude COMMENT (web popup preload; tests). Fixed in 64cda3e0.
+- Phase 7 review, iteration 2: Claude APPROVE, Codex REQUEST_CHANGES (a tap could still wait for Apple JS). Fixed in 9b05e838: readyAppleAuth, no tap ever waits for the script, at sign-in (an adjacent fix to phase 5) or deletion.
