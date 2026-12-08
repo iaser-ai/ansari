@@ -104,3 +104,4 @@
   - The media type admits `charset=utf-8`.
   - The plan gains a "Departures from the approved spec" section and a split between checks before and after merge.
   - The spec is corrected where it was wrong (fact row, /error row, S2, web Google, jose), each marked "after approval".
+- Architect: the every-route raw-log fix (onAPIError.throw) moved to #470. #466 keeps its catching handler on the exact social path only. Until #470 lands, a failing session insert on that path is still printed raw by better-call (the 503 and the uncounted refusal still hold). Departures are now 7 rows.
