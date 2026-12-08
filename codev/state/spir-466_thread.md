@@ -272,3 +272,8 @@
   - contract pins for the Play Services flag and for Apple's ERR_REQUEST_CANCELED (derived from the installed Swift);
   - fallback comments.
   - Frontend: 84 files / 1052 tests.
+- Phase 6 review, iteration 3: Codex REQUEST_CHANGES, Claude COMMENT. Fixed in f09633b8:
+  - every iOS build gets the Google library's Podfile block (by real prebuild: no ids, Apple only, both; identical; pinned to the installed plugin);
+  - the native nonce pass-through is pinned;
+  - the clearing wait is inside the try;
+  - .env.local.example documents the 4.8 failure.
