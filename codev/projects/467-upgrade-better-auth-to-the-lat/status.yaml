@@ -1,7 +1,7 @@
 id: '467'
 title: upgrade-better-auth-to-the-lat
 protocol: pir
-phase: review
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -22,7 +22,7 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-08T01:24:07.457Z'
-updated_at: '2026-12-08T04:49:31.662Z'
+updated_at: '2026-12-08T04:49:40.693Z'
 pr_history:
   - phase: review
     pr_number: 473
