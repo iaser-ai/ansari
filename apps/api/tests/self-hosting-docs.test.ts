@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { limits } from '../../../packages/auth/src';
+import { envSchema as authEnvSchema } from '../../../packages/auth/src/env';
 import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, envSchema } from '@/lib/config';
 import { TOO_MANY_REQUESTS_DETAIL } from '@/lib/ip-rate-limit';
 
@@ -134,6 +135,15 @@ describe('self-hosting docs: the env surface', () => {
   it('names every variable in the apps/api config schema', () => {
     const undocumented = Object.keys(envSchema.shape).filter((name) => !doc.includes(`\`${name}\``));
     expect(undocumented).toEqual([]);
+  });
+
+  // apps/auth's eight optional sign-in variables (#466): every GOOGLE_* or
+  // APPLE_* name in its schema has a docs row. Older apps/auth variables are
+  // not all documented here yet, so the check is scoped to this family.
+  it('names every sign-in variable in the apps/auth config schema', () => {
+    const signIn = Object.keys(authEnvSchema.shape).filter((name) => /^(GOOGLE|APPLE)_/.test(name));
+    expect(signIn).toHaveLength(8);
+    expect(signIn.filter((name) => !doc.includes(`\`${name}\``))).toEqual([]);
   });
 });
 

@@ -587,9 +587,10 @@ Google clients, the Apple Services ID, the private relay and the Sign in with Ap
 every variable are in `docs/social-sign-in-runbook.md`. All of it is optional, per provider
 and per environment: with no ids set, nothing changes.
 
-The Google sign-in library lists React Native up to 0.87 only, and this app runs 0.88.1; its
-native build was checked on EAS for Android and iPhone (`codev/reviews/466-google-and-apple-sign-in-end-t.md`).
-An Expo or Google-library upgrade must re-run that check.
+The Google sign-in library lists React Native up to 0.87 only, and this app runs 0.88.1. **Before
+the first store build**, an EAS development build for Android and one for iPhone must pass, and
+their results go in `codev/reviews/466-google-and-apple-sign-in-end-t.md`; a failed build stops the
+release. An Expo or Google-library upgrade must pass the same two builds again.
 
 **The order, once per environment** (staging when the PR merges to `develop`, production at the
 promotion that carries it):
