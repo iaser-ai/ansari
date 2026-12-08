@@ -21,6 +21,7 @@ import { Router, type Request, type Response } from 'express';
 import { createLocalJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import type { ServiceDeps } from '../app';
+import { errorMeta, reportServerError } from '../server-errors';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -33,14 +34,6 @@ export const accountLimitKey = (sub: string, endpoint: string) =>
   `sub:${sub}|${ACCOUNT_PATH}/${endpoint}`;
 
 export type TokenSubject = { sub: string; sid: string };
-
-/** `{name, code}` only: a driver error's message can carry query parameters. */
-function errorMeta(err: unknown): { name: string; code?: unknown } {
-  if (!(err instanceof Error)) return { name: 'unknown' };
-  const own = (err as { code?: unknown }).code;
-  const cause = (err.cause as { code?: unknown } | undefined)?.code;
-  return { name: err.name, code: own ?? cause };
-}
 
 function bearerOf(req: Request): string | null {
   const header = req.headers.authorization;
@@ -147,6 +140,7 @@ function endpoint(auth: Auth, db: Db, name: string, handler: Handler) {
       await handler(subject, res);
     } catch (err) {
       console.error(`account ${name} failed:`, errorMeta(err));
+      reportServerError(`account-${name}`, err);
       if (!res.headersSent) res.status(500).json({ message: 'Internal error' });
     }
   };

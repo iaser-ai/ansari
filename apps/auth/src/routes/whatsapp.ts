@@ -36,6 +36,7 @@ import {
   type KeyRefusalCode,
 } from '../alerts';
 import type { ServiceDeps } from '../app';
+import { reportServerError } from '../server-errors';
 import { createApiKeyRelationCheck } from './apikey-relation';
 
 export { WHATSAPP_SESSION_PATH };
@@ -85,6 +86,8 @@ function exchangeBody(body: unknown): ExchangeBody | null {
 
 const unauthorized = (res: Response) => res.status(401).json({ message: 'Unauthorized' });
 const invalidRequest = (res: Response) => res.status(400).json({ message: 'Invalid request' });
+/** The name its 5xx reports go under (server-errors.ts, #470). */
+const WHATSAPP_EXCHANGE = 'whatsapp-exchange';
 const internalError = (res: Response) => res.status(500).json({ message: 'Internal error' });
 
 /**
@@ -106,6 +109,7 @@ export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptio
 
   function fail(res: Response, err: unknown): void {
     console.error('whatsapp exchange failed:', err instanceof Error ? redactError(err) : { name: 'unknown' });
+    reportServerError(WHATSAPP_EXCHANGE, err);
     if (!res.headersSent) internalError(res);
   }
 
@@ -182,15 +186,18 @@ export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptio
           return;
         case 'ineligible':
           alerts.ineligibleUser(userId, outcome.reason);
+          reportServerError(WHATSAPP_EXCHANGE, new Error('ineligible user'));
           internalError(res);
           return;
         case 'user-gone':
+          reportServerError(WHATSAPP_EXCHANGE, new Error('user gone'));
           internalError(res);
           return;
         default: {
           // A new outcome kind fails to compile here, and answers 500 rather than hanging.
           const unhandled: never = outcome;
           void unhandled;
+          reportServerError(WHATSAPP_EXCHANGE, new Error('unhandled outcome'));
           internalError(res);
           return;
         }

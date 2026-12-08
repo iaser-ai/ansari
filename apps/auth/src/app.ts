@@ -7,6 +7,8 @@
 //   /api/whatsapp/session  the WhatsApp token exchange, bound to a service key
 //   /api/service/verify-key  the key verify route (#314, #441), for apps/api
 //   /health and the diag route
+//
+// Every 5xx it answers is one Sentry event (#470, server-errors.ts).
 import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express, type Request, type Response } from 'express';
@@ -21,6 +23,7 @@ import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
+import { authHandler, unhandledError } from './server-errors';
 
 export type ServiceDeps = { auth: Auth; db: Db };
 export type AppOptions = {
@@ -85,8 +88,10 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // Outside Better Auth's handler path (spec 300 rule 8), so none of its
   // per-IP limits apply; each endpoint has a per-user budget instead.
   app.use(ACCOUNT_PATH, accountRouter({ auth, db }));
-  // Better Auth reads the raw body, so no body parser runs before it.
-  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(auth));
+  // Better Auth reads the raw body, so no body parser runs before it. Its
+  // unexpected errors are logged `{name, code}` and reported here (#470).
+  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(authHandler(auth.handler)));
   app.use(notFound);
+  app.use(unhandledError);
   return app;
 }

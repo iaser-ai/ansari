@@ -56,6 +56,7 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 
 import { createVerifyAlerts, type KeyRefusalCode, type VerifyAlerts } from '../alerts';
 import type { ServiceDeps } from '../app';
+import { reportServerError } from '../server-errors';
 import { createApiKeyRelationCheck } from './apikey-relation';
 
 export const SERVICE_VERIFY_PATH = '/api/service/verify-key';
@@ -189,6 +190,7 @@ export function serviceVerifyRouter({ auth, db }: ServiceDeps, options: VerifyOp
 
   function fail(res: Response, service: ServedService | null, err: unknown): void {
     console.error(`${logName(service)} key verify failed:`, err instanceof Error ? redactError(err) : { name: 'unknown' });
+    reportServerError(`${logName(service)}-key-verify`, err);
     if (!res.headersSent) internalError(res);
   }
 

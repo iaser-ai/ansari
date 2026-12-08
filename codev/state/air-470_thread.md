@@ -1,0 +1,22 @@
+# air-470 thread — apps/auth 5xx to Sentry
+
+## 2026-12-08 — reproduction on parent (c8ad218a), before any change
+Failing adapter (pglite query/exec/transaction reject with a planted message), routes hit through the app:
+- Paths with a `false` ROUTER_RULE (sign-in/email, sign-up/email, request-password-reset): error inside the endpoint
+  -> better-call `router.mjs:94` prints `# SERVER_ERROR:` raw (drizzle "Failed query ... params ..."), empty 500, no content-type.
+- Every other router path (get-session, jwks, sign-out, ...): better-auth's rate limiter runs in the router's `onRequest`
+  (`api/index.mjs:166-175`, `rate-limiter/index.mjs:292-304`), outside better-call's try, so the error escapes
+  `auth.handler` and Express's finalhandler (2.1.1) answers: 500 text/html page; logs `err.stack` raw unless env=test.
+- `onAPIError.throw: true` makes both shapes reject `auth.handler` identically, so one wrapper cannot keep both bodies.
+Escalated to the architect with options; waiting.
+
+## 2026-12-08 — architect chose option 1; implemented
+- `onAPIError: { throw: true }` in createAuth; `authHandler` (apps/auth/src/server-errors.ts, exported for #466) wraps
+  auth.handler: a throw -> log {name, code}, one scrubbed Sentry event, better-call's empty 500. A 5xx Response
+  (APIError) passes through, logged by status and reported once. `unhandledError` is the last Express middleware.
+- account / service-verify / whatsapp keep their JSON 500s and report from fail() (and the exchange's direct 500s).
+- Surprise: Sentry's ContextLines integration sends source lines around frames, so test fixtures written as literals
+  in the test file showed up in events. Fixtures are joined at run time. In production the lines are service source.
+- Surprise: setAuthEnv forces NODE_ENV=test; the production-shaped app is built separately with NODE_ENV=production.
+- Revert run (parent src, new test, expect.soft): 21 assertions fail; '# SERVER_ERROR' cannot fail for (A) by nature.
+- tests/service-verify.test.ts needs apps/auth/.env.ci loaded (getEnv at collection), pre-existing.
