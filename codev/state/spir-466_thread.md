@@ -295,3 +295,4 @@
   - delete-with-apple.sequence.test.tsx, the real context and clients on a recording fetch: the order /token, revoke, /token, DELETE, and apps/api's DELETE byte-identical with and without Apple;
   - apple-code tests, client tests, and the context's Google clearing on deletion.
 - Frontend: 90 files, 1125 tests.
+- Phase 7 review, iteration 1: Codex REQUEST_CHANGES (any 409 or 2xx), Claude COMMENT (web popup preload; tests). Fixed in 64cda3e0.
