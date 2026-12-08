@@ -94,6 +94,32 @@ export const LIST_WALK_ALERT = { window: 10 * MINUTE, distinctEmails: 20 } as co
  */
 export const WHATSAPP_EXCHANGE_PER_USER: LimitRule = { window: 15 * MINUTE, max: 6 };
 
+/**
+ * Google and Apple ID-token sign-in (#466, S6), every request per client IP: a
+ * ceiling, counted by apps/auth on every request to the path (its own edge
+ * answers included) and again by the router for those that reach it. This is
+ * the one per-IP rule on apps/auth's router, and it is safe
+ * where the others are not: apps/api's /v2/users layer never calls
+ * `/sign-in/social`; the app calls it directly, so the IP is the person's.
+ * Many phones can share one public address behind a mobile carrier, so it is
+ * high; the refusal limit below is the one that bounds guessing. It replaces
+ * better-auth's built-in 3 per 10 s for `/sign-in*` (`customRules` is applied
+ * after the special rules, better-auth 1.7.29
+ * `dist/api/rate-limiter/index.mjs:262-278`).
+ */
+export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
+
+/**
+ * `/sign-in/social`, REFUSED attempts per client IP (#466, S6), counted by
+ * apps/auth on the final answer: only a 4xx other than 429. At the limit the
+ * route answers 429 for the rest of the window. Each refusal is counted
+ * atomically as it is answered, and one over the limit is answered 429
+ * instead, so concurrent refusals cannot pass it. A successful sign-in, a 503
+ * (a database or key-endpoint outage) and a 429 never count, so a person who
+ * signs in, or an outage, never spends it.
+ */
+export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
+
 /** The longest window above. better-auth's pruner keeps rows at least this long. */
 export const LONGEST_WINDOW = Math.max(
   ...[
@@ -109,6 +135,8 @@ export const LONGEST_WINDOW = Math.max(
     SIGN_IN_FAILED_ALERT,
     LIST_WALK_ALERT,
     WHATSAPP_EXCHANGE_PER_USER,
+    SIGN_IN_SOCIAL_PER_IP,
+    SIGN_IN_SOCIAL_REFUSED_PER_IP,
   ].map((rule) => rule.window)
 );
 
@@ -134,28 +162,6 @@ export const LONGEST_WINDOW = Math.max(
  * ceilings are sized. A rule here would be `{ window: 60, max: N }` in place of
  * `false`. No number is chosen without B-1 and B-4.
  */
-/**
- * Google and Apple ID-token sign-in (#466, S6), every request per client IP: a
- * ceiling. This is the one per-IP rule on apps/auth's router, and it is safe
- * where the others are not: apps/api's /v2/users layer never calls
- * `/sign-in/social`; the app calls it directly, so the IP is the person's.
- * Many phones can share one public address behind a mobile carrier, so it is
- * high; the refusal limit below is the one that bounds guessing. It replaces
- * better-auth's built-in 3 per 10 s for `/sign-in*` (`customRules` is applied
- * after the special rules, better-auth 1.7.29
- * `dist/api/rate-limiter/index.mjs:262-278`).
- */
-export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
-
-/**
- * `/sign-in/social`, REFUSED attempts per client IP (#466, S6), counted by
- * apps/auth on the final answer: only a 4xx other than 429. At the limit the
- * route answers 429 for the rest of the window. A successful sign-in, a 503
- * (a database or key-endpoint outage) and a 429 never count, so a person who
- * signs in, or an outage, never spends it.
- */
-export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
-
 /**
  * The most apps/auth reads of a `/sign-in/social` body before it checks S2
  * (#466), in bytes. The body is an ID token (a Google or Apple JWT, about 1 to

@@ -4,7 +4,10 @@
 //
 // 0. A CORS preflight (OPTIONS) from an origin corsFor did not answer: an
 //    empty 204, no allow headers, never counted.
-// 1. Refusal limit (S6): this IP at SIGN_IN_SOCIAL_REFUSED_PER_IP gets 429.
+// 1. Limits (S6): every request counts against SIGN_IN_SOCIAL_PER_IP here, at
+//    the edge; an IP whose refusals are at SIGN_IN_SOCIAL_REFUSED_PER_IP gets
+//    429. Each refusal below is counted atomically as it is answered, and one
+//    over the limit is answered 429 instead.
 // 2. One spelling (S1): a raw path (query aside) other than the exact string
 //    is the empty 404. Leaving the block list took the route out of
 //    blockedPaths' variant refusal; this keeps that cover, so a variant never
@@ -101,8 +104,11 @@ export function authHandler(handle: FetchHandler, report: ReportServerError): Fe
   };
 }
 
-const jsonResponse = (status: number, body: object) =>
-  new globalThis.Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const jsonResponse = (status: number, body: object, headers: Record<string, string> = {}) =>
+  new globalThis.Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+/** The same body as Better Auth's own limiter. */
+export const TOO_MANY_REQUESTS_BODY = { message: 'Too many requests. Please try again later.' } as const;
 
 /** True for the race loser's answer exactly: 401, OAUTH_LINK_ERROR, that message, byte for byte. */
 async function isRaceLoser(response: globalThis.Response): Promise<boolean> {
@@ -268,49 +274,59 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
     }
     const realIp = req.headers['x-real-ip'];
 
+    const tooMany = (retryAfter: number) =>
+      res.status(429).set('X-Retry-After', String(retryAfter)).json(TOO_MANY_REQUESTS_BODY);
+    /** Answer a refusal, counted first; past the limit the answer is the 429. */
+    const refuse = async (send: () => void) => {
+      const over = await limiter.refuse(realIp);
+      if (over === null) send();
+      else tooMany(over);
+    };
+
     const answer = async () => {
       if (options.production && !singleIp(realIp)) {
         res.status(400).json({ message: 'Client IP unavailable' });
         return;
       }
-      const retryAfter = await limiter.blocked(realIp);
-      if (retryAfter !== null) {
-        res.status(429).set('X-Retry-After', String(retryAfter)).json({ message: 'Too many requests. Please try again later.' });
-        return;
-      }
+      const overCeiling = await limiter.request(realIp);
+      if (overCeiling !== null) return tooMany(overCeiling);
+      const blocked = await limiter.blocked(realIp);
+      if (blocked !== null) return tooMany(blocked);
       if ((req.originalUrl.split('?', 1)[0] ?? '') !== SOCIAL_SIGN_IN_PATH) {
-        await limiter.record(realIp);
-        res.status(404).end();
-        return;
+        return refuse(() => res.status(404).end());
       }
       // Another method goes on to Better Auth, which refuses it as it always has.
       if (req.method === 'POST' && !admissibleRequest(req)) {
-        await limiter.record(realIp);
-        res.status(400).json(INVALID_REQUEST_BODY);
-        return;
+        return refuse(() => res.status(400).json(INVALID_REQUEST_BODY));
       }
       // S2's body check runs here too, before Better Auth: its global origin
       // check reads `callbackURL` before any hook (better-auth 1.7.29
       // dist/api/index.mjs:164), so an extra key must be refused first. The
       // read is bounded.
       if (req.method === 'POST' && !isSocialSignInBody(await boundedBody(req))) {
-        await limiter.record(realIp);
         // The rest of an oversized body is never read: close the connection
         // once the answer is out.
         if (!req.readableEnded) {
           res.set('Connection', 'close');
           res.on('finish', () => req.destroy());
         }
-        res.status(400).json(INVALID_REQUEST_BODY);
-        return;
+        return refuse(() => res.status(400).json(INVALID_REQUEST_BODY));
       }
-      let status = 0;
       await toNodeHandler(async (request: globalThis.Request) => {
-        const response = await finalAnswer(await guarded(request));
-        status = response.status;
+        const raw = await guarded(request);
+        if (raw.status >= 300 && raw.status < 400) {
+          // Better Auth redirects to /error when the database fails at a
+          // lookup: an outage like a 5xx, logged by status and reported.
+          console.error(`${SOCIAL_SIGN_IN} answered ${raw.status}`);
+          report(SOCIAL_SIGN_IN, Object.assign(new Error(), { name: 'APIError', code: raw.status }));
+        }
+        const response = await finalAnswer(raw);
+        if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+          const over = await limiter.refuse(realIp);
+          if (over !== null) return jsonResponse(429, TOO_MANY_REQUESTS_BODY, { 'X-Retry-After': String(over) });
+        }
         return response;
       })(req, res);
-      if (status >= 400 && status < 500 && status !== 429) await limiter.record(realIp);
     };
 
     answer().catch((err: unknown) => {

@@ -45,6 +45,7 @@ let gKey: TestKey;
 let aKey: TestKey;
 const clock = Date.now();
 const roleLines: string[] = [];
+const reports: string[] = [];
 
 beforeAll(async () => {
   setSocialEnv();
@@ -55,7 +56,7 @@ beforeAll(async () => {
   endpoints.sets.set(APPLE_JWKS_URL, [aKey.jwk]);
   service = await startService({
     socialDeps: { fetch: endpoints.fetch, logRole: (line) => roleLines.push(line) },
-    social: { now: () => clock },
+    social: { now: () => clock, report: (where) => reports.push(where) },
   });
 });
 
@@ -531,6 +532,25 @@ describe('S6: the two per-IP limits', () => {
     expect(await refusals(ip)).toBe(0);
   });
 
+  it('concurrent refusals cannot pass the limit: each is counted as it is answered, and those over it are 429', async () => {
+    const ip = freshIp();
+    const max = limits.SIGN_IN_SOCIAL_REFUSED_PER_IP.max;
+    const answers = await Promise.all(Array.from({ length: 25 }, () => post({ provider: 'google' }, { ip })));
+    const statuses = answers.map((a) => a.status);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(max);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25 - max);
+  });
+
+  it('the 60-a-minute ceiling counts every request, the ones apps/auth refuses itself included', async () => {
+    const ip = freshIp();
+    const ceiling = limits.SIGN_IN_SOCIAL_PER_IP.max;
+    for (let i = 0; i < 9; i++) expect((await post({ provider: 'google' }, { ip })).status).toBe(400);
+    for (let i = 9; i < ceiling; i++) expect((await post(await googleBody(), { ip })).status).toBe(200);
+    const next = await post(await googleBody(), { ip });
+    expect(next.status).toBe(429);
+    expect(next.headers['x-retry-after']).toMatch(/^\d+$/);
+  });
+
   it('two IPs have separate budgets', async () => {
     const a = freshIp();
     const b = freshIp();
@@ -569,6 +589,9 @@ describe('the 503 edge', () => {
       expect(await refusals(ip)).toBe(0);
       expect(logged.join('\n')).not.toContain(email);
       expect(logged.join('\n')).not.toContain('duplicate key');
+      // The redirect is an outage like a 5xx: logged by status, reported under this path.
+      expect(logged.some((line) => line.includes('social-sign-in answered 302'))).toBe(true);
+      expect(reports.slice(-1)).toEqual(['social-sign-in']);
     }
   );
 
