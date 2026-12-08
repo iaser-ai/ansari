@@ -1,7 +1,7 @@
 id: '467'
 title: upgrade-better-auth-to-the-lat
 protocol: pir
-phase: plan
+phase: implement
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,4 +17,4 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-08T01:24:07.457Z'
-updated_at: '2026-12-08T01:42:11.742Z'
+updated_at: '2026-12-08T01:42:24.991Z'
