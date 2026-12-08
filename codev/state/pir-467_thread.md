@@ -29,3 +29,9 @@
   unchanged after the bump, because better-call 1.4.6 matches the media type exactly and admits an
   empty body with no Content-Type; and the rule for how security fixes are written in the repo
   (upstream's wording, version, whether Ansari uses the feature).
+- Owner's decision at the plan gate (2026-12-08, relayed by the architect): target **1.7.29**
+  (10 days old) over 1.7.30 (1 day old). Re-ran at 1.7.29 from its registry tarballs: routes (53
+  routed, 5 server-only, empty diff vs 1.7.7), `getAuthTables()`, the cited lines (disabledPaths,
+  bearer, to-auth-endpoints, better-call getBody and router) all match the 1.7.30 result. 1.7.29
+  pulls `@better-auth/utils` 0.5.1 (not 0.5.2), `better-call` 1.4.6, `@better-fetch/fetch` 1.3.3.
+  Release-notes range is now 1.7.8 to 1.7.29.

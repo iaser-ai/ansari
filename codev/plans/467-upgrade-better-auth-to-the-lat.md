@@ -1,7 +1,8 @@
-# PIR Plan: Upgrade better-auth 1.7.7 → 1.7.30 and release it on its own
+# PIR Plan: Upgrade better-auth 1.7.7 → 1.7.29 and release it on its own
 
-**Target version: `1.7.30`** (the one line to change if the owner chooses otherwise at this gate;
-see "The target, and its age").
+**Target version: `1.7.29`** (the owner's choice at the plan gate, 2026-12-08, relayed by the
+security architect: the newest release at least a week old, over 1.7.30, then one day old; see
+"The target, and its age").
 
 ## Understanding
 
@@ -14,38 +15,63 @@ refused, and a test fails when a routed path is in neither set.
 What I checked, and where (every better-auth fact below is read from the registry tarball of the
 exact version, installed in a scratch directory, or from this worktree's installed 1.7.7):
 
-- **Target version.** `npm view` on 2026-12-08: `latest` is **1.7.30** for all three packages
-  (published 2026-12-07). `beta` is 1.8.0-beta.13 and is not used. I re-check the registry at the
-  start of the implement phase; if a newer 1.7.x stable exists, I tell the architect before moving.
-  Everything in this plan that names 1.7.30 (routes, schema model, cited lines) is re-run at the
-  chosen version if the owner picks another one.
+- **Target version.** `npm view` on 2026-12-08: `latest` is 1.7.30 for all three packages
+  (published 2026-12-07). `beta` is 1.8.0-beta.13 and is not used. The owner chose **1.7.29**
+  (published 2026-11-28). Every check below was first run at 1.7.30 and then re-run at 1.7.29
+  from its registry tarball; "Re-run at 1.7.29" records that each result is the same.
 - **Pins today.** `packages/auth/package.json:22-25` (three packages) and
   `apps/auth/package.json:24` (`better-auth`), all exact `1.7.7`. No other workspace package
   depends on them (`apps/api/tests/source-scan` forbids it for apps/api). This worktree's install
   has one copy each of `better-auth`, `@better-auth/core` and `better-call`.
-- **Transitive moves.** 1.7.30 depends on `@better-auth/utils` 0.5.2 (was 0.4.2), `better-call`
-  1.4.6 (was 1.4.0) and `@better-fetch/fetch` 1.3.3. The plugins now take `better-call` as a peer
-  (`~1.4.5`) instead of a dependency (each package's `package.json`).
+- **Transitive moves.** 1.7.29 depends exactly on `@better-auth/utils` **0.5.1** (was 0.4.2),
+  `better-call` **1.4.6** (was 1.4.0) and `@better-fetch/fetch` **1.3.3** (was 1.3.2)
+  (`better-auth/package.json` at 1.7.29). `@better-auth/core`, `@better-auth/api-key` and
+  `@better-auth/expo` now take `better-call` as a peer (`~1.4.5`) instead of a dependency, and core
+  and api-key take `@better-auth/utils` as a peer (`^0.4.2 || ^0.5.0`) (each package's
+  `package.json` at 1.7.29). 1.7.30 differs only in `@better-auth/utils` 0.5.2.
 - **Routes.** better-call registers an endpoint when it has `options` and a `path` and is not
   `metadata.SERVER_ONLY` (`better-call/dist/router.mjs:21-24`, same at 1.4.0 and 1.4.6); the map
   is core plus every plugin's `endpoints` (`better-auth/dist/api/index.mjs`, `getEndpoints`).
-  Applying that filter to `auth.api` gives **53 routed paths and 5 server-only endpoints at both
-  versions, with an empty diff**. The 1.7.7 list from the registry tarball equals the list from
+  Applying that filter to `auth.api` gives **53 routed paths and 5 server-only endpoints at 1.7.7,
+  1.7.29 and 1.7.30, with an empty diff between each pair**. The 1.7.7 list from the registry tarball equals the list from
   the real `createAuth()` in this worktree. The full list is in "Route classification" below.
-- **Schema.** `getAuthTables()` for this configuration is identical at both versions (7 models:
+- **Schema.** `getAuthTables()` for this configuration is identical at 1.7.7, 1.7.29 and 1.7.30 (7 models:
   users 13 fields, session 8, account 12, verification 5, jwks 6, apikey 21, rateLimit 3).
   The request-time check compares the Drizzle schema object with that model
-  (`@better-auth/drizzle-adapter/dist/schema-check-*.mjs`, `findDrizzleSchemaProblems`). At 1.7.30
-  its registry moved to a process global (`@better-auth/core/dist/db/schema-check.mjs`), so it runs
+  (`@better-auth/drizzle-adapter/dist/schema-check-*.mjs`, `findDrizzleSchemaProblems`). Since 1.7.28
+  (release notes) its registry moved to a process global (`@better-auth/core/dist/db/schema-check.mjs`), so it runs
   even when two copies of core are resolved. No migration is expected.
 - **Cited internals already known to have moved.** `disabledPaths` is still an exact match on the
   normalized path, now at `dist/api/index.mjs:169-171` (was 166-168). The unsigned-bearer rule is
-  still at `dist/plugins/bearer/index.mjs:34-37`.
+  still at `dist/plugins/bearer/index.mjs:34-37`. Same lines at 1.7.29 and 1.7.30.
+
+#### Re-run at 1.7.29 (2026-12-08)
+
+The owner's target was re-checked from the 1.7.29 registry tarballs, installed in a scratch
+directory with `better-auth`, `@better-auth/expo` and `@better-auth/api-key` at 1.7.29. **No
+result differs from the 1.7.30 result.**
+
+| Check | 1.7.29 result | Same as 1.7.30? |
+|---|---|---|
+| Installed versions | core 1.7.29, drizzle-adapter 1.7.29, utils 0.5.1, better-call 1.4.6, fetch 1.3.3; one copy each of core and better-call | yes, except utils (0.5.2 at 1.7.30) |
+| Route enumeration | 53 routed, 5 server-only; diff against 1.7.7 empty | yes, identical list |
+| Plugin hooks | expo has `onRequest` and two after hooks (one at 1.7.7); no plugin has `middlewares` | yes |
+| `getAuthTables()` | byte-identical to 1.7.7 | yes |
+| `disabledPaths` | `better-auth/dist/api/index.mjs:169-171`, exact match on the normalized path | yes |
+| Bearer | `better-auth/dist/plugins/bearer/index.mjs:36`, unsigned token refused only when `requireSignature` | yes |
+| Direct calls | `better-auth/dist/api/to-auth-endpoints.mjs:34-48`: `auth.api.*` runs the schema check and `dispatchAuthEndpoint`, never the router's `onRequest` | yes |
+| `better-call` `getBody`, router | `dist/utils.mjs`, `dist/router.mjs` | byte-identical (same 1.4.6) |
+| Schema check registry | `@better-auth/core/dist/db/schema-check.mjs` | byte-identical |
+
+The whole `dist` of 1.7.29 differs from 1.7.30 in 9 `better-auth` files (the jwt plugin, the
+verification store, the username plugin, `internal-adapter.mjs`, `package.mjs`), 3 in core, 4 in
+api-key and 5 in expo, and in none of the drizzle adapter's; that matches the 1.7.30 notes below.
 
 ### The target, and its age
 
-The owner chooses at this gate between 1.7.30 and the newest release at least a week old, which
-is **1.7.29**. Facts, from `npm view` on 2026-12-08:
+The owner chose at this gate between 1.7.30 and the newest release at least a week old, which
+is 1.7.29, and **chose 1.7.29** (2026-12-08). The facts the choice was made on, from `npm view` on
+2026-12-08:
 
 | Version | Published (UTC) | Age on 2026-12-08 | npm provenance |
 |---|---|---|---|
@@ -57,9 +83,11 @@ is **1.7.29**. Facts, from `npm view` on 2026-12-08:
 
 Provenance is the registry's `dist.attestations.provenance`, present on `better-auth`,
 `@better-auth/expo`, `@better-auth/api-key` and `@better-auth/core` at each of the five versions,
-and on `better-call` 1.4.6 and `@better-auth/utils` 0.5.2.
+and on `better-call` 1.4.6, `@better-auth/utils` 0.5.1 and 0.5.2, `@better-fetch/fetch` 1.3.3 and
+`@better-auth/drizzle-adapter` 1.7.29.
 
-What 1.7.30 changes over 1.7.29, in the packages Ansari installs (release notes of v1.7.30):
+What 1.7.30 changes over 1.7.29, in the packages Ansari installs (release notes of v1.7.30), and
+so what the chosen target does not carry:
 - `better-auth`: verification kept only in secondary storage returns the documented error
   instead of a 500 (two entries; Ansari has no secondary storage); JWT plugin EdDSA and ECDSA keys
   created before 1.7.0 keep their own algorithm when `jwks.keyPairConfig.alg` changes (Ansari's
@@ -70,12 +98,25 @@ What 1.7.30 changes over 1.7.29, in the packages Ansari installs (release notes 
 - Dependencies: `@better-auth/utils` 0.5.1 → 0.5.2 (published 2026-12-04, 4 days old).
   `better-call` is 1.4.6 at both (published 2026-11-18).
 
-So choosing 1.7.29 gives up nothing Ansari relies on, and also avoids the 4-day-old
-`@better-auth/utils`. I state the facts and do not choose; the plan is written for 1.7.30 because
-the issue names the latest stable.
+Ansari uses the JWT plugin, but not in the configurations the two JWT entries name (its keys were
+created at 1.7.7 with EdDSA and the algorithm has not changed; no RSA key). The other entries are
+features Ansari does not use. A later 1.7.x upgrade picks them up.
 
 Registry integrity of the target (`dist.integrity`), which the lockfile must carry unchanged; the
 review prints the lockfile's lines beside these:
+
+| Package | sha512 |
+|---|---|
+| `better-auth@1.7.29` | `UuLwvDBfg3dNMNfV8lubu13LNLhLtHMZbUVAn9nkTQ/a2pk+Keto+U7ZXbiP3k98GZ+fYWc/HX8Rv81iA+wGvg==` |
+| `@better-auth/expo@1.7.29` | `gDVDRtc9RPVCrjvjjKsBDpicZqpYS53ys6+H8/e/n4nJFK63mXGjqttpt583tMuJ+TIj5K6XbzSDX1ribh06Qg==` |
+| `@better-auth/api-key@1.7.29` | `Bp05fupTRBuncuTRX6JrR9Tz0oT4pSpgRR9MN61KOZZlWiXD+dbs441mEfmOZ7m+ZY46N0AncU27+sufzvqu7g==` |
+| `@better-auth/core@1.7.29` | `zLDC4nUtBz7t3uPM+TG6OukkALYQYi+IxWjBNX59ynSiyHomXLj0q2dDe6k61y3mFzhSAdDYhjZ/0D0W/LGcyw==` |
+| `@better-auth/drizzle-adapter@1.7.29` | `CiIWG+ahxEhVAKgOVHoclzPFrDEGJhTOPk/CvHRCnFS/06bVdk/bTXFd4U5NUfjeXnaA5W2A4A2+zOMCR9walg==` |
+| `better-call@1.4.6` | `tJ3lkMFeQProwiuZiQApwgVmYmBfXM4sAP7HxMsnAFtl4NWZhamG+RGoMNgHwGYkmcB+3eWyo3vgt4sWUUSdQA==` |
+| `@better-auth/utils@0.5.1` | `WETqw5vQ52uQ/xwWR4E8rTgT6fDEr/wnS+otDNkBCa/69281FCF32OKDdQUcahMCnjsvqXBNiEvAQHFB0EVRRg==` |
+| `@better-fetch/fetch@1.3.3` | `U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==` |
+
+For the record, 1.7.30 (not chosen):
 
 | Package | sha512 |
 |---|---|
@@ -86,11 +127,6 @@ review prints the lockfile's lines beside these:
 | `better-call@1.4.6` | `tJ3lkMFeQProwiuZiQApwgVmYmBfXM4sAP7HxMsnAFtl4NWZhamG+RGoMNgHwGYkmcB+3eWyo3vgt4sWUUSdQA==` |
 | `@better-auth/utils@0.5.2` | `EGmQ2H+kKxmGoCZdRJTwQXQfTxN7N8x+ILYxRv42EscBNtHIyvSTRzeB/8GNfq26O3AK0ypqGhLc2cVQAyw7og==` |
 
-For 1.7.29: `better-auth` `UuLwvDBfg3dNMNfV8lubu13LNLhLtHMZbUVAn9nkTQ/a2pk+Keto+U7ZXbiP3k98GZ+fYWc/HX8Rv81iA+wGvg==`,
-`@better-auth/expo` `gDVDRtc9RPVCrjvjjKsBDpicZqpYS53ys6+H8/e/n4nJFK63mXGjqttpt583tMuJ+TIj5K6XbzSDX1ribh06Qg==`,
-`@better-auth/api-key` `Bp05fupTRBuncuTRX6JrR9Tz0oT4pSpgRR9MN61KOZZlWiXD+dbs441mEfmOZ7m+ZY46N0AncU27+sufzvqu7g==`,
-`@better-auth/core` `zLDC4nUtBz7t3uPM+TG6OukkALYQYi+IxWjBNX59ynSiyHomXLj0q2dDe6k61y3mFzhSAdDYhjZ/0D0W/LGcyw==`.
-
 ## Proposed Change
 
 Five commits at least inside one PR, in this order: the request-shape measurement at 1.7.7,
@@ -100,7 +136,7 @@ attributed to the bump or to the refusals, never to both.
 
 ### Phase 1: pins and lockfile
 
-1. Set the four pins to `1.7.30`, exact. Run `pnpm install` and commit `pnpm-lock.yaml`.
+1. Set the four pins to `1.7.29`, exact. Run `pnpm install` and commit `pnpm-lock.yaml`.
 2. Prove one copy: `pnpm why -r @better-auth/core better-auth better-call @better-auth/utils`
    and a listing of `node_modules/.pnpm`. If two copies of core or better-call resolve, fix it
    with the narrowest means (a `pnpm-workspace.yaml` override naming the consumer, in the style of
@@ -144,7 +180,7 @@ attributed to the bump or to the refusals, never to both.
 
 ### Phase 2: release notes and cited internals
 
-1. Read the release notes of 1.7.8 … 1.7.30 (23 releases; already downloaded from the GitHub
+1. Read the release notes of 1.7.8 … 1.7.29 (22 releases; already downloaded from the GitHub
    releases). The review lists every entry that touches something Ansari configures or relies on,
    and every security fix in the range, each with the Ansari file it bears on and what I verified.
    From a first pass, the entries I will verify against the code and the suites are:
@@ -153,9 +189,8 @@ attributed to the bump or to the refusals, never to both.
      new password when session revocation fails (`revokeSessionsOnPasswordReset`, `resetGuard`).
    - 1.7.11: database rate limiting returned an excessive `X-Retry-After` (`rateLimit.storage:
      'database'`, the CORS-exposed header).
-   - 1.7.12, 1.7.27, 1.7.30: JWT plugin verifies with the stored key's algorithm, prefers the
-     configured algorithm, keeps the algorithm of keys created before 1.7.0, and warns when
-     signing without issuer or audience (`jwt()` EdDSA, `auth.api.signJWT` in `whatsapp.ts`, the
+   - 1.7.12, 1.7.27: JWT plugin verifies with the stored key's algorithm, prefers the
+     configured algorithm, and warns when signing without issuer or audience (`jwt()` EdDSA, `auth.api.signJWT` in `whatsapp.ts`, the
      JWKS apps/api verifies against).
    - 1.7.15: headers set by a non-returning `hooks.before` are kept (`extensions.before`, the
      limiter's `X-Retry-After`); the admin plugin rejects banned users when a session is created
@@ -181,9 +216,12 @@ attributed to the bump or to the refusals, never to both.
      **a request without content or `Content-Type` is accepted** (1.4.6). The two in bold bear on
      the request shapes the released app and the legacy layer send, so the contract suites are
      read against them.
-   - `@better-auth/utils` 0.4.3 … 0.5.2: HMAC signature encodings (0.4.3; the bearer plugin
-     verifies the session token's HMAC), password derived keys compared in constant time and RSA
-     and OTP changes (0.5.2; `password.ts` supplies its own bcrypt and scrypt verify).
+   - `@better-auth/utils` 0.4.3 … 0.5.1: HMAC signature encodings (0.4.3; the bearer plugin
+     verifies the session token's HMAC), bigint typed arrays rejected in encoders (0.5.0), raw
+     byte OTP secrets (0.5.1; OTP is not used). 0.5.2 is not in the range: the target pulls 0.5.1.
+   - `@better-fetch/fetch` 1.3.2 → 1.3.3 (its own release notes): one fix, "Use absolute URLs as
+     written and join paths onto the base URL". Ansari's code does not import it; better-auth's
+     client side and server-side outbound fetches do.
    **How security fixes are written down.** In everything that goes to the repository (this plan,
    the review, commits, the PR, the thread file), a security fix in the range is recorded as:
    upstream's own wording, the version it shipped in, and whether Ansari uses the feature. No
@@ -191,12 +229,12 @@ attributed to the bump or to the refusals, never to both.
    the same holds for the 23 unclassified routes, which are described as reachable and
    unclassified and nothing more: the repository is public and production stays on 1.7.7 until
    this is released. A conclusion of that kind goes to the architect by `afx send` only.
-2. Re-read every claim about better-auth's internals at 1.7.30. The sweep list is every file that
+2. Re-read every claim about better-auth's internals at 1.7.29. The sweep list is every file that
    names better-auth (78 files today, found by a repository-wide search; listed under "Files to
    Change"). For each claim: open the cited file in the installed package, confirm or correct the
    file, the line and the statement. A claim that is no longer true changes the comment, or the
    code if the code relied on it. The review carries a table: claim, file, verdict, correction.
-   Version labels are handled by one rule: a statement that is still true is relabelled to 1.7.30;
+   Version labels are handled by one rule: a statement that is still true is relabelled to 1.7.29;
    a statement about history ("1.7.7 stored metadata as JSON text") keeps its version.
    Historical records are not rewritten: `codev/specs/`, `codev/plans/`, `codev/reviews/`,
    `codev/projects/`, `codev/state/` and the dated entries of `docs/cutover/release-record.md`
@@ -238,7 +276,7 @@ Tests (all against pglite through the existing harnesses, `packages/auth/tests/h
 - Existing tests that use a route that becomes refused are re-pointed, not weakened: the assertion
   stays, only the probe path changes. Each is named in the review.
 
-#### Route classification (53 routed, identical at 1.7.7 and 1.7.30)
+#### Route classification (53 routed, identical at 1.7.7, 1.7.29 and 1.7.30)
 
 **Used (7):** `POST /sign-in/email`, `POST /sign-up/email`, `GET /token`,
 `POST /request-password-reset`, `POST /reset-password` (apps/frontend `lib/auth/api.ts` and
@@ -307,7 +345,7 @@ negative-tested against a planted `/api/auth/list-sessions` call.
 None is in the newly refused set. Account deletion and session revocation do not call
 `auth.api`: `apps/auth/src/routes/account.ts` works on the database directly (its comment at
 line 199 says why `auth.api.deleteUser` is not used), and reset runs inside the routed
-`/reset-password`. A direct call cannot be affected in any case: at 1.7.30 `disabledPaths` is read
+`/reset-password`. A direct call cannot be affected in any case: at 1.7.29 (and 1.7.30) `disabledPaths` is read
 in exactly one request path, the router's `onRequest` (`better-auth/dist/api/index.mjs:169-171`;
 the only other readers are the open-api generator, `dist/plugins/open-api/generator.mjs:442,490`,
 which Ansari does not install), while `auth.api.<name>()` is built by `toAuthEndpoints`
@@ -342,7 +380,7 @@ captured mailer the suite already uses):
 
 1. **Schema.** Record in the review: the `getAuthTables()` diff between the versions (empty), the
    green run of `packages/auth/tests/schema/better-auth-model.test.ts` and `auth-schema.test.ts`
-   at 1.7.30, and a request through the real handler that proves the request-time check passes
+   at 1.7.29, and a request through the real handler that proves the request-time check passes
    against `schema.ts` (it runs on every routed request, so the HTTP suites already exercise it;
    I add one assertion that `validateSchema` is not disabled, so the check cannot pass by not
    running). `drizzle-kit generate` must produce no new file; if it does, the work follows the
@@ -373,7 +411,7 @@ the result, in the release record. Acceptance items 6 and 7 are open until then,
 
 Phase 1
 - `apps/auth/tests/request-shapes.test.ts`: new; committed at 1.7.7 with measured expectations, before the pins move.
-- `packages/auth/package.json:22-25`, `apps/auth/package.json:24`: pins to `1.7.30`.
+- `packages/auth/package.json:22-25`, `apps/auth/package.json:24`: pins to `1.7.29`.
 - `pnpm-lock.yaml`: regenerated by `pnpm install`. `pnpm-workspace.yaml` only if a second copy resolves.
 - `packages/auth/tests/config/api-key.test.ts:79-85`: the stronger one-version pin test.
 
@@ -417,9 +455,11 @@ change; `pnpm build` and the apps/auth image build are run in phase 1. CI runs t
 
 ## Risks & Alternatives Considered
 
-- **1.7.30 is one day old.** A regression in it would not have been reported yet. Mitigation: the
-  full suite, the staging checks before production, and a rollback that is a plain revert. The
-  owner chooses the target at this gate ("The target, and its age"); the target is one line.
+- **A recent release.** The owner chose 1.7.29 (10 days old at the gate) over 1.7.30 (1 day old)
+  so the target has had time for regressions to be reported. Mitigation beyond that: the full
+  suite, the staging checks before production, and a rollback that is a plain revert. Before the
+  pins move I re-read the better-auth issue tracker for reports against 1.7.29 that touch a
+  feature Ansari configures, and record what I found.
 - **A second copy of `@better-auth/core` or `better-call`** after the peer-dependency change would
   break `APIError` identity (`tooManyRequests` in `index.ts`) and hook dispatch. Mitigation:
   phase 1 step 2, and the pin test asserts the installed versions.
@@ -460,7 +500,7 @@ Each acceptance criterion and the test or record that decides it:
 
 At the `dev-approval` gate the reviewer can:
 
-- `pnpm install --frozen-lockfile`, then `pnpm why -r @better-auth/core`: one version, 1.7.30.
+- `pnpm install --frozen-lockfile`, then `pnpm why -r @better-auth/core`: one version, 1.7.29.
 - `pnpm --filter @ansari/auth test` and `pnpm --filter ansari-auth test`.
 - Run apps/auth locally (`afx dev`, or `pnpm dev:auth` with a local auth database) and, with a
   signed-in session token: `GET /api/auth/token` → 200; `GET /api/auth/list-sessions`,
