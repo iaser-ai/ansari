@@ -35,7 +35,10 @@ const google = vi.hoisted(() => ({
 // millisecond must differ, as they do from expo-crypto's native generator.
 // (A stand-in seeded from Date.now() gave equal nonces within one ms.)
 const expoCrypto = vi.hoisted(() => ({
-  getRandomValues: (bytes: Uint8Array) => globalThis.crypto.getRandomValues(bytes),
+  getRandomValues: (bytes: Uint8Array) => {
+    bytes.set(globalThis.crypto.getRandomValues(new Uint8Array(bytes.length)));
+    return bytes;
+  },
 }));
 
 const IDS: import('./config').ProviderIds = {
