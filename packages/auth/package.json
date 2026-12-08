@@ -23,7 +23,7 @@
     "@better-auth/expo": "1.7.29",
     "bcrypt": "^6.0.0",
     "better-auth": "1.7.29",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.17.2",
     "resend": "^6.9.3",
     "zod": "^4.6.7"
