@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { generateNonce, sha256Hex } from './crypto';
-import * as native from './crypto.native';
 
 /**
  * The sign-in nonce helper (#466; carried over from PR #406 with the spec's
@@ -72,15 +71,5 @@ describe('sha256Hex (web)', () => {
     expect(await sha256Hex('hello')).toEqual({ kind: 'unavailable' });
     vi.stubGlobal('crypto', { subtle: { digest: () => Promise.reject(new Error('boom')) } });
     expect(await sha256Hex('hello')).toEqual({ kind: 'unavailable' });
-  });
-});
-
-describe('iOS and Android until native sign-in (crypto.native.ts)', () => {
-  it('has no generator and no digest: both unavailable, even with Web Crypto present', async () => {
-    const random = vi.spyOn(Math, 'random');
-    expect(typeof globalThis.crypto.getRandomValues).toBe('function');
-    expect(native.generateNonce()).toEqual({ kind: 'unavailable' });
-    expect(await native.sha256Hex('hello')).toEqual({ kind: 'unavailable' });
-    expect(random).not.toHaveBeenCalled();
   });
 });

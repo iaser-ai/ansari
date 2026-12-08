@@ -28,6 +28,7 @@ import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 import { generateGuestCredentials } from '@/lib/auth/guest';
 import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
+import { clearGoogleAccount } from '@/lib/auth/providers/google';
 
 /**
  * The ONLY failure that means a stored guest is gone for good: apps/auth
@@ -314,6 +315,11 @@ export function AuthProvider({
       } catch {
         // Even if the server call fails, clear locally so the device is signed out.
       }
+      // The Google SDK forgets its account too, so the next Google tap shows
+      // the account chooser (#466). Only on this explicit sign-out: a session
+      // that ended with a 401 (`refresh`) does not come here. Not awaited, and
+      // it never throws.
+      void clearGoogleAccount();
     }
     sessionRef.current = null;
     await clearSession();

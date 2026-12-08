@@ -25,9 +25,12 @@ const ROOT = resolve(__dirname, '..');
 const run = promisify(execFile);
 
 /** Each native sign-in module, and a string its JavaScript carries. */
+// Each marker is the name its JavaScript asks the native side for, a string
+// a minified bundle keeps (package paths are not kept).
 export const NATIVE_MODULES: { pkg: string; marker: string }[] = [
   { pkg: 'expo-apple-authentication', marker: 'ExpoAppleAuthentication' },
-  { pkg: 'react-native-nitro-google-signin', marker: 'react-native-nitro-google-signin' },
+  { pkg: 'expo-crypto', marker: 'ExpoCrypto' },
+  { pkg: 'react-native-nitro-google-signin', marker: 'NitroGoogleSignin' },
 ];
 
 /** The provider scripts the web loads. */
@@ -110,7 +113,7 @@ describe('the check itself', () => {
     const planted = `var a="${GIS_URL}";require("expo-apple-authentication");NativeModules.ExpoAppleAuthentication`;
     expect(found(planted, PROVIDER_SCRIPTS)).toEqual([GIS_URL]);
     expect(found(planted, NATIVE_MODULES.map((m) => m.marker))).toEqual(['ExpoAppleAuthentication']);
-    const nearMiss = 'var a="https://accounts.google.com/gsi/style";var b="ExpoAppleAuth";';
+    const nearMiss = 'var a="https://accounts.google.com/gsi/style";var b="ExpoAppleAuth";var c="NitroGoogle";';
     expect(found(nearMiss, PROVIDER_SCRIPTS)).toEqual([]);
     expect(found(nearMiss, NATIVE_MODULES.map((m) => m.marker))).toEqual([]);
   });

@@ -14,3 +14,6 @@ export const googleSignIn: GoogleSignIn = {
   kind: 'promise',
   start: async () => UNAVAILABLE,
 };
+
+/** Nothing is remembered until native sign-in lands (`google.native.ts`). */
+export async function clearGoogleAccount(): Promise<void> {}

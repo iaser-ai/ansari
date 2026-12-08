@@ -9,17 +9,9 @@
  * attempt ends there. The app never signs in without a nonce.
  */
 
-export type NonceResult = { kind: 'nonce'; nonce: string } | { kind: 'unavailable' };
-export type DigestResult = { kind: 'digest'; hex: string } | { kind: 'unavailable' };
+import { NONCE_BYTES, toHex, type DigestResult, type NonceResult } from './crypto-shared';
 
-/** 32 bytes: 64 hex characters, inside the server's 32 to 128 (S2). */
-export const NONCE_BYTES = 32;
-
-export function toHex(bytes: Uint8Array): string {
-  let out = '';
-  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
-  return out;
-}
+export { NONCE_BYTES, toHex, type DigestResult, type NonceResult } from './crypto-shared';
 
 /** A fresh nonce for one sign-in attempt, from the browser's generator. */
 export function generateNonce(): NonceResult {

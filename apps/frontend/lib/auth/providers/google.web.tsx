@@ -20,6 +20,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { generateNonce } from '../crypto';
+import { nonceClaim } from './jwt';
 import { loadScript } from './load-script';
 import type { GoogleRenderedButtonProps, GoogleSignIn } from './types';
 
@@ -45,20 +46,6 @@ interface GisId {
 function gisId(): GisId | undefined {
   if (typeof window === 'undefined') return undefined;
   return (window as unknown as { google?: { accounts?: { id?: GisId } } }).google?.accounts?.id;
-}
-
-/** The `nonce` claim of a JWT's payload, read without verifying (the server verifies). */
-export function nonceClaim(token: string): string | null {
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return null;
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-    const claims = JSON.parse(atob(padded)) as { nonce?: unknown };
-    return typeof claims.nonce === 'string' ? claims.nonce : null;
-  } catch {
-    return null;
-  }
 }
 
 function GoogleWebButton({
@@ -196,3 +183,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+/**
+ * Nothing to forget on the web: Google's rendered button shows its own
+ * account chooser, and no One Tap session is ever started.
+ */
+export async function clearGoogleAccount(): Promise<void> {}

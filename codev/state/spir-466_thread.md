@@ -228,3 +228,29 @@
   - a 401 on the first /token after a successful social post shows "Couldn't reach Ansari";
   - tests/bundle-providers.test.ts runs two expo exports in the ordinary frontend suite (plan-mandated; watch CI wall-clock).
 - Next: phase 6. Its step 0 (the native build check) needs O5, the EAS development build, from the owner. Phase 6 also takes on the backgrounding question (row 12) and adds app.config.ts to the test-switch scan.
+
+## Phase 6 — native iOS and Android sign-in (resume note)
+
+- Step 0 (the stop rule), local half:
+  - throwaway branch spike/466-native-build-check (worktree in the scratchpad), head 69bf7646: the four deps plus app.config.ts;
+  - versions: react-native-nitro-google-signin 2.3.1, react-native-nitro-modules 0.37.2, expo-apple-authentication 58.0.3, expo-crypto 58.0.9;
+  - expo prebuild (Expo CLI 58.1.21) passes for ios and android. No Android SDK or Java here, so no APK.
+  - Risk: the library's compatibility.json lists React Native up to 0.87 only; we run 0.88.1.
+  - The EAS half is O5, asked of the owner in two steps: android-only first (needs nothing set up), then iPhone after O1's iOS client and, in the EAS development env, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID and EXPO_PUBLIC_APPLE_SIGN_IN=true.
+- Found at step 0 by reading the plugin and running prebuild:
+  - the Google plugin THROWS without iosUrlScheme, so app.config.ts adds it only when the iOS id is set;
+  - Expo auto-applies expo-apple-authentication's plugin, which adds the Sign in with Apple entitlement unconditionally. Architect's ruling (b): app.config.ts removes the entitlement unless EXPO_PUBLIC_APPLE_SIGN_IN is `true` (departures row 14). Proved by prebuild five ways; pinned by app.config.test.ts, including a test that fails if Expo stops auto-applying the plugin.
+- Row 12 decided by the architect: the close rule only; backgrounding drops nothing; no AppState observation and no diagnostic build.
+- Built on builder/spir-466:
+  - deps;
+  - app.config.ts and app.config.test.ts: the resolved config equals Expo's resolution of app.json alone except the sign-in additions; the scheme comes from the trimmed id; the 4.8 throw; the entitlement both ways; the auto-application fact;
+  - lib/auth/crypto-shared.ts: on native, `./crypto` resolves to crypto.native.ts itself, so the shared pieces moved out;
+  - crypto.native.ts (expo-crypto, lazy via import(), async);
+  - providers/jwt.ts (nonceClaim, shared);
+  - providers/apple.ios.ts (carried over from #406 with section 7's changes; the commit has the trailer);
+  - providers/google.native.ts (configure per attempt; Play Services first on Android; the cascade; the nonce-claim rule; cancel by response or SIGN_IN_CANCELLED);
+  - clearGoogleAccount on sign-out, never on a 401;
+  - AuthSheet's native cells, tested on iOS and Android.
+- Lazy loading uses `await import()`, as #406 did. Metro bundles the module but evaluates it on first use, and vi.mock can intercept it (it cannot intercept require).
+- Tests: the Google library contract test (its installed JavaScript with only react-native-nitro-modules stubbed); native provider suites. The bundle check is now armed: the iOS bundle carries ExpoAppleAuthentication, ExpoCrypto and NitroGoogleSignin, and the web bundle none.
+- Frontend: 79 files, 1011 tests.
