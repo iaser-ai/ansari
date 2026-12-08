@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: Account router answers exact spellings only
-    status: in_progress
+    status: complete
   - id: phase_2
     title: Provider configuration and Ansari's ID-token verifier
-    status: pending
+    status: in_progress
   - id: phase_3
     title: Open POST /sign-in/social with its shape, spelling and limit rules
     status: pending
@@ -27,7 +27,7 @@ plan_phases:
   - id: phase_8
     title: Docs, operator runbook and release steps
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -43,8 +43,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -64,7 +64,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T10:23:49.491Z'
+updated_at: '2026-12-08T10:28:22.782Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -72,3 +72,5 @@ context_refreshes:
   - boundary: enter:implement
     at: '2026-12-08T08:40:44.323Z'
     acknowledged_at: '2026-12-08T08:41:13.579Z'
+  - boundary: plan-phase:phase_2
+    at: '2026-12-08T10:28:22.782Z'
