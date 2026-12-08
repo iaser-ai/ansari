@@ -8,10 +8,10 @@ plan_phases:
     status: complete
   - id: phase_2
     title: Provider configuration and Ansari's ID-token verifier
-    status: in_progress
+    status: complete
   - id: phase_3
     title: Open POST /sign-in/social with its shape, spelling and limit rules
-    status: pending
+    status: in_progress
   - id: phase_4
     title: Disconnect Apple at account deletion (S10, server)
     status: pending
@@ -27,7 +27,7 @@ plan_phases:
   - id: phase_8
     title: Docs, operator runbook and release steps
     status: pending
-current_plan_phase: phase_2
+current_plan_phase: phase_3
 gates:
   spec-approval:
     status: approved
@@ -43,8 +43,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -115,7 +115,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter3-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T11:47:08.921Z'
+updated_at: '2026-12-08T11:47:11.278Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -126,6 +126,8 @@ context_refreshes:
   - boundary: plan-phase:phase_2
     at: '2026-12-08T10:28:22.782Z'
     acknowledged_at: '2026-12-08T10:29:13.176Z'
+  - boundary: plan-phase:phase_3
+    at: '2026-12-08T11:47:11.278Z'
 force_advanced:
   phase: phase_2
   iteration: 3
