@@ -2,6 +2,8 @@
 // every final answer. Mounted before Better Auth's router for every request
 // whose canonical path is the route, whatever its spelling or method. In order:
 //
+// 0. A CORS preflight (OPTIONS) from an origin corsFor did not answer: an
+//    empty 204, no allow headers, never counted.
 // 1. Refusal limit (S6): this IP at SIGN_IN_SOCIAL_REFUSED_PER_IP gets 429.
 // 2. One spelling (S1): a raw path (query aside) other than the exact string
 //    is the empty 404. Leaving the block list took the route out of
@@ -190,6 +192,14 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (canonicalPath(req.originalUrl) !== SOCIAL_SIGN_IN_PATH) return next();
+    // A CORS preflight is never a sign-in attempt. corsFor answers a trusted
+    // origin's preflight itself; it passes an untrusted one on, which would
+    // otherwise reach Better Auth's 404 and be counted. Answered here, empty,
+    // with no allow headers (so the browser still refuses), and never counted.
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
     const realIp = req.headers['x-real-ip'];
 
     const answer = async () => {

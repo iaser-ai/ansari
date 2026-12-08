@@ -159,3 +159,4 @@
 - C committed: the origin rule. Removing the call fails 7 tests.
 - B committed: key outage → 503 via the before hook's availability check. Removing the check fails 6 tests.
 - Addition 1 committed: the general Better Auth handler refuses the social path by construction (generalAuthHandler/withoutSocialSignIn); a pass-through guard fails the test.
+- Addition 2 committed: preflight pins. FOUND: corsFor passes an untrusted origin's OPTIONS on, which reached better-auth's 404 and was COUNTED (10 preflights locked the IP). Fixed: the social handler answers OPTIONS itself with an empty 204, uncounted. Trusted preflights were already answered by corsFor; x-ansari-client is in ALLOWED_HEADERS.
