@@ -35,3 +35,24 @@
   bearer, to-auth-endpoints, better-call getBody and router) all match the 1.7.30 result. 1.7.29
   pulls `@better-auth/utils` 0.5.1 (not 0.5.2), `better-call` 1.4.6, `@better-fetch/fetch` 1.3.3.
   Release-notes range is now 1.7.8 to 1.7.29.
+
+## 2026-12-08 implement phase
+
+- Commit 89abea19: `apps/auth/tests/request-shapes.test.ts`, the five used POST routes x six
+  request shapes, measured at 1.7.7 and frozen. Every caller sends exactly `application/json`.
+  All four JSON spellings answer 200; neither header-less shape is a 415 at 1.7.7, because
+  better-call's Node adapter hands on no body when there is no Content-Type or a zero
+  Content-Length (`dist/adapters/node/request.mjs`, `get_raw_body`), so the route answers with its
+  own validation (400; sign-out 200). The adapter is unchanged in 1.4.6.
+- Commit 2337f497: pins to 1.7.29. One copy each of core 1.7.29, better-call 1.4.6, utils 0.5.1,
+  fetch 1.3.3; lockfile integrity equals the registry for all eight. Whole porch suite green at
+  1.7.29 with nothing cached; the request-shape table passed unchanged.
+- ipBucket mirror (`apps/auth/src/middleware/client-ip.ts`): @better-auth/core 1.7.26 shipped
+  "Fixed IPv6 addresses with a dotted IPv4 tail being misread as IPv4-mapped, so they are now
+  rejected as reserved"; its `normalizeIP` now rewrites a dotted IPv4 tail into two groups
+  (`replaceDottedIPv4Tail`, `dist/utils/ip.mjs`). Bisected: absent in core 1.7.25, present in
+  1.7.26. Added dotted-tail cases (mapped, non-mapped, `64:ff9b::`, `2001:db8::`, uppercase) to the
+  bucket table and to the test that feeds the real router. Against the old mirror: **8 failed,
+  18 passed** (every pre-existing case passed; the `64:ff9b::` and `2001:db8::` forms pass either
+  way because the tail is outside the /64). With the mirror updated: 49 of 49 in the file, 755 of
+  755 in apps/auth. No other copy of the mirror in the tree (apps/api keys on exact addresses).
