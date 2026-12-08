@@ -23,12 +23,25 @@ type VerifyContext = { headers?: Headers; request?: Request } | undefined;
 
 export type SocialProviders = { google?: GoogleOptions; apple?: AppleOptions };
 
-export function socialProviders(config: SocialConfig, deps: SocialDeps = {}): SocialProviders {
+export type SocialSetup = {
+  /** The `socialProviders` block for betterAuth(). */
+  providers: SocialProviders;
+  /**
+   * Whether the named provider's signing keys can be had (JwksCache.available);
+   * null for a provider that is not configured, which the route answers with
+   * its own 404.
+   */
+  keysAvailable: (provider: string) => Promise<boolean | null>;
+};
+
+export function socialProviders(config: SocialConfig, deps: SocialDeps = {}): SocialSetup {
   const providers: SocialProviders = {};
+  const caches = new Map<string, JwksCache>();
 
   if (config.google) {
     const google = config.google;
-    const keys = new JwksCache(GOOGLE_JWKS_URL, deps);
+    const keys = new JwksCache(GOOGLE_JWKS_URL, deps, 'google');
+    caches.set('google', keys);
     const verified = new VerifiedTokens(deps.now);
     providers.google = {
       clientId: google.audiences,
@@ -51,7 +64,8 @@ export function socialProviders(config: SocialConfig, deps: SocialDeps = {}): So
 
   if (config.apple) {
     const apple = config.apple;
-    const keys = new JwksCache(APPLE_JWKS_URL, deps);
+    const keys = new JwksCache(APPLE_JWKS_URL, deps, 'apple');
+    caches.set('apple', keys);
     const verified = new VerifiedTokens(deps.now);
     providers.apple = {
       // better-auth's own audience is `audience`, else `appBundleIdentifier`,
@@ -74,5 +88,11 @@ export function socialProviders(config: SocialConfig, deps: SocialDeps = {}): So
     };
   }
 
-  return providers;
+  return {
+    providers,
+    keysAvailable: async (provider) => {
+      const cache = caches.get(provider);
+      return cache ? cache.available() : null;
+    },
+  };
 }

@@ -34,6 +34,8 @@ export const JWKS_FETCH_TIMEOUT_MS = 5_000;
 export type KeyCacheDeps = {
   fetch?: typeof fetch;
   now?: () => number;
+  /** Where the key-outage warning goes; console.warn by default. */
+  warn?: (message: string) => void;
 };
 
 /** Thrown when no usable key matches the token; the verifier turns it into a refusal. */
@@ -79,15 +81,43 @@ export class JwksCache {
   private cached: CachedSet | null = null;
   private lastAttemptAt: number | null = null;
   private inFlight: Promise<void> | null = null;
+  private lastWarnAt: number | null = null;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
+  private readonly warn: (message: string) => void;
 
   constructor(
     private readonly url: string,
-    deps: KeyCacheDeps = {}
+    deps: KeyCacheDeps = {},
+    /** The provider's name, the only thing the outage warning says. */
+    private readonly provider = 'provider'
   ) {
     this.fetchImpl = deps.fetch ?? ((input, init) => fetch(input, init));
     this.now = deps.now ?? Date.now;
+    this.warn = deps.warn ?? ((message) => console.warn(message));
+  }
+
+  /**
+   * Whether this provider's keys can be had right now: a set fetched within
+   * JWKS_MAX_AGE_MS + JWKS_GRACE_MS, after refreshing through the one refresh
+   * path when the cache wants it (empty, or older than JWKS_MAX_AGE_MS), so the
+   * bound on outbound fetches holds for any mix of this and `getKey`. It reads
+   * no token: whether a token's `kid` is in the set is the verifier's question,
+   * so a garbage token cannot choose between "unavailable" and "refused".
+   * False warns, at most once per JWKS_MIN_FETCH_INTERVAL_MS, naming only the
+   * provider.
+   */
+  async available(): Promise<boolean> {
+    if (!this.cached || this.now() - this.cached.fetchedAt > JWKS_MAX_AGE_MS) await this.refresh();
+    const usable = !!this.cached && this.now() - this.cached.fetchedAt <= JWKS_MAX_AGE_MS + JWKS_GRACE_MS;
+    if (!usable) {
+      const now = this.now();
+      if (this.lastWarnAt === null || now - this.lastWarnAt >= JWKS_MIN_FETCH_INTERVAL_MS) {
+        this.lastWarnAt = now;
+        this.warn(`[social] ${this.provider} signing keys are unavailable`);
+      }
+    }
+    return usable;
   }
 
   /** The `jose` key resolver for one token: a usable key for its `kid`, or NoUsableKeyError. */

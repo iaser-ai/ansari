@@ -30,7 +30,7 @@ import { isReservedAddress, normalizeEmail } from './reserved';
 import { createResetPasswordSender, resendMailer, type Mailer } from './reset-email';
 import * as schema from './schema';
 import { resolveSocialConfig } from './social/config';
-import { socialProviders, type SocialDeps } from './social/providers';
+import { socialProviders, type SocialDeps, type SocialSetup } from './social/providers';
 import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
 
 export * as schema from './schema';
@@ -349,6 +349,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
   // provider is left out, with one warning naming the missing variable.
   const social = resolveSocialConfig(env);
   for (const warning of social.warnings) console.warn(`[social] ${warning}`);
+  const socialSetup = socialProviders(social, extensions.social);
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -409,7 +410,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // Ansari's verifier and profile step for each configured provider
     // (social/providers.ts). `disableImplicitSignUp` stays default: a new
     // identity with a new email creates an account.
-    socialProviders: socialProviders(social, extensions.social),
+    socialProviders: socialSetup.providers,
     account: {
       // A provider identity is never joined to an existing account at sign-in
       // (#466, D1 option A): an email match with no account row for this
@@ -442,7 +443,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       before: createAuthMiddleware(async (ctx) => {
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
-        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx);
+        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx, socialSetup.keysAvailable);
         if (ctx.path === '/reset-password') {
           return resetGuard(asBody(ctx.body), ctx.query, ctx.context);
         }
@@ -618,10 +619,6 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
 /**
  * `/sign-in/social` (#466), in this order, nothing outbound before the last:
  *
- * 1./**
- * `/sign-in/social` (#466), in this order, before any verification or
- * outbound request:
- *
  * 1. S2's shape (400, the one fixed body).
  * 2. S8, the origin rule of email sign-in: better-auth's own
  *    `formCsrfMiddleware`, called as it is, so a change to the rule reaches
@@ -629,10 +626,23 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
  *    (`use: [formCsrfMiddleware]`, dist/api/routes/sign-in.mjs:246) but not to
  *    `/sign-in/social` (no `use`, :118-149). Its 403 is a refusal; apps/auth
  *    counts it on the final answer.
+ * 3. Whether the named provider's signing keys can be had, only for a
+ *    well-formed request from an admitted origin, so neither a malformed nor a
+ *    refused request causes an outbound fetch; it reads nothing of the token. No keys
+ * is an outage, not a refusal: 503, which apps/auth answers with its fixed
+ * body and does not count. It must be thrown here: a throw from the verifier
+ * is swallowed into a 401 (@better-auth/core 1.7.29
+ * dist/oauth2/verify-id-token.mjs:88-98, api/routes/sign-in.mjs:161-163),
+ * while a before-hook APIError keeps its own status (better-auth 1.7.29
+ * dist/api/dispatch.mjs:106-108, outside the endpoint's catch at :255).
  */
-async function socialSignInGuard(ctx: AuthHookContext) {
-  if (!isSocialSignInBody(ctx.body)) throw invalidSocialRequest();
+async function socialSignInGuard(ctx: AuthHookContext, keysAvailable: SocialSetup['keysAvailable']) {
+  const body: unknown = ctx.body;
+  if (!isSocialSignInBody(body)) throw invalidSocialRequest();
   await formCsrfMiddleware(ctx as Parameters<typeof formCsrfMiddleware>[0]);
+  if ((await keysAvailable(body.provider)) === false) {
+    throw new APIError('SERVICE_UNAVAILABLE', { message: 'Sign-in is unavailable', code: 'SERVICE_UNAVAILABLE' });
+  }
 }
 
 function invalidResetToken(): APIError {

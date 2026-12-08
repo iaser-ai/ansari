@@ -157,3 +157,4 @@
 - Commit C: S8. better-auth's own formCsrfMiddleware in the before hook (the library leaves /sign-in/social without it). Architect-approved.
 - Commit B: a key outage gives the fixed 503 via the before hook's availability check (a verifier throw would be swallowed into a 401). Architect-approved.
 - C committed: the origin rule. Removing the call fails 7 tests.
+- B committed: key outage → 503 via the before hook's availability check. Removing the check fails 6 tests.

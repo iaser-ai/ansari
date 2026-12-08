@@ -91,3 +91,37 @@ describe('the ID-token branch redirects on a database failure', () => {
     }
   );
 });
+
+describe('why a key outage is answered in the before hook (architect, 2026-12-08)', () => {
+  it('a throw from the verifier override is swallowed into 401 INVALID_TOKEN (@better-auth/core oauth2/verify-id-token.mjs:88-98, api/routes/sign-in.mjs:161-163)', async () => {
+    const context = await auth.$context;
+    const google = context.socialProviders.find((p) => p.id === 'google') as { options: { verifyIdToken?: unknown } };
+    const original = google.options.verifyIdToken;
+    google.options.verifyIdToken = async () => {
+      throw new Error('keys unavailable');
+    };
+    try {
+      const res = await handle(await validBody());
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ code: 'INVALID_TOKEN' });
+    } finally {
+      google.options.verifyIdToken = original;
+    }
+  });
+
+  it('an APIError thrown in a before hook keeps its own status: 503 (dispatch.mjs:106-108, outside the endpoint catch at :255)', async () => {
+    setAuthEnv(BASE);
+    setSocialEnv();
+    const down = new KeyEndpoints();
+    down.mode = 'down';
+    const cold = createAuth(drizzleFor(client), { social: { fetch: down.fetch, logRole: () => {}, warn: () => {} } });
+    const res = await cold.handler(
+      new Request(`${BASE}/api/auth/sign-in/social`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE, 'x-real-ip': '203.0.113.51' },
+        body: JSON.stringify(await validBody()),
+      })
+    );
+    expect(res.status).toBe(503);
+  });
+});

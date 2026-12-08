@@ -110,6 +110,7 @@ Answers other than 200, and the fixed copy the app shows for each:
 | Banned user | 403 `BANNED_USER` | the existing copy for a banned email sign-in |
 | Too many attempts | 429 | the existing "Too many attempts. Please wait a minute and try again." |
 | Network failure, timeout or 5xx | none | the existing "Couldn't reach Ansari. Check your connection and try again." |
+| A provider's signing keys cannot be had (S6) *(added after approval)* | 503, the fixed body, not counted | "Couldn't reach Ansari. Check your connection and try again." |
 | The loser of two simultaneous first sign-ins with one identity *(added after approval)* | 503, the fixed body `{"code":"SERVICE_UNAVAILABLE"}`, not counted as a refusal | the line above; trying again signs the person in |
 
 No refusal creates or changes a row in `users`, `account` or `session`.
@@ -240,7 +241,13 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - **What counts as a success.** Only a 200 whose body is a valid key set. Anything else leaves the cache as it was and does not renew its age.
   - **Maximum age.** A cached key set is used for at most 1 hour without a successful refresh. If the refresh fails, the old set may be used for 1 more hour (one ID-token lifetime), and after that every token for that provider is refused until a fetch succeeds. A key the provider withdrew is therefore accepted for at most 1 hour after withdrawal while the endpoint answers, and at most 2 hours if it does not.
   - A restart starts with an empty cache.
-- If no usable key matches, the token is refused (401). The service never accepts a token it could not verify.
+- ~~If no usable key matches, the token is refused (401).~~ *(Corrected after approval, architect's ruling 2026-12-08.)* Two cases, kept apart:
+  - **The keys cannot be had.** There is no cached set inside its maximum age plus grace, whether the fetch just failed or is inside its 30-second cooldown. This is an outage, not a refusal: the answer is the fixed 503 (section 1), it is not counted, and apps/auth warns at most once per cooldown, naming only the provider.
+    - The before hook decides it, after S2's shape check and S8's origin rule, through the cache's one refresh path. A throw from the verifier would be swallowed into a 401 (`@better-auth/core` 1.7.29 `oauth2/verify-id-token.mjs:88-98`), while a before-hook error keeps its status (`dispatch.mjs:106-108`).
+    - The check reads nothing of the token, so a garbage token cannot choose the 503.
+  - **The keys are in hand.** A token naming a key not among them, and every other verification failure, is a 401 and counted. That includes a set that leaves its grace between the check and the verifier.
+- The service never accepts a token it could not verify.
+- A cached set keeps only the keys usable for RS256 and drops the others. It counts, replaces the old set and renews its age only if at least one key is kept *(architect's ruling, 2026-12-08)*.
 
 **S7. Nothing sensitive in logs or Sentry**: no ID token, no nonce, no email, no name. `apps/auth/tests/sentry-request-data.test.ts` covers the new route's body. The two new log or event records hold only the fields named where they are defined: the verifier's role line (section 6) and S10's `apple-revoke-failed` alert. (S9, the client's key set, is in section 5.)
 
