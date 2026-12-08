@@ -14,10 +14,10 @@ plan_phases:
     status: complete
   - id: phase_4
     title: Disconnect Apple at account deletion (S10, server)
-    status: in_progress
+    status: complete
   - id: phase_5
     title: Shared client and web sign-in
-    status: pending
+    status: in_progress
   - id: phase_6
     title: Native iOS and Android sign-in
     status: pending
@@ -27,7 +27,7 @@ plan_phases:
   - id: phase_8
     title: Docs, operator runbook and release steps
     status: pending
-current_plan_phase: phase_4
+current_plan_phase: phase_5
 gates:
   spec-approval:
     status: approved
@@ -43,8 +43,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -183,7 +183,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter2-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T15:12:20.685Z'
+updated_at: '2026-12-08T15:16:23.313Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -200,6 +200,8 @@ context_refreshes:
   - boundary: plan-phase:phase_4
     at: '2026-12-08T13:49:59.075Z'
     acknowledged_at: '2026-12-08T13:50:03.566Z'
+  - boundary: plan-phase:phase_5
+    at: '2026-12-08T15:16:23.312Z'
 force_advanced:
   phase: phase_2
   iteration: 3
