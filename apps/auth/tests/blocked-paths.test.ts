@@ -144,7 +144,7 @@ describe('the api-key surface, from the installed package', () => {
 
   // The plugin-upgrade guard (#314, owner request 2026-11-11). The plugin's
   // docs advertise `POST /api-key/verify`, but no published version routes it
-  // (1.7.7, 1.7.20 and 1.8.0-beta.7 all mark verifyApiKey serverOnly). The MCP
+  // (1.7.7, 1.7.20, 1.7.29 and 1.8.0-beta.7 all mark verifyApiKey serverOnly). The MCP
   // verify route calls it in process; if a plugin bump ever gives it a path,
   // these fail loudly, and the blocked-path prefix rule must still refuse it.
   // Re-check both on every @better-auth/api-key upgrade.

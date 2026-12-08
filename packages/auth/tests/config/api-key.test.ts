@@ -1,4 +1,4 @@
-// Service API keys (spec 329, plan phase 1): the @better-auth/api-key 1.7.7
+// Service API keys (spec 329, plan phase 1): the @better-auth/api-key 1.7.29
 // behaviours the later phases build on, pinned against a real (pglite)
 // database built from the auth journal. Each block names the plan probe it
 // pins; a plugin bump that changes one fails here before anything depends on it.
@@ -369,7 +369,7 @@ describe('no phone number anywhere (spec 329 §5, owner amendment 2)', () => {
     const signUp = await call(auth, '/sign-up/email', {
       body: { name: 'Probe', email, password, phone_number: number, phoneNumber: number },
     });
-    // better-auth 1.7.7 drops body fields that no schema field declares and signs up as
+    // better-auth 1.7.29 drops body fields that no schema field declares and signs up as
     // usual (observed 2026-10-30: 200). Pinned, so a later version that stores or refuses
     // them is noticed here.
     expect(signUp.status).toBe(200);

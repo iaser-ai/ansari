@@ -3,7 +3,8 @@
 // request (spec 300, Hosting and token model).
 //
 // `disabledPaths` in createAuth() covers the same routes, but better-auth
-// matches it against the exact normalized path only (dist/api/index.mjs:166-168).
+// matches it against the exact normalized path only (better-auth 1.7.29
+// dist/api/index.mjs:169-171).
 // This middleware canonicalizes first, so case, trailing-slash, percent-encoded,
 // backslash, doubled-slash and dot-segment variants all get the one block
 // response: 404 with an empty body.

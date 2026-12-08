@@ -54,7 +54,7 @@ const RESET_REQUEST = '/request-password-reset';
 const RESET_CONSUME = '/reset-password';
 const TOKEN_EXCHANGE = '/token';
 
-/** better-auth 1.7.7's session token: `generateId(32)`, 32 of `[A-Za-z0-9]` (`internal-adapter.mjs`). */
+/** better-auth 1.7.29's session token: `generateId(32)`, 32 of `[A-Za-z0-9]` (`dist/db/internal-adapter.mjs`, `@better-auth/core` `dist/utils/id.mjs`). */
 const SESSION_TOKEN = /^[A-Za-z0-9]{32}$/;
 /**
  * The signed cookie form the bearer() plugin also accepts: `<token>.<HMAC-SHA256>`, the signature

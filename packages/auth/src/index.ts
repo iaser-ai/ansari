@@ -393,7 +393,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     plugins: [
       expo(),
       // `requireSignature` stays UNSET: the compatibility layer holds the raw
-      // session token (the legacy refresh_token), and better-auth 1.7.7 accepts
+      // session token (the legacy refresh_token), and better-auth 1.7.29 accepts
       // an unsigned bearer only then (dist/plugins/bearer/index.mjs:34-37).
       bearer(),
       jwt({
