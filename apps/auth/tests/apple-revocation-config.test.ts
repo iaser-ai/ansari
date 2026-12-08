@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { APPLE_WEB_REDIRECT_PATH } from '../src/apple/client';
-import { resolveAppleRevocation, REVOCATION_WARNING_PREFIX } from '../src/apple/revocation-config';
+import { resolveAppleRevocation, REVOCATION_FIRST_BUNDLE_WARNING, REVOCATION_WARNING_PREFIX } from '../src/apple/revocation-config';
 
 const p256 = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -43,6 +43,13 @@ describe('resolveAppleRevocation', () => {
     expect(warnings).toEqual([]);
     expect(config).toMatchObject({ teamId: 'TEAM123456', keyId: 'KEY1234567', bundleIds: ['chat.ansari.app'], servicesId: 'chat.ansari.web' });
     expect(config?.privateKey.asymmetricKeyType).toBe('ec');
+  });
+
+  it('two bundle ids: on, and one warning that iPhone revocation uses only the first, naming no id', () => {
+    const { config, warnings } = resolve({ APPLE_APP_BUNDLE_IDENTIFIER: ['chat.ansari.app', 'chat.ansari.other'] });
+    expect(config?.bundleIds).toEqual(['chat.ansari.app', 'chat.ansari.other']);
+    expect(warnings).toEqual([REVOCATION_FIRST_BUNDLE_WARNING]);
+    expect(warnings.join(' ')).not.toContain('chat.ansari');
   });
 
   it('accepts the key with literal \\n line breaks and surrounding space', () => {

@@ -34,6 +34,15 @@ type RevocationEnv = Pick<
 const APPLE_ID = /^[A-Z0-9]{10}$/;
 
 export const REVOCATION_WARNING_PREFIX = '[apple] revocation is off; check:';
+/**
+ * Revocation from the iPhone uses the FIRST bundle id only (Apple's token
+ * endpoint takes the client id the code was issued to, and the request does
+ * not say which app it came from). Sign-in accepts every listed id, so a second
+ * id would make that app's revokes fail (502) and its deletions go ahead
+ * without disconnecting Apple. Said once at boot, naming only the variable.
+ */
+export const REVOCATION_FIRST_BUNDLE_WARNING =
+  '[apple] revocation from iOS uses only the first id in APPLE_APP_BUNDLE_IDENTIFIER; deleting from any other listed app will not disconnect Apple';
 
 function readKey(raw: string): KeyObject | null {
   const pem = raw.trim().replace(/\\n/g, '\n');
@@ -74,6 +83,7 @@ export function resolveAppleRevocation(
     warn(`${REVOCATION_WARNING_PREFIX} ${atFault.join(', ')}`);
     return null;
   }
+  if (env.APPLE_APP_BUNDLE_IDENTIFIER.length > 1) warn(REVOCATION_FIRST_BUNDLE_WARNING);
   return {
     teamId,
     keyId,

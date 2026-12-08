@@ -398,12 +398,24 @@ Phase 8 was force-advanced by porch at its 3-iteration ceiling (8e363b37). Codex
 
 #### Claude (COMMENT)
 - **Concern**: The social sign-in reporters are no-ops in production, but arch.md said the key outage "reports". → **Addressed**: arch.md now says both reporters are no-ops until #470's reporter is wired in by the #477 swap, and that the warning and the logged status are the only trace until then.
-- **Concern**: After the swap, one key outage reports twice. → **Addressed** in arch.md as a known effect, and listed under Follow-up Items for the swap to decide.
+- **Concern**: After the swap, one key outage reports twice. → **Rebutted** (architect, by design): two names (the path, and the provider's keys), each floored to one event a minute, so an outage costs two events a minute and the second names the provider. arch.md says exactly that.
 - **Concern**: `/sign-in/social` lacked the revoke route's unread-body cleanup, so a refusal decided before the body read held an endless upload open until Node's 300 s timeout. → **Addressed**: the route now registers `destroyUnreadOnFinish` first, with a test of the media-type 400 and the variant 404 on an endless upload (it failed before the fix). The helper now drains a short leftover body and destroys the connection only past 64 KB or 1 s. Destroying at once had broken the client's next keep-alive request in seven existing tests ("socket hang up"). The revoke route shares the helper, and its endless-body tests still pass.
 - **Concern**: `appleLinked` maps a missing `apple_linked` to `'not-linked'`, not `'unknown'`. → **Rebutted**: the field is missing only from an apps/auth without S10. That server has no Apple revocation, so `'not-linked'` describes it correctly. The two values behave the same: `delete-with-apple.ts` goes ahead with the deletion as today for anything but `'linked'`, so the mapping changes a label, not a behaviour.
 - **Concern**: The role line is written before the nonce and `azp` checks, and arch.md did not say so. → **Addressed**: arch.md now says so, and why (a refused token still leaves its line, which is how a platform that omits `azp` shows up).
 - **Concern**: `bundle-providers.test.ts` runs two `expo export`s in the default suite. → **N/A**: plan-mandated. Measured on PR #478: the frontend Test step takes 93 s against 17 s on develop, but the job as a whole goes from 2m19s to 2m36s. See Follow-up Items.
 - **Concern**: The PR body says "three headers" for a block that sets four. → **Addressed**: the PR body now says Content-Type plus three (no-store, no-referrer, noindex); arch.md already listed them correctly.
+
+### Review: the whole PR (Round 2)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: The EAS builds are pending, and #477 is not merged, so production reporting is still a no-op. → **N/A**: these are the PR's two declared readiness conditions, as in round 1.
+
+#### Claude (COMMENT)
+- **Concern**: In `limits.ts`, `SIGN_IN_SOCIAL_BODY_LIMIT` sat between the `ROUTER_RULES` docblock and its declaration, and the docblock still said "exactly the five paths". → **Addressed**: the constant now has its own place above, and the docblock says the five `false` entries are apps/api's paths and names `/sign-in/social` as the one rule.
+- **Concern**: iPhone revocation uses only the first `APPLE_APP_BUNDLE_IDENTIFIER`, while sign-in honours the whole list. → **Addressed**: when there is more than one id, apps/auth warns once at boot, naming only the variable (test, negative-checked). self-hosting.md and the runbook say to keep one id.
+- **Concern**: The `/auth/apple` page's inline script is not named in arch.md's CSP note. → **Addressed**: arch.md's CSP and COOP note now names it.
+- **Concern**: An IP at its refusal limit gets the 429, not the 404, for a variant spelling. → **Addressed**: arch.md now says the limits are checked before the spelling.
+- **Concern**: Restated: the EAS builds and the #477 reporters. → **N/A**: the readiness conditions.
 
 ## Lessons Learned
 
@@ -486,6 +498,6 @@ No flaky tests encountered.
 - **#475:** joining a provider identity to an existing account (emailed code, or connect while signed in).
 - **#406:** closed when this merges. How the contributor is told is the owner's to approve.
 - **`docs/self-hosting.md` does not document seven pre-#466 apps/auth variables**, `BETTER_AUTH_SECRET` among them. The new docs test is scoped to the sign-in family because of this.
-- **At the #477 swap:** wire #470's reporter into `createServiceAuth` and `socialSignIn`, which are no-ops in production until then. Decide whether a key outage should keep reporting twice (`social-sign-in-keys-<provider>` and `social-sign-in`).
+- **At the #477 swap:** wire #470's reporter into `createServiceAuth` and `socialSignIn`, which are no-ops in production until then.
 - **CI time:** the frontend Test step went from 17 s to 93 s, partly from `bundle-providers.test.ts`'s two web exports. The job as a whole grew 17 s. Move the bundle check to its own task if it grows.
 - **Apple JS under a future CSP or COOP:** its origins and popup mechanism are not documented by Apple. Measure them before adding either header.

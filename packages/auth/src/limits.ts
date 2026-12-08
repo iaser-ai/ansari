@@ -157,6 +157,15 @@ export const LONGEST_WINDOW = Math.max(
 );
 
 /**
+ * The most apps/auth reads of a `/sign-in/social` body before it checks S2
+ * (#466), in bytes. The body is an ID token (a Google or Apple JWT, about 1 to
+ * 2 KB), a nonce of at most 128 characters and two names of at most 100 each:
+ * under 3 KB. 16 KB is generous and still bounds what one request can make the
+ * service buffer. Larger, or a stream that never ends, is the fixed 400.
+ */
+export const SIGN_IN_SOCIAL_BODY_LIMIT = 16 * 1024;
+
+/**
  * better-auth router rules, keyed by the path the router sees (basePath
  * stripped). `false` switches the router's per-IP limiter off for that path,
  * the global default included (better-auth returns before choosing a bucket);
@@ -164,9 +173,11 @@ export const LONGEST_WINDOW = Math.max(
  * back to better-auth's built-in per-IP rules (sign-in/sign-up 3 per 10 s,
  * reset request 3 per 60 s) or the default.
  *
- * These are exactly the five better-auth paths apps/api's layer calls
- * (`lib/auth-service/legacy.ts`); every other path, `/get-session` included,
- * keeps the per-IP default.
+ * The five `false` entries are exactly the better-auth paths apps/api's layer
+ * calls (`lib/auth-service/legacy.ts`). The one rule, `/sign-in/social`
+ * (#466), is a path only the app calls, directly, so its per-IP limit sees
+ * the person's own IP. Every other path, `/get-session` included, keeps the
+ * per-IP default.
  *
  * PROPOSAL for the owner, after the baselines (security review, batch 4, D; see
  * also SIGN_IN_FAILED_ALERT's owner option):
@@ -178,15 +189,6 @@ export const LONGEST_WINDOW = Math.max(
  * ceilings are sized. A rule here would be `{ window: 60, max: N }` in place of
  * `false`. No number is chosen without B-1 and B-4.
  */
-/**
- * The most apps/auth reads of a `/sign-in/social` body before it checks S2
- * (#466), in bytes. The body is an ID token (a Google or Apple JWT, about 1 to
- * 2 KB), a nonce of at most 128 characters and two names of at most 100 each:
- * under 3 KB. 16 KB is generous and still bounds what one request can make the
- * service buffer. Larger, or a stream that never ends, is the fixed 400.
- */
-export const SIGN_IN_SOCIAL_BODY_LIMIT = 16 * 1024;
-
 export const ROUTER_RULES: Readonly<Record<string, false | LimitRule>> = {
   '/sign-in/email': false,
   '/sign-up/email': false,

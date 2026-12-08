@@ -141,7 +141,7 @@ blanks and duplicates are dropped. A blank value counts as unset.
 | `GOOGLE_IOS_CLIENT_ID` | Google iOS client ids (comma list) |
 | `GOOGLE_ANDROID_CLIENT_ID` | Google Android client ids, one per signing key (comma list). An Android token is expected to name its client only in `azp`, which must be one of the configured ids. Google does not document this; the first staging sign-in on each platform records what Google sends, and a token with no `azp` stops the release (RELEASE.md, the `azp` record) |
 | `APPLE_CLIENT_ID` | The Apple **Services ID**, the audience of web tokens |
-| `APPLE_APP_BUNDLE_IDENTIFIER` | iOS bundle ids (comma list), the audience of tokens from the iPhone sheet. Apple is on when this or `APPLE_CLIENT_ID` is set |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | iOS bundle ids (comma list), the audience of tokens from the iPhone sheet. Apple is on when this or `APPLE_CLIENT_ID` is set. Disconnecting Apple at deletion from an iPhone uses only the **first** id, so with more than one, deleting from any other listed app does not disconnect Apple; apps/auth warns once at boot |
 
 A Google iOS or Android id without `GOOGLE_CLIENT_ID` leaves Google off, and `apps/auth`
 logs one warning at boot that names the missing variable. Boot never fails on these.

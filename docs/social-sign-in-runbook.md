@@ -53,7 +53,8 @@ In the Google Cloud project used for Ansari sign-in:
    to "Hide My Email" addresses are dropped, and a person who signed up with Apple cannot set
    a password (the only way to their account on Android).
 4. **The bundle id for tokens from the iPhone sheet** is `APPLE_APP_BUNDLE_IDENTIFIER` on
-   apps/auth (`chat.ansari.app`).
+   apps/auth (`chat.ansari.app`). Keep it to one id: revocation from the iPhone uses only the
+   first, and apps/auth warns at boot when there are more.
 5. **The Sign in with Apple key**, used to disconnect Apple when an account is deleted
    (Apple's account-deletion guidance):
    - Certificates, Identifiers & Profiles → Keys: create a key with **Sign in with Apple**
