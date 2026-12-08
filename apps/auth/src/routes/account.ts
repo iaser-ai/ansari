@@ -21,6 +21,7 @@ import { Router, type Request, type Response } from 'express';
 import { createLocalJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import type { ServiceDeps } from '../app';
+import type { ReportServerError } from '../server-errors';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -33,14 +34,6 @@ export const accountLimitKey = (sub: string, endpoint: string) =>
   `sub:${sub}|${ACCOUNT_PATH}/${endpoint}`;
 
 export type TokenSubject = { sub: string; sid: string };
-
-/** `{name, code}` only: a driver error's message can carry query parameters. */
-function errorMeta(err: unknown): { name: string; code?: unknown } {
-  if (!(err instanceof Error)) return { name: 'unknown' };
-  const own = (err as { code?: unknown }).code;
-  const cause = (err.cause as { code?: unknown } | undefined)?.code;
-  return { name: err.name, code: own ?? cause };
-}
 
 function bearerOf(req: Request): string | null {
   const header = req.headers.authorization;
@@ -129,7 +122,7 @@ async function verifyWith(
 type Handler = (subject: TokenSubject, res: Response) => Promise<void>;
 
 /** The token, then the subject's budget for `name`, then the handler; an error logs `{name, code}` only. */
-function endpoint(auth: Auth, db: Db, name: string, handler: Handler) {
+function endpoint(auth: Auth, db: Db, reportServerError: ReportServerError, name: string, handler: Handler) {
   return async (req: Request, res: Response) => {
     try {
       const token = bearerOf(req);
@@ -146,7 +139,7 @@ function endpoint(auth: Auth, db: Db, name: string, handler: Handler) {
       }
       await handler(subject, res);
     } catch (err) {
-      console.error(`account ${name} failed:`, errorMeta(err));
+      reportServerError(`account-${name}`, err, `account ${name} failed:`);
       if (!res.headersSent) res.status(500).json({ message: 'Internal error' });
     }
   };
@@ -159,12 +152,12 @@ async function requireLiveSession(db: Db, { sub, sid }: TokenSubject, res: Respo
   return false;
 }
 
-export function accountRouter({ auth, db }: ServiceDeps): Router {
+export function accountRouter({ auth, db }: ServiceDeps, reportServerError: ReportServerError): Router {
   const router = Router();
 
   router.get(
     '/me',
-    endpoint(auth, db, 'me', async (subject, res) => {
+    endpoint(auth, db, reportServerError, 'me', async (subject, res) => {
       if (!(await requireLiveSession(db, subject, res))) return;
       const user = await users.findUserById(db, subject.sub);
       if (!user) {
@@ -187,7 +180,7 @@ export function accountRouter({ auth, db }: ServiceDeps): Router {
   // end every session of the user, as it does today.
   router.post(
     '/revoke-sessions',
-    endpoint(auth, db, 'revoke-sessions', async (subject, res) => {
+    endpoint(auth, db, reportServerError, 'revoke-sessions', async (subject, res) => {
       if (!(await requireLiveSession(db, subject, res))) return;
       const { internalAdapter } = await auth.$context;
       await internalAdapter.deleteUserSessions(subject.sub);
@@ -202,7 +195,7 @@ export function accountRouter({ auth, db }: ServiceDeps): Router {
   // dead sid and must still succeed. It answers only for the token's own sub.
   router.delete(
     '/',
-    endpoint(auth, db, 'delete', async (subject, res) => {
+    endpoint(auth, db, reportServerError, 'delete', async (subject, res) => {
       if (!(await users.findUserById(db, subject.sub))) {
         res.status(204).end();
         return;
