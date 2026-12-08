@@ -26,7 +26,7 @@ afterAll(async () => {
   await service?.close();
 });
 
-function preflight(origin: string, ip: string): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> {
+function preflight(origin: string, ip: string, path = SOCIAL_SIGN_IN_PATH): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> {
   const { hostname, port } = new URL(service.publicUrl);
   return new Promise((resolve, reject) => {
     const req = request(
@@ -34,7 +34,7 @@ function preflight(origin: string, ip: string): Promise<{ status: number; header
         host: hostname,
         port: Number(port),
         method: 'OPTIONS',
-        path: SOCIAL_SIGN_IN_PATH,
+        path,
         headers: {
           origin,
           'x-real-ip': ip,
@@ -72,6 +72,15 @@ describe('the CORS preflight of /sign-in/social', () => {
       const allowed = String(res.headers['access-control-allow-headers']).toLowerCase();
       expect(allowed).toContain('content-type');
       expect(allowed).toContain('x-ansari-client');
+    }
+    expect(await refusals(ip)).toBe(0);
+  });
+
+  it.each([BASE, 'https://evil.example'])('a variant spelling from %s is the empty 404, uncounted, whatever corsFor would answer', async (origin) => {
+    const ip = freshIp();
+    for (const path of ['/api/auth/sign-in/Social', '/api/auth/sign-in/social/', '/api/auth/sign-in/%73ocial', '/API/AUTH/SIGN-IN/SOCIAL']) {
+      const res = await preflight(origin, ip, path);
+      expect({ path, status: res.status, allow: res.headers['access-control-allow-origin'] }).toEqual({ path, status: 404, allow: undefined });
     }
     expect(await refusals(ip)).toBe(0);
   });

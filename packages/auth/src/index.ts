@@ -53,7 +53,13 @@ export * as users from './users';
 export * as serviceUsers from './service-users';
 export { resolveSocialConfig, type SocialConfig } from './social/config';
 export type { SocialDeps } from './social/providers';
-export { INVALID_SOCIAL_REQUEST, NONCE_MAX_LENGTH, NONCE_MIN_LENGTH, NAME_PART_MAX_LENGTH } from './social/shape';
+export {
+  INVALID_SOCIAL_REQUEST,
+  isSocialSignInBody,
+  NONCE_MAX_LENGTH,
+  NONCE_MIN_LENGTH,
+  NAME_PART_MAX_LENGTH,
+} from './social/shape';
 export * as whatsapp from './whatsapp';
 export * from './lifetimes';
 export {

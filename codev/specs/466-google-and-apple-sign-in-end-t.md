@@ -243,6 +243,10 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - A restart starts with an empty cache.
 - ~~If no usable key matches, the token is refused (401).~~ *(Corrected after approval, architect's ruling 2026-12-08.)* Two cases, kept apart:
   - **The keys cannot be had.** There is no cached set inside its maximum age plus grace, whether the fetch just failed or is inside its 30-second cooldown. This is an outage, not a refusal: the answer is the fixed 503 (section 1), it is not counted, and apps/auth warns at most once per cooldown, naming only the provider.
+    - *(Clarified after approval, 2026-12-08.)* "At most once per cooldown" governs only that warning: the one line that names the provider, written by the availability check, once per 30 seconds per provider.
+    - Each 503 is otherwise an ordinary 5xx of this path, logged by status like any other (the rule #470 sets for the whole service).
+    - It is also reported under its own `where`, `social-sign-in-keys-<provider>`, so a key outage can be told apart from a database outage.
+    - #470's reporter floors the events: the first in a window is sent and the rest are counted. Until #470 is in, the report is a no-op.
     - The before hook decides it, after S2's shape check and S8's origin rule, through the cache's one refresh path. A throw from the verifier would be swallowed into a 401 (`@better-auth/core` 1.7.29 `oauth2/verify-id-token.mjs:88-98`), while a before-hook error keeps its status (`dispatch.mjs:106-108`).
     - The check reads nothing of the token, so a garbage token cannot choose the 503.
   - **The keys are in hand.** A token naming a key not among them, and every other verification failure, is a 401 and counted. That includes a set that leaves its grace between the check and the verifier.

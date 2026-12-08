@@ -27,7 +27,7 @@
 // Until #470 lands, a failing database write inside Better Auth is still
 // printed raw by better-call before this handler sees the 500 (better-call
 // 1.4.6 router.mjs:94); the answer here is the 503 all the same.
-import type { Auth, Db } from '@ansari/auth';
+import { INVALID_SOCIAL_REQUEST, isSocialSignInBody, limits, type Auth, type Db } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
 
@@ -39,8 +39,8 @@ export const SOCIAL_SIGN_IN_PATH = '/api/auth/sign-in/social';
 
 /** The one 503 body: a database outage, a key outage, a redirect, the race loser. */
 export const SERVICE_UNAVAILABLE_BODY = { code: 'SERVICE_UNAVAILABLE' } as const;
-/** The same body S2's before hook answers (packages/auth social/shape.ts). */
-export const INVALID_REQUEST_BODY = { message: 'Invalid sign-in request', code: 'INVALID_SOCIAL_REQUEST' } as const;
+/** The one S2 answer, shared with packages/auth's before hook. */
+export const INVALID_REQUEST_BODY = INVALID_SOCIAL_REQUEST;
 
 /**
  * better-auth 1.7.29's message when it cannot create the user, returned as
@@ -123,6 +123,55 @@ export async function finalAnswer(response: globalThis.Response): Promise<global
   return response;
 }
 
+/**
+ * The body as JSON, read at most SIGN_IN_SOCIAL_BODY_LIMIT bytes; undefined
+ * when it is larger (a declared length over the bound is refused before any
+ * read; a stream is cut the moment it passes it, never drained), not JSON, or
+ * the read fails. On success `req.body` holds it and the stream has ended, so
+ * better-call's adapter re-serializes it for Better Auth (better-call 1.4.6
+ * dist/adapters/node/request.mjs:38-40, :108-117). Express's own parser is not
+ * used: past its limit it drains the rest of the request before it answers,
+ * so a body that never ends would never be answered.
+ */
+export function boundedBody(req: Request, limit = limits.SIGN_IN_SOCIAL_BODY_LIMIT): Promise<unknown> {
+  const declared = Number(req.headers['content-length']);
+  if (Number.isFinite(declared) && declared > limit) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const finish = (value: unknown) => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onFail);
+      req.off('aborted', onFail);
+      resolve(value);
+    };
+    const onData = (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > limit) {
+        req.pause();
+        finish(undefined);
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const onEnd = () => {
+      try {
+        const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        req.body = parsed;
+        finish(parsed);
+      } catch {
+        finish(undefined);
+      }
+    };
+    const onFail = () => finish(undefined);
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onFail);
+    req.on('aborted', onFail);
+  });
+}
+
 const JSON_TYPE = /^application\/json\s*(?:;\s*charset\s*=\s*"?utf-8"?\s*)?$/i;
 
 /** Step 3: true when the media type and query are what the app sends. */
@@ -133,6 +182,23 @@ export function admissibleRequest(req: Request): boolean {
   if (query === '') return true;
   const params = [...new URLSearchParams(query)];
   return params.length === 1 && params[0]?.[0] === 'src';
+}
+
+/**
+ * Ahead of corsFor (which answers a trusted origin's preflight itself): an
+ * OPTIONS whose canonical path is the route but whose spelling is not exact is
+ * the empty 404, uncounted, like every other variant.
+ */
+export function socialPreflightSpelling(req: Request, res: Response, next: NextFunction): void {
+  if (
+    req.method === 'OPTIONS' &&
+    canonicalPath(req.originalUrl) === SOCIAL_SIGN_IN_PATH &&
+    (req.originalUrl.split('?', 1)[0] ?? '') !== SOCIAL_SIGN_IN_PATH
+  ) {
+    res.status(404).end();
+    return;
+  }
+  next();
 }
 
 /** Better Auth's base path; the router slices it off before it matches (better-call 1.4.6 router.mjs:27-38). */
@@ -220,6 +286,21 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
       // Another method goes on to Better Auth, which refuses it as it always has.
       if (req.method === 'POST' && !admissibleRequest(req)) {
         await limiter.record(realIp);
+        res.status(400).json(INVALID_REQUEST_BODY);
+        return;
+      }
+      // S2's body check runs here too, before Better Auth: its global origin
+      // check reads `callbackURL` before any hook (better-auth 1.7.29
+      // dist/api/index.mjs:164), so an extra key must be refused first. The
+      // read is bounded.
+      if (req.method === 'POST' && !isSocialSignInBody(await boundedBody(req))) {
+        await limiter.record(realIp);
+        // The rest of an oversized body is never read: close the connection
+        // once the answer is out.
+        if (!req.readableEnded) {
+          res.set('Connection', 'close');
+          res.on('finish', () => req.destroy());
+        }
         res.status(400).json(INVALID_REQUEST_BODY);
         return;
       }

@@ -156,6 +156,15 @@ export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
  */
 export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
 
+/**
+ * The most apps/auth reads of a `/sign-in/social` body before it checks S2
+ * (#466), in bytes. The body is an ID token (a Google or Apple JWT, about 1 to
+ * 2 KB), a nonce of at most 128 characters and two names of at most 100 each:
+ * under 3 KB. 16 KB is generous and still bounds what one request can make the
+ * service buffer. Larger, or a stream that never ends, is the fixed 400.
+ */
+export const SIGN_IN_SOCIAL_BODY_LIMIT = 16 * 1024;
+
 export const ROUTER_RULES: Readonly<Record<string, false | LimitRule>> = {
   '/sign-in/email': false,
   '/sign-up/email': false,

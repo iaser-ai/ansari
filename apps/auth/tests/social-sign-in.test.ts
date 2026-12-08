@@ -116,6 +116,43 @@ async function appleBody(claims = appleClaims(), idToken: Record<string, unknown
 const post = (payload: unknown, options: SendOptions = {}) =>
   send(options.headers?.['x-target'] ?? SOCIAL_SIGN_IN_PATH, { ...options, body: JSON.stringify(payload) });
 
+/** A chunked body with no Content-Length that keeps coming past `bytes`; the answer once the server replies. */
+function streamWithoutLength(ip: string, bytes: number): Promise<{ status: number; json: unknown }> {
+  const { hostname, port } = new URL(service.publicUrl);
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        host: hostname,
+        port: Number(port),
+        method: 'POST',
+        path: SOCIAL_SIGN_IN_PATH,
+        headers: { origin: BASE, 'x-real-ip': ip, 'content-type': 'application/json', 'transfer-encoding': 'chunked' },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c: string) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null }));
+      }
+    );
+    req.on('error', () => {
+      /* the server may close the socket after answering */
+    });
+    req.write('{"provider":"google","pad":"');
+    let sent = 0;
+    const chunk = 'x'.repeat(4096);
+    const pump = () => {
+      while (sent < bytes) {
+        sent += chunk.length;
+        if (!req.write(chunk)) return void req.once('drain', pump);
+      }
+      // Never finished: no closing quote, no end of stream.
+    };
+    pump();
+    setTimeout(() => reject(new Error('no answer at the bound')), 10_000).unref();
+  });
+}
+
 async function rows(sql: string, params: unknown[] = []) {
   return (await service.client.query<Record<string, unknown>>(sql, params)).rows;
 }
@@ -232,11 +269,29 @@ describe('request shape (S2)', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("an untrusted callbackURL is better-auth's own 403 (its origin check runs before the hooks), still before any verifier", async () => {
+  it("an untrusted callbackURL is S2's 400 too: apps/auth checks the body before better-auth's own origin check can answer 403", async () => {
     const mark = roleLines.length;
     const res = await post({ ...(await googleBody()), callbackURL: 'https://evil.example' });
-    expect(res.status).toBe(403);
+    expect({ status: res.status, json: res.json }).toEqual({ status: 400, json: INVALID_REQUEST_BODY });
     expect(reachedSince(mark)).toBe(0);
+  });
+
+  it('a body over the bound is the fixed 400, counted, and never reaches better-auth: 1 MB with a length, and a stream with none', async () => {
+    const ip = freshIp();
+    const mark = roleLines.length;
+    const big = JSON.stringify({ ...(await googleBody()), pad: 'x'.repeat(1024 * 1024) });
+    const res = await send(SOCIAL_SIGN_IN_PATH, { ip, body: big });
+    expect({ status: res.status, json: res.json }).toEqual({ status: 400, json: INVALID_REQUEST_BODY });
+    const streamed = await streamWithoutLength(ip, limits.SIGN_IN_SOCIAL_BODY_LIMIT * 4);
+    expect(streamed).toEqual({ status: 400, json: INVALID_REQUEST_BODY });
+    expect(reachedSince(mark)).toBe(0);
+    expect(await refusals(ip)).toBe(2);
+  });
+
+  it('a body just under the bound with a good shape still reaches better-auth intact', async () => {
+    const body = await appleBody(undefined, { user: { name: { firstName: 'a'.repeat(100), lastName: 'b'.repeat(100) } } });
+    expect(JSON.stringify(body).length).toBeLessThan(limits.SIGN_IN_SOCIAL_BODY_LIMIT);
+    expect((await post(body)).status).toBe(200);
   });
 
   it('a name part of exactly 100 is admitted', async () => {

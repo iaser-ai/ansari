@@ -19,7 +19,7 @@ import { corsFor, mergeExposedHeaders } from './middleware/cors';
 import { ACCOUNT_PATH, accountRouter, accountSpellings } from './routes/account';
 import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
-import { socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
+import { socialPreflightSpelling, socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
 
@@ -90,6 +90,7 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   const environment = options.environment ?? getEnv().ENVIRONMENT;
   app.use(WHATSAPP_SESSION_PATH, whatsappRouter({ auth, db }, options.exchange ?? {}, environment));
   app.use(SERVICE_VERIFY_PATH, serviceVerifyRouter({ auth, db }, options.verify ?? {}, environment));
+  app.use(socialPreflightSpelling);
   app.use(corsFor(getEnv().CORS_ORIGIN));
   app.use(mergeExposedHeaders);
   app.use(blockedPaths);

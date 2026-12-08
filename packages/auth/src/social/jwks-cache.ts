@@ -36,6 +36,13 @@ export type KeyCacheDeps = {
   now?: () => number;
   /** Where the key-outage warning goes; console.warn by default. */
   warn?: (message: string) => void;
+  /**
+   * apps/auth's 5xx reporter (#470's ReportServerError), called on each
+   * unavailable answer under `social-sign-in-keys-<provider>`, so a key outage
+   * is told apart from a database outage; the reporter floors the events. A
+   * no-op by default.
+   */
+  report?: (where: string, err: unknown) => void;
 };
 
 /** Thrown when no usable key matches the token; the verifier turns it into a refusal. */
@@ -85,6 +92,7 @@ export class JwksCache {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly warn: (message: string) => void;
+  private readonly report: (where: string, err: unknown) => void;
 
   constructor(
     private readonly url: string,
@@ -95,6 +103,7 @@ export class JwksCache {
     this.fetchImpl = deps.fetch ?? ((input, init) => fetch(input, init));
     this.now = deps.now ?? Date.now;
     this.warn = deps.warn ?? ((message) => console.warn(message));
+    this.report = deps.report ?? (() => {});
   }
 
   /**
@@ -111,6 +120,7 @@ export class JwksCache {
     if (!this.cached || this.now() - this.cached.fetchedAt > JWKS_MAX_AGE_MS) await this.refresh();
     const usable = !!this.cached && this.now() - this.cached.fetchedAt <= JWKS_MAX_AGE_MS + JWKS_GRACE_MS;
     if (!usable) {
+      this.report(`social-sign-in-keys-${this.provider}`, Object.assign(new Error('signing keys unavailable'), { name: 'KeysUnavailable' }));
       const now = this.now();
       if (this.lastWarnAt === null || now - this.lastWarnAt >= JWKS_MIN_FETCH_INTERVAL_MS) {
         this.lastWarnAt = now;

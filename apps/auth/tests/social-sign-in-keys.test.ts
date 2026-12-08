@@ -31,6 +31,7 @@ let endpoints: KeyEndpoints;
 let gKey: TestKey;
 let clock = Date.now();
 const warnings: string[] = [];
+const reports: string[] = [];
 
 beforeAll(async () => {
   setSocialEnv();
@@ -47,9 +48,10 @@ beforeEach(async () => {
   endpoints = new KeyEndpoints();
   endpoints.sets.set(GOOGLE_JWKS_URL, [gKey.jwk]);
   warnings.length = 0;
+  reports.length = 0;
   clock = Date.now();
   service = await startService({
-    socialDeps: { fetch: endpoints.fetch, now: () => clock, logRole: () => {}, warn: (m) => warnings.push(m) },
+    socialDeps: { fetch: endpoints.fetch, now: () => clock, logRole: () => {}, warn: (m) => warnings.push(m), report: (where) => reports.push(where) },
   });
 });
 
@@ -126,6 +128,8 @@ describe('keys cannot be had: the fixed 503, uncounted', () => {
     endpoints.mode = 'down';
     for (let i = 0; i < 5; i++) await post(await body());
     expect(warnings).toEqual(['[social] google signing keys are unavailable']);
+    // Each unavailable answer goes to the reporter under its own 'where' (#470 floors them).
+    expect(reports).toEqual(Array(5).fill('social-sign-in-keys-google'));
     clock += JWKS_MIN_FETCH_INTERVAL_MS;
     await post(await body());
     expect(warnings).toHaveLength(2);
