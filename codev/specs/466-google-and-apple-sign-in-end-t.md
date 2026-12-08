@@ -7,7 +7,7 @@ This spec defines WHAT and WHY. The plan defines HOW and WHEN.
 
 Issue #466 (supersedes #324). Protocol: SPIR. Areas: `packages/auth`, `apps/auth`, `apps/frontend`.
 
-**Two decisions in this spec are still the owner's** (Open Questions, D1 and D3). The spec is written on the issue's recommendation for each and says what changes under each alternative; they are settled at the spec gate. The others (the web flow, replay, an unvouched email, the per-IP numbers, the allow-list, `azp`, and the variable names) were ruled on by the owner on 2026-12-08 and are written below as decided, each marked "owner's ruling, 2026-12-08" where its rule lives.
+**One decision in this spec is still the owner's** (Open Questions, D1). The spec is written on the issue's recommendation and says what changes under the alternative; it is settled at the spec gate. The others (the web flow, replay, an unvouched email, the per-IP numbers, the allow-list, `azp`, the variable names, and disconnecting Apple on deletion) were ruled on by the owner on 2026-12-08 and are written below as decided, each marked "owner's ruling, 2026-12-08" where its rule lives.
 
 ## Problem Statement
 
@@ -121,7 +121,7 @@ A person who signed up with one provider and later uses the other gets a second,
 
 **Providers.** `google` and `apple` are each registered only when its ids are set. A deployment with none set (self-hosting, local development) behaves exactly as today, and the route answers 404 for that provider.
 
-**Environment contract.** Five new optional variables, defined in the env schema in `packages/auth/src/env.ts`, declared in `turbo.json` `globalEnv`, documented in `apps/auth/.env.example` and `docs/self-hosting.md`, and covered by `apps/auth/tests/env-templates.test.ts`:
+**Environment contract.** Five new optional variables for sign-in (S10 adds three more, for Apple revocation), defined in the env schema in `packages/auth/src/env.ts`, declared in `turbo.json` `globalEnv`, documented in `apps/auth/.env.example` and `docs/self-hosting.md`, and covered by `apps/auth/tests/env-templates.test.ts`:
 
 | Variable | Meaning | Form |
 |---|---|---|
@@ -139,7 +139,7 @@ The names `GOOGLE_CLIENT_ID` and `APPLE_CLIENT_ID` are kept as the issue has the
 - Apple is enabled when `APPLE_CLIENT_ID` or `APPLE_APP_BUNDLE_IDENTIFIER` is set. Its accepted audiences are the bundle ids and the Services ID, both in the list itself, because the list replaces the client id as the accepted audience.
 - A half-configured provider (for example a Google native id with no web id) is not registered, and the service logs one warning at boot that names the missing variable and nothing else. It never fails boot.
 
-**No provider secret is needed for sign-in.** Neither a Google client secret nor an Apple `.p8` key is configured for it. (D3 may bring the Apple key back for revocation.)
+**No provider secret is needed for sign-in.** Neither a Google client secret nor an Apple `.p8` key is configured for it. (Disconnecting Apple at deletion uses an Apple key; S10.)
 
 **S1. One route, opened in the existing classification.** `POST /sign-in/social` with an ID token is the only OAuth surface. This builds on what #467 put in place (Current State): the three sets in `packages/auth/src/index.ts`, the frozen inventory in `routes.test.ts`, and the canonicalizing block in `blocked-paths.ts` with its variant matrix. None of that is new here. #466 makes one move in it.
 
@@ -216,6 +216,76 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 
 **S8. Existing gates hold on this path.** A banned user gets no session. A reserved address is never created. `registered_via` is recorded from `X-Ansari-Client`. The origin check applies as it does to email sign-in.
 
+**S10. Disconnecting Apple when an account is deleted** (D3, option b; owner's ruling, 2026-12-08, with the failure rules in section 5 as proposed). Guideline 5.1.1(v) requires in-app account deletion, which Ansari has. Apple's support page on account deletion adds that apps offering Sign in with Apple "should use the Sign in with Apple REST API to revoke user tokens". Ansari therefore stores nothing at sign-in, and at deletion a person whose account has an Apple identity confirms with Apple once more. The server revokes with that fresh code before the existing delete. Revocation is a step of its own, so the deletion path through `apps/api` (`DELETE /api/v2/users/me`) does not change at all, and S5 stays whole.
+
+*Rejected:* (a) exchanging the code at sign-in and storing the refresh token, encrypted, until deletion, which breaks S5; (c) leaving revocation to a follow-up. *Dissent on record:* one reviewer recommended (c) on scope, because (b) is the largest separable piece of this work and 5.1.1(v) itself is met by the in-app deletion Ansari already has; the owner chose (b).
+
+*Configuration and the key.*
+
+- Three new optional variables, on apps/auth only:
+  - `APPLE_TEAM_ID`, the Apple developer team id;
+  - `APPLE_KEY_ID`, the id of a Sign in with Apple key;
+  - `APPLE_PRIVATE_KEY`, that key's `.p8` content.
+
+  They go into the Zod env contract (`packages/auth/src/env.ts`) as plain optional strings, and into `turbo.json` `globalEnv` (strict env mode), `apps/auth/.env.example`, `docs/self-hosting.md` and `env-templates.test.ts`. The Zod schema has no refinement on them that could fail boot or quote a value.
+- **All three or none.**
+  - With none set, revocation is off, silently (self-hosting, local development).
+  - With some set, or any of them invalid, revocation is off and apps/auth logs **one warning at boot that names the variables at fault and nothing else**. The warning never includes a value, a fragment of one, or a parser's error message, which can quote its input.
+  - Revocation is also off, with the same warning, when Apple sign-in itself is not configured (neither `APPLE_CLIENT_ID` nor `APPLE_APP_BUNDLE_IDENTIFIER` set).
+  - A bad key never fails boot.
+- **How the key is read at boot, once.**
+  - The value is trimmed. A literal `\n` sequence is turned into a newline, so the key works whether the dashboard keeps real line breaks or escaped ones.
+  - It must be a PKCS#8 PEM (`BEGIN PRIVATE KEY`) that Node's `crypto.createPrivateKey` accepts as an EC key on P-256.
+  - The service then signs and verifies one throwaway ES256 JWT with it, as a self-test.
+  - `APPLE_TEAM_ID` and `APPLE_KEY_ID` must each be 10 upper-case letters or digits.
+  - The parsed key object is held in memory. The PEM is never logged, and neither is the key object.
+- **The client secret is minted per request and never stored.**
+  - It is an ES256 JWT with header `kid` = key id, and claims `iss` = team id, `iat` = now, `exp` = now + 5 minutes, `aud` = `https://appleid.apple.com`, `sub` = the client id in use.
+  - It lives in memory for that one request, is never cached or written anywhere, and is never logged.
+
+*The endpoint.* It is not a better-auth route. It sits in `apps/auth/src/routes/account.ts` beside `GET /me`, `POST /revoke-sessions` and `DELETE /`, behind the same `endpoint()` wrapper: apps/auth's own EdDSA JWT, then the per-user budget, then a live session.
+
+```
+POST {auth}/api/account/apple/revoke
+Authorization: Bearer <JWT>
+Content-Type: application/json
+{ "code": "<Apple authorization code>", "client": "ios" | "web" }
+
+204                      revoked
+400                      bad shape, or the caller's own account has no Apple identity
+401                      no valid JWT, or its session has ended
+404 (empty body)         revocation is off on this deployment, or a variant spelling of the path
+409 APPLE_ID_MISMATCH    the code belongs to another Apple ID; nothing was revoked
+429                      the per-user budget is spent
+502                      Apple unreachable or refused; nothing was revoked
+```
+
+- **Order of checks**, cheapest first, nothing outbound until the last steps:
+  1. off → 404;
+  2. JWT → 401;
+  3. budgets → 429;
+  4. live session → 401;
+  5. shape → 400: a JSON object with exactly `code`, a string of at most 512 characters, and `client`;
+  6. the caller's own Apple identity → 400.
+
+  Only then does the server exchange the code at Apple's token endpoint. `client: "ios"` selects the first bundle id in `APPLE_APP_BUNDLE_IDENTIFIER`, `"web"` the Services ID; the request never supplies an id itself. The ID token in Apple's answer is verified with S3's Apple verifier (signature, issuer, audience, expiry; no nonce). **The server revokes only when that token's `sub` equals the `account_id` of the caller's own Apple identity**; otherwise it answers 409 and sends no revoke request. It stores nothing in any case, and logs no code, token, client secret or Apple `sub`.
+- **One spelling.** The path answers only as written. A request whose path differs from it only by case or a trailing slash answers 404 with an empty body. The existing account endpoints do *not* have one spelling today: measured on Express 5, `GET /api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` each answer 200, because Express routers match without case and allow a trailing slash by default. They are bound to the caller's own JWT and budgeted per endpoint name, so a variant gains nothing. This work makes the whole account router answer only exact spellings, a small adjacent fix named in the PR; a test proves that apps/api's two calls (`GET /api/account/me`, `DELETE /api/account`) still answer.
+- **Budget.** The account endpoints' existing per-user rule (`ACCOUNT_ENDPOINT`, 60 a minute per user per endpoint) applies. A second rule of its own in `limits.ts` is added, with its reasoning beside it: **5 requests per hour per user**, every request counted. Each request can cost two outbound calls to Apple, and a person needs one, or two after a mistaken Apple ID.
+- **No per-IP rule.** The account router is mounted outside better-auth's handler, so the router's per-IP limits never apply, and no per-IP rule is added for this path. The app calls it directly, not through apps/api, so apps/api's middleware is not in its path. This keeps arch-critical's client-IP fact intact: no rule on apps/auth keys on an IP that may be apps/api's egress address.
+- **No oracle.** The server looks only at the caller's own account, the JWT's `sub`. The 400 for "no Apple identity" says only that the caller's own account has none, which `apple_linked` already tells the caller. The server never looks up the code's Apple `sub` anywhere else, so neither the 409 nor any other answer says whether that Apple ID belongs to some other Ansari account. The 409 body carries the code `APPLE_ID_MISMATCH` and nothing else.
+- **The alert on 502.**
+  - The revoke handler raises the alert itself, through `apps/auth/src/alerts.ts`, as the existing alerts do (`Sentry.captureMessage` plus a log line with the same fields).
+  - It is a new kind, `apple-revoke-failed`, sent at most once per `EXCHANGE_ALERT_WINDOW` through the same fixed-window tally. Its fields are `stage` (`token` or `revoke`), Apple's HTTP status (0 when Apple was unreachable) and `windowSeconds`, and nothing else: no code, token, client secret, Apple `sub`, email or user id. The request body never reaches the event (`scrubRequestEvent`).
+  - It **does not depend on #470**: the 502 is a handled answer raised explicitly, and `captureMessage` already reaches Sentry today, as the existing alerts show. Every failure of either Apple call is caught inside the handler and becomes this 502.
+  - Only a fault elsewhere in the handler (the database, for example) is a 500 through the wrapper. Such a 500 reaches Sentry only once #470 lands, and the app treats it like the 502 (section 5).
+  - A test in the style of `apps/auth/tests/service-keys-sentry.test.ts`, with a recording transport and Apple's endpoints stubbed to fail, asserts one event with the message, the tag and exactly those fields. It also asserts that the serialized event contains none of the code, the Apple `sub`, the user id, the email, the JWT or the client secret.
+- **`apple_linked` on `GET /api/account/me`.**
+  - One boolean is added: true only when revocation is on for this deployment *and* the caller's own account has an `account` row with provider `apple`.
+  - It concerns only the caller's own account and only Apple. It says nothing about a password, Google, or any other way the account signs in. When revocation is off it is false, so the app does not ask.
+  - The added field is tolerated everywhere. apps/api's `accountSchema` (`apps/api/lib/auth-service/client.ts`) is a non-strict `z.object`, which drops unknown keys, so `getAuthAccount` returns the same object as before and the field never leaves apps/api. The released mobile app never calls apps/auth; it reaches it only through apps/api's `/v2/users` layer. A test pins that `getAuthAccount` accepts a body with the field and returns it without the field.
+  - The new app reads `GET {auth}/api/account/me` with its own JWT when the delete screen opens.
+- **Stop rule.** Apple's token and revoke endpoints (their parameters, the client-secret claims above, the code's lifetime and single use, and the token to revoke) could not be loaded from Apple's documentation while writing this spec. The plan verifies them against Apple's documentation before the phase that builds S10, and any difference from this section comes back to the owner through the architect before that phase starts.
+
 **Profile.**
 
 - Google's `given_name` and `family_name` fill `first_name` and `last_name`.
@@ -236,6 +306,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - On Android, Play Services are checked first.
 - **Apple, iOS only**: `expo-apple-authentication`, with its config plugin and `ios.usesAppleSignIn`. Name and email are requested, Apple is given the SHA-256 hex of the nonce, and the server is sent the raw nonce. The name is forwarded only when Apple returns it.
 - **Android has no Apple button.** There is no native Apple sheet on Android and no browser flow in this design.
+- **Deleting an account with an Apple identity (S10).** On iOS the app asks `expo-apple-authentication` for a fresh authorization code (`signInAsync` with no scopes) and sends it with `client: "ios"`. On Android there is no Apple sheet, so such an account is deleted without revocation.
 - **Nonce**: 32 random bytes, hex-encoded (64 characters), new for every attempt. On iOS and Android the bytes and Apple's SHA-256 come from `expo-crypto`'s native implementation; on web, from the browser's Web Crypto. `Math.random` is never used. With no generator available (for example new JavaScript on an older binary) the attempt ends as `unavailable`. The app never signs in without a nonce.
 - **Results**: each provider module returns one of three results and never throws.
   - `token`: the ID token and nonce, ready to post.
@@ -258,6 +329,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 - **Google**: Google Identity Services returns an ID token to the page, with the nonce passed at initialization. `aud` and `azp` are both the web client id.
   - **Only Google's rendered button is used.** The prompt flow (One Tap and `google.accounts.id.prompt()`) is not used on any page: it can be suppressed by Google without the person acting (cooldowns after a dismissal, browser settings), so a tap could end in silence, and its moment-notification results do not map cleanly onto `token`, `canceled` and `unavailable`.
 - **Apple**: Sign in with Apple JS in popup mode, with the Services ID as the client id. Apple accepts only registered https origins, so on a plain-http origin the Apple button is not rendered.
+- **Deleting an account with an Apple identity (S10).** The same popup returns a fresh authorization code, sent with `client: "web"`. On a plain-http origin, where Apple JS cannot run, the account is deleted without revocation.
 - Both post to the same route through `lib/auth/api.ts`.
 - No provider id has a built-in default. A provider whose id is unset is not offered (section 5), never started with a placeholder id.
 - Google's library renders its own button for the ID-token flow, which may differ from the custom button in `AuthSheet`. The look of Google's rendered button on the web comes back to the owner with screenshots, light and dark, desktop and mobile, before release; the release does not go out until the owner has accepted it (section 6). This was promised with the ruling on the web flow.
@@ -273,6 +345,16 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 - `lib/auth/context.tsx` gains `loginWithProvider(provider)`: it runs the platform module, posts the token and calls `startSession(auth, false)`. It is the same principal transition as an email sign-in, the guest-to-account case included.
 - **The flow is `POST /sign-in/social` → `startSession()` → `GET /token`, and nothing else.** The session token comes from the sign-in body, and the user from that body and the JWT. The client never calls `/get-session` for social sign-in or for anything else, because #474 will refuse that path. A test pins the exact request sequence of a social sign-in.
 - **S9.** The app sends only the ID token, the nonce and Apple's first-authorization name. A test pins the exact key set. The nonce is required in the client's own types and request builder, not optional; a request without one cannot be built.
+- **Account deletion with Apple (S10; owner's ruling, 2026-12-08, failure rules as proposed).** When the delete screen opens, the app reads `apple_linked` from `GET {auth}/api/account/me`. If it is false, or the read fails, or the build is Android, deletion is exactly as today. If it is true, on web and iOS the order is: ask Apple for a fresh code, call `POST {auth}/api/account/apple/revoke`, then call the existing `DELETE /api/v2/users/me`.
+  - The person cancels Apple's sheet (Apple's own cancel code only, section 3): nothing is revoked or deleted, and they can try again.
+  - 204: the app deletes.
+  - 409 `APPLE_ID_MISMATCH` (they confirmed with a different Apple ID): nothing is deleted. The app says so and offers to try again, or to delete the account without disconnecting it from Apple.
+  - 502, any other 5xx, or no answer: the app deletes anyway, and apps/auth raises the count-only alert (S10). A person's deletion is never held hostage to a provider outage.
+  - 404 (revocation turned off since the screen opened): the app deletes as today.
+  - Apple's sheet fails without a cancel (`unavailable`): the app offers the same two choices as for 409, to try again or to delete without disconnecting.
+  - Revoked, but the delete then fails: the account stays, the person is still signed in, and can retry the delete. A second revoke needs a fresh code. Nothing is lost, because Ansari stores no Apple token; the next Apple sign-in simply asks for consent again.
+  - An older build that knows nothing of this deletes as today, without revocation.
+  - Copy comes from the status and code alone, never from a server or library message.
 - **No test switch in the shipped app.** No environment variable, build flag or code path in `apps/frontend` makes sign-in return a made-up session, skip a provider, skip the nonce check, simulate an answer or turn sign-out into a no-op. The only switches are the provider ids and `EXPO_PUBLIC_APPLE_SIGN_IN` in section 5's table, which decide whether a button is offered and nothing else. Tests stub at the module boundary inside the test runner (`vi.mock`), never through code compiled into the app. A test scans `apps/frontend` source outside test files for any such switch and is shown to fail on a planted one.
 - `AuthSheet`:
   - A button renders only when its provider is configured for the platform. Every value is trimmed, and blank counts as unset:
@@ -297,9 +379,17 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 A runbook with these steps and no values is part of the work. Values never enter the repository.
 
 - **Google Cloud** (consent screen with `openid email profile` only): one Web client with every web origin under "Authorized JavaScript origins"; one iOS client for `chat.ansari.app`; one Android client per signing key for `chat.ansari.app` (the EAS development key, the upload key, and the Play App Signing key).
-- **Apple Developer**: the "Sign in with Apple" capability on the App ID; a Services ID for web with its domains and return URLs; the reset email's sending domain registered with Apple's private email relay (otherwise reset emails to "Hide My Email" addresses are dropped); a Sign in with Apple key only if D3 is a or b.
+- **Apple Developer**: the "Sign in with Apple" capability on the App ID; a Services ID for web with its domains and return URLs; the reset email's sending domain registered with Apple's private email relay (otherwise reset emails to "Hide My Email" addresses are dropped); a Sign in with Apple key for revocation (S10; steps below).
 - **Each environment** sets the server variables on apps/auth, the `EXPO_PUBLIC_*` variables on the web build, and the same in its EAS environment.
 - **Release order**: apps/auth first, then the web build, then the store builds. The iOS build ships Google and Apple together, never Google alone (Guideline 4.8).
+- **The Apple signing key (S10)**, set up by the owner:
+  - In Apple Developer, under Certificates, Identifiers & Profiles → Keys, create a key with **Sign in with Apple** enabled and configured with the app's primary App ID.
+  - Download the `.p8` file. Apple offers it once, so keep it in the team's password manager, and revoke the key in the same place if it ever leaks.
+  - Note the key's Key ID and the team's Team ID.
+  - Set the three values on apps/auth in each environment that offers Apple: `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` (the `.p8` content, with real or `\n` line breaks).
+  - Staging and production may share the key or have one each.
+  - Check apps/auth's boot log for the S10 warning. Its absence means revocation is on.
+- **Release check on a real iPhone (S10):** make a test account with Apple, delete it in the app, and confirm that Ansari is gone from the Apple ID's Sign in with Apple list (Settings → the Apple ID → Sign-In & Security → Sign in with Apple).
 - **Before release, two conditions the owner was promised with the 2026-12-08 rulings:**
   - **What Google's tokens carry, recorded first.** On staging, the first real Google sign-in on each device type (web, iOS, Android) records which claims Google sent, `azp` in particular, before anyone depends on the `azp` rule. The record is made by the verifier itself, so the token never leaves the request: for each Google token it checks, apps/auth logs one line holding only the `X-Ansari-Client` value, the role of `aud` and the role of `azp`. A role is `web`, `ios`, `android`, `not ours` or `absent`, found by comparing the claim with the configured lists. The line never holds the token, the nonce, `sub`, the email, a name or a client id value, and S7's test covers it. The three lines are copied into the review. If a platform's token has no `azp`, or roles that differ from the Assumptions table, the work stops there and the `azp` setting goes back to the owner.
   - **Google's web button, accepted by the owner.** Screenshots of the rendered Google button on the web, light and dark, desktop and mobile, go to the owner, and the web release waits for the owner's acceptance.
@@ -365,6 +455,10 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - [ ] S7: the Sentry request data for the route carries no token, nonce, email or name; the verifier's role line holds only the client header and the two roles.
 - [ ] Configuration pins: the audiences equal the env-derived sets exactly (web first, no blanks, no duplicates); the `accountLinking` settings; `updateAccountOnSignIn: false`; no provider registered when its ids are unset; a half-configured provider warns and is not registered.
 - [ ] An account with no password can set one through the reset flow, then sign in with it, and its provider sign-in still reaches the same account.
+- [ ] S10, server: 204 only when the exchanged token's `sub` equals the caller's own Apple `account_id`; another Apple ID is 409 `APPLE_ID_MISMATCH` with no revoke request sent and nothing deleted; Apple unreachable or refusing is 502 and raises one alert carrying only `stage`, Apple's status and `windowSeconds` (no code, token, client secret, Apple `sub`, email or user id); no Apple identity on the caller's own account is 400 before any outbound request; nothing about another account is ever read.
+- [ ] S10, configuration: with the three variables unset the endpoint is 404, `apple_linked` is false and the app does not ask; with some set, or a malformed key, the same, boot succeeds, and one warning names only the variables at fault; the key, the client secret and the code never appear in a log or an event.
+- [ ] S10, spelling and limits: every account path answers only its exact spelling, apps/api's two calls still answer, the revoke budget answers 429 at its limit, and no per-IP rule applies to the account router.
+- [ ] `apple_linked`: apps/api's `getAuthAccount` accepts a `/me` body carrying it and returns the same object as before; the field is false for an account without Apple and when revocation is off.
 
 **Frontend** (vitest)
 
@@ -378,6 +472,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - [ ] Carried over from #406 with the changes in section 7: the nonce helper's tests, and the Apple adapter's three results (cancel code only; every other failure `unavailable`; names trimmed, blank or over 100 characters dropped).
 - [ ] No test switch in the shipped app: the source scan finds none and fails on a planted one.
 - [ ] A thrown error whose text contains "cancel" is `unavailable`, not `canceled`, on every platform file.
+- [ ] Deletion with Apple (section 5), each rule: a cancel deletes nothing; 409 deletes nothing and offers retry or delete-without-disconnect; 502, another 5xx or no answer deletes and the alert is raised; 404 deletes as today; revoked-then-delete-fails leaves a working, signed-in account; Android deletes without revocation; an older build deletes as today; with the three variables unset the app does not ask.
 
 **On real devices, against staging** (a passing suite is not evidence here; these modules run only on a device)
 
@@ -389,7 +484,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - [ ] Web: Google and Apple on desktop Chrome, Safari and Firefox, and on mobile Safari and Chrome.
 - [ ] Sign out, then Google again: the account chooser appears.
 - [ ] With the ids unset: no provider button, and email works as today.
-- [ ] Deleting an account created with Apple, per D3.
+- [ ] Deleting an account created with Apple on a real iPhone removes Ansari from the Apple ID's Sign in with Apple list (section 6).
 
 **Documents**
 
@@ -399,7 +494,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 
 - Phones use the system sheets and never a browser (carried from #324). No browser redirect flow on any platform.
 - The auth transport does not change: no cookies, `credentials: 'omit'`, the session token as a bearer, apps/auth's CORS with `credentials: false`.
-- The contract of the released mobile app and of the `/v2/users` layer does not change. `apps/api` is not changed by this work.
+- The contract of the released mobile app and of the `/v2/users` layer does not change. `apps/api`'s code is not changed by this work; it gains one test, pinning that `getAuthAccount` tolerates `apple_linked` (S10).
 - A provider identity must never sign in to, link to or create a system account, a service account, a WhatsApp account, a guest account or any reserved address.
 - Only apps/auth connects to the auth database. Schema changes follow the migration path and are human-applied; none is expected.
 - Turborepo strict env mode: every new variable is declared in `turbo.json` `globalEnv`.
@@ -462,42 +557,6 @@ By default better-auth links the new identity to the existing user when the prov
 
 Under A the owner also confirms the refusal copy in section 1. It differs from the issue's, because the issue's copy sends a person who signed up with one provider and then taps the other to a password they do not have. Under B, section 1's "already has an account" row becomes a sign-in, and the criteria gain the password and session deletion and the authoritative-address rule.
 
-**D3. Apple token revocation when an account is deleted.** Guideline 5.1.1(v) requires in-app account deletion, which Ansari has. Apple's support page on account deletion adds that apps offering Sign in with Apple "should use the Sign in with Apple REST API to revoke user tokens" (the word is "should"). Revocation needs Apple's authorization code and a client secret made from an Apple `.p8` key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, on apps/auth only).
-
-- **a.** Exchange the code at sign-in and store the refresh token, encrypted, until deletion. This breaks S5.
-- **b.** Store nothing. At deletion, an Apple-linked person confirms with Apple once more, and the server revokes with that fresh code before the existing delete. **Recommended by the issue**: it keeps S5 whole.
-- **c.** Leave it to a follow-up, with the owner's explicit acceptance recorded.
-
-This spec assumes **b**. One reviewer recommends **c** instead, on scope: b is the largest separable piece of this work (three variables, an Apple key, a new endpoint, an outbound exchange and a platform-dependent deletion flow), and the guideline itself is met by the in-app deletion Ansari already has. The owner weighs that against Apple's "should". What b adds:
-
-Revocation is a step of its own, before the existing deletion, so that the deletion path through `apps/api` (`DELETE /api/v2/users/me`) is not changed at all:
-
-- The three variables above, optional, in the same env contract. With them unset, the new endpoint answers 404, the app does not ask, and deletion works as today.
-- `GET /api/account/me` on apps/auth gains one boolean, `apple_linked`, so the app knows to ask. It names no other sign-in method.
-- A new endpoint on apps/auth, bound to the person's own JWT and a live session like the other account endpoints, with the same per-user budget:
-
-  ```
-  POST {auth}/api/account/apple/revoke
-  Authorization: Bearer <JWT>
-  { "code": "<Apple authorization code>", "client": "ios" | "web" }
-  204                      revoked
-  400                      bad shape, or no Apple identity on this account
-  409 APPLE_ID_MISMATCH    the code belongs to another Apple ID; nothing was revoked
-  502                      Apple unreachable or refused the code; nothing was revoked
-  ```
-
-  `client` selects the configured bundle id or Services ID; the request never supplies an id itself. The server exchanges the code with Apple, and **revokes only when the `sub` of the ID token in Apple's answer equals the `account_id` of this account's Apple identity**. On a mismatch it revokes nothing. It stores nothing in any case, and logs no code or token.
-- The app's order on web and iOS, for an account with `apple_linked`: ask Apple for a fresh code; call the revoke endpoint; then call the existing delete.
-  - The person cancels Apple's sheet: nothing is revoked or deleted, and they can try again.
-  - 204: the app deletes.
-  - 409 (they confirmed with a different Apple ID): nothing is deleted. The app says so and offers to try again, or to delete the account without disconnecting it from Apple.
-  - 502 or no answer: the app deletes anyway, and apps/auth raises a count-only alert. A person's deletion is never held hostage to a provider outage.
-  - Revoked, but the delete then fails: the account stays, the person is still signed in, and can retry the delete. A second revoke needs a fresh code. Nothing is lost, because Ansari stores no Apple token; the next Apple sign-in simply asks for consent again.
-- On Android there is no Apple sheet, so an Apple-linked account is deleted without revocation.
-- An older build that knows nothing of this deletes as today, without revocation.
-
-The failure rules above are the builder's proposal; the owner confirms them with D3. Apple's token and revoke endpoints (their parameters, the code's lifetime and single use) could not be loaded from Apple's documentation while writing this spec; the plan verifies them before the phase that builds this, and a difference comes back to the owner.
-
 ### Nice-to-know
 
 - Whether the privacy and terms pages need a line about Google and Apple (the owner's call; out of scope).
@@ -520,7 +579,7 @@ The failure rules above are the builder's proposal; the owner confirms them with
 12. Providers unset: 404. Every existing suite unchanged except the S1 counts in `routes.test.ts` and the `/sign-in/social` cases S1 moves in `blocked-paths.test.ts`.
 13. Reset adds a password to a provider-only account.
 14. Sentry request data for the route.
-15. D3b, with Apple's token and revoke endpoints stubbed: a valid code for this account's Apple ID revokes (204); a code for another Apple ID is 409 and no revoke request is sent; an account with no Apple identity is 400; Apple unreachable is 502 with an alert; no JWT or a dead session is refused; nothing is stored or logged. In the app: cancel deletes nothing; 204 then delete; 409 offers retry or delete without disconnecting; 502 deletes anyway; `apps/api`'s delete request is unchanged.
+15. S10, with Apple's token and revoke endpoints stubbed: a valid code for this account's Apple ID revokes (204); a code for another Apple ID is 409 and no revoke request is sent; an account with no Apple identity is 400 before any outbound request; Apple unreachable or refusing is 502 with one alert of exactly the allowed fields; no JWT or a dead session is refused; the per-user budget answers 429; variant spellings of every account path are 404; with the variables unset, partly set or with a malformed key, the endpoint is 404, `apple_linked` is false, boot succeeds and the one warning names variables only; nothing is stored or logged. In the app: cancel deletes nothing; 204 then delete; 409 offers retry or delete without disconnecting; 502, other 5xx and no answer delete anyway; 404 deletes as today; revoked-then-delete-fails leaves a working, signed-in account; Android and an older build delete as today; `apps/api`'s delete request is unchanged.
 
 **Frontend**, in vitest:
 
@@ -552,7 +611,7 @@ The failure rules above are the builder's proposal; the owner confirms them with
 | Reset emails to Apple relay addresses are dropped | Medium | Medium | Runbook step for the relay; device check with "Hide My Email" |
 | Google refuses sign-in inside an in-app browser | Medium | Low | `unavailable`; email stays usable |
 | The Google library does not build on Expo SDK 58 | Low | High | A build check before the native phase depends on it |
-| App Review rejects the build (4.8 or 5.1.1(v)) | Medium | Medium | Google and Apple ship together on iOS; D3 |
+| App Review rejects the build (4.8 or 5.1.1(v)) | Medium | Medium | Google and Apple ship together on iOS; S10 |
 
 ## References
 
@@ -567,7 +626,7 @@ The failure rules above are the builder's proposal; the owner confirms them with
 |---|---|---|
 | Guideline 4.8 means the iOS build must offer Apple wherever it offers Google | developer.apple.com/app-store/review/guidelines/ | **Checked, from a summary of the page, not its verbatim text.** 4.8 does not name Sign in with Apple. An app that uses a third-party login such as Google Sign-In "must also offer as an equivalent option another login service" that limits data collection to name and email, lets people keep their email private, and does not collect interactions for advertising without consent. Sign in with Apple is the service that meets this; email and password alone is not named as one. The page lists exceptions, none of which fits Ansari. The owner should read 4.8 on the live page before the iOS submission. |
 | Guideline 5.1.1(v) asks for Apple token revocation on deletion | same page, and developer.apple.com/support/offering-account-deletion-in-your-app/ | **Partly as cited.** 5.1.1(v) itself requires that an app with account creation offers account deletion in the app. The revocation sentence is on the support page, verbatim: "Apps that support Sign in with Apple should use the Sign in with Apple REST API to revoke user tokens." It says "should", not "must". |
-| Revocation needs an authorization code and a client secret made from a `.p8` key | Apple's REST API documentation | **Not verified.** The pages returned no body or a 404. D3 says so, and the plan checks it. |
+| Revocation needs an authorization code and a client secret made from a `.p8` key | Apple's REST API documentation | **Not verified.** The pages returned no body or a 404. S10 says so, and its stop rule makes the plan check it before that phase is built. |
 | Google's email is authoritative only for `gmail.com` or when `hd` is present | developers.google.com/identity/gsi/web/guides/verify-google-id-token | **Verified.** Google is authoritative when the email ends in `@gmail.com`, or when `email_verified` is true and `hd` is set. Otherwise "Google is not authoritative and password or other challenge methods are recommended to verify the user". The page adds that `email_verified` can be true for an address whose ownership has since changed, and that the email must not be used as an identifier; `sub` is. This supports S4, its unvouched-email refusal and D1's recommendation. |
 | Every Google ID token carries `azp` | developers.google.com/identity/openid-connect/openid-connect | **Not supported by the source**: see S3's `azp` rule, Assumptions and the first-sign-in record in section 6. |
 | Google Identity Services takes the nonce at initialization | developers.google.com/identity/gsi/web/reference/js-reference | **Verified**: `initialize` accepts `nonce`. The page documents Google's rendered button and One Tap as the ways to get an ID token, and does not document a custom button, which is why the web button's look goes back to the owner before release (section 6). |

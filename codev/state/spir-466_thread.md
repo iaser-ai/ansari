@@ -55,3 +55,10 @@
 - Credit rule recorded: one Co-authored-by trailer for the contributor on commits carrying (a) or (b). Nothing touches PR #406.
 - Note for the architect: the git author name on #406's commits is a machine name, not the contributor's name on their GitHub profile.
 - D1–D4 still open. Stopped at spec-approval.
+
+## 2026-12-08 — spec update, parts 2c and 2d (owner's rulings)
+
+- 2c (1398affe): D2, D4, Q5–Q8 and the variable names moved out of Open Questions into the rules where they live, each marked with the ruling. Two release conditions added to section 6 and the criteria: the first real Google sign-in per device type records the claims Google sends (the verifier logs the client header and the roles of aud/azp only), and the owner accepts Google's web button from screenshots before release. Approaches 2 and 3 are marked rejected.
+- 2d: D3 option b is now S10 (server), sections 3–5 (app), section 6 (key setup, iPhone release check). Settled in the spec: the 502 alert goes through alerts.ts's captureMessage (handled answer, so independent of #470), with a recording-transport test; the endpoint lives in the account router with ACCOUNT_ENDPOINT plus 5/hour/user, no per-IP rule, no oracle; the key is parsed and self-tested at boot, all-three-or-none, off with one name-only warning; the client secret is minted per request; `apple_linked` is tolerated by apps/api's non-strict schema and never reaches the released app.
+- Surprise: the existing /api/account endpoints are NOT one-spelling. Express 5 routers match case-insensitively and allow a trailing slash (measured: /api/account/ME, /API/ACCOUNT/me, /api/account/me/ all 200). The spec now makes the whole account router exact-spelling as an adjacent fix.
+- D1 is the only open decision. Stopped at spec-approval.
