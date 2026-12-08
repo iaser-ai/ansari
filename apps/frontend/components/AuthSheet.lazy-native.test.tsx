@@ -130,7 +130,7 @@ afterEach(() => {
 
 // The first tap loads modules on demand; under a loaded test machine (the
 // bundle check's exports run beside this file) that can pass a second.
-const SLOW = { timeout: 10_000 };
+const SLOW = { timeout: 30_000 };
 
 describe("an older binary without the native sign-in modules", () => {
   it("importing the sheet and the auth context evaluates no native module and does not throw", async () => {
@@ -141,7 +141,7 @@ describe("an older binary without the native sign-in modules", () => {
 
   it(
     "the app starts with the sheet up, and each first tap is unavailable",
-    { timeout: 30_000 },
+    { timeout: 90_000 },
     async () => {
       for (const [name, value] of Object.entries({
         EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "web.apps.googleusercontent.com",

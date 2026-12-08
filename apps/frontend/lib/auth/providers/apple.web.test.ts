@@ -70,22 +70,31 @@ describe('loading Apple JS', () => {
     expect(new URL(mod.APPLE_JS_URL).origin).toBe('https://appleid.cdn-apple.com');
   });
 
-  it('a script that fails to load: unavailable, and the next attempt asks again', async () => {
+  it('a tap before the script has loaded: unavailable at once, never a popup after a wait; the next tap works', async () => {
+    expect(await mod.startAppleSignIn(IDS)).toEqual({ kind: 'unavailable' });
+    expect(signIn).not.toHaveBeenCalled();
+    answerScript(true);
+    expect((await mod.startAppleSignIn(IDS)).kind).toBe('token');
+  });
+
+  it('a script that fails to load: unavailable, and the next attempt asks for it again', async () => {
     mod.prepareAppleSignIn();
     answerScript(false);
-    // The failed load is forgotten; the attempt requests the script again.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(appleScript()).toBeNull();
-    const attempt = mod.startAppleSignIn(IDS);
-    answerScript(false);
-    expect(await attempt).toEqual({ kind: 'unavailable' });
-    expect(signIn).not.toHaveBeenCalled();
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const retry = mod.startAppleSignIn(IDS);
+    expect(await mod.startAppleSignIn(IDS)).toEqual({ kind: 'unavailable' });
+    expect(appleScript()).not.toBeNull();
     answerScript(true);
-    expect((await retry).kind).toBe('token');
+    expect((await mod.startAppleSignIn(IDS)).kind).toBe('token');
   });
+
+  it('with the script loaded, the popup is asked for in the same turn as the tap', async () => {
+    installAppleJs();
+    const attempt = mod.startAppleSignIn(IDS);
+    expect(signIn).toHaveBeenCalledTimes(1);
+    await attempt;
+  });
+
 });
 
 describe('an attempt', () => {

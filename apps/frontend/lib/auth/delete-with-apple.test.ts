@@ -77,6 +77,12 @@ describe('each revoke answer has a rule', () => {
     expect(d.deleteAccount).not.toHaveBeenCalled();
   });
 
+  it('401 when the session check itself fails: still the session-ended path, nothing deleted', async () => {
+    const { d } = deps({ checkSession: vi.fn(async () => Promise.reject(new Error('offline'))) }, answered(401));
+    await expect(deleteWithApple(d)).rejects.toBeInstanceOf(AccountSessionEndedError);
+    expect(d.deleteAccount).not.toHaveBeenCalled();
+  });
+
   it('409 APPLE_ID_MISMATCH: nothing deleted; try again, or delete without disconnecting', async () => {
     const { d } = deps({}, answered(409, { code: 'APPLE_ID_MISMATCH' }));
     expect(await deleteWithApple(d)).toEqual({ kind: 'choose', reason: 'mismatch', canRetry: true });

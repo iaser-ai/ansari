@@ -65,19 +65,29 @@ describe('Apple JS loading (web)', () => {
     expect(appleScript()).not.toBeNull();
   });
 
-  it('not loaded at the tap: loads it, then asks Apple', async () => {
-    const attempt = mod.requestAppleCode(IDS);
+  it('not loaded at the tap: unavailable at once (the popup is never opened after a wait), and the script is requested', async () => {
+    expect(await mod.requestAppleCode(IDS)).toEqual({ kind: 'unavailable' });
+    expect(signIn).not.toHaveBeenCalled();
     const script = appleScript();
     expect(script).not.toBeNull();
+    // Once it has loaded, the next tap opens the popup.
     (window as unknown as { AppleID: unknown }).AppleID = { auth: { init: (c: Record<string, unknown>) => inits.push(c), signIn } };
     script?.onload?.(new Event('load'));
-    expect(await attempt).toEqual({ kind: 'code', code: 'fresh-code' });
+    expect(await mod.requestAppleCode(IDS)).toEqual({ kind: 'code', code: 'fresh-code' });
+  });
+
+  it('the tap never awaits anything before signIn: init and signIn run in the same turn', async () => {
+    (window as unknown as { AppleID: unknown }).AppleID = { auth: { init: (c: Record<string, unknown>) => inits.push(c), signIn } };
+    const attempt = mod.requestAppleCode(IDS);
+    // Synchronously, before any microtask: the popup was already asked for.
+    expect(signIn).toHaveBeenCalledTimes(1);
+    await attempt;
   });
 
   it('a script that fails to load: unavailable, and Apple is never asked', async () => {
-    const attempt = mod.requestAppleCode(IDS);
+    expect(await mod.requestAppleCode(IDS)).toEqual({ kind: 'unavailable' });
     appleScript()?.onerror?.(new Event('error'));
-    expect(await attempt).toEqual({ kind: 'unavailable' });
     expect(signIn).not.toHaveBeenCalled();
   });
+
 });

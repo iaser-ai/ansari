@@ -8,9 +8,8 @@
  * It never throws.
  */
 import { APPLE_WEB_REDIRECT_PATH } from './apple-web';
-import { appleAuth, APPLE_JS_URL, isAppleCancel, prepareAppleSignIn } from './providers/apple.web';
+import { isAppleCancel, prepareAppleSignIn, readyAppleAuth } from './providers/apple.web';
 import type { ProviderIds } from './providers/config';
-import { loadScript } from './providers/load-script';
 
 export type { AppleCodeResult } from './apple-code';
 import type { AppleCodeResult } from './apple-code';
@@ -38,11 +37,9 @@ export function appleCodeOffered(ids: ProviderIds): boolean {
 export async function requestAppleCode(ids: ProviderIds): Promise<AppleCodeResult> {
   if (!appleCodeOffered(ids) || !ids.appleServicesId) return { kind: 'not-offered' };
   try {
-    let auth = appleAuth();
-    if (!auth) {
-      await loadScript(APPLE_JS_URL);
-      auth = appleAuth();
-    }
+    // Prepared when the page learned the account is linked; a tap never
+    // waits for the script (readyAppleAuth), so the popup is not blocked.
+    const auth = readyAppleAuth();
     if (!auth) return { kind: 'unavailable' };
     auth.init({
       clientId: ids.appleServicesId,

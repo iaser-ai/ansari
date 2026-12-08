@@ -55,6 +55,20 @@ export function isAppleCancel(error: unknown): boolean {
   );
 }
 
+/**
+ * Apple JS if it is loaded now; otherwise starts loading it and gives null.
+ * A tap never waits for the script: Apple's popup must open inside the tap's
+ * own user activation, and a load in between lets a popup blocker (Safari's
+ * in particular) stop it. So a tap before the script is ready ends as
+ * `unavailable`, and the next one works.
+ */
+export function readyAppleAuth(): AppleIdAuth | null {
+  const auth = appleAuth();
+  if (auth) return auth;
+  prepareAppleSignIn();
+  return null;
+}
+
 /** Starts loading Apple JS. Called when the sign-in sheet opens. */
 export function prepareAppleSignIn(): void {
   loadScript(APPLE_JS_URL).catch(() => {
@@ -68,13 +82,8 @@ export async function startAppleSignIn(ids: ProviderIds): Promise<ProviderResult
     if (!servicesId) return UNAVAILABLE;
     const nonce = generateNonce();
     if (nonce.kind !== 'nonce') return UNAVAILABLE;
-    // Already loaded at sheet open in the usual case, so the popup opens
-    // inside the tap's own user activation and is not blocked.
-    let auth = appleAuth();
-    if (!auth) {
-      await loadScript(APPLE_JS_URL);
-      auth = appleAuth();
-    }
+    // Loaded at sheet open; a tap never waits for it (readyAppleAuth).
+    const auth = readyAppleAuth();
     if (!auth) return UNAVAILABLE;
     auth.init({
       clientId: servicesId,

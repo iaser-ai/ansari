@@ -100,7 +100,8 @@ export async function deleteWithApple(
     case 404:
       return deleted(deps);
     case 401:
-      await deps.checkSession();
+      // Ends a dead session locally, as today; its own failure changes nothing here.
+      await deps.checkSession().catch(() => {});
       throw new AccountSessionEndedError();
     case 409:
       // Only Apple's mismatch stops the deletion. Any other 409 is a status
