@@ -38,6 +38,7 @@ import {
 import { socialRefusalKey } from '../src/limits/social-limiter';
 import { generalAuthHandler } from '../src/app';
 import { routesToSocialSignIn } from '../src/routes/social-sign-in';
+import { createServerErrorReporter } from '../src/server-errors';
 
 let service: Service;
 let endpoints: KeyEndpoints;
@@ -46,6 +47,9 @@ let aKey: TestKey;
 const clock = Date.now();
 const roleLines: string[] = [];
 const reports: string[] = [];
+// #470's real reporter (it writes the log line), with Sentry's send stubbed;
+// each report's `where` is recorded.
+const realReport = createServerErrorReporter({ send: () => {} });
 
 beforeAll(async () => {
   setSocialEnv();
@@ -56,7 +60,11 @@ beforeAll(async () => {
   endpoints.sets.set(APPLE_JWKS_URL, [aKey.jwk]);
   service = await startService({
     socialDeps: { fetch: endpoints.fetch, logRole: (line) => roleLines.push(line) },
-    social: { now: () => clock, report: (where) => reports.push(where) },
+    social: { now: () => clock },
+    reportServerError: (where, err, logAs) => {
+      reports.push(where);
+      realReport(where, err, logAs);
+    },
   });
 });
 
@@ -240,7 +248,7 @@ describe('one spelling (S1)', () => {
   });
 
   it('the general Better Auth handler refuses the route by construction: only the social handler can reach it', async () => {
-    const general = generalAuthHandler(service.auth);
+    const general = generalAuthHandler(service.auth, () => {});
     const spellings = [
       SOCIAL_SIGN_IN_PATH,
       '/api/auth/sign-in/social/',
@@ -659,19 +667,28 @@ describe('the 503 edge', () => {
     }
   );
 
-  it('a failing session insert (better-call’s 500): the 503, not counted. Until #470 lands better-call still prints it raw inside auth.handler, so this test does not assert on the log', async () => {
+  it('a failing session insert: the 503, not counted, reported under this path, and nothing printed raw (#470)', async () => {
     const ip = freshIp();
     const context = await service.auth.$context;
-    const failing = vi.spyOn(context.internalAdapter, 'createSession').mockRejectedValue(new Error('connection terminated'));
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = vi.spyOn(context.internalAdapter, 'createSession').mockRejectedValue(new Error('connection terminated: raw-marker@example.com'));
+    const logged: string[] = [];
+    const capture = (...args: unknown[]) => logged.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    const spies = (['error', 'warn', 'info', 'log'] as const).map((level) => vi.spyOn(console, level).mockImplementation(capture));
+    const reportsBefore = reports.length;
     try {
       const res = await post(await googleBody(), { ip });
       expect({ status: res.status, json: res.json }).toEqual({ status: 503, json: SERVICE_UNAVAILABLE_BODY });
     } finally {
       failing.mockRestore();
-      quiet.mockRestore();
+      spies.forEach((spy) => spy.mockRestore());
     }
     expect(await refusals(ip)).toBe(0);
+    const output = logged.join('\n');
+    expect(output).not.toContain('raw-marker@example.com');
+    expect(output).not.toContain('connection terminated');
+    expect(output).not.toContain('# SERVER_ERROR');
+    expect(logged.filter((line) => line.startsWith('social-sign-in failed:'))).toHaveLength(1);
+    expect(reports.slice(reportsBefore)).toEqual(['social-sign-in']);
   });
 });
 

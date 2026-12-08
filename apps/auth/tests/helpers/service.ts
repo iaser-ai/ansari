@@ -45,8 +45,10 @@ export type ServiceOptions = {
   verify?: VerifyOptions;
   /** Google and Apple (#466): the key fetch, clock and log writers. */
   socialDeps?: SocialDeps;
-  /** The social sign-in path's clock and reporter. */
+  /** The social sign-in path's clock. */
   social?: AppOptions['social'];
+  /** The service's one 5xx reporter (#470), given to the app and to the key caches. */
+  reportServerError?: AppOptions['reportServerError'];
   /** S10's Apple revocation: config, fetch, alert, clock. */
   account?: AppOptions['account'];
 };
@@ -83,6 +85,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     failedSignInAlert: options.failedSignInAlert,
     mailer: options.mailer ?? capture,
     social: options.socialDeps,
+    reportServerError: options.reportServerError,
   });
   const appOptions = {
     production: options.production ?? false,
@@ -90,6 +93,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     verify: options.verify,
     social: options.social,
     account: options.account,
+    reportServerError: options.reportServerError,
   };
   const publicServer = await listen(createApp({ auth, db }, appOptions));
   return {

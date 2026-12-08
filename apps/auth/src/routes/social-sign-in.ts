@@ -17,8 +17,8 @@
 //    application/json, any case, with no parameter or charset=utf-8 only, and
 //    the query carries nothing but one optional `src`. The body is checked by
 //    packages/auth's before hook.
-// 4. Better Auth, through a catching handler shaped like #470's `authHandler`
-//    (PR #477), so the swap to its export is one line.
+// 4. Better Auth, through #470's `authHandler` (server-errors.ts), reporting
+//    under this path's own name.
 // 5. What leaves: any 3xx or 5xx, and the loser of two simultaneous first
 //    sign-ins (below), becomes 503 with the fixed body, no Location, no
 //    Set-Cookie. No redirect can leave the path; the app says "Couldn't reach
@@ -27,9 +27,8 @@
 //    and any 429 never count, so an outage cannot lock out a carrier's shared
 //    address.
 //
-// Until #470 lands, a failing database write inside Better Auth is still
-// printed raw by better-call before this handler sees the 500 (better-call
-// 1.4.6 router.mjs:94); the answer here is the 503 all the same.
+// Every 5xx and 3xx here goes to the service's one reporter (#470), which
+// writes the one log line (`{name, code}` only) and floors the Sentry event.
 import { INVALID_SOCIAL_REQUEST, isSocialSignInBody, limits, type Auth, type Db } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
@@ -38,6 +37,7 @@ import { boundedBody, closeAfterUnreadBody, destroyUnreadOnFinish, isJsonMediaTy
 import { createSocialLimiter } from '../limits/social-limiter';
 import { canonicalPath } from '../middleware/blocked-paths';
 import { singleIp } from '../middleware/client-ip';
+import { authHandler, type ReportServerError } from '../server-errors';
 
 export const SOCIAL_SIGN_IN_PATH = '/api/auth/sign-in/social';
 
@@ -65,45 +65,10 @@ export const INVALID_REQUEST_BODY = INVALID_SOCIAL_REQUEST;
  */
 export const UNABLE_TO_CREATE_USER = 'unable to create user';
 
-/** `name: <where>` in logs and, after #470, the reporter's `where`. */
+/** This path's `where` for the reporter, and the start of its log lines. */
 export const SOCIAL_SIGN_IN = 'social-sign-in';
 
-/** #470's reporter signature (PR #477 server-errors.ts); a log-only stand-in until it lands. */
-export type ReportServerError = (where: string, err: unknown) => void;
-
 type FetchHandler = (request: globalThis.Request) => Promise<globalThis.Response>;
-
-/** `{name, code}` only: a driver error's message can carry the email. */
-function errorMeta(err: unknown): { name: string; code?: unknown } {
-  if (!(err instanceof Error)) return { name: 'unknown' };
-  const own = (err as { code?: unknown }).code;
-  const cause = (err.cause as { code?: unknown } | undefined)?.code;
-  return { name: err.name, code: own ?? cause };
-}
-
-/**
- * Shaped like #470's `authHandler(handle, report)`: a throw is logged
- * `{name, code}`, reported, and answered with an empty 500; an answer of 500
- * or more is logged by status and reported. Replaced by #470's export once it
- * merges.
- */
-export function authHandler(handle: FetchHandler, report: ReportServerError): FetchHandler {
-  return async (request) => {
-    let response: globalThis.Response;
-    try {
-      response = await handle(request);
-    } catch (err) {
-      console.error(`${SOCIAL_SIGN_IN} failed:`, errorMeta(err));
-      report(SOCIAL_SIGN_IN, err);
-      return new globalThis.Response(null, { status: 500, statusText: 'Internal Server Error' });
-    }
-    if (response.status >= 500) {
-      console.error(`${SOCIAL_SIGN_IN} answered ${response.status}`);
-      report(SOCIAL_SIGN_IN, Object.assign(new Error(), { name: 'APIError', code: response.status }));
-    }
-    return response;
-  };
-}
 
 const jsonResponse = (status: number, body: object, headers: Record<string, string> = {}) =>
   new globalThis.Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -191,8 +156,7 @@ export function routesToSocialSignIn(url: string): boolean {
  * (architect, 2026-12-08). The only way into that route is socialSignIn above,
  * which matches by `canonicalPath`; whatever that and the router's own
  * normalizer ever disagree on, a request the general handler would route there
- * is the empty 404 instead. When #470 lands, this sits in front of its
- * authHandler.
+ * is the empty 404 instead. It sits in front of #470's authHandler (app.ts).
  */
 export function withoutSocialSignIn(handle: FetchHandler): FetchHandler {
   return async (request) =>
@@ -203,13 +167,17 @@ export type SocialSignInOptions = {
   /** Production refuses a request with no usable X-Real-IP (400), as for the router. */
   production: boolean;
   now?: () => number;
-  report?: ReportServerError;
+  /** The service's one reporter (#470); createApp passes its own. */
+  report: ReportServerError;
 };
 
 export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: SocialSignInOptions) {
   const limiter = createSocialLimiter(db, options.now);
-  const report: ReportServerError = options.report ?? (() => {});
-  const guarded = authHandler((request) => auth.handler(request), report);
+  const { report } = options;
+  // #470's handler names Better Auth's router as `where`; on this path the
+  // report and its log line carry this path's name instead.
+  const reportHere: ReportServerError = (where, err, logAs) => report(SOCIAL_SIGN_IN, err, logAs?.replace(where, SOCIAL_SIGN_IN));
+  const guarded = authHandler((request) => auth.handler(request), reportHere);
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (canonicalPath(req.originalUrl) !== SOCIAL_SIGN_IN_PATH) return next();
@@ -265,8 +233,7 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
         if (raw.status >= 300 && raw.status < 400) {
           // Better Auth redirects to /error when the database fails at a
           // lookup: an outage like a 5xx, logged by status and reported.
-          console.error(`${SOCIAL_SIGN_IN} answered ${raw.status}`);
-          report(SOCIAL_SIGN_IN, Object.assign(new Error(), { name: 'APIError', code: raw.status }));
+          report(SOCIAL_SIGN_IN, Object.assign(new Error(), { name: 'APIError', code: raw.status }), `${SOCIAL_SIGN_IN} answered ${raw.status}`);
         }
         const response = await finalAnswer(raw);
         if (response.status >= 400 && response.status < 500 && response.status !== 429) {
@@ -279,7 +246,6 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
 
     answer().catch((err: unknown) => {
       // The limiter's database failing is an outage, never a refusal.
-      console.error(`${SOCIAL_SIGN_IN} failed:`, errorMeta(err));
       report(SOCIAL_SIGN_IN, err);
       if (!res.headersSent) res.status(503).json(SERVICE_UNAVAILABLE_BODY);
     });

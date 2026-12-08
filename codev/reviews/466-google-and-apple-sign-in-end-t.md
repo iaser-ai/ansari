@@ -95,7 +95,7 @@ Other changes against the plan:
   - `Dockerfile.web` takes only the two web ids, so Guideline 4.8's check cannot fail a web export;
   - every iOS build gets the Google library's three Podfile lines, copied from its plugin.
 - **Phase 7:** the app's `revokeApple` uses plain `fetch`, and only a 204 counts as revoked.
-- **#470:** the every-route raw-log fix moved to #470 (architect). Until #477 merges, this branch keeps a narrow handler on the exact social path, shaped like #477's exports for the swap. #477's `alerts.ts` was taken byte for byte in 1d2c05fb.
+- **#470:** the every-route raw-log fix moved to #470 (architect). Until #477 merged, this branch kept a narrow handler on the exact social path, shaped like #477's exports; #477's `alerts.ts` was taken byte for byte in 1d2c05fb. **Done:** #477 merged into develop as 5b223ae1. The swap commit after the merge removed the local handler and `errorMeta`, uses #470's `authHandler` (behind `withoutSocialSignIn` on the general route, and renamed to `social-sign-in` on this path), and passes the service's one reporter to `socialSignIn`, the account router and the key caches. The failing-session-insert test now asserts that nothing is printed raw (negative-checked against `onAPIError: { throw: false }`).
 
 **Adjacent fixes, in the PR body:**
 - The account router answers only its exact spellings (Phase 1).
@@ -437,7 +437,7 @@ Phase 8 was force-advanced by porch at its 3-iteration ceiling (8e363b37). Codex
 ### Challenges Encountered
 
 - **Phase 6's native code could not be compiled here.** Only `expo prebuild` ran locally. The EAS builds need the owner's GitHub Environments and Google clients, so the stop rule moved to gate the PR (row 15).
-- **Waiting for #470.** #470's every-route error handling is not merged. Phase 3 built a narrow handler shaped like #477's exports, which leaves a swap after #477 merges.
+- **Waiting for #470.** #470's every-route error handling was not merged during the build. Phase 3 built a narrow handler shaped like #477's exports; the swap after #477 merged was one commit, but #470's final reporter also writes the log line, so every `console.error` beside a report had to go.
 - **Google's web button is callback-shaped.** A credential can arrive after the sheet closed or reopened. Rounds of review drove the result: an epoch per opening, a dropping callback while closed, one initialise per mount, and a check that the token's `nonce` claim is the current nonce.
 - **Phase 7's "no tap waits" rule took three rounds.** First the script load, then the `apple_linked` read, could hold a tap. The read is now bounded at 5 s and cannot reject (50016760).
 - **Four phases (2, 6, 7, 8) hit porch's three-round ceiling.** Codex kept finding real but successively smaller gaps. The architect read and accepted each phase's last fix.
@@ -489,7 +489,6 @@ No flaky tests encountered.
 
 ## Follow-up Items
 
-- **Swap in #470's exports** once PR #477 merges: the narrow social-path handler and the alert tally. This is a condition for the PR being ready.
 - **The two EAS development builds (O5)**, then the staging and device checks O7–O10 (RELEASE.md, #466 section).
 - **Staging questions** (Departures row 11):
   - whether Apple JS's `redirectURI` must share the page's origin;
@@ -498,6 +497,5 @@ No flaky tests encountered.
 - **#475:** joining a provider identity to an existing account (emailed code, or connect while signed in).
 - **#406:** closed when this merges. How the contributor is told is the owner's to approve.
 - **`docs/self-hosting.md` does not document seven pre-#466 apps/auth variables**, `BETTER_AUTH_SECRET` among them. The new docs test is scoped to the sign-in family because of this.
-- **At the #477 swap:** wire #470's reporter into `createServiceAuth` and `socialSignIn`, which are no-ops in production until then.
 - **CI time:** the frontend Test step went from 17 s to 93 s, partly from `bundle-providers.test.ts`'s two web exports. The job as a whole grew 17 s. Move the bundle check to its own task if it grows.
 - **Apple JS under a future CSP or COOP:** its origins and popup mechanism are not documented by Apple. Measure them before adding either header.
