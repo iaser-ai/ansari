@@ -3,6 +3,8 @@
 import { pingDatabase, redactError, type Db } from '@ansari/auth';
 import type { Request, Response } from 'express';
 
+import { reportServerError } from '../server-errors';
+
 export function health(db: Db) {
   return async (_req: Request, res: Response): Promise<void> => {
     res.set('Cache-Control', 'no-store');
@@ -12,6 +14,7 @@ export function health(db: Db) {
     } catch (err) {
       // Never the raw driver error: it can carry connection details.
       console.error('health: auth database unreachable', err instanceof Error ? redactError(err) : { name: 'unknown' });
+      reportServerError('health', err);
       res.status(503).json({ status: 'unavailable' });
     }
   };

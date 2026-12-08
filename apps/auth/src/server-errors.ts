@@ -12,8 +12,8 @@
 //                     onRequest (its rate limiter's storage) or inside an
 //                     endpoint, leaves auth.handler and is answered here with
 //                     the empty 500 better-call sends.
-//   reportServerError a route that answers its own 500 (account, the key
-//                     verify route, the WhatsApp exchange).
+//   reportServerError a route that answers its own 5xx (account, the key
+//                     verify route, the WhatsApp exchange, /health).
 //   unhandledError    the last Express middleware: anything else.
 import { redactError } from '@ansari/auth';
 import * as Sentry from '@sentry/node';
@@ -24,8 +24,21 @@ export function errorMeta(err: unknown): { name: string; code?: unknown } {
   return err instanceof Error ? redactError(err) : { name: 'unknown' };
 }
 
-/** One V8 call-site line (`    at fn (file:1:2)`); a message line never ends in `:line:col`. */
+/** One V8 call-site line (`    at fn (file:1:2)`). */
 const STACK_FRAME = /^ {4}at .*:\d+:\d+\)?$/;
+
+/**
+ * The call sites of `err`'s stack, read only after its header (`String(err)`,
+ * the name and the whole message, which may span lines and may itself look
+ * like a call site). A stack that does not start with that header (a message
+ * changed after construction) gives no frames at all.
+ */
+function callSites(err: unknown): string[] {
+  if (!(err instanceof Error) || typeof err.stack !== 'string') return [];
+  const header = String(err);
+  if (!err.stack.startsWith(`${header}\n`)) return [];
+  return err.stack.slice(header.length + 1).split('\n').filter((line) => STACK_FRAME.test(line));
+}
 
 /**
  * What Sentry receives for `err`: its name, `where` and its code as the
@@ -35,8 +48,7 @@ export function scrubbedError(where: string, err: unknown): Error {
   const { name, code } = errorMeta(err);
   const scrubbed = new Error(code === undefined ? where : `${where} (code ${String(code)})`);
   scrubbed.name = name;
-  const frames = err instanceof Error && typeof err.stack === 'string' ? err.stack.split('\n').filter((line) => STACK_FRAME.test(line)) : [];
-  scrubbed.stack = [`${scrubbed.name}: ${scrubbed.message}`, ...frames].join('\n');
+  scrubbed.stack = [`${scrubbed.name}: ${scrubbed.message}`, ...callSites(err)].join('\n');
   return scrubbed;
 }
 

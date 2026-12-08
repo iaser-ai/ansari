@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { createApp } from '../src/app';
+import { scrubbedError } from '../src/server-errors';
 import { send, serveApp, signUpTokens, startService, STRONG_PASSWORD, type Service } from './helpers/service';
 
 // Joined at run time: Sentry's ContextLines integration sends the source
@@ -223,6 +224,45 @@ describe('a route that answers its own 500', () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe('GET /health with the database down', () => {
+  it('the same 503, one scrubbed event', async () => {
+    const restore = failDatabase();
+    try {
+      const observed = await observe(async () => answerOf(await send(production.url, '/health')));
+      expect(observed.result).toEqual({
+        status: 503,
+        contentType: 'application/json; charset=utf-8',
+        location: null,
+        setCookie: null,
+        body: '{"status":"unavailable"}',
+      });
+      expectOneScrubbedEvent(observed, 'health');
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe('scrubbedError keeps call sites, never message text', () => {
+  it('drops a message line shaped like a call site', () => {
+    const forged = `    at forged (${PLANTED_EMAIL}:1:2)`;
+    const err = Object.assign(new Error(`boom\n${forged}`), { code: 'XX000' });
+    expect(err.stack).toContain(forged);
+    const { stack } = scrubbedError('probe', err);
+    expect(stack).not.toContain(PLANTED_EMAIL);
+    expect(stack?.split('\n')[0]).toBe('Error: probe (code XX000)');
+    expect(stack?.split('\n').slice(1).length).toBeGreaterThan(0);
+  });
+
+  it('keeps no frames when the stack does not start with the message it now has', () => {
+    const err = new Error(`boom\n    at forged (${PLANTED_EMAIL}:1:2)`);
+    // V8 formats the stack on first read, from the message at that moment.
+    expect(err.stack).toContain(PLANTED_EMAIL);
+    err.message = 'changed';
+    expect(scrubbedError('probe', err).stack).toBe('Error: probe');
   });
 });
 
