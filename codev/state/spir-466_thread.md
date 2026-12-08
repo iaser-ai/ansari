@@ -138,3 +138,4 @@
 - **Pending stop rules:** Apple docs (before phase 4); native build check, needs O5 (before phase 6).
 - **Pending owner steps:** none blocking yet.
 - Phase 2 review, iteration 1: Codex asked for changes, Claude approved, and the Gemini lane was skipped. Both flagged the same gap: a 200 key set with broken key material or no `kid` would have replaced a working cache and renewed its age. Fixed: every key needs a kid, and the RSA keys are imported before the set is swapped in. Regression cases added and the fix mutation-checked. The VerifiedTokens explanation goes to arch.md in phase 8.
+- Phase 2 review, iteration 2: Claude approved; Codex asked for two changes, both done. Every fetched key must resolve for RS256 through the verifier's own resolver (so alg, use and key_ops are honoured), or the set is refused. Hand-over entries expire on their own unref'd timer. All of it is mutation-checked.

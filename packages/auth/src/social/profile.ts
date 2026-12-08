@@ -35,24 +35,44 @@ export const VERIFIED_CLAIMS_TTL_MS = 60_000;
  * request and taken exactly once per verification. Keyed by the token string,
  * counted, so two concurrent requests with one token each find their own.
  */
+/** Runs `fn` after `ms` without keeping the process alive. */
+export type Scheduler = (fn: () => void, ms: number) => void;
+const unrefTimeout: Scheduler = (fn, ms) => {
+  setTimeout(fn, ms).unref();
+};
+
 export class VerifiedTokens {
   private readonly entries = new Map<string, { claims: VerifiedClaims; count: number; at: number }>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /**
+   * Each put schedules its own expiry, so an entry no profile step takes (an
+   * orphaned verification) leaves memory within VERIFIED_CLAIMS_TTL_MS even
+   * when no other request arrives.
+   */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly schedule: Scheduler = unrefTimeout
+  ) {}
 
-  put(token: string, claims: VerifiedClaims): void {
+  private prune(): void {
     const now = this.now();
     for (const [key, entry] of this.entries) {
-      if (now - entry.at > VERIFIED_CLAIMS_TTL_MS) this.entries.delete(key);
+      if (now - entry.at >= VERIFIED_CLAIMS_TTL_MS) this.entries.delete(key);
     }
+  }
+
+  put(token: string, claims: VerifiedClaims): void {
+    this.prune();
     const entry = this.entries.get(token);
-    this.entries.set(token, { claims, count: (entry?.count ?? 0) + 1, at: now });
+    this.entries.set(token, { claims, count: (entry?.count ?? 0) + 1, at: this.now() });
+    this.schedule(() => this.prune(), VERIFIED_CLAIMS_TTL_MS);
   }
 
   take(token: string | undefined): VerifiedClaims | null {
+    this.prune();
     if (!token) return null;
     const entry = this.entries.get(token);
-    if (!entry || this.now() - entry.at > VERIFIED_CLAIMS_TTL_MS) return null;
+    if (!entry) return null;
     if (entry.count <= 1) this.entries.delete(token);
     else entry.count -= 1;
     return entry.claims;

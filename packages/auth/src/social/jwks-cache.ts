@@ -17,7 +17,7 @@
 //   successful fetch, then every token is refused until a fetch succeeds.
 //
 // A restart starts empty. Fetch and clock are injected for tests.
-import { createLocalJWKSet, importJWK, type JSONWebKeySet, type JWK, type JWTHeaderParameters, type JWTVerifyGetKey } from 'jose';
+import { createLocalJWKSet, type JSONWebKeySet, type JWK, type JWTHeaderParameters, type JWTVerifyGetKey } from 'jose';
 
 export const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 export const APPLE_JWKS_URL = 'https://appleid.apple.com/auth/keys';
@@ -45,11 +45,15 @@ type CachedSet = { kids: ReadonlySet<string>; getKey: JWTVerifyGetKey; fetchedAt
 
 /**
  * A key set worth caching: a non-empty `keys` array in which every key has a
- * `kty` and a string `kid`, and every RSA key imports as an RS256 public key.
- * `jose` imports keys lazily, at the first verification, so a set whose key
- * material is broken would otherwise replace a working cache and renew its
- * age. A set with no RSA key at all would verify nothing, so it is refused
- * too.
+ * non-empty string `kid` and is usable for RS256 verification by the very
+ * resolver the verifier will use (`createLocalJWKSet`, which applies `kty`,
+ * `alg`, `use` and `key_ops`), its key material imported now.
+ *
+ * All or nothing, deliberately: Google and Apple publish only RS256 signing
+ * keys, so a set holding anything else is not one of theirs as we know it,
+ * and it must not replace a working set or renew its age. `jose` imports keys
+ * lazily, at the first verification, so without this check a broken set would
+ * be cached and fail only later.
  */
 async function validKeySet(body: unknown): Promise<JSONWebKeySet | null> {
   if (!body || typeof body !== 'object') return null;
@@ -60,14 +64,16 @@ async function validKeySet(body: unknown): Promise<JSONWebKeySet | null> {
     const { kty, kid } = key as { kty?: unknown; kid?: unknown };
     if (typeof kty !== 'string' || typeof kid !== 'string' || kid.length === 0) return null;
   }
-  const rsa = (keys as JWK[]).filter((k) => k.kty === 'RSA');
-  if (rsa.length === 0) return null;
+  const set = { keys: keys as JWK[] };
+  const resolve = createLocalJWKSet(set);
   try {
-    await Promise.all(rsa.map((k) => importJWK({ ...k, alg: 'RS256' }, 'RS256')));
+    for (const key of set.keys) {
+      await resolve({ alg: 'RS256', kid: key.kid }, { payload: '', signature: '' } as never);
+    }
   } catch {
     return null;
   }
-  return { keys: keys as JWK[] };
+  return set;
 }
 
 export class JwksCache {

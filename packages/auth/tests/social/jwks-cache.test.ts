@@ -110,7 +110,7 @@ describe('the key cache (S6)', () => {
     expect(fetches()).toBe(3);
   });
 
-  it.each(['malformed', 'error', 'redirect', 'broken-key', 'no-kid', 'no-rsa'] as const)('a %s answer does not renew the age', async (mode) => {
+  it.each(['malformed', 'error', 'redirect', 'broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify'] as const)('a %s answer does not renew the age', async (mode) => {
     expect(await accepted(await token(k1))).toBe(true);
     endpoints.mode = mode;
     // Refreshes are attempted at 1.5 h and 2 h; each answers, none counts.
@@ -124,7 +124,7 @@ describe('the key cache (S6)', () => {
     expect(await accepted(await token(k1))).toBe(false);
   });
 
-  it.each(['broken-key', 'no-kid', 'no-rsa'] as const)('a %s answer never replaces a working set', async (mode) => {
+  it.each(['broken-key', 'no-kid', 'no-rsa', 'rs512', 'enc', 'no-verify'] as const)('a %s answer never replaces a working set', async (mode) => {
     expect(await accepted(await token(k1))).toBe(true);
     endpoints.mode = mode;
     // An unknown kid forces a refetch; the answer is near-valid and is refused.
@@ -146,6 +146,8 @@ describe('the key cache (S6)', () => {
     expect(await verifyGoogleIdToken(await token(k1), NONCE, google, c, { logRole: silent })).toBeNull();
     expect(endpoints.calls).toEqual([GOOGLE_JWKS_URL]);
     expect(inits[0]?.redirect).toBe('manual');
+    // The fetch carries a timeout signal, so an endpoint that never answers fails.
+    expect(inits[0]?.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('an unreachable endpoint with no usable key gives a refusal, never an exception', async () => {

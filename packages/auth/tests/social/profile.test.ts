@@ -1,7 +1,7 @@
 // The profile step (#466): reserved refusal first, vouched email, names, no
 // picture, `User`, lower-cased email; and the hand-over from the verifier.
 import { APIError } from 'better-auth';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { accountNotLinked, profileFrom, VERIFIED_CLAIMS_TTL_MS, VerifiedTokens } from '../../src/social/profile';
 import type { VerifiedClaims } from '../../src/social/verify';
@@ -129,13 +129,41 @@ describe('VerifiedTokens', () => {
     expect(store.take(undefined)).toBeNull();
   });
 
-  it('an entry not taken expires, and is pruned on the next put', () => {
+  it('an entry not taken leaves memory at its TTL with no other request (its own scheduled expiry)', () => {
     let clock = 0;
-    const store = new VerifiedTokens(() => clock);
+    const timers: { fn: () => void; ms: number }[] = [];
+    const store = new VerifiedTokens(
+      () => clock,
+      (fn, ms) => timers.push({ fn, ms })
+    );
+    store.put('orphan', claims);
+    expect(timers.map((t) => t.ms)).toEqual([VERIFIED_CLAIMS_TTL_MS]);
+    clock += VERIFIED_CLAIMS_TTL_MS;
+    timers[0]!.fn();
+    expect(store.size).toBe(0);
+  });
+
+  it('an expired entry is never handed over, and a take removes it', () => {
+    let clock = 0;
+    const store = new VerifiedTokens(
+      () => clock,
+      () => {}
+    );
     store.put('old', claims);
-    clock += VERIFIED_CLAIMS_TTL_MS + 1;
+    clock += VERIFIED_CLAIMS_TTL_MS;
     expect(store.take('old')).toBeNull();
-    store.put('new', claims);
-    expect(store.size).toBe(1);
+    expect(store.size).toBe(0);
+  });
+
+  it('the default expiry timer never keeps the process alive', () => {
+    const unref = vi.fn();
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockReturnValue({ unref } as never);
+    try {
+      new VerifiedTokens().put('t', claims);
+      expect(spy).toHaveBeenCalledWith(expect.any(Function), VERIFIED_CLAIMS_TTL_MS);
+      expect(unref).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -111,7 +111,7 @@ export class KeyEndpoints {
     [GOOGLE_JWKS_URL, []],
     [APPLE_JWKS_URL, []],
   ]);
-  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' | 'broken-key' | 'no-kid' | 'no-rsa' = 'ok';
+  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' | 'broken-key' | 'no-kid' | 'no-rsa' | 'rs512' | 'enc' | 'no-verify' = 'ok';
 
   readonly fetch: typeof fetch = async (input) => {
     const url = String(input);
@@ -126,6 +126,10 @@ export class KeyEndpoints {
     if (this.mode === 'broken-key') return Response.json({ keys: [{ kty: 'RSA', kid: keys[0]?.kid ?? 'g1', alg: 'RS256' }] });
     if (this.mode === 'no-kid') return Response.json({ keys: keys.map((k) => ({ ...k, kid: undefined })) });
     if (this.mode === 'no-rsa') return Response.json({ keys: [{ kty: 'oct', kid: 'sym', k: 'c2VjcmV0' }] });
+    // Real RSA key material, marked for something other than RS256 verification.
+    if (this.mode === 'rs512') return Response.json({ keys: keys.map((k) => ({ ...k, alg: 'RS512' })) });
+    if (this.mode === 'enc') return Response.json({ keys: keys.map((k) => ({ ...k, use: 'enc' })) });
+    if (this.mode === 'no-verify') return Response.json({ keys: keys.map((k) => ({ ...k, key_ops: ['encrypt'] })) });
     return Response.json({ keys });
   };
 
