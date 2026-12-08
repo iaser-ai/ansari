@@ -143,6 +143,26 @@ describe('VerifiedTokens', () => {
     expect(store.size).toBe(0);
   });
 
+  it('a later verification of the same token never extends an earlier, orphaned hand-over', () => {
+    let clock = 0;
+    const timers: (() => void)[] = [];
+    const store = new VerifiedTokens(
+      () => clock,
+      (fn) => timers.push(fn)
+    );
+    store.put('t', claims); // orphaned
+    clock += VERIFIED_CLAIMS_TTL_MS / 2;
+    store.put('t', claims); // a second verification, 30 s later
+    expect(store.size).toBe(2);
+    clock += VERIFIED_CLAIMS_TTL_MS / 2;
+    timers[0]!();
+    // The first hand-over expired on time; only the second remains.
+    expect(store.size).toBe(1);
+    expect(store.take('t')).toBe(claims);
+    expect(store.take('t')).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
   it('an expired entry is never handed over, and a take removes it', () => {
     let clock = 0;
     const store = new VerifiedTokens(

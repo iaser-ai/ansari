@@ -30,25 +30,25 @@ import type { VerifiedClaims } from './verify';
 /** How long verified claims wait for the profile step before they are dropped. */
 export const VERIFIED_CLAIMS_TTL_MS = 60_000;
 
-/**
- * The verifier's verified claims, held for the profile step of the same
- * request and taken exactly once per verification. Keyed by the token string,
- * counted, so two concurrent requests with one token each find their own.
- */
 /** Runs `fn` after `ms` without keeping the process alive. */
 export type Scheduler = (fn: () => void, ms: number) => void;
 const unrefTimeout: Scheduler = (fn, ms) => {
   setTimeout(fn, ms).unref();
 };
 
+/**
+ * The verifier's verified claims, held for the profile step of the same
+ * request and taken exactly once per verification. Keyed by the token string;
+ * each verification is its own hand-over with its own expiry, so two
+ * concurrent requests with one token each find theirs, and a later
+ * verification never extends an earlier, orphaned one. Each put schedules a
+ * prune, so an entry no profile step takes leaves memory within
+ * VERIFIED_CLAIMS_TTL_MS even when no other request arrives.
+ */
 export class VerifiedTokens {
-  private readonly entries = new Map<string, { claims: VerifiedClaims; count: number; at: number }>();
+  /** Per token: the claims, and one put time per hand-over not yet taken, oldest first. */
+  private readonly entries = new Map<string, { claims: VerifiedClaims; puts: number[] }>();
 
-  /**
-   * Each put schedules its own expiry, so an entry no profile step takes (an
-   * orphaned verification) leaves memory within VERIFIED_CLAIMS_TTL_MS even
-   * when no other request arrives.
-   */
   constructor(
     private readonly now: () => number = Date.now,
     private readonly schedule: Scheduler = unrefTimeout
@@ -57,14 +57,16 @@ export class VerifiedTokens {
   private prune(): void {
     const now = this.now();
     for (const [key, entry] of this.entries) {
-      if (now - entry.at >= VERIFIED_CLAIMS_TTL_MS) this.entries.delete(key);
+      entry.puts = entry.puts.filter((at) => now - at < VERIFIED_CLAIMS_TTL_MS);
+      if (entry.puts.length === 0) this.entries.delete(key);
     }
   }
 
   put(token: string, claims: VerifiedClaims): void {
     this.prune();
     const entry = this.entries.get(token);
-    this.entries.set(token, { claims, count: (entry?.count ?? 0) + 1, at: this.now() });
+    if (entry) entry.puts.push(this.now());
+    else this.entries.set(token, { claims, puts: [this.now()] });
     this.schedule(() => this.prune(), VERIFIED_CLAIMS_TTL_MS);
   }
 
@@ -73,13 +75,16 @@ export class VerifiedTokens {
     if (!token) return null;
     const entry = this.entries.get(token);
     if (!entry) return null;
-    if (entry.count <= 1) this.entries.delete(token);
-    else entry.count -= 1;
+    entry.puts.shift();
+    if (entry.puts.length === 0) this.entries.delete(token);
     return entry.claims;
   }
 
+  /** Hand-overs waiting, across all tokens. */
   get size(): number {
-    return this.entries.size;
+    let n = 0;
+    for (const entry of this.entries.values()) n += entry.puts.length;
+    return n;
   }
 }
 
