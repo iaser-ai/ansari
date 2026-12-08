@@ -9,7 +9,9 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ACCOUNT_PATH,
   ACCOUNT_SPELLINGS,
+  accountRouter,
   accountLimitKey,
   KEY_SET_MAX_AGE_MS,
   KEY_SET_MIN_REFRESH_MS,
@@ -29,6 +31,8 @@ import {
   type Service,
 } from './helpers/service';
 import { pathVariants, sendRaw } from './helpers/path-variants';
+
+type RouterLayer = { route?: { path: string } };
 
 let service: Service;
 let seq = 0;
@@ -598,15 +602,16 @@ describe('only the exact spellings answer (#466)', () => {
     const last = full.split('/').pop() ?? '';
     const head = full.slice(0, full.length - last.length);
     const { port } = new URL(service.publicUrl);
-    return [
-      ...pathVariants('/api', `/account${path}`),
+    const base = [
+      ...pathVariants('/api', `/account${path}`).filter((t) => !t.includes('?')),
       `${head}${last.toUpperCase()}`,
       `${head}${last[0]?.toUpperCase()}${last.slice(1)}`,
       `${head}%${last.charCodeAt(0).toString(16)}${last.slice(1)}`,
-      `${full}/?x=1`,
       `${full}%2F`,
       `http://localhost:${port}${full}`,
     ];
+    // Every spelling, with and without a query string.
+    return [...base, ...base.map((t) => `${t}?x=1`)];
   }
 
   /** A variant that, query aside, is the exact spelling: it must answer normally. */
@@ -630,7 +635,7 @@ describe('only the exact spellings answer (#466)', () => {
     const refused = targets.filter((t) => !isExact(t));
     // The matrix is not vacuous: most spellings are variants, and the exact
     // spelling and its query-only form are in it.
-    expect(refused.length).toBeGreaterThanOrEqual(15);
+    expect(refused.length).toBeGreaterThanOrEqual(30);
     expect(targets.filter(isExact)).toEqual([`/api/account${path}`, `/api/account${path}?x=1`]);
 
     for (const target of refused) {
@@ -648,6 +653,13 @@ describe('only the exact spellings answer (#466)', () => {
     const exact = await sendRaw(service.publicUrl, `/api/account${path}`, { method, bearer: user.jwt });
     expect(exact.status).toBe(ok);
     expect(await budgetRows(user.id)).toEqual([{ key: accountLimitKey(user.id, budget) }]);
+  });
+
+  it('the spellings are exactly the paths the router declares', () => {
+    // A route added to accountRouter without an entry here would 404 silently.
+    const declared = (accountRouter({ auth: service.auth, db: service.db }).stack as RouterLayer[])
+      .flatMap((layer) => (layer.route ? [`${ACCOUNT_PATH}${layer.route.path === '/' ? '' : layer.route.path}`] : []));
+    expect(new Set(declared)).toEqual(ACCOUNT_SPELLINGS);
   });
 
   it('the query-only form of an exact spelling answers normally', async () => {
