@@ -31,3 +31,10 @@
   - New Q8: Google's docs do not promise `azp` on every token. Spec keeps the issue's strict rule; the first device check records real `aud`/`azp` per platform.
 - Source checks (References table in the spec): Google's authoritative-email rule verified; guideline 4.8 checked from a page summary only; Apple's revocation wording is "should" and lives on the support page, not in 5.1.1(v); Apple's REST API pages could not be loaded, so D3b's mechanics are unverified until the plan.
 - `afx` and plain `node` resolve to Node 26 here; codev needs Node 22 first on PATH.
+
+## 2026-12-08 — owner's decision at the spec gate
+
+- The better-auth upgrade leaves #466. It is issue #467, with its own builder and its own production release. No upgrade work happens here.
+- The spec gate stays unapproved and the spec is not changed yet.
+- When #467 is released to production the architect will say so. Then: merge the latest develop into this branch; remove the upgrade section, phase, criteria and risk from the spec; state the installed version as the starting point; re-read the better-auth fact table against the installed copy; keep everything else for the gate as it stands.
+- Stopped at the gate until then.
