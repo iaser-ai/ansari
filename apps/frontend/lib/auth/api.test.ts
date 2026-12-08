@@ -396,8 +396,13 @@ describe('the account endpoints for deletion with Apple (#466, S10)', () => {
     expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 429, retryAfterSeconds: 120 });
     reply = () => new Response(null, { status: 404 });
     expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 404 });
+    // An unreadable wait is unbounded: "try again" will not be offered.
     reply = () => json(429, {}, { 'X-Retry-After': 'soon' });
-    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 429 });
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({
+      kind: 'answered',
+      status: 429,
+      retryAfterSeconds: Number.POSITIVE_INFINITY,
+    });
   });
 
   it('revokeApple: only a 204 is revoked; any other 2xx is carried as its status', async () => {

@@ -90,6 +90,10 @@ export default function DeleteAccountScreen() {
   const ids = providerIds();
   const appleOffered = APPLE_REVOKE_CLIENT !== null && appleCodeOffered(ids);
   const appleLinked = useRef<Promise<AppleLinked> | null>(null);
+  // True while that read is in flight. The confirm button waits for it: the
+  // tap must reach Apple's popup without a network wait in between, or the
+  // browser may block the popup.
+  const [checkingApple, setCheckingApple] = useState(false);
   // Apple was disconnected; a retry after a failed delete needs no new code.
   const revoked = useRef(false);
   const sessionToken = session?.sessionToken;
@@ -97,7 +101,9 @@ export default function DeleteAccountScreen() {
     appleLinked.current = null;
     revoked.current = false;
     if (!hasRealAccount || !appleOffered) return;
-    appleLinked.current = freshAccountToken()
+    let live = true;
+    setCheckingApple(true);
+    const read = freshAccountToken()
       .then((jwt) => authApi.appleLinked(jwt))
       .catch((): AppleLinked => 'unknown')
       .then((linked) => {
@@ -106,6 +112,14 @@ export default function DeleteAccountScreen() {
         if (linked === 'linked') prepareAppleCode();
         return linked;
       });
+    appleLinked.current = read;
+    void read.then(() => {
+      if (live) setCheckingApple(false);
+    });
+    return () => {
+      live = false;
+      setCheckingApple(false);
+    };
   }, [hasRealAccount, appleOffered, sessionToken, freshAccountToken]);
   const accountName =
     [session?.firstName, session?.lastName]
@@ -252,7 +266,7 @@ export default function DeleteAccountScreen() {
           <Button
             label="Yes, delete my account"
             destructive
-            busy={deleting}
+            busy={deleting || checkingApple}
             onPress={() => remove()}
             testID="delete-confirm"
           />

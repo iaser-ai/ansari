@@ -171,6 +171,15 @@ describe("an older binary without the native sign-in modules", () => {
           ),
         SLOW
       );
+      // The Apple attempt has ended; tap Google only once its button is live
+      // again (a tap on a disabled button starts nothing).
+      await waitFor(
+        () =>
+          expect(
+            screen.getByTestId("auth-google").getAttribute("aria-disabled"),
+          ).not.toBe("true"),
+        SLOW,
+      );
       fireEvent.click(screen.getByTestId("auth-google"));
       await waitFor(
         () =>

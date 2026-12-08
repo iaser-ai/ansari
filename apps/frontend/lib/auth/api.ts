@@ -329,12 +329,19 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       }
       const errorCodeValue = errorCode(data);
       const header = response.headers.get('x-retry-after');
-      const retryAfter = header == null || header.trim() === '' ? NaN : Number(header);
+      // Absent: no wait was given. Present but unreadable: treated as an
+      // unbounded wait, so "try again" is not offered.
+      const retryAfter =
+        header == null || header.trim() === ''
+          ? undefined
+          : Number.isFinite(Number(header)) && Number(header) >= 0
+            ? Number(header)
+            : Number.POSITIVE_INFINITY;
       return {
         kind: 'answered',
         status: response.status,
         ...(errorCodeValue ? { code: errorCodeValue } : {}),
-        ...(Number.isFinite(retryAfter) && retryAfter >= 0 ? { retryAfterSeconds: retryAfter } : {}),
+        ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
       };
     },
 

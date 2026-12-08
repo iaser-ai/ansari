@@ -113,6 +113,22 @@ describe('the account has an Apple identity, on a platform with an Apple sheet',
     expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
   });
 
+  it('the confirm button waits for the apple_linked read, so a tap never waits on the network before Apple', async () => {
+    let finish!: (value: string) => void;
+    authApi.appleLinked.mockImplementationOnce(() => new Promise<string>((resolve) => (finish = resolve)));
+    render(<DeleteAccountScreen />);
+    await act(async () => {});
+    await press('delete-start');
+    const confirmButton = screen.getByTestId('delete-confirm');
+    expect(confirmButton.getAttribute('aria-disabled')).toBe('true');
+    await press('delete-confirm');
+    expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
+    await act(async () => finish('linked'));
+    expect(screen.getByTestId('delete-confirm').getAttribute('aria-disabled')).not.toBe('true');
+    await press('delete-confirm');
+    expect(appleCode.requestAppleCode).toHaveBeenCalledTimes(1);
+  });
+
   it('on the web: the revoke names client web', async () => {
     appleCode.APPLE_REVOKE_CLIENT = 'web';
     await confirm();
