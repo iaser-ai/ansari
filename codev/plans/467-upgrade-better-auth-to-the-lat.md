@@ -93,8 +93,8 @@ For 1.7.29: `better-auth` `UuLwvDBfg3dNMNfV8lubu13LNLhLtHMZbUVAn9nkTQ/a2pk+Keto+
 
 ## Proposed Change
 
-Four commits at least inside one PR, in this order: the version bump with whatever it forces
-(phase 1), the comment and document corrections (phase 2), the route refusals (phase 3), the
+Five commits at least inside one PR, in this order: the request-shape measurement at 1.7.7,
+then the version bump with whatever it forces (both phase 1), the comment and document corrections (phase 2), the route refusals (phase 3), the
 records and release steps (phase 4). The whole suite is green at each commit, so a failure is
 attributed to the bump or to the refusals, never to both.
 
@@ -110,6 +110,34 @@ attributed to the bump or to the refusals, never to both.
    **installed** `version` of `better-auth`, `@better-auth/expo`, `@better-auth/api-key` and
    `@better-auth/core` are one exact version with no range character. The expected version is
    written once, as a constant in that test.
+0. **Before the pins move: measure the request-shape contract at 1.7.7.** `better-call` changes
+   how a request body is admitted between 1.4.0 and 1.4.6 (`better-call/dist/utils.mjs`,
+   `getBody`): at 1.4.0 the media type before `;`, lowercased, must equal **or contain** an
+   allowed type (lines 9-13); at 1.4.6 it must **equal** it (lines 9-11), and a request with no
+   `Content-Type` whose body stream is empty is now admitted instead of answered 415
+   (lines 12-17). Ansari's router allows `application/json` only
+   (`better-auth/dist/api/index.mjs`, `allowedMediaTypes`). This is decided by tests, not by
+   reading:
+   - Find the exact `Content-Type` each caller sends on each used POST route, with any charset
+     parameter and its letter case: apps/frontend's `customFetch`, apps/api's `authServiceFetch`
+     (`lib/auth-service/client.ts:59` sets `content-type: application/json` when there is a
+     body), and what the released mobile app sends to `/v2/users`, followed through the layer to
+     what apps/api then sends apps/auth (the app's own header never reaches apps/auth; the test
+     shows that from the layer's outgoing request). The review lists them per route.
+   - New file `apps/auth/tests/request-shapes.test.ts`, real handler over HTTP on pglite
+     (`startService`), a table of route × request shape. Routes: `POST /sign-in/email`,
+     `/sign-up/email`, `/request-password-reset`, `/reset-password`, `/sign-out`. Shapes: each
+     caller's exact header, plus `application/json; charset=utf-8`,
+     `application/json;charset=UTF-8` and `Application/JSON`, each of which must be accepted with
+     the same status and body shape as the plain header; plus a body-less POST with no
+     `Content-Type`, and a body with no `Content-Type`.
+   - The table is first run and committed **at 1.7.7**, with the measured answer of every cell as
+     its expectation (commit 1). The pins then move (commit 2) and the same file runs unchanged.
+     A cell that differs is not edited to pass: it is reported. If the differing cell is a shape
+     the released app, the legacy layer or the frontend sends, the work stops for the owner. If
+     it is a shape no caller sends (the body-less, header-less POST is the expected one), the
+     review states the 1.7.7 answer, the new answer and that no caller sends it, and the
+     expectation is changed in a commit of its own that says so.
 4. Run the whole suite before touching anything else, so a failure is attributed to the version
    alone. A failure is investigated to its cause in the installed source. If green needs a
    weakened test or a changed contract, I stop and tell the architect (issue, last paragraph).
@@ -156,6 +184,13 @@ attributed to the bump or to the refusals, never to both.
    - `@better-auth/utils` 0.4.3 … 0.5.2: HMAC signature encodings (0.4.3; the bearer plugin
      verifies the session token's HMAC), password derived keys compared in constant time and RSA
      and OTP changes (0.5.2; `password.ts` supplies its own bcrypt and scrypt verify).
+   **How security fixes are written down.** In everything that goes to the repository (this plan,
+   the review, commits, the PR, the thread file), a security fix in the range is recorded as:
+   upstream's own wording, the version it shipped in, and whether Ansari uses the feature. No
+   document in the repository assesses whether production is exposed to any of them today, and
+   the same holds for the 23 unclassified routes, which are described as reachable and
+   unclassified and nothing more: the repository is public and production stays on 1.7.7 until
+   this is released. A conclusion of that kind goes to the architect by `afx send` only.
 2. Re-read every claim about better-auth's internals at 1.7.30. The sweep list is every file that
    names better-auth (78 files today, found by a repository-wide search; listed under "Files to
    Change"). For each claim: open the cited file in the installed package, confirm or correct the
@@ -337,6 +372,7 @@ the result, in the release record. Acceptance items 6 and 7 are open until then,
 ## Files to Change
 
 Phase 1
+- `apps/auth/tests/request-shapes.test.ts`: new; committed at 1.7.7 with measured expectations, before the pins move.
 - `packages/auth/package.json:22-25`, `apps/auth/package.json:24`: pins to `1.7.30`.
 - `pnpm-lock.yaml`: regenerated by `pnpm install`. `pnpm-workspace.yaml` only if a second copy resolves.
 - `packages/auth/tests/config/api-key.test.ts:79-85`: the stronger one-version pin test.
@@ -416,6 +452,7 @@ Each acceptance criterion and the test or record that decides it:
 | One version, exact pins, single core | the pin test in `packages/auth/tests/config/api-key.test.ts`; `pnpm why` output in the review |
 | Release notes and cited internals recorded | the two tables in `codev/reviews/467-…md`; the tested stale-citation scan with hit counts |
 | Route enumeration, used / kept / refused, failing test | `packages/auth/tests/config/routes.test.ts`; the matrix in `apps/auth/tests/blocked-paths.test.ts`; the reset tests in `apps/auth/tests/reset.test.ts` |
+| Request shapes answered as at 1.7.7 (Content-Type variants, body-less POST) | `apps/auth/tests/request-shapes.test.ts`, measured at 1.7.7 first; any differing cell reported, never edited to pass |
 | Existing suites pass, none weakened | the porch `tests` check (api, auth, whatsapp, eval, frontend, repo-scans) and `pnpm typecheck`, `pnpm lint`, `pnpm build`; the review lists every test file changed and why |
 | Schema check recorded | `better-auth-model.test.ts`, `auth-schema.test.ts`, `auth-journal-parity.test.ts`; `drizzle-kit generate` producing nothing |
 | Staging and production | run with the owner after merge; recorded in the release record |

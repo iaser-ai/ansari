@@ -24,3 +24,8 @@
   router's `onRequest`), reset-link and prefix tests, `/sign-in/social` refused until #466, at
   least two commits, and the target's age: 1.7.30 is one day old, 1.7.29 is the newest release at
   least a week old; the owner chooses at the plan gate.
+- Plan additions asked by the architect while at the gate: a request-shape table (Content-Type
+  variants and body-less POST on the five used POST routes) measured at 1.7.7 first and run
+  unchanged after the bump, because better-call 1.4.6 matches the media type exactly and admits an
+  empty body with no Content-Type; and the rule for how security fixes are written in the repo
+  (upstream's wording, version, whether Ansari uses the feature).
