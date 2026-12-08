@@ -245,6 +245,12 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 **S7. Nothing sensitive in logs or Sentry**: no ID token, no nonce, no email, no name. `apps/auth/tests/sentry-request-data.test.ts` covers the new route's body. The two new log or event records hold only the fields named where they are defined: the verifier's role line (section 6) and S10's `apple-revoke-failed` alert. (S9, the client's key set, is in section 5.)
 
 **S8. Existing gates hold on this path.** A banned user gets no session. A reserved address is never created, and is refused with the existing-email answer (section 1). `registered_via` is recorded from `X-Ansari-Client`. The origin check applies as it does to email sign-in.
+  *(Clarified after approval: how this is enforced.)*
+  - **The gap:** better-auth 1.7.29 attaches its origin and CSRF rule (`formCsrfMiddleware`) to `/sign-in/email` (`dist/api/routes/sign-in.mjs:246`) but not to `/sign-in/social`.
+  - **The fix:** Ansari calls the library's own exported middleware in the route's before hook, after S2's shape check and before any outbound request. A later change to the rule therefore reaches both routes together.
+  - **Its answer:** a 403 from it is a counted refusal, and the app shows section 1's generic provider line.
+  - **The phones:** a request with no `Origin` and no Fetch-Metadata, which is what the phones send, passes, as it does for email.
+  - **Pinned:** a test sends the same header sets to both routes and expects the same status for each.
 
 **S10. Disconnecting Apple when an account is deleted** (D3, option b; owner's ruling, 2026-12-08, with the failure rules in section 5 as proposed). Guideline 5.1.1(v) requires in-app account deletion, which Ansari has. Apple's support page on account deletion adds that apps offering Sign in with Apple "should use the Sign in with Apple REST API to revoke user tokens". Ansari therefore stores nothing at sign-in, and at deletion a person whose account has an Apple identity confirms with Apple once more. The server revokes with that fresh code before the existing delete. Revocation is a step of its own, so the deletion path through `apps/api` (`DELETE /api/v2/users/me`) does not change at all, and S5 stays whole.
 

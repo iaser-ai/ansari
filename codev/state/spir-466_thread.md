@@ -156,3 +156,4 @@
   - Tests: apps/auth/tests/social-sign-in.test.ts (the one-spelling matrix, the S2 rows, section 1 byte-identity, S6 counting, the 503 edge, the race loser, /token JWT verified against the JWKS), the S7 case in sentry-request-data.test.ts, and fact pins in packages/auth/tests/social/facts.test.ts. The one-spelling and S2 HTTP cases live there rather than in blocked-paths.test.ts and request-shapes.test.ts.
 - Commit C: S8. better-auth's own formCsrfMiddleware in the before hook (the library leaves /sign-in/social without it). Architect-approved.
 - Commit B: a key outage gives the fixed 503 via the before hook's availability check (a verifier throw would be swallowed into a 401). Architect-approved.
+- C committed: the origin rule. Removing the call fails 7 tests.

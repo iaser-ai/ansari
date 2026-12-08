@@ -9,7 +9,7 @@ import { apiKey } from '@better-auth/api-key';
 import { expo } from '@better-auth/expo';
 import { APIError, BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
+import { createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
 import { admin, bearer, jwt } from 'better-auth/plugins';
 import { z } from 'zod';
 
@@ -442,7 +442,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       before: createAuthMiddleware(async (ctx) => {
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
-        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx.body);
+        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx);
         if (ctx.path === '/reset-password') {
           return resetGuard(asBody(ctx.body), ctx.query, ctx.context);
         }
@@ -618,12 +618,21 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
 /**
  * `/sign-in/social` (#466), in this order, nothing outbound before the last:
  *
- * 1. S2's shape (40/**
- * `/sign-in/social` (#466): S2's shape. Anything but exactly what the app
- * sends is the one fixed 400, before any verification or outbound request.
+ * 1./**
+ * `/sign-in/social` (#466), in this order, before any verification or
+ * outbound request:
+ *
+ * 1. S2's shape (400, the one fixed body).
+ * 2. S8, the origin rule of email sign-in: better-auth's own
+ *    `formCsrfMiddleware`, called as it is, so a change to the rule reaches
+ *    both routes together. better-auth 1.7.29 applies it to `/sign-in/email`
+ *    (`use: [formCsrfMiddleware]`, dist/api/routes/sign-in.mjs:246) but not to
+ *    `/sign-in/social` (no `use`, :118-149). Its 403 is a refusal; apps/auth
+ *    counts it on the final answer.
  */
-function socialSignInGuard(body: unknown) {
-  if (!isSocialSignInBody(body)) throw invalidSocialRequest();
+async function socialSignInGuard(ctx: AuthHookContext) {
+  if (!isSocialSignInBody(ctx.body)) throw invalidSocialRequest();
+  await formCsrfMiddleware(ctx as Parameters<typeof formCsrfMiddleware>[0]);
 }
 
 function invalidResetToken(): APIError {

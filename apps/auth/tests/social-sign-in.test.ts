@@ -332,6 +332,66 @@ describe("section 1's answers over HTTP", () => {
     expect(res.json).toMatchObject({ code: 'BANNED_USER' });
   });
 
+  it('S8, origin: a trusted Origin reaches the route; an untrusted one gets better-auth’s 403', async () => {
+    const mark = roleLines.length;
+    const evil = await post(await googleBody(), { headers: { origin: 'https://evil.example' } });
+    expect(evil.status).toBe(403);
+    expect(reachedSince(mark)).toBe(0);
+    expect((await post(await googleBody())).status).toBe(200);
+  });
+
+  describe("S8: email sign-in's own origin rule, the same answer on both routes", () => {
+    const EMAIL = 'origin-parity@gmail.com';
+    const PASSWORD = 'Correct-horse-battery-9';
+    const evil = 'https://evil.example';
+    const HEADER_SETS: [string, Record<string, string>][] = [
+      ['a trusted Origin', { origin: BASE }],
+      ['the app scheme Origin', { origin: 'ansarichat://' }],
+      ['an untrusted Origin', { origin: evil }],
+      ["Origin 'null'", { origin: 'null' }],
+      ['a trusted Referer only', { origin: '', referer: `${BASE}/sign-in` }],
+      ['an untrusted Referer only', { origin: '', referer: `${evil}/x` }],
+      ['a cross-site navigate', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }],
+      ['a Cookie with a trusted Origin', { cookie: 'probe=1' }],
+      ['a Cookie with no Origin', { origin: '', cookie: 'probe=1' }],
+      ['no Origin and no Fetch-Metadata (the phones)', { origin: '' }],
+    ];
+
+    beforeAll(async () => {
+      await fetch(`${service.publicUrl}/api/auth/sign-up/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE, 'x-real-ip': freshIp() },
+        body: JSON.stringify({ email: EMAIL, password: PASSWORD, name: 'Origin Parity' }),
+      });
+    });
+
+    it('the trusted list has the app scheme, so it is in the table', () => {
+      expect(service.auth.options.trustedOrigins).toContain('ansarichat://');
+    });
+
+    it.each(HEADER_SETS)('%s', async (_label, headers) => {
+      const email = await send('/api/auth/sign-in/email', { headers, body: JSON.stringify({ email: EMAIL, password: PASSWORD }) });
+      const calls = endpoints.calls.length;
+      const social = await post(await googleBody(), { headers });
+      expect({ email: email.status, social: social.status }).toEqual({ email: email.status, social: email.status });
+      expect([200, 403]).toContain(email.status);
+      // A request the origin rule refuses causes no outbound fetch.
+      if (social.status === 403) expect(endpoints.calls.length).toBe(calls);
+    });
+
+    it('the phones pass, and an untrusted origin is refused, on both (the table is not uniform)', async () => {
+      const phone = await post(await googleBody(), { headers: { origin: '' } });
+      const evilAnswer = await post(await googleBody(), { headers: { origin: evil } });
+      expect([phone.status, evilAnswer.status]).toEqual([200, 403]);
+    });
+
+    it('an origin refusal is counted', async () => {
+      const ip = freshIp();
+      expect((await post(await googleBody(), { ip, headers: { origin: evil } })).status).toBe(403);
+      expect(await refusals(ip)).toBe(1);
+    });
+  });
+
   it('an Apple token for the bundle id signs in over HTTP', async () => {
     expect((await post(await appleBody(appleClaims({ aud: APPLE_BUNDLE })))).status).toBe(200);
   });

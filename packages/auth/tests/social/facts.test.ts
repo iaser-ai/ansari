@@ -1,6 +1,7 @@
 // better-auth 1.7.29 facts phase 3 of #466 is built on, each pinned so a bump
 // that changes one fails here by name.
 import type { PGlite } from '@electric-sql/pglite';
+import { formCsrfMiddleware } from 'better-auth/api';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createAuth, type Auth } from '../../src/index';
@@ -44,6 +45,20 @@ async function handle(body: unknown): Promise<Response> {
 const validBody = async (overrides = {}) => ({
   provider: 'google',
   idToken: { token: await signToken(googleClaims(overrides), { key: gKey }), nonce: NONCE },
+});
+
+describe('the origin rule (S8)', () => {
+  type Endpoint = { options?: { use?: unknown[] } };
+  const api = () => auth.api as unknown as Record<string, Endpoint>;
+
+  it('formCsrfMiddleware is exported from better-auth/api under that name', () => {
+    expect(typeof formCsrfMiddleware).toBe('function');
+  });
+
+  it('/sign-in/email carries it, /sign-in/social does not (dist/api/routes/sign-in.mjs:246, :118-149)', () => {
+    expect(api().signInEmail?.options?.use).toContain(formCsrfMiddleware);
+    expect(api().signInSocial?.options?.use ?? []).not.toContain(formCsrfMiddleware);
+  });
 });
 
 describe('hooks', () => {
