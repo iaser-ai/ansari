@@ -41,6 +41,8 @@ gates:
     approved_at: '2026-12-08T08:40:22.844Z'
   pr:
     status: pending
+    requested_at: '2026-12-08T19:56:27.767Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
   verify-approval:
     status: pending
 iteration: 2
@@ -369,7 +371,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-review-iter1-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T19:35:08.026Z'
+updated_at: '2026-12-08T19:56:27.773Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -407,3 +409,4 @@ force_advanced:
   max_iterations: 3
   rebuttal_file: 466-phase_8-iter3-rebuttals.md
   at: '2026-12-08T19:12:19.429Z'
+pr_ready_for_human: true
