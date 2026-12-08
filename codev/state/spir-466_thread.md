@@ -266,3 +266,9 @@
   - the cancel check is defensive;
   - Dockerfile.web no longer takes the two iOS-only variables, so the 4.8 check cannot fail a web export.
   - FOR PHASE 8: the runbook says the web service takes only EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID and EXPO_PUBLIC_APPLE_SERVICES_ID (plus the URLs), and the EAS environments take all four.
+- Phase 6 review, iteration 2: Codex REQUEST_CHANGES, Claude COMMENT. Fixed in 996f8e83:
+  - a Google attempt waits for every sign-out clearing, and on timeout is unavailable without touching Google;
+  - jwt.ts needs no atob;
+  - contract pins for the Play Services flag and for Apple's ERR_REQUEST_CANCELED (derived from the installed Swift);
+  - fallback comments.
+  - Frontend: 84 files / 1052 tests.
