@@ -1,7 +1,8 @@
 /**
- * Google on iOS and Android (#466). The system sheet arrives with native
- * sign-in (plan phase 6, `google.native.ts`); until then a native attempt is
- * `unavailable`. The web resolves `google.web.tsx` instead.
+ * Google where no platform file applies. iOS and Android resolve
+ * `google.native.ts` and the web `google.web.tsx`, so in the app this is only
+ * the type-checker's and the test runner's default; an attempt here is
+ * `unavailable`.
  *
  * This file is `.tsx` on purpose: Metro tries `google.web.ts`, then
  * `google.ts`, before `google.web.tsx`, so a `google.ts` here would win on
@@ -15,5 +16,5 @@ export const googleSignIn: GoogleSignIn = {
   start: async () => UNAVAILABLE,
 };
 
-/** Nothing is remembered until native sign-in lands (`google.native.ts`). */
+/** Nothing is remembered here. */
 export async function clearGoogleAccount(): Promise<void> {}

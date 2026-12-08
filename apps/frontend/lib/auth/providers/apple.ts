@@ -1,8 +1,8 @@
 /**
- * Sign in with Apple on iOS and Android (#466). Android never offers Apple
- * (`offeredProviders`). The iPhone adapter arrives with native sign-in (plan
- * phase 6, `apple.ios.ts`); until then a native attempt is `unavailable`.
- * The web resolves `apple.web.ts` instead.
+ * Sign in with Apple where no Apple sheet exists: Android, which never offers
+ * the button (`offeredProviders`), and any platform without a file of its
+ * own. An attempt here is `unavailable`. iOS resolves `apple.ios.ts` and the
+ * web `apple.web.ts`.
  */
 import type { ProviderIds } from './config';
 import { UNAVAILABLE, type ProviderResult } from './types';

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,6 +74,15 @@ describe(`react-native-nitro-google-signin ${VERSION}, its JavaScript`, () => {
     expect(hybrid.signOut).toHaveBeenCalledTimes(1);
     await library.GoogleOneTapSignIn.checkPlayServices();
     expect(hybrid.checkPlayServices).toHaveBeenCalledTimes(1);
+  });
+
+  it("checkPlayServices' one argument is the resolution-dialog flag, passed to the native side as given", async () => {
+    await library.GoogleOneTapSignIn.checkPlayServices(false);
+    expect(hybrid.checkPlayServices).toHaveBeenCalledWith(false);
+    // The declaration names it, so a reorder or a rename fails here.
+    const packageDir = dirname(createRequire(import.meta.url).resolve('react-native-nitro-google-signin/package.json'));
+    const declarations = readFileSync(join(packageDir, 'lib/typescript/src/GoogleOneTapSignIn.d.ts'), 'utf8');
+    expect(declarations).toContain('checkPlayServices(showErrorResolutionDialog?: boolean): Promise<void>;');
   });
 
   it("the response literals: 'success', 'noSavedCredentialFound', 'cancelled'", () => {

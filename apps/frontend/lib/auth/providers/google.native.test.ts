@@ -263,20 +263,38 @@ describe('sign-out, then sign-in again', () => {
     );
   });
 
-  it('a clearing that never answers holds the attempt for at most CLEAR_WAIT_MS', async () => {
+  it('a clearing still running after CLEAR_WAIT_MS: unavailable, and Google is never touched', async () => {
     vi.useFakeTimers();
     try {
       client.signOut.mockImplementationOnce(() => new Promise<void>(() => {}));
       client.signIn.mockImplementation(freshToken());
       void mod.clearGoogleAccount();
       const attempt = start();
-      await vi.advanceTimersByTimeAsync(mod.CLEAR_WAIT_MS - 1);
+      await vi.advanceTimersByTimeAsync(mod.CLEAR_WAIT_MS);
+      expect(await attempt).toEqual({ kind: 'unavailable' });
       expect(client.configure).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
-      expect((await attempt).kind).toBe('token');
+      expect(client.signIn).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('two clearings at once: the attempt waits for both, not only the last', async () => {
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    client.signOut
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirst = resolve)))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishSecond = resolve)));
+    client.signIn.mockImplementation(freshToken());
+    void mod.clearGoogleAccount();
+    void mod.clearGoogleAccount();
+    const attempt = start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    finishSecond();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(client.configure).not.toHaveBeenCalled();
+    finishFirst();
+    expect((await attempt).kind).toBe('token');
   });
 
   it('with nothing being cleared, an attempt starts at once', async () => {

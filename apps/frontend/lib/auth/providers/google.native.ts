@@ -54,25 +54,30 @@ function isCancelCode(google: GoogleModule, error: unknown): boolean {
 }
 
 /**
- * A sign-out's clearing of Google's remembered account, while it runs. The
- * next attempt waits for it, so a quick sign-out then sign-in cannot reuse
- * the account being forgotten, or have the clearing land mid-attempt. The
- * wait is bounded: an SDK that never answers does not block sign-in.
+ * Every sign-out clearing of Google's remembered account still running. The
+ * next attempt waits for all of them, so a quick sign-out then sign-in
+ * cannot reuse the account being forgotten, or have a clearing land
+ * mid-attempt. The wait is bounded at CLEAR_WAIT_MS. A clearing still
+ * running after that ends the attempt as `unavailable` without touching
+ * Google, never a sign-in with the account it was meant to forget. A clearing
+ * that never ends keeps Google unavailable until the app restarts; email
+ * stays usable.
  */
-let clearing: Promise<void> | null = null;
+const clearing = new Set<Promise<void>>();
 export const CLEAR_WAIT_MS = 3000;
 
-async function afterClearing(): Promise<void> {
-  const pending = clearing;
-  if (!pending) return;
+/** True when every clearing finished inside the wait. */
+async function clearingsFinished(): Promise<boolean> {
+  if (clearing.size === 0) return true;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    pending,
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, CLEAR_WAIT_MS);
+  const done = await Promise.race([
+    Promise.all([...clearing]).then(() => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), CLEAR_WAIT_MS);
     }),
   ]);
   if (timer !== undefined) clearTimeout(timer);
+  return done;
 }
 
 async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
@@ -80,7 +85,7 @@ async function startGoogleSignIn(ids: ProviderIds): Promise<ProviderResult> {
   const ios = Platform.OS === 'ios';
   if (!webClientId) return UNAVAILABLE;
   if (ios && !ids.googleIosClientId) return UNAVAILABLE;
-  await afterClearing();
+  if (!(await clearingsFinished())) return UNAVAILABLE;
   const google = await loadGoogle();
   if (!google) return UNAVAILABLE;
   try {
@@ -128,8 +133,8 @@ export function clearGoogleAccount(): Promise<void> {
     }
   })();
   const tracked = run.finally(() => {
-    if (clearing === tracked) clearing = null;
+    clearing.delete(tracked);
   });
-  clearing = tracked;
+  clearing.add(tracked);
   return tracked;
 }
