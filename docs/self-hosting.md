@@ -127,6 +127,25 @@ empty-final retry ladder still applies as same-model retries.
 | `SENTRY_DSN` | `sentry.*.config.ts` | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
 | `SENTRY_AUTH_TOKEN` | build-time only | Optional — source-map uploads during `next build`. The build succeeds without it |
 
+### Google and Apple sign-in (`apps/auth`, optional, #466)
+
+Set on `apps/auth` only. All five are optional public client identifiers, never secrets:
+`apps/auth` verifies the providers' ID tokens against their published keys and needs no
+client secret or `.p8` key for sign-in. With none set, no provider is offered and
+sign-in is email only, as before. Each list is a comma list; entries are trimmed, and
+blanks and duplicates are dropped. A blank value counts as unset.
+
+| Variable | Notes |
+|----------|-------|
+| `GOOGLE_CLIENT_ID` | The Google **Web** client id. Turns Google on. Web tokens carry it as `aud`, and so do Android tokens |
+| `GOOGLE_IOS_CLIENT_ID` | Google iOS client ids (comma list) |
+| `GOOGLE_ANDROID_CLIENT_ID` | Google Android client ids, one per signing key (comma list). An Android token names its client only in `azp`, which must be one of the configured ids |
+| `APPLE_CLIENT_ID` | The Apple **Services ID**, the audience of web tokens |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | iOS bundle ids (comma list), the audience of tokens from the iPhone sheet. Apple is on when this or `APPLE_CLIENT_ID` is set |
+
+A Google iOS or Android id without `GOOGLE_CLIENT_ID` leaves Google off, and `apps/auth`
+logs one warning at boot that names the missing variable. Boot never fails on these.
+
 ### Provisioning admins
 
 Admins are an `apps/auth` concern: admin access is the auth user's `role`, the only

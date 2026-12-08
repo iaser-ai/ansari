@@ -29,6 +29,8 @@ import {
 import { isReservedAddress, normalizeEmail } from './reserved';
 import { createResetPasswordSender, resendMailer, type Mailer } from './reset-email';
 import * as schema from './schema';
+import { resolveSocialConfig } from './social/config';
+import { socialProviders, type SocialDeps } from './social/providers';
 
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
@@ -48,6 +50,8 @@ export {
 } from './reserved';
 export * as users from './users';
 export * as serviceUsers from './service-users';
+export { resolveSocialConfig, type SocialConfig } from './social/config';
+export type { SocialDeps } from './social/providers';
 export * as whatsapp from './whatsapp';
 export * from './lifetimes';
 export {
@@ -147,7 +151,32 @@ export type AuthExtensions = {
   after?: (ctx: AuthHookContext) => Promise<void>;
   /** Delivers the reset email. Defaults to Resend with RESEND_API_KEY. */
   mailer?: Mailer;
+  /** The providers' key fetch, clock and role-line writer; the real ones by default. */
+  social?: SocialDeps;
 };
+
+/** The ID-token providers (#466). Only these rows are stripped of provider tokens (S5). */
+export const SOCIAL_PROVIDER_IDS: readonly string[] = ['google', 'apple'];
+
+/**
+ * S5: an account row for Google or Apple is written with no provider token.
+ * better-auth would store the verified ID token and whatever access or
+ * refresh token the request carried (better-auth 1.7.29
+ * oauth2/link-account.mjs:305-314). Every other row, a `credential` row with
+ * its password above all, passes through untouched.
+ */
+export function stripProviderTokens<T extends { providerId?: string }>(account: T): T {
+  if (!account.providerId || !SOCIAL_PROVIDER_IDS.includes(account.providerId)) return account;
+  return {
+    ...account,
+    accessToken: null,
+    refreshToken: null,
+    idToken: null,
+    accessTokenExpiresAt: null,
+    refreshTokenExpiresAt: null,
+    scope: null,
+  };
+}
 
 /**
  * Router paths that never answer: the whole admin plugin surface, the
@@ -219,8 +248,9 @@ export const KEPT_AUTH_PATHS: Readonly<Record<string, string>> = {
 
 /**
  * Routed endpoints no Ansari client has ever called (#467), refused by exact
- * path. `/sign-in/social` and `/callback/:id` open again with social sign-in
- * (#466).
+ * path. Social sign-in (#466) opens only `/sign-in/social`, in ID-token mode;
+ * `/callback/:id` and `/error` stay refused, because the browser code flow
+ * they complete is never started.
  */
 export const UNUSED_AUTH_PATHS: readonly string[] = [
   '/account-info',
@@ -311,6 +341,11 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
   // the service is served over HTTPS (its baseURL is https).
   const secureCookies = env.BETTER_AUTH_URL.startsWith('https://');
 
+  // Google and Apple, each only when its ids are set (#466). A half-configured
+  // provider is left out, with one warning naming the missing variable.
+  const social = resolveSocialConfig(env);
+  for (const warning of social.warnings) console.warn(`[social] ${warning}`);
+
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: 'pg',
@@ -367,6 +402,22 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // No verification email is ever sent, to a copied user or anyone else
     // (scenario 9i): there is no sendVerificationEmail at all.
     emailVerification: { sendOnSignUp: false },
+    // Ansari's verifier and profile step for each configured provider
+    // (social/providers.ts). `disableImplicitSignUp` stays default: a new
+    // identity with a new email creates an account.
+    socialProviders: socialProviders(social, extensions.social),
+    account: {
+      // A provider identity is never joined to an existing account at sign-in
+      // (#466, D1 option A): an email match with no account row for this
+      // (provider, sub) is refused before any write (better-auth 1.7.29
+      // oauth2/link-account.mjs:169-177), whatever either side's
+      // email_verified says. Copied accounts carry email_verified = true
+      // although no email was ever proven.
+      accountLinking: { disableImplicitLinking: true },
+      // A returning sign-in writes nothing to the account row (S5;
+      // link-account.mjs:244-262).
+      updateAccountOnSignIn: false,
+    },
     // 30 days, slid forward at most once a day by any session use, including
     // the session → JWT exchange at /token. Better Auth's defaults are 7d / 1d.
     session: { expiresIn: SESSION_LIFETIME_SECONDS, updateAge: SESSION_UPDATE_AGE_SECONDS },
@@ -419,6 +470,11 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       }),
     },
     databaseHooks: {
+      account: {
+        create: {
+          before: async (account) => ({ data: stripProviderTokens(account) }),
+        },
+      },
       user: {
         create: {
           before: async (user, ctx) => {

@@ -119,3 +119,21 @@
 - **Pending owner steps:** none needed yet. O5 is the first that can block, at phase 6.
 - **Pending #470 check:** before phase 3.
 - Phase 1 review: Claude approved; Codex asked for the planned real-service test and a query on every variant. Both are done. A route drift check (ACCOUNT_SPELLINGS equals the router's declared paths) was added, and apps/api/tests/auth/account-client-real-service.test.ts runs getAuthAccount and deleteAuthUser against the real apps/auth. The earlier "deviation" note above is therefore void.
+
+## Phase 2 — provider configuration and Ansari's verifier (resume note)
+
+- **Carry-overs from phase 1**, 08e5a53d: the account guard refuses an undecodable target under /api/account itself (no longer relies on blockedPaths running first), with a direct test; `/API/ACCOUNT{path}` added to the spellings matrix.
+- **Built** (packages/auth, route still refused over HTTP):
+  - env.ts: the five optional ids (single values trimmed, blank = unset; lists trimmed, de-duplicated, order kept).
+  - social/config.ts: Google on with GOOGLE_CLIENT_ID (web, iOS, Android; each id's role); Apple on with either id (bundle ids, then Services ID). A native Google id without the web id: off, one boot warning naming only GOOGLE_CLIENT_ID.
+  - social/jwks-cache.ts (S6): one fetch per 30 s per provider (succeeded or failed), shared in-flight fetch, refresh when empty / unknown kid / older than 1 h, only a 200 with a valid key set counts, redirect: 'manual', 5 s timeout, usable up to 2 h after the last good fetch.
+  - social/verify.ts (S3): jose jwtVerify, RS256 only, issuer, audience list, required iss/sub/aud/exp/iat, 1 h max age, 30 s tolerance; nonce required (Apple exact or SHA-256 hex); Google azp required and in the list.
+  - social/role-log.ts: the section 6 line `{client, aud, azp}`, written only for Google tokens that pass signature/issuer/audience/age (so garbage writes nothing), before the nonce and azp checks (so a missing azp is visible). `client` is parseClientId's value, never raw header text.
+  - social/profile.ts: reserved → better-auth's own `account not linked` 401; unvouched or no email → null (401); names trimmed, never split; `User`; no image; lower-cased email. **Design point:** getUserInfo gets no request context, so the verifier hands its verified claims over in `VerifiedTokens` (keyed by token string, counted, 60 s TTL). A token the verifier did not accept yields null, so no path reaches the profile step with a decoded, unverified token.
+  - index.ts: socialProviders, `accountLinking.disableImplicitLinking`, `updateAccountOnSignIn: false`, the account create hook (stripProviderTokens, google/apple only), corrected UNUSED_AUTH_PATHS comment.
+  - jose ^6.2.9 in packages/auth (lockfile +3 lines); turbo globalEnv, .env.example, docs/self-hosting.md, env-templates test; packages/auth turbo input for 02-import-auth.sql (the integration test runs the cutover's own INSERTs for the copied-account case).
+- **Tests:** config, jwks-cache, verify, profile, sign-in.integration (19, in-process on pglite), options pins. packages/auth 448 pass, apps/auth 816 pass. Mutation runs: removing each of azp, implicit-linking off, strip hook, updateAccountOnSignIn, reserved refusal, vouched rule, fetch interval, shared fetch, max age, Apple nonce and requiredClaims makes a named test fail. requiredClaims at first survived; "no exp" and "no iat" cases were added for it.
+- **Found:** pglite runs one query at a time, so two "concurrent" sign-ins never overlapped (both 200). The race test now holds both requests after their email lookup. The loser's real answer at 1.7.29 is **401 OAUTH_LINK_ERROR "unable to create user"**, with one user, one account and one session. Under phase 5's copy mapping, that loser (a double tap) would see the "already uses this email" line. Phase 5 should decide whether `unable to create user` gets the generic copy instead. Raise with the architect then.
+- **Next:** phase 3 (open the route). Standing order 1 first: check whether #470 has merged to develop. If not, tell the architect before building our own handler.
+- **Pending stop rules:** Apple docs (before phase 4); native build check, needs O5 (before phase 6).
+- **Pending owner steps:** none blocking yet.

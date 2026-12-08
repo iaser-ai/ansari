@@ -54,6 +54,14 @@ describe('apps/auth/.env.example', () => {
     expect(failingKeys(set)).toEqual([]);
   });
 
+  it('documents the five sign-in provider ids (#466), commented out, so a copied .env offers no provider', () => {
+    for (const key of ['GOOGLE_CLIENT_ID', 'GOOGLE_IOS_CLIENT_ID', 'GOOGLE_ANDROID_CLIENT_ID', 'APPLE_CLIENT_ID', 'APPLE_APP_BUNDLE_IDENTIFIER']) {
+      expect(SCHEMA_KEYS).toContain(key);
+      expect(commentedKeys(text).has(key)).toBe(true);
+      expect(set.has(key)).toBe(false);
+    }
+  });
+
   it("allows the Metro web origin in development", () => {
     expect(set.get('CORS_ORIGIN')?.split(',').map((o) => o.trim())).toContain('http://localhost:8081');
   });
