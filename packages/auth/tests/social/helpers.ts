@@ -111,7 +111,7 @@ export class KeyEndpoints {
     [GOOGLE_JWKS_URL, []],
     [APPLE_JWKS_URL, []],
   ]);
-  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' = 'ok';
+  mode: 'ok' | 'down' | 'error' | 'redirect' | 'malformed' | 'broken-key' | 'no-kid' | 'no-rsa' = 'ok';
 
   readonly fetch: typeof fetch = async (input) => {
     const url = String(input);
@@ -122,6 +122,10 @@ export class KeyEndpoints {
     if (this.mode === 'malformed') return Response.json({ nokeys: true });
     const keys = this.sets.get(url);
     if (!keys) return new Response('not found', { status: 404 });
+    // Near-valid sets: each has a kty and passes a shape check alone.
+    if (this.mode === 'broken-key') return Response.json({ keys: [{ kty: 'RSA', kid: keys[0]?.kid ?? 'g1', alg: 'RS256' }] });
+    if (this.mode === 'no-kid') return Response.json({ keys: keys.map((k) => ({ ...k, kid: undefined })) });
+    if (this.mode === 'no-rsa') return Response.json({ keys: [{ kty: 'oct', kid: 'sym', k: 'c2VjcmV0' }] });
     return Response.json({ keys });
   };
 

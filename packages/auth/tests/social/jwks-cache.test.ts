@@ -110,7 +110,7 @@ describe('the key cache (S6)', () => {
     expect(fetches()).toBe(3);
   });
 
-  it.each(['malformed', 'error', 'redirect'] as const)('a %s answer does not renew the age', async (mode) => {
+  it.each(['malformed', 'error', 'redirect', 'broken-key', 'no-kid', 'no-rsa'] as const)('a %s answer does not renew the age', async (mode) => {
     expect(await accepted(await token(k1))).toBe(true);
     endpoints.mode = mode;
     // Refreshes are attempted at 1.5 h and 2 h; each answers, none counts.
@@ -122,6 +122,17 @@ describe('the key cache (S6)', () => {
     // Past 2 h since the last good fetch: refused.
     clock += 1;
     expect(await accepted(await token(k1))).toBe(false);
+  });
+
+  it.each(['broken-key', 'no-kid', 'no-rsa'] as const)('a %s answer never replaces a working set', async (mode) => {
+    expect(await accepted(await token(k1))).toBe(true);
+    endpoints.mode = mode;
+    // An unknown kid forces a refetch; the answer is near-valid and is refused.
+    clock += JWKS_MIN_FETCH_INTERVAL_MS;
+    expect(await accepted(await token(k2))).toBe(false);
+    expect(fetches()).toBe(2);
+    // The good key still verifies, from the set that was kept.
+    expect(await accepted(await token(k1))).toBe(true);
   });
 
   it('a redirect is refused: the redirect target is never fetched, and the fetch asks for no following', async () => {

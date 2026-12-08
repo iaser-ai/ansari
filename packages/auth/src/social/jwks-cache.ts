@@ -9,14 +9,15 @@
 //   callers share one in-flight fetch;
 // - a fetch is wanted when the cache is empty, when a token names a key the
 //   cached set does not hold, or when the set is older than JWKS_MAX_AGE_MS;
-// - only a 200 whose body is a valid key set counts; anything else (a redirect,
+// - only a 200 whose body is a valid key set counts (every key importable,
+//   checked before it replaces anything); anything else (a redirect,
 //   another status, a malformed body, a timeout) leaves the cache as it was and
 //   does not renew its age;
 // - a set is used for at most JWKS_MAX_AGE_MS + JWKS_GRACE_MS after its last
 //   successful fetch, then every token is refused until a fetch succeeds.
 //
 // A restart starts empty. Fetch and clock are injected for tests.
-import { createLocalJWKSet, type JSONWebKeySet, type JWTHeaderParameters, type JWTVerifyGetKey } from 'jose';
+import { createLocalJWKSet, importJWK, type JSONWebKeySet, type JWK, type JWTHeaderParameters, type JWTVerifyGetKey } from 'jose';
 
 export const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 export const APPLE_JWKS_URL = 'https://appleid.apple.com/auth/keys';
@@ -42,14 +43,31 @@ export class NoUsableKeyError extends Error {
 
 type CachedSet = { kids: ReadonlySet<string>; getKey: JWTVerifyGetKey; fetchedAt: number };
 
-function isKeySet(body: unknown): body is JSONWebKeySet {
-  if (!body || typeof body !== 'object') return false;
+/**
+ * A key set worth caching: a non-empty `keys` array in which every key has a
+ * `kty` and a string `kid`, and every RSA key imports as an RS256 public key.
+ * `jose` imports keys lazily, at the first verification, so a set whose key
+ * material is broken would otherwise replace a working cache and renew its
+ * age. A set with no RSA key at all would verify nothing, so it is refused
+ * too.
+ */
+async function validKeySet(body: unknown): Promise<JSONWebKeySet | null> {
+  if (!body || typeof body !== 'object') return null;
   const keys = (body as { keys?: unknown }).keys;
-  return (
-    Array.isArray(keys) &&
-    keys.length > 0 &&
-    keys.every((k) => !!k && typeof k === 'object' && typeof (k as { kty?: unknown }).kty === 'string')
-  );
+  if (!Array.isArray(keys) || keys.length === 0) return null;
+  for (const key of keys) {
+    if (!key || typeof key !== 'object') return null;
+    const { kty, kid } = key as { kty?: unknown; kid?: unknown };
+    if (typeof kty !== 'string' || typeof kid !== 'string' || kid.length === 0) return null;
+  }
+  const rsa = (keys as JWK[]).filter((k) => k.kty === 'RSA');
+  if (rsa.length === 0) return null;
+  try {
+    await Promise.all(rsa.map((k) => importJWK({ ...k, alg: 'RS256' }, 'RS256')));
+  } catch {
+    return null;
+  }
+  return { keys: keys as JWK[] };
 }
 
 export class JwksCache {
@@ -106,10 +124,10 @@ export class JwksCache {
         headers: { accept: 'application/json' },
       });
       if (res.status !== 200) return;
-      const body: unknown = await res.json();
-      if (!isKeySet(body)) return;
-      const kids = new Set<string>(body.keys.flatMap((k: { kid?: unknown }) => (typeof k.kid === 'string' ? [k.kid] : [])));
-      this.cached = { kids, getKey: createLocalJWKSet(body), fetchedAt: this.now() };
+      const set = await validKeySet(await res.json());
+      if (!set) return;
+      const kids = new Set<string>(set.keys.map((k) => k.kid as string));
+      this.cached = { kids, getKey: createLocalJWKSet(set), fetchedAt: this.now() };
     } catch {
       // Unreachable, timed out or not JSON: the cache stays as it was.
     }

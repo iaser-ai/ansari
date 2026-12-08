@@ -137,3 +137,4 @@
 - **Next:** phase 3 (open the route). Standing order 1 first: check whether #470 has merged to develop. If not, tell the architect before building our own handler.
 - **Pending stop rules:** Apple docs (before phase 4); native build check, needs O5 (before phase 6).
 - **Pending owner steps:** none blocking yet.
+- Phase 2 review, iteration 1: Codex asked for changes, Claude approved, and the Gemini lane was skipped. Both flagged the same gap: a 200 key set with broken key material or no `kid` would have replaced a working cache and renewed its age. Fixed: every key needs a kid, and the RSA keys are imported before the set is swapped in. Regression cases added and the fix mutation-checked. The VerifiedTokens explanation goes to arch.md in phase 8.
