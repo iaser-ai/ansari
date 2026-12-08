@@ -109,3 +109,14 @@
 - Docs: arch.md (the route classification rule), lessons-learned.md (four 1.7.7 entries marked
   still true at 1.7.29 where a passing test pins them; new #467 section), lessons-critical.md
   map line, RELEASE.md "The better-auth upgrade release (#467)"; release-doc test 17/17.
+
+## 2026-12-08 review phase
+
+- dev-approval approved by the owner (04:29 UTC, recorded by the architect as 9aed409f).
+- Review written: the release-notes table of all 199 entries of 1.7.8 to 1.7.29 (packages Ansari
+  installs, deduplicated across packages) in upstream's words with whether Ansari uses each
+  feature; better-call 1.4.1-1.4.6, utils 0.4.3-0.5.1 and fetch 1.3.3 from their own release
+  notes; lockfile integrity per package; the cited-internals table; route sets; schema record;
+  the tests changed and the negative proofs.
+- Upstream issue scan against 1.7.29 (the plan's step, done at review): nothing on a feature
+  Ansari configures behaving differently at 1.7.29.
