@@ -1,6 +1,7 @@
 // Refuses the admin plugin's HTTP surface, the api-key plugin's surface (spec 329),
-// the two profile-changing routes and change-password before Better Auth sees the
-// request (spec 300, Hosting and token model).
+// the two profile-changing routes and change-password (spec 300, Hosting and token
+// model), and every routed endpoint no Ansari client calls (#467), before Better
+// Auth sees the request.
 //
 // `disabledPaths` in createAuth() covers the same routes, but better-auth
 // matches it against the exact normalized path only (better-auth 1.7.29
@@ -10,7 +11,7 @@
 // response: 404 with an empty body.
 import { posix } from 'node:path';
 
-import { ADMIN_PATHS, API_KEY_PATHS, BLOCKED_AUTH_PATHS } from '@ansari/auth';
+import { ADMIN_PATHS, API_KEY_PATHS, BLOCKED_AUTH_PATHS, UNUSED_AUTH_ROUTE_PREFIXES } from '@ansari/auth';
 import type { NextFunction, Request, Response } from 'express';
 
 const ADMIN_PREFIX = '/api/auth/admin';
@@ -19,6 +20,10 @@ const ADMIN_PREFIX = '/api/auth/admin';
 // prefix is refused, including any endpoint a future plugin version adds.
 const API_KEY_PREFIX = '/api/auth/api-key';
 const PREFIXES = [ADMIN_PREFIX, API_KEY_PREFIX];
+// The unused parametric routes (#467): every path under `/api/auth/callback/` and
+// `/api/auth/reset-password/`. The prefix ends in a slash, so the bare
+// `/api/auth/reset-password` (used) is not under it.
+const UNDER = UNUSED_AUTH_ROUTE_PREFIXES.map((prefix) => `/api/auth${prefix}`);
 // Every blocked route that is not under a prefix, from the one list createAuth()
 // also passes to `disabledPaths`, so the two cannot drift apart.
 const BLOCKED_EXACT = new Set(
@@ -63,7 +68,9 @@ export function isBlockedPath(rawUrl: string): boolean {
   // Malformed encoding is refused rather than passed through undecided.
   if (path === null) return true;
   return (
-    PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) || BLOCKED_EXACT.has(path)
+    PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
+    UNDER.some((prefix) => path.startsWith(prefix)) ||
+    BLOCKED_EXACT.has(path)
   );
 }
 

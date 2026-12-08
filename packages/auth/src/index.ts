@@ -187,12 +187,82 @@ export const API_KEY_PATHS: readonly string[] = Object.values(apiKey(API_KEY_OPT
   .map((endpoint) => (endpoint as { path?: string }).path)
   .filter((path): path is string => typeof path === 'string');
 
+/**
+ * Every routed Better Auth path is in exactly one of three sets (#467):
+ * used, kept with no client, or refused. `tests/config/routes.test.ts` fails on
+ * a routed path in none of them, so a better-auth bump that adds a route must
+ * classify it.
+ *
+ * Used: the routes an Ansari client calls over HTTP. apps/frontend calls them
+ * through `lib/auth/api.ts`; apps/api's `/v2/users` layer calls the first five
+ * (`lib/auth-service/legacy.ts`) and reads `/jwks` to verify JWTs
+ * (`lib/auth/verify-jwt.ts`). The released mobile app reaches apps/auth only
+ * through that layer.
+ */
+export const USED_AUTH_PATHS: readonly string[] = [
+  '/sign-in/email',
+  '/sign-up/email',
+  '/token',
+  '/request-password-reset',
+  '/reset-password',
+  '/sign-out',
+  '/jwks',
+];
+
+/**
+ * Routed, called by no Ansari client, and kept for now, each with its reason.
+ */
+export const KEPT_AUTH_PATHS: Readonly<Record<string, string>> = {
+  '/get-session':
+    "the test suites' session probe (token exposure, session slide, the default rate-limit rule, a key is never a session); refusing it means re-pointing those probes first",
+};
+
+/**
+ * Routed endpoints no Ansari client has ever called (#467), refused by exact
+ * path. `/sign-in/social` and `/callback/:id` open again with social sign-in
+ * (#466).
+ */
+export const UNUSED_AUTH_PATHS: readonly string[] = [
+  '/account-info',
+  '/delete-user',
+  '/delete-user/callback',
+  '/error',
+  '/expo-authorization-proxy',
+  '/get-access-token',
+  '/link-social',
+  '/list-accounts',
+  '/list-sessions',
+  '/ok',
+  '/refresh-token',
+  '/revoke-other-sessions',
+  '/revoke-session',
+  '/revoke-sessions',
+  '/send-verification-email',
+  '/sign-in/social',
+  '/unlink-account',
+  '/update-session',
+  '/verify-email',
+  '/verify-password',
+];
+
+/**
+ * Parametric routes no Ansari client calls. `disabledPaths` matches a concrete
+ * path exactly, so it can never match `/callback/google`; apps/auth refuses
+ * every path under each one's prefix (`UNUSED_AUTH_ROUTE_PREFIXES`) instead.
+ * The bare `POST /reset-password` is used and stays open.
+ */
+export const UNUSED_PARAMETRIC_AUTH_PATHS: readonly string[] = ['/callback/:id', '/reset-password/:token'];
+export const UNUSED_AUTH_ROUTE_PREFIXES: readonly string[] = UNUSED_PARAMETRIC_AUTH_PATHS.map((path) =>
+  path.slice(0, path.indexOf(':'))
+);
+
 export const BLOCKED_AUTH_PATHS: readonly string[] = [
   ...ADMIN_PATHS,
   ...API_KEY_PATHS,
   '/change-email',
   '/update-user',
   '/change-password',
+  ...UNUSED_AUTH_PATHS,
 ];
 
 /**

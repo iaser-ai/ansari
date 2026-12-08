@@ -56,3 +56,41 @@
   18 passed** (every pre-existing case passed; the `64:ff9b::` and `2001:db8::` forms pass either
   way because the tail is outside the /64). With the mirror updated: 49 of 49 in the file, 755 of
   755 in apps/auth. No other copy of the mirror in the tree (apps/api keys on exact addresses).
+
+## 2026-12-08 phase 2 and phase 3 (in progress)
+
+- Commit a3254fb9: every better-auth citation outside the specs/plans/reviews re-read in the
+  installed 1.7.29 package; two moved lines corrected (`dist/api/index.mjs:169-171`,
+  `create-context.mjs:212`), still-true statements relabelled 1.7.29, history left as written.
+  Stale-citation scan: 18 hits before, 9 after (the 9 are deliberate: the request-shape table's
+  1.7.7 measurement, four lessons-learned entries rewritten in phase 4, and `service-users.ts`'s
+  version history). Scan negative-tested: 2 of 2 known-bad lines hit, 1 of 3 near misses hit
+  (the third, "better-auth 1.7.7 era" prose, is a true positive of the pattern).
+- Condition a, client history scan (`git log -p` of apps/frontend, apps/api/lib, apps/api/src,
+  apps/whatsapp/src, apps/mcp, prototypes; `/api/auth/…` strings, the frontend client's
+  `url('/…')`, `authServiceFetch('/…')`). Negative test: a planted `/api/auth/list-sessions`,
+  `authServiceFetch('/revoke-session')` and `url('/get-access-token')` all hit; `/api/authority`
+  and `/api/account/me` do not. On origin/develop (387 commits touching those paths; origin/main is
+  an ancestor): token 11, sign-in/email 8, request-password-reset 8, sign-up/email 6,
+  reset-password 6, sign-out 4, jwks 2; nothing else. This PR refuses `/sign-in/social` and
+  `/callback/*`; #466 opens them again.
+- Phase 3: USED_AUTH_PATHS (7), KEPT_AUTH_PATHS (`/get-session`, with its reason),
+  UNUSED_AUTH_PATHS (20 exact, into BLOCKED_AUTH_PATHS and so `disabledPaths`), and
+  UNUSED_PARAMETRIC_AUTH_PATHS (`/callback/:id`, `/reset-password/:token`) refused in apps/auth by
+  prefix. New `packages/auth/tests/config/routes.test.ts`: frozen 53-path inventory, every routed
+  path in exactly one set, no stray entry, server-only endpoints have no route, and a refused
+  path (`/list-sessions`) is 404 over the handler while `auth.api.listSessions` answers in process.
+  Negative proof: `/verify-password` removed from the list → "exactly one set" fails naming it
+  (2 failed, 5 passed); restored → 7 of 7.
+- Probes moved off `/ok` (refused) to `GET /jwks`, assertions unchanged: apps/auth
+  `client-ip.test.ts`, packages/auth `rate-limit.test.ts` and `rate-limit-store.test.ts` (the last
+  two were found during the work, beyond the plan's one). Negative proofs: `requireClientIp`
+  removed from the auth route → 6 failed / 43 passed in client-ip; `ipAddressHeaders` set to
+  x-forwarded-for → 15 failed / 34 passed in client-ip and 4 failed / 8 passed in rate-limit;
+  the retention rule's window set to 1 → rate-limit-store 1 failed. All restored and green.
+- Condition c in `apps/auth/tests/reset.test.ts`: the emailed link is the frontend's
+  (`/reset-password?token=…`), not under /api/auth, not refused; bare POST works with the token
+  in the body and in the query; GET `/reset-password/<token>` and 13 variants are an empty 404
+  with no redirect and leave the token unspent; `/reset-password/`, `//`, `RESET-PASSWORD` and
+  `Reset-Password/` pass the middleware and Better Auth answers an empty 404 without spending the
+  token. Those four were also run against the pre-change middleware: 5 of 5 pass, same answer.

@@ -1,11 +1,19 @@
 // The admin plugin's HTTP surface, the api-key plugin's surface (spec 329), change-email,
-// update-user and change-password never answer (spec 300; scenario 28). The admin endpoints are
+// update-user and change-password never answer (spec 300; scenario 28), nor does any routed
+// endpoint no Ansari client calls (#467). The admin endpoints are
 // enumerated from the installed package, so a better-auth upgrade that adds one
 // is covered without editing this file. Every request carries a VALID admin
 // session, so a pass cannot come from a missing or non-admin session.
 import { request } from 'node:http';
 
-import { API_KEY_ENDPOINT_COUNT, API_KEY_PATHS, BLOCKED_AUTH_PATHS } from '@ansari/auth';
+import {
+  API_KEY_ENDPOINT_COUNT,
+  API_KEY_PATHS,
+  BLOCKED_AUTH_PATHS,
+  KEPT_AUTH_PATHS,
+  UNUSED_AUTH_PATHS,
+  USED_AUTH_PATHS,
+} from '@ansari/auth';
 import { admin } from 'better-auth/plugins';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -47,6 +55,14 @@ function adminEndpoints(): { path: string; method: string }[] {
       const method = e.options?.method;
       return { path: e.path as string, method: (Array.isArray(method) ? method[0] : method) ?? 'POST' };
     });
+}
+
+/** A routed path's first method, from the running instance (`/callback/:id` → GET). */
+function methodOf(path: string): string {
+  const endpoint = Object.values(service.auth.api as unknown as Record<string, ApiEndpoint>).find((e) => e.path === path);
+  const method = endpoint?.options?.method;
+  expect(method, `${path} is routed`).toBeDefined();
+  return (Array.isArray(method) ? method[0] : method) ?? 'GET';
 }
 
 /** The variants a router could still map to the same endpoint. */
@@ -201,7 +217,70 @@ describe('change-email, update-user and change-password', () => {
   });
 });
 
+// The routed endpoints no Ansari client calls (#467): the exact paths, and the two
+// parametric routes by prefix, with a concrete segment, since `disabledPaths` can
+// never match `/callback/google`.
+describe('the unused routes (#467)', () => {
+  it.each([...UNUSED_AUTH_PATHS])('%s and its variants get the block response', async (path) => {
+    const method = methodOf(path);
+    for (const variant of variants(path)) await expectBlocked(service.publicUrl, variant, method);
+  });
+
+  it.each([
+    ['/callback/google', 'GET'],
+    ['/callback/google', 'POST'],
+    ['/callback/apple', 'POST'],
+    ['/callback/anything/deeper', 'GET'],
+    ['/reset-password/0123456789abcdefghij', 'GET'],
+    ['/reset-password/x', 'GET'],
+  ])('%s (%s) and its variants get the block response', async (path, method) => {
+    for (const variant of [...variants(path), `/api/auth${path}?callbackURL=/x`]) {
+      await expectBlocked(service.publicUrl, variant, method);
+    }
+  });
+
+  it('every routed path is used, kept, or blocked by this middleware', () => {
+    const routes = Object.values(service.auth.api as unknown as Record<string, ApiEndpoint>)
+      .map((e) => e.path)
+      .filter((path): path is string => typeof path === 'string');
+    for (const path of routes) {
+      const concrete = path.replace(/:[a-z]+/i, 'x');
+      const open = USED_AUTH_PATHS.includes(path) || path in KEPT_AUTH_PATHS;
+      expect({ path, blocked: isBlockedPath(`/api/auth${concrete}`) }).toEqual({ path, blocked: !open });
+    }
+  });
+});
+
 describe('near misses still reach Better Auth', () => {
+  it.each([...USED_AUTH_PATHS, ...Object.keys(KEPT_AUTH_PATHS)])('%s is not blocked', (path) => {
+    expect(isBlockedPath(`/api/auth${path}`)).toBe(false);
+    expect(isBlockedPath(`/api/auth${path}?x=1`)).toBe(false);
+  });
+
+  // Each used route answers from Better Auth itself: not the block response
+  // (404 with an empty body). No bearer, so no session is touched.
+  it.each([...USED_AUTH_PATHS])('%s answers from Better Auth', async (path) => {
+    const method = methodOf(path);
+    const res = await send(service.publicUrl, `/api/auth${path}`, { method, body: method === 'GET' ? undefined : {} });
+    const body = await res.text();
+    expect({ path, blocked: res.status === 404 && body === '' }).toEqual({ path, blocked: false });
+  });
+
+  it('paths that only start like an unused route are not blocked', () => {
+    for (const path of [
+      '/api/auth/reset-password',
+      '/api/auth/reset-password-x',
+      '/api/auth/callback',
+      '/api/auth/callbacks/google',
+      '/api/auth/ok-x',
+      '/api/auth/error-x',
+      '/api/auth/sign-in/socialx',
+      '/api/auth/get-session',
+    ]) {
+      expect({ path, blocked: isBlockedPath(path) }).toEqual({ path, blocked: false });
+    }
+  });
+
   it('get-session answers for the admin session', async () => {
     const res = await send(service.publicUrl, '/api/auth/get-session', { bearer: adminToken });
     expect(res.status).toBe(200);
@@ -241,6 +320,10 @@ describe('canonicalPath', () => {
         `http://localhost:${port}/api/auth/change-password`,
         ...API_KEY_PATHS.map((path) => `http://localhost:${port}/api/auth${path}`),
         `http://localhost:${port}/api/auth/API-KEY/list`,
+        ...UNUSED_AUTH_PATHS.map((path) => `http://localhost:${port}/api/auth${path}`),
+        `http://localhost:${port}/api/auth/callback/google`,
+        `http://localhost:${port}/api/auth/reset-password/0123456789abcdefghij`,
+        `HTTP://LOCALHOST:${port}/api/auth/Callback/google/`,
       ]) {
         const status = await new Promise<number>((resolve, reject) => {
           const req = request(

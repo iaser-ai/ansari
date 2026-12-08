@@ -11,6 +11,7 @@ import {
   API_KEY_OPTIONS,
   API_KEY_PATHS,
   BLOCKED_AUTH_PATHS,
+  UNUSED_AUTH_PATHS,
   createAuth,
   JWT_EXPIRATION,
   type Auth,
@@ -82,12 +83,20 @@ describe('createAuth() options', () => {
     ]);
   });
 
-  it('disables every admin and api-key endpoint, change-email, update-user and change-password on the router', () => {
+  it('disables every admin and api-key endpoint, change-email, update-user, change-password and the unused routes on the router', () => {
     const adminPaths = Object.values(admin().endpoints).map((e) => e.path);
     expect(adminPaths).toContain('/admin/impersonate-user');
     expect(adminPaths).toContain('/admin/set-role');
-    const blocked = [...adminPaths, ...API_KEY_PATHS, '/change-email', '/update-user', '/change-password'];
-    expect(auth.options.disabledPaths).toEqual(expect.arrayContaining(blocked));
+    const blocked = [
+      ...adminPaths,
+      ...API_KEY_PATHS,
+      '/change-email',
+      '/update-user',
+      '/change-password',
+      ...UNUSED_AUTH_PATHS,
+    ];
+    expect(UNUSED_AUTH_PATHS).toHaveLength(20);
+    expect(auth.options.disabledPaths).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);
   });
