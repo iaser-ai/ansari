@@ -12,6 +12,8 @@ gates:
     approved_at: '2026-12-08T08:07:54.167Z'
   plan-approval:
     status: pending
+    requested_at: '2026-12-08T08:21:34.281Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
   pr:
     status: pending
   verify-approval:
@@ -20,7 +22,7 @@ iteration: 1
 build_complete: true
 history: []
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T08:13:31.040Z'
+updated_at: '2026-12-08T08:21:34.284Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
