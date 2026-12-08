@@ -32,7 +32,7 @@ import { createAppleRevokeAlerts } from '../alerts';
 import { APPLE_WEB_REDIRECT_PATH, revokeAppleIdentity } from '../apple/client';
 import type { AppleRevocation } from '../apple/revocation-config';
 import { ABSOLUTE_FORM, canonicalPath } from '../middleware/blocked-paths';
-import { boundedBody, closeAfterUnreadBody, isJsonMediaType } from '../http/body';
+import { boundedBody, destroyUnreadOnFinish, isJsonMediaType } from '../http/body';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -293,6 +293,10 @@ export function accountRouter({ auth, db }: ServiceDeps, options: AccountRouterO
   // 502 Apple unreachable, refusing or not verifiable (nothing revoked unless
   // the revoke itself was the failing call), with the alert.
   router.post('/apple/revoke', (req, res, next) => {
+    // Every answer on this path, whatever refused it and whether or not the
+    // body was read, ends a body still streaming: the connection is destroyed
+    // once the answer is out, so an endless upload cannot hold it.
+    destroyUnreadOnFinish(req, res);
     if (!apple) {
       res.status(404).end();
       return;
@@ -302,7 +306,10 @@ export function accountRouter({ auth, db }: ServiceDeps, options: AccountRouterO
   router.post(
     '/apple/revoke',
     endpoint(auth, db, 'apple-revoke', async (subject, res, req) => {
-      if (!apple) return;
+      if (!apple) {
+        res.status(404).end();
+        return;
+      }
       const rule = limits.APPLE_REVOKE_PER_USER;
       const hourly = await consumeWindow(db, accountLimitKey(subject.sub, 'apple-revoke:hour'), rule, options.now?.());
       if (hourly.count > rule.max) {
@@ -315,7 +322,6 @@ export function accountRouter({ auth, db }: ServiceDeps, options: AccountRouterO
         ? await boundedBody(req, limits.APPLE_REVOKE_BODY_LIMIT)
         : undefined;
       if (!isRevokeBody(body)) {
-        closeAfterUnreadBody(req, res);
         res.status(400).json(APPLE_REVOKE_INVALID);
         return;
       }

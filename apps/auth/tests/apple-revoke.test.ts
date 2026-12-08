@@ -279,6 +279,22 @@ describe('Apple unreachable or refusing: 502 and the alert', () => {
   });
 });
 
+describe('a client this deployment cannot serve', () => {
+  it('iOS with no bundle id configured (Services ID only): 400, nothing outbound', async () => {
+    const webOnly = await startService({
+      account: { apple: { ...config, bundleIds: [] }, fetch: (input, init) => apple.fetch(input as string, init), appleAlert: () => {} },
+    });
+    try {
+      const user = await appleUser(webOnly);
+      const res = await revoke(webOnly, { jwt: user.jwt, body: body('ios') });
+      expect({ status: res.status, json: res.json }).toEqual({ status: 400, json: APPLE_REVOKE_INVALID });
+      expect(apple.calls).toEqual([]);
+    } finally {
+      await webOnly.close();
+    }
+  });
+});
+
 describe('the web Origin', () => {
   it.each([
     ['no Origin', undefined],
@@ -310,6 +326,22 @@ describe('the order of checks', () => {
     }
     expect(statuses.slice(0, limits.APPLE_REVOKE_PER_USER.max).every((s) => s === 502)).toBe(true);
     expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('the 429 carries X-Retry-After in seconds (phase 7 reads it)', async () => {
+    const user = await appleUser();
+    for (let i = 0; i < limits.APPLE_REVOKE_PER_USER.max; i++) {
+      apple.tokenStatus = 400;
+      await revoke(on, { jwt: user.jwt, body: body('ios') });
+    }
+    const res = await fetch(`${on.publicUrl}${REVOKE_PATH}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${user.jwt}`, 'content-type': 'application/json' },
+      body: body('ios'),
+    });
+    expect(res.status).toBe(429);
+    const seconds = Number(res.headers.get('x-retry-after'));
+    expect(Number.isInteger(seconds) && seconds > 0 && seconds <= 3600).toBe(true);
   });
 
   it('over the account endpoint budget: 429', async () => {
@@ -349,6 +381,58 @@ describe('the media type: the one rule /sign-in/social uses', () => {
     const user = await appleUser();
     await answerFor(user.sub, APPLE_BUNDLE);
     expect((await revoke(on, { jwt: user.jwt, body: body('ios'), contentType })).status).toBe(204);
+  });
+});
+
+/** POST an endless chunked body; resolves with the answer and whether the server then closed the socket. */
+function endless(service: Service, jwt?: string): Promise<{ status: number; json: unknown; closed: boolean }> {
+  const { hostname, port } = new URL(service.publicUrl);
+  return new Promise((resolve, reject) => {
+    let answer: { status: number; json: unknown } | null = null;
+    const req = request(
+      {
+        host: hostname,
+        port: Number(port),
+        method: 'POST',
+        path: REVOKE_PATH,
+        headers: { ...(jwt ? { authorization: `Bearer ${jwt}` } : {}), 'content-type': 'application/json', 'transfer-encoding': 'chunked' },
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c: string) => (text += c));
+        res.on('end', () => {
+          answer = { status: res.statusCode ?? 0, json: text ? JSON.parse(text) : null };
+        });
+      }
+    );
+    const chunk = 'x'.repeat(1024);
+    const timer = setInterval(() => req.write(chunk), 5);
+    req.on('close', () => {
+      clearInterval(timer);
+      if (answer) resolve({ ...answer, closed: true });
+    });
+    req.on('error', () => {
+      /* the server destroys the connection after answering */
+    });
+    req.write('{"code":"');
+    setTimeout(() => {
+      clearInterval(timer);
+      reject(new Error(`connection still open; answer ${JSON.stringify(answer)}`));
+    }, 10_000).unref();
+  });
+}
+
+describe('an endless body is never held open', () => {
+  it('refused before the body is read (revocation off, no JWT): answered, and the connection is closed', async () => {
+    expect(await endless(off)).toMatchObject({ status: 404, closed: true });
+    expect(await endless(on)).toMatchObject({ status: 401, closed: true });
+  });
+
+  it('refused after the body check started (too large): answered 400, and the connection is closed', async () => {
+    const user = await appleUser();
+    expect(await endless(on, user.jwt)).toEqual({ status: 400, json: APPLE_REVOKE_INVALID, closed: true });
+    expect(apple.calls).toEqual([]);
   });
 });
 

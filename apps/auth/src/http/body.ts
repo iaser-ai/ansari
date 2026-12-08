@@ -75,3 +75,14 @@ export function closeAfterUnreadBody(req: Request, res: Response): void {
   res.set('Connection', 'close');
   res.on('finish', () => req.destroy());
 }
+
+/**
+ * For a route that may answer before reading the body (a refused token, a
+ * budget): once the answer is out, a body that is still streaming is ended by
+ * destroying the connection. Registered first, it covers every answer.
+ */
+export function destroyUnreadOnFinish(req: Request, res: Response): void {
+  res.on('finish', () => {
+    if (!req.readableEnded) req.destroy();
+  });
+}
