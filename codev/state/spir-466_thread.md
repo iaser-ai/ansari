@@ -47,3 +47,11 @@
 - S1 now says which refused paths #466 opens: only `/sign-in/social` (POST, exact spelling, ID-token mode). `/callback/:id` and `/error` stay refused. Moving the path out of the blocked list also drops its variant refusal, so the one-spelling rule keeps that cover; the tests that change are named.
 - New constraint: the client never calls `/get-session` (#474 will refuse it); flow is sign-in/social → startSession() → GET /token.
 - D1–D4 and Q5–Q8 untouched, waiting for part 2 (the owner's rulings). Still stopped at spec-approval.
+
+## 2026-12-08 — spec update, part 2a (owner ruled on PR #406: replace)
+
+- New Desired State section 7: #466 supersedes PR #406 and does not start from its branch. Three pieces carried over, each read line by line, changes listed: (a) nonce helper + test (fixed 32 bytes, per-platform source, `unavailable` instead of throws); (b) the iPhone Apple adapter (test switch removed, three results, never throws, names trimmed and bounded to S2); (c) the request shape (nonce now required).
+- Exclusions added where sections 3–5 lacked them: no test switch in the shipped app (with a source scan), cancel only by the provider's own signal, no library error text shown, GIS rendered button only (no prompt / One Tap), no default provider ids. The URL scheme and Google sign-out clearing were already covered.
+- Credit rule recorded: one Co-authored-by trailer for the contributor on commits carrying (a) or (b). Nothing touches PR #406.
+- Note for the architect: the git author name on #406's commits is a machine name, not the contributor's name on their GitHub profile.
+- D1–D4 still open. Stopped at spec-approval.

@@ -235,6 +235,8 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - `token`: the ID token and nonce, ready to post.
   - `canceled`: the person dismissed the sheet. The app shows nothing.
   - `unavailable`: anything else before a token exists (module missing, not configured, Play Services missing, the sheet failed). The app shows "Sign in with {Provider} isn't available right now. Use your email below." and email stays usable.
+  - **A cancel is recognized only by the provider's own cancel signal**: Apple's `ERR_REQUEST_CANCELED` code (or `1001`, `ASAuthorizationError.canceled`), the Google library's cancelled response or its `SIGN_IN_CANCELLED` status code. An error is never classed as a cancel because its message contains "cancel" or any other word; an unrecognized error is `unavailable`, which the person sees.
+  - **No library or browser error text reaches the person.** Every result maps to the fixed copy in this section or section 1. The text of a thrown error is never shown and never chooses the copy.
 - **Build configuration.**
   - The app config becomes dynamic, because the Google plugin's `iosUrlScheme` is the reversed iOS client id, read from `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
   - On iOS the Google SDK raises an exception JavaScript cannot catch when that URL scheme is missing from the binary. Three rules together prevent it: the scheme and the JavaScript read the *same trimmed* variable (blank counts as unset); the JavaScript never starts the iOS sheet without an iOS client id; and the `fingerprint` runtime policy keeps an over-the-air update built with the id off a binary built without the scheme.
@@ -246,11 +248,13 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 ### 4. Web
 
 - **Google**: Google Identity Services returns an ID token to the page, with the nonce passed at initialization. `aud` and `azp` are both the web client id.
+  - **Only Google's rendered button is used.** The prompt flow (One Tap and `google.accounts.id.prompt()`) is not used on any page: it can be suppressed by Google without the person acting (cooldowns after a dismissal, browser settings), so a tap could end in silence, and its moment-notification results do not map cleanly onto `token`, `canceled` and `unavailable`.
 - **Apple**: Sign in with Apple JS in popup mode, with the Services ID as the client id. Apple accepts only registered https origins, so on a plain-http origin the Apple button is not rendered.
 - Both post to the same route through `lib/auth/api.ts`.
+- No provider id has a built-in default. A provider whose id is unset is not offered (section 5), never started with a placeholder id.
 - Google's library renders its own button for the ID-token flow, which may differ from the custom button in `AuthSheet`. The plan shows, with screenshots in light and dark, what the Google button looks like on web, and the owner accepts the look at the plan gate.
 - The two provider scripts load only when the sheet opens, from the providers' own origins. A script that fails to load (offline, blocked by an extension) ends the attempt as `unavailable`. Platform files keep the native modules out of the web bundle and the web scripts out of the native bundle.
-- A dismissed popup or prompt is `canceled`. A popup the browser blocked, or an in-app browser (a social app's web view) in which Google refuses sign-in, is `unavailable`.
+- A dismissed popup is `canceled` only when the provider reports that signal (Apple JS's `popup_closed_by_user` error value); the error's text is never matched. A popup the browser blocked, or an in-app browser (a social app's web view) in which Google refuses sign-in, is `unavailable`.
 - **Response headers.** This work adds no `Content-Security-Policy` and no `Cross-Origin-Opener-Policy`, on the web build or on apps/auth. If either is added later, the popup flows need the following, and the change must be checked against both buttons:
   - Google documents these CSP sources: `script-src https://accounts.google.com/gsi/client`, `frame-src https://accounts.google.com/gsi/`, `connect-src https://accounts.google.com/gsi/`, `style-src https://accounts.google.com/gsi/style`; and a `Cross-Origin-Opener-Policy` of `same-origin-allow-popups` where the browser does not use FedCM, otherwise the popup is blank.
   - Apple's script and popup come from `appleid.cdn-apple.com` and `appleid.apple.com`. Apple's requirements were not checked against its documentation here; the plan checks them before recording them in `arch.md`.
@@ -260,7 +264,8 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 - `lib/auth/api.ts` gains `signInWithProvider(provider, idToken)`, with the fixed copy in section 1, chosen from the status and `code` alone. Unlike the module's other calls it never shows the server's message: better-auth's own text ("account not linked") must not reach a person.
 - `lib/auth/context.tsx` gains `loginWithProvider(provider)`: it runs the platform module, posts the token and calls `startSession(auth, false)`. It is the same principal transition as an email sign-in, the guest-to-account case included.
 - **The flow is `POST /sign-in/social` → `startSession()` → `GET /token`, and nothing else.** The session token comes from the sign-in body, and the user from that body and the JWT. The client never calls `/get-session` for social sign-in or for anything else, because #474 will refuse that path. A test pins the exact request sequence of a social sign-in.
-- **S9.** The app sends only the ID token, the nonce and Apple's first-authorization name. A test pins the exact key set.
+- **S9.** The app sends only the ID token, the nonce and Apple's first-authorization name. A test pins the exact key set. The nonce is required in the client's own types and request builder, not optional; a request without one cannot be built.
+- **No test switch in the shipped app.** No environment variable, build flag or code path in `apps/frontend` makes sign-in return a made-up session, skip a provider, skip the nonce check, simulate an answer or turn sign-out into a no-op. The only switches are the provider ids and `EXPO_PUBLIC_APPLE_SIGN_IN` in section 5's table, which decide whether a button is offered and nothing else. Tests stub at the module boundary inside the test runner (`vi.mock`), never through code compiled into the app. A test scans `apps/frontend` source outside test files for any such switch and is shown to fail on a planted one.
 - `AuthSheet`:
   - A button renders only when its provider is configured for the platform. Every value is trimmed, and blank counts as unset:
 
@@ -287,6 +292,46 @@ A runbook with these steps and no values is part of the work. Values never enter
 - **Apple Developer**: the "Sign in with Apple" capability on the App ID; a Services ID for web with its domains and return URLs; the reset email's sending domain registered with Apple's private email relay (otherwise reset emails to "Hide My Email" addresses are dropped); a Sign in with Apple key only if D3 is a or b.
 - **Each environment** sets the server variables on apps/auth, the `EXPO_PUBLIC_*` variables on the web build, and the same in its EAS environment.
 - **Release order**: apps/auth first, then the web build, then the store builds. The iOS build ships Google and Apple together, never Google alone (Guideline 4.8).
+
+### 7. Prior work: PR #406
+
+PR #406 (`iaser-ai/ansari`, head `c076d3dd`, opened 2026-11-17 against #324 by an outside contributor) implements the app side of social sign-in. It has no server work. **#466 supersedes it** (the owner's ruling, 2026-12-08: replace). #466 writes the app side to this spec's design and does **not** start from #406's branch. #406 is closed when #466 merges; how the contributor is told is the owner's to approve, separately from this work.
+
+**Carried over, and only these three.** Each was read line by line against this spec. The changes below are the ones made in carrying it over; the plan repeats them and adds any found while writing the code.
+
+(a) **The nonce helper and its test** (`lib/auth/crypto.ts`, `crypto.test.ts`):
+
+- `generateNonce` takes no length argument: always 32 bytes, 64 hex characters, inside S2's 32 to 128.
+- The random source is per platform (section 3): Web Crypto on web; on iOS and Android, `expo-crypto`'s native generator, always. #406 prefers `globalThis.crypto` everywhere and falls back to `expo-crypto`.
+- No generator available, the `expo-crypto` module missing, or a native call that throws: the helper reports `unavailable` to its caller and never lets a raw error out. #406's fallback `require` can throw an uncaught module error.
+- `sha256Hex` uses `expo-crypto` on iOS and Android and Web Crypto on web. On failure it reports `unavailable` instead of throwing #406's generic error. The output stays lower-case hex.
+- The test keeps #406's three cases except the custom-length one, which goes with the argument. It adds: the native path draws from `expo-crypto` and never from `Math.random`; no generator gives `unavailable`; the hash of a known nonce equals its published SHA-256.
+
+(b) **The Apple adapter for iPhone** (`lib/auth/nativeApple.ts`; #406's `nativeApple.web.ts` is not taken):
+
+- The test-switch branch (`EXPO_PUBLIC_MOCK_AUTH`) is removed.
+- The adapter returns section 3's three results and never throws. #406 returns `null` for a cancel and throws for everything else; here, a failed lazy import, `isAvailableAsync()` false, a failed nonce or hash, no `identityToken`, and any error that is not Apple's cancel code are all `unavailable`.
+- The cancel check stays a code match (`ERR_REQUEST_CANCELED`, `1001`), as in #406, and returns `canceled`.
+- Scopes (full name, email), the hashed nonce to Apple and the raw nonce to the server stay as #406 has them.
+- The name: each part is trimmed and a blank part is dropped. A part longer than S2's 100 characters is dropped rather than sent, so it cannot fail the sign-in, and the account simply has no name, as when Apple sends none. Only `firstName` and `lastName` are forwarded, and only when Apple returns them.
+
+(c) **The request shape.** #406's body, `{provider, idToken: {token, nonce, user}}`, is section 1's. Two changes: the nonce is required, where #406 sends it only when present; and the name parts are the adapter's cleaned ones. #406's other request code is not taken: its fallback that reads `firstName` from the server's user object, and its handling of errors.
+
+**Not carried over, and excluded by this design.** Each exclusion is written into the section named:
+
+| In #406 | Excluded by |
+|---|---|
+| A test switch compiled into the shipped app (`EXPO_PUBLIC_MOCK_AUTH`), which hands out a made-up session and makes sign-out a no-op | Section 5, "No test switch in the shipped app" |
+| An optional nonce | S2 (nonce required); section 3, Nonce; section 5, S9 |
+| Google on phones without checking the token's nonce (#406 takes `presentExplicitSignIn()`'s token as it comes) | Section 3: a token is used only if its `nonce` claim is this attempt's |
+| Raw library error text shown to the person | Section 3, "No library or browser error text reaches the person"; section 5 (the server's message is never shown) |
+| Google on the web through the prompt flow (One Tap) | Section 4, "Only Google's rendered button is used" |
+| Any error whose text contains "cancel" treated as a silent cancel (#406's web Apple adapter) | Sections 3 and 4: a cancel is only the provider's own cancel signal |
+| A placeholder iOS URL scheme hard-coded in `app.json`, and a built-in default Apple client id on web | Section 3, Build configuration (the scheme is the reversed iOS client id from the same trimmed variable); section 4 (no provider id has a default) |
+
+Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, Build configuration) and clearing Google's remembered account on sign-out and on deletion (section 3, last bullet).
+
+**Credit.** Each commit that carries over (a) or (b) has one `Co-authored-by:` trailer for the contributor, with the name and address from the author field of their commits on #406. It is the only co-author line in this work; no other attribution is added. Nothing in this work comments on, pushes to or closes #406.
 
 ## Success Criteria
 
@@ -319,6 +364,9 @@ A runbook with these steps and no values is part of the work. Values never enter
 - [ ] The resolved dynamic app config equals today's `app.json` in every existing field.
 - [ ] `AuthSheet`: which buttons render per platform and configuration, the busy state, the copy for each failure, and closing on success.
 - [ ] The trimmed-id rule: a blank or padded iOS client id never reaches the iOS sheet.
+- [ ] Carried over from #406 with the changes in section 7: the nonce helper's tests, and the Apple adapter's three results (cancel code only; every other failure `unavailable`; names trimmed, blank or over 100 characters dropped).
+- [ ] No test switch in the shipped app: the source scan finds none and fails on a planted one.
+- [ ] A thrown error whose text contains "cancel" is `unavailable`, not `canceled`, on every platform file.
 
 **On real devices, against staging** (a passing suite is not evidence here; these modules run only on a device)
 
@@ -520,7 +568,7 @@ The spec is written for the strict rule. If the device check shows a platform wi
 
 ## References
 
-- Issue #466 (this work); #324 (superseded); #245 (the sign-in sheet); spec 300 (Better Auth migration); spec 329 (service keys).
+- Issue #466 (this work); #324 (superseded); PR #406 (`iaser-ai/ansari`, head `c076d3dd`, opened 2026-11-17 against #324 by an outside contributor, app side only; superseded by #466, section 7); #245 (the sign-in sheet); spec 300 (Better Auth migration); spec 329 (service keys).
 - `codev/resources/arch.md`, Authentication & Authorization; `codev/resources/lessons-learned.md`, Better Auth migration.
 - better-auth 1.7.29 source, the installed version (first read at 1.7.30; the files below are byte-identical in the two): `dist/api/routes/sign-in.mjs`, `dist/api/routes/callback.mjs`, `dist/api/index.mjs`, `dist/oauth2/link-account.mjs`; `@better-auth/core` 1.7.29: `dist/social-providers/google.mjs`, `dist/social-providers/apple.mjs`, `dist/oauth2/verify-id-token.mjs`.
 - #467 / PR #473 (the better-auth 1.7.29 upgrade and the route classification this spec builds on); #474 (refusing `/get-session`).
