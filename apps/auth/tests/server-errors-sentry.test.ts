@@ -23,6 +23,7 @@ import { limits } from '@ansari/auth';
 import { SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { createApp } from '../src/app';
 import {
+  authHandler,
   createServerErrorReporter,
   scrubbedError,
   unhandledError,
@@ -265,6 +266,45 @@ describe('GET /health with the database down', () => {
   });
 });
 
+// Called directly with a stand-in for auth.handler: Better Auth makes a 5xx
+// Response itself only for an APIError with a 5xx status, which no used route
+// can be driven to here.
+describe('authHandler', () => {
+  it('passes a 5xx Response Better Auth made through untouched, and reports it with its status as the code', async () => {
+    const reports: unknown[][] = [];
+    const made = new Response('{"message":"x"}', { status: 503, headers: { 'content-type': 'application/json' } });
+    const handler = authHandler(async () => made, (...args) => void reports.push(args));
+    expect(await handler(new Request('http://localhost/api/auth/x'))).toBe(made);
+    expect(reports).toHaveLength(1);
+    const [where, err, logAs] = reports[0] as [string, Error & { code: number }, string];
+    expect({ where, name: err.name, code: err.code, logAs }).toEqual({
+      where: 'auth-router',
+      name: 'APIError',
+      code: 503,
+      logAs: 'auth-router answered:',
+    });
+  });
+
+  it('passes an answer under 500 through unreported, and answers a throw with the empty 500', async () => {
+    const reports: unknown[][] = [];
+    const ok = new Response(null, { status: 401 });
+    expect(await authHandler(async () => ok, (...args) => void reports.push(args))(new Request('http://localhost/'))).toBe(ok);
+    expect(reports).toEqual([]);
+    const thrown = await authHandler(
+      async () => {
+        throw driverError();
+      },
+      (...args) => void reports.push(args)
+    )(new Request('http://localhost/'));
+    expect({ status: thrown.status, body: await thrown.text(), headers: [...thrown.headers.keys()] }).toEqual({
+      status: 500,
+      body: '',
+      headers: [],
+    });
+    expect(reports.map(([where]) => where)).toEqual(['auth-router']);
+  });
+});
+
 // Reached by an error a middleware or a route throws into Express's error
 // chain (none does today); called directly, as Express calls it.
 describe('unhandledError, the last Express middleware', () => {
@@ -366,13 +406,15 @@ describe('the floor on events: one per place per window, every 5xx still logged'
     return { report, sent, advance: (ms: number) => void (now += ms) };
   }
 
-  it('50 failures at one place in one window are one event; the next window carries suppressed: 49', () => {
+  it('50 failures at one place in one window are one event and 50 log lines; the next window carries suppressed: 49', () => {
     const { report, sent, advance } = recorder();
+    const logsBefore = output.length;
     for (let i = 0; i < 50; i++) {
       report('auth-router', driverError());
       advance(WINDOW_MS / 100);
     }
     expect(sent.map(({ where, suppressed }) => ({ where, suppressed }))).toEqual([{ where: 'auth-router', suppressed: 0 }]);
+    expect(output.slice(logsBefore)).toEqual(Array(50).fill("auth-router failed: { name: 'Error', code: 'XX000' }"));
     advance(WINDOW_MS);
     report('auth-router', driverError());
     expect(sent.map(({ where, suppressed }) => ({ where, suppressed }))).toEqual([
@@ -383,6 +425,13 @@ describe('the floor on events: one per place per window, every 5xx still logged'
     advance(WINDOW_MS);
     report('auth-router', driverError());
     expect(sent.at(-1)?.suppressed).toBe(0);
+  });
+
+  it('logs under the label it is given, {name, code} only', () => {
+    const { report } = recorder();
+    const logsBefore = output.length;
+    report('health', driverError(), 'health: auth database unreachable');
+    expect(output.slice(logsBefore)).toEqual(["health: auth database unreachable { name: 'Error', code: 'XX000' }"]);
   });
 
   it('a different place in the same window still sends', () => {

@@ -26,7 +26,7 @@
 // Better Auth's handler path, so no router per-IP rule applies: the WhatsApp
 // service calls from one egress IP, and the key's own limits and the per-user
 // budget are the throttle.
-import { consumeWindow, limits, redactError, serviceUsers, whatsapp, type Environment } from '@ansari/auth';
+import { consumeWindow, limits, serviceUsers, whatsapp, type Environment } from '@ansari/auth';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 
 import {
@@ -116,8 +116,7 @@ export function whatsappRouter(
   }
 
   function fail(res: Response, err: unknown): void {
-    console.error('whatsapp exchange failed:', err instanceof Error ? redactError(err) : { name: 'unknown' });
-    reportServerError(WHATSAPP_EXCHANGE, err);
+    reportServerError(WHATSAPP_EXCHANGE, err, 'whatsapp exchange failed:');
     if (!res.headersSent) internalError(res);
   }
 

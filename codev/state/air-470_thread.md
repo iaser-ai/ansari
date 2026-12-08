@@ -40,3 +40,13 @@ Escalated to the architect with options; waiting.
   drizzle's DrizzleQueryError both have header === String(err) and keep frames; tests use the installed classes.
   No 'Error: ' + message fallback added, since nothing here needs it.
 - Mutations: always-send, no suppressed count, one tally key for all places, ineligible re-reported: each caught.
+
+## 2026-12-09 — owner: one helper for log + report
+- The reporter now logs too: `report(where, err, logAs?)` writes `<logAs> {name, code}` for every 5xx (default
+  `<where> failed:`), then floors the Sentry event. Every route and handler makes one call; the routes keep their
+  existing log text through `logAs`. No route calls console.error for a 5xx any more. The exchange's user-gone and
+  unhandled-outcome 500s now get a log line they lacked.
+- Direct authHandler tests for its 5xx-Response pass-through (untested until now) and the empty 500 on a throw.
+- Mutation: dropping the helper's log line fails 10 tests.
+- limits.test.ts's two 30 s timeouts in a full local run are load: both take ~9.8 s alone, the same on the parent.
+- Owner asked whether apps/api needs the same: yes, as its own issue; details sent to the architect privately.

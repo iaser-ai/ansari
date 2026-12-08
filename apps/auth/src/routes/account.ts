@@ -21,7 +21,7 @@ import { Router, type Request, type Response } from 'express';
 import { createLocalJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import type { ServiceDeps } from '../app';
-import { errorMeta, type ReportServerError } from '../server-errors';
+import type { ReportServerError } from '../server-errors';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -139,8 +139,7 @@ function endpoint(auth: Auth, db: Db, reportServerError: ReportServerError, name
       }
       await handler(subject, res);
     } catch (err) {
-      console.error(`account ${name} failed:`, errorMeta(err));
-      reportServerError(`account-${name}`, err);
+      reportServerError(`account-${name}`, err, `account ${name} failed:`);
       if (!res.headersSent) res.status(500).json({ message: 'Internal error' });
     }
   };

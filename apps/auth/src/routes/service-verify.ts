@@ -51,7 +51,7 @@
 // so no response carries an `Access-Control-*` header. It is outside Better
 // Auth's handler path, so no router per-IP rule applies: apps/api calls from
 // its egress IP.
-import { limits, redactError, serviceUsers, type Environment } from '@ansari/auth';
+import { limits, serviceUsers, type Environment } from '@ansari/auth';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 
 import { createVerifyAlerts, type KeyRefusalCode, type VerifyAlerts } from '../alerts';
@@ -194,8 +194,7 @@ export function serviceVerifyRouter(
   const router = Router();
 
   function fail(res: Response, service: ServedService | null, err: unknown): void {
-    console.error(`${logName(service)} key verify failed:`, err instanceof Error ? redactError(err) : { name: 'unknown' });
-    reportServerError(`${logName(service)}-key-verify`, err);
+    reportServerError(`${logName(service)}-key-verify`, err, `${logName(service)} key verify failed:`);
     if (!res.headersSent) internalError(res);
   }
 

@@ -59,8 +59,12 @@ export function scrubbedError(where: string, err: unknown): Error {
   return scrubbed;
 }
 
-/** Reports one 5xx answered at `where`; the reporter decides whether it is an event. */
-export type ReportServerError = (where: string, err: unknown) => void;
+/**
+ * The one call for a 5xx answered at `where`: always one log line,
+ * `<logAs> {name, code}` (`<where> failed:` by default), and a Sentry event
+ * when the floor lets it through.
+ */
+export type ReportServerError = (where: string, err: unknown, logAs?: string) => void;
 
 /** What one floored event carries: the scrubbed error and how many 5xx at `where` were held back before it. */
 export type ServerErrorEvent = { where: string; error: Error; suppressed: number };
@@ -90,7 +94,8 @@ export function createServerErrorReporter({
 }: ServerErrorReporterOptions = {}): ReportServerError {
   const tally = createFixedWindowTally(windowMs, now);
   const suppressed = new Map<string, number>();
-  return (where, err) => {
+  return (where, err, logAs = `${where} failed:`) => {
+    console.error(logAs, errorMeta(err));
     if (!tally(where, 1)) {
       suppressed.set(where, (suppressed.get(where) ?? 0) + 1);
       return;
@@ -105,11 +110,11 @@ export const AUTH_ROUTER = 'auth-router';
 type FetchHandler = (request: globalThis.Request) => Promise<globalThis.Response>;
 
 /**
- * Better Auth's handler, for `toNodeHandler`. A throw is logged `{name, code}`
- * only, reported to `report`, and answered with better-call's own empty 500 (no
+ * Better Auth's handler, for `toNodeHandler`. A throw goes to `report` (logged
+ * `{name, code}` only, and floored to Sentry), and answered with better-call's own empty 500 (no
  * body, no headers), so no client sees a change. An answer Better Auth made
  * passes through untouched; one of 500 or more (an APIError with a 5xx
- * status) is logged by status and reported. Nothing has been written to
+ * status) goes to `report` with its status as the code. Nothing has been written to
  * the socket when the handler settles (`toNodeHandler` writes the Response
  * after), so this can never send a second answer. Exported so one path can
  * wrap it (#466).
@@ -120,13 +125,11 @@ export function authHandler(handle: FetchHandler, report: ReportServerError): Fe
     try {
       response = await handle(request);
     } catch (err) {
-      console.error(`${AUTH_ROUTER} failed:`, errorMeta(err));
       report(AUTH_ROUTER, err);
       return new globalThis.Response(null, { status: 500, statusText: 'Internal Server Error' });
     }
     if (response.status >= 500) {
-      console.error(`${AUTH_ROUTER} answered ${response.status}`);
-      report(AUTH_ROUTER, Object.assign(new Error(), { name: 'APIError', code: response.status }));
+      report(AUTH_ROUTER, Object.assign(new Error(), { name: 'APIError', code: response.status }), `${AUTH_ROUTER} answered:`);
     }
     return response;
   };
@@ -142,7 +145,7 @@ export const EXPRESS = 'express';
 
 /**
  * The last middleware. A 4xx error goes on to Express's own handler as it is.
- * A 5xx is logged `{name, code}`, reported, and handed on scrubbed, so
+ * A 5xx goes to `report` and is handed on scrubbed, so
  * Express answers it exactly as before (in production its body is the status
  * text alone) but its own log line carries no message. When the answer has
  * already started, Express ends the socket; nothing here writes.
@@ -151,7 +154,6 @@ export function unhandledError(report: ReportServerError) {
   return (err: unknown, _req: Request, _res: Response, next: NextFunction): void => {
     const status = statusOf(err);
     if (status < 500) return next(err);
-    console.error(`${EXPRESS} failed:`, errorMeta(err));
     report(EXPRESS, err);
     next(Object.assign(scrubbedError(EXPRESS, err), { status }));
   };
