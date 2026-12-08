@@ -23,11 +23,11 @@ plan_phases:
     status: complete
   - id: phase_7
     title: Deletion with Apple on web and iOS
-    status: in_progress
+    status: complete
   - id: phase_8
     title: Docs, operator runbook and release steps
-    status: pending
-current_plan_phase: phase_7
+    status: in_progress
+current_plan_phase: phase_8
 gates:
   spec-approval:
     status: approved
@@ -43,8 +43,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -302,7 +302,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter3-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T18:13:58.629Z'
+updated_at: '2026-12-08T18:14:00.608Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -328,6 +328,8 @@ context_refreshes:
   - boundary: plan-phase:phase_7
     at: '2026-12-08T17:19:29.422Z'
     acknowledged_at: '2026-12-08T17:20:25.907Z'
+  - boundary: plan-phase:phase_8
+    at: '2026-12-08T18:14:00.607Z'
 force_advanced:
   phase: phase_7
   iteration: 3
