@@ -145,7 +145,7 @@ function presentedKey(body: unknown): { key: string; service: ServedService } | 
 
 /**
  * How long until a rate-limited key's window frees, in whole milliseconds, from
- * the plugin's refusal. In 1.7.7 the plugin throws the wait under `details`
+ * the plugin's refusal. In 1.7.29, as in 1.7.7, the plugin throws the wait under `details`
  * and verifyApiKey spreads the error body, so it is at `error.details.tryAgainIn`,
  * outside the plugin's return type: read through `unknown`, never a cast. Zero
  * or more (the plugin reports 0 at the exact edge of a window), and never

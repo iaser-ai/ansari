@@ -540,6 +540,43 @@ the exact answer shapes it knows, and the two services deploy independently, so 
 to any verify answer on auth turns every `mcp-complete` and chat-completions request into 503 until
 `backend` knows it: `backend` accepting the new shape first, then auth sending it.
 
+## The better-auth upgrade release (#467)
+
+One release, done once per environment: staging when the PR merges to `develop`, production at
+the promotion that carries it. `better-auth`, `@better-auth/expo` and `@better-auth/api-key` move
+from 1.7.7 to 1.7.29, and Better Auth's router stops answering the routes no Ansari client calls.
+**No migration** (`drizzle-kit generate` finds nothing; `DEPLOYED_THROUGH` and
+`AUTH_DEPLOYED_THROUGH` do not move), **no new env var, no key to issue.** auth carries the change;
+`backend` redeploys too, because it watches `packages/**`, though its code does not change.
+
+**Routes refused by this release** (each answers an empty 404): `/account-info`, `/callback/*`,
+`/delete-user`, `/delete-user/callback`, `/error`, `/expo-authorization-proxy`,
+`/get-access-token`, `/link-social`, `/list-accounts`, `/list-sessions`, `/ok`, `/refresh-token`,
+`/reset-password/*` (the bare `POST /reset-password` stays), `/revoke-other-sessions`,
+`/revoke-session`, `/revoke-sessions`, `/send-verification-email`, `/sign-in/social`,
+`/unlink-account`, `/update-session`, `/verify-email`, `/verify-password`, all under Better Auth's
+base path. `/sign-in/social` and `/callback/*` open again with social sign-in (#466).
+
+1. **Merge** (staging) or **promote** (production, the standard checklist above). Watch auth and
+   `backend` reach a live deployment at the release commit; their order does not matter.
+2. **Check**, on the new version, and record what was run, by whom and the result in
+   `codev/reviews/467-upgrade-better-auth-to-the-lat.md`:
+   - the released mobile app signs in, refreshes and resets a password (through `backend`'s
+     `/v2/users` layer);
+   - the web app signs in, signs up, resets a password, signs out and deletes an account;
+   - `curl -fsS https://<auth domain>/api/auth/jwks` answers 200 with a key, and a signed-in
+     request to `backend` is served;
+   - an API-key request to `/v1/chat/completions` and an MCP request to `/v2/mcp-complete` are
+     verified;
+   - an admin request is authorized;
+   - a refused route answers an empty 404: `GET /ok`, under the same base path as the JWKS.
+   On production, run the same checks where they are safe there (no account deletion except a
+   test account's).
+
+**Rollback:** revert the merge commit (or redeploy auth's and `backend`'s previous deployments,
+below). There is no data change to undo: the schema is the same at both versions, and the
+refused routes come back with the previous code.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

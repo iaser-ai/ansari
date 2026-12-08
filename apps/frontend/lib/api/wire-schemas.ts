@@ -137,7 +137,7 @@ export const sharedDocumentsSchema = z.object({
   ),
 });
 
-// --- Auth (apps/auth, better-auth 1.7.7) -------------------------------------
+// --- Auth (apps/auth, better-auth 1.7.29) ------------------------------------
 
 /**
  * `POST /api/auth/sign-in/email` and `POST /api/auth/sign-up/email`. `token`

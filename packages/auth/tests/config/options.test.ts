@@ -11,6 +11,7 @@ import {
   API_KEY_OPTIONS,
   API_KEY_PATHS,
   BLOCKED_AUTH_PATHS,
+  UNUSED_AUTH_PATHS,
   createAuth,
   JWT_EXPIRATION,
   type Auth,
@@ -62,6 +63,17 @@ describe('createAuth() options', () => {
     expect(ep?.requireEmailVerification).toBeUndefined();
   });
 
+  // The router awaits `ctx.checkSchema()` before every routed request (better-auth
+  // 1.7.29 dist/api/index.mjs:172); the drizzle adapter's check compares schema.ts
+  // with the model better-auth expects. It must be on, so it cannot pass by not
+  // running, and it must find nothing (#467).
+  it('keeps the request-time schema check on, and schema.ts passes it', async () => {
+    expect(auth.options.advanced?.database).not.toHaveProperty('validateSchema');
+    const context = (await auth.$context) as { checkSchema?: () => Promise<void> | undefined };
+    expect(typeof context.checkSchema).toBe('function');
+    await expect(Promise.resolve(context.checkSchema?.())).resolves.toBeUndefined();
+  });
+
   it('keeps sessions 30 days, refreshed after 1 day', () => {
     expect(auth.options.session).toMatchObject({ expiresIn: 30 * 86_400, updateAge: 86_400 });
   });
@@ -82,12 +94,20 @@ describe('createAuth() options', () => {
     ]);
   });
 
-  it('disables every admin and api-key endpoint, change-email, update-user and change-password on the router', () => {
+  it('disables every admin and api-key endpoint, change-email, update-user, change-password and the unused routes on the router', () => {
     const adminPaths = Object.values(admin().endpoints).map((e) => e.path);
     expect(adminPaths).toContain('/admin/impersonate-user');
     expect(adminPaths).toContain('/admin/set-role');
-    const blocked = [...adminPaths, ...API_KEY_PATHS, '/change-email', '/update-user', '/change-password'];
-    expect(auth.options.disabledPaths).toEqual(expect.arrayContaining(blocked));
+    const blocked = [
+      ...adminPaths,
+      ...API_KEY_PATHS,
+      '/change-email',
+      '/update-user',
+      '/change-password',
+      ...UNUSED_AUTH_PATHS,
+    ];
+    expect(UNUSED_AUTH_PATHS).toHaveLength(20);
+    expect(auth.options.disabledPaths).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);
   });

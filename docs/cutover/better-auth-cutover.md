@@ -301,7 +301,7 @@ makes the drop fail fast instead of queueing behind the live service's queries.
 
 **Restart after the re-apply: not needed, from the code.** The running process keeps its
 connection pool. Our code makes no named prepared statements (no `.prepare(` under
-`packages/auth/src` or `apps/auth/src`). better-auth (1.7.7) reads the signing key from
+`packages/auth/src` or `apps/auth/src`). better-auth (1.7.7, and still at 1.7.29) reads the signing key from
 `auth.jwks` on every sign (`plugins/jwt/sign.mjs`, through its adapter), and its JWKS endpoint
 creates a new key pair when the table is empty (`plugins/jwt/index.mjs`). The drop empties
 `auth.jwks` and every session. [`release-record.md`](release-record.md)'s JWKS 500 before the

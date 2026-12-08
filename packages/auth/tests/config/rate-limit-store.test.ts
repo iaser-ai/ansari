@@ -103,9 +103,9 @@ describe("better-auth's pruner keeps apps/auth rows for the longest window", () 
       { key: 'email:keep|/request-password-reset', count: 3, lastRequest: now - 30 * 60_000 },
       { key: 'email:gone|/request-password-reset', count: 3, lastRequest: now - 2 * 3_600_000 },
       // An expired router row: the next request from this IP resets it, which prunes.
-      { key: '203.0.113.201|/ok', count: 5, lastRequest: now - 2 * 60_000 },
+      { key: '203.0.113.201|/jwks', count: 5, lastRequest: now - 2 * 60_000 },
     ]);
-    await call(auth, '/ok', { ip: '203.0.113.201' });
+    await call(auth, '/jwks', { ip: '203.0.113.201' });
     expect(await row('email:gone|/request-password-reset')).toBeUndefined();
     expect(await row('email:keep|/request-password-reset')).toBeDefined();
   });
