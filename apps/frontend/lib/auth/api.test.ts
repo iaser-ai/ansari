@@ -351,3 +351,57 @@ describe('signInWithProvider (#466, section 1 and S9)', () => {
     expect(error.message).toBe("Couldn't sign in with Apple. Use your email below.");
   });
 });
+
+describe('the account endpoints for deletion with Apple (#466, S10)', () => {
+  it("appleLinked: GET {auth}/api/account/me with the caller's own JWT; the boolean read as it is", async () => {
+    reply = () => json(200, { id: 'u1', apple_linked: true });
+    expect(await api.appleLinked('the-jwt')).toBe('linked');
+    expect(calls[0]?.url).toBe(`${AUTH}/api/account/me`);
+    expect(calls[0]?.init.method).toBe('GET');
+    expect(new Headers(calls[0]?.init.headers).get('authorization')).toBe('Bearer the-jwt');
+    reply = () => json(200, { id: 'u1', apple_linked: false });
+    expect(await api.appleLinked('the-jwt')).toBe('not-linked');
+    // A server from before #466 sends no field: nothing to disconnect.
+    reply = () => json(200, { id: 'u1' });
+    expect(await api.appleLinked('the-jwt')).toBe('not-linked');
+  });
+
+  it.each([
+    ['a 401', () => json(401, {})],
+    ['a 5xx', () => json(503, {})],
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a field that is not a boolean', () => json(200, { apple_linked: 'yes' })],
+  ])('appleLinked: %s is unknown, never "not linked"', async (_label, response) => {
+    reply = response as () => Response;
+    expect(await api.appleLinked('the-jwt')).toBe('unknown');
+  });
+
+  it('revokeApple: POST {auth}/api/account/apple/revoke with exactly {code, client}, the JWT, JSON', async () => {
+    reply = () => new Response(null, { status: 204 });
+    expect(await api.revokeApple('the-jwt', 'apple-code', 'web')).toEqual({ kind: 'revoked' });
+    const [call] = calls;
+    expect(call?.url).toBe(`${AUTH}/api/account/apple/revoke`);
+    expect(call?.init.method).toBe('POST');
+    const headers = new Headers(call?.init.headers);
+    expect(headers.get('authorization')).toBe('Bearer the-jwt');
+    expect(headers.get('content-type')).toBe('application/json');
+    expect(JSON.parse(String(call?.init.body))).toEqual({ code: 'apple-code', client: 'web' });
+    expect(Object.keys(JSON.parse(String(call?.init.body)))).toEqual(['code', 'client']);
+  });
+
+  it('revokeApple: a refusal is carried as status, code and X-Retry-After, never its message', async () => {
+    reply = () => json(409, { code: 'APPLE_ID_MISMATCH', message: 'secret server text' });
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 409, code: 'APPLE_ID_MISMATCH' });
+    reply = () => json(429, { message: 'Too many requests' }, { 'X-Retry-After': '120' });
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 429, retryAfterSeconds: 120 });
+    reply = () => new Response(null, { status: 404 });
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 404 });
+    reply = () => json(429, {}, { 'X-Retry-After': 'soon' });
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'answered', status: 429 });
+  });
+
+  it('revokeApple: no answer is no-answer, and nothing throws', async () => {
+    reply = () => Promise.reject(new TypeError('Failed to fetch'));
+    expect(await api.revokeApple('j', 'c', 'ios')).toEqual({ kind: 'no-answer' });
+  });
+});

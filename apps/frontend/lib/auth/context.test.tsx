@@ -955,3 +955,44 @@ describe("sign-out clears Google's remembered account (#466)", () => {
     expect(clearGoogleAccount).not.toHaveBeenCalled();
   });
 });
+
+describe("account deletion clears Google's remembered account (#466)", () => {
+  async function mountSignedIn() {
+    loadSessionMock.mockResolvedValueOnce({
+      accessToken: 'jwt',
+      sessionToken: 'live-session',
+      firstName: 'Real',
+      lastName: 'User',
+      isGuest: false,
+    });
+    await mount();
+  }
+
+  it('a successful deletion asks the Google SDK to forget its account', async () => {
+    await mountSignedIn();
+    await act(async () => {
+      await authApi.deleteAccount();
+    });
+    expect(deleteAccountRequest).toHaveBeenCalledTimes(1);
+    expect(clearGoogleAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('a deletion that fails does not', async () => {
+    await mountSignedIn();
+    deleteAccountRequest.mockRejectedValueOnce(new Error('lost response'));
+    await act(async () => {
+      await authApi.deleteAccount().catch(() => {});
+    });
+    expect(clearGoogleAccount).not.toHaveBeenCalled();
+  });
+
+  it('freshAccountToken mints a JWT for the account', async () => {
+    await mountSignedIn();
+    let token = '';
+    await act(async () => {
+      token = await authApi.freshAccountToken();
+    });
+    expect(token).toBe('jwt-for-live-session');
+    expect(mintJwt).toHaveBeenCalledWith('live-session');
+  });
+});

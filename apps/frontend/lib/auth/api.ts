@@ -157,6 +157,24 @@ export function providerSignInBody(provider: ProviderName, idToken: ProviderIdTo
   };
 }
 
+/**
+ * Whether the caller's own account has an Apple identity that can be
+ * disconnected at deletion (S10's `apple_linked`). `unknown` when it could
+ * not be read; the deletion flow then deletes as today (spec section 5).
+ */
+export type AppleLinked = 'linked' | 'not-linked' | 'unknown';
+
+/**
+ * The answer to `POST /api/account/apple/revoke`, as the deletion flow needs
+ * it. A status (and `code`, and `X-Retry-After` in seconds) is carried as
+ * given; what each one means is decided in `lib/auth/delete-with-apple.ts`.
+ * The server's message is never read.
+ */
+export type AppleRevokeAnswer =
+  | { kind: 'revoked' }
+  | { kind: 'answered'; status: number; code?: string; retryAfterSeconds?: number }
+  | { kind: 'no-answer' };
+
 /** better-auth's error body is `{code, message}`. */
 function serverMessage(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
@@ -190,6 +208,13 @@ export interface AuthApi {
    * is an `AuthError` carrying section 1's fixed copy.
    */
   signInWithProvider(provider: ProviderName, idToken: ProviderIdToken): Promise<AuthSession>;
+  /** `apple_linked` from `GET /api/account/me`, with the caller's own JWT. */
+  appleLinked(jwt: string): Promise<AppleLinked>;
+  /**
+   * Disconnects the caller's own Apple identity (S10) with a fresh Apple
+   * authorization code. The body is exactly `{code, client}`. Never throws.
+   */
+  revokeApple(jwt: string, code: string, client: 'ios' | 'web'): Promise<AppleRevokeAnswer>;
   /** A fresh apps/api JWT for a live session. */
   mintJwt(sessionToken: string): Promise<string>;
   signOut(sessionToken: string): Promise<void>;
@@ -258,6 +283,47 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         return toSession(raw);
       } catch (error) {
         throw providerError(error, provider);
+      }
+    },
+
+    async appleLinked(jwt) {
+      try {
+        const raw = await customFetch<unknown>(`${baseUrl}/api/account/me`, {
+          method: 'GET',
+          headers: { 'X-Ansari-Client': clientId, authorization: `Bearer ${jwt}` },
+        });
+        const linked = (raw as { apple_linked?: unknown } | null)?.apple_linked;
+        if (linked === true) return 'linked';
+        if (linked === false || linked === undefined) return 'not-linked';
+        return 'unknown';
+      } catch {
+        return 'unknown';
+      }
+    },
+
+    async revokeApple(jwt, code, client) {
+      try {
+        await customFetch<unknown>(`${baseUrl}/api/account/apple/revoke`, {
+          method: 'POST',
+          headers: {
+            'X-Ansari-Client': clientId,
+            authorization: `Bearer ${jwt}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ code, client }),
+        });
+        return { kind: 'revoked' };
+      } catch (error) {
+        if (!(error instanceof ApiError)) return { kind: 'no-answer' };
+        const code = errorCode(error.data);
+        const header = error.headers?.get('x-retry-after');
+        const retryAfter = header == null || header.trim() === '' ? NaN : Number(header);
+        return {
+          kind: 'answered',
+          status: error.status,
+          ...(code ? { code } : {}),
+          ...(Number.isFinite(retryAfter) && retryAfter >= 0 ? { retryAfterSeconds: retryAfter } : {}),
+        };
       }
     },
 

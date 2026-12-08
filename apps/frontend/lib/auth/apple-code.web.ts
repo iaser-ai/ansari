@@ -1,0 +1,49 @@
+/**
+ * A fresh Apple authorization code on the web (S10): the same Apple JS popup
+ * as sign-in, with the Services ID, and `redirectURI` = this page's origin +
+ * `/auth/apple`. apps/auth sends the same URI when it exchanges the code, and
+ * the request's Origin must be one of its CORS origins. No scope is asked
+ * for, and no nonce (apps/auth checks the code's ID token without one). On a plain-http page, or with no Services ID, Apple JS cannot run, so
+ * revocation is not offered and the account is deleted as today.
+ * It never throws.
+ */
+import { APPLE_WEB_REDIRECT_PATH } from './apple-web';
+import { appleAuth, APPLE_JS_URL, isAppleCancel } from './providers/apple.web';
+import type { ProviderIds } from './providers/config';
+import { loadScript } from './providers/load-script';
+
+export type { AppleCodeResult } from './apple-code';
+import type { AppleCodeResult } from './apple-code';
+
+export const APPLE_REVOKE_CLIENT: 'ios' | 'web' | null = 'web';
+
+export function appleCodeOffered(ids: ProviderIds): boolean {
+  return (
+    ids.appleServicesId !== null &&
+    typeof window !== 'undefined' &&
+    window.location?.protocol === 'https:'
+  );
+}
+
+export async function requestAppleCode(ids: ProviderIds): Promise<AppleCodeResult> {
+  if (!appleCodeOffered(ids) || !ids.appleServicesId) return { kind: 'not-offered' };
+  try {
+    let auth = appleAuth();
+    if (!auth) {
+      await loadScript(APPLE_JS_URL);
+      auth = appleAuth();
+    }
+    if (!auth) return { kind: 'unavailable' };
+    auth.init({
+      clientId: ids.appleServicesId,
+      redirectURI: `${window.location.origin}${APPLE_WEB_REDIRECT_PATH}`,
+      usePopup: true,
+    });
+    const response = await auth.signIn();
+    const code = response?.authorization?.code;
+    if (typeof code !== 'string' || !code) return { kind: 'unavailable' };
+    return { kind: 'code', code };
+  } catch (error) {
+    return isAppleCancel(error) ? { kind: 'canceled' } : { kind: 'unavailable' };
+  }
+}

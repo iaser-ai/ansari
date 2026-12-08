@@ -279,3 +279,19 @@
   - .env.local.example documents the 4.8 failure.
 - Phase 6 DONE (porch force-advanced at the ceiling; the architect read f09633b8 and accepted it). FOR PHASE 8: arch.md and lessons-learned (the SDK-upgrade entry) say that app.config.ts reaches Expo's mergeContents by an internal path and copies the Google plugin's three Podfile lines, so an Expo or Google-library upgrade must re-run app.config.test.ts's prebuild test and re-read the plugin; that test fails first.
 - Next: phase 7 (deletion with Apple, web and iOS).
+
+## Phase 7 — deletion with Apple, web and iOS (resume note)
+
+- Built:
+  - lib/auth/api.ts: appleLinked(jwt), unreadable is 'unknown' and never 'not-linked'; revokeApple(jwt, code, client), exactly {code, client}, with a typed answer: revoked, a status with its code and X-Retry-After, or no answer.
+  - lib/auth/apple-code{.web,.ios,}.ts: a fresh code. Web: the Apple JS popup with no scope and no nonce, offered on https with a Services ID. iOS: signInAsync with no scopes, offered when EXPO_PUBLIC_APPLE_SIGN_IN is true, reusing apple.ios.ts's lazy loader. Elsewhere: not offered.
+  - lib/auth/delete-with-apple.ts: section 5's table, one rule per answer.
+  - context.tsx: freshAccountToken shares one function with deleteAccount's fresh-JWT step; a successful deletion clears Google's remembered account.
+  - app/delete-account.tsx: reads apple_linked when the page opens (only where an Apple sheet exists); the apple-choice state (try again, which 429 omits past 60 s, or delete without disconnecting); a revoke followed by a failed delete retries the delete with no new code.
+- FOUND by tests: with no X-Retry-After header, Number(null) read as 0. Fixed.
+- Tests:
+  - delete-with-apple.test.ts, one row per answer: 204, 400, 401, 404, 409, 429 (none/60/61/3600 s), 502, 503, 403, 413, no answer; plus cancel, unavailable, not offered, not linked, unknown, skip, and the failures around the revoke;
+  - DeleteAccountScreen.apple.test.tsx, the same rules on the page;
+  - delete-with-apple.sequence.test.tsx, the real context and clients on a recording fetch: the order /token, revoke, /token, DELETE, and apps/api's DELETE byte-identical with and without Apple;
+  - apple-code tests, client tests, and the context's Google clearing on deletion.
+- Frontend: 90 files, 1125 tests.

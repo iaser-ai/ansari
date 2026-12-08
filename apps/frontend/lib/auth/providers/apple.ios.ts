@@ -28,7 +28,8 @@ export const APPLE_CANCEL_CODES: readonly unknown[] = ['ERR_REQUEST_CANCELED', 1
 
 type AppleAuthentication = typeof import('expo-apple-authentication');
 
-async function loadAppleAuthentication(): Promise<AppleAuthentication | null> {
+/** Apple's module, loaded on first use; null when it cannot be (an older binary). */
+export async function loadAppleAuthentication(): Promise<AppleAuthentication | null> {
   try {
     return await import('expo-apple-authentication');
   } catch {

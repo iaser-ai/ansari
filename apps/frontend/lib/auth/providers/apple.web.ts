@@ -29,23 +29,25 @@ interface AppleSignInResponse {
   user?: { name?: { firstName?: unknown; lastName?: unknown } };
 }
 
-interface AppleIdAuth {
+export interface AppleIdAuth {
   init(config: {
     clientId: string;
-    scope: string;
+    /** Sign-in asks for name and email; the deletion code asks for nothing. */
+    scope?: string;
     redirectURI: string;
     usePopup: boolean;
-    nonce: string;
+    /** Sign-in only: the deletion code's ID token is checked without one (S10). */
+    nonce?: string;
   }): void;
   signIn(): Promise<AppleSignInResponse>;
 }
 
-function appleAuth(): AppleIdAuth | undefined {
+export function appleAuth(): AppleIdAuth | undefined {
   if (typeof window === 'undefined') return undefined;
   return (window as unknown as { AppleID?: { auth?: AppleIdAuth } }).AppleID?.auth;
 }
 
-function isAppleCancel(error: unknown): boolean {
+export function isAppleCancel(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
