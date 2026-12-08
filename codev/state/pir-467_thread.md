@@ -94,3 +94,18 @@
   with no redirect and leave the token unspent; `/reset-password/`, `//`, `RESET-PASSWORD` and
   `Reset-Password/` pass the middleware and Better Auth answers an empty 404 without spending the
   token. Those four were also run against the pre-change middleware: 5 of 5 pass, same answer.
+- Phase 3 committed as 0a538424 (whole suite green: api 1767+3 skipped, @ansari/auth 343,
+  ansari-auth 807, whatsapp 1086, eval 145, frontend 813, repo-scans 17; lint and typecheck 0).
+
+## 2026-12-08 phase 4
+
+- Schema: `drizzle-kit generate` → "No schema changes, nothing to migrate"; `getAuthTables()`
+  identical at 1.7.7, 1.7.29, 1.7.30. New assertion in `options.test.ts`: `validateSchema` is
+  not set and the router's `ctx.checkSchema()` resolves clean against `schema.ts`. Negative
+  proofs: `validateSchema: false` → fails; `users.banned` removed from `schema.ts` → fails with
+  SCHEMA_MISMATCH missing-column users.banned. Both restored. (Dropping the column in the
+  database instead does not trip it: the drizzle adapter's check compares schema.ts with the
+  model, not the live database; the auth-schema tests cover the database.)
+- Docs: arch.md (the route classification rule), lessons-learned.md (four 1.7.7 entries marked
+  still true at 1.7.29 where a passing test pins them; new #467 section), lessons-critical.md
+  map line, RELEASE.md "The better-auth upgrade release (#467)"; release-doc test 17/17.
