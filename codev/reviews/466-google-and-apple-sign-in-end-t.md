@@ -390,6 +390,21 @@ Phase 7 was force-advanced by porch at its 3-iteration ceiling (6ca25576). Codex
 
 Phase 8 was force-advanced by porch at its 3-iteration ceiling (8e363b37). Codex's round-3 point was fixed in 6af31e39 after the round, with no further model review. The EAS builds for Android and iPhone (O5) are still open and gate the PR's approval request.
 
+### Review: the whole PR (Round 1)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: Both EAS development builds are pending. → **N/A**: this is the PR's own first readiness condition, stated at the top of the PR and of this review. The PR stays a draft until both results are recorded.
+- **Concern**: #477 has not merged, so its exports have not replaced the local handler and tally. → **N/A**: the PR's second readiness condition; the swap is a follow-up gated on #477.
+
+#### Claude (COMMENT)
+- **Concern**: The social sign-in reporters are no-ops in production, but arch.md said the key outage "reports". → **Addressed**: arch.md now says both reporters are no-ops until #470's reporter is wired in by the #477 swap, and that the warning and the logged status are the only trace until then.
+- **Concern**: After the swap, one key outage reports twice. → **Addressed** in arch.md as a known effect, and listed under Follow-up Items for the swap to decide.
+- **Concern**: `/sign-in/social` lacked the revoke route's unread-body cleanup, so a refusal decided before the body read held an endless upload open until Node's 300 s timeout. → **Addressed**: the route now registers `destroyUnreadOnFinish` first, with a test of the media-type 400 and the variant 404 on an endless upload (it failed before the fix). The helper now drains a short leftover body and destroys the connection only past 64 KB or 1 s. Destroying at once had broken the client's next keep-alive request in seven existing tests ("socket hang up"). The revoke route shares the helper, and its endless-body tests still pass.
+- **Concern**: `appleLinked` maps a missing `apple_linked` to `'not-linked'`, not `'unknown'`. → **Rebutted**: the field is missing only from an apps/auth without S10. That server has no Apple revocation, so `'not-linked'` describes it correctly. The two values behave the same: `delete-with-apple.ts` goes ahead with the deletion as today for anything but `'linked'`, so the mapping changes a label, not a behaviour.
+- **Concern**: The role line is written before the nonce and `azp` checks, and arch.md did not say so. → **Addressed**: arch.md now says so, and why (a refused token still leaves its line, which is how a platform that omits `azp` shows up).
+- **Concern**: `bundle-providers.test.ts` runs two `expo export`s in the default suite. → **N/A**: plan-mandated. Measured on PR #478: the frontend Test step takes 93 s against 17 s on develop, but the job as a whole goes from 2m19s to 2m36s. See Follow-up Items.
+- **Concern**: The PR body says "three headers" for a block that sets four. → **Addressed**: the PR body now says Content-Type plus three (no-store, no-referrer, noindex); arch.md already listed them correctly.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -471,4 +486,6 @@ No flaky tests encountered.
 - **#475:** joining a provider identity to an existing account (emailed code, or connect while signed in).
 - **#406:** closed when this merges. How the contributor is told is the owner's to approve.
 - **`docs/self-hosting.md` does not document seven pre-#466 apps/auth variables**, `BETTER_AUTH_SECRET` among them. The new docs test is scoped to the sign-in family because of this.
+- **At the #477 swap:** wire #470's reporter into `createServiceAuth` and `socialSignIn`, which are no-ops in production until then. Decide whether a key outage should keep reporting twice (`social-sign-in-keys-<provider>` and `social-sign-in`).
+- **CI time:** the frontend Test step went from 17 s to 93 s, partly from `bundle-providers.test.ts`'s two web exports. The job as a whole grew 17 s. Move the bundle check to its own task if it grows.
 - **Apple JS under a future CSP or COOP:** its origins and popup mechanism are not documented by Apple. Measure them before adding either header.

@@ -76,13 +76,34 @@ export function closeAfterUnreadBody(req: Request, res: Response): void {
   res.on('finish', () => req.destroy());
 }
 
+/** What an answered request may still send before its connection is closed. */
+export const UNREAD_DRAIN_LIMIT = 64 * 1024;
+/** How long an answered request has to finish sending before its connection is closed. */
+export const UNREAD_DRAIN_MS = 1_000;
+
 /**
  * For a route that may answer before reading the body (a refused token, a
- * budget): once the answer is out, a body that is still streaming is ended by
- * destroying the connection. Registered first, it covers every answer.
+ * budget, a refused media type): once the answer is out, the rest of the body
+ * is drained, so a short one ends and the connection stays usable for the
+ * client's next request. A body that is still coming past UNREAD_DRAIN_LIMIT,
+ * or after UNREAD_DRAIN_MS, is ended by destroying the connection: an endless
+ * upload is never held open. Registered first, it covers every answer.
  */
 export function destroyUnreadOnFinish(req: Request, res: Response): void {
   res.on('finish', () => {
-    if (!req.readableEnded) req.destroy();
+    if (req.readableEnded || req.destroyed) return;
+    let seen = 0;
+    const cut = () => {
+      clearTimeout(timer);
+      req.destroy();
+    };
+    const timer = setTimeout(cut, UNREAD_DRAIN_MS);
+    timer.unref();
+    req.on('data', (chunk: Buffer) => {
+      seen += chunk.length;
+      if (seen > UNREAD_DRAIN_LIMIT) cut();
+    });
+    req.once('end', () => clearTimeout(timer));
+    req.resume();
   });
 }

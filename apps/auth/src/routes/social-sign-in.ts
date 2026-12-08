@@ -34,7 +34,7 @@ import { INVALID_SOCIAL_REQUEST, isSocialSignInBody, limits, type Auth, type Db 
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
 
-import { boundedBody, closeAfterUnreadBody, isJsonMediaType } from '../http/body';
+import { boundedBody, closeAfterUnreadBody, destroyUnreadOnFinish, isJsonMediaType } from '../http/body';
 import { createSocialLimiter } from '../limits/social-limiter';
 import { canonicalPath } from '../middleware/blocked-paths';
 import { singleIp } from '../middleware/client-ip';
@@ -221,6 +221,10 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
       res.status(204).end();
       return;
     }
+    // Several answers below (the limits, the spelling, the media type, no IP)
+    // go out before the body is read: once any answer is out, a body still
+    // streaming is ended by destroying the connection, as on the revoke route.
+    destroyUnreadOnFinish(req, res);
     const realIp = req.headers['x-real-ip'];
 
     const tooMany = (retryAfter: number) =>

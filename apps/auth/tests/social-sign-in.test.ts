@@ -117,6 +117,47 @@ async function appleBody(claims = appleClaims(), idToken: Record<string, unknown
 const post = (payload: unknown, options: SendOptions = {}) =>
   send(SOCIAL_SIGN_IN_PATH, { ...options, body: JSON.stringify(payload) });
 
+/**
+ * POST an endless chunked body to `path` with `contentType`; resolves with the
+ * answer and whether the server then closed the socket (it must, or a refusal
+ * decided before the body read leaves the upload held open).
+ */
+function endlessTo(path: string, contentType: string): Promise<{ status: number; closed: boolean }> {
+  const { hostname, port } = new URL(service.publicUrl);
+  return new Promise((resolve, reject) => {
+    let status: number | null = null;
+    const req = request(
+      {
+        host: hostname,
+        port: Number(port),
+        method: 'POST',
+        path,
+        headers: { origin: BASE, 'x-real-ip': freshIp(), 'content-type': contentType, 'transfer-encoding': 'chunked' },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => {
+          status = res.statusCode ?? 0;
+        });
+      }
+    );
+    const chunk = 'x'.repeat(1024);
+    const timer = setInterval(() => req.write(chunk), 5);
+    req.on('close', () => {
+      clearInterval(timer);
+      if (status !== null) resolve({ status, closed: true });
+    });
+    req.on('error', () => {
+      /* the server destroys the connection after answering */
+    });
+    req.write('{"provider":"');
+    setTimeout(() => {
+      clearInterval(timer);
+      reject(new Error(`connection still open; status ${String(status)}`));
+    }, 10_000).unref();
+  });
+}
+
 /** A chunked body with no Content-Length that keeps coming past `bytes`; the answer once the server replies. */
 function streamWithoutLength(ip: string, bytes: number): Promise<{ status: number; json: unknown }> {
   const { hostname, port } = new URL(service.publicUrl);
@@ -287,6 +328,11 @@ describe('request shape (S2)', () => {
     expect(streamed).toEqual({ status: 400, json: INVALID_REQUEST_BODY });
     expect(reachedSince(mark)).toBe(0);
     expect(await refusals(ip)).toBe(2);
+  });
+
+  it('a refusal decided before the body read closes the connection on an endless upload', async () => {
+    expect(await endlessTo(SOCIAL_SIGN_IN_PATH, 'text/plain')).toEqual({ status: 400, closed: true });
+    expect(await endlessTo(`${SOCIAL_SIGN_IN_PATH}/`, 'application/json')).toEqual({ status: 404, closed: true });
   });
 
   it('a body just under the bound with a good shape still reaches better-auth intact', async () => {
