@@ -223,11 +223,32 @@ export type KeyAlertOptions<A extends { kind: string }> = {
   now?: () => number;
 };
 
+/** Count one event in `name`'s fixed window; true the first time the count reaches `threshold`. */
+export type FixedWindowTally = (name: string, threshold: number) => boolean;
+
+/**
+ * Fixed windows of `windowMs` per name, in process: a name's window starts at
+ * its first event and ends `windowMs` later; the next event after that starts
+ * a new one. Each window says true once, when its count reaches the threshold.
+ */
+export function createFixedWindowTally(windowMs: number, now: () => number = Date.now): FixedWindowTally {
+  const windows = new Map<string, { start: number; count: number; fired: boolean }>();
+  return (name, threshold) => {
+    const at = now();
+    let window = windows.get(name);
+    if (!window || at - window.start >= windowMs) {
+      window = { start: at, count: 0, fired: false };
+      windows.set(name, window);
+    }
+    window.count += 1;
+    if (window.fired || window.count < threshold) return false;
+    window.fired = true;
+    return true;
+  };
+}
+
 /** The shared core, plus the fixed-window tally a service's own kinds use. */
-type KeyAlertCore = KeyAlerts & {
-  /** Count one event in `name`'s fixed window; true the first time the count reaches `threshold`. */
-  tally(name: string, threshold: number): boolean;
-};
+type KeyAlertCore = KeyAlerts & { tally: FixedWindowTally };
 
 /**
  * A key-holding route's alerts, deduplicated in process. The per-key counts
@@ -248,20 +269,7 @@ function createKeyAlerts<A extends { kind: string }>({
   const windowMs = limits.EXCHANGE_ALERT_WINDOW * 1000;
   const keyWindowFiredAt = new Map<string, number>();
   const keyDailyFiredFor = new Map<string, string>();
-  const windows = new Map<string, { start: number; count: number; fired: boolean }>();
-
-  function tally(name: string, threshold: number): boolean {
-    const at = now();
-    let window = windows.get(name);
-    if (!window || at - window.start >= windowMs) {
-      window = { start: at, count: 0, fired: false };
-      windows.set(name, window);
-    }
-    window.count += 1;
-    if (window.fired || window.count < threshold) return false;
-    window.fired = true;
-    return true;
-  }
+  const tally = createFixedWindowTally(windowMs, now);
 
   const windowSeconds = limits.EXCHANGE_ALERT_WINDOW;
 
