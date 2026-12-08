@@ -7,7 +7,7 @@ This spec defines WHAT and WHY. The plan defines HOW and WHEN.
 
 Issue #466 (supersedes #324). Protocol: SPIR. Areas: `packages/auth`, `apps/auth`, `apps/frontend`.
 
-**Four decisions in this spec belong to the owner** (Open Questions, D1 to D4). The spec is written on the issue's recommendation for each one and says what changes under each alternative. Nothing is settled until the spec gate.
+**Two decisions in this spec are still the owner's** (Open Questions, D1 and D3). The spec is written on the issue's recommendation for each and says what changes under each alternative; they are settled at the spec gate. The others (the web flow, replay, an unvouched email, the per-IP numbers, the allow-list, `azp`, and the variable names) were ruled on by the owner on 2026-12-08 and are written below as decided, each marked "owner's ruling, 2026-12-08" where its rule lives.
 
 ## Problem Statement
 
@@ -104,7 +104,7 @@ Answers other than 200, and the fixed copy the app shows for each:
 | A path variant of the route (S1) | 404, empty body | same as the next line |
 | Request shape refused (S2) | 400 | "Couldn't sign in with {Provider}. Use your email below." |
 | Provider not configured on this deployment | 404 | same as above |
-| Token failed verification (S3), no email in the token, or email not vouched for (Q5) | 401 | same as above |
+| Token failed verification (S3), no email in the token, or email not vouched for (S4) | 401 | same as above |
 | The email already has an Ansari account (D1, option A) | 401 `OAUTH_LINK_ERROR` | "An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password." |
 | The email is a reserved address | 409 `USER_ALREADY_EXISTS` | same as the line above, so the answer does not reveal which addresses are reserved |
 | Banned user | 403 `BANNED_USER` | the existing copy for a banned email sign-in |
@@ -133,6 +133,8 @@ A person who signed up with one provider and later uses the other gets a second,
 
 Every list is trimmed, de-duplicated and free of blanks; a blank value counts as unset.
 
+The names `GOOGLE_CLIENT_ID` and `APPLE_CLIENT_ID` are kept as the issue has them (owner's ruling, 2026-12-08). Renaming them to `GOOGLE_WEB_CLIENT_ID` and `APPLE_SERVICES_ID`, to match the `EXPO_PUBLIC_*` names, was considered and not adopted.
+
 - Google is enabled when `GOOGLE_CLIENT_ID` is set. Its accepted audiences are the web id first, then the iOS ids, then the Android ids. The order is fixed because better-auth treats the first entry as the primary client id.
 - Apple is enabled when `APPLE_CLIENT_ID` or `APPLE_APP_BUNDLE_IDENTIFIER` is set. Its accepted audiences are the bundle ids and the Services ID, both in the list itself, because the list replaces the client id as the accepted audience.
 - A half-configured provider (for example a Google native id with no web id) is not registered, and the service logs one warning at boot that names the missing variable and nothing else. It never fails boot.
@@ -146,7 +148,7 @@ Every list is trimmed, de-duplicated and free of blanks; a blank value counts as
 | Path | After #466 | Why |
 |---|---|---|
 | `/sign-in/social` | **Opened**: `POST`, exact spelling only, ID-token mode only | The one route this design uses (section 1). S2 refuses a request without `idToken`, so the browser code flow it would otherwise start can never begin. |
-| `/callback/:id` (every id, by prefix) | **Stays refused** | It completes the browser code flow, which this design never starts on any platform (D2, Approach 1). Opening it would also accept an authorization code with no ID-token nonce and no S2. |
+| `/callback/:id` (every id, by prefix) | **Stays refused** | It completes the browser code flow, which this design never starts on any platform (Approach 1, owner's ruling, 2026-12-08). Opening it would also accept an authorization code with no ID-token nonce and no S2. |
 | `/error` | **Stays refused** | It is better-auth's failure page for the callback flow only (`callback.mjs:35`). The ID-token branch answers every failure as an API error and never redirects there (fact table), so nothing in this design can send a person to it. |
 
 Every other refused path stays refused, `/link-social`, `/unlink-account`, `/list-accounts`, `/refresh-token`, `/get-access-token`, `/account-info` and `/expo-authorization-proxy` included. `/get-session` stays where #467 put it (kept, no client) until #474 refuses it; this work adds no caller to it (section 5).
@@ -167,7 +169,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - The `/callback/*` and `/error` cases are unchanged.
 - `apps/auth/tests/request-shapes.test.ts`: the new route's rows are S2's, stricter than the five existing routes. No `Content-Type`, an empty body, and every non-JSON type answer 400, whatever better-call 1.4.6 would admit.
 
-**S2. Request shape.** Checked before any verification and before any outbound request. Anything else is 400:
+**S2. Request shape, an allow-list** (owner's ruling, 2026-12-08). It is stricter than the issue's four named refusals: any key the app never sends is refused, so the route's accepted input equals S9's key set. Checked before any verification and before any outbound request. Anything else is 400:
 
 - the `Content-Type` is `application/json` and the body parses as a JSON object. A form-encoded, text or multipart body, or a missing content type, is refused, whatever it contains;
 - the query string carries nothing except, optionally, `src` (the existing attribution parameter). Any other query parameter is refused, so no OAuth field can arrive there;
@@ -186,15 +188,19 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 - its audience is in the configured list;
 - it carries `iss`, `sub`, `aud`, `exp` and `iat`; it is not expired, and it was issued at most one hour ago, each with a 30-second clock tolerance (the same values better-auth uses);
 - its nonce is the request's (for Apple, an exact match or the SHA-256 hex of the request's nonce);
-- for Google, `azp` is present and in the configured list (Q8). An Android token's `aud` is the web client and only `azp` names the Android client that asked for it; without an `azp` rule any OAuth client in the same Google Cloud project could mint tokens the server accepts.
+- for Google, `azp` is present and in the configured list (owner's ruling, 2026-12-08): a token with no `azp`, or with an `azp` that is not one of Ansari's client ids, is refused. Google's documentation does not promise `azp` on every token, so the first real sign-in on each device type records what Google sends before the rule is depended on, and a platform whose token omits it stops the work (section 6). An Android token's `aud` is the web client and only `azp` names the Android client that asked for it; without an `azp` rule any OAuth client in the same Google Cloud project could mint tokens the server accepts.
 
 **S4. Identity is `(provider_id, sub)`, never the email.** A person whose email changed at the provider signs in to the same account, and the stored email does not move. The email in the token is used only when a new account is created and for D1's rule.
+
+**An email the provider does not vouch for is refused** (owner's ruling, 2026-12-08). A token whose `email_verified` is not true (possible for some non-Gmail Google accounts) gets 401 and creates nothing, so every account created through a provider has an address the provider vouched for. This keeps a later linking feature simple and stops a provider account from occupying someone else's address.
+
+**Replay is accepted until the token is an hour old** (owner's ruling, 2026-12-08). The server checks the nonce the request carries and keeps no record of nonces. S2 makes the nonce mandatory, which binds a token to the request that carried it, but a captured token *with* its nonce stays usable until it is an hour old. The token travels only over TLS, to Ansari's own origin. There is no server-issued, single-use nonce and no route for one.
 
 **S5. No provider token is stored.** After sign-up and after every later sign-in, the account row's `access_token`, `refresh_token`, `id_token`, their expiry columns and `scope` are null. This is enforced where the row is written, and by `updateAccountOnSignIn: false`.
 
 **S6. Limits.**
 
-- `/sign-in/social` gets explicit per-IP rules in `limits.ts`, each with its reasoning written beside it like every other number there (Q6):
+- `/sign-in/social` gets explicit per-IP rules in `limits.ts`, each with its reasoning written beside it like every other number there (owner's ruling, 2026-12-08):
   - **Refused attempts: 10 per minute per IP.** Only requests that end in a refusal count; at the limit the route answers 429 for the rest of the window. A person who signs in successfully never spends it.
   - **All requests: 60 per minute per IP**, as a ceiling.
   - Why two numbers: `apps/api`'s legacy layer never calls this path, but the app does, directly, and many phones can share one public address behind a mobile carrier. A low limit on every request would lock out people who did nothing wrong; a limit on refusals bounds guessing and garbage without touching successful sign-ins.
@@ -247,12 +253,14 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 
 ### 4. Web
 
+**The web uses ID tokens too** (Approach 1, owner's ruling, 2026-12-08). better-auth's browser redirect flow is not used on the web or anywhere else.
+
 - **Google**: Google Identity Services returns an ID token to the page, with the nonce passed at initialization. `aud` and `azp` are both the web client id.
   - **Only Google's rendered button is used.** The prompt flow (One Tap and `google.accounts.id.prompt()`) is not used on any page: it can be suppressed by Google without the person acting (cooldowns after a dismissal, browser settings), so a tap could end in silence, and its moment-notification results do not map cleanly onto `token`, `canceled` and `unavailable`.
 - **Apple**: Sign in with Apple JS in popup mode, with the Services ID as the client id. Apple accepts only registered https origins, so on a plain-http origin the Apple button is not rendered.
 - Both post to the same route through `lib/auth/api.ts`.
 - No provider id has a built-in default. A provider whose id is unset is not offered (section 5), never started with a placeholder id.
-- Google's library renders its own button for the ID-token flow, which may differ from the custom button in `AuthSheet`. The plan shows, with screenshots in light and dark, what the Google button looks like on web, and the owner accepts the look at the plan gate.
+- Google's library renders its own button for the ID-token flow, which may differ from the custom button in `AuthSheet`. The look of Google's rendered button on the web comes back to the owner with screenshots, light and dark, desktop and mobile, before release; the release does not go out until the owner has accepted it (section 6). This was promised with the ruling on the web flow.
 - The two provider scripts load only when the sheet opens, from the providers' own origins. A script that fails to load (offline, blocked by an extension) ends the attempt as `unavailable`. Platform files keep the native modules out of the web bundle and the web scripts out of the native bundle.
 - A dismissed popup is `canceled` only when the provider reports that signal (Apple JS's `popup_closed_by_user` error value); the error's text is never matched. A popup the browser blocked, or an in-app browser (a social app's web view) in which Google refuses sign-in, is `unavailable`.
 - **Response headers.** This work adds no `Content-Security-Policy` and no `Cross-Origin-Opener-Policy`, on the web build or on apps/auth. If either is added later, the popup flows need the following, and the change must be checked against both buttons:
@@ -292,6 +300,9 @@ A runbook with these steps and no values is part of the work. Values never enter
 - **Apple Developer**: the "Sign in with Apple" capability on the App ID; a Services ID for web with its domains and return URLs; the reset email's sending domain registered with Apple's private email relay (otherwise reset emails to "Hide My Email" addresses are dropped); a Sign in with Apple key only if D3 is a or b.
 - **Each environment** sets the server variables on apps/auth, the `EXPO_PUBLIC_*` variables on the web build, and the same in its EAS environment.
 - **Release order**: apps/auth first, then the web build, then the store builds. The iOS build ships Google and Apple together, never Google alone (Guideline 4.8).
+- **Before release, two conditions the owner was promised with the 2026-12-08 rulings:**
+  - **What Google's tokens carry, recorded first.** On staging, the first real Google sign-in on each device type (web, iOS, Android) records which claims Google sent, `azp` in particular, before anyone depends on the `azp` rule. The record is made by the verifier itself, so the token never leaves the request: for each Google token it checks, apps/auth logs one line holding only the `X-Ansari-Client` value, the role of `aud` and the role of `azp`. A role is `web`, `ios`, `android`, `not ours` or `absent`, found by comparing the claim with the configured lists. The line never holds the token, the nonce, `sub`, the email, a name or a client id value, and S7's test covers it. The three lines are copied into the review. If a platform's token has no `azp`, or roles that differ from the Assumptions table, the work stops there and the `azp` setting goes back to the owner.
+  - **Google's web button, accepted by the owner.** Screenshots of the rendered Google button on the web, light and dark, desktop and mobile, go to the owner, and the web release waits for the owner's acceptance.
 
 ### 7. Prior work: PR #406
 
@@ -338,7 +349,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 **Server** (a real database, real ID tokens signed by test keys, only the providers' key endpoints stubbed)
 
 - [ ] Google tokens for the web, iOS and Android audiences are accepted.
-- [ ] Each of these gets 401 and writes no row: a foreign `aud`; an `azp` outside the list; no `azp` (per Q8); a wrong issuer; an expired token; a token older than one hour; a wrong algorithm; a bad signature; a string that is not a JWT.
+- [ ] Each of these gets 401 and writes no row: a foreign `aud`; an `azp` outside the list; no `azp` (S3's `azp` rule); a wrong issuer; an expired token; a token older than one hour; a wrong algorithm; a bad signature; a string that is not a JWT.
 - [ ] Apple tokens for the bundle id and for the Services ID are accepted; a foreign audience gets 401.
 - [ ] Nonce: a missing or short nonce is 400; a mismatch is 401 with no user and no session; Apple's SHA-256 form is accepted.
 - [ ] New person: one user row (lower-cased email, names, `registered_via`, no image), one account row with every token column null, one session. `/token` mints a `{sub, sid}` JWT that `apps/api` accepts on a thread route.
@@ -351,7 +362,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - [ ] S2: every refused request shape is 400 and reaches no verifier and no outbound request, including a form-encoded body, a text body, a missing content type, and each OAuth field sent in the query string.
 - [ ] S6: the refusal limit answers 429 at its limit and successful sign-ins do not spend it; the request ceiling answers 429 at its limit; a burst of tokens naming unknown keys causes at most one outbound key request per 30 seconds per provider, concurrent requests included; a failed fetch is not retried inside the 30 seconds; an unreachable key endpoint with no usable key is a 401.
 - [ ] S6, key age: a new key is fetched once and then accepted; a key removed from the provider's set stops being accepted once the cached set is 1 hour old; with the endpoint down, a cached set keeps working until it is 2 hours old and is refused after; a 200 with a malformed body does not renew the age.
-- [ ] S7: the Sentry request data for the route carries no token, nonce, email or name.
+- [ ] S7: the Sentry request data for the route carries no token, nonce, email or name; the verifier's role line holds only the client header and the two roles.
 - [ ] Configuration pins: the audiences equal the env-derived sets exactly (web first, no blanks, no duplicates); the `accountLinking` settings; `updateAccountOnSignIn: false`; no provider registered when its ids are unset; a half-configured provider warns and is not registered.
 - [ ] An account with no password can set one through the reset flow, then sign in with it, and its provider sign-in still reaches the same account.
 
@@ -370,7 +381,8 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 
 **On real devices, against staging** (a passing suite is not evidence here; these modules run only on a device)
 
-- [ ] **First, before the `azp` rule is relied on:** one Google token from each platform (web, iPhone, Android) is decoded and its `aud` and `azp` are recorded in the review, with the client ids replaced by their roles. If any differs from the Assumptions table, the work stops and Q8 goes back to the owner.
+- [ ] **First, before the `azp` rule is depended on:** the first real Google sign-in on web, iPhone and Android each produces the verifier's role line (section 6), and the three are recorded in the review: the `X-Ansari-Client` value and the roles of `aud` and `azp`, with no token, email or client id. If a platform's token omits `azp` or differs from the Assumptions table, the work stops and the `azp` setting goes back to the owner.
+- [ ] The owner has seen screenshots of Google's rendered web button (light and dark, desktop and mobile) and accepted its look before the web release.
 - [ ] iPhone, Apple: a new account with the name stored; a returning sign-in; "Hide My Email"; a cancel.
 - [ ] iPhone, Google: the system sheet, then signed in.
 - [ ] Android, Google: on a build signed with the real key, and once from a Play internal-track install. A signing-key or OAuth-client mismatch on Android is reported exactly like a dismissed sheet, so nothing else reveals a missing Play App Signing client.
@@ -410,28 +422,28 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
   | Android (Credential Manager, web client id as the server client) | the web client id | the Android client id for the signing key |
   | iOS (Google Sign-In SDK, with the web client id as the server client) | the web client id, or the iOS client id | the iOS client id |
 
-  Both iOS possibilities are accepted by the audience list. A platform whose token has no `azp` contradicts the table and goes to Q8.
+  Both iOS possibilities are accepted by the audience list. A platform whose token has no `azp` contradicts the table, and the `azp` setting goes back to the owner (section 6).
 - `react-native-nitro-google-signin` (2.3.1 on the registry today; peers: Expo ≥ 49, React Native ≥ 0.76, `react-native-nitro-modules` ≥ 0.36) and `react-native-nitro-modules` build with Expo SDK 58 and its React Native version. The second is the likelier point of failure. The plan confirms this with a build before the native phase depends on it.
 - Staging runs the same apps/auth image as production and can be given its own provider clients.
 - The reset email's sending domain can be registered with Apple's private relay.
 
 ## Solution Approaches
 
-### Approach 1: ID-token sign-in on every platform (recommended)
+### Approach 1: ID-token sign-in on every platform (chosen, owner's ruling, 2026-12-08)
 
 The device obtains an ID token (the system sheet on phones, the provider's script on web) and posts it with a per-attempt nonce to better-auth's ID-token route. The server verifies it and answers with a session token in the body, exactly as email sign-in does.
 
 - **For**: one server route; no cookies, redirects, callback routes or client secret; it fits the transport Ansari already has; it is the approach better-auth documents for native apps; the whole server path is testable with tokens signed by test keys.
-- **Against**: two provider scripts on web, with Google's own button; Android has no Apple; replay protection rests on the client's nonce and the token's one-hour life (D4); Ansari owns the token verifier (S3).
+- **Against**: two provider scripts on web, with Google's own button; Android has no Apple; replay protection rests on the client's nonce and the token's one-hour life (accepted, S4); Ansari owns the token verifier (S3).
 - **Risk**: medium. The native modules run only on devices, so the device checks carry real weight.
 
-### Approach 2: better-auth's browser redirect flow on web, ID tokens on phones
+### Approach 2: better-auth's browser redirect flow on web, ID tokens on phones (rejected)
 
 - **For**: the standard web flow; Ansari's own button on web.
 - **Against**: nothing in Ansari can run it today. It needs the session to reach the web app without a cookie (a new hand-off endpoint, or credentialed CORS), a state check that by default relies on a cookie a cross-origin `fetch` with `credentials: 'omit'` cannot set, the callback routes, and an Apple client secret rotated every six months. Two flows to secure and test.
 - **Risk**: high. It opens the surface S1 exists to close.
 
-### Approach 3: the redirect flow everywhere
+### Approach 3: the redirect flow everywhere (rejected)
 
 Ruled out by #324's constraint that phones never use a browser.
 
@@ -449,8 +461,6 @@ By default better-auth links the new identity to the existing user when the prov
 **Recommendation: A for the first release**, with explicit linking as its own issue. B only if the owner wants seamless linking, and then only for authoritative addresses. This spec is written for A.
 
 Under A the owner also confirms the refusal copy in section 1. It differs from the issue's, because the issue's copy sends a person who signed up with one provider and then taps the other to a password they do not have. Under B, section 1's "already has an account" row becomes a sign-in, and the criteria gain the password and session deletion and the authoritative-address rule.
-
-**D2. The web flow.** Approach 1 (recommended) or Approach 2. This spec is written for Approach 1.
 
 **D3. Apple token revocation when an account is deleted.** Guideline 5.1.1(v) requires in-app account deletion, which Ansari has. Apple's support page on account deletion adds that apps offering Sign in with Apple "should use the Sign in with Apple REST API to revoke user tokens" (the word is "should"). Revocation needs Apple's authorization code and a client secret made from an Apple `.p8` key (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, on apps/auth only).
 
@@ -488,31 +498,9 @@ Revocation is a step of its own, before the existing deletion, so that the delet
 
 The failure rules above are the builder's proposal; the owner confirms them with D3. Apple's token and revoke endpoints (their parameters, the code's lifetime and single use) could not be loaded from Apple's documentation while writing this spec; the plan verifies them before the phase that builds this, and a difference comes back to the owner.
 
-**D4. Replay.** The server checks the nonce the request carries and keeps no record of nonces. S2 makes the nonce mandatory, which binds a token to the request that carried it, but a captured token *with* its nonce stays usable until the token is an hour old.
-
-- **Accept that** (recommended; the token travels only over TLS, to Ansari's own origin).
-- **Or** a server-issued, single-use nonce: one more route, one more round trip, one row per attempt.
-
-### Important
-
-**Q5. A provider token whose email is not vouched for** (`email_verified` false; possible for some non-Gmail Google accounts). better-auth would create the account. Proposed: refuse it (401), so that every account created through a provider has an address the provider vouched for. This keeps a later linking feature simple and stops a provider account from occupying someone else's address. The owner may prefer to accept such accounts, as email sign-up does.
-
-**Q6. The per-IP numbers** (10 refusals per minute, 60 requests per minute) are the builder's proposal, sized by judgement like the other numbers in `limits.ts` before their baselines. A reviewer pointed out that a single low limit on every request would put many mobile users behind one carrier address in one bucket, which is why refusals and requests are counted apart. The owner may set other numbers.
-
-**Q7. S2 as an allow-list** is stricter than the issue's four named refusals: it also refuses any body key the app never sends. It makes the route's accepted input equal to S9's key set. Raised because it is a tightening the issue did not state.
-
-**Q8. A Google token with no `azp`.** The issue's rule refuses it. Google's claim table does not promise `azp` on every token: it is "only needed when the party requesting the ID token is not the same as the audience". Google's sample tokens carry it, and a reviewer raised that a valid web token may omit it.
-
-- **Strict (the issue's rule, recommended): refuse a token with no `azp`.** If Google ever omits it, sign-in with Google fails visibly on that platform and email still works; nothing unsafe is accepted. The first device check records what each platform really sends before the rule is relied on.
-- **Documented: when `azp` is present it must be in the list; when absent, `aud` alone decides.** This follows Google's text and cannot break a valid token, but it rests on Google always adding `azp` when another client in the project asks for a token for the web client.
-
-The spec is written for the strict rule. If the device check shows a platform without `azp`, the owner chooses again.
-
 ### Nice-to-know
 
-- Whether Google's rendered web button can be made to match the custom button closely enough; the plan's screenshots answer it.
 - Whether the privacy and terms pages need a line about Google and Apple (the owner's call; out of scope).
-- Variable names. The issue's `GOOGLE_CLIENT_ID` and `APPLE_CLIENT_ID` are kept. A reviewer notes that `GOOGLE_WEB_CLIENT_ID` and `APPLE_SERVICES_ID` would match the `EXPO_PUBLIC_*` names for the same values and stand apart from the `GOOGLE_CLOUD_*` variables `apps/api` already has. Renaming costs nothing now and is awkward later; the owner may prefer it.
 
 ## Test Scenarios
 
@@ -525,7 +513,7 @@ The spec is written for the strict rule. If the device check shows a platform wi
 5. Apple with no name ever: `name` is `User`.
 6. Email changed at the provider: same user, stored email unchanged.
 7. Existing-email matrix (D1): copied account, post-cutover account, guest account, reserved address, banned user; and a person who signed up with Google, has no password, and taps Apple with the same email (and the reverse). The refusal is identical to the one for an account with a password, and that person can then set a password through the reset flow.
-8. Token with `email_verified` false (Q5); token with no email.
+8. Token with `email_verified` false (S4); token with no email.
 9. Two concurrent first sign-ins with one identity.
 10. Every S2 shape, including non-JSON content types and OAuth fields in the query string; every S1 path in every variant; every variant of the route's own path.
 11. Per-IP limit; key-fetch bound under a concurrent burst; a failed fetch inside the cooldown; key endpoint down, with no cached set, with a fresh one, and with one older than 2 hours; a key added by the provider; a key removed by the provider; a malformed 200.
@@ -549,7 +537,7 @@ The spec is written for the strict rule. If the device check shows a platform wi
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| Account takeover through an unproven email | Low under A | High | D1 option A; Q5; identity by `(provider, sub)` |
+| Account takeover through an unproven email | Low under A | High | D1 option A; the unvouched-email refusal (S4); identity by `(provider, sub)` |
 | A token minted for another client is accepted | Low | High | Exact audience lists; Google `azp`; configuration pins |
 | A missing Play App Signing client looks like a cancel | High | Medium | The Play internal-track check; the runbook names all three Android clients |
 | iOS crash from a missing URL scheme | Medium | High | The three build rules; the trimmed-id test; `fingerprint` runtime policy |
@@ -580,6 +568,6 @@ The spec is written for the strict rule. If the device check shows a platform wi
 | Guideline 4.8 means the iOS build must offer Apple wherever it offers Google | developer.apple.com/app-store/review/guidelines/ | **Checked, from a summary of the page, not its verbatim text.** 4.8 does not name Sign in with Apple. An app that uses a third-party login such as Google Sign-In "must also offer as an equivalent option another login service" that limits data collection to name and email, lets people keep their email private, and does not collect interactions for advertising without consent. Sign in with Apple is the service that meets this; email and password alone is not named as one. The page lists exceptions, none of which fits Ansari. The owner should read 4.8 on the live page before the iOS submission. |
 | Guideline 5.1.1(v) asks for Apple token revocation on deletion | same page, and developer.apple.com/support/offering-account-deletion-in-your-app/ | **Partly as cited.** 5.1.1(v) itself requires that an app with account creation offers account deletion in the app. The revocation sentence is on the support page, verbatim: "Apps that support Sign in with Apple should use the Sign in with Apple REST API to revoke user tokens." It says "should", not "must". |
 | Revocation needs an authorization code and a client secret made from a `.p8` key | Apple's REST API documentation | **Not verified.** The pages returned no body or a 404. D3 says so, and the plan checks it. |
-| Google's email is authoritative only for `gmail.com` or when `hd` is present | developers.google.com/identity/gsi/web/guides/verify-google-id-token | **Verified.** Google is authoritative when the email ends in `@gmail.com`, or when `email_verified` is true and `hd` is set. Otherwise "Google is not authoritative and password or other challenge methods are recommended to verify the user". The page adds that `email_verified` can be true for an address whose ownership has since changed, and that the email must not be used as an identifier; `sub` is. This supports S4, D1's recommendation and Q5. |
-| Every Google ID token carries `azp` | developers.google.com/identity/openid-connect/openid-connect | **Not supported by the source**: see Q8 and Assumptions. |
-| Google Identity Services takes the nonce at initialization | developers.google.com/identity/gsi/web/reference/js-reference | **Verified**: `initialize` accepts `nonce`. The page documents Google's rendered button and One Tap as the ways to get an ID token, and does not document a custom button, which is why the web button's look goes to the plan gate. |
+| Google's email is authoritative only for `gmail.com` or when `hd` is present | developers.google.com/identity/gsi/web/guides/verify-google-id-token | **Verified.** Google is authoritative when the email ends in `@gmail.com`, or when `email_verified` is true and `hd` is set. Otherwise "Google is not authoritative and password or other challenge methods are recommended to verify the user". The page adds that `email_verified` can be true for an address whose ownership has since changed, and that the email must not be used as an identifier; `sub` is. This supports S4, its unvouched-email refusal and D1's recommendation. |
+| Every Google ID token carries `azp` | developers.google.com/identity/openid-connect/openid-connect | **Not supported by the source**: see S3's `azp` rule, Assumptions and the first-sign-in record in section 6. |
+| Google Identity Services takes the nonce at initialization | developers.google.com/identity/gsi/web/reference/js-reference | **Verified**: `initialize` accepts `nonce`. The page documents Google's rendered button and One Tap as the ways to get an ID token, and does not document a custom button, which is why the web button's look goes back to the owner before release (section 6). |
