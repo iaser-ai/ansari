@@ -17,3 +17,10 @@
 - Surprise: `afx` fails here with a better-sqlite3 ABI error under the default Node; putting the
   mise Node 22 bin directory first on PATH fixes it.
 - Plan committed; waiting at `plan-approval`.
+- Architect's answers (2026-12-08): `/get-session` kept in a third set, "kept, no client" (a
+  follow-up will refuse it); `/ok` refused, the client-ip probe moves to `/jwks`. Conditions added
+  to the plan: client history search (only the seven used paths were ever called), the table of
+  in-process `auth.api` calls (none in the newly refused set; `disabledPaths` is read only in the
+  router's `onRequest`), reset-link and prefix tests, `/sign-in/social` refused until #466, at
+  least two commits, and the target's age: 1.7.30 is one day old, 1.7.29 is the newest release at
+  least a week old; the owner chooses at the plan gate.

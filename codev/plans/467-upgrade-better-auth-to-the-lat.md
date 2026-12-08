@@ -1,5 +1,8 @@
 # PIR Plan: Upgrade better-auth 1.7.7 → 1.7.30 and release it on its own
 
+**Target version: `1.7.30`** (the one line to change if the owner chooses otherwise at this gate;
+see "The target, and its age").
+
 ## Understanding
 
 Issue #467 moves `better-auth`, `@better-auth/expo` and `@better-auth/api-key` from 1.7.7 to the
@@ -14,6 +17,8 @@ exact version, installed in a scratch directory, or from this worktree's install
 - **Target version.** `npm view` on 2026-12-08: `latest` is **1.7.30** for all three packages
   (published 2026-12-07). `beta` is 1.8.0-beta.13 and is not used. I re-check the registry at the
   start of the implement phase; if a newer 1.7.x stable exists, I tell the architect before moving.
+  Everything in this plan that names 1.7.30 (routes, schema model, cited lines) is re-run at the
+  chosen version if the owner picks another one.
 - **Pins today.** `packages/auth/package.json:22-25` (three packages) and
   `apps/auth/package.json:24` (`better-auth`), all exact `1.7.7`. No other workspace package
   depends on them (`apps/api/tests/source-scan` forbids it for apps/api). This worktree's install
@@ -37,9 +42,61 @@ exact version, installed in a scratch directory, or from this worktree's install
   normalized path, now at `dist/api/index.mjs:169-171` (was 166-168). The unsigned-bearer rule is
   still at `dist/plugins/bearer/index.mjs:34-37`.
 
+### The target, and its age
+
+The owner chooses at this gate between 1.7.30 and the newest release at least a week old, which
+is **1.7.29**. Facts, from `npm view` on 2026-12-08:
+
+| Version | Published (UTC) | Age on 2026-12-08 | npm provenance |
+|---|---|---|---|
+| 1.7.26 | 2026-11-18 17:56 | 20 days | yes |
+| 1.7.27 | 2026-11-20 10:53 | 18 days | yes |
+| 1.7.28 | 2026-11-24 15:16 | 14 days | yes |
+| 1.7.29 | 2026-11-28 16:30 | 10 days | yes |
+| 1.7.30 | 2026-12-07 09:46 | 1 day | yes |
+
+Provenance is the registry's `dist.attestations.provenance`, present on `better-auth`,
+`@better-auth/expo`, `@better-auth/api-key` and `@better-auth/core` at each of the five versions,
+and on `better-call` 1.4.6 and `@better-auth/utils` 0.5.2.
+
+What 1.7.30 changes over 1.7.29, in the packages Ansari installs (release notes of v1.7.30):
+- `better-auth`: verification kept only in secondary storage returns the documented error
+  instead of a 500 (two entries; Ansari has no secondary storage); JWT plugin EdDSA and ECDSA keys
+  created before 1.7.0 keep their own algorithm when `jwks.keyPairConfig.alg` changes (Ansari's
+  keys were created at 1.7.7 and the algorithm has not changed); the JWKS endpoint no longer adds
+  the configured `crv` to RSA keys (Ansari's keys are EdDSA); an admin `updateUser` fix for the
+  username plugin (not installed, and the route is refused).
+- `@better-auth/core`: a DPoP proof fix (not used).
+- Dependencies: `@better-auth/utils` 0.5.1 → 0.5.2 (published 2026-12-04, 4 days old).
+  `better-call` is 1.4.6 at both (published 2026-11-18).
+
+So choosing 1.7.29 gives up nothing Ansari relies on, and also avoids the 4-day-old
+`@better-auth/utils`. I state the facts and do not choose; the plan is written for 1.7.30 because
+the issue names the latest stable.
+
+Registry integrity of the target (`dist.integrity`), which the lockfile must carry unchanged; the
+review prints the lockfile's lines beside these:
+
+| Package | sha512 |
+|---|---|
+| `better-auth@1.7.30` | `bUt7ZTJzSMkfWRclG1BQavhI4JQnPyucsnL35e27se8n6hUcr7j08oZ7bO4jiT7A58D/4iQLF0d4+u2i/0ifeA==` |
+| `@better-auth/expo@1.7.30` | `ed9hx8Y8XWqcUDzfMg9r7tMFzsKGpITQwy8WClTqbG1/27gtqMNXH9LuZU70t1IgzU/91FUtV+39IiQ4GdiGAA==` |
+| `@better-auth/api-key@1.7.30` | `In3Wr/tRCb03TJeURpDJd2EZ1SdJhBa+xdMs4uimiw7AizjDiIpFnAbmU7blBypZ8/fcbeYQI82aO8ymM/BNfw==` |
+| `@better-auth/core@1.7.30` | `Pt9k3Ovf23BTkBIJWmcC0DQtnE+5tkL6Tw5mIRCBQcd3qEos+Bfac23FYYlRM+vN3h8T3Fk6vuAuUGdInPNV/w==` |
+| `better-call@1.4.6` | `tJ3lkMFeQProwiuZiQApwgVmYmBfXM4sAP7HxMsnAFtl4NWZhamG+RGoMNgHwGYkmcB+3eWyo3vgt4sWUUSdQA==` |
+| `@better-auth/utils@0.5.2` | `EGmQ2H+kKxmGoCZdRJTwQXQfTxN7N8x+ILYxRv42EscBNtHIyvSTRzeB/8GNfq26O3AK0ypqGhLc2cVQAyw7og==` |
+
+For 1.7.29: `better-auth` `UuLwvDBfg3dNMNfV8lubu13LNLhLtHMZbUVAn9nkTQ/a2pk+Keto+U7ZXbiP3k98GZ+fYWc/HX8Rv81iA+wGvg==`,
+`@better-auth/expo` `gDVDRtc9RPVCrjvjjKsBDpicZqpYS53ys6+H8/e/n4nJFK63mXGjqttpt583tMuJ+TIj5K6XbzSDX1ribh06Qg==`,
+`@better-auth/api-key` `Bp05fupTRBuncuTRX6JrR9Tz0oT4pSpgRR9MN61KOZZlWiXD+dbs441mEfmOZ7m+ZY46N0AncU27+sufzvqu7g==`,
+`@better-auth/core` `zLDC4nUtBz7t3uPM+TG6OukkALYQYi+IxWjBNX59ynSiyHomXLj0q2dDe6k61y3mFzhSAdDYhjZ/0D0W/LGcyw==`.
+
 ## Proposed Change
 
-Four commits inside one PR, in this order. Each uses only what the earlier ones delivered.
+Four commits at least inside one PR, in this order: the version bump with whatever it forces
+(phase 1), the comment and document corrections (phase 2), the route refusals (phase 3), the
+records and release steps (phase 4). The whole suite is green at each commit, so a failure is
+attributed to the bump or to the refusals, never to both.
 
 ### Phase 1: pins and lockfile
 
@@ -89,6 +146,16 @@ Four commits inside one PR, in this order. Each uses only what the earlier ones 
      in `apps/auth/src/routes/account.ts`).
    - 1.7.29: sign-up with an `input: false` field (`registered_via`); unique-violation detection
      by driver code (`hasAuthUniqueConstraint`, the first-use races).
+   - `better-call` 1.4.1 … 1.4.6 (its own release notes, read for the same range and recorded in
+     the same table): cookies get the required security attributes (1.4.1); `APIError` causes stay
+     out of serialized bodies (1.4.3, 1.4.4); **allowed media types are matched exactly** and the
+     router context is isolated per request (1.4.5); every cookie set by a middleware is kept and
+     **a request without content or `Content-Type` is accepted** (1.4.6). The two in bold bear on
+     the request shapes the released app and the legacy layer send, so the contract suites are
+     read against them.
+   - `@better-auth/utils` 0.4.3 … 0.5.2: HMAC signature encodings (0.4.3; the bearer plugin
+     verifies the session token's HMAC), password derived keys compared in constant time and RSA
+     and OTP changes (0.5.2; `password.ts` supplies its own bcrypt and scrypt verify).
 2. Re-read every claim about better-auth's internals at 1.7.30. The sweep list is every file that
    names better-auth (78 files today, found by a repository-wide search; listed under "Files to
    Change"). For each claim: open the cited file in the installed package, confirm or correct the
@@ -109,6 +176,7 @@ This is the one intended behaviour change. The lists live in `packages/auth/src/
 to `BLOCKED_AUTH_PATHS`, so `disabledPaths`, the middleware and the tests read one source.
 
 - `USED_AUTH_PATHS`: the routes an Ansari client calls over HTTP, each with its caller in a comment.
+- `KEPT_AUTH_PATHS`: "kept, no client", each with its reason. One entry: `/get-session`.
 - `BLOCKED_AUTH_PATHS` grows by the routes no client calls. The admin and api-key paths stay
   derived from the installed plugins, as today.
 - `apps/auth/src/middleware/blocked-paths.ts` refuses the new exact paths through the existing
@@ -122,8 +190,8 @@ Tests (all against pglite through the existing harnesses, `packages/auth/tests/h
 
 - `packages/auth/tests/config/routes.test.ts` (new), the test the acceptance criterion names:
   enumerates the routed paths of `createAuth()` with better-call's own filter and asserts
-  (a) every routed path is in exactly one of the two lists, (b) neither list names a path that is
-  not routed, (c) the server-only endpoints have no path, (d) the routed set equals a frozen
+  (a) every routed path is in exactly one of the three sets (used; kept, no client; refused), so a
+  path in none of them fails, (b) no set names a path that is not routed, (c) the server-only endpoints have no path, (d) the routed set equals a frozen
   inventory of 53 paths with their methods, so a plugin bump that adds a route fails here by name.
   Negative proof, run once and recorded in the review: removing one path from a list makes (a)
   fail; restoring it makes it pass.
@@ -158,18 +226,82 @@ apps/api `lib/auth-service/legacy.ts`), `POST /sign-out` (apps/frontend), `GET /
 **Server-only, no path (5):** `verifyApiKey`, `deleteAllExpiredApiKeys`, `signJWT`, `verifyJWT`,
 `setPassword`.
 
-**Plan for the 23:** refuse 21. Two need the owner's decision (sent to the architect with the
-full list on 2026-12-08):
+**Plan for the 23** (the two open points were answered by the architect on 2026-12-08; the owner
+sees them at this gate): refuse 22, keep 1.
 
-1. `/get-session`. No client calls it, but the existing suites use it as their session probe (the
-   `set-auth-jwt` exposure in `public-face.test.ts`, the session slide, the default rate-limit
-   rule, the api-key "a key is never a session" probe, the blocked-paths near miss).
-   **Default in this plan: kept**, listed in `USED_AUTH_PATHS` with that reason stated, because
-   re-pointing those probes is the larger risk in an upgrade that must not weaken a test.
-2. `/ok`. No client calls it (the health probe is `/health`). **Default: refused**, and
-   `apps/auth/tests/client-ip.test.ts` moves its probe to `GET /api/auth/jwks`.
+1. `/get-session` is **kept in this PR**, in the third set, "kept, no client". Reason: no client
+   calls it, but the existing suites use it as their session probe (the `set-auth-jwt` exposure
+   in `public-face.test.ts`, the session slide, the default rate-limit rule, the api-key "a key is
+   never a session" probe, the blocked-paths near miss), and re-pointing those probes is the
+   larger risk in an upgrade that must not weaken a test. The architect files the follow-up that
+   refuses it and re-points the probes.
+2. `/ok` is **refused**, and `apps/auth/tests/client-ip.test.ts` moves its probe to
+   `GET /api/auth/jwks`, which is also under the router's per-IP default rule (`JWKS_ROUTE` in
+   `apps/auth/src/app.ts`). The buckets the test reads back from `auth.rate_limit` are keyed by
+   path, so the expected keys name `/jwks`; the assertions are otherwise unchanged. The moved test is shown to still fail when the thing it guards is
+   broken: with `requireClientIp` removed from the route in `app.ts` (and separately with the
+   `ipAddressHeaders` setting changed), the test fails; restored, it passes. Both runs are
+   recorded in the review.
+3. `/sign-in/social` and `/callback/:id` are refused here, and **#466 will open them again** when
+   it adds Google and Apple sign-in (and decides on `/link-social` and the expo authorization
+   proxy). The review says the same, so nobody is surprised by the reversal.
 
-If the owner decides otherwise on either, only the two lists and the re-pointed probes change.
+#### Conditions on refusing the 22
+
+**a. "No client calls it" covers every build in people's hands.** Searched the whole git history
+(`git log -p`) of `apps/frontend`, `apps/api/lib`, `apps/api/src`, `apps/whatsapp/src`, `apps/mcp`
+and the former `prototypes/` tree for every `/api/auth/…` string, every `url('/…')` of the
+frontend auth client and every `authServiceFetch('…')`. The only better-auth paths any revision
+ever called are the seven in the used list: `/sign-in/email`, `/sign-up/email`, `/token`,
+`/sign-out`, `/request-password-reset`, `/reset-password`, `/jwks`. No revision used better-auth's
+own client library (the `authClient.*` hits are apps/whatsapp's own class, which calls
+`/api/whatsapp/session`). The released legacy mobile app reaches apps/auth only through
+apps/api's `/v2/users` layer. The review reprints the search with its hit counts, and the scan is
+negative-tested against a planted `/api/auth/list-sessions` call.
+
+**b. Server-side callers are not broken.** Every `auth.api.*` call outside tests, and its endpoint:
+
+| Call | Where | Endpoint | In the newly refused set? |
+|---|---|---|---|
+| `getJwks` | `apps/auth/src/routes/account.ts:77` | `GET /jwks` | no (used) |
+| `verifyApiKey` | `apps/auth/src/routes/whatsapp.ts:117`, `service-verify.ts:223` | server-only, no path | no |
+| `createApiKey`, `updateApiKey` | `apps/auth/scripts/service-keys.ts:394,541,561`, `scripts/probes/exchange-outage-probe.ts:83` | `/api-key/create`, `/api-key/update` | no (refused since spec 329) |
+| `signJWT` | `packages/auth/src/whatsapp.ts:230`, the probes | server-only, no path | no |
+| `signUpEmail` | `packages/auth/scripts/probes/library-probes.ts:60` | `POST /sign-up/email` | no (used) |
+
+None is in the newly refused set. Account deletion and session revocation do not call
+`auth.api`: `apps/auth/src/routes/account.ts` works on the database directly (its comment at
+line 199 says why `auth.api.deleteUser` is not used), and reset runs inside the routed
+`/reset-password`. A direct call cannot be affected in any case: at 1.7.30 `disabledPaths` is read
+in exactly one request path, the router's `onRequest` (`better-auth/dist/api/index.mjs:169-171`;
+the only other readers are the open-api generator, `dist/plugins/open-api/generator.mjs:442,490`,
+which Ansari does not install), while `auth.api.<name>()` is built by `toAuthEndpoints`
+(`dist/api/to-auth-endpoints.mjs:34-48`) and goes to `dispatchAuthEndpoint` without the router;
+the Express middleware sees HTTP requests only. The key script's `createApiKey` and
+`updateApiKey`, whose paths are already refused, are the standing proof, and
+`apps/auth/tests/service-keys.test.ts` exercises them against pglite. Since no call is in the
+newly refused set, no new real-database test is owed under this condition; I add one anyway in
+`routes.test.ts`, against pglite: with the grown `disabledPaths`, `auth.api.getSession` and
+`auth.api.listSessions` (a refused path) still answer in process while the same path over the
+handler is 404, so the rule is pinned rather than inferred.
+
+**c. `/reset-password/*` by prefix.** New tests in `apps/auth/tests/reset.test.ts` (pglite, the
+captured mailer the suite already uses):
+- The link in a reset email sent today is `<FRONTEND_URL>/reset-password?token=…`
+  (`packages/auth/src/reset-email.ts:21-23`): its origin is the frontend's, never apps/auth's, and
+  its path is not under `/api/auth/`. The test requests a reset, takes the link from the captured
+  email, asserts both, and asserts `isBlockedPath` is false for the link's path and for
+  `/api/auth/reset-password?token=<token>`.
+- Bare `POST /api/auth/reset-password` works in every form the callers send it: token in the body
+  (apps/frontend `lib/auth/api.ts`, apps/api `legacy.ts:173`), and token in the query, which
+  `resetGuard` also reads. Each ends with the new password signing in.
+- The matrix: `/api/auth/reset-password/<token>` and its variants (case, encoded, double-encoded,
+  backslash, doubled slash, dot segments, absolute-form) get the block response.
+  `/api/auth/reset-password/`, `/api/auth/reset-password//` and `/api/auth/RESET-PASSWORD`
+  canonicalize to the bare path, so they are **not** refused by the middleware; the test pins what
+  Better Auth then answers for each (today a trailing slash on a route without one is a 404 from
+  better-call, `dist/router.mjs:44`, since `skipTrailingSlashes` is unset), and pins that this is
+  the same answer as before this change. `/api/auth/reset-password-x` is a near miss that passes.
 
 ### Phase 4: schema record, documents, release steps
 
@@ -226,11 +358,12 @@ Phase 2 (each file is re-read; it changes only where a claim or a label is stale
   `docs/cutover/{better-auth-cutover,deploy-guide,rehearsal,rollback,service-keys-runbook}.md`.
 
 Phase 3
-- `packages/auth/src/index.ts:147-220`: `USED_AUTH_PATHS`, the grown `BLOCKED_AUTH_PATHS`, the comment.
+- `packages/auth/src/index.ts:147-220`: `USED_AUTH_PATHS`, `KEPT_AUTH_PATHS`, the grown `BLOCKED_AUTH_PATHS`, the comment.
 - `apps/auth/src/middleware/blocked-paths.ts`: header comment, the two parametric prefixes.
 - `packages/auth/tests/config/routes.test.ts`: new.
 - `apps/auth/tests/blocked-paths.test.ts`: matrix over every refused path; new near misses.
 - `apps/auth/tests/client-ip.test.ts:42`: probe moves from `/ok` to `/jwks`.
+- `apps/auth/tests/reset.test.ts`: the reset-link, bare-path and prefix tests of condition c.
 - `packages/auth/tests/config/sign-up.test.ts:374`: `/delete-user` is now refused by
   `disabledPaths`; the test keeps asserting the refusal and that the user remains.
 - Any other test found calling a newly refused route when the suite runs; each named in the review.
@@ -250,8 +383,7 @@ change; `pnpm build` and the apps/auth image build are run in phase 1. CI runs t
 
 - **1.7.30 is one day old.** A regression in it would not have been reported yet. Mitigation: the
   full suite, the staging checks before production, and a rollback that is a plain revert. The
-  issue fixes the target as the latest stable; if the owner prefers 1.7.29 (2026-11-28), only the
-  constant changes. I raise it at this gate rather than choose.
+  owner chooses the target at this gate ("The target, and its age"); the target is one line.
 - **A second copy of `@better-auth/core` or `better-call`** after the peer-dependency change would
   break `APIError` identity (`tooManyRequests` in `index.ts`) and hook dispatch. Mitigation:
   phase 1 step 2, and the pin test asserts the installed versions.
@@ -283,7 +415,7 @@ Each acceptance criterion and the test or record that decides it:
 |---|---|
 | One version, exact pins, single core | the pin test in `packages/auth/tests/config/api-key.test.ts`; `pnpm why` output in the review |
 | Release notes and cited internals recorded | the two tables in `codev/reviews/467-…md`; the tested stale-citation scan with hit counts |
-| Route enumeration, used or refused, failing test | `packages/auth/tests/config/routes.test.ts`; the matrix in `apps/auth/tests/blocked-paths.test.ts` |
+| Route enumeration, used / kept / refused, failing test | `packages/auth/tests/config/routes.test.ts`; the matrix in `apps/auth/tests/blocked-paths.test.ts`; the reset tests in `apps/auth/tests/reset.test.ts` |
 | Existing suites pass, none weakened | the porch `tests` check (api, auth, whatsapp, eval, frontend, repo-scans) and `pnpm typecheck`, `pnpm lint`, `pnpm build`; the review lists every test file changed and why |
 | Schema check recorded | `better-auth-model.test.ts`, `auth-schema.test.ts`, `auth-journal-parity.test.ts`; `drizzle-kit generate` producing nothing |
 | Staging and production | run with the owner after merge; recorded in the release record |
