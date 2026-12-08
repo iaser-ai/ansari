@@ -21,6 +21,14 @@ import { PressableScale } from '@/components/PressableScale';
 type Step = 'start' | 'confirm' | 'apple-choice' | 'deleted' | 'ended';
 
 /**
+ * How long the confirm button waits for the `apple_linked` read. Nothing
+ * else bounds it: the transport (customFetch) has no timeout. Past this,
+ * the read counts as unknown, and the account is deleted exactly as today.
+ * A deletion is never held hostage to our own read, as it is not to Apple.
+ */
+export const APPLE_READ_TIMEOUT_MS = 5000;
+
+/**
  * What the page says when disconnecting from Apple stopped short (#466,
  * spec section 5). Nothing was deleted in any of these cases.
  */
@@ -103,21 +111,42 @@ export default function DeleteAccountScreen() {
     if (!hasRealAccount || !appleOffered) return;
     let live = true;
     setCheckingApple(true);
-    const read = freshAccountToken()
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const lookup = freshAccountToken()
       .then((jwt) => authApi.appleLinked(jwt))
-      .catch((): AppleLinked => 'unknown')
-      .then((linked) => {
-        // On the web, Apple JS is loaded now, so the tap opens its popup
-        // without a load in between (a popup blocker would stop it).
-        if (linked === 'linked') prepareAppleCode();
+      .catch((): AppleLinked => 'unknown');
+    const bounded = Promise.race([
+      lookup,
+      new Promise<AppleLinked>((resolve) => {
+        timer = setTimeout(() => resolve('unknown'), APPLE_READ_TIMEOUT_MS);
+      }),
+    ]);
+    // This promise never rejects: the tap awaits it.
+    const read = bounded.then(
+      (linked) => {
+        if (linked === 'linked') {
+          // On the web, Apple JS is loaded now, so the tap opens its popup
+          // without a load in between (a popup blocker would stop it). A
+          // failure here keeps the linked value: the tap's own load then
+          // decides (readyAppleAuth).
+          try {
+            prepareAppleCode();
+          } catch {
+            // The tap tries again.
+          }
+        }
         return linked;
-      });
+      },
+      (): AppleLinked => 'unknown',
+    );
     appleLinked.current = read;
-    void read.then(() => {
+    void read.finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
       if (live) setCheckingApple(false);
     });
     return () => {
       live = false;
+      if (timer !== undefined) clearTimeout(timer);
       setCheckingApple(false);
     };
   }, [hasRealAccount, appleOffered, sessionToken, freshAccountToken]);

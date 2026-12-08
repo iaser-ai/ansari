@@ -51,7 +51,7 @@ const appleCode = vi.hoisted(() => ({
   APPLE_REVOKE_CLIENT: 'ios' as 'ios' | 'web' | null,
   offered: true,
   requestAppleCode: vi.fn(async (): Promise<{ kind: string; code?: string }> => ({ kind: 'code', code: 'fresh-code' })),
-  prepareAppleCode: vi.fn(),
+  prepareAppleCode: vi.fn((): void => {}),
 }));
 vi.mock('@/lib/auth/apple-code', () => ({
   get APPLE_REVOKE_CLIENT() {
@@ -68,7 +68,7 @@ const authApi = vi.hoisted(() => ({
 vi.mock('@/lib/auth/client', () => ({ authApi }));
 
 import { AccountSessionEndedError } from '@/lib/auth/errors';
-import DeleteAccountScreen, { APPLE_CHOICE_COPY } from '@/app/delete-account';
+import DeleteAccountScreen, { APPLE_CHOICE_COPY, APPLE_READ_TIMEOUT_MS } from '@/app/delete-account';
 
 afterEach(() => {
   cleanup();
@@ -258,6 +258,52 @@ describe('deletion exactly as today: Apple is never asked', () => {
     expect(auth.freshAccountToken).not.toHaveBeenCalled();
     expect(authApi.appleLinked).not.toHaveBeenCalled();
     expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
+    expect(auth.deleteAccount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the apple_linked read never holds a deletion hostage', () => {
+  const isDisabled = () => screen.getByTestId('delete-confirm').getAttribute('aria-disabled') === 'true';
+
+  it.each([
+    ['the JWT never comes', () => auth.freshAccountToken.mockImplementationOnce(() => new Promise<string>(() => {}))],
+    ['apple_linked never answers', () => authApi.appleLinked.mockImplementationOnce(() => new Promise<string>(() => {}))],
+  ])('%s: the button frees at APPLE_READ_TIMEOUT_MS and the account is deleted with no Apple step', async (_label, hang) => {
+    vi.useFakeTimers();
+    try {
+      hang();
+      render(<DeleteAccountScreen />);
+      await act(async () => {});
+      await press('delete-start');
+      expect(isDisabled()).toBe(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(APPLE_READ_TIMEOUT_MS - 1);
+      });
+      expect(isDisabled()).toBe(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(isDisabled()).toBe(false);
+      await press('delete-confirm');
+      expect(appleCode.requestAppleCode).not.toHaveBeenCalled();
+      expect(authApi.revokeApple).not.toHaveBeenCalled();
+      expect(auth.deleteAccount).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prepareAppleCode throwing: the button is usable, and the deletion still offers the Apple step', async () => {
+    appleCode.prepareAppleCode.mockImplementationOnce(() => {
+      throw new Error('script insertion failed');
+    });
+    render(<DeleteAccountScreen />);
+    await act(async () => {});
+    await press('delete-start');
+    expect(isDisabled()).toBe(false);
+    await press('delete-confirm');
+    expect(appleCode.requestAppleCode).toHaveBeenCalledTimes(1);
+    expect(authApi.revokeApple).toHaveBeenCalledTimes(1);
     expect(auth.deleteAccount).toHaveBeenCalledTimes(1);
   });
 });
