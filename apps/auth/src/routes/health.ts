@@ -3,9 +3,9 @@
 import { pingDatabase, redactError, type Db } from '@ansari/auth';
 import type { Request, Response } from 'express';
 
-import { reportServerError } from '../server-errors';
+import type { ReportServerError } from '../server-errors';
 
-export function health(db: Db) {
+export function health(db: Db, reportServerError: ReportServerError) {
   return async (_req: Request, res: Response): Promise<void> => {
     res.set('Cache-Control', 'no-store');
     try {

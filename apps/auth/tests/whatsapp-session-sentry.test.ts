@@ -63,8 +63,8 @@ describe('Sentry events from the exchange', () => {
 
     const serialized = JSON.stringify(envelopes);
     expect(serialized).toContain('ineligible-user');
-    // The 500 itself is one event too (#470), beside the alert, tagged with its outcome.
-    expect(serialized.split('"server-error":"whatsapp-exchange-ineligible"')).toHaveLength(2);
+    // The alert is this 500's report (#470): no second event for it.
+    expect(serialized).not.toContain('"server-error"');
     for (const needle of [sub, bsuid, key, key.slice(3, 20), token]) {
       expect(serialized).not.toContain(needle);
     }

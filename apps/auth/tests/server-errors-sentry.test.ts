@@ -12,14 +12,22 @@
 // environment) with the production client-IP rule on, Sentry's default integrations on
 // with the service's own options, only the transport replaced. Its own file:
 // the Console integration patches `console` for the whole process.
+import { createRequire } from 'node:module';
 import { format } from 'node:util';
 
 import * as Sentry from '@sentry/node';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { limits } from '@ansari/auth';
 
 import { SERVICE_SENTRY_OPTIONS } from '../src/alerts';
 import { createApp } from '../src/app';
-import { scrubbedError, unhandledError } from '../src/server-errors';
+import {
+  createServerErrorReporter,
+  scrubbedError,
+  unhandledError,
+  type ServerErrorEvent,
+} from '../src/server-errors';
 import { send, serveApp, signUpTokens, startService, STRONG_PASSWORD, type Service } from './helpers/service';
 
 // Joined at run time: Sentry's ContextLines integration sends the source
@@ -49,6 +57,7 @@ const STACK_FRAME = /^\s+at .+/m;
 
 type CapturedEvent = {
   exception?: { values?: { type?: string; value?: string }[] };
+  extra?: Record<string, unknown>;
   tags?: Record<string, string>;
   request?: { headers?: Record<string, string> } & Record<string, unknown>;
 };
@@ -60,6 +69,12 @@ let service: Service;
 let production: { url: string; close: () => Promise<void> };
 let userId: string;
 let jwt: string;
+const WINDOW_MS = limits.SERVER_ERROR_EVENT_WINDOW * 1000;
+/** The production app's reporter clock: each test starts a fresh window. */
+let clock = 0;
+beforeEach(() => {
+  clock += WINDOW_MS;
+});
 
 beforeAll(async () => {
   for (const level of ['error', 'warn', 'log', 'info'] as const) {
@@ -84,7 +99,10 @@ beforeAll(async () => {
   const before = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    const app = createApp({ auth: service.auth, db: service.db }, { production: true });
+    const app = createApp(
+      { auth: service.auth, db: service.db },
+      { production: true, reportServerError: createServerErrorReporter({ now: () => clock }) }
+    );
     expect(app.get('env')).toBe('production');
     production = await serveApp(app);
   } finally {
@@ -160,6 +178,7 @@ function expectOneScrubbedEvent(observed: Awaited<ReturnType<typeof observe>>, w
   expect(observed.events).toHaveLength(1);
   const [event] = observed.events;
   expect(event.tags?.['server-error']).toBe(where);
+  expect(event.extra).toEqual({ suppressed: 0 });
   expect(event.exception?.values?.map(({ type, value }) => ({ type, value }))).toEqual([
     { type: 'Error', value: `${where} (code XX000)` },
   ]);
@@ -251,7 +270,7 @@ describe('GET /health with the database down', () => {
 describe('unhandledError, the last Express middleware', () => {
   const call = (err: unknown) => {
     const next = vi.fn();
-    unhandledError(err, {} as never, {} as never, next);
+    unhandledError(createServerErrorReporter())(err, {} as never, {} as never, next);
     return next;
   };
 
@@ -290,6 +309,36 @@ describe('unhandledError, the last Express middleware', () => {
 });
 
 describe('scrubbedError keeps call sites, never message text', () => {
+  // The driver's own error classes, as installed: pg-protocol's DatabaseError
+  // sets its name after super(), drizzle's DrizzleQueryError wraps it with the
+  // query and its parameters in the message. V8 writes a stack's header when
+  // the stack is first read, so it matches String(err) for both.
+  const requireFromAuthPackage = createRequire(new URL('../../../packages/auth/package.json', import.meta.url));
+  const { DrizzleQueryError } = requireFromAuthPackage('drizzle-orm/errors') as {
+    DrizzleQueryError: new (query: string, params: unknown[], cause?: Error) => Error;
+  };
+  const { DatabaseError } = createRequire(requireFromAuthPackage.resolve('pg'))('pg-protocol') as {
+    DatabaseError: new (message: string, length: number, name: string) => Error & { code?: string };
+  };
+  const pgError = () =>
+    Object.assign(new DatabaseError(`duplicate key value\nDETAIL: Key (email)=(${PLANTED_EMAIL}) already exists.`, 100, 'error'), {
+      code: '23505',
+    });
+
+  it.each([
+    ['pg-protocol DatabaseError', pgError, 'error', '23505'],
+    ['drizzle DrizzleQueryError over it', () => new DrizzleQueryError('select 1 where email = $1', [PLANTED_EMAIL], pgError()), 'Error', '23505'],
+  ])('%s: the event has frames and no message text', (_name, make, name, code) => {
+    const err = make();
+    const { stack, message } = scrubbedError('probe', err);
+    expect(message).toBe(`probe (code ${code})`);
+    const lines = stack?.split('\n') ?? [];
+    expect(lines[0]).toBe(`${name}: probe (code ${code})`);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines.slice(1)) expect(line).toMatch(/^ {4}at /);
+    for (const raw of [PLANTED_EMAIL, 'duplicate key', 'DETAIL', 'select 1']) expect(stack).not.toContain(raw);
+  });
+
   it('drops a message line shaped like a call site', () => {
     const forged = `    at forged (${PLANTED_EMAIL}:1:2)`;
     const err = Object.assign(new Error(`boom\n${forged}`), { code: 'XX000' });
@@ -306,6 +355,68 @@ describe('scrubbedError keeps call sites, never message text', () => {
     expect(err.stack).toContain(PLANTED_EMAIL);
     err.message = 'changed';
     expect(scrubbedError('probe', err).stack).toBe('Error: probe');
+  });
+});
+
+describe('the floor on events: one per place per window, every 5xx still logged', () => {
+  function recorder() {
+    let now = 0;
+    const sent: ServerErrorEvent[] = [];
+    const report = createServerErrorReporter({ now: () => now, send: (event) => void sent.push(event) });
+    return { report, sent, advance: (ms: number) => void (now += ms) };
+  }
+
+  it('50 failures at one place in one window are one event; the next window carries suppressed: 49', () => {
+    const { report, sent, advance } = recorder();
+    for (let i = 0; i < 50; i++) {
+      report('auth-router', driverError());
+      advance(WINDOW_MS / 100);
+    }
+    expect(sent.map(({ where, suppressed }) => ({ where, suppressed }))).toEqual([{ where: 'auth-router', suppressed: 0 }]);
+    advance(WINDOW_MS);
+    report('auth-router', driverError());
+    expect(sent.map(({ where, suppressed }) => ({ where, suppressed }))).toEqual([
+      { where: 'auth-router', suppressed: 0 },
+      { where: 'auth-router', suppressed: 49 },
+    ]);
+    // The count is since the last event, so it starts over.
+    advance(WINDOW_MS);
+    report('auth-router', driverError());
+    expect(sent.at(-1)?.suppressed).toBe(0);
+  });
+
+  it('a different place in the same window still sends', () => {
+    const { report, sent } = recorder();
+    report('auth-router', driverError());
+    report('auth-router', driverError());
+    report('health', driverError());
+    expect(sent.map(({ where, suppressed }) => ({ where, suppressed }))).toEqual([
+      { where: 'auth-router', suppressed: 0 },
+      { where: 'health', suppressed: 0 },
+    ]);
+  });
+
+  it('sends what it sends scrubbed', () => {
+    const { report, sent } = recorder();
+    report('auth-router', driverError());
+    expect(sent[0]?.error.message).toBe('auth-router (code XX000)');
+    for (const raw of RAW_OUTPUT) expect(sent[0]?.error.stack).not.toContain(raw);
+  });
+
+  it('through the app: three failures in one window, three log lines, one event', async () => {
+    const restore = failDatabase();
+    try {
+      const observed = await observe(async () => {
+        const answers = [];
+        for (let i = 0; i < 3; i++) answers.push(await answerOf(await send(production.url, '/api/auth/get-session')));
+        return answers;
+      });
+      expect(observed.result).toEqual([EMPTY_500, EMPTY_500, EMPTY_500]);
+      expect(observed.output.split('auth-router failed:')).toHaveLength(4);
+      expect(observed.events).toHaveLength(1);
+    } finally {
+      restore();
+    }
   });
 });
 

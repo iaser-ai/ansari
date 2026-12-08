@@ -8,7 +8,7 @@
 //   /api/service/verify-key  the key verify route (#314, #441), for apps/api
 //   /health and the diag route
 //
-// Every 5xx it answers is one Sentry event (#470, server-errors.ts).
+// Every 5xx it answers is logged and reported to one floored reporter (#470, server-errors.ts).
 import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer } from '@ansari/auth';
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express, type Request, type Response } from 'express';
@@ -23,7 +23,7 @@ import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
-import { authHandler, unhandledError } from './server-errors';
+import { authHandler, createServerErrorReporter, unhandledError, type ReportServerError } from './server-errors';
 
 export type ServiceDeps = { auth: Auth; db: Db };
 export type AppOptions = {
@@ -35,6 +35,8 @@ export type AppOptions = {
   verify?: VerifyOptions;
   /** This deployment's ENVIRONMENT for both key routes (#314 Amendment 3); defaults to getEnv(). */
   environment?: Environment;
+  /** Where every 5xx is reported (#470); a floored reporter of the app's own by default. */
+  reportServerError?: ReportServerError;
 };
 
 const AUTH_ROUTE = '/api/auth{/*path}';
@@ -78,20 +80,21 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // corsFor; a browser can never read a response from either.
   // The one environment knob for both key routes (second review, finding 7).
   const environment = options.environment ?? getEnv().ENVIRONMENT;
-  app.use(WHATSAPP_SESSION_PATH, whatsappRouter({ auth, db }, options.exchange ?? {}, environment));
-  app.use(SERVICE_VERIFY_PATH, serviceVerifyRouter({ auth, db }, options.verify ?? {}, environment));
+  const report = options.reportServerError ?? createServerErrorReporter();
+  app.use(WHATSAPP_SESSION_PATH, whatsappRouter({ auth, db }, options.exchange ?? {}, environment, report));
+  app.use(SERVICE_VERIFY_PATH, serviceVerifyRouter({ auth, db }, options.verify ?? {}, environment, report));
   app.use(corsFor(getEnv().CORS_ORIGIN));
   app.use(mergeExposedHeaders);
   app.use(blockedPaths);
-  app.get('/health', health(db));
+  app.get('/health', health(db, report));
   app.get(DIAG_PATH, clientIpDiag);
   // Outside Better Auth's handler path (spec 300 rule 8), so none of its
   // per-IP limits apply; each endpoint has a per-user budget instead.
-  app.use(ACCOUNT_PATH, accountRouter({ auth, db }));
+  app.use(ACCOUNT_PATH, accountRouter({ auth, db }, report));
   // Better Auth reads the raw body, so no body parser runs before it. Its
   // unexpected errors are logged `{name, code}` and reported here (#470).
-  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(authHandler(auth.handler)));
+  app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(authHandler(auth.handler, report)));
   app.use(notFound);
-  app.use(unhandledError);
+  app.use(unhandledError(report));
   return app;
 }

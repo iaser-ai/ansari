@@ -36,7 +36,7 @@ import {
   type KeyRefusalCode,
 } from '../alerts';
 import type { ServiceDeps } from '../app';
-import { reportServerError } from '../server-errors';
+import type { ReportServerError } from '../server-errors';
 import { createApiKeyRelationCheck } from './apikey-relation';
 
 export { WHATSAPP_SESSION_PATH };
@@ -86,7 +86,10 @@ function exchangeBody(body: unknown): ExchangeBody | null {
 
 const unauthorized = (res: Response) => res.status(401).json({ message: 'Unauthorized' });
 const invalidRequest = (res: Response) => res.status(400).json({ message: 'Invalid request' });
-/** The name its 5xx reports go under (server-errors.ts, #470); an outcome's 500 adds its kind (a report carries no message). */
+/**
+ * The name its 5xx reports go under (server-errors.ts, #470); an outcome's 500
+ * adds its kind (a report carries no message). `ineligible` has its own alert.
+ */
 const WHATSAPP_EXCHANGE = 'whatsapp-exchange';
 const internalError = (res: Response) => res.status(500).json({ message: 'Internal error' });
 
@@ -95,7 +98,12 @@ const internalError = (res: Response) => res.status(500).json({ message: 'Intern
  * whose stored prefix names it, or a legacy prefix while the window is open, is
  * served. createApp passes it; it is the one place it is set.
  */
-export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptions, environment: Environment): Router {
+export function whatsappRouter(
+  { auth, db }: ServiceDeps,
+  options: ExchangeOptions,
+  environment: Environment,
+  reportServerError: ReportServerError
+): Router {
   const alerts = options.alerts ?? createExchangeAlerts();
   const now = options.now ?? Date.now;
   const router = Router();
@@ -185,8 +193,8 @@ export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptio
           res.status(403).json({ message: 'Forbidden' });
           return;
         case 'ineligible':
+          // The alert is this 500's report: no second event for it.
           alerts.ineligibleUser(userId, outcome.reason);
-          reportServerError(`${WHATSAPP_EXCHANGE}-ineligible`, new Error());
           internalError(res);
           return;
         case 'user-gone':

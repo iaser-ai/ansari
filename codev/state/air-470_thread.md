@@ -29,3 +29,14 @@ Escalated to the architect with options; waiting.
   kind (a report carries no message, so `new Error('label')` labels were dropped); `onAPIError` pinned in
   packages/auth options.test.ts. Each new check mutation-tested.
 - Open for the architect: /health 503s are one event per probe during a DB outage (no fire-once window).
+
+## 2026-12-08 — architect review at ac8c9a57: three changes
+- Floor: per `where`, first 5xx in SERVER_ERROR_EVENT_WINDOW (60 s, limits.ts) is sent, the rest counted, the next
+  event carries `extra.suppressed`. Log line stays per 5xx. createApp builds one reporter and threads it to every
+  route/handler (an AppOptions override for tests). `createFixedWindowTally(windowMs, now)` extracted from
+  createKeyAlerts unchanged (#466 will reuse it).
+- Exchange `ineligible`: report removed, its alert is its report. user-gone / unhandled outcome keep theirs.
+- Real driver errors: V8 formats `stack` on first read, so pg-protocol's DatabaseError (name set after super) and
+  drizzle's DrizzleQueryError both have header === String(err) and keep frames; tests use the installed classes.
+  No 'Error: ' + message fallback added, since nothing here needs it.
+- Mutations: always-send, no suppressed count, one tally key for all places, ineligible re-reported: each caught.

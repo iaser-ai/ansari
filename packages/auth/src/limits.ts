@@ -244,6 +244,17 @@ export const WHATSAPP_EXCHANGE_DAILY_ALERT = 1000;
  */
 export const EXCHANGE_ALERT_WINDOW = 5 * MINUTE;
 
+/**
+ * apps/auth's floor on its unexpected-5xx Sentry events (#470), in seconds,
+ * per place a 5xx is answered (the Better Auth router, each account endpoint,
+ * each key route, /health): the first 5xx in a window is sent at once, the
+ * rest are counted and their number rides on the next window's first event.
+ * One minute: a new fault still shows within seconds, and an outage, in which
+ * every request and every health probe is a 5xx, costs one event per place
+ * per minute instead of one per request. Every 5xx is still logged.
+ */
+export const SERVER_ERROR_EVENT_WINDOW = MINUTE;
+
 /** 401s from the exchange in one EXCHANGE_ALERT_WINDOW. A healthy consumer sees none outside a rotation. */
 export const EXCHANGE_UNAUTHORIZED_ALERT: LimitRule = { window: EXCHANGE_ALERT_WINDOW, max: 20 };
 

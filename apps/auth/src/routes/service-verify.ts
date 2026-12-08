@@ -56,7 +56,7 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 
 import { createVerifyAlerts, type KeyRefusalCode, type VerifyAlerts } from '../alerts';
 import type { ServiceDeps } from '../app';
-import { reportServerError } from '../server-errors';
+import type { ReportServerError } from '../server-errors';
 import { createApiKeyRelationCheck } from './apikey-relation';
 
 export const SERVICE_VERIFY_PATH = '/api/service/verify-key';
@@ -180,7 +180,12 @@ const logName = (service: ServedService | null) =>
  * whose stored prefix names it is served. Neither served service has a legacy
  * window (their LEGACY_PREFIXES are empty). createApp passes it; it is the one place it is set.
  */
-export function serviceVerifyRouter({ auth, db }: ServiceDeps, options: VerifyOptions, environment: Environment): Router {
+export function serviceVerifyRouter(
+  { auth, db }: ServiceDeps,
+  options: VerifyOptions,
+  environment: Environment,
+  reportServerError: ReportServerError
+): Router {
   // One tracker per served service, so a refusal is counted for the service the request asked for.
   const alertsOf = new Map<VerifiableServiceName, VerifyAlerts>(
     SERVED_SERVICES.map(({ name }) => [name, options.alerts?.[name] ?? createVerifyAlerts(name)])

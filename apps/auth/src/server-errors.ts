@@ -1,10 +1,15 @@
-// Unexpected 5xx answers, reported to Sentry (#470): one event per 5xx this
-// service answers. The event never carries the error itself: a driver error's
+// Unexpected 5xx answers, reported to Sentry (#470). Every 5xx is logged
+// `{name, code}`; its Sentry event is floored per place it is answered
+// (`where`): the first in a SERVER_ERROR_EVENT_WINDOW is sent at once, the rest
+// in that window are counted, and the next window's first event carries how
+// many were held back (`suppressed`, a number). The event never carries the error itself: a driver error's
 // message (drizzle's "Failed query: … params: …") can quote an email, a token
 // or a hash. It carries a fresh Error with the original's name and code, and
 // the original's stack frames only (lines that are a call site, never its
 // message). The request on the event is scrubbed by `scrubRequestEvent`
 // (alerts.ts, #333), as on every other event.
+//
+// createApp builds one reporter and hands it to every place below.
 //
 //   authHandler       Better Auth's router. createAuth() sets
 //                     `onAPIError: { throw: true }`, so every error that is
@@ -12,12 +17,14 @@
 //                     onRequest (its rate limiter's storage) or inside an
 //                     endpoint, leaves auth.handler and is answered here with
 //                     the empty 500 better-call sends.
-//   reportServerError a route that answers its own 5xx (account, the key
+//   the reporter      a route that answers its own 5xx (account, the key
 //                     verify route, the WhatsApp exchange, /health).
 //   unhandledError    the last Express middleware: anything else.
-import { redactError } from '@ansari/auth';
+import { limits, redactError } from '@ansari/auth';
 import * as Sentry from '@sentry/node';
 import type { NextFunction, Request, Response } from 'express';
+
+import { createFixedWindowTally } from './alerts';
 
 /** `{name, code}` only: a driver error's message can carry query parameters. */
 export function errorMeta(err: unknown): { name: string; code?: unknown } {
@@ -52,9 +59,45 @@ export function scrubbedError(where: string, err: unknown): Error {
   return scrubbed;
 }
 
-/** One Sentry event for a 5xx answered at `where`, tagged `server-error: <where>`. */
-export function reportServerError(where: string, err: unknown): void {
-  Sentry.captureException(scrubbedError(where, err), { level: 'error', tags: { 'server-error': where } });
+/** Reports one 5xx answered at `where`; the reporter decides whether it is an event. */
+export type ReportServerError = (where: string, err: unknown) => void;
+
+/** What one floored event carries: the scrubbed error and how many 5xx at `where` were held back before it. */
+export type ServerErrorEvent = { where: string; error: Error; suppressed: number };
+
+/** One Sentry event, tagged `server-error: <where>`, with `suppressed` as its one extra. */
+export function sendServerErrorEvent({ where, error, suppressed }: ServerErrorEvent): void {
+  Sentry.captureException(error, { level: 'error', tags: { 'server-error': where }, extra: { suppressed } });
+}
+
+export type ServerErrorReporterOptions = {
+  /** The window, in ms; SERVER_ERROR_EVENT_WINDOW by default. */
+  windowMs?: number;
+  now?: () => number;
+  send?: (event: ServerErrorEvent) => void;
+};
+
+/**
+ * The floor (house pattern, alerts.ts): per `where`, a fixed window that opens
+ * at its first 5xx, which is sent; the rest in the window are counted, never
+ * sent. The count since the last event rides on the next one. In process, so a
+ * restart sends at once, which errs loud.
+ */
+export function createServerErrorReporter({
+  windowMs = limits.SERVER_ERROR_EVENT_WINDOW * 1000,
+  now = Date.now,
+  send = sendServerErrorEvent,
+}: ServerErrorReporterOptions = {}): ReportServerError {
+  const tally = createFixedWindowTally(windowMs, now);
+  const suppressed = new Map<string, number>();
+  return (where, err) => {
+    if (!tally(where, 1)) {
+      suppressed.set(where, (suppressed.get(where) ?? 0) + 1);
+      return;
+    }
+    send({ where, error: scrubbedError(where, err), suppressed: suppressed.get(where) ?? 0 });
+    suppressed.delete(where);
+  };
 }
 
 export const AUTH_ROUTER = 'auth-router';
@@ -63,27 +106,27 @@ type FetchHandler = (request: globalThis.Request) => Promise<globalThis.Response
 
 /**
  * Better Auth's handler, for `toNodeHandler`. A throw is logged `{name, code}`
- * only, reported once, and answered with better-call's own empty 500 (no
+ * only, reported to `report`, and answered with better-call's own empty 500 (no
  * body, no headers), so no client sees a change. An answer Better Auth made
  * passes through untouched; one of 500 or more (an APIError with a 5xx
- * status) is logged by status and reported once. Nothing has been written to
+ * status) is logged by status and reported. Nothing has been written to
  * the socket when the handler settles (`toNodeHandler` writes the Response
  * after), so this can never send a second answer. Exported so one path can
  * wrap it (#466).
  */
-export function authHandler(handle: FetchHandler): FetchHandler {
+export function authHandler(handle: FetchHandler, report: ReportServerError): FetchHandler {
   return async (request) => {
     let response: globalThis.Response;
     try {
       response = await handle(request);
     } catch (err) {
       console.error(`${AUTH_ROUTER} failed:`, errorMeta(err));
-      reportServerError(AUTH_ROUTER, err);
+      report(AUTH_ROUTER, err);
       return new globalThis.Response(null, { status: 500, statusText: 'Internal Server Error' });
     }
     if (response.status >= 500) {
       console.error(`${AUTH_ROUTER} answered ${response.status}`);
-      reportServerError(AUTH_ROUTER, Object.assign(new Error(), { name: 'APIError', code: response.status }));
+      report(AUTH_ROUTER, Object.assign(new Error(), { name: 'APIError', code: response.status }));
     }
     return response;
   };
@@ -99,15 +142,17 @@ export const EXPRESS = 'express';
 
 /**
  * The last middleware. A 4xx error goes on to Express's own handler as it is.
- * A 5xx is logged `{name, code}`, reported once, and handed on scrubbed, so
+ * A 5xx is logged `{name, code}`, reported, and handed on scrubbed, so
  * Express answers it exactly as before (in production its body is the status
  * text alone) but its own log line carries no message. When the answer has
  * already started, Express ends the socket; nothing here writes.
  */
-export function unhandledError(err: unknown, _req: Request, _res: Response, next: NextFunction): void {
-  const status = statusOf(err);
-  if (status < 500) return next(err);
-  console.error(`${EXPRESS} failed:`, errorMeta(err));
-  reportServerError(EXPRESS, err);
-  next(Object.assign(scrubbedError(EXPRESS, err), { status }));
+export function unhandledError(report: ReportServerError) {
+  return (err: unknown, _req: Request, _res: Response, next: NextFunction): void => {
+    const status = statusOf(err);
+    if (status < 500) return next(err);
+    console.error(`${EXPRESS} failed:`, errorMeta(err));
+    report(EXPRESS, err);
+    next(Object.assign(scrubbedError(EXPRESS, err), { status }));
+  };
 }
