@@ -1,7 +1,7 @@
 id: '466'
 title: google-and-apple-sign-in-end-t
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: Account router answers exact spellings only
@@ -26,8 +26,8 @@ plan_phases:
     status: complete
   - id: phase_8
     title: Docs, operator runbook and release steps
-    status: in_progress
-current_plan_phase: phase_8
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -43,8 +43,8 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
+iteration: 1
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -353,7 +353,7 @@ history:
         file: >-
           /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter3-claude.txt
 started_at: '2026-12-08T01:08:23.393Z'
-updated_at: '2026-12-08T19:12:19.429Z'
+updated_at: '2026-12-08T19:12:21.718Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-08T08:08:13.478Z'
@@ -382,6 +382,8 @@ context_refreshes:
   - boundary: plan-phase:phase_8
     at: '2026-12-08T18:14:00.607Z'
     acknowledged_at: '2026-12-08T18:16:48.755Z'
+  - boundary: enter:review
+    at: '2026-12-08T19:12:21.718Z'
 force_advanced:
   phase: phase_8
   iteration: 3
