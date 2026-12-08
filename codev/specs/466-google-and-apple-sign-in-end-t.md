@@ -331,7 +331,7 @@ PR #406 (`iaser-ai/ansari`, head `c076d3dd`, opened 2026-11-17 against #324 by a
 
 Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, Build configuration) and clearing Google's remembered account on sign-out and on deletion (section 3, last bullet).
 
-**Credit.** Each commit that carries over (a) or (b) has one `Co-authored-by:` trailer for the contributor, with the name and address from the author field of their commits on #406. It is the only co-author line in this work; no other attribution is added. Nothing in this work comments on, pushes to or closes #406.
+**Credit.** Each commit that carries over (a) or (b) has one `Co-authored-by:` trailer for the contributor, with the name from the PR author's GitHub profile and the address from the author field of their commits on #406 (the name in that field is a machine default, so it is not used). The name and address appear only in those trailers, never in the spec, plan or thread file. It is the only co-author line in this work; no other attribution is added. Nothing in this work comments on, pushes to or closes #406.
 
 ## Success Criteria
 
