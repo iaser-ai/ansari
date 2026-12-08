@@ -9,6 +9,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ACCOUNT_SPELLINGS,
   accountLimitKey,
   KEY_SET_MAX_AGE_MS,
   KEY_SET_MIN_REFRESH_MS,
@@ -27,6 +28,7 @@ import {
   tokenStatus,
   type Service,
 } from './helpers/service';
+import { pathVariants, sendRaw } from './helpers/path-variants';
 
 let service: Service;
 let seq = 0;
@@ -578,5 +580,87 @@ describe('the per-user budget (ACCOUNT_ENDPOINT)', () => {
     for (let i = 0; i < 5; i++) expect((await me('not.a.jwt')).status).toBe(401);
     const after = await service.client.query('select count(*)::int as n from auth.rate_limit');
     expect(after.rows).toEqual(before.rows);
+  });
+});
+
+describe('only the exact spellings answer (#466)', () => {
+  // Each endpoint, its method, the status its exact spelling answers, and the
+  // budget name its handler spends.
+  const ENDPOINTS = [
+    { path: '/me', method: 'GET', ok: 200, budget: 'me' },
+    { path: '/revoke-sessions', method: 'POST', ok: 204, budget: 'revoke-sessions' },
+    { path: '', method: 'DELETE', ok: 204, budget: 'delete' },
+  ] as const;
+
+  /** The block list's matrix, plus spellings of the last segment and an absolute-form target. */
+  function spellings(path: string): string[] {
+    const full = `/api/account${path}`;
+    const last = full.split('/').pop() ?? '';
+    const head = full.slice(0, full.length - last.length);
+    const { port } = new URL(service.publicUrl);
+    return [
+      ...pathVariants('/api', `/account${path}`),
+      `${head}${last.toUpperCase()}`,
+      `${head}${last[0]?.toUpperCase()}${last.slice(1)}`,
+      `${head}%${last.charCodeAt(0).toString(16)}${last.slice(1)}`,
+      `${full}/?x=1`,
+      `${full}%2F`,
+      `http://localhost:${port}${full}`,
+    ];
+  }
+
+  /** A variant that, query aside, is the exact spelling: it must answer normally. */
+  const isExact = (target: string) => ACCOUNT_SPELLINGS.has(target.split('?', 1)[0] ?? '');
+
+  async function budgetRows(id: string) {
+    const { rows } = await service.client.query('select key from auth.rate_limit where key like $1', [`sub:${id}|%`]);
+    return rows;
+  }
+
+  // apps/api's client sends exactly these three (apps/api
+  // tests/auth/auth-service-client.test.ts pins GET /api/account/me,
+  // DELETE /api/account and POST /api/account/revoke-sessions).
+  it('the declared spellings are exactly the three routes', () => {
+    expect([...ACCOUNT_SPELLINGS].sort()).toEqual(['/api/account', '/api/account/me', '/api/account/revoke-sessions']);
+  });
+
+  it.each(ENDPOINTS)('$method /api/account$path: every other spelling is the empty 404, the exact one answers', async ({ path, method, ok, budget }) => {
+    const user = await signUpTokens(service, nextEmail(`spelling${path.replace('/', '-') || '-delete'}`));
+    const targets = spellings(path);
+    const refused = targets.filter((t) => !isExact(t));
+    // The matrix is not vacuous: most spellings are variants, and the exact
+    // spelling and its query-only form are in it.
+    expect(refused.length).toBeGreaterThanOrEqual(15);
+    expect(targets.filter(isExact)).toEqual([`/api/account${path}`, `/api/account${path}?x=1`]);
+
+    for (const target of refused) {
+      for (const bearer of [user.jwt, undefined]) {
+        const res = await sendRaw(service.publicUrl, target, { method, bearer });
+        expect({ target, bearer: !!bearer, ...res }).toEqual({ target, bearer: !!bearer, status: 404, body: '' });
+      }
+    }
+    // No variant read the token far enough to spend the budget, or changed anything.
+    expect(await budgetRows(user.id)).toEqual([]);
+    expect(await userRow(user.id)).toBeDefined();
+    expect(await count('session', user.id)).toBe(1);
+
+    // The exact spelling answers as before, in the same test.
+    const exact = await sendRaw(service.publicUrl, `/api/account${path}`, { method, bearer: user.jwt });
+    expect(exact.status).toBe(ok);
+    expect(await budgetRows(user.id)).toEqual([{ key: accountLimitKey(user.id, budget) }]);
+  });
+
+  it('the query-only form of an exact spelling answers normally', async () => {
+    const user = await signUpTokens(service, nextEmail('spelling-query'));
+    const res = await sendRaw(service.publicUrl, '/api/account/me?x=1', { bearer: user.jwt });
+    expect(res.status).toBe(200);
+  });
+
+  it('a path under /api/account that no route declares stays the empty 404', async () => {
+    const user = await signUpTokens(service, nextEmail('spelling-unknown'));
+    for (const target of ['/api/account/other', '/api/account/me/x', '/api/accounts', '/api/accountx/me']) {
+      const res = await sendRaw(service.publicUrl, target, { bearer: user.jwt });
+      expect({ target, ...res }).toEqual({ target, status: 404, body: '' });
+    }
   });
 });

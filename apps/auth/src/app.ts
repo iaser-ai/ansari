@@ -16,7 +16,7 @@ import { createPerimeterHooks } from './limits/email-limiter';
 import { blockedPaths } from './middleware/blocked-paths';
 import { requireClientIp } from './middleware/client-ip';
 import { corsFor, mergeExposedHeaders } from './middleware/cors';
-import { ACCOUNT_PATH, accountRouter } from './routes/account';
+import { ACCOUNT_PATH, accountRouter, accountSpellings } from './routes/account';
 import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
@@ -84,6 +84,7 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   app.get(DIAG_PATH, clientIpDiag);
   // Outside Better Auth's handler path (spec 300 rule 8), so none of its
   // per-IP limits apply; each endpoint has a per-user budget instead.
+  app.use(accountSpellings);
   app.use(ACCOUNT_PATH, accountRouter({ auth, db }));
   // Better Auth reads the raw body, so no body parser runs before it.
   app.all(AUTH_ROUTE, requireClientIp(isProduction(options)), toNodeHandler(auth));

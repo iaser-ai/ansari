@@ -8,6 +8,11 @@
 //   POST   /api/account/revoke-sessions  live sid; 204, every session of the user (legacy logout)
 //   DELETE /api/account                  204; the user already gone is 204 too, else live sid
 //
+// Only those exact spellings answer (#466). Express mounts the router without
+// case and its routes accept a trailing slash, so `/api/account/ME` and
+// `/api/account/me/` answered 200 before; accountSpellings answers every other
+// spelling under the path with the same empty 404 as an unknown path.
+//
 // Every request first needs a JWT this service issued (EdDSA, iss, aud, exp,
 // sub, sid; 401 otherwise, with no database write), then one per-user budget
 // per endpoint (ACCOUNT_ENDPOINT). "Live sid" means the token's session still
@@ -17,10 +22,11 @@
 // Mounted outside Better Auth's handler path, so the router's per-IP limits
 // never apply: apps/api calls these with its own egress IP.
 import { consumeWindow, getEnv, limits, users, type Auth, type Db } from '@ansari/auth';
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { createLocalJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import type { ServiceDeps } from '../app';
+import { canonicalPath } from '../middleware/blocked-paths';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -28,6 +34,31 @@ export const ACCOUNT_PATH = '/api/account';
 const JWT_ALGORITHMS = ['EdDSA'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The only spellings the account router answers; the query string aside, byte for byte. */
+export const ACCOUNT_SPELLINGS: ReadonlySet<string> = new Set([
+  ACCOUNT_PATH,
+  `${ACCOUNT_PATH}/me`,
+  `${ACCOUNT_PATH}/revoke-sessions`,
+]);
+
+/**
+ * The empty 404 for any request that canonicalizes to a path under
+ * ACCOUNT_PATH but is not spelled exactly as one of ACCOUNT_SPELLINGS: case,
+ * a trailing slash, percent-encoding, backslashes, doubled slashes, dot
+ * segments and an absolute-form target all stop here, before any token is
+ * read or any budget spent. Malformed encoding is left to blockedPaths, which
+ * runs first and refuses it.
+ */
+export function accountSpellings(req: Request, res: Response, next: NextFunction): void {
+  const path = canonicalPath(req.originalUrl);
+  const underAccount = path !== null && (path === ACCOUNT_PATH || path.startsWith(`${ACCOUNT_PATH}/`));
+  if (underAccount && !ACCOUNT_SPELLINGS.has(req.originalUrl.split('?', 1)[0] ?? '')) {
+    res.status(404).end();
+    return;
+  }
+  next();
+}
 
 export const accountLimitKey = (sub: string, endpoint: string) =>
   `sub:${sub}|${ACCOUNT_PATH}/${endpoint}`;
