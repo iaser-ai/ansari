@@ -415,6 +415,11 @@ Content-Type: application/json
   - 502, any other 5xx, or no answer: the app deletes anyway, and apps/auth raises the count-only alert (S10). A person's deletion is never held hostage to a provider outage.
   - 404 (revocation turned off since the screen opened): the app deletes as today. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
   - 400 from revoke on web (a missing or untrusted page origin, which the person cannot change): treated like the 404, and the app deletes as today. *(Added after approval, architect's ruling 2026-12-08; tested with the deletion flow.)*
+  - 400 from revoke on iOS (a malformed request, which is Ansari's own fault, or an Apple identity that went away after the screen opened): treated like the 404, and the app deletes as today, since the person can do nothing about it. *(Added after approval, architect's ruling 2026-12-08.)*
+  - 429 (the five-an-hour budget, reachable after repeated mismatches): the same two choices as for 409. "Try again" is not offered when `X-Retry-After` is longer than a minute. *(Added after approval, architect's ruling 2026-12-08.)*
+  - 401 (the session ended): the app's existing session-ended path, and nothing is deleted, since the delete itself would be refused. *(Added after approval, architect's ruling 2026-12-08.)*
+  - Any other status: treated like a 5xx, and the app deletes, as for an outage. *(Added after approval, architect's ruling 2026-12-08.)*
+  - Every status has a rule. The deletion flow's tests have one row per answer: 204, 400, 401, 404, 409, 429, 502, another 5xx, an unlisted 4xx, and no answer. *(Added after approval.)*
   - Apple's sheet fails without a cancel (`unavailable`): the app offers the same two choices as for 409, to try again or to delete without disconnecting. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
   - Revoked, but the delete then fails: the account stays, the person is still signed in, and can retry the delete. A second revoke needs a fresh code. Nothing is lost, because Ansari stores no Apple token; the next Apple sign-in simply asks for consent again.
   - An older build that knows nothing of this deletes as today, without revocation.
