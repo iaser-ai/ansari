@@ -62,3 +62,18 @@
 - 2d: D3 option b is now S10 (server), sections 3–5 (app), section 6 (key setup, iPhone release check). Settled in the spec: the 502 alert goes through alerts.ts's captureMessage (handled answer, so independent of #470), with a recording-transport test; the endpoint lives in the account router with ACCOUNT_ENDPOINT plus 5/hour/user, no per-IP rule, no oracle; the key is parsed and self-tested at boot, all-three-or-none, off with one name-only warning; the client secret is minted per request; `apple_linked` is tolerated by apps/api's non-strict schema and never reaches the released app.
 - Surprise: the existing /api/account endpoints are NOT one-spelling. Express 5 routers match case-insensitively and allow a trailing slash (measured: /api/account/ME, /API/ACCOUNT/me, /api/account/me/ all 200). The spec now makes the whole account router exact-spelling as an adjacent fix.
 - D1 is the only open decision. Stopped at spec-approval.
+
+## 2026-12-08 — architect notes on 2c/2d (folded in, uncommitted until the D1 revision)
+
+- The account router's exact spelling stays in #466, as its own commit with its own test (the three variants → 404; apps/api's calls and the released app's path still answer), named in the PR body as an adjacent fix.
+- The two failure-rule additions are marked in the spec as made after the owner's confirmation.
+- apple-revoke-failed has its own tally; the test shows another kind still fires in the same window.
+- D1 now has a third option (join after a code emailed to the account's address). No work on D1 until the ruling arrives.
+
+## 2026-12-08 — spec update, part 2e (D1 ruled: refuse)
+
+- D1 is decided text in section 1: a provider sign-in is never joined to an existing account at sign-in, enforced by `accountLinking.disableImplicitLinking: true`. Verified at 1.7.29: the check at link-account.mjs:169-177 runs before any write, and is skipped only for `opts.selectedUser`, which the ID-token branch never passes. Tests cover copied (email_verified true) and post-cutover (false) accounts. Option B is a rejected line; the emailed-code join and connect-from-signed-in are #475.
+- Open Questions now holds no owner decision, only the verifications the plan must do, each with a stop rule.
+- Query string on /sign-in/social: the route reads no query at 1.7.29 (no query schema); only Ansari's registeredVia hook reads `?src=`. So the query is refused, not ignored: one `src` allowed, anything else 400; the path rule runs first.
+- Full consistency pass: cross-references, criteria against each S-rule, test scenarios (added 20–22), and three new risk rows (Apple secret leak, Apple outage, support load from refusals).
+- Stopped at spec-approval.

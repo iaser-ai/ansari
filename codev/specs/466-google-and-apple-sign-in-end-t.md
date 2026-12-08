@@ -7,7 +7,7 @@ This spec defines WHAT and WHY. The plan defines HOW and WHEN.
 
 Issue #466 (supersedes #324). Protocol: SPIR. Areas: `packages/auth`, `apps/auth`, `apps/frontend`.
 
-**One decision in this spec is still the owner's** (Open Questions, D1). The spec is written on the issue's recommendation and says what changes under the alternative; it is settled at the spec gate. The others (the web flow, replay, an unvouched email, the per-IP numbers, the allow-list, `azp`, the variable names, and disconnecting Apple on deletion) were ruled on by the owner on 2026-12-08 and are written below as decided, each marked "owner's ruling, 2026-12-08" where its rule lives.
+**Every owner decision in this spec was ruled on 2026-12-08**: an email that already has an account (D1), the web flow (D2), disconnecting Apple on deletion (D3), replay (D4), an unvouched email, the per-IP numbers, the allow-list, `azp`, and the variable names. Each is written below as decided, marked "owner's ruling, 2026-12-08" where its rule lives. No owner decision is open.
 
 ## Problem Statement
 
@@ -26,7 +26,7 @@ Checked on `builder/spir-466` at `71a3c9d5`, which is `develop` at `9f3299a5` (t
 - `createAuth()` (`packages/auth/src/index.ts`) configures `emailAndPassword` only. There is no `socialProviders` and no `account` block. Plugins: `expo()`, `bearer()`, `jwt()` (EdDSA, payload `{sub, sid}`), `admin()`, `apiKey()`.
 - **The starting point is the installed better-auth 1.7.29.** `better-auth`, `@better-auth/expo` and `@better-auth/api-key` are exact pins at 1.7.29 in `packages/auth/package.json`, and `better-auth` at 1.7.29 in `apps/auth/package.json`. The lockfile resolves one `@better-auth/core` 1.7.29, `better-call` 1.4.6 and `jose` 6.2.9. This work changes none of these versions.
 - `auth.account` already has the provider columns, `unique(user_id, provider_id)` and `unique(provider_id, account_id)`.
-- `databaseHooks.user.create.before` runs on every creation path: it refuses reserved addresses (`@system.ansari.chat`, `@noreply.askansari.ai`) with the same 409 as a taken address, derives `name`, and records `registered_via` from `X-Ansari-Client`.
+- `databaseHooks.user.create.before` runs on every creation path: it refuses reserved addresses (`@system.ansari.chat`, `@noreply.askansari.ai`) with the same 409 as a taken address, derives `name`, and records `registered_via` from `X-Ansari-Client` (or, when that header is absent, the `?src=` query parameter).
 - `deriveName()` falls back to the email's local part when no name is given.
 - The env contract (`packages/auth/src/env.ts`) has no Google or Apple variable.
 - **Every routed endpoint is already classified (#467).** `packages/auth/src/index.ts` sorts the 53 routed paths of the configured instance into three sets:
@@ -104,8 +104,8 @@ Answers other than 200, and the fixed copy the app shows for each:
 | A path variant of the route (S1) | 404, empty body | same as the next line |
 | Request shape refused (S2) | 400 | "Couldn't sign in with {Provider}. Use your email below." |
 | Provider not configured on this deployment | 404 | same as above |
-| Token failed verification (S3), no email in the token, or email not vouched for (S4) | 401 | same as above |
-| The email already has an Ansari account (D1, option A) | 401 `OAUTH_LINK_ERROR` | "An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password." |
+| Token failed verification (S3), no email in the token, or email not vouched for (the unvouched-email rule, after S4) | 401 | same as above |
+| The email already has an Ansari account (never joined at sign-in, below) | 401 `OAUTH_LINK_ERROR` | "An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password." |
 | The email is a reserved address | 409 `USER_ALREADY_EXISTS` | same as the line above, so the answer does not reveal which addresses are reserved |
 | Banned user | 403 `BANNED_USER` | the existing copy for a banned email sign-in |
 | Too many attempts | 429 | the existing "Too many attempts. Please wait a minute and try again." |
@@ -113,9 +113,17 @@ Answers other than 200, and the fixed copy the app shows for each:
 
 No refusal creates or changes a row in `users`, `account` or `session`.
 
-The "already has an account" answer and its copy are the same whatever that account is: one with a password, one created with the other provider, a guest account, or one with no way to sign in at all. The server does not look at how the account signs in, so neither the status, the body nor the copy reveals it. The copy works for each real case: a person with a password uses it; a person who signed up with the other provider uses that button again; either can set a password through the reset email. (The issue's copy told the person to use "your email and password", which a person who signed up with Google does not have. The change is put to the owner with D1.)
+**A provider sign-in is never joined to an existing account at sign-in** (D1, option A; owner's ruling, 2026-12-08). When the token's email already belongs to an Ansari account, and no account row with that `(provider, sub)` exists, the sign-in is refused. This holds whatever that account is, and however its `email_verified` is set.
 
-A person who signed up with one provider and later uses the other gets a second, separate account only when the two providers report different emails (for example Apple's "Hide My Email"). Nothing joins the two until linking exists.
+- *Why it matters:* by default better-auth would join the identity silently when the provider vouches for the email and the account's `email_verified` is true. Accounts copied at the cutover have `email_verified = true` although no email was ever proven, so a stranger who registered another person's address before the cutover would receive that person's first Google sign-in. Accounts made since have `email_verified = false` and would be refused. One rule now covers both.
+- *How it is enforced at the installed 1.7.29:* `account.accountLinking.disableImplicitLinking: true` in `createAuth()`. In `handleOAuthUserInfo` (`dist/oauth2/link-account.mjs:169-177`), an email match with no account row for this `(provider, sub)` returns `"account not linked"` when that flag is set. The check runs before any write, whatever the provider's or the account's `email_verified`. It is skipped only for `opts.selectedUser`, which the ID-token branch of `/sign-in/social` never passes (`dist/api/routes/sign-in.mjs:183-200`); only `/link-social`, refused by S1, does. The route turns the result into 401 `OAUTH_LINK_ERROR` (`sign-in.mjs:210`).
+- *Pinned:* a configuration test pins the flag. A server test covers both kinds of existing account, one copied at the cutover (`email_verified` true) and one made since (`email_verified` false). Each gets the same 401, and no row changes.
+- *The copy*, word for word: "An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password."
+- *Rejected:* joining at sign-in after treating the provider's email as a completed password reset (option B). *Not part of #466:* joining after a code emailed to the account's address, and connecting a provider from a signed-in account. Both are filed as #475.
+
+The "already has an account" answer and its copy are the same whatever that account is: one with a password, one created with the other provider, a guest account, or one with no way to sign in at all. The server does not look at how the account signs in, so neither the status, the body nor the copy reveals it. The copy works for each real case: a person with a password uses it; a person who signed up with the other provider uses that button again; either can set a password through the reset email. (The issue's copy told the person to use "your email and password", which a person who signed up with Google does not have; the owner ruled for this copy.)
+
+A person who signed up with one provider and later uses the other gets a second, separate account only when the two providers report different emails (for example Apple's "Hide My Email"). When the emails are the same, the second provider is refused with the copy above, and the person signs in with the first. Nothing joins two identities until #475 (connecting a provider from a signed-in account, or after an emailed code) is built.
 
 ### 2. Server rules (`packages/auth`, `apps/auth`)
 
@@ -159,6 +167,15 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 
 **The route itself has exactly one spelling.** Leaving the blocked list also takes `/sign-in/social` out of the middleware's variant refusal, which until now covered its case, slash, encoding and dot-segment variants. That cover must not be lost. S2 and the per-IP rule in S6 are matched by path, so a variant that reached the route under another spelling could skip them, start the browser code flow or store an unverified token. Therefore a request whose canonical path (the existing `canonicalPath`) is `/api/auth/sign-in/social`, but whose raw path is not exactly that string, still answers 404 with an empty body before better-auth sees it, whatever its method. Only the exact path reaches the route, and S2 and the per-IP rule apply to every request that does. Any method other than `POST` on the exact path is refused as better-auth refuses it today (the plan pins the status with a test).
 
+*The query string.*
+- **Path rule first.** The one-spelling comparison is on the path alone, without the query string, so `?…` never turns a variant into the exact path or the exact path into a variant. A variant with a query string is still the empty 404.
+- **What reads the query today.** At 1.7.29 the route reads no query parameter: its endpoint declares a body schema and no query schema (`dist/api/routes/sign-in.mjs`). The only thing that reads one is Ansari's own `registeredVia` hook (`packages/auth/src/index.ts`), which takes `?src=` as the attribution fallback when `X-Ansari-Client` is absent.
+- **So the query is refused, not ignored.** On the exact path, S2 refuses with 400 any query parameter other than one `src`. An empty query (`?` alone) counts as none.
+- **Tests:**
+  - `?src=askansari-web` reaches the route;
+  - `?src=a&src=b`, `?foo=1`, and each OAuth field (`idToken`, `callbackURL`, `requestSignUp`, `scopes`) sent as a query parameter answer 400 and reach no verifier;
+  - a variant spelling with `?src=…` answers the empty 404.
+
 *Tests that change:*
 
 - `packages/auth/tests/config/routes.test.ts`: the used set becomes eight paths, `/sign-in/social` added; `BLOCKED_AUTH_PATHS` goes from 43 to 42 (19 unused); the inventory stays at 53 and is also checked with both providers configured; `/callback/:id` and `/error` are asserted still refused.
@@ -172,7 +189,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 **S2. Request shape, an allow-list** (owner's ruling, 2026-12-08). It is stricter than the issue's four named refusals: any key the app never sends is refused, so the route's accepted input equals S9's key set. Checked before any verification and before any outbound request. Anything else is 400:
 
 - the `Content-Type` is `application/json` and the body parses as a JSON object. A form-encoded, text or multipart body, or a missing content type, is refused, whatever it contains;
-- the query string carries nothing except, optionally, `src` (the existing attribution parameter). Any other query parameter is refused, so no OAuth field can arrive there;
+- the query string carries nothing except, optionally, one `src` (the existing attribution parameter). Any other query parameter, or `src` more than once, is refused, so no OAuth field can arrive there (S1, *The query string*);
 - `provider` is `google` or `apple`;
 - `idToken` is present (its absence would start the browser code flow);
 - `idToken.token` is a string;
@@ -190,7 +207,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
 - its nonce is the request's (for Apple, an exact match or the SHA-256 hex of the request's nonce);
 - for Google, `azp` is present and in the configured list (owner's ruling, 2026-12-08): a token with no `azp`, or with an `azp` that is not one of Ansari's client ids, is refused. Google's documentation does not promise `azp` on every token, so the first real sign-in on each device type records what Google sends before the rule is depended on, and a platform whose token omits it stops the work (section 6). An Android token's `aud` is the web client and only `azp` names the Android client that asked for it; without an `azp` rule any OAuth client in the same Google Cloud project could mint tokens the server accepts.
 
-**S4. Identity is `(provider_id, sub)`, never the email.** A person whose email changed at the provider signs in to the same account, and the stored email does not move. The email in the token is used only when a new account is created and for D1's rule.
+**S4. Identity is `(provider_id, sub)`, never the email.** A person whose email changed at the provider signs in to the same account, and the stored email does not move. The email in the token is used only when a new account is created and for the existing-email refusal (section 1).
 
 **An email the provider does not vouch for is refused** (owner's ruling, 2026-12-08). A token whose `email_verified` is not true (possible for some non-Gmail Google accounts) gets 401 and creates nothing, so every account created through a provider has an address the provider vouched for. This keeps a later linking feature simple and stops a provider account from occupying someone else's address.
 
@@ -212,7 +229,7 @@ Every other refused path stays refused, `/link-social`, `/unlink-account`, `/lis
   - A restart starts with an empty cache.
 - If no usable key matches, the token is refused (401). The service never accepts a token it could not verify.
 
-**S7. Nothing sensitive in logs or Sentry**: no ID token, no nonce, no email, no name. `apps/auth/tests/sentry-request-data.test.ts` covers the new route's body.
+**S7. Nothing sensitive in logs or Sentry**: no ID token, no nonce, no email, no name. `apps/auth/tests/sentry-request-data.test.ts` covers the new route's body. The two new log or event records hold only the fields named where they are defined: the verifier's role line (section 6) and S10's `apple-revoke-failed` alert. (S9, the client's key set, is in section 5.)
 
 **S8. Existing gates hold on this path.** A banned user gets no session. A reserved address is never created. `registered_via` is recorded from `X-Ansari-Client`. The origin check applies as it does to email sign-in.
 
@@ -269,16 +286,16 @@ Content-Type: application/json
   6. the caller's own Apple identity → 400.
 
   Only then does the server exchange the code at Apple's token endpoint. `client: "ios"` selects the first bundle id in `APPLE_APP_BUNDLE_IDENTIFIER`, `"web"` the Services ID; the request never supplies an id itself. The ID token in Apple's answer is verified with S3's Apple verifier (signature, issuer, audience, expiry; no nonce). **The server revokes only when that token's `sub` equals the `account_id` of the caller's own Apple identity**; otherwise it answers 409 and sends no revoke request. It stores nothing in any case, and logs no code, token, client secret or Apple `sub`.
-- **One spelling.** The path answers only as written. A request whose path differs from it only by case or a trailing slash answers 404 with an empty body. The existing account endpoints do *not* have one spelling today: measured on Express 5, `GET /api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` each answer 200, because Express routers match without case and allow a trailing slash by default. They are bound to the caller's own JWT and budgeted per endpoint name, so a variant gains nothing. This work makes the whole account router answer only exact spellings, a small adjacent fix named in the PR; a test proves that apps/api's two calls (`GET /api/account/me`, `DELETE /api/account`) still answer.
+- **One spelling.** The path answers only as written. A request whose path differs from it only by case or a trailing slash answers 404 with an empty body. The existing account endpoints do *not* have one spelling today: measured on Express 5, `GET /api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` each answer 200, because Express routers match without case and allow a trailing slash by default. They are bound to the caller's own JWT and budgeted per endpoint name, so a variant gains nothing. This work makes the whole account router answer only exact spellings. It is an adjacent fix, kept in #466 and named as such in the PR body, and it lands as **its own commit with its own test**, so it can be read and reverted alone. The test shows the three measured variants (`/api/account/ME`, `/API/ACCOUNT/me`, `/api/account/me/`) now answer 404. It also shows that apps/api's two calls (`GET /api/account/me`, `DELETE /api/account`) still answer, and that the released app's path through apps/api (`/v2/users` → `getAuthAccount` and `deleteAuthUser`) still works.
 - **Budget.** The account endpoints' existing per-user rule (`ACCOUNT_ENDPOINT`, 60 a minute per user per endpoint) applies. A second rule of its own in `limits.ts` is added, with its reasoning beside it: **5 requests per hour per user**, every request counted. Each request can cost two outbound calls to Apple, and a person needs one, or two after a mistaken Apple ID.
 - **No per-IP rule.** The account router is mounted outside better-auth's handler, so the router's per-IP limits never apply, and no per-IP rule is added for this path. The app calls it directly, not through apps/api, so apps/api's middleware is not in its path. This keeps arch-critical's client-IP fact intact: no rule on apps/auth keys on an IP that may be apps/api's egress address.
 - **No oracle.** The server looks only at the caller's own account, the JWT's `sub`. The 400 for "no Apple identity" says only that the caller's own account has none, which `apple_linked` already tells the caller. The server never looks up the code's Apple `sub` anywhere else, so neither the 409 nor any other answer says whether that Apple ID belongs to some other Ansari account. The 409 body carries the code `APPLE_ID_MISMATCH` and nothing else.
 - **The alert on 502.**
   - The revoke handler raises the alert itself, through `apps/auth/src/alerts.ts`, as the existing alerts do (`Sentry.captureMessage` plus a log line with the same fields).
-  - It is a new kind, `apple-revoke-failed`, sent at most once per `EXCHANGE_ALERT_WINDOW` through the same fixed-window tally. Its fields are `stage` (`token` or `revoke`), Apple's HTTP status (0 when Apple was unreachable) and `windowSeconds`, and nothing else: no code, token, client secret, Apple `sub`, email or user id. The request body never reaches the event (`scrubRequestEvent`).
+  - It is a new kind, `apple-revoke-failed`, sent at most once per `EXCHANGE_ALERT_WINDOW`. It has **its own tally**, a window of its own under its own name, so it neither suppresses nor is suppressed by the other alert kinds that share `EXCHANGE_ALERT_WINDOW`. Its fields are `stage` (`token` or `revoke`), Apple's HTTP status (0 when Apple was unreachable) and `windowSeconds`, and nothing else: no code, token, client secret, Apple `sub`, email or user id. The request body never reaches the event (`scrubRequestEvent`).
   - It **does not depend on #470**: the 502 is a handled answer raised explicitly, and `captureMessage` already reaches Sentry today, as the existing alerts show. Every failure of either Apple call is caught inside the handler and becomes this 502.
   - Only a fault elsewhere in the handler (the database, for example) is a 500 through the wrapper. Such a 500 reaches Sentry only once #470 lands, and the app treats it like the 502 (section 5).
-  - A test in the style of `apps/auth/tests/service-keys-sentry.test.ts`, with a recording transport and Apple's endpoints stubbed to fail, asserts one event with the message, the tag and exactly those fields. It also asserts that the serialized event contains none of the code, the Apple `sub`, the user id, the email, the JWT or the client secret.
+  - A test in the style of `apps/auth/tests/service-keys-sentry.test.ts`, with a recording transport and Apple's endpoints stubbed to fail, asserts one event with the message, the tag and exactly those fields. It also asserts that the serialized event contains none of the code, the Apple `sub`, the user id, the email, the JWT or the client secret. In the same window, a second `apple-revoke-failed` sends nothing, while another kind sharing the window still fires.
 - **`apple_linked` on `GET /api/account/me`.**
   - One boolean is added: true only when revocation is on for this deployment *and* the caller's own account has an `account` row with provider `apple`.
   - It concerns only the caller's own account and only Apple. It says nothing about a password, Google, or any other way the account signs in. When revocation is off it is false, so the app does not ask.
@@ -350,12 +367,12 @@ Content-Type: application/json
   - 204: the app deletes.
   - 409 `APPLE_ID_MISMATCH` (they confirmed with a different Apple ID): nothing is deleted. The app says so and offers to try again, or to delete the account without disconnecting it from Apple.
   - 502, any other 5xx, or no answer: the app deletes anyway, and apps/auth raises the count-only alert (S10). A person's deletion is never held hostage to a provider outage.
-  - 404 (revocation turned off since the screen opened): the app deletes as today.
-  - Apple's sheet fails without a cancel (`unavailable`): the app offers the same two choices as for 409, to try again or to delete without disconnecting.
+  - 404 (revocation turned off since the screen opened): the app deletes as today. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
+  - Apple's sheet fails without a cancel (`unavailable`): the app offers the same two choices as for 409, to try again or to delete without disconnecting. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
   - Revoked, but the delete then fails: the account stays, the person is still signed in, and can retry the delete. A second revoke needs a fresh code. Nothing is lost, because Ansari stores no Apple token; the next Apple sign-in simply asks for consent again.
   - An older build that knows nothing of this deletes as today, without revocation.
   - Copy comes from the status and code alone, never from a server or library message.
-- **No test switch in the shipped app.** No environment variable, build flag or code path in `apps/frontend` makes sign-in return a made-up session, skip a provider, skip the nonce check, simulate an answer or turn sign-out into a no-op. The only switches are the provider ids and `EXPO_PUBLIC_APPLE_SIGN_IN` in section 5's table, which decide whether a button is offered and nothing else. Tests stub at the module boundary inside the test runner (`vi.mock`), never through code compiled into the app. A test scans `apps/frontend` source outside test files for any such switch and is shown to fail on a planted one.
+- **No test switch in the shipped app.** No environment variable, build flag or code path in `apps/frontend` makes sign-in return a made-up session, skip a provider, skip the nonce check, simulate an answer or turn sign-out into a no-op. The only switches are the provider ids and `EXPO_PUBLIC_APPLE_SIGN_IN` in the `AuthSheet` table below, which decide whether a button is offered and nothing else. Tests stub at the module boundary inside the test runner (`vi.mock`), never through code compiled into the app. A test scans `apps/frontend` source outside test files for any such switch and is shown to fail on a planted one.
 - `AuthSheet`:
   - A button renders only when its provider is configured for the platform. Every value is trimmed, and blank counts as unset:
 
@@ -372,7 +389,7 @@ Content-Type: application/json
   - If the sheet is closed or the app is backgrounded while an attempt is in flight, a result that arrives later is dropped unless it is a successful session, which is still applied.
 - The four `EXPO_PUBLIC_*` variables are inlined at build time. They go into `turbo.json` `globalEnv`, the web image's build arguments and each EAS environment. They are public identifiers; no client secret ever enters `apps/frontend`.
 
-**Mixed versions.** The server ships first and is inert until its ids are set. A web or store build made without the `EXPO_PUBLIC_*` ids shows no provider button. A build made with them against a server that has none shows the buttons and gets the 404 copy; the release order below avoids it. The released legacy mobile app never calls this route.
+**Mixed versions.** The server ships first and is inert until its ids are set. A web or store build made without the `EXPO_PUBLIC_*` ids shows no provider button. A build made with them against a server that has none shows the buttons and gets the 404 copy; the release order in section 6 avoids it. The released legacy mobile app never calls this route.
 
 ### 6. Operator setup and release
 
@@ -446,18 +463,18 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - [ ] New person with no name: `first_name` and `last_name` null, `name` is `User`.
 - [ ] Returning person: the same user id; the user row's email and names and the account row are unchanged, also when the provider's email changed.
 - [ ] Two concurrent first sign-ins with one identity create one user and one account row. The winner gets a session. The loser gets a session for the same user or a refusal, and the same request sent again then signs in. A refusal for the loser is accepted: the sheet's busy state prevents a double tap, so the race needs two devices in the same instant. The test pins the loser's actual status.
-- [ ] D1's rule holds for a copied account, a post-cutover account, an account with a provider identity and no password (the other provider, same email), a guest account, a reserved address and a banned user, with no row changed on a refusal. The answer for the first four is byte-identical.
+- [ ] The existing-email refusal (section 1) holds for a copied account, a post-cutover account, an account with a provider identity and no password (the other provider, same email), a guest account, a reserved address and a banned user, with no row changed on a refusal. The copied account (`email_verified` true) and the post-cutover account (`email_verified` false) are both refused. The answer for the first four is byte-identical.
 - [ ] S1: `/sign-in/social` is the only path that moves, from `UNUSED_AUTH_PATHS` to `USED_AUTH_PATHS`. The 53-path inventory and its classification hold with both providers configured and with none. `/callback/*` (any id) and `/error` still answer the empty 404 in every variant, and every other refused path is unchanged.
 - [ ] The route's one spelling: every variant of `/api/auth/sign-in/social` in the matrix answers 404 and reaches neither better-auth nor a verifier; the test proves the matrix is not vacuous by showing the exact path does reach the route.
-- [ ] S2: every refused request shape is 400 and reaches no verifier and no outbound request, including a form-encoded body, a text body, a missing content type, and each OAuth field sent in the query string.
+- [ ] S2: every refused request shape is 400 and reaches no verifier and no outbound request, including a form-encoded body, a text body, a missing content type, `src` sent twice, any other query parameter, and each OAuth field sent in the query string; one `?src=` reaches the route; a variant spelling with a query string is the empty 404.
 - [ ] S6: the refusal limit answers 429 at its limit and successful sign-ins do not spend it; the request ceiling answers 429 at its limit; a burst of tokens naming unknown keys causes at most one outbound key request per 30 seconds per provider, concurrent requests included; a failed fetch is not retried inside the 30 seconds; an unreachable key endpoint with no usable key is a 401.
 - [ ] S6, key age: a new key is fetched once and then accepted; a key removed from the provider's set stops being accepted once the cached set is 1 hour old; with the endpoint down, a cached set keeps working until it is 2 hours old and is refused after; a 200 with a malformed body does not renew the age.
 - [ ] S7: the Sentry request data for the route carries no token, nonce, email or name; the verifier's role line holds only the client header and the two roles.
-- [ ] Configuration pins: the audiences equal the env-derived sets exactly (web first, no blanks, no duplicates); the `accountLinking` settings; `updateAccountOnSignIn: false`; no provider registered when its ids are unset; a half-configured provider warns and is not registered.
+- [ ] Configuration pins: the audiences equal the env-derived sets exactly (web first, no blanks, no duplicates); `accountLinking.disableImplicitLinking: true`; no provider's `requireEmailVerification` set; `updateAccountOnSignIn: false`; no provider registered when its ids are unset; a half-configured provider warns and is not registered.
 - [ ] An account with no password can set one through the reset flow, then sign in with it, and its provider sign-in still reaches the same account.
-- [ ] S10, server: 204 only when the exchanged token's `sub` equals the caller's own Apple `account_id`; another Apple ID is 409 `APPLE_ID_MISMATCH` with no revoke request sent and nothing deleted; Apple unreachable or refusing is 502 and raises one alert carrying only `stage`, Apple's status and `windowSeconds` (no code, token, client secret, Apple `sub`, email or user id); no Apple identity on the caller's own account is 400 before any outbound request; nothing about another account is ever read.
+- [ ] S10, server: 204 only when the exchanged token's `sub` equals the caller's own Apple `account_id`; another Apple ID is 409 `APPLE_ID_MISMATCH` with no revoke request sent and nothing deleted; Apple unreachable or refusing is 502 and raises one alert carrying only `stage`, Apple's status and `windowSeconds` (no code, token, client secret, Apple `sub`, email or user id), on its own tally, so another alert kind still fires in the same window; no Apple identity on the caller's own account is 400 before any outbound request; nothing about another account is ever read.
 - [ ] S10, configuration: with the three variables unset the endpoint is 404, `apple_linked` is false and the app does not ask; with some set, or a malformed key, the same, boot succeeds, and one warning names only the variables at fault; the key, the client secret and the code never appear in a log or an event.
-- [ ] S10, spelling and limits: every account path answers only its exact spelling, apps/api's two calls still answer, the revoke budget answers 429 at its limit, and no per-IP rule applies to the account router.
+- [ ] S10, spelling and limits: every account path answers only its exact spelling (its own commit and test: `/api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` answer 404), apps/api's two calls and the released app's `/v2/users` path still answer, the revoke budget answers 429 at its limit, and no per-IP rule applies to the account router.
 - [ ] `apple_linked`: apps/api's `getAuthAccount` accepts a `/me` body carrying it and returns the same object as before; the field is false for an account without Apple and when revocation is off.
 
 **Frontend** (vitest)
@@ -503,7 +520,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 - better-auth stays at the installed 1.7.29. This work changes no better-auth version; a bump is its own issue, as #467 was.
 - The issue has no Baked Decisions section.
 
-**Out of scope**: linking or unlinking a provider from a signed-in session; other providers; email verification for password accounts; the privacy and terms pages (verbatim legal copy; whether they need a line about Google and Apple is the owner's call).
+**Out of scope**: joining a provider identity to an existing account, from a signed-in session or after an emailed code (#475); unlinking a provider; other providers; email verification for password accounts; the privacy and terms pages (verbatim legal copy; whether they need a line about Google and Apple is a separate matter for the owner, outside this work).
 
 ## Assumptions
 
@@ -529,7 +546,7 @@ Sections 3 to 6 already cover the iOS URL scheme in the app config (section 3, B
 The device obtains an ID token (the system sheet on phones, the provider's script on web) and posts it with a per-attempt nonce to better-auth's ID-token route. The server verifies it and answers with a session token in the body, exactly as email sign-in does.
 
 - **For**: one server route; no cookies, redirects, callback routes or client secret; it fits the transport Ansari already has; it is the approach better-auth documents for native apps; the whole server path is testable with tokens signed by test keys.
-- **Against**: two provider scripts on web, with Google's own button; Android has no Apple; replay protection rests on the client's nonce and the token's one-hour life (accepted, S4); Ansari owns the token verifier (S3).
+- **Against**: two provider scripts on web, with Google's own button; Android has no Apple; replay protection rests on the client's nonce and the token's one-hour life (accepted; the replay rule after S4); Ansari owns the token verifier (S3).
 - **Risk**: medium. The native modules run only on devices, so the device checks carry real weight.
 
 ### Approach 2: better-auth's browser redirect flow on web, ID tokens on phones (rejected)
@@ -544,22 +561,7 @@ Ruled out by #324's constraint that phones never use a browser.
 
 ## Open Questions
 
-### Critical: the owner's decisions at the spec gate
-
-**D1. An ID token whose email already has an Ansari account.**
-
-By default better-auth links the new identity to the existing user when the provider vouches for the email and the user's `email_verified` is true, and refuses otherwise. In Ansari, accounts created since the cutover have `email_verified = false` (no verification email is ever sent) and would be refused, while accounts copied at the cutover have `email_verified = true` although no email was ever proven and would be linked silently. If someone registered another person's address before the cutover, the real owner's first Google sign-in would land in that account while the first person keeps a working password and live sessions.
-
-- **A. Never link at sign-in** (`accountLinking.disableImplicitLinking`). An email that already has an account is refused with fixed copy. Nothing crosses between accounts and nothing is destroyed. Cost: existing users cannot use Google or Apple for their existing account until linking from a signed-in session exists (a follow-up issue). The same refusal meets a person this feature itself created: someone who signs up with Google and later taps Apple with the same email, or the reverse. On iOS, where both buttons show, that will happen from the first release.
-- **B. Link, and treat the provider's verified email as a completed password reset**: delete the account's password and every session, then link. Seamless, with two hazards. A provider's "verified" is weaker than a fresh emailed code for addresses the provider does not host (Google documents the email as authoritative only for `gmail.com` or when `hd` is present), so the wrong person could take over an account and read its history. And a real user loses their password and other devices' sessions on first use, the released mobile app included.
-
-**Recommendation: A for the first release**, with explicit linking as its own issue. B only if the owner wants seamless linking, and then only for authoritative addresses. This spec is written for A.
-
-Under A the owner also confirms the refusal copy in section 1. It differs from the issue's, because the issue's copy sends a person who signed up with one provider and then taps the other to a password they do not have. Under B, section 1's "already has an account" row becomes a sign-in, and the criteria gain the password and session deletion and the authoritative-address rule.
-
-### Nice-to-know
-
-- Whether the privacy and terms pages need a line about Google and Apple (the owner's call; out of scope).
+None for the owner: every decision was ruled on 2026-12-08 (see the note at the top). What remains is verification the plan carries out before the phase that depends on it, each with a stop rule that brings a difference back to the owner through the architect: Apple's token and revoke endpoints (S10), what Google's tokens carry on each platform (section 6), the Google library's build on Expo SDK 58 (Assumptions), and the owner's acceptance of Google's web button (section 6).
 
 ## Test Scenarios
 
@@ -571,15 +573,15 @@ Under A the owner also confirms the refusal copy in section 1. It differs from t
 4. Apple first authorization with a name, then a later sign-in without one: names kept.
 5. Apple with no name ever: `name` is `User`.
 6. Email changed at the provider: same user, stored email unchanged.
-7. Existing-email matrix (D1): copied account, post-cutover account, guest account, reserved address, banned user; and a person who signed up with Google, has no password, and taps Apple with the same email (and the reverse). The refusal is identical to the one for an account with a password, and that person can then set a password through the reset flow.
-8. Token with `email_verified` false (S4); token with no email.
+7. Existing-email matrix (section 1, never joined at sign-in): copied account (`email_verified` true), post-cutover account (`email_verified` false), guest account, reserved address, banned user; and a person who signed up with Google, has no password, and taps Apple with the same email (and the reverse). The refusal is identical to the one for an account with a password, and that person can then set a password through the reset flow.
+8. Token with `email_verified` false (the unvouched-email rule); token with no email.
 9. Two concurrent first sign-ins with one identity.
-10. Every S2 shape, including non-JSON content types and OAuth fields in the query string; every S1 path in every variant; every variant of the route's own path.
+10. Every S2 shape, including non-JSON content types, OAuth fields in the query string, `src` twice and an unknown parameter; one `?src=` accepted; every S1 path in every variant; every variant of the route's own path, with and without a query string.
 11. Per-IP limit; key-fetch bound under a concurrent burst; a failed fetch inside the cooldown; key endpoint down, with no cached set, with a fresh one, and with one older than 2 hours; a key added by the provider; a key removed by the provider; a malformed 200.
 12. Providers unset: 404. Every existing suite unchanged except the S1 counts in `routes.test.ts` and the `/sign-in/social` cases S1 moves in `blocked-paths.test.ts`.
 13. Reset adds a password to a provider-only account.
 14. Sentry request data for the route.
-15. S10, with Apple's token and revoke endpoints stubbed: a valid code for this account's Apple ID revokes (204); a code for another Apple ID is 409 and no revoke request is sent; an account with no Apple identity is 400 before any outbound request; Apple unreachable or refusing is 502 with one alert of exactly the allowed fields; no JWT or a dead session is refused; the per-user budget answers 429; variant spellings of every account path are 404; with the variables unset, partly set or with a malformed key, the endpoint is 404, `apple_linked` is false, boot succeeds and the one warning names variables only; nothing is stored or logged. In the app: cancel deletes nothing; 204 then delete; 409 offers retry or delete without disconnecting; 502, other 5xx and no answer delete anyway; 404 deletes as today; revoked-then-delete-fails leaves a working, signed-in account; Android and an older build delete as today; `apps/api`'s delete request is unchanged.
+15. S10, with Apple's token and revoke endpoints stubbed: a valid code for this account's Apple ID revokes (204); a code for another Apple ID is 409 and no revoke request is sent; an account with no Apple identity is 400 before any outbound request; Apple unreachable or refusing is 502 with one alert of exactly the allowed fields, a second in the same window suppressed while another kind still fires; no JWT or a dead session is refused; the per-user budget answers 429; variant spellings of every account path are 404; with the variables unset, partly set or with a malformed key, the endpoint is 404, `apple_linked` is false, boot succeeds and the one warning names variables only; nothing is stored or logged. In the app: cancel deletes nothing; 204 then delete; 409 offers retry or delete without disconnecting; 502, other 5xx and no answer delete anyway; 404 deletes as today; revoked-then-delete-fails leaves a working, signed-in account; Android and an older build delete as today; `apps/api`'s delete request is unchanged.
 
 **Frontend**, in vitest:
 
@@ -587,6 +589,9 @@ Under A the owner also confirms the refusal copy in section 1. It differs from t
 17. The Google cascade on iOS with a stale restored token.
 18. `AuthSheet` rendering per platform and configuration; busy state; each copy; close on success; a late result after the sheet closed.
 19. The client against a real apps/auth for each answer.
+20. A social sign-in's request sequence (`/sign-in/social`, then `/token`; never `/get-session`).
+21. The #406 carry-overs with section 7's changes; the source scan for test switches, with a planted one; an error whose text says "cancel" is `unavailable` on each platform file.
+22. The deletion flow with Apple on web, iOS and Android, each failure rule in section 5.
 
 **Non-functional**: the web bundle contains no native module and the native bundle no provider script; the provider scripts are not requested until the sheet opens.
 
@@ -596,7 +601,7 @@ Under A the owner also confirms the refusal copy in section 1. It differs from t
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| Account takeover through an unproven email | Low under A | High | D1 option A; the unvouched-email refusal (S4); identity by `(provider, sub)` |
+| Account takeover through an unproven email | Low | High | Never joined at sign-in (section 1); the unvouched-email refusal (S4); identity by `(provider, sub)` |
 | A token minted for another client is accepted | Low | High | Exact audience lists; Google `azp`; configuration pins |
 | A missing Play App Signing client looks like a cancel | High | Medium | The Play internal-track check; the runbook names all three Android clients |
 | iOS crash from a missing URL scheme | Medium | High | The three build rules; the trimmed-id test; `fingerprint` runtime policy |
@@ -612,10 +617,13 @@ Under A the owner also confirms the refusal copy in section 1. It differs from t
 | Google refuses sign-in inside an in-app browser | Medium | Low | `unavailable`; email stays usable |
 | The Google library does not build on Expo SDK 58 | Low | High | A build check before the native phase depends on it |
 | App Review rejects the build (4.8 or 5.1.1(v)) | Medium | Medium | Google and Apple ship together on iOS; S10 |
+| The Apple key, a code or a client secret leaks through a log or an event | Low | High | S10: the key is parsed once and never logged; the boot warning names variables only; the alert carries only stage, status and window; tests assert each |
+| An Apple outage blocks a person's deletion | Low | Medium | S10 and section 5: a 502, any 5xx or no answer deletes anyway and raises the alert |
+| Existing users find their email refused by Google or Apple and contact support | Medium | Low | The copy names both ways back (the old sign-in, or Forgot password); joining comes with #475 |
 
 ## References
 
-- Issue #466 (this work); #324 (superseded); PR #406 (`iaser-ai/ansari`, head `c076d3dd`, opened 2026-11-17 against #324 by an outside contributor, app side only; superseded by #466, section 7); #245 (the sign-in sheet); spec 300 (Better Auth migration); spec 329 (service keys).
+- Issue #466 (this work); #475 (joining a provider identity to an existing account: from a signed-in account, or after a code emailed to the account's address; not part of #466); #324 (superseded); PR #406 (`iaser-ai/ansari`, head `c076d3dd`, opened 2026-11-17 against #324 by an outside contributor, app side only; superseded by #466, section 7); #245 (the sign-in sheet); spec 300 (Better Auth migration); spec 329 (service keys).
 - `codev/resources/arch.md`, Authentication & Authorization; `codev/resources/lessons-learned.md`, Better Auth migration.
 - better-auth 1.7.29 source, the installed version (first read at 1.7.30; the files below are byte-identical in the two): `dist/api/routes/sign-in.mjs`, `dist/api/routes/callback.mjs`, `dist/api/index.mjs`, `dist/oauth2/link-account.mjs`; `@better-auth/core` 1.7.29: `dist/social-providers/google.mjs`, `dist/social-providers/apple.mjs`, `dist/oauth2/verify-id-token.mjs`.
 - #467 / PR #473 (the better-auth 1.7.29 upgrade and the route classification this spec builds on); #474 (refusing `/get-session`).
@@ -627,6 +635,6 @@ Under A the owner also confirms the refusal copy in section 1. It differs from t
 | Guideline 4.8 means the iOS build must offer Apple wherever it offers Google | developer.apple.com/app-store/review/guidelines/ | **Checked, from a summary of the page, not its verbatim text.** 4.8 does not name Sign in with Apple. An app that uses a third-party login such as Google Sign-In "must also offer as an equivalent option another login service" that limits data collection to name and email, lets people keep their email private, and does not collect interactions for advertising without consent. Sign in with Apple is the service that meets this; email and password alone is not named as one. The page lists exceptions, none of which fits Ansari. The owner should read 4.8 on the live page before the iOS submission. |
 | Guideline 5.1.1(v) asks for Apple token revocation on deletion | same page, and developer.apple.com/support/offering-account-deletion-in-your-app/ | **Partly as cited.** 5.1.1(v) itself requires that an app with account creation offers account deletion in the app. The revocation sentence is on the support page, verbatim: "Apps that support Sign in with Apple should use the Sign in with Apple REST API to revoke user tokens." It says "should", not "must". |
 | Revocation needs an authorization code and a client secret made from a `.p8` key | Apple's REST API documentation | **Not verified.** The pages returned no body or a 404. S10 says so, and its stop rule makes the plan check it before that phase is built. |
-| Google's email is authoritative only for `gmail.com` or when `hd` is present | developers.google.com/identity/gsi/web/guides/verify-google-id-token | **Verified.** Google is authoritative when the email ends in `@gmail.com`, or when `email_verified` is true and `hd` is set. Otherwise "Google is not authoritative and password or other challenge methods are recommended to verify the user". The page adds that `email_verified` can be true for an address whose ownership has since changed, and that the email must not be used as an identifier; `sub` is. This supports S4, its unvouched-email refusal and D1's recommendation. |
+| Google's email is authoritative only for `gmail.com` or when `hd` is present | developers.google.com/identity/gsi/web/guides/verify-google-id-token | **Verified.** Google is authoritative when the email ends in `@gmail.com`, or when `email_verified` is true and `hd` is set. Otherwise "Google is not authoritative and password or other challenge methods are recommended to verify the user". The page adds that `email_verified` can be true for an address whose ownership has since changed, and that the email must not be used as an identifier; `sub` is. This supports S4, its unvouched-email refusal and the never-joined rule (section 1). |
 | Every Google ID token carries `azp` | developers.google.com/identity/openid-connect/openid-connect | **Not supported by the source**: see S3's `azp` rule, Assumptions and the first-sign-in record in section 6. |
 | Google Identity Services takes the nonce at initialization | developers.google.com/identity/gsi/web/reference/js-reference | **Verified**: `initialize` accepts `nonce`. The page documents Google's rendered button and One Tap as the ways to get an ID token, and does not document a custom button, which is why the web button's look goes back to the owner before release (section 6). |
