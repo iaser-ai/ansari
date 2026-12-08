@@ -8,6 +8,7 @@ import {
   authTokenSchema,
   signOutSchema,
 } from '../api/wire-schemas';
+import type { ProviderIdToken, ProviderName } from './providers/types';
 
 /**
  * The `apps/auth` (better-auth) client. One transport on web, iOS and
@@ -45,6 +46,7 @@ export interface AuthSession {
 export type AuthEndpoint =
   | 'sign-in'
   | 'sign-up'
+  | 'sign-in-social'
   | 'token'
   | 'sign-out'
   | 'request-password-reset'
@@ -78,6 +80,83 @@ const UNREACHABLE = "Couldn't reach Ansari. Check your connection and try again.
 const UNAVAILABLE = 'Sign-in is unavailable right now. Please try again shortly.';
 const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
 
+const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
+
+/**
+ * The fixed copy for a provider sign-in (#466, spec section 1). It is chosen
+ * from the status and `code` alone: unlike the email calls, the server's own
+ * message (better-auth's "account not linked", for one) never reaches a person.
+ */
+export const providerCopy = {
+  refused: (provider: ProviderName) =>
+    `Couldn't sign in with ${PROVIDER_LABEL[provider]}. Use your email below.`,
+  emailTaken:
+    'An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password.',
+  /**
+   * What a banned email sign-in shows today: the admin plugin's default
+   * message, which apps/auth keeps (no `bannedUserMessage`).
+   * apps/auth/tests/frontend-client.test.ts pins the two equal.
+   */
+  banned:
+    'You have been banned from this application. Please contact support if you believe this is an error.',
+  tooMany: 'Too many attempts. Please wait a minute and try again.',
+  unreachable: "Couldn't reach Ansari. Check your connection and try again.",
+} as const;
+
+function errorCode(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function providerError(error: unknown, provider: ProviderName): AuthError {
+  const endpoint: AuthEndpoint = 'sign-in-social';
+  if (!(error instanceof ApiError)) {
+    // No response, or a 200 of the wrong shape.
+    return new AuthError(providerCopy.unreachable, 0, endpoint, error);
+  }
+  const { status } = error;
+  const code = errorCode(error.data);
+  if (status === 429) return new AuthError(providerCopy.tooMany, status, endpoint);
+  if (status >= 500) return new AuthError(providerCopy.unreachable, status, endpoint);
+  if (status === 401 && code === 'OAUTH_LINK_ERROR') {
+    return new AuthError(providerCopy.emailTaken, status, endpoint);
+  }
+  if (status === 403 && code === 'BANNED_USER') {
+    return new AuthError(providerCopy.banned, status, endpoint);
+  }
+  return new AuthError(providerCopy.refused(provider), status, endpoint);
+}
+
+/**
+ * The request body, built field by field so its key set is exactly S9's:
+ * `provider`, and `idToken` holding the token, the nonce and, only when
+ * there is one, Apple's first-authorization name.
+ */
+export function providerSignInBody(provider: ProviderName, idToken: ProviderIdToken) {
+  const name = idToken.user?.name;
+  const firstName = typeof name?.firstName === 'string' ? name.firstName : undefined;
+  const lastName = typeof name?.lastName === 'string' ? name.lastName : undefined;
+  const hasName = firstName !== undefined || lastName !== undefined;
+  return {
+    provider,
+    idToken: {
+      token: idToken.token,
+      nonce: idToken.nonce,
+      ...(hasName
+        ? {
+            user: {
+              name: {
+                ...(firstName === undefined ? {} : { firstName }),
+                ...(lastName === undefined ? {} : { lastName }),
+              },
+            },
+          }
+        : {}),
+    },
+  };
+}
+
 /** better-auth's error body is `{code, message}`. */
 function serverMessage(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
@@ -106,6 +185,11 @@ export interface AuthApiOptions {
 export interface AuthApi {
   signIn(email: string, password: string): Promise<AuthSession>;
   signUp(input: RegisterInput): Promise<AuthSession>;
+  /**
+   * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
+   * is an `AuthError` carrying section 1's fixed copy.
+   */
+  signInWithProvider(provider: ProviderName, idToken: ProviderIdToken): Promise<AuthSession>;
   /** A fresh apps/api JWT for a live session. */
   mintJwt(sessionToken: string): Promise<string>;
   signOut(sessionToken: string): Promise<void>;
@@ -161,6 +245,19 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         return toSession(raw, input);
       } catch (error) {
         throw toAuthError(error, 'sign-up', 'Could not create your account. Please try again.');
+      }
+    },
+
+    async signInWithProvider(provider, idToken) {
+      try {
+        const raw = await customFetch<unknown>(url('/sign-in/social'), {
+          method: 'POST',
+          headers: { ...headers(), 'content-type': 'application/json' },
+          body: JSON.stringify(providerSignInBody(provider, idToken)),
+        });
+        return toSession(raw);
+      } catch (error) {
+        throw providerError(error, provider);
       }
     },
 

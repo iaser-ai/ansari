@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -24,6 +24,19 @@ import { RADIUS, rounded } from '@/constants/radius';
 import { isHovered } from '@/lib/web';
 import { heading } from '@/lib/semantics';
 import { useAuth } from '@/lib/auth/context';
+import { AuthError, providerCopy } from '@/lib/auth/api';
+import {
+  offeredProviders,
+  providerIds,
+  type ProviderIds,
+} from '@/lib/auth/providers/config';
+import { prepareAppleSignIn, startAppleSignIn } from '@/lib/auth/providers/apple';
+import { googleSignIn } from '@/lib/auth/providers/google';
+import type {
+  ProviderIdToken,
+  ProviderName,
+  ProviderResult,
+} from '@/lib/auth/providers/types';
 import {
   closeAuthSheet,
   setAuthSheetMode,
@@ -44,6 +57,34 @@ const FACE_ENTER = FadeIn.duration(DURATION.state)
 
 type Provider = 'Apple' | 'Google';
 
+const LABEL: Record<ProviderName, Provider> = { apple: 'Apple', google: 'Google' };
+
+/** Section 3's line for an attempt that ended before a token existed. */
+export const unavailableCopy = (provider: ProviderName) =>
+  `Sign in with ${LABEL[provider]} isn't available right now. Use your email below.`;
+
+/** What an attempt is busy with; one at a time, sheet-wide. */
+type Busy = null | 'email' | 'guest' | ProviderName;
+
+/** The page's protocol on the web; Apple JS needs https. */
+function pageProtocol(): string | undefined {
+  return typeof window !== 'undefined' ? window.location?.protocol : undefined;
+}
+
+/**
+ * The copy for a provider sign-in that failed after the token was posted.
+ * The client's own copy (section 1) for `/sign-in/social`; anything after it
+ * (the first `/token`, storing the session) gets a fixed line too, never a
+ * server or library message.
+ */
+function submitFailureCopy(error: unknown): string {
+  if (error instanceof AuthError) {
+    if (error.endpoint === 'sign-in-social') return error.message;
+    if (error.status === 429) return providerCopy.tooMany;
+  }
+  return providerCopy.unreachable;
+}
+
 /**
  * The platform's own sign-in button, in the platform's own dress — not
  * two copies of one generic button with different words on them.
@@ -58,9 +99,13 @@ type Provider = 'Apple' | 'Google';
 function ProviderButton({
   provider,
   onPress,
+  disabled,
+  busy,
 }: {
   provider: Provider;
   onPress: () => void;
+  disabled: boolean;
+  busy: boolean;
 }) {
   const dark = useScheme() === 'dark';
   const look =
@@ -75,20 +120,31 @@ function ProviderButton({
   return (
     <PressableScale
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
       testID={`auth-${provider.toLowerCase()}`}
       style={(state) => [
         styles.provider,
         {
           backgroundColor: look.fill,
           borderColor: look.rim,
-          opacity: state.pressed ? 0.8 : isHovered(state) ? 0.92 : 1,
+          opacity:
+            disabled && !busy
+              ? 0.6
+              : state.pressed
+                ? 0.8
+                : isHovered(state)
+                  ? 0.92
+                  : 1,
         },
       ]}
     >
       <View style={styles.providerMark}>
-        {provider === 'Apple' ? (
+        {busy ? (
+          <ActivityIndicator size="small" color={look.ink} />
+        ) : provider === 'Apple' ? (
           <AppleMark size={18} color={look.ink} />
         ) : (
           <GoogleMark size={18} />
@@ -137,19 +193,31 @@ function KeyboardFoot() {
  *
  * Apple and Google lead, Apple first (Apple's own rule, and common
  * practice wherever both are offered), above a rule that hands the rest
- * of the card to email. They are presentational for now: no provider is
- * wired up, so pressing one says so, in the card, rather than pretending
- * to sign anyone in.
+ * of the card to email (#466, spec section 5):
+ *
+ * - A button renders only when its provider is configured for this
+ *   platform (`offeredProviders`); with none, the rule goes too.
+ * - On the web, Google's own rendered button stands in for ours: Google
+ *   draws it and reports only a credential.
+ * - One attempt at a time: while one is in flight every other control is
+ *   disabled (closing excepted), and a second tap starts nothing.
+ * - A cancel shows nothing; anything else shows fixed copy, never a server
+ *   or library message.
+ * - If the card is closed while an attempt is in flight, a result that
+ *   arrives later is dropped, unless it is a session, which the auth
+ *   context applies regardless.
  *
  * On success the card simply goes away and the reader is where they
- * were. Where a reader should land after signing in is left to the pass
- * that wires real third-party sign-in (#245).
+ * were, as for email.
  */
 export function AuthSheet() {
   const colors = useColors();
   const mode = useAuthSheet();
   const open = mode !== null;
-  const { login, register, loginAsGuest } = useAuth();
+  const { login, register, loginAsGuest, submitProviderToken } = useAuth();
+  const dark = useScheme() === 'dark';
+  const ids: ProviderIds = providerIds();
+  const offered = offeredProviders(ids, { os: Platform.OS, protocol: pageProtocol() });
 
   // Held past the store clearing, so the card still has a face to show
   // while it leaves.
@@ -163,8 +231,41 @@ export function AuthSheet() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState<Provider | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [providerNote, setProviderNote] = useState<string | null>(null);
+  const [googleWebUnavailable, setGoogleWebUnavailable] = useState(false);
+  const [busy, setBusyState] = useState<Busy>(null);
+  // Read synchronously by every start, so a second tap in the same frame
+  // starts nothing.
+  const busyRef = useRef<Busy>(null);
+  const setBusy = (next: Busy) => {
+    busyRef.current = next;
+    setBusyState(next);
+  };
+  // Bumped whenever the card goes away: an attempt compares the value it
+  // started with, and a result for a card that is gone is dropped.
+  const generation = useRef(0);
+  // Closing also frees the card at once, without waiting for its exit
+  // (`reset`): reopened before then, it must not stay busy for a result it
+  // will drop, or show copy for an attempt that is gone.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setBusyState(null);
+      setProviderNote(null);
+      setGoogleWebUnavailable(false);
+    }
+  }
+  useEffect(() => {
+    if (open) return;
+    generation.current += 1;
+    busyRef.current = null;
+  }, [open]);
+
+  // The provider scripts load only once the card is up.
+  useEffect(() => {
+    if (open && offered.apple) prepareAppleSignIn();
+  }, [open, offered.apple]);
 
   // Gone means gone: the next time the card is raised it starts clean,
   // and a password never outlives the card it was typed into.
@@ -175,8 +276,9 @@ export function AuthSheet() {
     setEmail('');
     setPassword('');
     setError(null);
-    setUnavailable(null);
-    setSubmitting(false);
+    setProviderNote(null);
+    setGoogleWebUnavailable(false);
+    setBusy(null);
   };
 
   if (!shown) return null;
@@ -184,12 +286,13 @@ export function AuthSheet() {
   const isRegister = shown === 'register';
 
   const switchFace = () => {
+    if (busyRef.current) return;
     setError(null);
     setAuthSheetMode(isRegister ? 'login' : 'register');
   };
 
   const submit = async () => {
-    if (submitting) return;
+    if (busyRef.current) return;
     setError(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
@@ -200,7 +303,7 @@ export function AuthSheet() {
       setError('Password must be at least 8 characters.');
       return;
     }
-    setSubmitting(true);
+    setBusy('email');
     try {
       if (isRegister) {
         await register({
@@ -219,13 +322,69 @@ export function AuthSheet() {
           ? e.message
           : 'Something went wrong. Please try again.',
       );
-      setSubmitting(false);
+      setBusy(null);
     }
+  };
+
+  // Posts a provider's token, then closes the card. A late answer for a
+  // card that is gone touches nothing here (a session is still applied by
+  // the auth context).
+  const submitToken = async (provider: ProviderName, idToken: ProviderIdToken, started: number) => {
+    setBusy(provider);
+    try {
+      await submitProviderToken(provider, idToken);
+    } catch (e) {
+      if (started !== generation.current) return;
+      setProviderNote(submitFailureCopy(e));
+      setBusy(null);
+      return;
+    }
+    if (started === generation.current) closeAuthSheet();
+  };
+
+  // Apple everywhere, and Google on a phone: the card's own button starts
+  // the attempt and awaits the provider's result.
+  const startProvider = async (provider: ProviderName) => {
+    if (busyRef.current) return;
+    const started = generation.current;
+    setError(null);
+    setProviderNote(null);
+    setBusy(provider);
+    let result: ProviderResult;
+    if (provider === 'apple') {
+      result = await startAppleSignIn(ids);
+    } else if (googleSignIn.kind === 'promise') {
+      result = await googleSignIn.start(ids);
+    } else {
+      result = { kind: 'unavailable' };
+    }
+    if (started !== generation.current) return;
+    if (result.kind === 'canceled') {
+      setBusy(null);
+      return;
+    }
+    if (result.kind === 'unavailable') {
+      setProviderNote(unavailableCopy(provider));
+      setBusy(null);
+      return;
+    }
+    const { token, nonce, user } = result;
+    await submitToken(provider, { token, nonce, ...(user ? { user } : {}) }, started);
+  };
+
+  // Google on the web: Google's button reports a credential, and the card
+  // turns busy only then.
+  const onGoogleCredential = (idToken: ProviderIdToken) => {
+    if (busyRef.current) return;
+    setError(null);
+    setProviderNote(null);
+    void submitToken('google', idToken, generation.current);
   };
 
   // A reset is a page, not a face of this card: it is also reached from the
   // emailed link and the legacy `/forgot-password` address (#304).
   const forgotPassword = () => {
+    if (busyRef.current) return;
     closeAuthSheet();
     router.push('/forgot-password');
   };
@@ -233,9 +392,9 @@ export function AuthSheet() {
   // Continue as guest — reuses this device's guest account if it has
   // one, else registers a fresh throwaway.
   const continueAsGuest = async () => {
-    if (submitting) return;
+    if (busyRef.current) return;
     setError(null);
-    setSubmitting(true);
+    setBusy('guest');
     try {
       await loginAsGuest();
       closeAuthSheet();
@@ -245,9 +404,11 @@ export function AuthSheet() {
           ? e.message
           : "Couldn't start a guest session. Please try again.",
       );
-      setSubmitting(false);
+      setBusy(null);
     }
   };
+
+  const locked = busy !== null;
 
   const title = isRegister ? 'Create your account' : 'Welcome back';
 
@@ -306,39 +467,78 @@ export function AuthSheet() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.providers}>
-          <ProviderButton
-            provider="Apple"
-            onPress={() => setUnavailable('Apple')}
-          />
-          <ProviderButton
-            provider="Google"
-            onPress={() => setUnavailable('Google')}
-          />
-          {unavailable && (
-            <Text
-              accessibilityLiveRegion="polite"
-              aria-live="polite"
-              style={[styles.note, { color: colors.mutedForeground }]}
-              testID="auth-provider-unavailable"
-            >
-              Sign in with {unavailable} isn&apos;t available yet. Use your
-              email below.
-            </Text>
-          )}
-        </View>
+        {(offered.apple || offered.google) && (
+          <>
+            <View style={styles.providers}>
+              {offered.apple && (
+                <ProviderButton
+                  provider="Apple"
+                  onPress={() => void startProvider('apple')}
+                  disabled={locked}
+                  busy={busy === 'apple'}
+                />
+              )}
+              {offered.google &&
+                (googleSignIn.kind === 'rendered' ? (
+                  googleWebUnavailable ? (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      aria-live="polite"
+                      style={[styles.note, { color: colors.mutedForeground }]}
+                      testID="auth-google-unavailable"
+                    >
+                      {unavailableCopy('google')}
+                    </Text>
+                  ) : (
+                    <googleSignIn.Button
+                      clientId={ids.googleWebClientId ?? ''}
+                      dark={dark}
+                      disabled={locked}
+                      onCredential={onGoogleCredential}
+                      onUnavailable={() => setGoogleWebUnavailable(true)}
+                    />
+                  )
+                ) : (
+                  <ProviderButton
+                    provider="Google"
+                    onPress={() => void startProvider('google')}
+                    disabled={locked}
+                    busy={busy === 'google'}
+                  />
+                ))}
+              {busy === 'google' && googleSignIn.kind === 'rendered' && (
+                <ActivityIndicator
+                  color={colors.mutedForeground}
+                  testID="auth-google-busy"
+                />
+              )}
+              {providerNote && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  aria-live="polite"
+                  style={[styles.note, { color: colors.mutedForeground }]}
+                  testID="auth-provider-note"
+                >
+                  {providerNote}
+                </Text>
+              )}
+            </View>
 
-        <View style={styles.dividerRow}>
-          <View
-            style={[styles.dividerLine, { backgroundColor: colors.border }]}
-          />
-          <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>
-            or continue with email
-          </Text>
-          <View
-            style={[styles.dividerLine, { backgroundColor: colors.border }]}
-          />
-        </View>
+            <View style={styles.dividerRow} testID="auth-divider">
+              <View
+                style={[styles.dividerLine, { backgroundColor: colors.border }]}
+              />
+              <Text
+                style={[styles.dividerText, { color: colors.mutedForeground }]}
+              >
+                or continue with email
+              </Text>
+              <View
+                style={[styles.dividerLine, { backgroundColor: colors.border }]}
+              />
+            </View>
+          </>
+        )}
 
         {isRegister && (
           <Animated.View entering={FACE_ENTER} style={styles.nameRow}>
@@ -349,6 +549,7 @@ export function AuthSheet() {
                 onChangeText={setFirstName}
                 autoCapitalize="words"
                 autoComplete="name-given"
+                editable={!locked}
                 testID="first-name-input"
               />
             </View>
@@ -359,6 +560,7 @@ export function AuthSheet() {
                 onChangeText={setLastName}
                 autoCapitalize="words"
                 autoComplete="name-family"
+                editable={!locked}
                 testID="last-name-input"
               />
             </View>
@@ -372,6 +574,7 @@ export function AuthSheet() {
           autoComplete="email"
           keyboardType="email-address"
           inputMode="email"
+          editable={!locked}
           testID="email-input"
         />
         <Field
@@ -383,12 +586,14 @@ export function AuthSheet() {
           autoComplete={isRegister ? 'new-password' : 'current-password'}
           onSubmitEditing={submit}
           returnKeyType="go"
+          editable={!locked}
           testID="password-input"
         />
 
         {!isRegister && (
           <PressableScale
             onPress={forgotPassword}
+            disabled={locked}
             accessibilityRole="link"
             testID="auth-forgot-password"
             style={styles.forgotLink}
@@ -412,18 +617,18 @@ export function AuthSheet() {
 
         <PressableScale
           onPress={submit}
-          disabled={submitting}
+          disabled={locked}
           accessibilityRole="button"
           testID="auth-submit"
           style={(state) => [
             styles.button,
             {
               backgroundColor: colors.primary,
-              opacity: submitting ? 0.7 : state.pressed ? 0.85 : 1,
+              opacity: locked ? 0.7 : state.pressed ? 0.85 : 1,
             },
           ]}
         >
-          {submitting ? (
+          {busy === 'email' ? (
             <ActivityIndicator color={colors.primaryForeground} />
           ) : (
             <Text
@@ -437,6 +642,7 @@ export function AuthSheet() {
         <View style={styles.footer}>
           <PressableScale
             onPress={switchFace}
+            disabled={locked}
             accessibilityRole="button"
             testID="auth-switch"
             style={styles.footerLink}
@@ -457,12 +663,12 @@ export function AuthSheet() {
           </PressableScale>
           <PressableScale
             onPress={continueAsGuest}
-            disabled={submitting}
+            disabled={locked}
             accessibilityRole="button"
             testID="auth-guest"
             style={(state) => [
               styles.footerLink,
-              { opacity: submitting ? 0.6 : state.pressed ? 0.7 : 1 },
+              { opacity: locked ? 0.6 : state.pressed ? 0.7 : 1 },
             ]}
           >
             <Text

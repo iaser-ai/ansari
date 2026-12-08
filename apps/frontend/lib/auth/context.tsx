@@ -27,6 +27,7 @@ import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 import { generateGuestCredentials } from '@/lib/auth/guest';
+import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
 
 /**
  * The ONLY failure that means a stored guest is gone for good: apps/auth
@@ -47,6 +48,12 @@ interface AuthContextValue {
   isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /**
+   * Signs in with a provider's ID token (#466): `POST /sign-in/social`, then
+   * the same `startSession` as an email sign-in (one `/token`). Nothing else
+   * is called; never `/get-session`. A failure is an `AuthError` with fixed copy.
+   */
+  submitProviderToken: (provider: ProviderName, idToken: ProviderIdToken) => Promise<void>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   /**
@@ -192,6 +199,13 @@ export function AuthProvider({
   const register = useCallback(
     async (input: RegisterInput, opts: { guest?: boolean } = {}) => {
       await startSession(await authApi.signUp(input), opts.guest ?? false);
+    },
+    [startSession],
+  );
+
+  const submitProviderToken = useCallback(
+    async (provider: ProviderName, idToken: ProviderIdToken) => {
+      await startSession(await authApi.signInWithProvider(provider, idToken), false);
     },
     [startSession],
   );
@@ -372,12 +386,23 @@ export function AuthProvider({
       isGuest: session?.isGuest ?? false,
       login,
       register,
+      submitProviderToken,
       loginAsGuest,
       logout,
       checkSession,
       deleteAccount,
     }),
-    [status, session, login, register, loginAsGuest, logout, checkSession, deleteAccount],
+    [
+      status,
+      session,
+      login,
+      register,
+      submitProviderToken,
+      loginAsGuest,
+      logout,
+      checkSession,
+      deleteAccount,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

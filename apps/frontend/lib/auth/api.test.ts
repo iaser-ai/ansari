@@ -255,3 +255,99 @@ describe('failures become AuthErrors the provider can classify', () => {
     expect([error.status, error.endpoint]).toEqual([401, 'token']);
   });
 });
+
+describe('signInWithProvider (#466, section 1 and S9)', () => {
+  const ID_TOKEN = { token: 'header.payload.sig', nonce: 'n'.repeat(64) };
+
+  async function refusal(
+    response: () => Response | Promise<Response>,
+    provider: 'google' | 'apple' = 'google',
+  ): Promise<AuthError> {
+    reply = response;
+    try {
+      await api.signInWithProvider(provider, ID_TOKEN);
+    } catch (error) {
+      expect(error).toBeInstanceOf(AuthError);
+      return error as AuthError;
+    }
+    throw new Error('expected the call to fail');
+  }
+
+  it('posts exactly {provider, idToken: {token, nonce}} to /sign-in/social and returns the session', async () => {
+    const session = await api.signInWithProvider('google', ID_TOKEN);
+    expect(session).toEqual({ sessionToken: 'session-abc', firstName: 'Amina', lastName: '' });
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    expect(call?.url).toBe(`${AUTH}/api/auth/sign-in/social`);
+    expect(call?.init.method).toBe('POST');
+    expect(new Headers(call?.init.headers).get('content-type')).toBe('application/json');
+    expect(new Headers(call?.init.headers).get('x-ansari-client')).toBe('askansari-ios');
+    expect(new Headers(call?.init.headers).get('authorization')).toBeNull();
+    expect(JSON.parse(String(call?.init.body))).toEqual({
+      provider: 'google',
+      idToken: { token: ID_TOKEN.token, nonce: ID_TOKEN.nonce },
+    });
+  });
+
+  it("Apple's name goes as idToken.user.name with only the parts given", async () => {
+    await api.signInWithProvider('apple', { ...ID_TOKEN, user: { name: { firstName: 'Amina' } } });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      provider: 'apple',
+      idToken: { ...ID_TOKEN, user: { name: { firstName: 'Amina' } } },
+    });
+  });
+
+  it('the key set is exact: extra keys a caller smuggles in are never sent', async () => {
+    await api.signInWithProvider('apple', {
+      ...ID_TOKEN,
+      accessToken: 'x',
+      refreshToken: 'y',
+      expiresAt: 1,
+      user: { name: { firstName: 'A', lastName: 'B', middle: 'C' }, email: 'e@x' },
+    } as never);
+    const body = JSON.parse(String(calls[0]?.init.body));
+    expect(Object.keys(body).sort()).toEqual(['idToken', 'provider']);
+    expect(Object.keys(body.idToken).sort()).toEqual(['nonce', 'token', 'user']);
+    expect(Object.keys(body.idToken.user)).toEqual(['name']);
+    expect(Object.keys(body.idToken.user.name).sort()).toEqual(['firstName', 'lastName']);
+  });
+
+  it('a name with no part is not sent at all', async () => {
+    await api.signInWithProvider('apple', { ...ID_TOKEN, user: { name: {} } });
+    expect(JSON.parse(String(calls[0]?.init.body)).idToken).toEqual(ID_TOKEN);
+  });
+
+  const SERVER_TEXT = 'account not linked';
+  const cases: [string, () => Response, number, string][] = [
+    ['400 (request shape)', () => json(400, { code: 'X', message: SERVER_TEXT }), 400, "Couldn't sign in with Google. Use your email below."],
+    ['404, empty body (variant or not configured)', () => new Response(null, { status: 404 }), 404, "Couldn't sign in with Google. Use your email below."],
+    ['401 (verification)', () => json(401, { code: 'INVALID_TOKEN', message: SERVER_TEXT }), 401, "Couldn't sign in with Google. Use your email below."],
+    ['403 (origin check)', () => json(403, { code: 'INVALID_ORIGIN', message: SERVER_TEXT }), 403, "Couldn't sign in with Google. Use your email below."],
+    ['401 OAUTH_LINK_ERROR (the email has an account)', () => json(401, { code: 'OAUTH_LINK_ERROR', message: SERVER_TEXT }), 401, 'An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password.'],
+    ['403 BANNED_USER', () => json(403, { code: 'BANNED_USER', message: SERVER_TEXT }), 403, 'You have been banned from this application. Please contact support if you believe this is an error.'],
+    ['429', () => json(429, { message: SERVER_TEXT }), 429, 'Too many attempts. Please wait a minute and try again.'],
+    ['503 SERVICE_UNAVAILABLE', () => json(503, { code: 'SERVICE_UNAVAILABLE' }), 503, "Couldn't reach Ansari. Check your connection and try again."],
+    ['500', () => json(500, { message: SERVER_TEXT }), 500, "Couldn't reach Ansari. Check your connection and try again."],
+    ['an unlisted 4xx (413)', () => json(413, { message: SERVER_TEXT }), 413, "Couldn't sign in with Google. Use your email below."],
+    ['a 200 of the wrong shape', () => json(200, { redirect: true, url: 'https://x' }), 0, "Couldn't reach Ansari. Check your connection and try again."],
+  ];
+
+  it.each(cases)('%s: the fixed copy, never the server message', async (_label, response, status, copy) => {
+    const error = await refusal(response);
+    expect(error.status).toBe(status);
+    expect(error.endpoint).toBe('sign-in-social');
+    expect(error.message).toBe(copy);
+    expect(error.message).not.toContain(SERVER_TEXT);
+  });
+
+  it('no answer at all: unreachable', async () => {
+    const error = await refusal(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(error.status).toBe(0);
+    expect(error.message).toBe("Couldn't reach Ansari. Check your connection and try again.");
+  });
+
+  it("names the provider in the refusal copy: Apple's says Apple", async () => {
+    const error = await refusal(() => json(401, {}), 'apple');
+    expect(error.message).toBe("Couldn't sign in with Apple. Use your email below.");
+  });
+});

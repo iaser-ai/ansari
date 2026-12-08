@@ -1,6 +1,27 @@
 :{$PORT:8080} {
-	root * /usr/share/caddy
-	encode gzip
-	file_server
-	try_files {path} /index.html
+	# Sign in with Apple's return URL on the web (#466): Apple JS is initialised
+	# with redirectURI = this origin + /auth/apple (lib/auth/apple-web.ts). In
+	# popup mode Apple answers the page that opened the popup, so nothing is
+	# expected to load this; if a browser is ever sent here, the address could
+	# carry an authorization code. So the answer is a fixed page served from
+	# here, not the app: it reads nothing from its URL, stores, sends and loads
+	# nothing, and only closes itself (or stays blank). Exactly this spelling,
+	# GET or HEAD; every other spelling or method falls through to the app as
+	# any unknown path does. No `log` directive is set on this site, so Caddy
+	# writes no access log (no request URI, no query) for this or any path.
+	@appleReturn expression `{http.request.uri.path} == "/auth/apple" && {http.request.method} in ["GET", "HEAD"]`
+	handle @appleReturn {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control "no-store"
+		header Referrer-Policy "no-referrer"
+		header X-Robots-Tag "noindex"
+		respond `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Ansari</title></head><body><script>window.close()</script></body></html>` 200
+	}
+
+	handle {
+		root * /usr/share/caddy
+		encode gzip
+		file_server
+		try_files {path} /index.html
+	}
 }
