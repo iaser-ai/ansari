@@ -485,7 +485,7 @@ As [Rotation](#rotation), per deployment:
 ### Plugin upgrade check
 
 The verify route calls `verifyApiKey` in process; the plugin's own `POST /api-key/verify` must
-never be routed (its docs advertise one; 1.7.7, 1.7.20 and 1.8.0-beta.7 do not route it).
+never be routed (its docs advertise one; 1.7.7, 1.7.20, 1.7.29 and 1.8.0-beta.7 do not route it).
 Before any `@better-auth/api-key` bump, run apps/auth's tests: `apps/auth/tests/blocked-paths.test.ts`
 fails if `verifyApiKey` gains an HTTP path or the plugin's routed endpoints change, and asserts
 that `/api/auth/api-key/verify` (any case, trailing slash) is refused. A failure there blocks the

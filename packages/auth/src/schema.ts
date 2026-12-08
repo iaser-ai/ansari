@@ -3,7 +3,8 @@
 // reaches that database; the app database keeps `public.users` under the same
 // UUIDs and shares no Drizzle code with this module.
 //
-// Shapes follow better-auth 1.7.7's own generator for this configuration
+// Shapes follow better-auth's own generator for this configuration (written at
+// 1.7.7; `getAuthTables` gives the same model at 1.7.29)
 // (`generateId: 'uuid'`, `user.modelName: 'users'`, the jwt, admin and api-key
 // plugins, database rate-limit storage, and the additional user fields), with
 // these deliberate departures:

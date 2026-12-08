@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { RESET_EMAIL_FROM, RESET_EMAIL_SUBJECT, resetEmailHtml, resetLink } from '@ansari/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { isBlockedPath } from '../src/middleware/blocked-paths';
 import {
   send,
   signIn,
@@ -177,5 +178,99 @@ describe('a failing mailer', () => {
       console.error = original;
       await failing.close();
     }
+  });
+});
+
+// #467 refuses Better Auth's `GET /reset-password/:token` callback by prefix
+// (every path under /api/auth/reset-password/). The emailed link and the bare
+// POST /reset-password every caller sends must not be under it.
+describe('the reset-password prefix refusal (#467)', () => {
+  /** A fresh account with a live reset token. */
+  async function liveToken(label: string): Promise<{ email: string; token: string }> {
+    const email = nextEmail(label);
+    await signUpTokens(service, email);
+    expect((await requestReset(email)).status).toBe(200);
+    return { email, token: tokenMailedTo(email) };
+  }
+
+  it("the emailed link is the frontend's, never under /api/auth, and not refused", async () => {
+    const { email, token } = await liveToken('prefix-link');
+    const href = /href="([^"]+)"/.exec(service.mail.find((m) => m.to === email)?.html ?? '')?.[1] ?? '';
+    const link = new URL(href.replace(/&amp;/g, '&'));
+    expect(link.origin).toBe(new URL(FRONTEND_URL).origin);
+    expect(link.origin).not.toBe(new URL(service.publicUrl).origin);
+    expect(link.pathname).toBe('/reset-password');
+    expect(link.pathname.startsWith('/api/auth/')).toBe(false);
+    expect(link.searchParams.get('token')).toBe(token);
+    expect(isBlockedPath(`${link.pathname}${link.search}`)).toBe(false);
+    expect(isBlockedPath(`/api/auth/reset-password?token=${token}`)).toBe(false);
+  });
+
+  it.each([
+    ['the token in the body (apps/frontend, apps/api legacy layer)', (token: string) => ({ path: '/api/auth/reset-password', body: { token, newPassword: NEW_PASSWORD } })],
+    ['the token in the query', (token: string) => ({ path: `/api/auth/reset-password?token=${token}`, body: { newPassword: NEW_PASSWORD } })],
+  ])('bare POST /reset-password works with %s', async (_name, shape) => {
+    const { email, token } = await liveToken('prefix-bare');
+    const { path, body } = shape(token);
+    expect((await send(service.publicUrl, path, { body })).status).toBe(200);
+    expect((await signIn(service, email, NEW_PASSWORD)).status).toBe(200);
+    expect((await signIn(service, email, STRONG_PASSWORD)).status).toBe(401);
+  });
+
+  it('GET /reset-password/<token> and its variants get the block response, and the token stays unspent', async () => {
+    const { email, token } = await liveToken('prefix-callback');
+    const callback = `/api/auth/reset-password/${token}`;
+    for (const path of [
+      callback,
+      `${callback}?callbackURL=${encodeURIComponent(FRONTEND_URL)}`,
+      callback.toUpperCase(),
+      `/api/auth/RESET-PASSWORD/${token}`,
+      `${callback}/`,
+      `${callback}//`,
+      `/api/auth/%72eset-password/${token}`,
+      `/api/auth/%2572eset-password/${token}`,
+      `/api/auth/reset-password%2F${token}`,
+      `/api/auth//reset-password/${token}`,
+      `/api/auth/./reset-password/${token}`,
+      `/api/auth/x/../reset-password/${token}`,
+      `/api/auth\\reset-password\\${token}`,
+    ]) {
+      expect(isBlockedPath(path)).toBe(true);
+      const res = await send(service.publicUrl, path);
+      expect({ path, status: res.status, location: res.headers.get('location'), body: await res.text() }).toEqual({
+        path,
+        status: 404,
+        location: null,
+        body: '',
+      });
+    }
+    const res = await send(service.publicUrl, '/api/auth/reset-password', { body: { token, newPassword: NEW_PASSWORD } });
+    expect(res.status).toBe(200);
+    expect((await signIn(service, email, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  // These canonicalize to the bare path, so the middleware passes them; Better
+  // Auth's router (better-call 1.4.0 and 1.4.6 alike, dist/router.mjs) answers
+  // a trailing slash, a doubled slash or another case with an empty 404, as
+  // before #467. The token is not spent and the password does not change.
+  it.each([
+    '/api/auth/reset-password/',
+    '/api/auth/reset-password//',
+    '/api/auth/RESET-PASSWORD',
+    '/api/auth/Reset-Password/',
+  ])('POST %s is not refused by the middleware; Better Auth answers an empty 404', async (path) => {
+    const { email, token } = await liveToken('prefix-slash');
+    expect(isBlockedPath(path)).toBe(false);
+    const res = await send(service.publicUrl, path, { body: { token, newPassword: NEW_PASSWORD } });
+    expect({ status: res.status, body: await res.text() }).toEqual({ status: 404, body: '' });
+    expect((await signIn(service, email, NEW_PASSWORD)).status).toBe(401);
+    expect(
+      (await send(service.publicUrl, '/api/auth/reset-password', { body: { token, newPassword: NEW_PASSWORD } })).status
+    ).toBe(200);
+  });
+
+  it('a path that only starts like the prefix is not refused', () => {
+    expect(isBlockedPath('/api/auth/reset-password-x')).toBe(false);
+    expect(isBlockedPath('/api/auth/reset-passwordx/abc')).toBe(false);
   });
 });

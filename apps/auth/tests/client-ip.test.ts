@@ -2,8 +2,8 @@
 // owner amendment 2026-10-17). Rate-limit buckets are read back from
 // auth.rate_limit, so each test shows WHICH key a request landed in, not only
 // whether it was limited. No path apps/api's layer calls has a per-IP rule
-// (tests/limits.test.ts), so the bucket tests use `/ok`, a path under the
-// router's per-IP default.
+// (tests/limits.test.ts), so the bucket tests use `GET /jwks`, a path under the
+// router's per-IP default (`/ok` until #467 refused it).
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { limits } from '@ansari/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { JWKS_ROUTE } from '../src/app';
 import { ipBucket, singleIp } from '../src/middleware/client-ip';
 import { rateLimitKeys, send, startService, type Service } from './helpers/service';
 
@@ -38,8 +39,8 @@ afterAll(async () => {
 
 const failedSignIn = (baseUrl: string, ip: string | null, headers: Record<string, string> = {}) =>
   send(baseUrl, SIGN_IN, { ip, headers, body: wrongPassword });
-const ok = (baseUrl: string, ip: string | null, headers: Record<string, string> = {}) =>
-  send(baseUrl, '/api/auth/ok', { ip, headers });
+const probe = (baseUrl: string, ip: string | null, headers: Record<string, string> = {}) =>
+  send(baseUrl, JWKS_ROUTE, { ip, headers });
 
 /** The removed internal hop's header names: an attacker may still send them. */
 const OLD_HOP_HEADERS = {
@@ -64,10 +65,10 @@ describe('one listener, no internal hop (owner amendment 2026-10-17)', () => {
   });
 
   it('the old forwarded-IP header never becomes a bucket, whatever comes with it', async () => {
-    const res = await ok(service.publicUrl, '203.0.113.60', OLD_HOP_HEADERS);
+    const res = await probe(service.publicUrl, '203.0.113.60', OLD_HOP_HEADERS);
     expect(res.status).toBe(200);
     const keys = await rateLimitKeys(service);
-    expect(keys).toContain('203.0.113.60|/ok');
+    expect(keys).toContain('203.0.113.60|/jwks');
     expect(keys.some((k) => k.includes('192.0.2.60'))).toBe(false);
   });
 });
@@ -99,16 +100,16 @@ describe('scenario 21: one bucket per X-Real-IP, on the router default', () => {
   it(`request ${limits.DEFAULT_RULE.max + 1} from one X-Real-IP is 429; another client is unaffected`, async () => {
     const ip = '203.0.113.80';
     for (let i = 0; i < limits.DEFAULT_RULE.max; i++) {
-      expect((await ok(service.publicUrl, ip)).status).toBe(200);
+      expect((await probe(service.publicUrl, ip)).status).toBe(200);
     }
-    expect((await ok(service.publicUrl, ip)).status).toBe(429);
-    expect((await ok(service.publicUrl, '203.0.113.81')).status).toBe(200);
+    expect((await probe(service.publicUrl, ip)).status).toBe(429);
+    expect((await probe(service.publicUrl, '203.0.113.81')).status).toBe(200);
   });
 
   it('a forged two-entry X-Forwarded-For does not change the bucket', async () => {
     const ip = '203.0.113.82';
-    for (let i = 0; i < limits.DEFAULT_RULE.max; i++) await ok(service.publicUrl, ip);
-    const res = await ok(service.publicUrl, ip, { 'x-forwarded-for': '198.51.100.9, 198.51.100.10' });
+    for (let i = 0; i < limits.DEFAULT_RULE.max; i++) await probe(service.publicUrl, ip);
+    const res = await probe(service.publicUrl, ip, { 'x-forwarded-for': '198.51.100.9, 198.51.100.10' });
     expect(res.status).toBe(429);
   });
 });
@@ -169,14 +170,34 @@ describe('ipBucket groups exactly like better-auth', () => {
     ['2001:db8:1:2:3:4:5:6', '2001:0db8:0001:0002:0000:0000:0000:0000'],
     ['2001:DB8:1:2::9', '2001:0db8:0001:0002:0000:0000:0000:0000'],
     ['2001:db8::1', '2001:0db8:0000:0000:0000:0000:0000:0000'],
+    // A dotted IPv4 tail counts as two groups (@better-auth/core 1.7.26+), so it
+    // moves where `::` expands; only a ::ffff:<dotted> address is IPv4-mapped.
+    ['::ffff:808:127.0.0.1', '0000:0000:0000:0000:0000:0000:0000:0000'],
+    ['1::2:3:4:5:1.2.3.4', '0001:0000:0002:0003:0000:0000:0000:0000'],
+    ['2001:db8:1:2::1.2.3.4', '2001:0db8:0001:0002:0000:0000:0000:0000'],
+    ['64:ff9b::198.51.100.7', '0064:ff9b:0000:0000:0000:0000:0000:0000'],
+    ['2001:db8::203.0.113.9', '2001:0db8:0000:0000:0000:0000:0000:0000'],
+    ['::FFFF:80A:127.0.0.1', '0000:0000:0000:0000:0000:0000:0000:0000'],
+    ['A::B:C:D:E:198.51.100.7', '000a:0000:000b:000c:0000:0000:0000:0000'],
   ])('%s → %s', (ip, bucket) => {
     expect(ipBucket(ip)).toBe(bucket);
   });
-  it.each(['::ffff:cb00:7107', '::ffff:203.0.113.8', '2001:db8:9:9::1', '203.0.113.9'])(
+  it.each([
+    '::ffff:cb00:7107',
+    '::ffff:203.0.113.8',
+    '2001:db8:9:9::1',
+    '203.0.113.9',
+    '::ffff:809:127.0.0.1',
+    '7::2:3:4:5:1.2.3.4',
+    '64:ff9b::198.51.100.8',
+    '2001:db8:7::203.0.113.10',
+    '::FFFF:80B:127.0.0.1',
+    'B::C:D:E:F:198.51.100.9',
+  ])(
     "%s lands in the same bucket better-auth's router computes",
     async (ip) => {
-      await ok(service.publicUrl, ip);
-      expect(await rateLimitKeys(service)).toContain(`${ipBucket(ip)}|/ok`);
+      await probe(service.publicUrl, ip);
+      expect(await rateLimitKeys(service)).toContain(`${ipBucket(ip)}|/jwks`);
     }
   );
 });
@@ -201,11 +222,11 @@ describe('edge header shapes (docs/cutover/edge-header-shapes.json): only X-Real
     async (_name, shape) => {
       const prod = await startService({ production: true });
       try {
-        const res = await ok(prod.publicUrl, null, shape.headers);
+        const res = await probe(prod.publicUrl, null, shape.headers);
         expect(res.status).toBe(200);
         const keys = await rateLimitKeys(prod);
         // The X-Real-IP client, bucketed as better-auth buckets it (IPv6 by its /64).
-        expect(keys).toEqual([`${ipBucket(shape.probe?.x_real_ip ?? '')}|/ok`]);
+        expect(keys).toEqual([`${ipBucket(shape.probe?.x_real_ip ?? '')}|/jwks`]);
         for (const other of shape.never ?? []) expect(keys.some((k) => k.includes(other))).toBe(false);
       } finally {
         await prod.close();
@@ -218,7 +239,7 @@ describe('edge header shapes (docs/cutover/edge-header-shapes.json): only X-Real
     async (_name, shape) => {
       const prod = await startService({ production: true });
       try {
-        const res = await ok(prod.publicUrl, null, shape.headers);
+        const res = await probe(prod.publicUrl, null, shape.headers);
         expect(res.status).toBe(400);
         expect(await rateLimitKeys(prod)).toEqual([]);
       } finally {
