@@ -7,8 +7,11 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-08T09:34:52.518Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-08T08:39:53.006Z'
-updated_at: '2026-12-08T09:19:25.794Z'
+updated_at: '2026-12-08T09:34:52.528Z'
+pr_ready_for_human: true
