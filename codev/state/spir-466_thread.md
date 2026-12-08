@@ -184,3 +184,35 @@
 - Phase 4 review, iteration 1: Codex and Claude asked for changes; all done. Blank variables warn. The body helpers are in one module (http/body.ts, with one JSON media-type rule for both routes, per the architect). The revoke route closes an unread oversized body's connection. An env wiring test (mutation-checked). The Apple key cache is labelled.
 - Phase 4 review, iteration 2: Claude approved; Codex asked for a route-wide unread-body cleanup on the revoke path. Done (destroyUnreadOnFinish), with endless-body tests for 404/401/400, mutation-checked. Also Claude's nits: the 404 instead of the bare return, a web-only config test, and the X-Retry-After pin.
 - Phase 4 review, iteration 3: Codex APPROVE, Claude APPROVE. Minor notes, for phase 8 docs or a tidy commit: a JWKS outage during revoke reports stage 'token', appleStatus 200 (ambiguous with an unverifiable answer; say so in docs); resolveAppleRevocation(getEnv()) runs even when options.account.apple overrides it; the 5-an-hour budget is spent before the shape, origin and not-linked checks (spec order; section 5's 429 rule covers the consequence).
+
+## Phase 5 — shared client and web sign-in (resume note)
+
+- Architect's answers (2026-12-08 15:20):
+  - close rule only now; backgrounding decided in phase 6 from what step 0 shows AppState doing (departures row 12; safe default: drop nothing on backgrounding);
+  - /auth/apple as a fixed page in the Caddyfile, not an app route, with conditions;
+  - crypto.native.ts as an `unavailable` stub until phase 6.
+- Built:
+  - lib/auth/crypto.ts (Web Crypto; carried over from #406 with section 7's changes), crypto.native.ts (stub);
+  - lib/auth/providers/:
+    - types.ts (ProviderResult, cleanName, GoogleSignIn);
+    - config.ts (the four ids, trimmed, and the button table for every platform);
+    - load-script.ts;
+    - apple.web.ts and apple.ts (native placeholder);
+    - google.web.tsx (GIS rendered button, never prompt()) and google.tsx (native placeholder).
+  - api.ts signInWithProvider + providerCopy (status and code only); context.tsx submitProviderToken; AuthSheet (button table, one busy state, late-result rule, GIS button on web).
+- FOUND by the bundle check: Metro tries google.web.ts, then google.ts, before google.web.tsx. With a google.ts placeholder the web bundle had no Google button at all. The placeholder is google.tsx now. Phase 6's google.native.ts is unaffected.
+- FOUND by the sheet tests: state reset only on the sheet's exit animation, so a card closed mid-attempt and reopened quickly stayed busy. Closing now frees the card at once.
+- /auth/apple, checked against a real Caddy 2.11.9 (official binary, checksum verified) with the old and the new Caddyfile side by side:
+  - GET and HEAD of the exact path, with or without a query: the fixed page, with Cache-Control no-store, Referrer-Policy no-referrer and X-Robots-Tag noindex;
+  - /auth/apple/, /AUTH/APPLE, /Auth/Apple and /auth/apple.html: the SPA's index.html, the same as before and the same as /nope;
+  - POST and PUT on any of them: 405 with an empty body, as before;
+  - /auth/%61pple decodes to the exact path and gets the page;
+  - no `log` directive, so Caddy writes no access log: a request with ?code=… left no trace in its output.
+- Sentry: apps/frontend has no error reporter, so it reports no page URLs today. tests/apple-return-page.test.ts fails if one is added, and its message names the route.
+- Apple JS under a future CSP or COOP (plan obligation, Apple's docs read 2026-12-09):
+  - documented: the script URL (appleid.cdn-apple.com/.../appleid.auth.js, locale replaceable); popup results arrive as DOM events (AppleIDSignInOnSuccess / AppleIDSignInOnFailure);
+  - NOT documented: script-src, connect-src and frame-src origins, and how the popup reaches the opener, so whether a COOP breaks it is unknown. For arch.md in phase 8, marked unconfirmed.
+- Web bundle (expo export --platform web): 3,845,153 → 3,854,302 bytes (+9,149); gzipped 947,782 → 950,993 (+3,211).
+- Tests: frontend 73 files / 928 tests; apps/auth frontend-client 49 (12 new, against a real apps/auth, every section 1 answer).
+- For the staging checks: record what Apple JS returns when the person presses Cancel INSIDE the popup. The spec counts only popup_closed_by_user as a cancel, so any other value shows the unavailable line.
+- Next: phase 6 (native). Step 0 needs O5 (the EAS build). Bring the architect the AppState observation and a proposal for backgrounding before building it.
