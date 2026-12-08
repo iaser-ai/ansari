@@ -17,7 +17,7 @@ The phases follow the architect's order, so that each kind of risk lands, and ca
 7. deletion with Apple in the app (web and iOS), which needs phases 4–6;
 8. docs, the runbook and the release steps.
 
-Splitting sign-in (phases 5–6, which need only phase 3) from deletion (phase 7, which needs phase 4) keeps the two chains separate: a delay in S10 never holds sign-in. The device checks and the owner's checks run against staging after phase 8 and are recorded in the review.
+Splitting sign-in (phases 5–6, which need only phase 3) from deletion (phase 7, which needs phase 4) keeps the two chains separate: a delay in S10 never holds sign-in. Every phase's acceptance criteria run here, before merge. The staging and device checks run after merge, before the production promotion, and are recorded in a follow-up record PR (see "Checks before and after merge").
 
 All phases are commits inside one PR. Two stop rules gate phases: Apple's documentation before phase 4, and a native build check before phase 6. A difference goes to the architect before that phase starts.
 
@@ -61,9 +61,46 @@ These steps cannot be done by the builder: they need the owner's accounts, devic
 | O9 | The iPhone release check: delete an Apple-made test account and confirm that Ansari is gone from the Apple ID's Sign in with Apple list | Before the iOS release | S10's release check |
 | O10 | Reading Guideline 4.8 on the live page before the iOS submission | Before the iOS submission | The spec could check it only from a summary |
 
+## Departures from the approved spec
+
+The owner approved the spec at `c6e55058`. Each place where a later spec edit or this plan differs from that text is listed here, with the reason, so it can be named to the owner.
+
+| # | Where | Approved text | Now | Why |
+|---|---|---|---|---|
+| 1 | Spec, Current State (rate limit) | `/sign-in/social` falls under the router's 100 per minute default | A built-in special rule of 3 per 10 s per IP covers every `/sign-in*` path; S6's `customRules` entry replaces it | Read in 1.7.29 (`rate-limiter/index.mjs:305-311`). S6's design is unchanged. Spec corrected in `47e644c8` |
+| 2 | Spec, fact table and S1's `/error` row | The ID-token branch never redirects; nothing can send a person to `/error` | A database failure at the account or user lookup makes better-auth answer 302 to `/error`. apps/auth answers the path itself and turns any 3xx or 5xx into 503 with a fixed body. A 503 is not a refusal | Reported by the architect at plan review, reproduced against 1.7.29. Spec corrected in this revision |
+| 3 | Spec, S2 (media type) | "the `Content-Type` is `application/json`" | `application/json`, case-insensitive, with no parameter or `charset=utf-8` only; anything else 400 | The approved wording did not settle parameters. React Native's Android networking may append `charset=utf-8`; the device check records what each platform sends. Spec clarified in this revision |
+| 4 | Spec, section 4 (web Google) | A blocked popup, or an in-app browser where Google refuses, is `unavailable`; all other controls are disabled during an attempt | Google's rendered button reports only a credential: those cases produce no callback, and the app sees and shows nothing. The busy state starts when the credential arrives | Not observable with the rendered button (the owner's D2 ruling). Spec corrected in this revision |
+| 5 | Spec, S3 (`jose`) | A "direct, pinned dependency" | `^6.2.9`, the repo's existing range for `jose` in apps/api and apps/auth | An exact pin in one package would make a second copy likely. The lockfile still resolves one version. Spec corrected in this revision |
+| 6 | Plan, S6 counting | Refusals are counted | Only a final 4xx other than 429 counts. A 5xx, a redirect and a 429 never count | So a database blip cannot lock out a carrier's shared address. This is a reading of the spec's word "refusals", made explicit |
+| 7 | Plan, phase 3 adjacent fix | Not in the spec | `onAPIError.throw`, plus an apps/auth handler that logs `{name, code}` and answers the same 500. This applies to every better-auth route | Found while reproducing D2: better-call prints a raw driver error on any route when the database fails inside a handler. Fixed in place as an adjacent fix, with no status change |
+| 8 | Plan, phase ordering | Sections 3–5 as one client body | Client work split into web sign-in (5), native sign-in (6) and deletion with Apple (7) | Plan review; no behaviour changes |
+
+## Checks before and after merge
+
+Staging deploys from `develop` on merge, so nothing "against staging" can be an acceptance criterion inside the PR.
+
+**Before merge (in the PR):**
+- every phase's acceptance criteria and tests, run here and in CI;
+- phase 4's step 0 (Apple's documentation) and phase 6's step 0 (the native build check, with O5);
+- optionally, if the owner adds `http://localhost:8081` to a development Google web client, a real Google web sign-in against a locally run apps/auth.
+
+**After merge, before the production promotion** (staging, with O1–O6). The results go into a follow-up record PR, as #464 did for #441:
+- the web browser matrix (desktop Chrome, Safari and Firefox; mobile Safari and Chrome), Google and Apple;
+- the screenshots of Google's button, for O8;
+- real iPhone (Apple and Google) and Android (Google) sign-in on a staging build;
+- **the `Content-Type` each platform really sends**, from staging's apps/auth log for one request per platform;
+- the `azp` record (O7);
+- deletion with Apple on web and iPhone, and the O9 check;
+- 4.8 (O10) before the iOS submission.
+
+**Running the branch against real providers before merge.** Two ways the owner could choose:
+- **Google on the web, locally** (above). Google allows `http://localhost` origins on a web client. Apple JS needs a registered https domain, so Apple's web flow cannot be checked this way.
+- **A deployed branch environment**, if Railway's PR environments are enabled for apps/auth and the web service with the staging variables. Every staging check could then run before merge, against a database that is not staging's. Whether that is wanted, and its cost, is the owner's decision. Without it, the split above stands.
+
 ## Credit for the pieces carried over from PR #406
 
-Two commits carry code carried over from PR #406, and each ends with one `Co-authored-by:` trailer for the contributor. The trailer takes the name from the PR author's GitHub profile and the address from the author field of their commits on #406. Both are looked up at commit time (`gh pr view 406 --json author`; `git log` on the PR's head). They are never written into the spec, this plan, the thread file or the PR body.
+Two commits carry code carried over from PR #406, and each ends with one `Co-authored-by:` trailer for the contributor. The trailer takes the name from the PR author's GitHub profile and the address from the author field of their commits on #406. Both are looked up at commit time: the name is the `name` field of `gh pr view 406 --json author`, and the address is from `git log` on the PR's head. **If the `name` field is empty, the builder stops and asks the architect**; it never falls back to the login or to the commit's author name. They are never written into the spec, this plan, the thread file or the PR body.
 
 - The **phase 5** commit, which carries the nonce helper and its test (`apps/frontend/lib/auth/crypto.ts`, `crypto.test.ts`).
 - The **phase 6** commit, which carries the iPhone Apple adapter (`apps/frontend/lib/auth/providers/apple.ios.ts`).
@@ -94,14 +131,14 @@ No other commit has a co-author line, and nothing carries AI attribution.
 
 #### Acceptance Criteria
 
-- [ ] `GET /api/account/ME`, `GET /API/ACCOUNT/me` and `GET /api/account/me/` answer 404 with an empty body, with and without a valid JWT, and consume no budget.
+- [ ] Every account path (`/api/account`, `/api/account/me`, `/api/account/revoke-sessions`), each with its own method, run through the same variant matrix the block list uses (`apps/auth/tests/blocked-paths.test.ts` `variants()`): case, trailing slash, percent-encoding, double encoding, backslash, doubled slash, dot segments, absolute-form, each with and without a query string. Every variant answers 404 with an empty body, with and without a valid JWT, and consumes no budget.
 - [ ] `GET /api/account/me`, `POST /api/account/revoke-sessions` and `DELETE /api/account` answer as before.
 - [ ] apps/api's two calls still work against the real service: `getAuthAccount` and `deleteAuthUser` (`apps/api/lib/auth-service/client.ts:96,130`), so the released app's `/v2/users` path is unchanged.
 - [ ] The full apps/auth and apps/api suites pass unchanged.
 
 #### Test Plan
 
-- In `apps/auth/tests/account.test.ts`, against `startService()` (`apps/auth/tests/helpers/service.ts`, a real HTTP listener on pglite). Each variant answers 404, and in the same test the exact spelling answers 200, so the assertion is not vacuous. The variants answered 200 on the parent commit (measured while writing the spec).
+- In `apps/auth/tests/account.test.ts`, against `startService()` (`apps/auth/tests/helpers/service.ts`, a real HTTP listener on pglite). The matrix comes from the block list's own `variants()`, exported for reuse rather than copied. Each variant answers 404, and in the same test the exact spelling answers its normal status, so the assertion is not vacuous. A variant the matrix generates that is byte-identical to the exact spelling (for example a query-only variant of an exact path) is asserted to answer normally instead. The variants answered 200 on the parent commit (measured while writing the spec).
 - apps/api's suites for the layer and the account client run unchanged: `apps/api/tests/auth/layer.test.ts` and `apps/api/tests/auth/auth-service-client.test.ts`. A new case in `apps/auth/tests/account.test.ts` calls `getAuthAccount` and `deleteAuthUser` against the running service.
 
 ### Phase 2: Provider configuration and Ansari's ID-token verifier
@@ -120,6 +157,7 @@ Configure Google and Apple in `createAuth()` with Ansari's own verifier, profile
 - Apple's built-in audience is `audience`, else `appBundleIdentifier`, else `clientId` (`apple.mjs:50`). It does not matter once the verifier is replaced, but the provider's `audience` is still set to the same list, so no fallback path ever differs.
 - `accountLinking.disableImplicitLinking: true` refuses an email match that has no account row for `(provider, sub)`, before any write (`oauth2/link-account.mjs:169-177`). It is skipped only for `opts.selectedUser`, which the ID-token branch never passes (`sign-in.mjs:183-200`). The route answers `APIError.from("UNAUTHORIZED", { message: "account not linked", code: "OAUTH_LINK_ERROR" })` (`sign-in.mjs:210-213`; `core error/index.mjs:19-30` gives the body `{message, code}`).
 - The new account row is written with `idToken` and the body's tokens (`link-account.mjs:305-314`, created through `internalAdapter.createAccount` → `createWithHooks` in `db/internal-adapter.mjs:218-219`, so `databaseHooks.account.create.before` runs). On a returning sign-in nothing is written when `account.updateAccountOnSignIn` is `false` (`link-account.mjs:244-262`).
+- **The account id comes from the profile, not from `user.id`.** The route resolves the account key with the provider's `accountSubject({ profile })`, which is `profile.sub` for both providers (`core social-providers/google.mjs:57`, `apple.mjs:15`), where `profile` is `getUserInfo`'s `data` (`sign-in.mjs:180`, `oauth2/account-key.mjs:14-27`). A missing or blank `sub` gives 401 `FAILED_TO_GET_USER_INFO` (`account-key.mjs:35-41`). So the `getUserInfo` override returns the verified claims as `data`. Found while reproducing the redirect in point 1 of the architect's review: an override returning `data: {}` is refused.
 - The user is created from `getUserInfo`'s `user`: `name`, `image`, the additional fields that pass `parseAdditionalUserInputFromProviderProfile` (`db/schema.mjs:120-131`; Ansari's `first_name`/`last_name` are input fields, `packages/auth/src/index.ts:333-335`), the lower-cased email and `emailVerified` (`link-account.mjs:303-323`). `databaseHooks.user.create.before` runs (`internal-adapter.mjs:188-216`).
 - A returning sign-in may set a local `email_verified` from false to true when the provider vouches and the emails are equal (`link-account.mjs:224`, `:282`). That is accepted (spec fact table).
 - 403 `EMAIL_NOT_VERIFIED` needs the provider's own `requireEmailVerification` (`link-account.mjs:363-368`). It stays unset, and a configuration test pins that.
@@ -141,7 +179,7 @@ Configure Google and Apple in `createAuth()` with Ansari's own verifier, profile
 - `packages/auth/src/index.ts`:
   - `socialProviders` from `social/config.ts`, each with `verifyIdToken`, `getUserInfo` and `disableImplicitSignUp` left default;
   - `account: { accountLinking: { disableImplicitLinking: true }, updateAccountOnSignIn: false }`;
-  - `databaseHooks.account.create.before`, which nulls `accessToken`, `refreshToken`, `idToken`, both expiry columns and `scope`;
+  - `databaseHooks.account.create.before`, which nulls `accessToken`, `refreshToken`, `idToken`, both expiry columns and `scope` **only when `providerId` is `google` or `apple`**. Every other row, a `credential` row with its `password` in particular, passes through untouched;
   - the comment above `UNUSED_AUTH_PATHS` corrected (only `/sign-in/social` opens, in phase 3);
   - the `registeredVia` attribution unchanged.
 - `packages/auth/package.json`: `jose` as a direct dependency, `^6.2.9`, the repo's convention for `jose` (`apps/api/package.json:36`, `apps/auth/package.json:28`). Only the better-auth family is exact-pinned, and a caret keeps one `jose` copy in the lockfile. `pnpm-lock.yaml` updated.
@@ -170,6 +208,7 @@ Configure Google and Apple in `createAuth()` with Ansari's own verifier, profile
 - [ ] **Returning person:** the same user id; the user row's email and names and the account row are byte-for-byte unchanged, also when the provider's email changed (S4, S5).
 - [ ] **Never joined at sign-in:** a copied account (`email_verified` true) and a post-cutover account (false), a provider-only account (the other provider, same email) and a guest account each get 401 `OAUTH_LINK_ERROR` with no row changed. A reserved address gets the identical error from the profile step and reaches no account lookup (asserted with a spy on `internalAdapter.findUserByEmail`). A banned user gets 403 `BANNED_USER` and no session.
 - [ ] **Unvouched email** (`email_verified` false) and **no email**: 401, no row.
+- [ ] **The token-nulling hook is scoped:** an email sign-up's `credential` row keeps its `password` hash, and its other columns are byte-for-byte what they were without the hook. A password reset that creates a credential row is unchanged. The cutover's copied rows are not created through better-auth, so the hook never sees them; a test inserts a copied-shaped account row through the cutover path's own SQL fixture and shows it unchanged after a provider sign-in attempt for the same email.
 - [ ] **Two concurrent first sign-ins** with one identity: one user and one account row. The loser's actual status is pinned, and the same request sent again signs in.
 - [ ] **A provider-only account can set a password** through the reset flow, then sign in with it, and its provider sign-in still reaches the same account.
 - [ ] **Configuration pins** (`options.test.ts`):
@@ -203,6 +242,8 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
 - The router limiter keys by the normalized client IP and path (`api/rate-limiter/index.mjs:237-249`). A special rule of 3 per 10 s covers `/sign-in*` (`:305-311`). `customRules` is applied after it (`:262-278`), so a `'/sign-in/social': { window: 60, max: 60 }` entry is the 60-a-minute ceiling.
 - The route never reads the query (no query schema at `sign-in.mjs`). Only Ansari's `registeredVia` reads `?src=` (`packages/auth/src/index.ts:129-133`).
 - **An error thrown in a before hook never reaches the after hooks.** `runBeforeHooks` rethrows it (`api/dispatch.mjs:105-108`), and dispatch exits before the handler and `runAfterHooks` (`:231`, `:266`). `email-limiter.ts:192-195` relies on the same behaviour. So S6's refusal count cannot be taken only in `after`: each layer that refuses also records the refusal (below).
+- **The ID-token branch can redirect.** When `findAccountOwnerByKey` or `findUserByEmail` throws a non-API error (the database is down), `handleOAuthUserInfo` logs the error and throws a redirect to `/error?error=internal_server_error` (`oauth2/link-account.mjs:111-118`, `:158-163`; `oauth2/errors.mjs:34-39`). Reproduced against 1.7.29 with a failing adapter: both lookups answer 302 to `/api/auth/error`. The error reaches the logger as an `Error` argument, which apps/auth's logger reduces to `{name, code}` (`packages/auth/src/logger.ts:26-28`, wired at `packages/auth/src/index.ts:378`). So this path's log is already safe, and a test pins it.
+- **A database failure elsewhere in a handler is logged raw, on every route.** better-auth's router `onError` (`api/index.mjs:198-221`) returns nothing for a non-API error. better-call then prints the raw error with `console.error('# SERVER_ERROR: ', error)` and answers an empty 500 (`better-call router.mjs:94`). That bypasses the redacted logger. Before that, `onError` logs `e.message` unredacted when the message mentions a column, relation or table. Reproduced: a failing session insert prints the raw error, message included. With `onAPIError: { throw: true }`, `onError` rethrows first (`api/index.mjs:200`), better-call rethrows a non-API error out of `auth.handler`, and API errors and redirects answer as before (reproduced). This is fixed in this phase as an adjacent fix, below.
 - better-auth's origin check applies to `/sign-in/social` as to `/sign-in/email`; `apps/auth/tests/public-face.test.ts` pins it for email sign-in.
 
 #### Files to Create / Modify
@@ -211,19 +252,17 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
 - `packages/auth/src/limits.ts`:
   - `ROUTER_RULES` widens its type to `Record<string, false | LimitRule>` and adds `'/sign-in/social': SIGN_IN_SOCIAL_PER_IP` (60/min). The comment says why this one per-IP rule is safe: apps/api's layer never calls the path.
   - `SIGN_IN_SOCIAL_REFUSED_PER_IP` (10/min) is added, with its reasoning.
-- `apps/auth/src/middleware/social-sign-in.ts` (new), mounted right after `blockedPaths` in `app.ts`, for every request whose `canonicalPath` is `/api/auth/sign-in/social`. In order:
+- `apps/auth/src/routes/social-sign-in.ts` (new): apps/auth answers the social path itself, so it sees every final answer. It is mounted in `app.ts` after `blockedPaths` and before the general `app.all(AUTH_ROUTE, …)`, for every request whose `canonicalPath` is `/api/auth/sign-in/social`. In order:
   1. **Refusal limit:** if this IP's refusal count is at 10 in the window, answer 429 with `X-Retry-After`.
-  2. **One spelling:** a raw path (query removed) other than the exact string gets the empty 404, and is recorded as a refusal.
-  3. **On the exact path:** a `Content-Type` that is not exactly `application/json`, or a query with any parameter but one `src`, gets 400 with a fixed body before better-auth, and is recorded as a refusal.
+  2. **One spelling:** a raw path (query removed) other than the exact string gets the empty 404.
+  3. **Shape:** a media type other than `application/json` (case-insensitive) with no parameter or with `charset=utf-8` only, or a query with any parameter but one `src`, gets 400 with a fixed body, before better-auth.
+  4. **better-auth:** the request goes to `auth.handler` through a handler function passed to `better-auth/node`'s `toNodeHandler`, which accepts a bare `Request → Response` function (`better-auth integrations/node.mjs`, `better-call/node`).
+  5. **What leaves:** any 3xx or 5xx answer from better-auth, or a thrown error, becomes **503** with the fixed body `{"code":"SERVICE_UNAVAILABLE"}`, with no `Location` and no `Set-Cookie`. No redirect can leave the path. The client shows "Couldn't reach Ansari" (section 1's 5xx row).
+  6. **Counting:** a final answer is recorded as a refusal only when it is a **4xx other than 429**. Steps 2 and 3, S2's body allow-list (`hooks.before`), and the verifier, profile, link, ban and origin refusals all count. A 2xx, the 503 of step 5, step 1's 429 and the router limiter's 429 never count, so a database blip cannot lock out a carrier's shared address. Since the count is taken on the final answer, the before-hook fact above needs no per-layer recording.
 
-  "Exactly `application/json`" is stricter than the five existing routes, which admit `application/json; charset=utf-8` and `Application/JSON` (`request-shapes.test.ts:48-51`). The one caller sends the bare type (`apps/frontend/vendor/api-client-react/custom-fetch.ts:345`). The plan states the strictness here and in `arch.md` because a future proxy that adds a charset would trip it.
-- `apps/auth/src/limits/social-limiter.ts` (new): `check(ip)` and `record(ip)` on `auth.rate_limit` (`peekWindow` and `consumeWindow`, like `email-limiter.ts`), keyed by `ipBucket` (`apps/auth/src/middleware/client-ip.ts:88`). With no `X-Real-IP`, the key is one shared `no-ip` bucket. Production never gets there, because `requireClientIp` answers 400 first; outside production this matches better-auth's own fallback. Every refusal class is counted where it is raised:
-  - the middleware's 404s and 400s, above;
-  - S2's body allow-list in `hooks.before`, which calls `record` before it throws;
-  - verifier, profile, link, ban and origin refusals, through `after`, on `isAuthError(ctx.context.returned)`.
-
-  A successful sign-in is never counted.
-- `apps/auth/src/limits/email-limiter.ts`: `createPerimeterHooks` composes the social limiter's `before` and `after` with the existing ones. `AuthExtensions` takes one of each, and `createServiceAuth` (`app.ts:47-53`) already passes both. `ServiceAuthOptions` gains an injectable `now` for tests.
+  The media-type rule is stricter than the five existing routes (`request-shapes.test.ts:48-51` admits any parameter and any case) but admits the `charset=utf-8` that React Native's Android networking may append. What each platform really sends is recorded in the phase 6 device check.
+- `apps/auth/src/limits/social-limiter.ts` (new): `check(ip)` and `record(ip)` on `auth.rate_limit` (`peekWindow` and `consumeWindow`, like `email-limiter.ts`), keyed by `ipBucket` (`apps/auth/src/middleware/client-ip.ts:88`). With no `X-Real-IP`, the key is one shared `no-ip` bucket. Production never gets there, because `requireClientIp` answers 400 first; outside production this matches better-auth's own fallback. The clock is injectable through `AppOptions` for tests.
+- **Adjacent fix, its own commit: no raw error logs from better-auth's router.** `packages/auth/src/index.ts` sets `onAPIError: { throw: true }`. `apps/auth/src/app.ts` passes `toNodeHandler` a handler that catches what `auth.handler` throws, logs `redactError` (`{name, code}`) and answers the same empty 500 as today. The social handler in step 5 does the same, then answers 503. API errors and redirects on every other route answer exactly as before. better-call's raw `console.error` and better-auth's `e.message` line are no longer reached. Named in the PR body.
 - `packages/auth/tests/config/routes.test.ts`: eight used, 42 blocked (19 unused); the inventory is also checked on an instance with both providers configured.
 - `apps/auth/tests/blocked-paths.test.ts`: `/sign-in/social` leaves the unused-route cases, and a new one-spelling block is added. The `/callback/*` and `/error` cases are unchanged.
 - `apps/auth/tests/request-shapes.test.ts`: S2's rows.
@@ -255,13 +294,17 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
     - a name part over 100 characters;
   - one `?src=` is accepted and sets `registered_via` when the header is absent.
 - [ ] S6:
-  - refusals of every class count toward the 10: a variant spelling, a bad content type, a bad query, a bad body (S2 in `hooks.before`), a failed verification and an existing email. The 10th is answered, and the 11th request of any kind gets 429 for the rest of the window. Successful sign-ins never count;
+  - refusals of every class count toward the 10: a variant spelling, a bad content type, a bad query, a bad body (S2 in `hooks.before`), a failed verification and an existing email. The 10th is answered, and the 11th request of any kind gets 429 for the rest of the window;
+  - **only 4xx other than 429 counts:** 20 sign-ins answered 503 (the database failing), 20 router-limiter 429s and any number of successful sign-ins from one IP leave its refusal count at zero, and the next refusal is answered normally;
   - the 61st request in a minute gets 429;
   - two IPs have separate budgets.
 - [ ] Section 1's table: each row's status and code over HTTP. The answer for the copied, post-cutover, provider-only, guest and reserved cases is byte-identical (status, `Content-Type`, body).
 - [ ] S7: the Sentry request data for the route carries no token, nonce, email or name.
+- [ ] **Database failure (the redirect):** with pglite running, `findAccountOwnerByKey` and then `findUserByEmail` are made to reject with a driver-shaped error whose message contains the looked-up email (`vi.spyOn` on the instance's `internalAdapter`, reached through `auth.$context`). Each answers 503 with the fixed body, no `Location`, no `Set-Cookie`, and no row written. Captured console output contains neither the email nor the error message, only `{name, code}`. The count is unchanged. The same holds for a failing session insert (the 500 path).
+- [ ] **Raw-log adjacent fix:** a failing database call under `/sign-in/email` and `/get-session` answers the same status as before (pinned on the parent commit) and prints no raw error. A grep of captured output for the message and for `# SERVER_ERROR` finds zero hits, and the same grep finds the planted line when the fix is reverted in the test's own fixture.
+- [ ] Media type: `application/json`, `Application/JSON` and `application/json; charset=utf-8` (any case) are admitted. `application/json; charset=latin1`, `application/json; foo=bar`, `application/json;charset=utf-8;x=y`, `text/json` and `application/jsonx` get 400.
 - [ ] S8, origin: a trusted `Origin` reaches the route, and an untrusted one (`https://evil.example`) gets better-auth's 403, as `public-face.test.ts` pins for email sign-in. That 403 shows section 1's generic provider copy ("Couldn't sign in with {Provider}…").
-- [ ] A fact-pin test: a request refused in `hooks.before` never reaches `after` (so the record-before-throw is needed).
+- [ ] Fact pins: a request refused in `hooks.before` never reaches `after` (why the count is taken on the final answer); a database failure at either lookup answers 302 from `auth.handler` itself (why the edge rewrites it), so a future better-auth that stops redirecting fails this pin by name.
 - [ ] `/token` mints a `{sub, sid}` JWT for the new session that apps/api accepts on a thread route (apps/api's JWKS verification against the running apps/auth, as the cutover suites do).
 
 #### Test Plan
@@ -418,7 +461,7 @@ Not every provider can be driven the same way, so the shared contract is a resul
 
 - **vitest (jsdom)** for modules and components, with native and provider SDKs replaced by `vi.mock` at the module boundary only.
 - **`frontend-client.test.ts`** against a real apps/auth.
-- **Manual on staging (with O2, O4):** desktop Chrome, Safari, Firefox; mobile Safari and Chrome; screenshots of Google's button for O8.
+- **After merge** (see "Checks before and after merge"): the browser matrix on staging and the screenshots for O8. **Before merge, if the owner adds `http://localhost:8081` to a development Google web client:** real Google web sign-in against apps/auth running locally (`afx dev`).
 
 ### Phase 6: Native iOS and Android sign-in
 
@@ -476,13 +519,12 @@ Native Google on iOS and Android, native Apple sign-in on iOS (the adapter carri
 - [ ] On iOS, Google renders only with Apple, and the config rule throws as specified.
 - [ ] Sign-out clears Google's remembered account; a 401-ended session does not call it.
 - [ ] The Apple adapter's tests (section 7) pass.
-- [ ] A dev build signs in on a real iPhone (Apple, Google) and Android (Google), against staging (O5, O6). Recorded in the review.
 
 #### Test Plan
 
 - **vitest** with the native modules mocked at the boundary.
 - **The contract test** on the installed Google library.
-- **Device checks** with the owner (O5, O6) per the spec's list.
+- Device checks are after merge (see "Checks before and after merge"). Step 0's build is the only device-side check inside the PR.
 
 ### Phase 7: Deletion with Apple on web and iOS
 
@@ -519,12 +561,11 @@ Section 5's deletion flow in the app. When the delete screen opens, it reads `ap
   - Android and plain http delete without revocation.
 - [ ] `apps/api`'s delete request is byte-identical to today's (a recorded fetch).
 - [ ] Copy comes from status and code only.
-- [ ] The iPhone release check (O9) on a staging build: Ansari is gone from the Apple ID's Sign in with Apple list. Recorded in the review.
 
 #### Test Plan
 
 - **vitest** with the network and the Apple modules mocked at the boundary.
-- **The O9 device check.**
+- The O9 device check is after merge (see "Checks before and after merge").
 
 ### Phase 8: Docs, operator runbook and release steps
 

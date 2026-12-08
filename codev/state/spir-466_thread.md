@@ -95,3 +95,12 @@
   - Apple's CSP/COOP check is added;
   - the native-bundle scan is added;
   - the guard is the only mechanism in phase 1, and the source-mutation runs are dropped.
+- Architect's plan review (8 points), all taken:
+  - better-auth's ID-token branch DOES redirect to /error when the database fails at either lookup. Reproduced against 1.7.29 with a failing adapter (302 at both).
+    - apps/auth now answers the social path itself: any 3xx or 5xx becomes 503 with a fixed body, and the refusal count takes only 4xx other than 429.
+    - The logger already reduces that path's error to {name, code}.
+  - Found while reproducing: better-call prints raw driver errors (`# SERVER_ERROR`) on any route when a handler throws a non-API error. This is fixed as an adjacent fix (onAPIError.throw plus a redacting handler, same 500).
+  - Also found: the account id comes from the profile's `sub` (accountSubject), so the getUserInfo override must return the verified claims as `data`.
+  - The media type admits `charset=utf-8`.
+  - The plan gains a "Departures from the approved spec" section and a split between checks before and after merge.
+  - The spec is corrected where it was wrong (fact row, /error row, S2, web Google, jose), each marked "after approval".
