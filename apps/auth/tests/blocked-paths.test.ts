@@ -26,6 +26,7 @@ import {
   STRONG_PASSWORD,
   type Service,
 } from './helpers/service';
+import { pathVariants, sendRaw } from './helpers/path-variants';
 
 let service: Service;
 let adminToken: string;
@@ -65,35 +66,18 @@ function methodOf(path: string): string {
   return (Array.isArray(method) ? method[0] : method) ?? 'GET';
 }
 
-/** The variants a router could still map to the same endpoint. */
-function variants(path: string): string[] {
-  const full = `/api/auth${path}`;
-  const [, first = '', ...rest] = path.split('/');
-  const encodedFirst = `%${first.charCodeAt(0).toString(16)}${first.slice(1)}`;
-  return [
-    full,
-    full.toUpperCase(),
-    `/api/auth/${first.toUpperCase()}/${rest.join('/')}`.replace(/\/$/, ''),
-    `${full}/`,
-    `${full}//`,
-    `/api/auth/${encodedFirst}${rest.length ? `/${rest.join('/')}` : ''}`,
-    `/api/auth/${encodedFirst.replace('%', '%25')}${rest.length ? `/${rest.join('/')}` : ''}`,
-    `/api/auth//${path.slice(1)}`,
-    `/api/auth/./${path.slice(1)}`,
-    `/api/auth/x/..${path}`,
-    `/api/auth\\${path.slice(1)}`,
-    `${full}?x=1`,
-  ];
-}
+/** The variants a router could still map to the same endpoint (helpers/path-variants.ts). */
+const variants = (path: string) => pathVariants('/api/auth', path);
 
-async function expectBlocked(baseUrl: string, path: string, method: string, headers = {}) {
-  const res = await send(baseUrl, path, {
+/** Sent raw, so a dot-segment or backslash variant reaches the server as spelled (fetch would resolve it first). */
+async function expectBlocked(baseUrl: string, path: string, method: string, headers: Record<string, string> = {}) {
+  const res = await sendRaw(baseUrl, path, {
     method,
     bearer: adminToken,
     headers,
-    body: method === 'GET' ? undefined : {},
+    body: method === 'GET' ? undefined : '{}',
   });
-  expect({ path, status: res.status, body: await res.text() }).toEqual({ path, status: 404, body: '' });
+  expect({ path, ...res }).toEqual({ path, status: 404, body: '' });
 }
 
 describe('the admin session is real', () => {

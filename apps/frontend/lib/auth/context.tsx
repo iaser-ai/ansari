@@ -27,6 +27,8 @@ import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 import { generateGuestCredentials } from '@/lib/auth/guest';
+import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
+import { clearGoogleAccount } from '@/lib/auth/providers/google';
 
 /**
  * The ONLY failure that means a stored guest is gone for good: apps/auth
@@ -47,6 +49,12 @@ interface AuthContextValue {
   isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /**
+   * Signs in with a provider's ID token (#466): `POST /sign-in/social`, then
+   * the same `startSession` as an email sign-in (one `/token`). Nothing else
+   * is called; never `/get-session`. A failure is an `AuthError` with fixed copy.
+   */
+  submitProviderToken: (provider: ProviderName, idToken: ProviderIdToken) => Promise<void>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   /**
@@ -57,6 +65,13 @@ interface AuthContextValue {
   checkSession: () => Promise<void>;
   /** Deletes the signed-in (non-guest) account, then returns to the guest. */
   deleteAccount: () => Promise<void>;
+  /**
+   * A JWT minted now for the signed-in (non-guest) account, for the account
+   * endpoints at apps/auth (#466: `apple_linked`, Apple revocation). It fails
+   * as the deletion does: `AccountSessionEndedError` when the session is dead
+   * (ended locally), `AccountDeleteNotSentError` when it could not be minted.
+   */
+  freshAccountToken: () => Promise<string>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -196,6 +211,13 @@ export function AuthProvider({
     [startSession],
   );
 
+  const submitProviderToken = useCallback(
+    async (provider: ProviderName, idToken: ProviderIdToken) => {
+      await startSession(await authApi.signInWithProvider(provider, idToken), false);
+    },
+    [startSession],
+  );
+
   // Continue as guest. A device reuses its ONE guest account: if credentials are
   // stored, sign back into that same account. A new guest is signed up only when
   // none is stored, or when apps/auth refuses the stored credentials (401 from
@@ -300,6 +322,11 @@ export function AuthProvider({
       } catch {
         // Even if the server call fails, clear locally so the device is signed out.
       }
+      // The Google SDK forgets its account too, so the next Google tap shows
+      // the account chooser (#466). Only on this explicit sign-out: a session
+      // that ended with a 401 (`refresh`) does not come here. Not awaited, and
+      // it never throws.
+      void clearGoogleAccount();
     }
     sessionRef.current = null;
     await clearSession();
@@ -327,6 +354,24 @@ export function AuthProvider({
   // - DELETE 401 with the fresh JWT: only the tombstone answers that (an
   //   earlier confirm committed and its response was lost): it ends locally.
   // Single-flight: a double tap shares one attempt.
+  // One JWT minted now for the account (the deletion and the account
+  // endpoints share it). `refresh` answers null both for a dead session
+  // (cleared) and for a transient failure (kept), so the session is re-read
+  // after the await. The JWT is the one just minted, never a stale one.
+  const mintForAccount = useCallback(async () => {
+    const token = await refresh();
+    const fresh = sessionRef.current;
+    if (!fresh) throw new AccountSessionEndedError();
+    if (token === null || fresh.accessToken !== token) throw new AccountDeleteNotSentError();
+    return { token, fresh };
+  }, [refresh]);
+
+  const freshAccountToken = useCallback(async (): Promise<string> => {
+    const current = sessionRef.current;
+    if (!current || current.isGuest) throw new AccountSessionEndedError();
+    return (await mintForAccount()).token;
+  }, [mintForAccount]);
+
   const deleteInFlight = useRef<Promise<void> | null>(null);
   const deleteAccount = useCallback((): Promise<void> => {
     if (deleteInFlight.current) return deleteInFlight.current;
@@ -335,13 +380,8 @@ export function AuthProvider({
       return Promise.reject(new Error('Sign in to the account you want to delete.'));
     }
     deleteInFlight.current = (async () => {
-      const token = await refresh();
-      // `refresh` answers null both for a dead session (cleared) and for a
-      // transient failure (kept), so the session is re-read after the await.
       // The DELETE goes out only with the JWT just minted, never a stale one.
-      const fresh = sessionRef.current;
-      if (!fresh) throw new AccountSessionEndedError();
-      if (token === null || fresh.accessToken !== token) throw new AccountDeleteNotSentError();
+      const { fresh } = await mintForAccount();
       const endLocally = async () => {
         // A sign-out or sign-in during the request already left this account.
         if (sessionRef.current !== fresh) return;
@@ -359,11 +399,14 @@ export function AuthProvider({
         throw error;
       }
       await endLocally();
+      // The deleted account's Google account is forgotten too (#466), so the
+      // next Google tap shows the chooser. Not awaited; it never throws.
+      void clearGoogleAccount();
     })().finally(() => {
       deleteInFlight.current = null;
     });
     return deleteInFlight.current;
-  }, [applySession, refresh]);
+  }, [applySession, mintForAccount]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -372,12 +415,25 @@ export function AuthProvider({
       isGuest: session?.isGuest ?? false,
       login,
       register,
+      submitProviderToken,
       loginAsGuest,
       logout,
       checkSession,
       deleteAccount,
+      freshAccountToken,
     }),
-    [status, session, login, register, loginAsGuest, logout, checkSession, deleteAccount],
+    [
+      status,
+      session,
+      login,
+      register,
+      submitProviderToken,
+      loginAsGuest,
+      logout,
+      checkSession,
+      deleteAccount,
+      freshAccountToken,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

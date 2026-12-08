@@ -9,12 +9,15 @@
     // tests/migration/auth-journal-parity.test.ts reads RELEASE.md and docs/**
     // for the cutover's `auth-journal-applied:` record. tests/config/api-key.test.ts
     // reads apps/auth/package.json (its better-auth pin must match this package's, #467).
+    // tests/social/sign-in.integration.test.ts runs the cutover's own INSERT
+    // statements from apps/auth/scripts/cutover/02-import-auth.sql (#466).
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env.ci",
         "$TURBO_ROOT$/apps/frontend/app.json",
         "$TURBO_ROOT$/apps/auth/package.json",
+        "$TURBO_ROOT$/apps/auth/scripts/cutover/02-import-auth.sql",
         "$TURBO_ROOT$/RELEASE.md",
         "$TURBO_ROOT$/docs/**/*.md"
       ]

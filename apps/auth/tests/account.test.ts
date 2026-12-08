@@ -9,7 +9,11 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ACCOUNT_PATH,
+  ACCOUNT_SPELLINGS,
+  accountRouter,
   accountLimitKey,
+  accountSpellings,
   KEY_SET_MAX_AGE_MS,
   KEY_SET_MIN_REFRESH_MS,
   resetAccountKeySets,
@@ -27,6 +31,9 @@ import {
   tokenStatus,
   type Service,
 } from './helpers/service';
+import { pathVariants, sendRaw } from './helpers/path-variants';
+
+type RouterLayer = { route?: { path: string } };
 
 let service: Service;
 let seq = 0;
@@ -173,6 +180,7 @@ describe('GET /api/account/me', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body).sort()).toEqual([
+      'apple_linked',
       'banned',
       'email',
       'first_name',
@@ -189,6 +197,8 @@ describe('GET /api/account/me', () => {
       registered_via: null,
       role: 'user',
       banned: false,
+      // Revocation is off on this service (#466, S10), so always false here.
+      apple_linked: false,
     });
   });
 
@@ -578,5 +588,117 @@ describe('the per-user budget (ACCOUNT_ENDPOINT)', () => {
     for (let i = 0; i < 5; i++) expect((await me('not.a.jwt')).status).toBe(401);
     const after = await service.client.query('select count(*)::int as n from auth.rate_limit');
     expect(after.rows).toEqual(before.rows);
+  });
+});
+
+describe('only the exact spellings answer (#466)', () => {
+  // Each endpoint, its method, the status its exact spelling answers, and the
+  // budget name its handler spends.
+  const ENDPOINTS = [
+    { path: '/me', method: 'GET', ok: 200, budget: 'me' },
+    { path: '/revoke-sessions', method: 'POST', ok: 204, budget: 'revoke-sessions' },
+    { path: '', method: 'DELETE', ok: 204, budget: 'delete' },
+  ] as const;
+
+  /** The block list's matrix, plus spellings of the last segment and an absolute-form target. */
+  function spellings(path: string): string[] {
+    const full = `/api/account${path}`;
+    const last = full.split('/').pop() ?? '';
+    const head = full.slice(0, full.length - last.length);
+    const { port } = new URL(service.publicUrl);
+    const base = [
+      ...pathVariants('/api', `/account${path}`).filter((t) => !t.includes('?')),
+      `${head}${last.toUpperCase()}`,
+      `/API/ACCOUNT${path}`,
+      `${head}${last[0]?.toUpperCase()}${last.slice(1)}`,
+      `${head}%${last.charCodeAt(0).toString(16)}${last.slice(1)}`,
+      `${full}%2F`,
+      `http://localhost:${port}${full}`,
+    ];
+    // Every spelling, with and without a query string.
+    return [...base, ...base.map((t) => `${t}?x=1`)];
+  }
+
+  /** A variant that, query aside, is the exact spelling: it must answer normally. */
+  const isExact = (target: string) => ACCOUNT_SPELLINGS.has(target.split('?', 1)[0] ?? '');
+
+  async function budgetRows(id: string) {
+    const { rows } = await service.client.query('select key from auth.rate_limit where key like $1', [`sub:${id}|%`]);
+    return rows;
+  }
+
+  // apps/api's client sends exactly these three (apps/api
+  // tests/auth/auth-service-client.test.ts pins GET /api/account/me,
+  // DELETE /api/account and POST /api/account/revoke-sessions).
+  it('the declared spellings are exactly the four routes', () => {
+    expect([...ACCOUNT_SPELLINGS].sort()).toEqual([
+      '/api/account',
+      '/api/account/apple/revoke',
+      '/api/account/me',
+      '/api/account/revoke-sessions',
+    ]);
+  });
+
+  it.each(ENDPOINTS)('$method /api/account$path: every other spelling is the empty 404, the exact one answers', async ({ path, method, ok, budget }) => {
+    const user = await signUpTokens(service, nextEmail(`spelling${path.replace('/', '-') || '-delete'}`));
+    const targets = spellings(path);
+    const refused = targets.filter((t) => !isExact(t));
+    // The matrix is not vacuous: most spellings are variants, and the exact
+    // spelling and its query-only form are in it.
+    expect(refused.length).toBeGreaterThanOrEqual(30);
+    expect(targets.filter(isExact)).toEqual([`/api/account${path}`, `/api/account${path}?x=1`]);
+
+    for (const target of refused) {
+      for (const bearer of [user.jwt, undefined]) {
+        const res = await sendRaw(service.publicUrl, target, { method, bearer });
+        expect({ target, bearer: !!bearer, ...res }).toEqual({ target, bearer: !!bearer, status: 404, body: '' });
+      }
+    }
+    // No variant read the token far enough to spend the budget, or changed anything.
+    expect(await budgetRows(user.id)).toEqual([]);
+    expect(await userRow(user.id)).toBeDefined();
+    expect(await count('session', user.id)).toBe(1);
+
+    // The exact spelling answers as before, in the same test.
+    const exact = await sendRaw(service.publicUrl, `/api/account${path}`, { method, bearer: user.jwt });
+    expect(exact.status).toBe(ok);
+    expect(await budgetRows(user.id)).toEqual([{ key: accountLimitKey(user.id, budget) }]);
+  });
+
+  it('the spellings are exactly the paths the router declares', () => {
+    // A route added to accountRouter without an entry here would 404 silently.
+    const declared = (accountRouter({ auth: service.auth, db: service.db }).stack as RouterLayer[])
+      .flatMap((layer) => (layer.route ? [`${ACCOUNT_PATH}${layer.route.path === '/' ? '' : layer.route.path}`] : []));
+    expect(new Set(declared)).toEqual(ACCOUNT_SPELLINGS);
+  });
+
+  it('the query-only form of an exact spelling answers normally', async () => {
+    const user = await signUpTokens(service, nextEmail('spelling-query'));
+    const res = await sendRaw(service.publicUrl, '/api/account/me?x=1', { bearer: user.jwt });
+    expect(res.status).toBe(200);
+  });
+
+  it('a malformed encoding under /api/account is refused by the guard itself, not only by blockedPaths', () => {
+    // blockedPaths runs first and refuses every target canonicalPath cannot
+    // decode; this calls the guard alone, so it holds if the order changes.
+    const run = (originalUrl: string) => {
+      const res = { statusCode: 0, ended: false, status(code: number) { this.statusCode = code; return this; }, end() { this.ended = true; } };
+      const next = vi.fn();
+      accountSpellings({ originalUrl } as never, res as never, next);
+      return { originalUrl, status: res.statusCode, ended: res.ended, next: next.mock.calls.length };
+    };
+    for (const target of ['/api/account/%E0%A4%A', '/API/Account/me%', `http://localhost${ACCOUNT_PATH}/%ZZ`, '/api/accountx%']) {
+      expect(run(target)).toEqual({ originalUrl: target, status: 404, ended: true, next: 0 });
+    }
+    // Outside the path, a malformed target is not this guard's to answer.
+    expect(run('/api/auth/%ZZ')).toEqual({ originalUrl: '/api/auth/%ZZ', status: 0, ended: false, next: 1 });
+  });
+
+  it('a path under /api/account that no route declares stays the empty 404', async () => {
+    const user = await signUpTokens(service, nextEmail('spelling-unknown'));
+    for (const target of ['/api/account/other', '/api/account/me/x', '/api/accounts', '/api/accountx/me']) {
+      const res = await sendRaw(service.publicUrl, target, { bearer: user.jwt });
+      expect({ target, ...res }).toEqual({ target, status: 404, body: '' });
+    }
   });
 });

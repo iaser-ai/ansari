@@ -8,6 +8,7 @@ import {
   authTokenSchema,
   signOutSchema,
 } from '../api/wire-schemas';
+import type { ProviderIdToken, ProviderName } from './providers/types';
 
 /**
  * The `apps/auth` (better-auth) client. One transport on web, iOS and
@@ -45,6 +46,7 @@ export interface AuthSession {
 export type AuthEndpoint =
   | 'sign-in'
   | 'sign-up'
+  | 'sign-in-social'
   | 'token'
   | 'sign-out'
   | 'request-password-reset'
@@ -78,6 +80,101 @@ const UNREACHABLE = "Couldn't reach Ansari. Check your connection and try again.
 const UNAVAILABLE = 'Sign-in is unavailable right now. Please try again shortly.';
 const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
 
+const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
+
+/**
+ * The fixed copy for a provider sign-in (#466, spec section 1). It is chosen
+ * from the status and `code` alone: unlike the email calls, the server's own
+ * message (better-auth's "account not linked", for one) never reaches a person.
+ */
+export const providerCopy = {
+  refused: (provider: ProviderName) =>
+    `Couldn't sign in with ${PROVIDER_LABEL[provider]}. Use your email below.`,
+  emailTaken:
+    'An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password.',
+  /**
+   * What a banned email sign-in shows today: the admin plugin's default
+   * message, which apps/auth keeps (no `bannedUserMessage`).
+   * apps/auth/tests/frontend-client.test.ts pins the two equal.
+   */
+  banned:
+    'You have been banned from this application. Please contact support if you believe this is an error.',
+  tooMany: 'Too many attempts. Please wait a minute and try again.',
+  unreachable: "Couldn't reach Ansari. Check your connection and try again.",
+} as const;
+
+function errorCode(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function providerError(error: unknown, provider: ProviderName): AuthError {
+  const endpoint: AuthEndpoint = 'sign-in-social';
+  if (!(error instanceof ApiError)) {
+    // No response, or a 200 of the wrong shape.
+    return new AuthError(providerCopy.unreachable, 0, endpoint, error);
+  }
+  const { status } = error;
+  const code = errorCode(error.data);
+  if (status === 429) return new AuthError(providerCopy.tooMany, status, endpoint);
+  if (status >= 500) return new AuthError(providerCopy.unreachable, status, endpoint);
+  if (status === 401 && code === 'OAUTH_LINK_ERROR') {
+    return new AuthError(providerCopy.emailTaken, status, endpoint);
+  }
+  if (status === 403 && code === 'BANNED_USER') {
+    return new AuthError(providerCopy.banned, status, endpoint);
+  }
+  return new AuthError(providerCopy.refused(provider), status, endpoint);
+}
+
+/**
+ * The request body, built field by field so its key set is exactly S9's:
+ * `provider`, and `idToken` holding the token, the nonce and, only when
+ * there is one, Apple's first-authorization name.
+ */
+export function providerSignInBody(provider: ProviderName, idToken: ProviderIdToken) {
+  const name = idToken.user?.name;
+  const firstName = typeof name?.firstName === 'string' ? name.firstName : undefined;
+  const lastName = typeof name?.lastName === 'string' ? name.lastName : undefined;
+  const hasName = firstName !== undefined || lastName !== undefined;
+  return {
+    provider,
+    idToken: {
+      token: idToken.token,
+      nonce: idToken.nonce,
+      ...(hasName
+        ? {
+            user: {
+              name: {
+                ...(firstName === undefined ? {} : { firstName }),
+                ...(lastName === undefined ? {} : { lastName }),
+              },
+            },
+          }
+        : {}),
+    },
+  };
+}
+
+/**
+ * Whether the caller's own account has an Apple identity that can be
+ * disconnected at deletion (S10's `apple_linked`). `unknown` when it could
+ * not be read; the deletion flow then deletes as today (spec section 5).
+ */
+export type AppleLinked = 'linked' | 'not-linked' | 'unknown';
+
+/**
+ * The answer to `POST /api/account/apple/revoke`, as the deletion flow needs
+ * it. A status (and `code`, and `X-Retry-After` in seconds) is carried as
+ * given; what each one means is decided in `lib/auth/delete-with-apple.ts`.
+ * The server's message is never read.
+ */
+export type AppleRevokeAnswer =
+  | { kind: 'revoked' }
+  | { kind: 'answered'; status: number; code?: string; retryAfterSeconds?: number }
+  | { kind: 'no-answer' };
+
 /** better-auth's error body is `{code, message}`. */
 function serverMessage(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
@@ -106,6 +203,18 @@ export interface AuthApiOptions {
 export interface AuthApi {
   signIn(email: string, password: string): Promise<AuthSession>;
   signUp(input: RegisterInput): Promise<AuthSession>;
+  /**
+   * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
+   * is an `AuthError` carrying section 1's fixed copy.
+   */
+  signInWithProvider(provider: ProviderName, idToken: ProviderIdToken): Promise<AuthSession>;
+  /** `apple_linked` from `GET /api/account/me`, with the caller's own JWT. */
+  appleLinked(jwt: string): Promise<AppleLinked>;
+  /**
+   * Disconnects the caller's own Apple identity (S10) with a fresh Apple
+   * authorization code. The body is exactly `{code, client}`. Never throws.
+   */
+  revokeApple(jwt: string, code: string, client: 'ios' | 'web'): Promise<AppleRevokeAnswer>;
   /** A fresh apps/api JWT for a live session. */
   mintJwt(sessionToken: string): Promise<string>;
   signOut(sessionToken: string): Promise<void>;
@@ -162,6 +271,78 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       } catch (error) {
         throw toAuthError(error, 'sign-up', 'Could not create your account. Please try again.');
       }
+    },
+
+    async signInWithProvider(provider, idToken) {
+      try {
+        const raw = await customFetch<unknown>(url('/sign-in/social'), {
+          method: 'POST',
+          headers: { ...headers(), 'content-type': 'application/json' },
+          body: JSON.stringify(providerSignInBody(provider, idToken)),
+        });
+        return toSession(raw);
+      } catch (error) {
+        throw providerError(error, provider);
+      }
+    },
+
+    async appleLinked(jwt) {
+      try {
+        const raw = await customFetch<unknown>(`${baseUrl}/api/account/me`, {
+          method: 'GET',
+          headers: { 'X-Ansari-Client': clientId, authorization: `Bearer ${jwt}` },
+        });
+        const linked = (raw as { apple_linked?: unknown } | null)?.apple_linked;
+        if (linked === true) return 'linked';
+        if (linked === false || linked === undefined) return 'not-linked';
+        return 'unknown';
+      } catch {
+        return 'unknown';
+      }
+    },
+
+    async revokeApple(jwt, code, client) {
+      // Plain fetch, with customFetch's transport rules (no cookies, the
+      // bearer, the client id): only a 204 means revoked, and customFetch
+      // does not tell a 204 from any other answer without a body.
+      let response: Response;
+      try {
+        response = await fetch(`${baseUrl}/api/account/apple/revoke`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {
+            'X-Ansari-Client': clientId,
+            authorization: `Bearer ${jwt}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ code, client }),
+        });
+      } catch {
+        return { kind: 'no-answer' };
+      }
+      if (response.status === 204) return { kind: 'revoked' };
+      let data: unknown = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+      const errorCodeValue = errorCode(data);
+      const header = response.headers.get('x-retry-after');
+      // Absent: no wait was given. Present but unreadable: treated as an
+      // unbounded wait, so "try again" is not offered.
+      const retryAfter =
+        header == null || header.trim() === ''
+          ? undefined
+          : Number.isFinite(Number(header)) && Number(header) >= 0
+            ? Number(header)
+            : Number.POSITIVE_INFINITY;
+      return {
+        kind: 'answered',
+        status: response.status,
+        ...(errorCodeValue ? { code: errorCodeValue } : {}),
+        ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
+      };
     },
 
     async mintJwt(sessionToken) {

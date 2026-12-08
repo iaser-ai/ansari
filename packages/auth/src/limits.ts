@@ -94,6 +94,47 @@ export const LIST_WALK_ALERT = { window: 10 * MINUTE, distinctEmails: 20 } as co
  */
 export const WHATSAPP_EXCHANGE_PER_USER: LimitRule = { window: 15 * MINUTE, max: 6 };
 
+/**
+ * Google and Apple ID-token sign-in (#466, S6), every request per client IP: a
+ * ceiling, counted by apps/auth on every request to the path (its own edge
+ * answers included) and again by the router for those that reach it. This is
+ * the one per-IP rule on apps/auth's router, and it is safe
+ * where the others are not: apps/api's /v2/users layer never calls
+ * `/sign-in/social`; the app calls it directly, so the IP is the person's.
+ * Many phones can share one public address behind a mobile carrier, so it is
+ * high; the refusal limit below is the one that bounds guessing. It replaces
+ * better-auth's built-in 3 per 10 s for `/sign-in*` (`customRules` is applied
+ * after the special rules, better-auth 1.7.29
+ * `dist/api/rate-limiter/index.mjs:262-278`).
+ */
+export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
+
+/**
+ * `/sign-in/social`, REFUSED attempts per client IP (#466, S6), counted by
+ * apps/auth on the final answer: only a 4xx other than 429. At the limit the
+ * route answers 429 for the rest of the window. Each refusal is counted
+ * atomically as it is answered, and one over the limit is answered 429
+ * instead, so concurrent refusals cannot pass it. A successful sign-in, a 503
+ * (a database or key-endpoint outage) and a 429 never count, so a person who
+ * signs in, or an outage, never spends it.
+ */
+export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
+
+/**
+ * `POST /api/account/apple/revoke` (#466, S10), per user, every request
+ * counted, on top of ACCOUNT_ENDPOINT. Each request can cost two outbound calls
+ * to Apple; a person needs one, or two after choosing the wrong Apple ID.
+ */
+export const APPLE_REVOKE_PER_USER: LimitRule = { window: HOUR, max: 5 };
+
+/**
+ * The most apps/auth reads of an Apple revoke body, in bytes: `{code, client}`,
+ * a code of at most APPLE_REVOKE_CODE_MAX_LENGTH, is far under it.
+ */
+export const APPLE_REVOKE_BODY_LIMIT = 2 * 1024;
+/** Apple's authorization code is far shorter; anything longer is not one. */
+export const APPLE_REVOKE_CODE_MAX_LENGTH = 512;
+
 /** The longest window above. better-auth's pruner keeps rows at least this long. */
 export const LONGEST_WINDOW = Math.max(
   ...[
@@ -109,8 +150,20 @@ export const LONGEST_WINDOW = Math.max(
     SIGN_IN_FAILED_ALERT,
     LIST_WALK_ALERT,
     WHATSAPP_EXCHANGE_PER_USER,
+    SIGN_IN_SOCIAL_PER_IP,
+    SIGN_IN_SOCIAL_REFUSED_PER_IP,
+    APPLE_REVOKE_PER_USER,
   ].map((rule) => rule.window)
 );
+
+/**
+ * The most apps/auth reads of a `/sign-in/social` body before it checks S2
+ * (#466), in bytes. The body is an ID token (a Google or Apple JWT, about 1 to
+ * 2 KB), a nonce of at most 128 characters and two names of at most 100 each:
+ * under 3 KB. 16 KB is generous and still bounds what one request can make the
+ * service buffer. Larger, or a stream that never ends, is the fixed 400.
+ */
+export const SIGN_IN_SOCIAL_BODY_LIMIT = 16 * 1024;
 
 /**
  * better-auth router rules, keyed by the path the router sees (basePath
@@ -120,9 +173,11 @@ export const LONGEST_WINDOW = Math.max(
  * back to better-auth's built-in per-IP rules (sign-in/sign-up 3 per 10 s,
  * reset request 3 per 60 s) or the default.
  *
- * These are exactly the five better-auth paths apps/api's layer calls
- * (`lib/auth-service/legacy.ts`); every other path, `/get-session` included,
- * keeps the per-IP default.
+ * The five `false` entries are exactly the better-auth paths apps/api's layer
+ * calls (`lib/auth-service/legacy.ts`). The one rule, `/sign-in/social`
+ * (#466), is a path only the app calls, directly, so its per-IP limit sees
+ * the person's own IP. Every other path, `/get-session` included, keeps the
+ * per-IP default.
  *
  * PROPOSAL for the owner, after the baselines (security review, batch 4, D; see
  * also SIGN_IN_FAILED_ALERT's owner option):
@@ -134,12 +189,13 @@ export const LONGEST_WINDOW = Math.max(
  * ceilings are sized. A rule here would be `{ window: 60, max: N }` in place of
  * `false`. No number is chosen without B-1 and B-4.
  */
-export const ROUTER_RULES: Readonly<Record<string, false>> = {
+export const ROUTER_RULES: Readonly<Record<string, false | LimitRule>> = {
   '/sign-in/email': false,
   '/sign-up/email': false,
   '/request-password-reset': false,
   '/reset-password': false,
   '/token': false,
+  '/sign-in/social': SIGN_IN_SOCIAL_PER_IP,
 };
 
 // Service keys (spec 329). These limits live in each key's own row (the

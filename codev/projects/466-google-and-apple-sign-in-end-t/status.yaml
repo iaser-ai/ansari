@@ -1,0 +1,412 @@
+id: '466'
+title: google-and-apple-sign-in-end-t
+protocol: spir
+phase: review
+plan_phases:
+  - id: phase_1
+    title: Account router answers exact spellings only
+    status: complete
+  - id: phase_2
+    title: Provider configuration and Ansari's ID-token verifier
+    status: complete
+  - id: phase_3
+    title: Open POST /sign-in/social with its shape, spelling and limit rules
+    status: complete
+  - id: phase_4
+    title: Disconnect Apple at account deletion (S10, server)
+    status: complete
+  - id: phase_5
+    title: Shared client and web sign-in
+    status: complete
+  - id: phase_6
+    title: Native iOS and Android sign-in
+    status: complete
+  - id: phase_7
+    title: Deletion with Apple on web and iOS
+    status: complete
+  - id: phase_8
+    title: Docs, operator runbook and release steps
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-12-08T01:20:33.713Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    approved_at: '2026-12-08T08:07:54.167Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-08T08:21:34.281Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    approved_at: '2026-12-08T08:40:22.844Z'
+  pr:
+    status: pending
+    requested_at: '2026-12-08T19:56:27.767Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+  verify-approval:
+    status: pending
+iteration: 2
+build_complete: true
+history:
+  - iteration: 1
+    plan_phase: phase_1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_1-iter1-claude.txt
+  - iteration: 1
+    plan_phase: phase_2
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_2
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter2-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter2-claude.txt
+  - iteration: 3
+    plan_phase: phase_2
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter3-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter3-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_2-iter3-claude.txt
+  - iteration: 1
+    plan_phase: phase_3
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter1-codex.txt
+      - model: claude
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_3
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter2-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_3-iter2-claude.txt
+  - iteration: 1
+    plan_phase: phase_4
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter1-codex.txt
+      - model: claude
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_4
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter2-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_4-iter2-claude.txt
+  - iteration: 1
+    plan_phase: phase_5
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_5-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_5-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_5-iter1-claude.txt
+  - iteration: 1
+    plan_phase: phase_6
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter1-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_6
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter2-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter2-claude.txt
+  - iteration: 3
+    plan_phase: phase_6
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter3-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter3-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_6-iter3-claude.txt
+  - iteration: 1
+    plan_phase: phase_7
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter1-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_7
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter2-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter2-claude.txt
+  - iteration: 3
+    plan_phase: phase_7
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter3-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter3-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_7-iter3-claude.txt
+  - iteration: 1
+    plan_phase: phase_8
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter1-claude.txt
+  - iteration: 2
+    plan_phase: phase_8
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter2-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter2-codex.txt
+      - model: claude
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter2-claude.txt
+  - iteration: 3
+    plan_phase: phase_8
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter3-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter3-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-phase_8-iter3-claude.txt
+  - iteration: 1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-review-iter1-gemini.txt
+        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-review-iter1-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/amrmohamed/repos/iaser/ansari/.builders/spir-466/codev/projects/466-google-and-apple-sign-in-end-t/466-review-iter1-claude.txt
+started_at: '2026-12-08T01:08:23.393Z'
+updated_at: '2026-12-08T19:56:27.773Z'
+context_refreshes:
+  - boundary: enter:plan
+    at: '2026-12-08T08:08:13.478Z'
+    acknowledged_at: '2026-12-08T08:08:45.520Z'
+  - boundary: enter:implement
+    at: '2026-12-08T08:40:44.323Z'
+    acknowledged_at: '2026-12-08T08:41:13.579Z'
+  - boundary: plan-phase:phase_2
+    at: '2026-12-08T10:28:22.782Z'
+    acknowledged_at: '2026-12-08T10:29:13.176Z'
+  - boundary: plan-phase:phase_3
+    at: '2026-12-08T11:47:11.278Z'
+    acknowledged_at: '2026-12-08T11:47:21.201Z'
+  - boundary: plan-phase:phase_4
+    at: '2026-12-08T13:49:59.075Z'
+    acknowledged_at: '2026-12-08T13:50:03.566Z'
+  - boundary: plan-phase:phase_5
+    at: '2026-12-08T15:16:23.312Z'
+    acknowledged_at: '2026-12-08T15:16:58.174Z'
+  - boundary: plan-phase:phase_6
+    at: '2026-12-08T16:05:46.943Z'
+    acknowledged_at: '2026-12-08T16:06:05.616Z'
+  - boundary: plan-phase:phase_7
+    at: '2026-12-08T17:19:29.422Z'
+    acknowledged_at: '2026-12-08T17:20:25.907Z'
+  - boundary: plan-phase:phase_8
+    at: '2026-12-08T18:14:00.607Z'
+    acknowledged_at: '2026-12-08T18:16:48.755Z'
+  - boundary: enter:review
+    at: '2026-12-08T19:12:21.718Z'
+    acknowledged_at: '2026-12-08T19:12:30.592Z'
+force_advanced:
+  phase: phase_8
+  iteration: 3
+  max_iterations: 3
+  rebuttal_file: 466-phase_8-iter3-rebuttals.md
+  at: '2026-12-08T19:12:19.429Z'
+pr_ready_for_human: true

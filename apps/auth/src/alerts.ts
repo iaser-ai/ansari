@@ -393,3 +393,42 @@ export function createVerifyAlerts(
 export function createMcpVerifyAlerts(options: McpVerifyAlertOptions = {}): McpVerifyAlerts {
   return createVerifyAlerts('ansari-mcp', options);
 }
+
+// Disconnecting Apple at account deletion (#466, S10): Apple unreachable or
+// refusing, at either stage. Raised by the revoke handler itself, at most once
+// per EXCHANGE_ALERT_WINDOW, on a tally of its own, so it neither suppresses
+// nor is suppressed by the other kinds that share the window length. Its
+// fields are these and nothing else: no code, token, client secret, Apple
+// `sub`, email or user id.
+export type AppleRevokeAlert = {
+  kind: 'apple-revoke-failed';
+  stage: 'token' | 'revoke';
+  /** Apple's HTTP status; 0 when Apple was unreachable. */
+  appleStatus: number;
+  windowSeconds: number;
+};
+
+export const APPLE_REVOKE_ALERT_MESSAGE = 'auth: Apple revocation failed';
+
+export function sendAppleRevokeAlert(alert: AppleRevokeAlert): void {
+  console.warn(APPLE_REVOKE_ALERT_MESSAGE, alert);
+  Sentry.captureMessage(`${APPLE_REVOKE_ALERT_MESSAGE}: ${alert.kind}`, {
+    level: 'warning',
+    tags: { alert: 'apple-revoke' },
+    extra: { ...alert },
+  });
+}
+
+export type AppleRevokeAlertOptions = {
+  send?: (alert: AppleRevokeAlert) => void;
+  now?: () => number;
+};
+
+/** Report one failure; the first in each window sends the alert. */
+export function createAppleRevokeAlerts({ send = sendAppleRevokeAlert, now = Date.now }: AppleRevokeAlertOptions = {}) {
+  const tally = createFixedWindowTally(limits.EXCHANGE_ALERT_WINDOW * 1000, now);
+  return (stage: AppleRevokeAlert['stage'], appleStatus: number): void => {
+    if (!tally('apple-revoke-failed', 1)) return;
+    send({ kind: 'apple-revoke-failed', stage, appleStatus, windowSeconds: limits.EXCHANGE_ALERT_WINDOW });
+  };
+}
