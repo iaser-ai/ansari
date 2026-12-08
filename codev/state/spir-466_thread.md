@@ -335,3 +335,4 @@
 - Round 2: Codex, the same two conditions. Claude, four small items, fixed in a7dfdcd6 (not model-reviewed; the architect was asked to read it).
 - Porch requested the pr gate by itself. NOT for approval until both EAS results are recorded and #477 is merged and swapped in. Never run porch approve without the architect relaying the owner's decision.
 - Next: wait for O5 (record both builds in the review's table), then the #477 swap (wire #470's reporter into createServiceAuth and socialSignIn).
+- 2026-12-08: #477 merged into develop as 5b223ae1. The merge is cf9f5cf0 and the swap 9d131e48. One reporter goes from index.ts to createServiceAuth and createApp. The social path uses #470's authHandler with its `where` renamed to social-sign-in. The no-raw-print assertion is live. Suites and CI are green. Condition 2 is MET; condition 1 (both EAS results) is still open. PR #478 stays a draft.
