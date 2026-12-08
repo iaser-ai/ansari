@@ -26,7 +26,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { createLocalJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import type { ServiceDeps } from '../app';
-import { canonicalPath } from '../middleware/blocked-paths';
+import { ABSOLUTE_FORM, canonicalPath } from '../middleware/blocked-paths';
 
 export const ACCOUNT_PATH = '/api/account';
 
@@ -47,12 +47,17 @@ export const ACCOUNT_SPELLINGS: ReadonlySet<string> = new Set([
  * ACCOUNT_PATH but is not spelled exactly as one of ACCOUNT_SPELLINGS: case,
  * a trailing slash, percent-encoding, backslashes, doubled slashes, dot
  * segments and an absolute-form target all stop here, before any token is
- * read or any budget spent. Malformed encoding is left to blockedPaths, which
- * runs first and refuses it.
+ * read or any budget spent. A target whose encoding is malformed cannot be
+ * canonicalized; it is refused here too when its raw path begins with
+ * ACCOUNT_PATH in any case, so this guard does not depend on blockedPaths
+ * running first.
  */
 export function accountSpellings(req: Request, res: Response, next: NextFunction): void {
   const path = canonicalPath(req.originalUrl);
-  const underAccount = path !== null && (path === ACCOUNT_PATH || path.startsWith(`${ACCOUNT_PATH}/`));
+  const underAccount =
+    path === null
+      ? req.originalUrl.replace(ABSOLUTE_FORM, '').toLowerCase().startsWith(ACCOUNT_PATH)
+      : path === ACCOUNT_PATH || path.startsWith(`${ACCOUNT_PATH}/`);
   if (underAccount && !ACCOUNT_SPELLINGS.has(req.originalUrl.split('?', 1)[0] ?? '')) {
     res.status(404).end();
     return;

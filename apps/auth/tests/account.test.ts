@@ -13,6 +13,7 @@ import {
   ACCOUNT_SPELLINGS,
   accountRouter,
   accountLimitKey,
+  accountSpellings,
   KEY_SET_MAX_AGE_MS,
   KEY_SET_MIN_REFRESH_MS,
   resetAccountKeySets,
@@ -605,6 +606,7 @@ describe('only the exact spellings answer (#466)', () => {
     const base = [
       ...pathVariants('/api', `/account${path}`).filter((t) => !t.includes('?')),
       `${head}${last.toUpperCase()}`,
+      `/API/ACCOUNT${path}`,
       `${head}${last[0]?.toUpperCase()}${last.slice(1)}`,
       `${head}%${last.charCodeAt(0).toString(16)}${last.slice(1)}`,
       `${full}%2F`,
@@ -666,6 +668,22 @@ describe('only the exact spellings answer (#466)', () => {
     const user = await signUpTokens(service, nextEmail('spelling-query'));
     const res = await sendRaw(service.publicUrl, '/api/account/me?x=1', { bearer: user.jwt });
     expect(res.status).toBe(200);
+  });
+
+  it('a malformed encoding under /api/account is refused by the guard itself, not only by blockedPaths', () => {
+    // blockedPaths runs first and refuses every target canonicalPath cannot
+    // decode; this calls the guard alone, so it holds if the order changes.
+    const run = (originalUrl: string) => {
+      const res = { statusCode: 0, ended: false, status(code: number) { this.statusCode = code; return this; }, end() { this.ended = true; } };
+      const next = vi.fn();
+      accountSpellings({ originalUrl } as never, res as never, next);
+      return { originalUrl, status: res.statusCode, ended: res.ended, next: next.mock.calls.length };
+    };
+    for (const target of ['/api/account/%E0%A4%A', '/API/Account/me%', `http://localhost${ACCOUNT_PATH}/%ZZ`, '/api/accountx%']) {
+      expect(run(target)).toEqual({ originalUrl: target, status: 404, ended: true, next: 0 });
+    }
+    // Outside the path, a malformed target is not this guard's to answer.
+    expect(run('/api/auth/%ZZ')).toEqual({ originalUrl: '/api/auth/%ZZ', status: 0, ended: false, next: 1 });
   });
 
   it('a path under /api/account that no route declares stays the empty 404', async () => {
