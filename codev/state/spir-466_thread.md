@@ -223,3 +223,8 @@
   - Each fix was mutation-checked: reverting it fails exactly its new test.
   - Claude 3: departures row 13 (`submitProviderToken` instead of `loginWithProvider`).
   - Claude 4, FOR PHASE 6: add app.config.ts to tests/no-test-switch.test.ts's SHIPPED, with its two env reads in ALLOWED.
+- Phase 5 review, iteration 2: Codex APPROVE, Claude APPROVE. Phase 5 DONE (commits 77d7f3b4, 4ff01856, 57f37435). Claude's minor notes, for a tidy commit or the phase 8 docs:
+  - the comment above onGoogleCredential says the GIS button remounts on reopen; the epoch bump actually remounts it at close (one extra initialise per close);
+  - a 401 on the first /token after a successful social post shows "Couldn't reach Ansari";
+  - tests/bundle-providers.test.ts runs two expo exports in the ordinary frontend suite (plan-mandated; watch CI wall-clock).
+- Next: phase 6. Its step 0 (the native build check) needs O5, the EAS development build, from the owner. Phase 6 also takes on the backgrounding question (row 12) and adds app.config.ts to the test-switch scan.
