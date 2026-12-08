@@ -157,6 +157,30 @@ the variables at fault and never their values.
 | `APPLE_KEY_ID` | The id of a key with Sign in with Apple enabled: 10 upper-case letters or digits |
 | `APPLE_PRIVATE_KEY` | That key's `.p8` content (PKCS#8, EC P-256), with real or `\n` line breaks. A secret: never logged |
 
+### The app's sign-in ids (`apps/frontend`, optional, #466)
+
+The app offers a provider button only when its id is set for the platform. These are public
+identifiers, inlined into the bundle at build time, so a change needs a new build (a web
+image, or an EAS build for the stores). No client secret ever enters `apps/frontend`.
+Trimmed; a blank value counts as unset. There is no default for any of them.
+
+| Variable | Where | Notes |
+|----------|-------|-------|
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | web image and EAS | The same Web client id as `GOOGLE_CLIENT_ID`. The web's Google button; on iOS and Android, the server client the token is minted for |
+| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple |
+| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | EAS only | One iOS client id. Its reversed form becomes the iOS URL scheme the Google SDK needs in the binary |
+| `EXPO_PUBLIC_APPLE_SIGN_IN` | EAS only | `true` turns on Sign in with Apple on iOS: the capability in the build, and the button |
+
+- **Guideline 4.8:** `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` without `EXPO_PUBLIC_APPLE_SIGN_IN=true`
+  fails `app.config.ts`, and so every build and export, web and Android included. Set both or neither.
+- **The web image** (`Dockerfile.web`) declares only the two web ids as build arguments, so the
+  iOS-only two never reach a web build even if the service holds them.
+- **Android** offers Google only, never Apple. A person whose account was made with Apple
+  reaches it on Android by setting a password through the reset email.
+
+Setting up the Google and Apple accounts these come from, and the release order, are in
+[`docs/social-sign-in-runbook.md`](social-sign-in-runbook.md).
+
 ### Provisioning admins
 
 Admins are an `apps/auth` concern: admin access is the auth user's `role`, the only

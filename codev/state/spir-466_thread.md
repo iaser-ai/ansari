@@ -299,3 +299,23 @@
 - Phase 7 review, iteration 2: Claude APPROVE, Codex REQUEST_CHANGES (a tap could still wait for Apple JS). Fixed in 9b05e838: readyAppleAuth, no tap ever waits for the script, at sign-in (an adjacent fix to phase 5) or deletion.
 - Phase 7 review, iteration 3: Claude APPROVE, Codex REQUEST_CHANGES (the tap could wait on the apple_linked read). Fixed in e5b1e9e8; plan row 16.
 - Architect 18:14: the apple_linked read is bounded at 5 s and cannot reject: 50016760, sha sent.
+
+## Phase 8 — docs, runbook, release steps (resume note)
+
+- arch.md (Authentication):
+  - corrected: the account endpoint list and exact spellings; the used paths; "/callback/* opens again" (it stays refused); ROUTER_RULES now has the /sign-in/social exception;
+  - NEW: "Social sign-in (#466)" (route, shape, verifier and role line, key cache, never joined, S5, limits) and "Disconnecting Apple at deletion" (S10).
+- arch.md (Monorepo): NEW "Native sign-in build configuration" (app.config.ts; the two dependency-internal additions and that app.config.test.ts fails first on an upgrade, per the architect; lazy natives; bundle checks) and "The web container's /auth/apple".
+- arch.md (Frontend): NEW "Google and Apple in the app" (platform files, results, the nonce claim, the sheet, no tap waits for a script, the clearing wait, deletion with Apple, and the CSP/COOP needs with Apple's marked unconfirmed); the stale "presentational buttons" sentence fixed.
+- arch-critical: the client-IP fact gains the /sign-in/social exception. The social invariant (identity (provider_id, sub), never joined, no provider token, no redirect flow) DISPLACED the workspace:* fact, which arch.md's "Shared packages in the cache hash" already holds. Still 10 facts; the map now names the new topics.
+- lessons-learned: the SDK-upgrade entry gains the app.config.test.ts rule (the architect's note).
+- docs/self-hosting.md: the app's four sign-in ids (where each goes, the 4.8 failure, Android has no Apple).
+- docs/social-sign-in-runbook.md (new).
+- RELEASE.md: "The Google and Apple sign-in release (#466)" (EAS results first, the order, the fingerprint change, the staging checks O7–O10, rollback); the stale #467 sentence fixed.
+- apps/frontend/README.md: the buttons and the web image's ids.
+- Folded in from the review notes:
+  - the method-mismatch 404 spends the refusal budget; the 60 is counted at the edge first;
+  - the revoke alert's ambiguous `stage: token` with status 200; the budget spent before the shape checks;
+  - the /token-after-post copy;
+  - the onGoogleCredential comment fixed.
+- Variable check, hit counts: all 12 new variables are in self-hosting, the runbook and an env example; every sign-in variable the docs name exists in env.ts or the frontend; all 8 server ones are in turbo.json.

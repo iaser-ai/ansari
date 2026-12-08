@@ -377,8 +377,9 @@ export function AuthSheet() {
   // Google on the web: Google's button reports a credential, and the card
   // turns busy only then. The button stays mounted while the card leaves,
   // so a credential is taken only while the card is open, in the epoch the
-  // button was drawn for; reopening remounts the button (`key`), and the
-  // old instance's popup can no longer deliver.
+  // button was drawn for. Closing moves the epoch on, which remounts the
+  // button (`key`) then, while the card is still leaving: the old instance,
+  // and any popup it opened, can no longer deliver.
   const onGoogleCredential = (idToken: ProviderIdToken, drawnIn: number) => {
     if (drawnIn !== generation.current || busyRef.current) return;
     setError(null);

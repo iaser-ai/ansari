@@ -555,7 +555,8 @@ from 1.7.7 to 1.7.29, and Better Auth's router stops answering the routes no Ans
 `/reset-password/*` (the bare `POST /reset-password` stays), `/revoke-other-sessions`,
 `/revoke-session`, `/revoke-sessions`, `/send-verification-email`, `/sign-in/social`,
 `/unlink-account`, `/update-session`, `/verify-email`, `/verify-password`, all under Better Auth's
-base path. `/sign-in/social` and `/callback/*` open again with social sign-in (#466).
+base path. Social sign-in (#466) opens `/sign-in/social` again, and only it: `/callback/*` and
+`/error` stay refused.
 
 1. **Merge** (staging) or **promote** (production, the standard checklist above). Watch auth and
    `backend` reach a live deployment at the release commit; their order does not matter.
@@ -576,6 +577,67 @@ base path. `/sign-in/social` and `/callback/*` open again with social sign-in (#
 **Rollback:** revert the merge commit (or redeploy auth's and `backend`'s previous deployments,
 below). There is no data change to undo: the schema is the same at both versions, and the
 refused routes come back with the previous code.
+
+## The Google and Apple sign-in release (#466)
+
+Sign-in with Google and Apple on the web, iOS and Android, and disconnecting Apple when an
+account is deleted. **No migration** (the `auth.account` table already had the provider
+columns; `DEPLOYED_THROUGH` and `AUTH_DEPLOYED_THROUGH` do not move). The owner's setup (the
+Google clients, the Apple Services ID, the private relay and the Sign in with Apple key) and
+every variable are in `docs/social-sign-in-runbook.md`. All of it is optional, per provider
+and per environment: with no ids set, nothing changes.
+
+**Before the PR asks for approval** (plan departures row 15): the two EAS development builds of
+the native modules (Android, then iPhone) have passed, and their results are in the review.
+The Google library lists React Native up to 0.87 only, and this app runs 0.88.1.
+
+**The order, once per environment** (staging when the PR merges to `develop`, production at the
+promotion that carries it):
+
+1. **apps/auth.** It deploys with the code and is inert until its ids are set. Set the five
+   sign-in variables (and the three Apple key variables where Apple is offered), redeploy, and
+   read the boot log (the runbook says what each warning means).
+2. **The web build.** Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID`
+   on the web service, and redeploy it (the values are baked in at build time).
+3. **The store builds.** Set the three EAS variables in the environment, then build. The iOS
+   build ships Google and Apple together, never Google alone. **The new native modules change the
+   `fingerprint` runtime version**: binaries released before this build stop receiving
+   over-the-air updates built from it onward, whatever those updates contain. Ship the builds
+   first.
+
+**Checks on staging, before the production promotion** (recorded in a follow-up record PR, as
+#464 did for #441):
+
+- **First, the `azp` record (O7).** The first real Google sign-in on the web, on an iPhone and
+  on Android each writes one role line in apps/auth's log (`X-Ansari-Client`, the role of `aud`
+  and the role of `azp`; never a token, an email or a client id). Copy the three lines into the
+  review. **If a platform's token has no `azp`**, or its roles differ from the spec's
+  Assumptions table, **stop**: the `azp` setting goes back to the owner before production.
+- **The web matrix:** Google and Apple on desktop Chrome, Safari and Firefox, and on mobile
+  Safari and Chrome. Record the `Content-Type` each platform really sends (apps/auth's log, one
+  request per platform). Also record what Apple JS returns when Cancel is pressed inside its
+  popup, and whether Apple ever navigates the popup to `/auth/apple`.
+- **Google's web button, accepted by the owner (O8):** screenshots of Google's rendered button,
+  light and dark, desktop and mobile. The web release waits for the owner's acceptance.
+- **Real devices:**
+  - iPhone, Apple: a new account, with the name stored; a returning sign-in; "Hide My Email";
+    a cancel;
+  - iPhone, Google: the system sheet, then signed in;
+  - Android, Google: on a build signed with the real key, and once from a **Play internal-track
+    install** (a missing Play App Signing client looks exactly like a dismissed sheet);
+  - sign out, then Google again: the account chooser appears;
+  - with the ids unset: no provider button, and email works as today.
+- **Deletion with Apple (O9),** on a real iPhone: make a test account with Apple, delete it in
+  the app, and confirm that Ansari is gone from the Apple ID's Sign in with Apple list
+  (Settings → the Apple ID → Sign-In & Security → Sign in with Apple). Then the same on the web.
+- **Guideline 4.8 (O10):** the owner reads 4.8 on the live App Store Review Guidelines page
+  before the iOS submission.
+
+**Rollback:** unset the provider variables on apps/auth (each provider goes back to off at the
+next boot; sign-in is email only) and redeploy, or revert the merge commit. There is no data
+change to undo: accounts made with Google or Apple keep their rows and can set a password
+through the reset email. A store build cannot be rolled back; unset the server's ids to turn
+its buttons into the "couldn't sign in" line.
 
 ## Rollback
 
