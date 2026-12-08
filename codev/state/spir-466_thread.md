@@ -277,3 +277,5 @@
   - the native nonce pass-through is pinned;
   - the clearing wait is inside the try;
   - .env.local.example documents the 4.8 failure.
+- Phase 6 DONE (porch force-advanced at the ceiling; the architect read f09633b8 and accepted it). FOR PHASE 8: arch.md and lessons-learned (the SDK-upgrade entry) say that app.config.ts reaches Expo's mergeContents by an internal path and copies the Google plugin's three Podfile lines, so an Expo or Google-library upgrade must re-run app.config.test.ts's prebuild test and re-read the plugin; that test fails first.
+- Next: phase 7 (deletion with Apple, web and iOS).
