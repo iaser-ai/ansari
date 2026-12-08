@@ -77,3 +77,9 @@
 - Query string on /sign-in/social: the route reads no query at 1.7.29 (no query schema); only Ansari's registeredVia hook reads `?src=`. So the query is refused, not ignored: one `src` allowed, anything else 400; the path rule runs first.
 - Full consistency pass: cross-references, criteria against each S-rule, test scenarios (added 20–22), and three new risk rows (Apple secret leak, Apple outage, support load from refusals).
 - Stopped at spec-approval.
+
+## 2026-12-08 — plan phase
+
+- The spec was approved by the owner at c6e55058 (recorded as cff4d9b8). The porch context refresh at enter:plan was refused (save judged still being written); context kept; the architect was told.
+- Found while planning: better-auth 1.7.29 applies a built-in special rule of 3 requests per 10 s per IP to every /sign-in* path (rate-limiter/index.mjs:305-311), not the 100/min default the approved spec said. Spec corrected in 47e644c8 and flagged. S6's customRules ceiling replaces it, so the design stands.
+- The plan has seven phases, each citing its 1.7.29 facts. Two other facts shaped it: before hooks see the raw body (so S2's allow-list goes there), and an after-hook error swap keeps the old status (so the reserved refusal is thrown in getUserInfo).
