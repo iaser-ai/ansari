@@ -105,3 +105,16 @@
   - The plan gains a "Departures from the approved spec" section and a split between checks before and after merge.
   - The spec is corrected where it was wrong (fact row, /error row, S2, web Google, jose), each marked "after approval".
 - Architect: the every-route raw-log fix (onAPIError.throw) moved to #470. #466 keeps its catching handler on the exact social path only. Until #470 lands, a failing session insert on that path is still printed raw by better-call (the 503 and the uncounted refusal still hold). Departures are now 7 rows.
+
+## Phase 1 — account router exact spellings (resume note)
+
+- **Built:**
+  - 5e8165c1: the `accountSpellings` guard (apps/auth/src/routes/account.ts, mounted in app.ts before the account router). Every spelling under /api/account other than the three declared answers the empty 404, before any token read or budget.
+  - Tests in account.test.ts: the block list's matrix plus last-segment variants, `%2F` and absolute-form, sent raw, with the exact spelling in the same test. They were run with the guard unmounted and fail there (3 of 6).
+  - New shared helper apps/auth/tests/helpers/path-variants.ts (`pathVariants`, `sendRaw`).
+- **Adjacent test fix**, b06d127e: blocked-paths.test.ts sent its variants with fetch(), which resolves `/./`, `/x/../` and backslashes before sending. Those three variants reached the server as the plain path, so over HTTP they tested nothing new (canonicalPath's unit tests did cover them). It now sends each one raw, and all 110 tests pass.
+- **Deviation:** the plan's "call apps/api's getAuthAccount/deleteAuthUser against the running service" case was not built. apps/api's client imports through the `@/` alias, which does not resolve in the apps/auth suite. apps/api's own client test already pins the three exact paths it sends (auth-service-client.test.ts:91,144,165), and apps/auth pins the same three as its only spellings.
+- **Next:** before phase 2, redo the context-refresh save properly (the architect's order). Then phase 2: verifier, key cache, profile, account rules, server env.
+- **Pending stop rules:** Apple docs (before phase 4); native build check, needs O5 (before phase 6).
+- **Pending owner steps:** none needed yet. O5 is the first that can block, at phase 6.
+- **Pending #470 check:** before phase 3.
