@@ -16,7 +16,8 @@ import { createPerimeterHooks } from './limits/email-limiter';
 import { blockedPaths } from './middleware/blocked-paths';
 import { requireClientIp } from './middleware/client-ip';
 import { corsFor, mergeExposedHeaders } from './middleware/cors';
-import { ACCOUNT_PATH, accountRouter, accountSpellings } from './routes/account';
+import { resolveAppleRevocation } from './apple/revocation-config';
+import { ACCOUNT_PATH, accountRouter, accountSpellings, type AccountRouterOptions } from './routes/account';
 import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
 import { socialPreflightSpelling, socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
@@ -33,6 +34,8 @@ export type AppOptions = {
   verify?: VerifyOptions;
   /** This deployment's ENVIRONMENT for both key routes (#314 Amendment 3); defaults to getEnv(). */
   environment?: Environment;
+  /** S10's Apple revocation (#466): config, fetch, alert and clock; resolved from the env by default. */
+  account?: AccountRouterOptions;
   /** The social sign-in path's clock and 5xx reporter (#466); the defaults in production. */
   social?: Omit<SocialSignInOptions, 'production'>;
 };
@@ -99,7 +102,10 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // Outside Better Auth's handler path (spec 300 rule 8), so none of its
   // per-IP limits apply; each endpoint has a per-user budget instead.
   app.use(accountSpellings);
-  app.use(ACCOUNT_PATH, accountRouter({ auth, db }));
+  app.use(
+    ACCOUNT_PATH,
+    accountRouter({ auth, db }, { corsOrigins: getEnv().CORS_ORIGIN, apple: resolveAppleRevocation(getEnv()), ...options.account })
+  );
   // Google and Apple sign-in (#466): apps/auth answers every spelling of the
   // path itself, ahead of the router, so it sees every final answer.
   app.use(socialSignIn({ auth, db }, { production: isProduction(options), ...options.social }));

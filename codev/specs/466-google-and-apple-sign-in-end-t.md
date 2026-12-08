@@ -299,7 +299,7 @@ Content-Type: application/json
 { "code": "<Apple authorization code>", "client": "ios" | "web" }
 
 204                      revoked
-400                      bad shape, or the caller's own account has no Apple identity
+400                      bad shape, the caller's own account has no Apple identity, or (web) a missing or untrusted Origin (added after approval)
 401                      no valid JWT, or its session has ended
 404 (empty body)         revocation is off on this deployment, or a variant spelling of the path
 409 APPLE_ID_MISMATCH    the code belongs to another Apple ID; nothing was revoked
@@ -313,9 +313,24 @@ Content-Type: application/json
   3. budgets → 429;
   4. live session → 401;
   5. shape → 400: a JSON object with exactly `code`, a string of at most 512 characters, and `client`;
-  6. the caller's own Apple identity → 400.
+  6. for `client: "web"`, the request's `Origin` is one of the configured web origins (`CORS_ORIGIN`, compared as the CORS middleware compares, exactly) → otherwise 400 *(added after approval)*;
+  7. the caller's own Apple identity → 400.
 
   Only then does the server exchange the code at Apple's token endpoint. `client: "ios"` selects the first bundle id in `APPLE_APP_BUNDLE_IDENTIFIER`, `"web"` the Services ID; the request never supplies an id itself. The ID token in Apple's answer is verified with S3's Apple verifier (signature, issuer, audience, expiry; no nonce). **The server revokes only when that token's `sub` equals the `account_id` of the caller's own Apple identity**; otherwise it answers 409 and sends no revoke request. It stores nothing in any case, and logs no code, token, client secret or Apple `sub`.
+
+  *(Added after approval, from phase 4's stop rule and the architect's rulings, 2026-12-08.)*
+  - **The redirect URI.**
+    - Apple wants `redirect_uri` at the exchange only when the authorization request carried one.
+    - The iPhone sheet carries none, so `client: "ios"` sends none; there the `Origin` header is neither required nor used.
+    - Apple JS on the web is initialised with `redirectURI` = the page's own origin + the fixed path `/auth/apple`. For `client: "web"` the server therefore sends `redirect_uri` = the request's trusted `Origin` + the same path.
+    - The path is one constant on each side, with a test that compares the two files. There is no configured URI, because the web app may be served from several origins.
+    - The body stays exactly `{code, client}`: the request supplies no id and no URL of its own.
+  - **No verified ID token, no revoke.**
+    - Apple's ID token is the only proof of whose code this was.
+    - An answer with no ID token, or one that fails the Apple checks, is the 502 path with nothing revoked.
+  - **Which token is revoked.**
+    - The refresh token (`token_type_hint=refresh_token`) when the answer has one, else the access token with its hint.
+    - Neither present is the 502 path.
 - **One spelling.** The path answers only as written. A request whose path differs from it only by case or a trailing slash answers 404 with an empty body. The existing account endpoints do *not* have one spelling today: measured on Express 5, `GET /api/account/ME`, `/API/ACCOUNT/me` and `/api/account/me/` each answer 200, because Express routers match without case and allow a trailing slash by default. They are bound to the caller's own JWT and budgeted per endpoint name, so a variant gains nothing. This work makes the whole account router answer only exact spellings. It is an adjacent fix, kept in #466 and named as such in the PR body, and it lands as **its own commit with its own test**, so it can be read and reverted alone. The test shows the three measured variants (`/api/account/ME`, `/API/ACCOUNT/me`, `/api/account/me/`) now answer 404. It also shows that apps/api's two calls (`GET /api/account/me`, `DELETE /api/account`) still answer, and that the released app's path through apps/api (`/v2/users` → `getAuthAccount` and `deleteAuthUser`) still works.
 - **Budget.** The account endpoints' existing per-user rule (`ACCOUNT_ENDPOINT`, 60 a minute per user per endpoint) applies. A second rule of its own in `limits.ts` is added, with its reasoning beside it: **5 requests per hour per user**, every request counted. Each request can cost two outbound calls to Apple, and a person needs one, or two after a mistaken Apple ID.
 - **No per-IP rule.** The account router is mounted outside better-auth's handler, so the router's per-IP limits never apply, and no per-IP rule is added for this path. The app calls it directly, not through apps/api, so apps/api's middleware is not in its path. This keeps arch-critical's client-IP fact intact: no rule on apps/auth keys on an IP that may be apps/api's egress address.
@@ -399,6 +414,7 @@ Content-Type: application/json
   - 409 `APPLE_ID_MISMATCH` (they confirmed with a different Apple ID): nothing is deleted. The app says so and offers to try again, or to delete the account without disconnecting it from Apple.
   - 502, any other 5xx, or no answer: the app deletes anyway, and apps/auth raises the count-only alert (S10). A person's deletion is never held hostage to a provider outage.
   - 404 (revocation turned off since the screen opened): the app deletes as today. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
+  - 400 from revoke on web (a missing or untrusted page origin, which the person cannot change): treated like the 404, and the app deletes as today. *(Added after approval, architect's ruling 2026-12-08; tested with the deletion flow.)*
   - Apple's sheet fails without a cancel (`unavailable`): the app offers the same two choices as for 409, to try again or to delete without disconnecting. *(Added after the owner confirmed the failure rules; accepted by the architect.)*
   - Revoked, but the delete then fails: the account stays, the person is still signed in, and can retry the delete. A second revoke needs a fresh code. Nothing is lost, because Ansari stores no Apple token; the next Apple sign-in simply asks for consent again.
   - An older build that knows nothing of this deletes as today, without revocation.

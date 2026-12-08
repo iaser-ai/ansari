@@ -164,3 +164,20 @@
 - For phase 8's doc list: arch-critical's "ROUTER_RULES all false" now has one exception, /sign-in/social.
 - Phase 3 review, iteration 2: Codex asked for changes, Claude commented. Both limits are now race-proof and complete: refusals counted atomically as answered (the 11th is a 429), and every request counted at the edge for the 60 ceiling. The redirect outage is logged and reported. A no-IP test. LONGEST_WINDOW includes both rules.
 - Phase 3 review, iteration 3: Codex APPROVE, Claude APPROVE. Claude's minor notes, for phase 8 or a tidy commit: the method-mismatch 404 spends the refusal budget (true, undocumented in the handler comment); the ceiling is counted twice (edge and router; the edge binds first); the x-target indirection in the test helper is dead; '?src' with no value is admitted but unpinned.
+
+## Phase 4 — Apple revocation at deletion, server (resume note)
+
+- The stop rule was cleared by the architect. Apple's docs were read 2026-12-08 from the developer.apple.com JSON forms; the matches and the two differences are recorded in the plan's departures row 11 and in the spec's S10.
+- 1d2c05fb: #477's apps/auth/src/alerts.ts taken byte for byte (the createFixedWindowTally extraction), alone, per the architect.
+- Phase 4 commit:
+  - env: APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY;
+  - apps/auth/src/apple/revocation-config.ts: all three or none, the key PKCS#8 EC P-256 with an ES256 self-test, one warning naming only the variables;
+  - apps/auth/src/apple/client.ts: a per-request client secret; the exchange; Apple's ID token verified (no nonce) and its sub compared before any revoke; the refresh token revoked, else the access token; no verified ID token → 502 and nothing revoked;
+  - POST /api/account/apple/revoke: off → 404, then JWT, the endpoint budget, 5 an hour, live session, a bounded 2 KB body, the web Origin in CORS_ORIGIN (redirect_uri = origin + /auth/apple), the caller's own Apple identity, then Apple;
+  - apple_linked on /me;
+  - the apple-revoke-failed alert on its own tally;
+  - apps/frontend/lib/auth/apple-web.ts holds the same path, with a two-file equality test.
+- Tests: apple-revoke (34), apple-revocation-config (13), apple-revoke-sentry, and apps/api's getAuthAccount case. Suites: packages/auth 479, apps/auth 968. Mutations caught: the sub check, an unverified token, the Origin check.
+- Adjacent: apps/auth's turbo test inputs gain packages/auth/tests/social/** (phase 3's suites import those helpers).
+- Next: phase 5 (shared client and web sign-in).
+- Pending: the /auth/apple page conditions (phase 5 or 7); the #470 swap once the architect says #477 merged; the staging checks after merge.

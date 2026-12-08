@@ -85,6 +85,17 @@ export const envSchema = z.object({
   APPLE_CLIENT_ID: optionalValue,
   // iOS bundle ids, comma list: the audience of tokens from the iPhone sheet.
   APPLE_APP_BUNDLE_IDENTIFIER: optionalList,
+
+  // Disconnecting Apple when an account is deleted (#466, S10), apps/auth only.
+  // All three or none; apps/auth checks them at boot (revocation-config.ts)
+  // and turns revocation off with one warning naming the variables at fault.
+  // No refinement here, so a bad value never fails boot or quotes itself.
+  // The Apple developer team id (10 upper-case letters or digits).
+  APPLE_TEAM_ID: z.string().optional(),
+  // The id of the Sign in with Apple key (10 upper-case letters or digits).
+  APPLE_KEY_ID: z.string().optional(),
+  // That key's .p8 content (PKCS#8 PEM, EC P-256), real or `\n` line breaks. Never logged.
+  APPLE_PRIVATE_KEY: z.string().optional(),
 }).superRefine((env, ctx) => {
   const issue = environmentIssue(env.NODE_ENV, env.ENVIRONMENT);
   if (issue) ctx.addIssue({ code: 'custom', path: ['ENVIRONMENT'], message: issue });

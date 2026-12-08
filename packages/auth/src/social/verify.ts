@@ -79,6 +79,15 @@ export async function verifyGoogleIdToken(
   return claims;
 }
 
+/**
+ * An ID token from Apple's token endpoint (S10): signature, issuer, the one
+ * audience the exchange used, the required claims and age. No nonce: the
+ * token answers our own server-to-server exchange, not a sign-in request.
+ */
+export async function verifyAppleTokenResponse(token: string, audience: string, keys: JwksCache): Promise<VerifiedClaims | null> {
+  return verifySigned(token, keys, APPLE_ISSUER, [audience]);
+}
+
 export async function verifyAppleIdToken(
   token: string,
   nonce: string | undefined,

@@ -146,6 +146,17 @@ blanks and duplicates are dropped. A blank value counts as unset.
 A Google iOS or Android id without `GOOGLE_CLIENT_ID` leaves Google off, and `apps/auth`
 logs one warning at boot that names the missing variable. Boot never fails on these.
 
+Disconnecting Apple when an account is deleted (Apple's account-deletion guidance) uses
+three more optional variables on `apps/auth`, all three or none. They need Apple sign-in
+configured. A partial or invalid set leaves revocation off, with one boot warning that names
+the variables at fault and never their values.
+
+| Variable | Notes |
+|----------|-------|
+| `APPLE_TEAM_ID` | The Apple developer team id: 10 upper-case letters or digits |
+| `APPLE_KEY_ID` | The id of a key with Sign in with Apple enabled: 10 upper-case letters or digits |
+| `APPLE_PRIVATE_KEY` | That key's `.p8` content (PKCS#8, EC P-256), with real or `\n` line breaks. A secret: never logged |
+
 ### Provisioning admins
 
 Admins are an `apps/auth` concern: admin access is the auth user's `role`, the only

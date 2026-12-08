@@ -47,6 +47,8 @@ export type ServiceOptions = {
   socialDeps?: SocialDeps;
   /** The social sign-in path's clock and reporter. */
   social?: AppOptions['social'];
+  /** S10's Apple revocation: config, fetch, alert, clock. */
+  account?: AppOptions['account'];
 };
 
 function listen(app: { listen: (port: number, cb: () => void) => Server }): Promise<Server> {
@@ -87,6 +89,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     exchange: options.exchange,
     verify: options.verify,
     social: options.social,
+    account: options.account,
   };
   const publicServer = await listen(createApp({ auth, db }, appOptions));
   return {

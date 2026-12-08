@@ -120,6 +120,21 @@ export const SIGN_IN_SOCIAL_PER_IP: LimitRule = { window: MINUTE, max: 60 };
  */
 export const SIGN_IN_SOCIAL_REFUSED_PER_IP: LimitRule = { window: MINUTE, max: 10 };
 
+/**
+ * `POST /api/account/apple/revoke` (#466, S10), per user, every request
+ * counted, on top of ACCOUNT_ENDPOINT. Each request can cost two outbound calls
+ * to Apple; a person needs one, or two after choosing the wrong Apple ID.
+ */
+export const APPLE_REVOKE_PER_USER: LimitRule = { window: HOUR, max: 5 };
+
+/**
+ * The most apps/auth reads of an Apple revoke body, in bytes: `{code, client}`,
+ * a code of at most APPLE_REVOKE_CODE_MAX_LENGTH, is far under it.
+ */
+export const APPLE_REVOKE_BODY_LIMIT = 2 * 1024;
+/** Apple's authorization code is far shorter; anything longer is not one. */
+export const APPLE_REVOKE_CODE_MAX_LENGTH = 512;
+
 /** The longest window above. better-auth's pruner keeps rows at least this long. */
 export const LONGEST_WINDOW = Math.max(
   ...[
@@ -137,6 +152,7 @@ export const LONGEST_WINDOW = Math.max(
     WHATSAPP_EXCHANGE_PER_USER,
     SIGN_IN_SOCIAL_PER_IP,
     SIGN_IN_SOCIAL_REFUSED_PER_IP,
+    APPLE_REVOKE_PER_USER,
   ].map((rule) => rule.window)
 );
 

@@ -180,6 +180,7 @@ describe('GET /api/account/me', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body).sort()).toEqual([
+      'apple_linked',
       'banned',
       'email',
       'first_name',
@@ -196,6 +197,8 @@ describe('GET /api/account/me', () => {
       registered_via: null,
       role: 'user',
       banned: false,
+      // Revocation is off on this service (#466, S10), so always false here.
+      apple_linked: false,
     });
   });
 
@@ -627,8 +630,13 @@ describe('only the exact spellings answer (#466)', () => {
   // apps/api's client sends exactly these three (apps/api
   // tests/auth/auth-service-client.test.ts pins GET /api/account/me,
   // DELETE /api/account and POST /api/account/revoke-sessions).
-  it('the declared spellings are exactly the three routes', () => {
-    expect([...ACCOUNT_SPELLINGS].sort()).toEqual(['/api/account', '/api/account/me', '/api/account/revoke-sessions']);
+  it('the declared spellings are exactly the four routes', () => {
+    expect([...ACCOUNT_SPELLINGS].sort()).toEqual([
+      '/api/account',
+      '/api/account/apple/revoke',
+      '/api/account/me',
+      '/api/account/revoke-sessions',
+    ]);
   });
 
   it.each(ENDPOINTS)('$method /api/account$path: every other spelling is the empty 404, the exact one answers', async ({ path, method, ok, budget }) => {

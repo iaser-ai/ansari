@@ -53,6 +53,8 @@ export * as users from './users';
 export * as serviceUsers from './service-users';
 export { resolveSocialConfig, type SocialConfig } from './social/config';
 export type { SocialDeps } from './social/providers';
+export { APPLE_JWKS_URL, JwksCache, type KeyCacheDeps } from './social/jwks-cache';
+export { verifyAppleTokenResponse, type VerifiedClaims } from './social/verify';
 export {
   INVALID_SOCIAL_REQUEST,
   isSocialSignInBody,
