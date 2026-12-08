@@ -78,6 +78,10 @@ In the Google Cloud project used for Ansari sign-in:
 - **Guideline 4.8:** `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` without `EXPO_PUBLIC_APPLE_SIGN_IN=true`
   fails the app's build config, for every build. Set both or neither.
 - The web service never needs the two iOS-only values; its image does not take them.
+- **Disconnecting Apple on the web** needs the web app's origin in apps/auth's `CORS_ORIGIN`
+  (it already is, for sign-in). A web revoke whose `Origin` is not listed is refused with 400,
+  and the app then deletes the account as before, **without** disconnecting Apple and without
+  saying so (`lib/auth/delete-with-apple.ts`). Nothing else shows the gap.
 - The `EXPO_PUBLIC_*` values are baked in at build time: a change needs a new web build, or a
   new EAS build. An over-the-air update cannot deliver this feature to a binary built
   without it.
