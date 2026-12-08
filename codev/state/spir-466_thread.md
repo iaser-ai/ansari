@@ -83,3 +83,15 @@
 - The spec was approved by the owner at c6e55058 (recorded as cff4d9b8). The porch context refresh at enter:plan was refused (save judged still being written); context kept; the architect was told.
 - Found while planning: better-auth 1.7.29 applies a built-in special rule of 3 requests per 10 s per IP to every /sign-in* path (rate-limiter/index.mjs:305-311), not the 100/min default the approved spec said. Spec corrected in 47e644c8 and flagged. S6's customRules ceiling replaces it, so the design stands.
 - The plan has seven phases, each citing its 1.7.29 facts. Two other facts shaped it: before hooks see the raw body (so S2's allow-list goes there), and an after-hook error swap keeps the old status (so the reserved refusal is thrown in getUserInfo).
+- Plan review, iteration 1: Codex asked for changes; Claude commented; Gemini's lane was skipped because its CLI isn't installed. All points were taken:
+  - before-hook throws never reach after hooks (dispatch.mjs:105-108), so every layer records its own refusals for S6;
+  - the revoke endpoint has a bounded body read placed after its auth checks;
+  - GIS is modelled as callback-shaped;
+  - phase 5 is split into sign-in (5/6) and deletion (now phase 7), with docs as phase 8;
+  - app.config.ts spreads the kept app.json, because page-metadata.test reads it;
+  - the alert tally is extracted;
+  - jose takes the repo's caret (^6.2.9);
+  - the S8 origin check is added;
+  - Apple's CSP/COOP check is added;
+  - the native-bundle scan is added;
+  - the guard is the only mechanism in phase 1, and the source-mutation runs are dropped.

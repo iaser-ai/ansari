@@ -12,11 +12,12 @@ The phases follow the architect's order, so that each kind of risk lands, and ca
 2. the server's provider configuration and verifier, while the route is still refused;
 3. opening the route, with its shape, spelling and limit rules;
 4. S10, revocation;
-5. the shared client and the web;
-6. native iOS and Android;
-7. docs, the runbook and the release steps.
+5. the shared client and web sign-in;
+6. native iOS and Android sign-in;
+7. deletion with Apple in the app (web and iOS), which needs phases 4–6;
+8. docs, the runbook and the release steps.
 
-The device checks and the owner's checks run against staging after phase 7 and are recorded in the review.
+Splitting sign-in (phases 5–6, which need only phase 3) from deletion (phase 7, which needs phase 4) keeps the two chains separate: a delay in S10 never holds sign-in. The device checks and the owner's checks run against staging after phase 8 and are recorded in the review.
 
 All phases are commits inside one PR. Two stop rules gate phases: Apple's documentation before phase 4, and a native build check before phase 6. A difference goes to the architect before that phase starts.
 
@@ -35,9 +36,10 @@ Every citation below is into the published better-auth 1.7.29 packages, the inst
     {"id": "phase_2", "title": "Provider configuration and Ansari's ID-token verifier"},
     {"id": "phase_3", "title": "Open POST /sign-in/social with its shape, spelling and limit rules"},
     {"id": "phase_4", "title": "Disconnect Apple at account deletion (S10, server)"},
-    {"id": "phase_5", "title": "Shared client, web sign-in and web deletion"},
-    {"id": "phase_6", "title": "Native iOS and Android sign-in and deletion"},
-    {"id": "phase_7", "title": "Docs, operator runbook and release steps"}
+    {"id": "phase_5", "title": "Shared client and web sign-in"},
+    {"id": "phase_6", "title": "Native iOS and Android sign-in"},
+    {"id": "phase_7", "title": "Deletion with Apple on web and iOS"},
+    {"id": "phase_8", "title": "Docs, operator runbook and release steps"}
   ]
 }
 ```
@@ -82,7 +84,7 @@ No other commit has a co-author line, and nothing carries AI attribution.
 
 #### Files to Create / Modify
 
-- `apps/auth/src/routes/account.ts`: the router created as `Router({ caseSensitive: true, strict: true })`. The mount in `app.ts` is matched without case by Express whatever the router's own options, so a small exact-path guard ahead of the router answers 404 with an empty body for any path under `/api/account` that is not one of the declared spellings (`/api/account`, `/api/account/me`, `/api/account/revoke-sessions`; `/api/account/apple/revoke` joins in phase 4). The mechanism is chosen by the test below, not assumed.
+- `apps/auth/src/routes/account.ts`: one mechanism, an exact-path guard ahead of the router. It answers 404 with an empty body for any path under `/api/account` (matched case-insensitively, as Express mounts it) whose raw path, without the query, is not one of the declared spellings: `/api/account`, `/api/account/me`, `/api/account/revoke-sessions`; `/api/account/apple/revoke` joins in phase 4. No `Router` options: the mount in `app.ts` matches without case whatever the router's own options, so the guard alone carries the rule.
 - `apps/auth/src/app.ts`: only if the guard sits at the mount.
 - `apps/auth/tests/account.test.ts`: a new `describe` block.
 
@@ -99,7 +101,7 @@ No other commit has a co-author line, and nothing carries AI attribution.
 
 #### Test Plan
 
-- In `apps/auth/tests/account.test.ts`, against `startService()` (`apps/auth/tests/helpers/service.ts`, a real HTTP listener on pglite), each variant is shown to answer 200 on the parent commit and 404 after. A loud check: the test is run once against the unguarded router to prove it fails.
+- In `apps/auth/tests/account.test.ts`, against `startService()` (`apps/auth/tests/helpers/service.ts`, a real HTTP listener on pglite). Each variant answers 404, and in the same test the exact spelling answers 200, so the assertion is not vacuous. The variants answered 200 on the parent commit (measured while writing the spec).
 - apps/api's suites for the layer and the account client run unchanged: `apps/api/tests/auth/layer.test.ts` and `apps/api/tests/auth/auth-service-client.test.ts`. A new case in `apps/auth/tests/account.test.ts` calls `getAuthAccount` and `deleteAuthUser` against the running service.
 
 ### Phase 2: Provider configuration and Ansari's ID-token verifier
@@ -135,14 +137,14 @@ Configure Google and Apple in `createAuth()` with Ansari's own verifier, profile
   4. set `image` to null;
   5. set `name` to the two names joined, or `User`;
   6. lower-case the email.
-- `packages/auth/src/social/role-log.ts` (new): the section 6 role line: `X-Ansari-Client`, plus the role of `aud` and of `azp` (`web` / `ios` / `android` / `not ours` / `absent`). Nothing else.
+- `packages/auth/src/social/role-log.ts` (new): the section 6 role line: `X-Ansari-Client`, plus the role of `aud` and of `azp` (`web` / `ios` / `android` / `not ours` / `absent`). Nothing else. It is logged only for Google sign-ins and is kept after the O7 record. It is the only signal if a platform starts omitting `azp`, which the strict rule would then refuse, and it carries no personal data. `arch.md` says so; removing it would be a separate decision.
 - `packages/auth/src/index.ts`:
   - `socialProviders` from `social/config.ts`, each with `verifyIdToken`, `getUserInfo` and `disableImplicitSignUp` left default;
   - `account: { accountLinking: { disableImplicitLinking: true }, updateAccountOnSignIn: false }`;
   - `databaseHooks.account.create.before`, which nulls `accessToken`, `refreshToken`, `idToken`, both expiry columns and `scope`;
   - the comment above `UNUSED_AUTH_PATHS` corrected (only `/sign-in/social` opens, in phase 3);
   - the `registeredVia` attribution unchanged.
-- `packages/auth/package.json`: `jose` as a direct, exact dependency at the version the lockfile already resolves for better-auth (6.2.9). `pnpm-lock.yaml` updated.
+- `packages/auth/package.json`: `jose` as a direct dependency, `^6.2.9`, the repo's convention for `jose` (`apps/api/package.json:36`, `apps/auth/package.json:28`). Only the better-auth family is exact-pinned, and a caret keeps one `jose` copy in the lockfile. `pnpm-lock.yaml` updated.
 - `turbo.json` `globalEnv`: the five names. `apps/auth/.env.example`. `docs/self-hosting.md`. `apps/auth/tests/env-templates.test.ts`.
 - Tests (new): `packages/auth/tests/social/verify.test.ts`, `jwks-cache.test.ts`, `profile.test.ts`, `config.test.ts`; `packages/auth/tests/social/sign-in.integration.test.ts` (in-process `auth.api.signInSocial` on pglite).
 - `packages/auth/tests/config/options.test.ts`: configuration pins.
@@ -200,6 +202,8 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
 - better-call 1.4.6 admits a JSON media type only when it equals an allowed one, and admits an empty body with no `Content-Type` (pinned by `apps/auth/tests/request-shapes.test.ts`). S2's content-type and query checks therefore run in Express before better-auth, on headers and URL only, without reading the body.
 - The router limiter keys by the normalized client IP and path (`api/rate-limiter/index.mjs:237-249`). A special rule of 3 per 10 s covers `/sign-in*` (`:305-311`). `customRules` is applied after it (`:262-278`), so a `'/sign-in/social': { window: 60, max: 60 }` entry is the 60-a-minute ceiling.
 - The route never reads the query (no query schema at `sign-in.mjs`). Only Ansari's `registeredVia` reads `?src=` (`packages/auth/src/index.ts:129-133`).
+- **An error thrown in a before hook never reaches the after hooks.** `runBeforeHooks` rethrows it (`api/dispatch.mjs:105-108`), and dispatch exits before the handler and `runAfterHooks` (`:231`, `:266`). `email-limiter.ts:192-195` relies on the same behaviour. So S6's refusal count cannot be taken only in `after`: each layer that refuses also records the refusal (below).
+- better-auth's origin check applies to `/sign-in/social` as to `/sign-in/email`; `apps/auth/tests/public-face.test.ts` pins it for email sign-in.
 
 #### Files to Create / Modify
 
@@ -207,12 +211,19 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
 - `packages/auth/src/limits.ts`:
   - `ROUTER_RULES` widens its type to `Record<string, false | LimitRule>` and adds `'/sign-in/social': SIGN_IN_SOCIAL_PER_IP` (60/min). The comment says why this one per-IP rule is safe: apps/api's layer never calls the path.
   - `SIGN_IN_SOCIAL_REFUSED_PER_IP` (10/min) is added, with its reasoning.
-- `apps/auth/src/middleware/blocked-paths.ts`, or a new `apps/auth/src/middleware/social-sign-in.ts` mounted beside it:
-  - **One spelling:** a request whose `canonicalPath` is `/api/auth/sign-in/social` but whose raw path (query removed) is not exactly that string gets 404 with an empty body.
-  - **On the exact path:** a `Content-Type` that is not exactly `application/json`, or a query string with any parameter but one `src`, gets 400 with a fixed body, before better-auth.
-- `apps/auth/src/limits/social-limiter.ts` (new), wired through `createAuth`'s `extensions`:
-  - per client-IP bucket (`ipBucket`, `apps/auth/src/middleware/client-ip.ts`), it counts only requests that end in an error answer (`isAuthError(ctx.context.returned)`);
-  - at 10 in the window, `before` answers `tooManyRequests` for the rest of the window (`peekWindow` / `consumeWindow` on `auth.rate_limit`, like the per-email sign-in limiter in `email-limiter.ts`).
+- `apps/auth/src/middleware/social-sign-in.ts` (new), mounted right after `blockedPaths` in `app.ts`, for every request whose `canonicalPath` is `/api/auth/sign-in/social`. In order:
+  1. **Refusal limit:** if this IP's refusal count is at 10 in the window, answer 429 with `X-Retry-After`.
+  2. **One spelling:** a raw path (query removed) other than the exact string gets the empty 404, and is recorded as a refusal.
+  3. **On the exact path:** a `Content-Type` that is not exactly `application/json`, or a query with any parameter but one `src`, gets 400 with a fixed body before better-auth, and is recorded as a refusal.
+
+  "Exactly `application/json`" is stricter than the five existing routes, which admit `application/json; charset=utf-8` and `Application/JSON` (`request-shapes.test.ts:48-51`). The one caller sends the bare type (`apps/frontend/vendor/api-client-react/custom-fetch.ts:345`). The plan states the strictness here and in `arch.md` because a future proxy that adds a charset would trip it.
+- `apps/auth/src/limits/social-limiter.ts` (new): `check(ip)` and `record(ip)` on `auth.rate_limit` (`peekWindow` and `consumeWindow`, like `email-limiter.ts`), keyed by `ipBucket` (`apps/auth/src/middleware/client-ip.ts:88`). With no `X-Real-IP`, the key is one shared `no-ip` bucket. Production never gets there, because `requireClientIp` answers 400 first; outside production this matches better-auth's own fallback. Every refusal class is counted where it is raised:
+  - the middleware's 404s and 400s, above;
+  - S2's body allow-list in `hooks.before`, which calls `record` before it throws;
+  - verifier, profile, link, ban and origin refusals, through `after`, on `isAuthError(ctx.context.returned)`.
+
+  A successful sign-in is never counted.
+- `apps/auth/src/limits/email-limiter.ts`: `createPerimeterHooks` composes the social limiter's `before` and `after` with the existing ones. `AuthExtensions` takes one of each, and `createServiceAuth` (`app.ts:47-53`) already passes both. `ServiceAuthOptions` gains an injectable `now` for tests.
 - `packages/auth/tests/config/routes.test.ts`: eight used, 42 blocked (19 unused); the inventory is also checked on an instance with both providers configured.
 - `apps/auth/tests/blocked-paths.test.ts`: `/sign-in/social` leaves the unused-route cases, and a new one-spelling block is added. The `/callback/*` and `/error` cases are unchanged.
 - `apps/auth/tests/request-shapes.test.ts`: S2's rows.
@@ -244,18 +255,20 @@ Move `/sign-in/social` from refused to used, and put S1's one-spelling rule, S2'
     - a name part over 100 characters;
   - one `?src=` is accepted and sets `registered_via` when the header is absent.
 - [ ] S6:
-  - the 10th refusal from one IP is answered and the 11th request gets 429 for the rest of the window, while successful sign-ins never count;
+  - refusals of every class count toward the 10: a variant spelling, a bad content type, a bad query, a bad body (S2 in `hooks.before`), a failed verification and an existing email. The 10th is answered, and the 11th request of any kind gets 429 for the rest of the window. Successful sign-ins never count;
   - the 61st request in a minute gets 429;
   - two IPs have separate budgets.
 - [ ] Section 1's table: each row's status and code over HTTP. The answer for the copied, post-cutover, provider-only, guest and reserved cases is byte-identical (status, `Content-Type`, body).
 - [ ] S7: the Sentry request data for the route carries no token, nonce, email or name.
+- [ ] S8, origin: a trusted `Origin` reaches the route, and an untrusted one (`https://evil.example`) gets better-auth's 403, as `public-face.test.ts` pins for email sign-in. That 403 shows section 1's generic provider copy ("Couldn't sign in with {Provider}…").
+- [ ] A fact-pin test: a request refused in `hooks.before` never reaches `after` (so the record-before-throw is needed).
 - [ ] `/token` mints a `{sub, sid}` JWT for the new session that apps/api accepts on a thread route (apps/api's JWKS verification against the running apps/auth, as the cutover suites do).
 
 #### Test Plan
 
 - **Integration over HTTP:** `startService()` with providers configured from test env. Test keys are served through the injected fetch, so there is no network.
 - **Unit:** the middleware's path comparison, on the same table the block list uses.
-- **Loud checks:** the one-spelling test is run once with the guard disabled, to prove it fails.
+- **Non-vacuity:** every refusal test also shows the exact, well-formed request reaching the route (a counting spy on the verifier).
 
 ### Phase 4: Disconnect Apple at account deletion (S10, server)
 
@@ -287,12 +300,13 @@ S10's server half:
 - `apps/auth/src/apple/revocation-config.ts` (new): all three or none, plus Apple sign-in configured. Handles `\n` normalization, PKCS#8 PEM, `crypto.createPrivateKey` as EC P-256, and a sign-and-verify self-test. On any failure: off, with one warning naming the variables at fault.
 - `apps/auth/src/apple/client.ts` (new): mints the client secret per request (ES256, `kid`, `iss`, `iat`, `exp` = +5 min, `aud`, `sub`); exchanges the code; verifies Apple's returned ID token with phase 2's Apple verifier (no nonce); revokes. Fetch is injected. Nothing is logged but `{name, code}`.
 - `apps/auth/src/routes/account.ts`:
-  - `POST /apple/revoke` behind `endpoint()` (JWT, then `ACCOUNT_ENDPOINT`, then live session), plus the second budget;
+  - `POST /apple/revoke` behind `endpoint()` (JWT, then `ACCOUNT_ENDPOINT`, then live session), plus the second budget. `endpoint()` gains the request as a handler argument; no existing handler's behaviour changes;
+  - the body: apps/auth runs no body parser before its routers (`app.ts:88`), so the handler reads the body itself, only after the off, JWT, budget and live-session checks. The read is bounded: `Content-Type` exactly `application/json`, at most 2 KB, a JSON object with exactly `code` (a string of at most 512) and `client` (`ios` or `web`). Malformed JSON, a wrong type, an oversized body or a bad shape each get the same 400 with a fixed body, and nothing outbound happens;
   - the 404-when-off check runs first, before the wrapper;
   - `GET /me` gains `apple_linked`;
   - the phase 1 guard's spelling list gains `/api/account/apple/revoke`.
 - `packages/auth/src/limits.ts`: `APPLE_REVOKE_PER_USER` (5 per hour per user), with its reasoning.
-- `apps/auth/src/alerts.ts`: `APPLE_REVOKE_ALERT_MESSAGE`, kind `apple-revoke-failed` with `{stage, appleStatus, windowSeconds}`, and its own fixed-window tally under its own name.
+- `apps/auth/src/alerts.ts`: the fixed-window `tally` now private inside `createKeyAlerts` (`alerts.ts:253-264`) is extracted as an exported `createFixedWindowTally(windowMs, now)`. `createKeyAlerts` uses it unchanged, and the existing alert tests pass as they are. Then `APPLE_REVOKE_ALERT_MESSAGE`, kind `apple-revoke-failed` with `{stage, appleStatus, windowSeconds}`, on a tally of its own.
 - `turbo.json` `globalEnv`, `apps/auth/.env.example`, `docs/self-hosting.md`, `env-templates.test.ts`: the three names.
 - Tests (new): `apps/auth/tests/apple-revoke.test.ts`, `apple-revoke-sentry.test.ts`, `apple-revocation-config.test.ts`. In apps/api: a case in `apps/api/tests/auth/auth-service-client.test.ts`.
 
@@ -307,6 +321,7 @@ S10's server half:
 - [ ] No Apple identity on the caller's own account: 400 before any outbound request. The server never reads another account (a spy on the account lookups shows only the caller's `user_id`).
 - [ ] Apple unreachable or refusing, at either stage: 502, and one alert whose `extra` is exactly `{kind, stage, appleStatus, windowSeconds}`. The serialized event contains none of the code, the Apple `sub`, the user id, the email, the JWT or the client secret. A second failure in the window sends nothing, while another alert kind (for example an exchange alert) still fires in the same window. The test uses the recording-transport pattern of `apps/auth/tests/service-keys-sentry.test.ts`.
 - [ ] No JWT or a dead session: 401. Over budget: 429 (`ACCOUNT_ENDPOINT` and the 5-per-hour rule each shown).
+- [ ] Body: malformed JSON, a wrong content type, more than 2 KB, an extra key, a missing key, a `code` over 512 characters and an unknown `client` each get the same 400 with no outbound request. A request refused earlier (off, JWT, budget, session) never reads the body.
 - [ ] Variants `/api/account/apple/REVOKE` and `/api/account/apple/revoke/`: empty 404.
 - [ ] Configuration:
   - unset: the endpoint is 404, `apple_linked` false, and no warning;
@@ -320,13 +335,20 @@ S10's server half:
 - **Sentry:** a recording transport.
 - **apps/api:** a unit test of `getAuthAccount` with a stubbed `authServiceFetch`.
 
-### Phase 5: Shared client, web sign-in and web deletion
+### Phase 5: Shared client and web sign-in
 
-**Dependencies**: Phases 3 and 4
+**Dependencies**: Phase 3
 
 #### Objective
 
-The app-side contract shared by every platform, plus the web's two providers and the web deletion flow. The nonce helper carried over from #406 lands here, with its co-author trailer.
+The app-side sign-in contract shared by every platform, and the web's two providers. The nonce helper carried over from #406 lands here, with its co-author trailer. Deletion is not part of this phase (phase 7), so this phase depends only on the server's sign-in half.
+
+#### How each provider reports to the sheet
+
+Not every provider can be driven the same way, so the shared contract is a result that arrives through one function, `submitProviderToken(provider, { token, nonce, user? })`, plus a sheet-level `unavailable(provider)`:
+
+- **Apple (web and iOS) and native Google** are promise-shaped. The sheet's button starts the attempt (busy state on), awaits the module's `ProviderResult` (`token` / `canceled` / `unavailable`), and then submits, shows nothing, or shows the copy.
+- **Google on the web** is callback-shaped. GIS draws and owns its button and supplies only a credential callback. A dismissed popup produces no callback, so it is not observable and needs no state: nothing is shown and the sheet is never busy. When the sheet opens, GIS is initialized with the web client id and a fresh nonce, and the button is rendered. When the callback delivers a credential, the sheet turns busy and calls `submitProviderToken('google', { token, nonce })`. After any submission, GIS is re-initialized with a new nonce before the button can be used again, so no nonce is reused. A callback that arrives after the sheet unmounted is ignored. The observable failures are: the script failing to load, or GIS failing to initialize (`unavailable`, with the copy shown in place of the button), and every server answer (section 1's copy). An in-app browser where Google refuses shows Google's own message inside its popup; the app sees nothing, which the spec lists as accepted.
 
 #### Files to Create / Modify
 
@@ -336,32 +358,36 @@ The app-side contract shared by every platform, plus the web's two providers and
   - Both return a typed `unavailable` result rather than throw.
   - The native implementation comes in phase 6, as `crypto.native.ts`. Until then the native platforms have none, so a native attempt ends `unavailable`.
 - `apps/frontend/lib/auth/providers/types.ts` (new): `ProviderResult = { kind: 'token'; token; nonce; user? } | { kind: 'canceled' } | { kind: 'unavailable' }`.
-- `apps/frontend/lib/auth/providers/google.web.ts` (new): Google Identity Services. The script loads when the sheet opens; `initialize` gets the web client id and the nonce; the **rendered button only** (`renderButton`), never `prompt()`. GIS's rendered button reports only a credential. A dismissed popup produces no callback, so no request starts and the app shows nothing; this is the web Google equivalent of `canceled`. No error text is ever matched. A script that fails to load, or an in-app browser where Google refuses, is `unavailable`.
-- `apps/frontend/lib/auth/providers/apple.web.ts` (new): Apple JS in popup mode with the Services ID. The script loads when the sheet opens. The only cancel signal is the `popup_closed_by_user` error value. On a plain-http origin the provider is not offered.
+- `apps/frontend/lib/auth/providers/google.web.tsx` (new): the GIS button component and its loader, as above. It never calls `prompt()`.
+- `apps/frontend/lib/auth/providers/apple.web.ts` (new):
+  - Apple JS in popup mode with the Services ID;
+  - the script loads when the sheet opens;
+  - the only cancel signal is the `popup_closed_by_user` error value, never matched text;
+  - on a plain-http origin the provider is not offered.
 - `apps/frontend/lib/auth/providers/google.ts`, `apple.ts` (new): the default (native) placeholders, returning `unavailable` until phase 6.
-- `apps/frontend/lib/auth/api.ts`:
-  - `signInWithProvider(provider, { token, nonce, user? })` builds exactly S9's key set, with the nonce required in its type;
-  - copy from status and `code` only (section 1's table);
-  - `getAppleLinked(jwt)` reads `GET {auth}/api/account/me`;
-  - `revokeApple(jwt, code, client)`.
-- `apps/frontend/lib/auth/context.tsx`: `loginWithProvider(provider)`, which runs the provider module, posts, then calls `startSession(auth, false)`. Never `/get-session`.
+- `apps/frontend/lib/auth/api.ts`: `signInWithProvider(provider, { token, nonce, user? })` builds exactly S9's key set, with the nonce required in its type. Copy comes from status and `code` only (section 1's table).
+- `apps/frontend/lib/auth/context.tsx`: `submitProviderToken` posts, then calls `startSession(auth, false)`. It never calls `/get-session`.
 - `apps/frontend/components/AuthSheet.tsx`:
   - the button table for web (the iOS and Android cells are wired, inert until phase 6);
   - the busy state;
   - the late-result rule;
   - no divider without buttons;
   - Google's rendered button in place of the custom one on web.
-- `apps/frontend/app/delete-account.tsx` and `components/DeleteAccountScreen*`: the section 5 deletion flow, with the web Apple popup for a fresh code.
-- `apps/frontend/lib/auth/delete-account.ts`: unchanged request; a new orchestrator beside it.
 - `apps/frontend/.env.local.example`: the four `EXPO_PUBLIC_*` names (`turbo.json` already covers `EXPO_PUBLIC_*`, line 178).
 - `apps/frontend/Dockerfile.web`: four `ARG`s.
-- `apps/frontend/scripts/check-web-env.mjs`: unchanged rule, because the provider ids are optional. A test pins that an unset id passes.
-- `apps/auth/tests/frontend-client.test.ts`: `signInWithProvider` against a real apps/auth for each answer in section 1.
-- `apps/frontend/tests/no-test-switch.test.ts` (new): a scan of `apps/frontend` source outside tests for a mock or test switch (`MOCK_AUTH`, `__TEST__`-style environment branches in `lib/auth` and `components`). It is negative-tested on a planted line and a near miss, and reports hit counts.
+- `apps/frontend/scripts/check-web-env.test.mjs` (existing): a new case pins that the required set (`check-web-env.mjs:29`) and the production pairing rule are unchanged, since the provider ids are optional.
+- `apps/auth/tests/frontend-client.test.ts`: `signInWithProvider` against a real apps/auth, for each answer in section 1.
+- `apps/frontend/tests/no-test-switch.test.ts` (new): a scan of `apps/frontend` source outside tests for a mock or test switch (`MOCK_AUTH`, and environment branches in `lib/auth` and `components` that return made-up sessions). It is negative-tested on a planted line and a near miss, and reports hit counts.
+- `apps/frontend/tests/bundle-providers.test.ts` (new), run on `expo export` output for `web` and `ios`:
+  - the web bundle names no native module (`react-native-nitro-google-signin`, `expo-apple-authentication`);
+  - the native bundle names no provider script URL (`accounts.google.com/gsi/client`, `appleid.cdn-apple.com`).
+
+  Each check is negative-tested on a planted string. `expo export` builds JavaScript only, so it runs on Linux.
+- **Apple's web requirements (the spec's obligation):** before anything goes into `arch.md`, the plan checks Apple's documentation for what Sign in with Apple JS needs if a CSP or COOP is added later (script and connect origins, popup behaviour under `Cross-Origin-Opener-Policy`). The result is recorded in the review and carried to `arch.md` in phase 8. Anything that cannot be confirmed is written there as unconfirmed.
 
 #### Deliverables
 
-- [ ] Shared client, web providers, sheet, web deletion, tests. The commit carries the #406 trailer.
+- [ ] Shared client, web providers, sheet, tests. The commit carries the #406 trailer.
 
 #### Acceptance Criteria
 
@@ -369,6 +395,11 @@ The app-side contract shared by every platform, plus the web's two providers and
   - every failure before a token returns `unavailable`, and a cancel returns `canceled`;
   - an error whose text contains "cancel" is `unavailable`;
   - the payload key set is exact (S9).
+- [ ] Web Google:
+  - a credential callback submits with that attempt's nonce, and the next attempt uses a new nonce;
+  - a callback after unmount is ignored;
+  - a script load failure shows the `unavailable` copy;
+  - `prompt` is never called (a spy on the GIS stub).
 - [ ] A social sign-in sends exactly `POST /sign-in/social` then `GET /token` (a recorded fetch), and no request names `/get-session`.
 - [ ] `lib/auth/api.ts` against a real apps/auth: each answer in section 1 shows its fixed copy, and the server's message is never shown.
 - [ ] `AuthSheet`:
@@ -378,19 +409,10 @@ The app-side contract shared by every platform, plus the web's two providers and
   - the copy for each failure;
   - closes on success;
   - a late result after the sheet closed is dropped unless it is a session.
-- [ ] Deletion on web, each rule in section 5:
-  - cancel deletes nothing;
-  - 204 then delete;
-  - 409 offers retry or delete without disconnecting;
-  - 502, another 5xx or no answer deletes anyway;
-  - 404 deletes as today;
-  - an `unavailable` popup offers the 409 choices;
-  - revoked, then a failed delete, leaves a signed-in, working account;
-  - `apple_linked` false deletes as today;
-  - `apps/api`'s delete request is unchanged.
 - [ ] The nonce helper: section 7's tests (no `Math.random`; no generator gives `unavailable`; a known SHA-256 vector).
 - [ ] The test-switch scan finds none, and fails on a planted one.
-- [ ] Bundle: the web bundle contains no native module (an `expo export --platform web` grep, negative-tested). The provider scripts are not requested until the sheet opens (a jsdom test on script insertion).
+- [ ] The bundle checks pass both ways, and the provider scripts are not requested until the sheet opens (a jsdom test on script insertion).
+- [ ] The web bundle's size before and after is recorded in the review.
 
 #### Test Plan
 
@@ -398,13 +420,13 @@ The app-side contract shared by every platform, plus the web's two providers and
 - **`frontend-client.test.ts`** against a real apps/auth.
 - **Manual on staging (with O2, O4):** desktop Chrome, Safari, Firefox; mobile Safari and Chrome; screenshots of Google's button for O8.
 
-### Phase 6: Native iOS and Android sign-in and deletion
+### Phase 6: Native iOS and Android sign-in
 
 **Dependencies**: Phase 5. **Stop rule first.**
 
 #### Step 0: stop rule (before any code that depends on it)
 
-Add `react-native-nitro-google-signin` (current at this point; 2.3.1 when the spec was written) and `react-native-nitro-modules` to a throwaway branch with the dynamic config. Then:
+Add `react-native-nitro-google-signin` (current at this point; 2.3.1 when the spec was written) and `react-native-nitro-modules` to a throwaway branch with the config change below. Then:
 
 - `expo prebuild`;
 - build an Android debug APK locally if the Android SDK is present;
@@ -414,14 +436,16 @@ Record the versions and the result in the review. If either does not build on Ex
 
 #### Objective
 
-Native Google on iOS and Android, native Apple on iOS (the adapter carried over from #406, with its co-author trailer), the native nonce, the dynamic app config with the iOS URL scheme, sign-out clearing, and iOS deletion with Apple.
+Native Google on iOS and Android, native Apple sign-in on iOS (the adapter carried over from #406, with its co-author trailer), the native nonce, the app config with the iOS URL scheme, and sign-out clearing.
 
 #### Files to Create / Modify
 
-- `apps/frontend/app.json` becomes `apps/frontend/app.config.ts`. Every existing value stays exactly as it is. Added:
+- `apps/frontend/app.config.ts` (new) **beside the kept `app.json`**. Expo passes `app.json`'s contents to `app.config.ts` as `config`; the function returns `{ ...config, ... }` with additions only:
   - the Google plugin, with `iosUrlScheme` = the reversed iOS client id from the trimmed `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (omitted when blank);
   - `expo-apple-authentication` and `ios.usesAppleSignIn` when `EXPO_PUBLIC_APPLE_SIGN_IN` is `true`;
-  - the iOS build fails when the Google iOS client id is set and `EXPO_PUBLIC_APPLE_SIGN_IN` is not `true`.
+  - a thrown error when the Google iOS client id is set and `EXPO_PUBLIC_APPLE_SIGN_IN` is not `true`.
+
+  `app.json` stays the source of every existing value, so `lib/page-metadata.test.ts` (which reads `app.json`), `README.md` and `PERFORMANCE.md` stay right. The diff is additions only.
 - `apps/frontend/package.json`, `pnpm-lock.yaml`: `expo-crypto`, `expo-apple-authentication`, `react-native-nitro-google-signin`, `react-native-nitro-modules`, at the versions confirmed in step 0.
 - `apps/frontend/lib/auth/crypto.native.ts` (new): `expo-crypto`, lazily required; `unavailable` when absent.
 - `apps/frontend/lib/auth/providers/google.native.ts`: configured before every attempt (web id, iOS id, fresh nonce). Then:
@@ -430,26 +454,26 @@ Native Google on iOS and Android, native Apple on iOS (the adapter carried over 
   - Play Services are checked first on Android;
   - a cancel is the library's cancelled response or its `SIGN_IN_CANCELLED` code;
   - the module is loaded lazily.
-- `apps/frontend/lib/auth/providers/apple.ios.ts`: carried over from #406's `nativeApple.ts` with section 7's changes (no test switch; three results; never throws; cancel by code; names trimmed, blank or over-100 parts dropped). Lazily loaded. Also `appleAuthorizationCode()` for deletion (`signInAsync` with no scopes).
-- `apps/frontend/lib/auth/context.tsx`: sign-out and deletion call the Google module's sign-out, never on a 401-ended session, and never throwing.
+- `apps/frontend/lib/auth/providers/apple.ios.ts`: carried over from #406's `nativeApple.ts` with section 7's changes (no test switch; three results; never throws; cancel by code; names trimmed, blank or over-100 parts dropped). Lazily loaded.
+- `apps/frontend/lib/auth/context.tsx`: sign-out calls the Google module's sign-out, never on a 401-ended session, and never throwing.
 - `apps/frontend/components/AuthSheet.tsx`: the iOS and Android cells of the button table go live. On iOS, Google never renders without Apple.
-- `.github/workflows/eas-build.yml`: no change expected. The build reads the EAS environment's `EXPO_PUBLIC_*`.
 - Tests:
-  - `apps/frontend/app.config.test.ts`: the resolved config equals today's `app.json` in every existing field; the scheme is present exactly when the trimmed id is;
-  - `providers/*.test.ts`;
+  - `apps/frontend/app.config.test.ts`: the resolved config (Expo's config resolution over `app.json` plus `app.config.ts`) equals `app.json` in every existing field, and differs only by the additions; the scheme is present exactly when the trimmed id is; the 4.8 rule throws;
+  - `providers/*.native.test.ts`, `apple.ios.test.ts`;
   - a Google library contract test that loads the installed package's JavaScript with only the native boundary stubbed, pinning the literals and methods used.
 
 #### Deliverables
 
-- [ ] Native modules, config, providers, sign-out clearing, iOS deletion, tests. The commit that adds `apple.ios.ts` carries the #406 trailer.
+- [ ] Native modules, config, providers, sign-out clearing, tests. The commit that adds `apple.ios.ts` carries the #406 trailer.
 
 #### Acceptance Criteria
 
-- [ ] The resolved dynamic config equals today's `app.json` in every existing field (`ansarichat` scheme, slug, EAS project id, updates URL, bundle id, package, `runtimeVersion.policy: fingerprint`).
+- [ ] The resolved config equals `app.json` in every existing field (`ansarichat` scheme, slug, EAS project id, updates URL, bundle id, package, `runtimeVersion.policy: fingerprint`) and adds only the plugin entries and `usesAppleSignIn`.
 - [ ] The trimmed-id rule: a blank or padded iOS client id never reaches the iOS sheet, and the scheme is absent from the config.
 - [ ] The Google cascade on iOS with a stale restored token moves on and never sends the stale token.
 - [ ] Every native failure before a token is `unavailable`; a lazy import failure (an older binary) is `unavailable` and does not crash.
-- [ ] On iOS, Google renders only with Apple, and the build-config rule fails as specified.
+- [ ] On every native platform file, an error whose text contains "cancel" is `unavailable`, not `canceled`.
+- [ ] On iOS, Google renders only with Apple, and the config rule throws as specified.
 - [ ] Sign-out clears Google's remembered account; a 401-ended session does not call it.
 - [ ] The Apple adapter's tests (section 7) pass.
 - [ ] A dev build signs in on a real iPhone (Apple, Google) and Android (Google), against staging (O5, O6). Recorded in the review.
@@ -460,9 +484,51 @@ Native Google on iOS and Android, native Apple on iOS (the adapter carried over 
 - **The contract test** on the installed Google library.
 - **Device checks** with the owner (O5, O6) per the spec's list.
 
-### Phase 7: Docs, operator runbook and release steps
+### Phase 7: Deletion with Apple on web and iOS
 
-**Dependencies**: Phases 1–6
+**Dependencies**: Phases 4, 5 and 6
+
+#### Objective
+
+Section 5's deletion flow in the app. When the delete screen opens, it reads `apple_linked`. On web and iOS it asks Apple for a fresh code, calls the revoke endpoint, then the unchanged delete. Every failure rule applies. Google's remembered account is cleared on deletion.
+
+#### Files to Create / Modify
+
+- `apps/frontend/lib/auth/api.ts`: `getAppleLinked(jwt)` (`GET {auth}/api/account/me`); `revokeApple(jwt, code, client)`.
+- `apps/frontend/lib/auth/apple-code.web.ts`, `apple-code.ios.ts` (new): a fresh authorization code. On web, the Apple JS popup; on iOS, `signInAsync` with no scopes. Each returns `{ code } | canceled | unavailable`. On Android and plain http the result is "not offered".
+- `apps/frontend/lib/auth/delete-with-apple.ts` (new): the orchestrator. It wraps the unchanged `deleteAccountRequest()` (`lib/auth/delete-account.ts`).
+- `apps/frontend/app/delete-account.tsx`, `components/DeleteAccountScreen*`: the screen states (asking Apple; mismatch with retry or delete-without-disconnect; the same choice when Apple's sheet is `unavailable`).
+- `apps/frontend/lib/auth/context.tsx`: deletion clears Google's remembered account.
+- Tests: `delete-with-apple.test.ts`, `DeleteAccountScreen.test.tsx` (extended).
+
+#### Deliverables
+
+- [ ] The orchestrator, the platform code helpers, the screen states, tests.
+
+#### Acceptance Criteria
+
+- [ ] Each rule in section 5:
+  - cancel deletes nothing;
+  - 204, then delete;
+  - 409 deletes nothing and offers retry or delete without disconnecting;
+  - 502, another 5xx or no answer deletes anyway;
+  - 404 deletes as today;
+  - an `unavailable` Apple sheet offers the 409 choices;
+  - revoked, then a failed delete, leaves a signed-in, working account;
+  - `apple_linked` false, or the read failing, deletes as today;
+  - Android and plain http delete without revocation.
+- [ ] `apps/api`'s delete request is byte-identical to today's (a recorded fetch).
+- [ ] Copy comes from status and code only.
+- [ ] The iPhone release check (O9) on a staging build: Ansari is gone from the Apple ID's Sign in with Apple list. Recorded in the review.
+
+#### Test Plan
+
+- **vitest** with the network and the Apple modules mocked at the boundary.
+- **The O9 device check.**
+
+### Phase 8: Docs, operator runbook and release steps
+
+**Dependencies**: Phases 1–7
 
 #### Objective
 
@@ -477,6 +543,9 @@ The written record: architecture, self-hosting, the operator runbook, and the pe
   - S5;
   - S10's endpoint and `apple_linked`;
   - the account router's exact spelling;
+  - the exact `application/json` rule on `/sign-in/social`, and why;
+  - Apple JS's requirements for a future CSP or COOP, from phase 5's check, marked as unconfirmed where they are;
+  - the role line, and why it stays;
   - the `/sign-in` special rate rule.
 - `codev/resources/arch-critical.md`: S1/S4/S5 as an invariant, only if it displaces a weaker fact (via the `update-arch-docs` rules).
 - `docs/self-hosting.md`: the eight server variables and the four client variables, all optional, and what each turns on.
