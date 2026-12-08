@@ -141,6 +141,8 @@ describe('Sentry events and logs from the verify route', () => {
       expect(serialized).toContain(`${API_VERIFY_ALERT_MESSAGE}: ${kind}`);
       expect(serialized).toContain(`api-verify-${kind}`);
     }
+    // The one 500 above is one event too (#470), beside its alert.
+    expect(serialized.split('"server-error":"api-key-verify"')).toHaveLength(2);
     expect(serialized).not.toContain('mcp-verify-');
     expect(serialized).not.toContain(MCP_VERIFY_ALERT_MESSAGE);
     expect(leakedWindows(serialized, rawKeys)).toEqual([]);

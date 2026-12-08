@@ -83,6 +83,10 @@ describe('createAuth() options', () => {
     await expect(Promise.resolve(context.checkSchema?.())).resolves.toBeUndefined();
   });
 
+  it('lets every error that is not an APIError leave the router, unlogged (#470: apps/auth logs and reports it)', () => {
+    expect(auth.options.onAPIError).toEqual({ throw: true });
+  });
+
   it('keeps sessions 30 days, refreshed after 1 day', () => {
     expect(auth.options.session).toMatchObject({ expiresIn: 30 * 86_400, updateAge: 86_400 });
   });

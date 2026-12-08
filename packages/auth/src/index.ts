@@ -440,6 +440,13 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // error must never reach a log line, and better-auth logs caught errors
     // as they are (spec 329).
     logger: { log: logBetterAuth },
+    // An error that is not an APIError leaves auth.handler instead of being
+    // logged here (better-auth `api/index.mjs` onError logs a message that
+    // names a column or table as it is) and printed raw by better-call
+    // (`router.mjs`, `# SERVER_ERROR`). APIErrors and redirects still become
+    // their answers. apps/auth's `authHandler` (#470) catches what leaves,
+    // logs `{name, code}`, reports it and answers the same empty 500.
+    onAPIError: { throw: true },
     rateLimit: {
       enabled: true,
       storage: 'database',
