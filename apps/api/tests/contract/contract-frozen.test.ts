@@ -29,10 +29,18 @@ import path from 'node:path';
  * decision). The reserved-admin 409 was a server policy, not wire behaviour the
  * released client relies on; a taken address still gets the identical 409.
  * Nothing else in the pinned body changed.
+ *
+ * 2026-12-10 (issue #480, owner decision): both hashes moved ONCE, for one
+ * key. `refresh_token.ok` now carries `status: "success"`, because the legacy
+ * web app (still production after the backend-only go-live, #416) throws on a
+ * refresh answer without it and signed people out at every refresh. The
+ * fixture gained the key (and a note in its `$comment`); the body's refresh
+ * case asserts it instead of its absence, and gained one case pinning the web
+ * app's check. Nothing else in the fixtures or the pinned body changed.
  */
 
-const FIXTURES_AT_PHASE_1 = '914746551d65187a4d82e10ca299fe5822285b8873ecdb86ade27c60ed8de0f8';
-const ASSERTIONS_AT_PHASE_1 = 'eb100e85c8dd5de430abfbb4407f93613c0565e3156190f9a9cebdcec72782ec';
+const FIXTURES_AT_PHASE_1 = 'e2312815b39bc194f48ad52955313803ae6c4311f61d75aa2ef4aabab4ce6f36';
+const ASSERTIONS_AT_PHASE_1 = '096fb2c40dea9fc26d55df4704101e589780c4355bb0f430f0d8a0f1b7087412';
 const PREAMBLE_REVIEWED = '00134c88c350c015dabbf501267cc27374c46793ea04ae37b6679118215d20d3';
 const BODY_START = 'type FixtureName';
 
