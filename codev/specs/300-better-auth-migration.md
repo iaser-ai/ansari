@@ -265,6 +265,8 @@ Verified on this branch, `develop` at `2eb3fdc` plus the porch init commit.
   - `POST /v2/users/register` → `{status, access_token, refresh_token, token_type}`
   - `POST /v2/users/login` → `{status, access_token, refresh_token, token_type, first_name, last_name}`
   - `POST /v2/users/refresh_token` → `{access_token, refresh_token, token_type?}` (no `status`)
+    - Note (2026-12-10, issue #480): this was the shape when the spec was written. Since #480
+      the answer is `{status: "success", access_token, refresh_token, token_type: "bearer"}`.
   - `POST /v2/users/logout` → `{message}`. It bumps `session_version` and deletes **all** of the
     user's tokens, which logs the user out everywhere.
   - `GET /v2/users/me` → `{id, email, first_name, last_name, source, created_at, updated_at}`
@@ -319,6 +321,10 @@ Verified on this branch, `develop` at `2eb3fdc` plus the porch init commit.
     15-minute JWT that would be every 15 minutes.
   - Decision (owner, 2026-10-16): option (a). The refresh shape stays frozen with no `status`,
     and legacy web is retired at go-live rather than accommodated.
+  - Departure (owner, 2026-12-09 UTC, issue #480): go-live was made backend-only (#416), so production
+    web is still `legacy/frontend-web` and signed people out at every 15-minute expiry. The owner
+    reversed option (a) for the backend: `refresh_token` now answers `status: "success"` beside
+    its three keys, and the frozen fixture pins that key. The decision above is kept as history.
   - Consequence (owner, 2026-10-16, path A): `apps/frontend` must serve the pages live links
     point at before the window, as plan phases 10b and 10c and window preconditions: #304
     (forgot-password, and `/reset-password?token=` in the exact legacy shape) and #306
@@ -1138,7 +1144,8 @@ rollback deadline passing, and the contract PR's release.
   against the new one. They pin, for `register`, `login`, `refresh_token`, `logout`, `me` (GET and
   DELETE), `request_password_reset` and `reset_password`:
   - status codes
-  - field names and field presence (for example, `refresh_token` has no `status`)
+  - field names and field presence (for example, `refresh_token` has no `status`; since issue #480,
+    2026-12-10, it carries `status: "success"` and the fixture pins that instead)
   - error `detail`
   - the 401, 409 and 422 semantics
 - [ ] Every layer route reaches Better Auth **only by calling `apps/auth` over HTTP**. It has no

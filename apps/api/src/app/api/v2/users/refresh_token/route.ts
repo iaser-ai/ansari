@@ -13,6 +13,8 @@ import { safeErrorMeta } from '@/lib/log';
 // the Better Auth session token. It is exchanged for a fresh JWT and returned
 // unchanged, so concurrent refreshes with one token all succeed (issue #34),
 // and any refresh slides the session forward once a day (30 days, 1 day).
+// `status: 'success'` matches login and register: the legacy web app discards
+// any refresh answer without it and signs the person out (issue #480).
 
 const refreshSchema = z.object({
   refresh_token: z.string().min(1, 'Refresh token is required'),
@@ -32,6 +34,7 @@ export async function POST(request: NextRequest) {
     if (!accessToken) return createErrorResponse(LEGACY_DETAIL.invalidRefreshToken, 401);
 
     return NextResponse.json({
+      status: 'success',
       access_token: accessToken,
       refresh_token,
       token_type: 'bearer',

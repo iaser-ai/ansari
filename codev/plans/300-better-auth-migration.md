@@ -288,7 +288,8 @@ is judged by tests that were green against the old code.
 - [ ] For `register`, `login`, `refresh_token`, `logout`, `me` GET, `me` DELETE,
   `request_password_reset` and `reset_password`, pin:
   - status codes
-  - exact key sets, with presence and absence (`refresh_token` has no `status`)
+  - exact key sets, with presence and absence (`refresh_token` has no `status`; since issue #480,
+    2026-12-10, it carries `status: "success"` and the fixture pins that instead)
   - value types, and `token_type: 'bearer'`
   - error `detail` strings
   - the 401, 409 and 422 semantics
@@ -792,7 +793,7 @@ The result is judged by phase 1's tests in `better-auth` mode, **unchanged**.
 |---|---|---|
 | `register` | zod (as today) → an email held by a `system_key` row in `public.users` → 409 → `POST /api/auth/sign-up/email` with `X-Ansari-Client` and `register_to_mail_list` forwarded. `apps/auth` enforces reserved/taken (409) **then** strength (400), the legacy order (phase 3), and the layer maps both to the legacy `detail` → `GET /api/auth/token` → insert `public.users` (same id, email, names, `registered_via`). The newsletter call moves into `apps/auth` (phase 3), so both registration paths share it | `{status, access_token: JWT, refresh_token: session token, token_type}` |
 | `login` | `POST /api/auth/sign-in/email` → `/token` → `first_name`/`last_name` from `public.users` (resolving the row through phase 7's path if it is missing) | the frozen shape |
-| `refresh_token` | `GET /api/auth/token` with `Authorization: Bearer <refresh_token>`. 401 → 401. **The same session token is returned** | `{access_token, refresh_token, token_type}` |
+| `refresh_token` | `GET /api/auth/token` with `Authorization: Bearer <refresh_token>`. 401 → 401. **The same session token is returned** | `{access_token, refresh_token, token_type}`; since issue #480 (2026-12-10), `{status, access_token, refresh_token, token_type}` |
 | `logout` | JWT verified → `POST /internal/users/:id/revoke-sessions` (phase 5, G-3), with the user's JWT | `{message}` |
 | `me` GET | JWT → `public.users` | the frozen shape |
 | `me` DELETE | the spec's rule 5: refuse a system account → app transaction (delete row, write tombstone) → internal delete with the user's JWT → set `auth_deleted_at` | unchanged |
