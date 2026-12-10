@@ -20,3 +20,9 @@
   security architect's sign-off, so it is asked for explicitly. Preamble hash unchanged.
 - `tests/migration/window-migration.test.ts` "aborts on a row in any single scaffold table" timed
   out (30.7 s) in the full run and passed alone: flaky under load, unrelated, left running.
+
+## 2026-12-10 — pr
+- PR #481 against develop. CMAP: codex APPROVE, claude APPROVE, gemini lane skipped (agy CLI not installed).
+- Security architect signed off on the hash move at af2b8da4; the owner decision is dated 2026-12-09 UTC
+  (spec 300 Departure note, frozen-test note; contract-frozen.test.ts is not itself hashed).
+- Claude minor, reported not changed: docs/cutover/better-auth-cutover.md:741 cites route.ts:32, now :34.
