@@ -18,7 +18,7 @@ export const toolCallOrphans = pgTable('tool_call_orphans', {
   id: uuid('id').primaryKey().defaultRandom(),
   threadId: uuid('thread_id').references(() => threads.id, { onDelete: 'cascade' }).notNull(),
   // Why the turn produced no assistant row.
-  reason: text('reason').$type<'error' | 'empty_final'>().notNull(),
+  reason: text('reason').$type<'error' | 'empty_final' | 'invalid_json'>().notNull(),
   source: text('source'),
   client: text('client'),
   toolCalls: jsonb('tool_calls').$type<ToolCallRecord[]>().notNull(),

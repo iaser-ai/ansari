@@ -15,6 +15,7 @@ import {
   type GeminiResponse,
   type GeminiStreamEvent,
   type GeminiUsageMetadata,
+  type GeminiCallOptions,
 } from '../ai/gemini-client';
 import { streamInkling, isInklingConfigured } from '../ai/inkling-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../ai/prompts/facilitator';
@@ -31,6 +32,19 @@ import type {
 } from '@/db/schema/messages';
 
 type ToolResultRecord = Extract<ToolCallRecord, { type: 'tool_result' }>;
+
+/**
+ * Output-shaping override for a request (spec 360). The facilitator core stays
+ * source-agnostic: a route that needs a specific system prompt and/or a JSON
+ * response contract passes it here, and the core never names the source. When
+ * omitted, the default facilitator prompt and no response schema are used —
+ * exactly the pre-spec-360 behaviour.
+ */
+export interface FacilitatorOutputOptions {
+  systemPrompt: string;
+  responseMimeType?: GeminiCallOptions['responseMimeType'];
+  responseSchema?: GeminiCallOptions['responseSchema'];
+}
 
 // Maximum iterations to prevent infinite loops
 const MAX_ITERATIONS = 10;
@@ -411,6 +425,13 @@ export async function* runFacilitator(
      * PRIMARY_BACKEND says; combining it with `provider: 'inkling'` throws.
      */
     model?: string;
+    /**
+     * Output-shaping override (spec 360). A route that needs a specific system
+     * prompt and/or a JSON response contract passes it here; the core stays
+     * source-agnostic. When omitted, the default prompt and no response schema
+     * are used.
+     */
+    output?: FacilitatorOutputOptions;
   }
 ): AsyncGenerator<FacilitatorStreamEvent> {
   const pinnedModel = options?.model;
@@ -420,6 +441,15 @@ export async function* runFacilitator(
   // Spread into every Gemini call's options; empty when the request is not pinned, so
   // an unpinned request's calls are exactly what they were before the seam existed.
   const pinnedCallOptions = pinnedModel !== undefined ? { model: pinnedModel, noModelFallback: true } : {};
+  // Output contract for this request, spread into every Gemini call. Empty for the
+  // default (web) path, so its calls are unchanged.
+  const outputOptions: Pick<GeminiCallOptions, 'responseMimeType' | 'responseSchema'> = options?.output
+    ? {
+        ...(options.output.responseMimeType !== undefined ? { responseMimeType: options.output.responseMimeType } : {}),
+        ...(options.output.responseSchema !== undefined ? { responseSchema: options.output.responseSchema } : {}),
+      }
+    : {};
+  const systemPrompt = options?.output?.systemPrompt ?? FACILITATOR_SYSTEM_PROMPT;
   const tools = getGeminiToolDescriptions();
   const tracker: ToolUsageTracker = { history: [], callsWithArgs: [] };
 
@@ -617,7 +647,7 @@ export async function* runFacilitator(
       // Once the request escalated to Inkling (#74/#79 — ladder rung or error rescue),
       // synthesis stays there: Gemini already failed this request and must not be re-asked.
       const synthesisOptions = {
-        systemPrompt: `${FACILITATOR_SYSTEM_PROMPT}\n\n${SYNTHESIS_DIRECTIVE}`,
+        systemPrompt: `${systemPrompt}\n\n${SYNTHESIS_DIRECTIVE}`,
         history: synthesisHistory,
         timeoutMs: remainingMs,
       };
@@ -629,7 +659,7 @@ export async function* runFacilitator(
             ...synthesisOptions,
             timeoutMs: Math.min(remainingMs, config.inkling.timeoutMs),
           })
-        : streamGemini('', { ...synthesisOptions, ...pinnedCallOptions });
+        : streamGemini('', { ...synthesisOptions, ...pinnedCallOptions, ...outputOptions });
       for await (const event of stream) {
         if (event.type === 'text') {
           synthText += event.data;
@@ -720,7 +750,7 @@ export async function* runFacilitator(
       // Once the request escalated to the Inkling rung (#74), the call runs on Inkling with
       // the SAME system prompt — its tool-budget rules are load-bearing for Inkling too.
       const callOptions = {
-        systemPrompt: FACILITATOR_SYSTEM_PROMPT,
+        systemPrompt: systemPrompt,
         history: geminiHistory,
         tools,
         timeoutMs: remainingToSoft,
@@ -733,7 +763,7 @@ export async function* runFacilitator(
             ...callOptions,
             timeoutMs: Math.min(remainingToSoft, config.inkling.timeoutMs),
           })
-        : streamGemini(currentQuery, { ...callOptions, ...pinnedCallOptions });
+        : streamGemini(currentQuery, { ...callOptions, ...pinnedCallOptions, ...outputOptions });
 
       const toolCallsCollected: GeminiToolCall[] = [];
       let response: GeminiResponse | null = null;
