@@ -30,7 +30,7 @@ import path from 'node:path';
  * released client relies on; a taken address still gets the identical 409.
  * Nothing else in the pinned body changed.
  *
- * 2026-12-10 (issue #480, owner decision): both hashes moved ONCE, for one
+ * 2026-12-10 (issue #480; owner decision of 2026-12-09 UTC): both hashes moved ONCE, for one
  * key. `refresh_token.ok` now carries `status: "success"`, because the legacy
  * web app (still production after the backend-only go-live, #416) throws on a
  * refresh answer without it and signed people out at every refresh. The

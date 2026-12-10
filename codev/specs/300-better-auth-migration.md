@@ -321,7 +321,7 @@ Verified on this branch, `develop` at `2eb3fdc` plus the porch init commit.
     15-minute JWT that would be every 15 minutes.
   - Decision (owner, 2026-10-16): option (a). The refresh shape stays frozen with no `status`,
     and legacy web is retired at go-live rather than accommodated.
-  - Departure (owner, 2026-12-10, issue #480): go-live was made backend-only (#416), so production
+  - Departure (owner, 2026-12-09 UTC, issue #480): go-live was made backend-only (#416), so production
     web is still `legacy/frontend-web` and signed people out at every 15-minute expiry. The owner
     reversed option (a) for the backend: `refresh_token` now answers `status: "success"` beside
     its three keys, and the frozen fixture pins that key. The decision above is kept as history.
