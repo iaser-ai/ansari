@@ -19,3 +19,16 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   - Every route handler wrapped so an escaped error is rethrown scrubbed; `beforeSend`
     backstop for events the module did not build.
 - PR #446 (open) touches the facilitator and adds a route: rebase expected.
+
+## 2026-12-12 — spec review round
+
+- Reviews: Codex and Claude both asked for changes; the Gemini lane was skipped (its CLI
+  is not installed on this machine). Answers are in
+  `codev/projects/479-apps-api-report-every-caught-5/479-specify-iter1-rebuttals.md`.
+- Spec revised: the package is decided (copy is the owner's fallback), a marked error is a
+  full no-op, the facilitator's error event carries the original error internally and
+  consumers report it, the backstop joins the existing `beforeSend`, reverts are required
+  for guards only, full-pipeline tests are per path and not per place.
+- From the architect (PR #446): a later route is covered by a check, not a list.
+- The raw review outputs are left uncommitted on purpose: one of them enumerates call
+  sites, which the public-repo rule excludes.

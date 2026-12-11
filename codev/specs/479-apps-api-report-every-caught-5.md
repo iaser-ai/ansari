@@ -80,11 +80,19 @@ auth-unavailable 503s, the key-verify 503s), and `/api/health`.
   and never built from request data, so the set of places is fixed and small.
 - A shared helper is one place. An apps/auth outage is then one event per
   window, not one per route.
-- **Once.** One failure is one report. Where the engine fails beneath a route
-  (the facilitator, a model client), the engine hands the failure up and the
-  place that answers reports it; the engine does not also send an event. The
-  mechanism is in R4 (a reported error is marked, and a marked error is never
-  sent again).
+- **Once.** One failure is one report: one log line and at most one event.
+  Where the engine fails beneath a route, the place that answers reports it
+  and the engine does not. Today the facilitator reports its own failure and
+  yields an `error` event that carries only the text for the user, so this is
+  a change to an internal contract, set out in R4 (*The engine's error event*).
+  The mark in R4 makes a second report of the same error a no-op.
+- **A route added later is covered without being listed.** The rule does not
+  rest on an inventory. The wrapper every handler must have (R2) sees each
+  answer on its way out: a 5xx that the reporter was not told about during
+  that request is reported by the wrapper itself, under the handler's place,
+  and the test suite treats that fallback firing as a failure. A handler that
+  is not wrapped fails the source scan. Together: a new handler either goes
+  through the reporter or fails a check.
 - 4xx answers are not reported by this work. Diagnostic events that exist today
   for conditions that are not a 5xx keep existing (R2 gives them their shape).
 
@@ -102,8 +110,13 @@ Sentry capture function. Everything else calls it.
   no cause.
 - **A log line** is a fixed text plus that error shape and, optionally, named
   fields. Fields are ids, counts, statuses, durations and fixed vocabulary. A
-  field whose value is an `Error` is reduced to the error shape by the module
-  itself; text taken from an error's message is not a field.
+  field whose value is an `Error`, at any depth, is reduced to the error shape
+  by the module itself; text taken from an error's message is not a field.
+  What enforces this: the module's field type admits only strings, numbers,
+  booleans, null, and arrays and plain objects of those; the runtime reduction
+  covers `Error` values. A string field's *content* is the caller's
+  responsibility and is checked by review of each call in this work, not by a
+  mechanism.
 - **A diagnostic event** (today's `captureMessage` calls: a degraded search
   tool, a history desync, an empty model answer, and the like) is a fixed
   message, a level, and fields under the same rule. Its message never contains
@@ -117,14 +130,26 @@ Sentry capture function. Everything else calls it.
   scrubbed form, already marked as reported. Next then answers exactly as it
   does today, and what Next itself logs for that error is the scrubbed shape.
   `src/middleware.ts` follows the same rule.
-- **Backstop.** Sentry's `beforeSend` in `sentry.server.config.ts` checks every
-  outgoing event: an exception on it that the module did not build has its
-  message removed (type and frames stay). An event raised by the SDK itself or
-  by a dependency therefore cannot carry an error's message, whatever path it
-  took.
+- **Backstop.** Every outgoing event is checked before it is sent: an
+  exception on it that the module did not build has its message removed (type
+  and frames stay). An event raised by the SDK itself or by a dependency
+  therefore cannot carry an error's message, whatever path it took. The check
+  is added to `SENTRY_REQUEST_PRIVACY.beforeSend` in `lib/sentry-scrub.ts`,
+  running after `scrubRequestEvent`, which stays as it is. The server config
+  and the #333 suites both spread that object, so both get it.
 
 Request tagging that is not a capture (`Sentry.setTag`, `Sentry.setUser` with
-the user id) is unchanged. Breadcrumbs are already off service-wide (#333).
+the user id) is unchanged. Breadcrumbs are off service-wide (#333), so the
+`Sentry.addBreadcrumb` calls in `lib/` send nothing today; they are removed,
+and the scan covers that call too.
+
+The rule covers server code. A client component (`'use client'`, the admin
+pages) cannot import the module and is outside the rule; none writes to
+`console` today.
+
+**What is lost, stated once.** Any log line, event message or field that today
+carries text taken from an error carries its name and code instead. That
+includes diagnostic events whose fields quote a provider's error text.
 
 ### R3. A floor on events
 
@@ -169,9 +194,22 @@ floor does not apply to them.
 `{ name, code? }` and any fields. One line per report.
 
 **The mark.** The module remembers each error it has reported and each scrubbed
-error it has built (by object identity, held weakly). The reporter skips the
-event, not the log line, for an error already marked; `beforeSend` recognises a
-module-built exception by the same mark.
+error it has built (by object identity, held weakly). Reporting a marked error
+does nothing: no log line, no event, no count against the floor. So an error
+the wrapper reported and rethrew is not reported again by `onRequestError`.
+The backstop recognises a module-built exception by the same mark.
+
+**The engine's error event.** The facilitator's `error` stream event gains one
+internal field holding the original error, or a named condition where there is
+no error value (for example the iteration limit). The facilitator stops
+logging and capturing its failures itself; each consumer of the stream reports
+the event at its own place. The field never reaches a client: routes build
+what they send from named fields, and the response pins (R6) prove the bytes
+are unchanged. `apps/eval` uses only types from the engine and is unaffected.
+
+**The window constant.** The shared package owns the 60 second window.
+`@ansari/auth`'s `limits.SERVER_ERROR_EVENT_WINDOW` keeps its name and takes
+its value from the package, so both services read one number.
 
 **Where the shared code lives.** The framework-free parts of #477 (the
 fixed-window tally, the call-site reader, `scrubbedError`, and the floor) move
@@ -179,11 +217,15 @@ to one workspace package that both services import, each passing its own
 `errorMeta` and its own `send`. `apps/auth` keeps its exports and behaviour;
 its existing #470 suite is the proof. The `apps/api` module (in `lib/`, beside
 `log.ts` and `sentry-scrub.ts`) supplies `safeErrorMeta` and the
-`@sentry/nextjs` send. See Approach 1 and the first open question.
+`@sentry/nextjs` send. The package is source-only, like `@ansari/types`: it
+is added to `transpilePackages` in `apps/api/next.config.ts` and to
+`globalDependencies` in `turbo.json`. This spec decides for the package
+(Approach 1); the first open question records the fallback the owner may
+choose at the gate.
 
 **Failure of the reporter itself.** The reporter never throws into a request:
-with Sentry disabled or no DSN (tests, a self-hosted install) it logs and sends
-nothing; if sending throws, the failure is logged in the same shape and the
+with Sentry disabled or no DSN (tests, a self-hosted install) it still writes
+the log line and sends no event; if sending throws, the failure is logged in the same shape and the
 answer is unaffected.
 
 ### R5. The streamed chat routes keep reporting mid-stream failures
@@ -199,20 +241,29 @@ is unchanged.
 Every status, body and header a client receives today for a failure is the
 same after this work, on every route, including the bodies of the streamed
 `error` events. This spec changes what operators see, never what clients see.
+That holds for every body as it is today, whatever its text is derived from:
+the pins record today's bytes, and the no-marker criteria apply to log lines
+and events, not to response bodies.
 If the work shows that a response *should* change, that is a separate issue,
 raised with the architect and not made here.
 
 ## Success Criteria
 
-- [ ] Every place that answers a 5xx sends exactly one event for the first
-      failure in a window, tagged `server-error: <place>`; shown by a test per
-      place with a planted failure and Sentry's real pipeline (only the
-      transport replaced).
+- [ ] Every place that answers a 5xx calls the reporter exactly once with its
+      own place: asserted per place in the same test that pins its response.
+      The places are one table of constants, asserted unique.
+- [ ] Each distinct **path** sends exactly one event for the first failure in
+      a window, tagged `server-error: <place>`, through Sentry's real pipeline
+      (only the transport replaced): a route's own `catch`, a shared helper,
+      `/health`, the engine beneath a route, mid-stream, and an escaped error
+      (wrapper, then `onRequestError`).
 - [ ] A planted failure whose message, cause and properties carry marker
       strings produces no log line and no event containing any marker, on every
       path: a route's own `catch`, a shared helper, the facilitator beneath a
       route, a mid-stream failure, an escaped error (wrapper and
       `onRequestError`), and an event not built by the module (the backstop).
+      The same holds for a marker inside an `Error` passed as a field, nested
+      or not.
 - [ ] The event has the R4 shape: type, value, call-site frames from the
       original error, `suppressed`, no cause.
 - [ ] Floor: at one place, a second failure inside the window sends nothing
@@ -226,15 +277,25 @@ raised with the architect and not made here.
 - [ ] Response pin: for every 5xx answer site, a test asserting status, body
       and content type exists and passes on the commit *before* any reporting
       change, and passes unmodified on the final commit.
-- [ ] A source scan fails if any file under `apps/api/src` or `apps/api/lib`
-      other than the module calls `console.*` or `Sentry.capture*`, and fails
+- [ ] A source scan fails if any server file under `apps/api/src` or
+      `apps/api/lib` other than the module calls `console.*`,
+      `Sentry.capture*` or `Sentry.addBreadcrumb`, and fails
       if a `route.ts` exports a handler that is not wrapped. The scan is itself
       tested against a known-bad line and a known-good near-miss, and reports
       hit counts.
-- [ ] Every check above is shown to fail when its fix is reverted and to pass
-      when restored; the review records each revert and its result.
+- [ ] A handler written for the test that answers a 5xx without calling the
+      reporter is still reported once (by the wrapper, under its place), and
+      the suite's guard fails on it; the same handler calling the reporter
+      passes and sends one event, not two.
+- [ ] Each guard is shown to fail when its fix is reverted and to pass when
+      restored, and the review records each revert and its result. The guards
+      are: the scrub of logs and events, the backstop, report-once (the mark
+      and the engine contract), the floor, the wrapper's fallback, and the
+      source scan. Response pins need no revert: they pass before and after
+      by design.
 - [ ] `apps/auth`'s existing suites pass unchanged after it imports the shared
-      package.
+      package (if the owner chooses the copy instead, this criterion is
+      replaced by a test that holds the two copies equal).
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass from a
       cold cache; the shared package is in `turbo.json` `globalDependencies`
       and reaches every image that needs it.
@@ -261,9 +322,11 @@ raised with the architect and not made here.
 - The mobile and legacy contracts are frozen (`tests/contract/`).
 - `apps/eval` imports `lib/` through `@/`; it must still typecheck and run,
   with no Sentry requirement of its own.
-- Community PR #446 touches `apps/api` (including the facilitator and one new
-  route) and may merge first: expect a rebase, and bring any place it adds
-  under R1 and R2.
+- Community PR #446 (open, fork content: nothing from it is run here) changes
+  the facilitator, a model client and a database helper in `apps/api` and adds
+  one route. Whichever merges second rebases. If it merges first, its route
+  and its log and capture calls come under R1 and R2 in this work; the checks
+  of R1 are what find them, not a list.
 
 ## Assumptions
 
@@ -340,8 +403,10 @@ reduce `Error` arguments.
 
 1. **Shared package or copy?** Approach 1 edits `apps/auth` imports. If the
    owner prefers `apps/auth` untouched so soon after #477, Approach 2 with an
-   equality test is the fallback. Recommended: Approach 1. The spec's
-   contracts are the same either way.
+   equality test is the fallback. The spec is written for Approach 1; under
+   the fallback the event, log and floor contracts are unchanged, the window
+   constant is declared in `apps/api` and tested equal to apps/auth's, and
+   the one criterion that names the package changes as marked there.
 2. **Scope of the scan.** `apps/api/lib` and all `console` methods are
    assumed in scope (see Assumptions). If the owner wants only `src/` and only
    `error`/`warn`, R2 narrows accordingly.
@@ -362,10 +427,12 @@ integrations on, the service's own options, only the transport replaced;
 Markers are assembled at run time so source context lines cannot satisfy or
 break a check.
 
-1. **Caught 5xx, each place.** Plant a driver-shaped error (query text and a
-   marker in the message, a code on its cause). Expect: the pinned response;
-   one log line with `{ name, code }`; one event with the R4 shape; no marker
-   anywhere.
+1. **Caught 5xx.** Per place: plant a failure; expect the pinned response and
+   one reporter call with that place. Per path (see Success Criteria), through
+   the real pipeline: plant a driver-shaped error (query text and a marker in
+   the message, a code on its cause); expect one log line with
+   `{ name, code }`, one event with the R4 shape, and no marker in any log
+   line or event.
 2. **Shared helper outage.** apps/auth unreachable: several routes answer 503;
    one event at the helper's place, the rest counted.
 3. **Health.** A failing check answers 503 and is reported.
@@ -386,8 +453,9 @@ break a check.
    ids and query never appear.
 9. **Backstop.** `Sentry.captureException(rawError)` called directly in a test:
    the event that leaves has no message.
-10. **Fields.** A log line or diagnostic event given an `Error` as a field
-    carries `{ name, code }` for it.
+10. **Fields.** A log line or diagnostic event given an `Error` as a field,
+    directly or nested, carries `{ name, code }` for it and none of its
+    message.
 11. **Reporter failure.** `send` throws: the response is the pinned one; the
     failure is logged in shape.
 12. **Sentry off.** No DSN: log line written, nothing sent, no throw.
@@ -397,8 +465,8 @@ break a check.
 14. **Scan.** Fails on a planted `console.error` in a route and on an
     unwrapped handler; passes on a near-miss (the word in a comment or
     string); prints hit counts.
-15. **Reverts.** Each of 1 to 14 is run with its fix reverted (red) and
-    restored (green).
+15. **Reverts.** Each guard named in Success Criteria is run with its fix
+    reverted (red) and restored (green).
 16. **Neighbours.** `apps/auth` suites, `tests/contract/`, the #333 Sentry
     suites and `apps/eval` typecheck all pass.
 
@@ -413,6 +481,8 @@ break a check.
 | Moving shared code changes apps/auth behaviour | Low | High | Imports only; its production-shaped suite must pass unchanged; fallback is Approach 2 |
 | New package missing from the cache key or an image | Low | High | `globalDependencies` entry; cold-cache build of every image that imports it |
 | Double events from the SDK's own instrumentation plus the reporter | Medium | Low | The mark (R4), tested per path (scenarios 5, 7) |
+| Several dozen existing test files mock `@sentry/nextjs` and assert on direct capture calls; they break when calls move to the module | Certain | Medium | Expected, not a regression: each is moved to assert on the module's calls with the same intent; none is deleted or weakened, and the review lists the count |
+| The engine's new internal field reaches a client | Low | High | Routes serialize named fields only; response pins on every stream and answer |
 | PR #446 lands mid-work with new log and capture calls | Medium | Low | Rebase; the scan names anything new |
 | The wrapper alters streaming or handler typing | Low | High | Wrapper only observes a rejection and rethrows; streaming pin (scenario 6) and typecheck |
 
