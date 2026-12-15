@@ -905,3 +905,30 @@ can be restored as a table entry at one call site.
 - Named in the review document after Claude's notes: the engine's `error` event inside
   a stream is reported at the route's place (a departure from one criterion's wording,
   kept); the scans' scope.
+
+## Review phase: proofs repeated after the fix (2026-12-15)
+
+Run on `70e0ccb3` (source identical to `51e18340`, the fix to `callSites`), on this
+Windows machine.
+
+- Forced, one command after the other, each `0 cached`:
+  `turbo run lint|typecheck|build --force` for `ansari-api...` (3, 3, 1 tasks) and
+  `ansari-auth...` (4, 4, 1), and lint and typecheck for `ansari-eval` (1 each). All
+  pass. `turbo run lint typecheck --filter './packages/*' --filter ansari-api --force`:
+  8 of 8.
+- `apps/auth/dist/index.mjs` from that build holds `createServerErrorFloor` and
+  `callSites` and imports no `@ansari/*` module (the one line that names `@ansari/` is
+  the text of an error message).
+- The built middleware, from that build: `functions-config-manifest.json` says
+  `"runtime": "nodejs"`. `next start` with `NODE_ENV=production`, the CI env file and
+  the same overrides as before, against the local pglite socket server:
+  `/api/health` 200; 25 `GET /api/v2/threads` with one `X-Real-IP`: 20 x 401, then
+  5 x 429 with `retry-after: 59` and the fixed detail; health from the same IP after
+  the burst 200; another IP 401. The server's log held the one refusal line.
+  (`.next` was rebuilt by the forced build, not removed first.)
+- Not repeated: the clean-directory reproduction of each Dockerfile's install step.
+  The fix changes one source file of the package; no manifest and no lockfile moved
+  since `c2676661`, where that step was last run. The real builds of both images
+  remain the owner's, at the final head.
+- Porch requested the `pr` gate. The pull request stays a draft; the gate is the
+  owner's.
