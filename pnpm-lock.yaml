@@ -37,6 +37,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@ansari/server-errors':
+        specifier: workspace:*
+        version: link:../../packages/server-errors
       '@ansari/types':
         specifier: workspace:*
         version: link:../../packages/types

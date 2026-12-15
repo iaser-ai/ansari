@@ -94,6 +94,7 @@
         "$TURBO_ROOT$/packages/auth/tsconfig.json",
         "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
         "$TURBO_ROOT$/packages/types/tsconfig.json",
+        "$TURBO_ROOT$/packages/server-errors/tsconfig.json",
         "$TURBO_ROOT$/legacy/frontend-web/README.md",
         "$TURBO_ROOT$/legacy/frontend-web/src/**"
       ]
@@ -143,6 +144,7 @@
         "$TURBO_ROOT$/packages/auth/tsconfig.json",
         "$TURBO_ROOT$/packages/auth/tests/migration/auth-journal-parity.test.ts",
         "$TURBO_ROOT$/packages/types/tsconfig.json",
+        "$TURBO_ROOT$/packages/server-errors/tsconfig.json",
         "$TURBO_ROOT$/legacy/frontend-web/README.md",
         "$TURBO_ROOT$/legacy/frontend-web/src/**"
       ]
