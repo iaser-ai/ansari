@@ -69,3 +69,13 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   `transpilePackages` and in both images, proven by a cold-cache build; the security-reviewed
   parts (apps/auth imports, `lib/auth-service/`, `src/middleware.ts`, the R7 wording) small
   and in their own commits; PR #446's `done` event field and new route accounted for.
+
+## 2026-12-15 — plan drafted
+
+- Eight phases: pins first; the shared package and the apps/auth import change; the
+  apps/api module; routes; engine and lib; auth-service and middleware; the fixed wording;
+  standing checks and docs. Each security-reviewed part is a phase (one commit) of its own.
+- New package is `@ansari/server-errors` (`packages/server-errors/`).
+- Found while planning: Docker is not installed on this machine, so the image proof needs
+  another route (clean-clone reproduction of the Dockerfile steps here, plus an image build
+  elsewhere before the PR gate). Raised with the architect.
