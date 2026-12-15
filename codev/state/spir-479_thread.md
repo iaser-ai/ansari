@@ -378,3 +378,52 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
     each export with a request and a context; the wrapper passes both through and returns
     the helper's 401 as it is. Run here from a temporary copy with the path separator
     normalised (deleted after): it passes, with the wrapped handlers in it.
+
+## 2026-12-15 — phase 5: the remaining routes
+
+- The other 11 route files (18 handlers) are exported through `withReporting`: `v2/threads`
+  (2), `v2/threads/[id]` (4), `.../chat`, `.../documents`, `.../name`, `.../share`,
+  `v2/share/[id]` (2), `v2/share/[id]/documents`, `v2/chat/complete`,
+  `v1/chat/completions` (2), `v2/mcp-complete` (2). All 24 route files, 33 handlers.
+- Every `catch` of a handler that answers a 5xx answers through `failureAnswer`, with the
+  text it answers today. Also through the helper now, each a named condition or the caught
+  error at its place: the 503 of a model that is not configured (`v1/chat/completions`),
+  and the 503 both service-key routes answer when apps/auth cannot verify a key, at one
+  shared place, `service-key verify`.
+- Left for phase 6, as planned: the bodies of the two streams, and what a route does with
+  the engine's outcome (an `error` event, an empty answer, an answer of the wrong form, a
+  stream that ends early). Those still log and capture as before; a 5xx among them trips
+  the wrapper's fallback until then.
+- Two caught failures that answer no 5xx report at places of their own: the two writes of
+  a chat-completions request's record.
+- `PLACES`: 18 route places more, `service-key verify`, and those two.
+- Other output in these files moved with the same text: `logLine` for the history-limit
+  and key-verdict lines, `diagnostic` for mcp-complete's two message events (client
+  mismatch: tags `client`, `header_client`; key unverified in log-only mode: tag
+  `mcp_key_verdict`, extra `status`), with exactly the fields they sent. Their existing
+  tests (`tests/mcp-complete-key.test.ts`) assert each call with the whole options object,
+  so a key added or dropped fails them.
+- Existing test files with a moved assertion, phases 4 and 5 together: 2.
+  - `tests/mcp-complete-key.test.ts`: the key-verify outage line is the reporter's now (an
+    error line with the error's name, the status as its field), asserted on that.
+  - `tests/chat-completions-key.test.ts`: the same outage asserted "no exception captured";
+    it is now reported as a named condition, so the test asserts the line and that every
+    event sent for it is that condition at that place. This is a change in what is
+    reported, not in the answer.
+  No assertion on a status, body or stream was edited.
+- What is reported that was not before, for the review and the pull request: login's 503
+  when the profile cannot be resolved (phase 4), and the 503 of both service-key routes
+  when a key cannot be verified (logged before, now also an event under the floor).
+- Tests: the inventory gained a count test read from source (every exported handler is a
+  `withReporting` export at the place named for its own method and route; 33 handlers, 33
+  places). Unwrapping one handler fails it; so does giving a handler another's place.
+  Pins: 23 more answers carry a place (43 of 59; the rest are phase 6 and 7).
+- Run here: `apps/api` whole suite 1929 passed, 76 skipped, with only the two cases this
+  machine cannot run failing (below); `tsc --noEmit`; `eslint .` (0 errors);
+  `ansari-eval` typecheck; `tests/contract/` with hashes untouched; the scans that count
+  `runFacilitator(` calls and pinned models.
+- The two tests this machine cannot run: as in phase 4. `cors.test.ts` finds the methods
+  of these files by the same text and the wrapper returns each handler's own response,
+  streams included, unread. The guarded-handler case of `layer.test.ts` was run again from
+  a temporary copy with the path separator normalised (deleted after) and passes with all
+  33 handlers wrapped.
