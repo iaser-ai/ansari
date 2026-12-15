@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Secret } from '../src/config';
-import { MetaApiError } from '../src/errors';
+import { AnswerOverMessageCapError, MetaApiError } from '../src/errors';
 import { MetaApiServiceMock, MetaApiServiceReal, metaErrorSummary } from '../src/services/metaApiService';
 import { runWithRequestId } from '../src/logger';
 import { capturingLogger, fakeFetch, jsonResponse, type Handler } from './helpers/network';
@@ -112,6 +112,43 @@ describe('what is sent', () => {
     expect(calls.map((call) => (call.json as { text: { body: string } }).text.body)).toEqual(['one', 'two', 'three']);
   });
 
+  it('splits oversized replies without breaking Unicode characters', async () => {
+    const text = '🙂'.repeat(4_097);
+    const { service, calls } = setup(ok);
+
+    await service.sendMessage(BSUID, [text]);
+
+    const sent = calls.map((call) => (call.json as { text: { body: string } }).text.body);
+    expect(sent).toHaveLength(2);
+    expect(sent.every((part) => [...part].length <= 4_096)).toBe(true);
+    expect(sent.join('')).toBe(text);
+  });
+
+  it('sends the whole of an answer that splits into more than ten messages', async () => {
+    const { service, calls, reports } = setup(ok);
+    // Six items of 5,000 characters split into twelve parts, but fit in eight full messages
+    const items = Array.from({ length: 6 }, (_, i) => `${i} `.repeat(2_500));
+
+    await service.sendMessage(BSUID, [...items, '*Sources:*\n[1] Quran 2:153']);
+
+    const sent = calls.map((call) => (call.json as { text: { body: string } }).text.body);
+    expect(sent.length).toBeLessThanOrEqual(10);
+    expect(sent.at(-1)).toContain('*Sources:*\n[1] Quran 2:153');
+    expect(reports).toEqual([]);
+  });
+
+  it('still answers when the text cannot fit the cap, and tells the operator with counts only', async () => {
+    const { service, calls, reports } = setup(ok);
+
+    await service.sendMessage(BSUID, [MESSAGE_TEXT, 'x'.repeat(4_096 * 12), '*Sources:*\n[1] Quran 2:153']);
+
+    expect(calls).toHaveLength(10);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.error).toBeInstanceOf(AnswerOverMessageCapError);
+    expect(reports[0]).toMatchObject({ errorType: 'answer_over_message_cap', context: { needed: 13, cap: 10 } });
+    expect(JSON.stringify(reports[0]!.context) + String(reports[0]!.error)).not.toContain(MESSAGE_TEXT);
+  });
+
   it('stops at the first part Meta refuses, so later parts are not sent out of order', async () => {
     let n = 0;
     const { service, calls } = setup(() => (++n === 2 ? jsonResponse(400, META_REPLY) : ok()));
@@ -149,6 +186,44 @@ describe('what is sent', () => {
   });
 });
 
+describe('interactive lists', () => {
+  const LIST = {
+    bodyText: 'Your current setting: 3 hours.',
+    buttonText: 'Choose',
+    sectionTitle: 'Chat expiry',
+    rows: [
+      { id: 'expiry:3:production', title: '3 hours' },
+      { id: 'expiry:0:production', title: 'New chat every message' },
+    ],
+  };
+
+  it('sends a phone number list as `to`, with the rows in the list', async () => {
+    const { service, calls } = setup(ok);
+    await service.sendInteractiveList(PHONE, LIST);
+    expect(calls[0]!.json).toEqual({
+      messaging_product: 'whatsapp',
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: LIST.bodyText },
+        action: { button: 'Choose', sections: [{ title: 'Chat expiry', rows: LIST.rows }] },
+      },
+      to: PHONE,
+    });
+  });
+
+  it('sends a BSUID list as `recipient`, the same as a text message', async () => {
+    const { service, calls } = setup(ok);
+    await service.sendInteractiveList(BSUID, LIST);
+    expect(calls[0]!.json).toMatchObject({ recipient_type: 'individual', recipient: BSUID, type: 'interactive' });
+    expect(calls[0]!.json).not.toHaveProperty('to');
+  });
+
+  it('a refusal from Meta is raised as a MetaApiError, like a text message', async () => {
+    const { service } = setup(() => jsonResponse(400, { error: { code: 131009, message: 'bad list' } }));
+    expect(await thrown(service.sendInteractiveList(PHONE, LIST))).toBeInstanceOf(MetaApiError);
+  });
+});
 describe('when Meta refuses', () => {
   it.each(['staging', 'development', 'production'] as const)(
     'logs Meta\'s error fields in %s',

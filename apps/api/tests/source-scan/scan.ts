@@ -149,16 +149,41 @@ export function removedHopTextHits(text: string): string[] {
   return text.split('\n').filter((line) => REMOVED_HOP.some((re) => re.test(line)));
 }
 
-// ── Scan 5: apps/api has no WhatsApp-specific code (spec 329) ──
+// ── Scan 5: apps/api has no WhatsApp-specific code (spec 329), as narrowed by spec 360 ──
 
 /**
- * apps/api serves a WhatsApp user exactly as a web user: the exchange token
- * passes `requireUser` unchanged. The scope is apps/api's runtime source
+ * Spec 329's invariant: apps/api serves a WhatsApp user exactly as a web user,
+ * so the exchange token passes `requireUser` unchanged and the core backend
+ * carries no WhatsApp-aware code. The scope is apps/api's runtime source
  * (`src/`, `lib/`); its tests are outside it, since the contract test names
  * `registered_via = 'whatsapp'`. Comments count: a branch planned in a comment
  * is WhatsApp code in waiting.
+ *
+ * SUPERSEDED IN PART by spec 360 (non-streaming WhatsApp answer endpoint).
+ * Spec 360 deliberately breaks the "no WhatsApp code" rule for one reason: the
+ * WhatsApp answer must be formatted by the model from the first token (WhatsApp
+ * markup, chunking, citations), which is intrinsic to generation and cannot be
+ * layered on afterward without re-streaming. Spec 360 therefore introduces a
+ * WhatsApp-specific system prompt + response schema and a dedicated
+ * non-streaming endpoint — but the facilitator CORE stays source-agnostic: the
+ * route passes the WhatsApp prompt/schema through a generic `output` option, so
+ * `lib/facilitator/agent.ts` and `lib/ai/gemini-client.ts` carry no WhatsApp
+ * identifier. Only the prompt file and the route are the sanctioned exception;
+ * the guard still protects the rest of apps/api (including the facilitator
+ * core), so any OTHER WhatsApp-aware line fails the build. The allow-list below
+ * is exhaustive and each entry cites spec 360.
  */
 export const WHATSAPP_SCAN_DIRS = ['apps/api/src/', 'apps/api/lib/'] as const;
+
+/**
+ * Files where spec 360 sanctions WhatsApp-specific code. Each is a deliberate,
+ * reviewed exception to spec 329's invariant (see the block comment above).
+ * Keep this list minimal: a new entry needs a spec that justifies it.
+ */
+export const WHATSAPP_SCAN_ALLOWLIST: ReadonlySet<string> = new Set([
+  'apps/api/lib/ai/prompts/facilitator-whatsapp.ts', // spec 360: WhatsApp system prompt + response schema
+  'apps/api/src/app/api/v2/chat/complete/route.ts', // spec 360: non-streaming endpoint
+]);
 
 const WHATSAPP = /whatsapp/i;
 
@@ -167,11 +192,13 @@ export function isInWhatsappScanScope(rel: string): boolean {
   return WHATSAPP_SCAN_DIRS.some((dir) => posix.startsWith(dir));
 }
 
-/** Every in-scope line naming WhatsApp (any case), by file; out-of-scope files are skipped. */
+/** Every in-scope line naming WhatsApp (any case), by file; out-of-scope and allow-listed files are skipped. */
 export function whatsappHits(files: readonly { path: string; source: string }[]): Record<string, string[]> {
   const hits: Record<string, string[]> = {};
   for (const file of files) {
+    const posix = file.path.split(path.sep).join('/');
     if (!isInWhatsappScanScope(file.path)) continue;
+    if (WHATSAPP_SCAN_ALLOWLIST.has(posix)) continue;
     const found = file.source.split('\n').filter((line) => WHATSAPP.test(line));
     if (found.length > 0) hits[file.path] = found;
   }

@@ -1,0 +1,14 @@
+id: '360'
+title: apps-api-for-whatsapp-add-answ
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-15T02:51:22.327Z'
+updated_at: '2026-12-15T02:51:22.328Z'
