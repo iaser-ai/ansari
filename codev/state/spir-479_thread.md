@@ -245,3 +245,17 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - Left for the docs phase, noted for the architect: the comment in
   `.github/workflows/ci.yml` on the shared-packages step counts four packages in scope;
   there are five now. The step itself needs no change (`--filter './packages/*'`).
+
+## 2026-12-15 — draft PR #493; CI on phase 2
+
+- Draft pull request #493 against `develop`, opened after phase 2 was pushed. It is never
+  marked ready from here.
+- CI on head `b4b6aa46` (run 49492157174): all eight checks pass. From its log, the tests
+  this machine cannot run did run there and passed: `apps/api/tests/cors/cors.test.ts`
+  (71 tests), `apps/api/tests/auth/layer.test.ts` (35), and the other baselined files
+  (`apps/auth` `cutover/copy.test.ts` 66, `frontend-client.test.ts` 49,
+  `social-sign-in.test.ts` 82; eval `run-command.test.ts` 4; repo-scans
+  `railway-env.test.ts` 5; frontend 90 files, 1143 tests).
+- The new package's tests ran in the `auth` job (19 passed), beside `packages/auth`
+  (480) and `apps/auth` (36 files, 1020, `server-errors-sentry.test.ts` 23 of 23). The
+  `api` job: 122 files, 1902 passed, 3 skipped.
