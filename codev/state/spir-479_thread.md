@@ -845,3 +845,33 @@ guard, the import pin (changed as said above) and `apps/eval`'s typecheck pass.
 `tests/migration/window-migration.test.ts` ("0009 scaffold cleanup (scenario 15) aborts
 on a row in any single scaffold table") hit the 30 s limit; it passed alone. Named for
 the review's flaky list.
+
+## Phase 9: after the push (2026-12-15)
+
+Security accepted `7c8432b1`. One blocker, fixed: the secret scan flagged two lines of
+`apps/api/tests/failure-answers/answers.ts` (rule `generic-api-key`). Security
+adjudicated both as false positives (each value is a reference to a wording constant);
+their fingerprints, copied from the failing job's log, are in `.gitleaksignore` under a
+group of their own: commit `c2676661`. The scan is green on that head.
+
+Accepted by the architect as built, and named in the PR body: four wordings that were
+sent only in a fallback case are no longer sent; those answers carry the default. Each
+can be restored as a table entry at one call site.
+
+**Proofs repeated at this head.**
+
+- Cold cache, at `f6890994`, after `pnpm install --frozen-lockfile`, one command after
+  the other, each `0 cached`: `turbo run lint|typecheck|build --force` for
+  `ansari-api...` (3, 3, 1 tasks), `ansari-auth...` (4, 4, 1) and `ansari-eval` (lint
+  and typecheck, 1 each), all passing. The forced test legs are porch's check on
+  `7c8432b1`, passed against this machine's baseline.
+- The built middleware (asked for again, because this phase changes what it loads):
+  `apps/api/.next` removed, `next build` under `.env.ci` exit 0, then `next start` with
+  `NODE_ENV=production` against a local pglite socket server. `/api/health` 200; 25
+  `GET /api/v2/threads` with one `X-Real-IP`: 20 × 401, then 5 × 429 with `retry-after`.
+  Runtime: nodejs. The built `middleware.js` still names `node:async_hooks` twice, both
+  inside the bundled Sentry SDK; the report module no longer imports it.
+- Image steps without Docker, at `c2676661`, as in phase 8: api install and build exit
+  0, `@ansari/server-errors` linked to `packages/server-errors`; auth install and build
+  exit 0, `dist/index.mjs` holds `createServerErrorFloor` and imports no `@ansari/*`
+  module. The real builds of both images remain the owner's, at the final head.
