@@ -545,3 +545,56 @@ Commit `e4a62d6d`.
   is exported through the wrapper as before, `requireUser`'s 401 answers are unchanged
   (only its 503 goes through the helper), and no response gained or lost a header. CI
   is the proof; a red result there stops the next phase.
+
+## Phase 7: auth-service layer and middleware (2026-12-15)
+
+- CI on the phase 6 push (head `ccaa4e82`): all 8 checks green; `cors.test.ts` 71 and
+  `auth/layer.test.ts` 35 passed there. Phase 7 was started only after that.
+- Code: `570034a8`, one commit, security-read.
+- Key gate (`lib/auth-service/api-key-gate.ts`): it reports nothing itself any more.
+  An `unverified` verdict carries a `failure`, and the one route that uses the gate
+  reports it with its 503 at `service-key verify`:
+  - apps/auth gave no usable answer: condition `KeyVerifyUnavailable`, line
+    `[api-key] <route> key verify unavailable` with `{ status }`. Before: a warning line
+    from the gate plus an error line from the route. Now one error line.
+  - any other failure of the check (not configured included): the error is handed
+    over, line `[api-key] <route> key check failed…` with the error's name, as before.
+    Before: two events (the gate's raw capture, then the 503's). Now one, scrubbed.
+  - The verdict line and the client-mismatch event go through `logLine` and
+    `diagnostic` with the text, level and tags they had; `Sentry.setTag` stays.
+  - What the gate decides is unchanged: no verdict, memory or call to apps/auth moved.
+- `unavailableResponse(failure)` (`lib/auth-service/legacy.ts`): the argument is
+  required; it answers through `failureAnswer` at `auth-service`, shape detail, 503,
+  `LEGACY_DETAIL.unavailable`. The six layer routes (seven call sites) call it again,
+  with the same `logAs` and `fields` each passed in phase 4 to 6.
+- `lib/ip-rate-limit.ts`: the refusal line goes through `logLine('warn', …)`, same text
+  and fields. What the limiter counts is untouched.
+- `src/middleware.ts`: exported through `withReportingSync(PLACES.middleware, …)`
+  (new, in `lib/report/route.ts`; it shares the escaped-error step with
+  `withReporting`). Synchronous as before; the limiter call, the return type and
+  `config` are unchanged.
+- The import pin in `tests/auth/layer.test.ts` was changed on purpose, with the reason
+  written in the test: the middleware's list gains `@/lib/report/places` and
+  `@/lib/report/route`, the limiter's gains `./report`. The pin now also lists the
+  imports of every file of the report module the middleware reaches (`route`,
+  `answers`, `index`, `places`, `unreported`) and holds them to the same "no fetch, no
+  token library, no key verify" scan, so the rule covers what was added.
+- Tests:
+  - `tests/chat-completions-key.test.ts`: the outage cases assert the one line whole
+    (and that the gate wrote no warning); the two cases that asserted two events assert
+    one, with its name, message and hint; the two mismatch cases assert the whole call
+    list strictly (message, level, exactly the two tags). New case: a failure of the
+    check that carries the caller's key in its message, cause and a property of its
+    own; the key is in no line, no event and no answer. Mutation check: passing the
+    error's text as a field makes that case fail; restored.
+  - `tests/report/route.test.ts`: three cases for `withReportingSync`, two for the real
+    middleware (answers as before without a promise; a fault planted in the limiter is
+    reported at `middleware` and leaves scrubbed).
+  - Pins: `legacy-unavailable-503` has its place; every listed answer now has one.
+  - `tests/contract/api-key.test.ts`, `tests/ip-rate-limit.test.ts`,
+    `tests/mcp-complete-key.test.ts`, `tests/cutover-docs.test.ts`: pass unchanged.
+  No assertion on a status, body or stream was edited.
+- The two tests this machine cannot run: the wrapper adds or removes no header and
+  answers nothing itself, so CORS headers are as before; `requireUser`'s 401 path is
+  not touched in this phase. The import-pin case of `layer.test.ts` does run here and
+  passes. CI is the proof.
