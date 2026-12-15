@@ -174,3 +174,29 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   directory, all passed; none of the 19 names a file there.
 - 19 is more than the short list expected, and two of the causes were not among those
   named, so I stopped and sent the list to the architect before making it the baseline.
+
+## 2026-12-15 — baseline accepted; the check proven
+
+- The architect re-ran the 19 on plain `develop` (`dbe3145a`) without this branch and got
+  the same 16 failing tests and 3 files that do not run, so they predate this work. They
+  are the baseline of the local check: exact entries (leg, file, full test name; for a
+  file that does not run, the file and its error class, `symlink EPERM` or
+  `spawn ENOENT`). A new failing test in a baselined file, or a baselined file failing for
+  another reason, is not covered. The list only shrinks and never gains a test from a file
+  this work adds or changes. None of the 19 is fixed in this branch (issues #491, #492).
+- Proofs of the check, run by hand:
+  1. a planted failing test (`apps/repo-scans/tests/planted-479.test.ts`): the check
+     failed, naming it as failing and not in the baseline (exit 1);
+  2. the planted test removed: the check passed (exit 0), 19 failing, 19 in the baseline;
+  3. one leg's result emptied: failed, "no readable result"; the same file deleted:
+     failed, "no readable result"; a result reporting zero tests: failed, "reported zero
+     tests". Restored: passed.
+  Nothing was left behind: no planted file, no tracked change.
+- Blind spots of the local run, to carry into the pull request: on this machine nothing
+  runs `apps/api/tests/cors/cors.test.ts`, and the guarded-handler case of
+  `apps/api/tests/auth/layer.test.ts` fails before it reaches its assertions. Phases 4 to
+  7 wrap every handler, which is what those two would catch. For those phases each phase
+  note here says how the wrapper keeps what they assert (401 with no bearer, the CORS
+  headers), from reading both tests; CI on Linux runs them.
+- An early draft pull request is allowed after phase 2, so CI runs on every push. It is
+  never marked ready; the pull request approval stays the owner's.
