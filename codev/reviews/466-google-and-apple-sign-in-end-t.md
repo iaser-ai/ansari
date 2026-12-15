@@ -2,20 +2,31 @@
 
 ## Summary
 
-Every platform now signs in with Google and Apple by posting an ID token to `/sign-in/social`, and Ansari's own verifier checks the token. The web uses Google's rendered button and Apple JS. iOS uses native Google and Sign in with Apple. Android uses native Google. Deleting an account that signed in with Apple first disconnects it at Apple. Built in eight plan phases on better-auth 1.7.29, in draft PR #478. Everything is optional per provider and per environment: with no ids set, nothing changes. **The two EAS development builds (Departures row 15) and every real-device check are still pending.** Until the EAS results are recorded below, the PR is not ready for approval.
+Every platform now signs in with Google and Apple by posting an ID token to `/sign-in/social`, and Ansari's own verifier checks the token. The web uses Google's rendered button and Apple JS. iOS uses native Google and Sign in with Apple. Android uses native Google. Deleting an account that signed in with Apple first disconnects it at Apple. Built in eight plan phases on better-auth 1.7.29, in draft PR #478. Everything is optional per provider and per environment: with no ids set, nothing changes. **No native build was ever run, by EAS, GitHub or locally, and no real-device check either.** The plan's native build stop check was never run: the owner approved the PR on 2026-12-15 without it and ruled out the GitHub-dispatched build (Departures row 17). The phone step stays stopped, and the builds remain owed before any native release.
 
-## EAS development builds (Departures row 15): PENDING
+## Native development builds: NOT RUN (owed before any native release)
 
-| Platform | Profile | Variables in the EAS environment | Result |
-|---|---|---|---|
-| Android | development | none needed | **pending** (owner, O5) |
-| iPhone | development | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_APPLE_SIGN_IN=true` (after O1's iOS client) | **pending** (owner, O5) |
+The plan made two EAS development builds a condition of the PR's readiness (Departures row 15). That later became three local builds on the owner's Mac from `builder/spir-466` at 15f091e7. **None of them was run by anyone.** The owner approved the PR on 2026-12-15 without them (Departures row 17), so the condition was waived, not met.
 
-Local half, done in phase 6 step 0 on `spike/466-native-build-check` (69bf7646):
+**The plan's native build stop check (phase 6 step 0, then row 15) was never run. The owner decided that**, in two rulings relayed by the architect on 2026-12-15:
+- 02:42 UTC: he approved the `pr` step without any phone build.
+- 02:57 UTC: the GitHub-dispatched phone build check is not run either, and nothing is created in GitHub for it (no build environment, no token).
+
+**So no phone build of any kind exists for #466: not on EAS, not from GitHub, not locally.** The phone step stays stopped. No further work is done on the native Google or Apple code, and no native build or release step is started, until the owner reopens it. The server and web work go on.
+
+| Build | Variables | Result |
+|---|---|---|
+| Android | none needed | **not run** |
+| iPhone, Google and Apple on | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_APPLE_SIGN_IN=true` | **not run** |
+| iPhone, nothing set (the case `app.config.ts`'s Podfile block exists for) | none | **not run** |
+
+The three builds remain owed **before any native release**: a store build, or any binary carrying the new native modules. RELEASE.md's #466 section says so.
+
+What did run, in phase 6 step 0 on `spike/466-native-build-check` (69bf7646):
 - Versions: `react-native-nitro-google-signin` 2.3.1, `react-native-nitro-modules` 0.37.2, `expo-apple-authentication` 58.0.3, `expo-crypto` 58.0.9.
-- `expo prebuild` (Expo CLI 58.1.21) passes for iOS and Android. No compile: this machine has no Android SDK or Xcode.
+- `expo prebuild` (Expo CLI 58.1.21) passes for iOS and Android. It generates the native projects and compiles nothing; this machine has no Android SDK or Xcode.
 
-The Google library asks for React Native ≥ 0.76 with no upper bound. Its `compatibility.json` lists up to 0.87, and only for its 2.0.x line. This app runs 0.88.1, so the pairing is **untested, not unsupported**. If either build fails: stop, tell the architect, and build nothing further on the Google library.
+So whether the native modules compile and link on Expo SDK 58 / React Native 0.88.1 is **unverified**. The Google library asks for React Native ≥ 0.76 with no upper bound. Its `compatibility.json` lists up to 0.87, and only for its 2.0.x line, so the pairing is untested, not unsupported. If a build fails, nothing further is built on the Google library until the architect decides.
 
 ## Spec Compliance
 
@@ -57,7 +68,7 @@ The Google library asks for React Native ≥ 0.76 with no upper bound. Its `comp
 - [x] Error text containing "cancel" is `unavailable` on every platform file (Phases 5–6).
 - [x] Deletion with Apple, one test per rule: cancel, 409, 502, 5xx, no answer, 404, and revoked-then-delete-fails (Phase 7; `delete-with-apple.test.ts`, `DeleteAccountScreen.apple.test.tsx`, `delete-with-apple.sequence.test.tsx`).
 
-**On real devices, against staging: none run yet.** These run after the EAS builds and the merge, per RELEASE.md's #466 section.
+**On real devices, against staging: none run yet.** These run after the native builds and the merge, per RELEASE.md's #466 section.
 
 - [ ] The `azp` record (O7): the first real Google sign-in on web, iPhone and Android each writes the role line. *Pending; lines to be copied here.*
 - [ ] The owner accepts Google's web button from screenshots (O8). *Pending.*
@@ -85,6 +96,7 @@ The plan's "Departures from the approved spec" table (rows 1–16) is the record
 - **Row 13 (Phase 5):** `submitProviderToken(provider, idToken)` replaces `loginWithProvider`, because Google's web button is callback-shaped.
 - **Row 14 (Phase 6):** `app.config.ts` removes the Apple entitlement that Expo's auto-applied plugin adds, unless `EXPO_PUBLIC_APPLE_SIGN_IN=true`.
 - **Row 15 (Phase 6):** the native code was written before the EAS builds ran. The build stop rule moved from phase 6 to the PR (above).
+- **Row 17 (review phase):** the builds became local builds on the owner's Mac (three cases, from `builder/spir-466` at 15f091e7), and then were not run. The owner approved the PR on 2026-12-15 without them. Row 15's condition was waived, not met, and the builds are owed before any native release.
 - **Row 16 (Phase 7):** Apple JS also loads on the delete page once `apple_linked` is `linked`, and no tap waits for it.
 
 Other changes against the plan:
@@ -393,7 +405,7 @@ Phase 8 was force-advanced by porch at its 3-iteration ceiling (8e363b37). Codex
 ### Review: the whole PR (Round 1)
 
 #### Codex (REQUEST_CHANGES)
-- **Concern**: Both EAS development builds are pending. → **N/A**: this is the PR's own first readiness condition, stated at the top of the PR and of this review. The PR stays a draft until both results are recorded.
+- **Concern**: Both EAS development builds are pending. → **N/A**: this is the PR's own first readiness condition, stated at the top of the PR and of this review. The PR stays a draft until both results are recorded. *(Later: the owner approved the PR on 2026-12-15 without any build; Departures row 17.)*
 - **Concern**: #477 has not merged, so its exports have not replaced the local handler and tally. → **N/A**: the PR's second readiness condition; the swap is a follow-up gated on #477.
 
 #### Claude (COMMENT)
@@ -489,7 +501,7 @@ No flaky tests encountered.
 
 ## Follow-up Items
 
-- **The two EAS development builds (O5)**, then the staging and device checks O7–O10 (RELEASE.md, #466 section).
+- **The three native development builds**, owed before any native release: Android; iPhone with the iOS id and Apple on; iPhone with nothing set (Departures row 17). Then the staging and device checks O7–O10 (RELEASE.md, #466 section).
 - **Staging questions** (Departures row 11):
   - whether Apple JS's `redirectURI` must share the page's origin;
   - whether Apple navigates to it in popup mode;

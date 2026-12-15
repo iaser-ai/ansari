@@ -589,10 +589,13 @@ and per environment: with no ids set, nothing changes.
 
 The Google sign-in library (`react-native-nitro-google-signin` 2.3.1) asks only for React Native
 ≥ 0.76, but its compatibility matrix (`compatibility.json`) lists versions up to 0.87, for 2.0.x,
-with no row for 2.3.x; this app runs 0.88.1, an untested pairing. **Before
-the first store build**, an EAS development build for Android and one for iPhone must pass, and
-their results go in `codev/reviews/466-google-and-apple-sign-in-end-t.md`; a failed build stops the
-release. An Expo or Google-library upgrade must pass the same two builds again.
+with no row for 2.3.x; this app runs 0.88.1, an untested pairing. **No native build of this
+work has been run** (the PR merged without one, by the owner's decision of 2026-12-15). **Before
+the first store build, or any binary carrying the new native modules**, three development builds
+must pass, on EAS or locally: Android; iPhone with `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and
+`EXPO_PUBLIC_APPLE_SIGN_IN=true`; iPhone with neither set. Record their results in
+`codev/reviews/466-google-and-apple-sign-in-end-t.md`. A failed build stops the release. An Expo or
+Google-library upgrade must pass the same three builds again.
 
 **The order, once per environment** (staging when the PR merges to `develop`, production at the
 promotion that carries it):
