@@ -17,10 +17,10 @@ plan_phases:
     status: complete
   - id: phase_5
     title: Thread, share and service-key routes report through the module
-    status: in_progress
+    status: complete
   - id: phase_6
     title: Engine and lib report through the module
-    status: pending
+    status: in_progress
   - id: phase_7
     title: Auth-service layer and middleware
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: phase_9
     title: Fixed wording for failure answers
     status: pending
-current_plan_phase: phase_5
+current_plan_phase: phase_6
 gates:
   spec-approval:
     status: approved
@@ -49,11 +49,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T09:50:02.018Z'
+updated_at: '2026-12-15T09:50:36.168Z'
 force_advanced:
   phase: plan
   iteration: 1
@@ -73,6 +73,8 @@ context_refreshes:
   - boundary: plan-phase:phase_5
     at: '2026-12-15T09:24:25.579Z'
     acknowledged_at: '2026-12-15T09:24:39.561Z'
+  - boundary: plan-phase:phase_6
+    at: '2026-12-15T09:50:35.725Z'
 pr_history:
   - phase: implement
     pr_number: 493
