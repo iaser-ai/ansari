@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findShareById, createThreadSnapshot } from '@/lib/db/shares';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import type { ContentBlock } from '@/db/schema/messages';
 
@@ -17,7 +20,7 @@ function formatMessageContent(content: ContentBlock[]): string | ContentBlock[] 
 }
 
 // GET /api/v2/share/[id] - Get shared thread content (public endpoint)
-export async function GET(request: NextRequest, context: RouteContext) {
+export const GET = withReporting(PLACES.shareGet, async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
 
@@ -39,14 +42,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       created_at: share.createdAt?.toISOString(),
     });
   } catch (error) {
-    console.error('Get share error:', error);
-    return createErrorResponse('Failed to get shared content', 500);
+    return failureAnswer(
+      PLACES.shareGet,
+      { error, logAs: 'Get share error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to get shared content'
+    );
   }
-}
+});
 
 // POST /api/v2/share/[id] - Create a shareable link for a thread
 // Note: [id] here is the thread ID, not the share ID
-export async function POST(request: NextRequest, context: RouteContext) {
+export const POST = withReporting(PLACES.sharePost, async function POST(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -67,7 +74,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       created_at: share.createdAt?.toISOString(),
     });
   } catch (error) {
-    console.error('Create share error:', error);
-    return createErrorResponse('Failed to create share link', 500);
+    return failureAnswer(
+      PLACES.sharePost,
+      { error, logAs: 'Create share error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to create share link'
+    );
   }
-}
+});

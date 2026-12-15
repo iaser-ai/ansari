@@ -2,6 +2,10 @@ import { NextRequest } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { logLine } from '@/lib/report';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import {
   createMessageIfThreadExists,
@@ -61,7 +65,7 @@ function stripJsonFence(text: string): string {
 }
 
 // POST /api/v2/chat/complete - Non-streaming endpoint for WhatsApp
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.chatCompletePost, async function POST(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -107,7 +111,7 @@ export async function POST(request: NextRequest) {
     // without a model call; the notice is stored, as the thread route stores its own.
     const history = assessHistory(messageHistory);
     if (history.verdict === 'block') {
-      console.warn('[chat-complete] thread history over block threshold', {
+      logLine('warn', '[chat-complete] thread history over block threshold', {
         threadId,
         estimatedTokens: history.estimatedTokens,
       });
@@ -251,16 +255,22 @@ export async function POST(request: NextRequest) {
         }
       }
     } catch (error) {
-      logError('[chat-complete] stream error', error);
-      Sentry.captureMessage('chat-complete stream error', { level: 'error', extra: errorSummary(error) });
-      return createErrorResponse('Failed to process chat message', 500);
+      return failureAnswer(
+        PLACES.chatCompletePost,
+        { error, logAs: '[chat-complete] stream error' },
+        { shape: 'detail', status: 500 },
+        'Failed to process chat message'
+      );
     }
 
     // If we get here, something went wrong
     return createErrorResponse('Unexpected end of stream', 500);
   } catch (error) {
-    logError('[chat-complete] error', error);
-    Sentry.captureMessage('chat-complete request error', { level: 'error', extra: errorSummary(error) });
-    return createErrorResponse('Failed to process chat message', 500);
+    return failureAnswer(
+      PLACES.chatCompletePost,
+      { error, logAs: '[chat-complete] error' },
+      { shape: 'detail', status: 500 },
+      'Failed to process chat message'
+    );
   }
-}
+});

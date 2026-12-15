@@ -1,6 +1,6 @@
 // Failure-answer pins (spec 479, phase 1): the list names every route file,
 // so a route added later is either listed with its answers or fails here.
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -35,6 +35,30 @@ describe('failure answers: inventory', () => {
       if (entry.answers === 'listed') expect(count, directory).toBeGreaterThan(0);
       else expect(count, directory).toBe(0);
     }
+  });
+
+  it('every handler a route file exports is exported through the wrapper, at a place of its own', () => {
+    const METHOD = '(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)';
+    const exported = new RegExp(`^export\\s+(?:async\\s+function|function|const|let|var)\\s+(${METHOD})\\b`, 'gm');
+    const wrapped = new RegExp(`^export const (${METHOD}) = withReporting\\(PLACES\\.(\\w+), `, 'gm');
+    const places: string[] = [];
+    let handlers = 0;
+    for (const directory of onDisk) {
+      const source = readFileSync(path.join(API_DIR, directory, 'route.ts'), 'utf8');
+      const methods = [...source.matchAll(exported)].map((match) => match[1]);
+      const viaWrapper = [...source.matchAll(wrapped)];
+      expect(methods.length, directory).toBeGreaterThan(0);
+      expect(viaWrapper.map((match) => match[1]), directory).toEqual(methods);
+      for (const [, method, key] of viaWrapper) {
+        const place = (PLACES as Record<string, string>)[key];
+        // The place is the handler's own method and route pattern.
+        expect(place, `${method} ${directory}`).toBe(`${method} /api/${decodeURIComponent(directory)}`);
+        places.push(place);
+      }
+      handlers += methods.length;
+    }
+    expect(handlers).toBe(33);
+    expect(new Set(places).size).toBe(33);
   });
 
   it('names a place only for a listed answer, and only a place of the table', () => {

@@ -43,6 +43,10 @@ import { createThread, createMessage } from '@/lib/db/threads';
 import { clientOwnerId } from '@/lib/db/client-owners';
 import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
+import { logLine, report } from '@/lib/report';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import type { ContentBlock } from '@/db/schema/messages';
 import { config } from '@/lib/config';
 
@@ -139,7 +143,12 @@ function keyRefusal(check: Exclude<ApiKeyCheck, { verdict: 'valid' }>): NextResp
     case 'refused':
       return openAIError('Invalid or missing API key.', 401, 'invalid_request_error', 'invalid_api_key');
     case 'unverified':
-      return openAIError('Authentication service unavailable.', 503, 'server_error', 'auth_unavailable');
+      return failureAnswer(
+        PLACES.serviceKeyVerify,
+        { condition: 'KeyVerifyUnavailable' },
+        { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
+        'Authentication service unavailable.'
+      );
     case 'limited':
       return check.limit === 'budget'
         ? openAIError(
@@ -250,7 +259,7 @@ function extractLetter(text: string): string {
   return match ? match[1] : text.trim();
 }
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+export const POST = withReporting(PLACES.chatCompletionsPost, async function POST(request: NextRequest): Promise<NextResponse> {
   // The per-IP cap has already run, in the service-wide middleware
   // (`src/middleware.ts`), before this call to apps/auth can be made.
   const check = await checkApiKey(request, ROUTE);
@@ -313,11 +322,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const provider =
     requestedModel === INKLING_MODEL_ID ? ('inkling' as const) : config.primaryBackend;
   if (provider === 'inkling' && !isInklingConfigured()) {
-    return openAIError(
-      `Model '${INKLING_MODEL_ID}' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).`,
-      503,
-      'server_error',
-      'inkling_not_configured'
+    return failureAnswer(
+      PLACES.chatCompletionsPost,
+      { condition: 'ModelNotConfigured' },
+      { shape: 'openai-error', status: 503, type: 'server_error', code: 'inkling_not_configured' },
+      `Model '${INKLING_MODEL_ID}' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).`
     );
   }
 
@@ -336,7 +345,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // long is refused as invalid input rather than sent to a model.
   const history = assessHistory(facilitatorMessages);
   if (history.verdict === 'block') {
-    console.warn('[history-limit] request refused', {
+    logLine('warn', '[history-limit] request refused', {
       route: 'chat-completions',
       estimatedTokens: history.estimatedTokens,
     });
@@ -376,21 +385,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return thread.id;
     });
   } catch (err) {
-    console.error('[chat-completions] failed to log inbound messages:', err);
-    Sentry.captureException(err);
+    report(PLACES.chatCompletionsInboundLog, err, { logAs: '[chat-completions] failed to log inbound messages:' });
   }
 
   let result: { text: string; usage?: NonNullable<FacilitatorStreamEvent['usage']> };
   try {
     result = await collectResponse(facilitatorMessages, provider);
   } catch (err) {
-    console.error('[chat-completions] facilitator error:', err);
-    Sentry.captureException(err);
-    return openAIError(
-      err instanceof Error ? err.message : 'Internal facilitator error.',
-      500,
-      'server_error',
-      'facilitator_failed'
+    return failureAnswer(
+      PLACES.chatCompletionsPost,
+      { error: err, logAs: '[chat-completions] facilitator error:' },
+      { shape: 'openai-error', status: 500, type: 'server_error', code: 'facilitator_failed' },
+      err instanceof Error ? err.message : 'Internal facilitator error.'
     );
   }
 
@@ -411,8 +417,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         totalTokens: result.usage?.totalTokenCount ?? null,
       });
     } catch (err) {
-      console.error('[chat-completions] failed to log assistant message:', err);
-      Sentry.captureException(err);
+      report(PLACES.chatCompletionsAssistantLog, err, {
+        logAs: '[chat-completions] failed to log assistant message:',
+      });
     }
   }
 
@@ -445,12 +452,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   };
 
   return NextResponse.json(responseBody, { status: 200 });
-}
+});
 
 // Health check: GET responds with a tiny JSON body so a client
 // can verify the route exists before doing any auth-sensitive call. It takes
 // no key and makes no call to apps/auth.
-export async function GET(): Promise<NextResponse> {
+export const GET = withReporting(PLACES.chatCompletionsGet, async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
       object: 'endpoint',
@@ -460,4 +467,4 @@ export async function GET(): Promise<NextResponse> {
     },
     { status: 200 }
   );
-}
+});

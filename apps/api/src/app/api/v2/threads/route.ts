@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import { findThreadsByUser, createThread } from '@/lib/db/threads';
 import { getClientId } from '@/lib/attribution';
 
 // GET /api/v2/threads - List user's threads
-export async function GET(request: NextRequest) {
+export const GET = withReporting(PLACES.threadsGet, async function GET(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -27,10 +30,14 @@ export async function GET(request: NextRequest) {
       }))
     );
   } catch (error) {
-    console.error('List threads error:', error);
-    return createErrorResponse('Failed to list threads', 500);
+    return failureAnswer(
+      PLACES.threadsGet,
+      { error, logAs: 'List threads error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to list threads'
+    );
   }
-}
+});
 
 const createThreadSchema = z.object({
   name: z.string().optional(),
@@ -38,7 +45,7 @@ const createThreadSchema = z.object({
 });
 
 // POST /api/v2/threads - Create a new thread
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.threadsPost, async function POST(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -82,7 +89,11 @@ export async function POST(request: NextRequest) {
       updated_at: thread.updatedAt?.toISOString(),
     });
   } catch (error) {
-    console.error('Create thread error:', error);
-    return createErrorResponse('Failed to create thread', 500);
+    return failureAnswer(
+      PLACES.threadsPost,
+      { error, logAs: 'Create thread error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to create thread'
+    );
   }
-}
+});

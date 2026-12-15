@@ -450,7 +450,13 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     expect(verdictsRecorded()).toEqual(['unverified']);
     expect(verdictLines()).toEqual([{ verdict: 'unverified' }]);
     expect(consoleSpies[1]).toHaveBeenCalledWith('[api-key] chat-completions key verify unavailable', { status });
-    expect(captureException).not.toHaveBeenCalled();
+    // The 503 is reported at the key-verify place, as a named condition: every
+    // event sent for it carries that place and nothing of the request.
+    expect(consoleSpies[2]).toHaveBeenCalledWith('service-key verify failed:', { name: 'KeyVerifyUnavailable' });
+    for (const [error, hint] of captureException.mock.calls) {
+      expect((error as Error).message).toBe('service-key verify');
+      expect(hint).toEqual({ level: 'error', tags: { 'server-error': 'service-key verify' }, extra: { suppressed: expect.any(Number) } });
+    }
     // Nothing that is not a rate answer is remembered.
     expect(limitedKeyHashes()).toEqual([]);
   });

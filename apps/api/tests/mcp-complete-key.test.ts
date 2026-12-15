@@ -450,7 +450,12 @@ describe.each(['POST', 'GET'] as const)('%s, enforce mode', (method) => {
     expect(res.json()).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[ai-skill] mcp-complete key verify unavailable', { status });
+    // The outage is reported at the key-verify place: the line is the reporter's, with the status as its field.
+    expect(consoleSpies[2]).toHaveBeenCalledWith(
+      '[ai-skill] mcp-complete key verify unavailable',
+      { name: 'AuthServiceUnavailableError' },
+      { status }
+    );
     // Enforce mode fails closed quietly: the warning is log-only's.
     expect(captureMessage).not.toHaveBeenCalled();
   });
@@ -461,7 +466,11 @@ describe.each(['POST', 'GET'] as const)('%s, enforce mode', (method) => {
     expect(res.status).toBe(503);
     expect(res.json()).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[ai-skill] mcp-complete key verify unavailable', { status: null });
+    expect(consoleSpies[2]).toHaveBeenCalledWith(
+      '[ai-skill] mcp-complete key verify unavailable',
+      { name: 'AuthServiceUnavailableError' },
+      { status: null }
+    );
   });
 
   it(`scenario 7: apps/auth slower than ${AUTH_SERVICE_TIMEOUT_MS} ms → 503 at the timeout, not before`, async () => {

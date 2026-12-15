@@ -24,15 +24,38 @@ export const PLACES = Object.freeze({
   usersMeDelete: 'DELETE /api/v2/users/me',
   usersRefreshTokenPost: 'POST /api/v2/users/refresh_token',
   usersRegisterPost: 'POST /api/v2/users/register',
+  threadsGet: 'GET /api/v2/threads',
+  threadsPost: 'POST /api/v2/threads',
+  threadGet: 'GET /api/v2/threads/[id]',
+  threadPatch: 'PATCH /api/v2/threads/[id]',
+  threadPost: 'POST /api/v2/threads/[id]',
+  threadDelete: 'DELETE /api/v2/threads/[id]',
+  threadChatPost: 'POST /api/v2/threads/[id]/chat',
+  threadDocumentsGet: 'GET /api/v2/threads/[id]/documents',
+  threadNamePost: 'POST /api/v2/threads/[id]/name',
+  threadSharePost: 'POST /api/v2/threads/[id]/share',
+  shareGet: 'GET /api/v2/share/[id]',
+  sharePost: 'POST /api/v2/share/[id]',
+  shareDocumentsGet: 'GET /api/v2/share/[id]/documents',
+  chatCompletePost: 'POST /api/v2/chat/complete',
+  chatCompletionsPost: 'POST /api/v1/chat/completions',
+  chatCompletionsGet: 'GET /api/v1/chat/completions',
+  mcpCompletePost: 'POST /api/v2/mcp-complete',
+  mcpCompleteGet: 'GET /api/v2/mcp-complete',
 
   // Shared: one place for every route that answers the same failure, so an
   // outage of what they share is one event in a window, not one per route.
   /** apps/auth could not answer a `/v2/users` layer call. */
   authService: 'auth-service',
+  /** apps/auth could not verify a service key. */
+  serviceKeyVerify: 'service-key verify',
 
   // Caught failures that answer no 5xx.
   /** The auth half of an account deletion failed; it is retried later. */
   accountDeleteAuthPending: 'account-delete auth-pending',
+  /** The record of a chat-completions request could not be written; the caller is still answered. */
+  chatCompletionsInboundLog: 'chat-completions inbound-log',
+  chatCompletionsAssistantLog: 'chat-completions assistant-log',
 } as const satisfies Record<string, string>);
 
 declare const uncaughtBrand: unique symbol;

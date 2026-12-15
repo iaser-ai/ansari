@@ -1,6 +1,8 @@
 // Failure-answer pins (spec 479, phase 1): the non-streaming answer route.
 import { beforeEach, vi } from 'vitest';
 
+vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
+
 const runFacilitator = vi.fn();
 vi.mock('@/lib/facilitator/agent', () => ({ runFacilitator: (...args: unknown[]) => runFacilitator(...args) }));
 

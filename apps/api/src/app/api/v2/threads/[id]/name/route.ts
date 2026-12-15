@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import { updateThread } from '@/lib/db/threads';
 
@@ -13,7 +16,7 @@ const renameSchema = z.object({
 });
 
 // POST /api/v2/threads/[id]/name - Rename a thread
-export async function POST(request: NextRequest, context: RouteContext) {
+export const POST = withReporting(PLACES.threadNamePost, async function POST(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -43,7 +46,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       thread_name: thread.name,
     });
   } catch (error) {
-    console.error('Rename thread error:', error);
-    return createErrorResponse('Failed to rename thread', 500);
+    return failureAnswer(
+      PLACES.threadNamePost,
+      { error, logAs: 'Rename thread error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to rename thread'
+    );
   }
-}
+});

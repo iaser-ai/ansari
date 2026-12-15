@@ -2,6 +2,8 @@
 // key, `/v1/chat/completions` and `/v2/mcp-complete`.
 import { beforeEach, vi } from 'vitest';
 
+vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
+
 const checkApiKey = vi.fn();
 vi.mock('@/lib/auth-service/api-key-gate', () => ({
   checkApiKey: (...args: unknown[]) => checkApiKey(...args),

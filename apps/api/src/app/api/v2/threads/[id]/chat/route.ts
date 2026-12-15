@@ -2,6 +2,9 @@ import { NextRequest } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import { findThreadById, createMessage, findMessagesByThread, persistOrphanToolCalls } from '@/lib/db/threads';
 import { getClientId } from '@/lib/attribution';
@@ -26,7 +29,7 @@ const SSE_HEADERS = {
 };
 
 // POST /api/v2/threads/[id]/chat - Send a message and get streaming response
-export async function POST(request: NextRequest, context: RouteContext) {
+export const POST = withReporting(PLACES.threadChatPost, async function POST(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -234,8 +237,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return new Response(stream, { headers: SSE_HEADERS });
   } catch (error) {
-    console.error('Chat error:', error);
-    Sentry.captureException(error);
-    return createErrorResponse('Failed to process chat message', 500);
+    return failureAnswer(
+      PLACES.threadChatPost,
+      { error, logAs: 'Chat error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to process chat message'
+    );
   }
-}
+});

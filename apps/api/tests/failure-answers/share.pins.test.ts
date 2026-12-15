@@ -1,6 +1,8 @@
 // Failure-answer pins (spec 479, phase 1): the share routes.
 import { beforeEach, vi } from 'vitest';
 
+vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
+
 const requireUser = vi.fn();
 vi.mock('@/lib/auth/require-user', () => ({ requireUser: (...args: unknown[]) => requireUser(...args) }));
 
