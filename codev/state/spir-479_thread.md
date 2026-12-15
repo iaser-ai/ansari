@@ -652,3 +652,119 @@ the build, on `4990eefc` (source identical to `570034a8`), on this Windows machi
 
 What this does not show: the Linux image (the owner's Docker builds in phase 8 do), and
 Railway's edge in front of it.
+
+## Phase 8: standing checks, the eval phrase test and the docs (2026-12-15)
+
+Code `75b9b49f`. Porch's build and tests checks passed on it.
+
+**The three scans** (`apps/api/tests/source-scan/reporting-scan.test.ts`, on the
+TypeScript parser, so a word in a comment or a string is not a hit). Hit counts on the
+tree, as the test prints them:
+
+- files: 82 server files (76 outside `lib/report`), 2 client components skipped (named
+  exactly in the test: the two admin analytics files);
+- scan 1, `console` and Sentry's sending calls outside `lib/report`: 0 hits in 76 files
+  (3 inside `lib/report/index.ts`, where they belong, which shows the scan sees them);
+- scan 2, handlers not exported through `withReporting`: 0 hits in 24 route files, 33
+  wrapped handlers; the middleware is `withReportingSync`;
+- scan 3, a 5xx answer or a stream failure built outside `lib/report`: 0 hits in 76
+  files (2 in `lib/report/answers.ts`, the builder).
+
+Scan 1 allows `Sentry.setTag`, `setUser` and `withScope`: they put context on the scope
+and send nothing (the plan's rule names `console.*`, `capture*` and `addBreadcrumb`).
+It also catches a send imported by name, an alias of the namespace, and `console` taken
+as a value. Scan 2 requires the wrapper to be imported under its own name from
+`@/lib/report/route`. Scan 3's limit is stated in the file: a status held in a variable
+is not text the scan can read; the wrapper sees that at run time and the suite guard
+fails the test.
+
+Each scan: 15, 12 and 14 planted lines caught; 12, 6 and 17 near-misses passed. On the
+real tree, one line planted in `health/route.ts` per scan, each red, then restored:
+a `console.error` (scan 1), an unwrapped `export async function POST` (scan 2), a
+`NextResponse.json(…, { status: 503 })` (scan 3).
+
+**The suite guard** (`apps/api/tests/setup/unreported-guard.ts`, in `setupFiles`). After
+each test it fails when the count in `lib/report/unreported.ts` moved by another number
+than the test declared with `expectUnreportedAnswers(n)` (none declared means 0). It
+loads only that leaf, by a dynamic import in each hook, so a test that resets the
+modules is still read (12 files do). Stated limit: two resets in one test with the 5xx
+between them.
+
+- First full run of the api suite with the guard: it failed exactly seven cases, all
+  in `tests/report/route.test.ts`, the ones that make a wrapped handler answer a 5xx
+  without the helper on purpose. Each now declares its number. No other test in the
+  suite makes such an answer.
+- Its own test (`tests/setup/unreported-guard.test.ts`) runs a fixture file in a nested
+  run through the suite's own configuration: a hand-built 5xx fails; the same declared
+  passes; a helper-built 5xx passes; one declared and none made fails; a declaration
+  does not carry to the next test; a 5xx after a module reset fails.
+- Reverts, each red then green: the `setupFiles` line removed (two cases fail); the
+  comparison blunted (the nested case fails); the guard made to load the report module
+  itself (the isolation case fails: the test's partial `@sentry/nextjs` mock is no
+  longer what the module calls). A bare import of `@sentry/nextjs` in the guard does
+  NOT fail that case on this vitest: the mock still applies. The rule that the guard
+  imports only the leaf is kept all the same.
+
+**The eval phrase test** (`apps/eval/tests/log-phrases.test.ts`): apps/api's real
+`runFacilitator` and real Gemini client over a scripted SDK, inside `withLogCapture`,
+counted by `requestEvents`. Five cases: nothing to report, an empty final retried, a
+503 before the first token retried, a repetition cut, a budget synthesis; each asserts
+the whole `RequestEvents` value and the number of streams opened. Only the SDK and the
+search tools are replaced. Reverts: each of the four phrases reworded in turn in
+`agent.ts` / `gemini-client.ts` made its own case fail, and only that one; restored.
+No turbo input was added: the test reads `apps/api/lib`, already an input of
+`ansari-eval#test`, and the pin in `layer.test.ts` reads two package sources that are
+in the root `globalDependencies`.
+
+**Docs**: `codev/resources/arch.md` has a section "Error reporting (apps/api)" and a
+pointer in the auth section to the shared package; `apps/api/CLAUDE.md` and `AGENTS.md`
+say how the "no user content" convention is kept; `README.md` and
+`docs/self-hosting.md` describe nothing that changed (searched; their doc tests pass).
+The comment on CI's shared-packages step now says five packages and six tasks, which
+is what `turbo run lint typecheck --filter './packages/*' --dry=json` lists.
+`arch-critical.md` and the lessons files are for the review phase, as planned: the new
+arch.md section has no entry in the hot map until then.
+
+**Cold cache**, on `75b9b49f`, after `pnpm install --frozen-lockfile`, each its own
+command, one after the other, all `0 cached`:
+
+| `turbo run … --force` | `ansari-api...` | `ansari-auth...` | `ansari-eval` |
+|---|---|---|---|
+| lint | 3 of 3 | 4 of 4 | 1 of 1 |
+| typecheck | 3 of 3 | 4 of 4 | 1 of 1 |
+| build | 1 of 1 | 1 of 1 | (none) |
+| test (porch's check, forced, per leg) | 2059 tests | 1020 + 480 (`@ansari/auth`) + 19 (`@ansari/server-errors`) | 150 |
+
+The test legs pass against this machine's baseline of known Windows failures (#491,
+#492), which did not grow; CI is the proof for those files.
+
+**Image steps without Docker** (Docker is not installed here). For each service, a new
+directory holding exactly what its Dockerfile copies before the install (`git archive
+75b9b49f` of the three root files, the app's `package.json` and `packages/`), then the
+Dockerfile's commands:
+
+- api: `pnpm install --frozen-lockfile --filter ansari-api` exit 0;
+  `apps/api/node_modules/@ansari/server-errors` links to `packages/server-errors`; then
+  `apps/api` added and `pnpm --filter ansari-api build` under `.env.ci`: compiled, exit
+  0, the middleware built for the Node runtime.
+- auth: `pnpm install --frozen-lockfile --filter ansari-auth...` exit 0; then
+  `apps/auth` added and `pnpm --filter ansari-auth build` exit 0. `dist/index.mjs` holds
+  the package's code (`createServerErrorFloor`, `createFixedWindowTally`) and imports no
+  `@ansari/*` module.
+
+This is Windows and Node on the host, not `node:22-slim`. The real builds of both
+images are the owner's, at `75b9b49f` or a later head.
+
+**Where each guard's revert is recorded**, for the review: scrub and floor (phase 2
+"Revert check", phase 3 "Reverts"); backstop and report-once (phase 3 and phase 4
+"Reverts"); the wrapper fallback (phase 4, and the helper's report in the phase 5
+follow-up); the engine and the key gate (phases 6 and 7); the scans, the suite guard,
+the phrase test and the import pin (this entry and the one before).
+
+**One timeout under load**: in the first full run with the guard,
+`tests/cutover-docs.test.ts` ("the web flag ON and OFF checks …, run as written in
+bash") hit the 30 s limit while two other suites ran beside it on this machine. It
+passed alone and in porch's check. Named for the review's flaky list.
+
+CI on the head before this phase (`d3ff27d2`, which holds the pin commit): all 8
+checks green.
