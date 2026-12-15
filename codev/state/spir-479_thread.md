@@ -46,3 +46,8 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   changes, to the default.
 - Package-or-copy stays open for the owner. Reviewers re-run on the revised spec; raw
   review outputs stay uncommitted.
+- Second review of the revised spec: Codex and Claude both asked for changes, Gemini
+  skipped again. Answers in `479-specify-iter2-rebuttals.md`. Notable correction:
+  `apps/eval` reads this service's log lines by fixed phrase, so those phrases are kept
+  byte for byte and the module writes through the live `console`. Also: caught failures
+  that answer no 5xx get a place and the floor; name and code are passed only as tokens.
