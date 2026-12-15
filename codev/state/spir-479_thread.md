@@ -259,3 +259,49 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - The new package's tests ran in the `auth` job (19 passed), beside `packages/auth`
   (480) and `apps/auth` (36 files, 1020, `server-errors-sentry.test.ts` 23 of 23). The
   `api` job: 122 files, 1902 passed, 3 skipped.
+
+## 2026-12-15 — phase 3: the apps/api reporting module
+
+- `apps/api/lib/report/`: `index.ts` (`report`, `reportCondition`, `logLine`,
+  `diagnostic`, `errorShape`, `loggedValue`, `scrubbed`, `isReported`, `isBuiltHere`,
+  `createReporter`), `places.ts` (`PLACES`, empty until the code that reports at a place
+  adds it; `uncaughtPlace`), `backstop.ts`. No route or engine file calls it yet.
+  `lib/sentry-scrub.ts` runs the backstop after `scrubRequestEvent`;
+  `src/instrumentation.ts`'s `onRequestError` reports through the module.
+- Choices made while building, none of them a departure from the plan:
+  - `diagnostic` takes an optional fourth argument, `tags`: several of today's message
+    events carry tags, and keeping them as tags keeps their search in Sentry.
+  - `logLine`'s fields may be an `Error` itself, so a line that today prints
+    `{name, code}` after its text prints the same.
+  - A value a field may not hold (a function, a class instance, a cycle, nesting past 8)
+    is written as the word `[unsupported]`.
+  - The module writes the log line itself, with the caller's fields, and gives the
+    package's floor a writer that does nothing; the floor decides the event only.
+  - `onRequestError` sets on the scope what `Sentry.captureRequestError` set (method,
+    headers, the `nextjs` context, the transaction name), with one difference: the route
+    it names is the place's, so a route path that is not a pattern reaches no field. It
+    does not call Sentry's flush-on-response helper (internal to the SDK); the service is
+    a long-lived process and the transport sends on its own.
+  - `@sentry/nextjs` does not export `headersToDict`; the header values are joined here.
+  - No vitest alias was needed in `apps/api` or `apps/eval`.
+- The #333 suites pass with their assertions unedited (`tests/sentry/request-envelopes.ts`
+  gained one exported reader of sent events for the new files; nothing it asserted
+  moved). Checked as the plan asks: each of the three files calls `onRequestError` once,
+  at one place, so the floor holds nothing back and the item counts stand; the second
+  event in them is a raw capture, which the backstop leaves in place without its message;
+  the negative-control file still finds every fixture.
+- Tests: `tests/report/report.test.ts` (46), `tests/sentry/report-events.test.ts` (8),
+  `tests/sentry/report-backstop.test.ts` (5). With the three existing Sentry files: 7
+  files, 65 tests pass.
+- Reverts, each red then green (the 7 files above):
+  - the scrub (the raw error sent in place of the scrubbed one): 11 failed;
+  - the backstop (taken out of `beforeSend`): 2 failed;
+  - the mark (always report): 5 failed;
+  - the floor (always send): 6 failed;
+  - restored: 65 of 65 pass. Nothing of a revert is left.
+- Also run: `tsc --noEmit` and `eslint .` in `apps/api` (0 errors), the turbo inputs test,
+  the source scans, the phase 1 pins (15 files, 116 tests pass), `next build` with the
+  package in `transpilePackages` (compiled), `ansari-eval` typecheck.
+- `pnpm-lock.yaml`: one importer entry for `apps/api` (3 lines), accepted by
+  `pnpm install --frozen-lockfile`.
+- CI on the head before this phase (`3f45c8b5`): all eight checks pass.
