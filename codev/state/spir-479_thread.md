@@ -889,3 +889,19 @@ can be restored as a table entry at one call site.
   the shared package's only user; corrected.
 - No source or test file changed in this phase, so the proofs recorded at the phase 9
   head stand for the code. The real Docker builds stay the owner's, at the final head.
+
+## Review phase: the pull request review, round 1 (2026-12-15)
+
+- CI on `e9f40c75` (the review document): all eight checks pass.
+- Reviews: Codex asked for changes, Claude approved, Gemini skipped (CLI not installed).
+  Answers in `479-review-iter1-rebuttals.md`.
+- One code change, `51e18340`: `callSites` in `packages/server-errors` does not throw
+  for an error whose `stack` or `toString` throws when read; it gives no frames. The
+  wrapper would otherwise have thrown the accessor's own error in place of the scrubbed
+  one. Red with the fix reverted (one case in the package's tests, one in
+  `apps/api/tests/report/route.test.ts`), green restored; the package stays at 100%.
+  The package is in the middleware's import closure and in `apps/auth`'s bundle, so the
+  build proofs are repeated at this head (next entry). Hash sent to the architect.
+- Named in the review document after Claude's notes: the engine's `error` event inside
+  a stream is reported at the route's place (a departure from one criterion's wording,
+  kept); the scans' scope.

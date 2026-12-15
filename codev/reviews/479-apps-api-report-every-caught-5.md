@@ -220,6 +220,8 @@ auth half is still owed (`account-delete auth-pending`), and the 503 of
 - **The built middleware** was run under `next start` with
   `NODE_ENV=production` on Windows against pglite over the Postgres wire
   protocol, not in the Linux image and not behind Railway's edge.
+- **The scans read `apps/api/src` and `apps/api/lib`**, the scope the spec
+  sets. The Sentry config files and `apps/api/scripts/` are outside them.
 - **Scan 3 cannot read a status held in a variable.** The wrapper sees such an
   answer at run time and the suite guard fails the test that makes it. The
   guard's own limit: two module resets in one test with the 5xx between them.
@@ -260,9 +262,22 @@ auth half is still owed (`account-delete auth-pending`), and the 503 of
     goes through `pinGroup`, and the real engine on its own.
   - One wording had no way to be reached once the engine's text is typed, and
     is not in the table (it is among the four named above).
+- **Phase 6, the place of an engine failure inside a stream.** The spec asks
+  that a failure inside a stream be reported at the stream's place. The
+  engine's `error` event is reported at the route's place whether it comes
+  before or after the first byte; the empty answer and a throw inside the
+  stream are reported at the stream's place. So an engine failure before the
+  stream and one inside it share a window at that route. Built so on purpose
+  and pinned; named by the pull request review.
 - **After phase 9 (`c2676661`).** Two fingerprints in `.gitleaksignore`: the
   secret scan flagged two lines of the pins' table (`generic-api-key`), which
   security adjudicated as false positives.
+- **After the pull request review (`51e18340`).** `callSites` in the shared
+  package gives no frames, and does not throw, for an error whose `stack` or
+  `toString` throws when read. Without it the wrapper would have thrown the
+  accessor's own error in place of the scrubbed one. With the fix reverted,
+  one case of the package's tests and one of `tests/report/route.test.ts`
+  fail; restored, both pass.
 - **The local `tests` check.** Porch's check on this machine is an untracked,
   worktree-only override, authorised by the architect: the same legs as the
   root check, each run to the end, compared with the baseline above.
@@ -433,6 +448,33 @@ installed on this machine). No plan phase had a consultation (the default).
 - **Concern**: clean tree before the phase 2 commit → **Addressed**.
 - **Concern**: cut the same-text-twice test → **Rebutted**: it is the only
   check that fails if wording is chosen from the failure.
+
+### Review Phase (Round 1)
+
+#### Gemini
+- Lane skipped → **N/A**.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: the pull request is a draft and the Docker builds have not
+  been run → **Rebutted**: both are the owner's, by decision; stated under
+  "What is not tested".
+- **Concern**: scrubbing an escaped error can itself throw (a `stack` or
+  `toString` that throws) → **Addressed**: `51e18340`, with tests.
+- **Concern**: final-head CI could not be read → **N/A**: all eight checks
+  pass.
+
+#### Claude (APPROVE)
+- **Concern**: the engine's `error` event inside a stream is reported at the
+  route's place → **Addressed** in this document (a named departure); the
+  code is kept.
+- **Concern**: scan 1 does not read the Sentry config files or `scripts/` →
+  **Rebutted**: the spec's scope; named under "What is not tested".
+- **Concern**: the wrapper reports a 5xx the helper did not build even when
+  the handler reported → **Rebutted**: deliberate (plan, phase 9).
+- **Concern**: two table entries differ by a full stop → **Rebutted**: each
+  is an existing wording kept byte for byte, both pinned.
+- **Concern**: the type-level check is a source file; diagnostic events are
+  not floored → **N/A**: as planned; a follow-up item.
 
 ### Reviews outside porch
 
