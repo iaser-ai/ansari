@@ -1,9 +1,36 @@
 id: '479'
 title: apps-api-report-every-caught-5
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: Failure answer pins
+    status: in_progress
+  - id: phase_2
+    title: Shared server-errors package, adopted by apps/auth
+    status: pending
+  - id: phase_3
+    title: apps/api reporting module
+    status: pending
+  - id: phase_4
+    title: Route wrapper and answer helper, adopted by the user and account routes
+    status: pending
+  - id: phase_5
+    title: Thread, share and service-key routes report through the module
+    status: pending
+  - id: phase_6
+    title: Engine and lib report through the module
+    status: pending
+  - id: phase_7
+    title: Auth-service layer and middleware
+    status: pending
+  - id: phase_8
+    title: Standing checks, eval guard and docs
+    status: pending
+  - id: phase_9
+    title: Fixed wording for failure answers
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -22,11 +49,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T06:23:47.352Z'
+updated_at: '2026-12-15T06:23:51.803Z'
 force_advanced:
   phase: plan
   iteration: 1
