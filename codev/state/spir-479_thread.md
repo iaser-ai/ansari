@@ -598,3 +598,57 @@ Commit `e4a62d6d`.
   answers nothing itself, so CORS headers are as before; `requireUser`'s 401 path is
   not touched in this phase. The import-pin case of `layer.test.ts` does run here and
   passes. CI is the proof.
+
+## Phase 7 follow-up: the import pin's closure, and the built middleware (2026-12-15)
+
+Asked by security through the architect, after phase 7 (`570034a8`) was accepted.
+
+**The import pin (`4990eefc`, `apps/api/tests/auth/layer.test.ts` only).** The pin listed
+by hand the files the middleware loads and stopped at `lib/report`: `lib/log.ts` and
+`lib/error-response.ts`, which the report module imports, were neither pinned nor
+scanned. The test now walks the imports from `src/middleware.ts` itself (`from`, a bare
+`import`, `import()`, `require()`; `./`, `@/`, and the two source-only workspace modules)
+and fails when the set of files it reaches is not exactly the listed set. Fourteen
+files are listed, each with its exact imports and each held to the no-call scan: the
+eight from before, plus `lib/config.ts`, `lib/cors-headers.ts` (pinned before, now
+scanned too), `lib/log.ts`, `lib/error-response.ts`,
+`packages/server-errors/src/index.ts` and `packages/types/src/environment.ts`. The
+modules from outside the repository are pinned as one list (`@sentry/nextjs`,
+`next/navigation`, `next/server`, `node:async_hooks`, `node:crypto`, `node:net`, `zod`).
+Shown to fail, then restored: an import of `./db` added to `lib/log.ts` (24 files
+reached against 14 listed); a `fetch(` added to `lib/log.ts` (that file named as not
+clean). No source file changed.
+
+**The built middleware loads and limits.** The tests import source, so this was run on
+the build, on `4990eefc` (source identical to `570034a8`), on this Windows machine.
+
+- Runtime: **node**, not edge. `src/middleware.ts` declares `runtime: 'nodejs'`; the
+  build wrote `.next/server/middleware.js`, `functions-config-manifest.json` has
+  `"/_middleware": { "runtime": "nodejs", matchers: /api/:path* }`, and
+  `middleware-manifest.json` (the edge one) is empty. So `node:async_hooks`,
+  `node:crypto` and `node:net` load in the runtime that has them.
+- Build, from a cold cache (`.next` removed first), with the CI env:
+  `rm -rf .next && set -a && . ./.env.ci && set +a && NODE_ENV=production npx next build`
+  → `✓ Compiled successfully`, exit 0, all 26 API routes listed.
+- Start, production-shaped (boot check on; `ENVIRONMENT=staging`; the three auth
+  settings and `AUTH_LAYER_ORIGIN` set to an unused local address; the cap lowered so a
+  burst reaches it):
+  `NODE_ENV=production ENVIRONMENT=staging DATABASE_URL=postgresql://…@127.0.0.1:54329/postgres AUTH_URL=http://127.0.0.1:9 AUTH_JWT_ISSUER=http://127.0.0.1:9 AUTH_JWT_AUDIENCE=ansari-api AUTH_LAYER_ORIGIN=http://127.0.0.1:3479 API_IP_RATE_LIMIT_PER_MINUTE=20 npx next start -p 3479`
+  → `✓ Ready in 3.3s`.
+- The database behind the health probe: there is no Postgres and no Docker on this
+  machine, so it was pglite served over the Postgres wire protocol
+  (`@electric-sql/pglite-socket`'s `pglite-server --port=54329`, installed outside the
+  repository). The probe's `SELECT 1` ran through the real `pg` pool against it. It is
+  not a Postgres server; nothing else in this check depends on the database.
+- `curl -i /api/health -H 'X-Real-IP: 203.0.113.7'` → `200`,
+  `{"status":"ok","service":"ansari-backend",…}`, with the three CORS headers.
+- 25 × `GET /api/v2/threads`, no bearer, same `X-Real-IP` →
+  `401` × 20, then `429` × 5. The 429: `retry-after: 59`, the three CORS headers,
+  `{"detail":"Too many requests. Please try again later."}`.
+- After the burst: `/api/health` from the same IP → `200` (exempt); `/api/v2/threads`
+  from another IP → `401` (its own bucket).
+- The server's log held one line for the burst, written through the report module:
+  `[ip-rate-limit] refused { rule: 'anon', path: '/api/v2/threads' }`.
+
+What this does not show: the Linux image (the owner's Docker builds in phase 8 do), and
+Railway's edge in front of it.
