@@ -49,7 +49,13 @@
     // import. test/typecheck/lint do not walk `workspace:*` deps, so without
     // this entry editing the parser left ansari-api#typecheck at the same hash
     // and a warm cache replayed a stale result. Verified both directions.
-    "packages/types/src/**"
+    "packages/types/src/**",
+
+    // Same rule for @ansari/server-errors (#479): runtime code that apps/auth
+    // and packages/auth import (the scrubbed error and the floor on Sentry
+    // events). Without this entry an edit there leaves ansari-auth#typecheck
+    // at the same hash. Verified both directions.
+    "packages/server-errors/src/**"
   ],
 
   // Declared GLOBALLY rather than per-task, deliberately.

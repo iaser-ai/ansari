@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@ansari/auth": "workspace:*",
+    "@ansari/server-errors": "workspace:*",
     "@sentry/node": "^10.69.0",
     "bcrypt": "^6.0.0",
     "better-auth": "1.7.29",

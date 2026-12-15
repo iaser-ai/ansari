@@ -11,6 +11,7 @@
 // route (#314, #441) raises the same per-key kinds through the same factory,
 // once per service it serves, each with its own thresholds, message and tags.
 import { limits, serviceUsers } from '@ansari/auth';
+import { createFixedWindowTally, type FixedWindowTally } from '@ansari/server-errors';
 import * as Sentry from '@sentry/node';
 
 export type ListWalkAlert = {
@@ -223,29 +224,8 @@ export type KeyAlertOptions<A extends { kind: string }> = {
   now?: () => number;
 };
 
-/** Count one event in `name`'s fixed window; true the first time the count reaches `threshold`. */
-export type FixedWindowTally = (name: string, threshold: number) => boolean;
-
-/**
- * Fixed windows of `windowMs` per name, in process: a name's window starts at
- * its first event and ends `windowMs` later; the next event after that starts
- * a new one. Each window says true once, when its count reaches the threshold.
- */
-export function createFixedWindowTally(windowMs: number, now: () => number = Date.now): FixedWindowTally {
-  const windows = new Map<string, { start: number; count: number; fired: boolean }>();
-  return (name, threshold) => {
-    const at = now();
-    let window = windows.get(name);
-    if (!window || at - window.start >= windowMs) {
-      window = { start: at, count: 0, fired: false };
-      windows.set(name, window);
-    }
-    window.count += 1;
-    if (window.fired || window.count < threshold) return false;
-    window.fired = true;
-    return true;
-  };
-}
+// The fixed-window tally lives in @ansari/server-errors, which apps/api shares (#479).
+export { createFixedWindowTally, type FixedWindowTally };
 
 /** The shared core, plus the fixed-window tally a service's own kinds use. */
 type KeyAlertCore = KeyAlerts & { tally: FixedWindowTally };
