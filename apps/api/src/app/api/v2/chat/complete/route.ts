@@ -160,13 +160,14 @@ export async function POST(request: NextRequest) {
               return createErrorResponse('The model returned an empty answer. Please try again.', 500);
             }
 
+            // A turn that fell back to Inkling has no response schema, so its answer can be
+            // plain prose: text that is not JSON is the answer, as one message. JSON of the
+            // wrong shape is refused whichever model wrote it, or the user would be sent raw JSON.
             let parsedResponse: unknown;
             try {
               parsedResponse = JSON.parse(stripJsonFence(finalText));
             } catch (parseError) {
-              if (event.provenance?.provider === 'inkling') {
-                parsedResponse = { messages: [finalText.trim()] };
-              } else {
+              if (event.provenance?.provider !== 'inkling') {
                 logError('[chat-complete] failed to parse WhatsApp response', parseError);
                 Sentry.captureMessage('chat-complete failed to parse WhatsApp response', {
                   level: 'error',
@@ -182,6 +183,7 @@ export async function POST(request: NextRequest) {
                 });
                 return createErrorResponse('Failed to parse AI model response', 500);
               }
+              parsedResponse = { messages: [finalText.trim()] };
             }
 
             const validation = whatsappResponseSchema.safeParse(parsedResponse);
@@ -190,29 +192,20 @@ export async function POST(request: NextRequest) {
                 issueCount: validation.error.issues.length,
               });
               Sentry.captureMessage('chat-complete invalid response format', { level: 'error' });
-              if (event.provenance?.provider === 'inkling' && finalText.trim()) {
-                parsedResponse = { messages: [finalText.trim()] };
-              } else {
-                await persistOrphanToolCalls({
-                  threadId,
-                  reason: 'invalid_json',
-                  source: 'whatsapp',
-                  client,
-                  toolCalls: event.toolCalls,
-                  provenance: event.provenance,
-                });
-                return createErrorResponse('Invalid response format from AI model', 500);
-              }
-            }
-
-            const finalValidation = whatsappResponseSchema.safeParse(parsedResponse);
-            if (!finalValidation.success) {
+              await persistOrphanToolCalls({
+                threadId,
+                reason: 'invalid_json',
+                source: 'whatsapp',
+                client,
+                toolCalls: event.toolCalls,
+                provenance: event.provenance,
+              });
               return createErrorResponse('Invalid response format from AI model', 500);
             }
 
             // Count the warning within the 10-message cap (Amr, PR #446).
             // If warn verdict would exceed the cap, send only the first 10 parts.
-            const modelMessages = finalValidation.data.messages;
+            const modelMessages = validation.data.messages;
             const answer: string[] =
               history.verdict === 'warn'
                 ? [HISTORY_WARNING_MESSAGE, ...modelMessages].slice(0, MAX_WHATSAPP_MESSAGES)

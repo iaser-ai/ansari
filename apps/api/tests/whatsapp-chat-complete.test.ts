@@ -52,6 +52,7 @@ vi.mock('@/lib/attribution', () => ({
   getClientId: vi.fn().mockReturnValue('test-client'),
 }));
 
+import * as Sentry from '@sentry/nextjs';
 import { POST } from '../src/app/api/v2/chat/complete/route';
 import {
   HISTORY_BLOCK_MESSAGE,
@@ -427,6 +428,30 @@ describe('POST /api/v2/chat/complete', () => {
       expect(mockCreateMessage).toHaveBeenCalledWith(
         expect.objectContaining({ content: [{ type: 'text', text: 'A plain-text answer from the fallback model.' }] }),
         USER.id,
+      );
+      // A recovered turn is not a failure, so it must not alert as one
+      expect(Sentry.captureMessage).not.toHaveBeenCalled();
+      expect(mockPersistOrphanToolCalls).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no messages', '{"messages":[]}'],
+      ['another object', '{"answer":"Patience is sabr."}'],
+      ['a message that is not a string', '{"messages":["valid",42]}'],
+    ])('refuses Inkling JSON of the wrong shape (%s) instead of sending it raw', async (_name, finalText) => {
+      const toolCalls = [{ type: 'tool_use', id: 'tool-1', name: 'search_quran', input: {} }];
+      const provenance = { provider: 'inkling', modelId: 'thinkingmachines/inkling' };
+      mockRunFacilitator.mockImplementation(async function* () {
+        yield { type: 'done', data: '', finalText, toolCalls, provenance };
+      });
+
+      const response = await POST(makeRequest({ message: 'test' }));
+
+      expect(response.status).toBe(500);
+      expect(mockCreateMessage).not.toHaveBeenCalled();
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+      expect(mockPersistOrphanToolCalls).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'invalid_json', toolCalls, provenance }),
       );
     });
 
