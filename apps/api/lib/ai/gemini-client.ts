@@ -10,7 +10,7 @@
  * continueWithToolResult, buildHistoryFromMessages, GeminiResponse,
  * GeminiCallOptions, GeminiStreamEvent, GeminiToolCall, GeminiUsageMetadata.
  */
-import * as Sentry from '@sentry/nextjs';
+import { diagnostic, errorShape, logLine } from '../report';
 import {
   GoogleGenAI,
   ThinkingLevel,
@@ -396,7 +396,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * this one says it ANSWERED. Model ids and the call label only.
  */
 function logFallbackAnswered(label: string, primary: string, fallback: string): void {
-  console.warn(`[gemini] ${label}: answered by fallback ${fallback} (primary ${primary} did not answer)`);
+  logLine('warn', `[gemini] ${label}: answered by fallback ${fallback} (primary ${primary} did not answer)`);
 }
 
 /**
@@ -434,10 +434,10 @@ async function withRetry<T>(
       if (attempt < MAX_RETRIES) {
         const backoff = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** attempt);
         const delay = backoff + Math.floor(Math.random() * 0.3 * backoff);
-        console.warn(
-          `[gemini] ${label}: transient error on ${primary} (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms — ${
-            (error as Error)?.message?.slice(0, 140) ?? error
-          }`
+        logLine(
+          'warn',
+          `[gemini] ${label}: transient error on ${primary} (attempt ${attempt + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms`,
+          errorShape(error)
         );
         await new Promise((resolve) => setTimeout(resolve, delay));
       }
@@ -446,7 +446,8 @@ async function withRetry<T>(
 
   // Primary exhausted on transient errors — last resort: try the fallback model.
   if (fallback && fallback !== primary) {
-    console.warn(
+    logLine(
+      'warn',
       `[gemini] ${label}: ${primary} exhausted after ${MAX_RETRIES + 1} attempts, falling back to ${fallback}`
     );
     try {
@@ -650,13 +651,7 @@ async function streamWithRetry(
       // fullText length is not PII; never log the text itself. payloadCallCount
       // measures how often the guard co-occurs with function calls (issue #70).
       const summary = { label, chars: fullText.length, toolCalls: toolCalls.length, payloadCallCount };
-      console.warn('[gemini] repetition loop detected — stream cut early (issue #51)', summary);
-      Sentry.addBreadcrumb({
-        category: 'gemini',
-        level: 'warning',
-        message: 'repetition loop detected — stream cut early (issue #51)',
-        data: summary,
-      });
+      logLine('warn', '[gemini] repetition loop detected — stream cut early (issue #51)', summary);
     }
 
     // Stream ended without ever proving non-degenerate: a silent mid-stream
@@ -672,11 +667,8 @@ async function streamWithRetry(
     // and would mint a Vertex 400 on the turn's replay. Counts only, never content.
     if (payloadCallCount !== toolCalls.length) {
       const summary = { label, toolCallCount: toolCalls.length, payloadCallCount, repetitionCut };
-      console.warn('[gemini] functionCall/toolCalls desync — replayed history will mismatch (issue #70)', summary);
-      Sentry.captureMessage('gemini functionCall/toolCalls desync', {
-        level: 'warning',
-        extra: summary,
-      });
+      logLine('warn', '[gemini] functionCall/toolCalls desync — replayed history will mismatch (issue #70)', summary);
+      diagnostic('gemini functionCall/toolCalls desync', 'warning', summary);
     }
 
     return {
@@ -708,17 +700,18 @@ async function streamWithRetry(
       // bounded primary backoff-retries (a shared-quota 429 typically clears in
       // seconds), preserving the pre-#44 behavior for that config.
       if (isResourceExhausted(error) && hasDistinctFallback) {
-        console.warn(
+        logLine(
+          'warn',
           `[gemini] ${label}: 429 on ${primary} before first token — skipping primary retries, failing over to ${fallback}`
         );
         break;
       }
       if (attemptNum < MAX_RETRIES) {
         const delay = backoffDelayMs(attemptNum);
-        console.warn(
-          `[gemini] ${label}: transient error before first token on ${primary} (attempt ${attemptNum + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms — ${
-            (error as Error)?.message?.slice(0, 140) ?? error
-          }`
+        logLine(
+          'warn',
+          `[gemini] ${label}: transient error before first token on ${primary} (attempt ${attemptNum + 1}/${MAX_RETRIES + 1}), retrying in ${delay}ms`,
+          errorShape(error)
         );
         await sleep(delay);
       }
@@ -732,7 +725,7 @@ async function streamWithRetry(
   // hanging (issue #44). Non-429 errors surface on the first fallback attempt,
   // preserving the issue #41 single-attempt truncation/fallback behavior.
   if (!emitted && hasDistinctFallback) {
-    console.warn(`[gemini] ${label}: falling back to ${fallback}`);
+    logLine('warn', `[gemini] ${label}: falling back to ${fallback}`);
     for (let attemptNum = 0; attemptNum <= FALLBACK_MAX_RETRIES; attemptNum++) {
       try {
         const response = await attempt(fallback);
@@ -744,7 +737,8 @@ async function streamWithRetry(
         // Only a 429 is worth retrying on the fallback; anything else surfaces now.
         if (!isResourceExhausted(error) || attemptNum >= FALLBACK_MAX_RETRIES) throw error;
         const delay = backoffDelayMs(attemptNum);
-        console.warn(
+        logLine(
+          'warn',
           `[gemini] ${label}: 429 on fallback ${fallback} (attempt ${attemptNum + 1}/${FALLBACK_MAX_RETRIES + 1}), retrying in ${delay}ms`
         );
         await sleep(delay);

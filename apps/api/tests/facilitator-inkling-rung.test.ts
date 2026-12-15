@@ -244,19 +244,17 @@ describe('Inkling final fallback rung (issues #74/#79)', () => {
     expect(types).toContain('done');
     expect(types).not.toContain('error');
     expect(textOf(events)).toBe('Answer from Inkling.');
-    // Engagement breadcrumb, no PII (counters + finishReason only).
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
-      expect.objectContaining({
-        category: 'inkling',
-        message: expect.stringContaining('ladder escalated'),
-        data: expect.objectContaining({ finishReason: 'STOP', emptyFinalRetries: 2 }),
-      })
-    );
-    // The retry telemetry names Inkling as the next model.
+    // The engagement is the retry telemetry that names Inkling as the next model.
+    // No PII: counters and finishReason only.
     expect(Sentry.captureMessage).toHaveBeenCalledWith(
       'facilitator empty final completion (retrying)',
       expect.objectContaining({
-        extra: expect.objectContaining({ nextModel: 'thinkingmachines/Inkling' }),
+        extra: expect.objectContaining({
+          nextModel: 'thinkingmachines/Inkling',
+          finishReason: 'STOP',
+          // The count before this retry: the same-model retry was the first.
+          emptyFinalRetries: 1,
+        }),
       })
     );
   });
@@ -309,11 +307,15 @@ describe('Inkling final fallback rung (issues #74/#79)', () => {
     expect(types).toContain('done');
     expect(types).not.toContain('error');
     expect(textOf(events)).toBe('Answer from Inkling.');
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+    expect(Sentry.captureMessage).toHaveBeenCalledWith(
+      'facilitator empty final completion (retrying)',
       expect.objectContaining({
-        category: 'inkling',
-        message: expect.stringContaining('ladder escalated'),
-        data: expect.objectContaining({ finishReason: 'MALFORMED_RESPONSE', emptyFinalRetries: 2 }),
+        extra: expect.objectContaining({
+          nextModel: 'thinkingmachines/Inkling',
+          finishReason: 'MALFORMED_RESPONSE',
+          // The count before this retry: the same-model retry was the first.
+          emptyFinalRetries: 1,
+        }),
       })
     );
   });
@@ -406,18 +408,22 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(types).toContain('done');
     expect(types).not.toContain('error');
     expect(textOf(events)).toBe('Rescued answer.');
-    // Rescue breadcrumb: category 'inkling' but a message DISTINCT from the ladder's,
-    // so error-rescues and ladder-engagements are separable in Sentry. No query text.
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
-      expect.objectContaining({
-        category: 'inkling',
-        message: expect.stringContaining('rescued'),
-        data: expect.objectContaining({ error: expect.stringContaining('429') }),
-      })
-    );
-    expect(Sentry.captureMessage).toHaveBeenCalledWith(
-      'facilitator terminal Gemini error rescued on Inkling',
-      expect.objectContaining({ level: 'warning' })
+    // The rescue's event has a message DISTINCT from the ladder's, so error-rescues and
+    // ladder-engagements are separable in Sentry. It and its log line carry counters and
+    // the error's name, never its text.
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+    expect(Sentry.captureMessage).toHaveBeenCalledWith('facilitator terminal Gemini error rescued on Inkling', {
+      level: 'warning',
+      extra: { elapsedMs: expect.any(Number), iterations: 1, toolCallCount: 0, error: { name: 'Error' } },
+    });
+    expect(console.warn).toHaveBeenCalledWith('[facilitator] terminal Gemini error — rescuing on Inkling', {
+      elapsedMs: expect.any(Number),
+      iterations: 1,
+      toolCallCount: 0,
+      error: { name: 'Error' },
+    });
+    expect(JSON.stringify([vi.mocked(Sentry.captureMessage).mock.calls, vi.mocked(console.warn).mock.calls])).not.toContain(
+      '429'
     );
   });
 
@@ -436,7 +442,8 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(h.inklingCalls).toHaveLength(0);
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toBe('genuine LLM failure');
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toBe('genuine LLM failure');
   });
 
   it('TINKER_API_KEY unset → rescue skipped, error surfaces as before', async () => {
@@ -477,7 +484,9 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(h.inklingCalls).toHaveLength(1); // and no second rescue
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toMatch(/inkling/i);
+    // The text is the default; which model failed is in the error handed on for the report.
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toMatch(/inkling/i);
   });
 
   it('rescue engages mid-request too: a continuation failure after healthy tool rounds', async () => {
@@ -566,13 +575,14 @@ describe('an escalated request logs which model answered (issue #399)', () => {
     });
   });
 
-  it('a rescue that fails logs no answer: the error names Inkling instead', async () => {
+  it('a rescue that fails logs no answer: the error handed on for the report names Inkling instead', async () => {
     h.scripts = [errorRound('No response from Gemini for 60s - possible hang')];
     h.inklingScripts = [errorRound('[inkling] provider error in stream — invalid_request_error: too long')];
 
     const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
 
-    expect(events.find((e) => e.type === 'error')?.data).toBe(
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toBe(
       '[inkling] provider error in stream — invalid_request_error: too long'
     );
     expect(answeredLogs()).toHaveLength(0);
@@ -675,6 +685,8 @@ describe('forced Inkling primary — provider option (issue #74 amendment)', () 
     expect(h.calls).toHaveLength(0);
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toMatch(/inkling/i);
+    // The text is the default; which model failed is in the error handed on for the report.
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toMatch(/inkling/i);
   });
 });

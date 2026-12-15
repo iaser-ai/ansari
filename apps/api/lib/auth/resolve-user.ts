@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/nextjs';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db/index';
 import { findUserById, insertAppUserRow, isUniqueViolation } from '@/lib/db/users';
@@ -9,7 +8,8 @@ import {
   deleteAuthUser,
   getAuthAccount,
 } from '@/lib/auth-service/client';
-import { safeErrorMeta } from '@/lib/log';
+import { diagnostic, logLine, report } from '@/lib/report';
+import { PLACES } from '@/lib/report/places';
 
 /**
  * A verified JWT's `sub` → the user's `public.users` row (spec 300, "Two
@@ -29,11 +29,13 @@ import { safeErrorMeta } from '@/lib/log';
  * 4. apps/auth does not know the id, or the token's session has ended: refuse.
  *
  * `unavailable` means apps/auth could not answer step 3; callers fail closed.
+ * It carries the error for the caller to report where it answers: nothing is
+ * logged or reported for it here, so one failure is one report.
  */
 export type ResolveResult =
   | { kind: 'user'; user: User }
   | { kind: 'refused' }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable'; error: AuthServiceUnavailableError };
 
 const REFUSED: ResolveResult = { kind: 'refused' };
 
@@ -45,12 +47,8 @@ type RefusalReason = 'reserved-domain' | 'system-email' | 'email-conflict';
 /** Ids only: the email that collided is personal data and never logged. */
 function alertRefusal(reason: RefusalReason, sub: string, holderId: string | null): ResolveResult {
   const ids = { sub, holderId };
-  console.warn(`app row refused (${reason})`, ids);
-  Sentry.captureMessage(`auth user has no app row: ${reason}`, {
-    level: 'error',
-    tags: { reason },
-    extra: ids,
-  });
+  logLine('warn', `app row refused (${reason})`, ids);
+  diagnostic(`auth user has no app row: ${reason}`, 'error', ids, { reason });
   return REFUSED;
 }
 
@@ -68,7 +66,10 @@ async function completePendingDelete(sub: string, jwt: string): Promise<void> {
       .where(and(eq(deletedUsers.id, sub), isNull(deletedUsers.authDeletedAt)));
   } catch (err) {
     const status = err instanceof AuthServiceUnavailableError ? err.status : null;
-    console.warn('pending auth delete not completed', { sub, status, ...safeErrorMeta(err) });
+    report(PLACES.accountDeleteAuthPending, err, {
+      logAs: 'pending auth delete not completed',
+      fields: { sub, status },
+    });
   }
 }
 
@@ -117,10 +118,7 @@ export async function resolveUser(sub: string, jwt: string): Promise<ResolveResu
   try {
     profile = await getAuthAccount(sub, jwt);
   } catch (err) {
-    if (err instanceof AuthServiceUnavailableError) {
-      console.warn('profile fetch failed', { sub, status: err.status });
-      return { kind: 'unavailable' };
-    }
+    if (err instanceof AuthServiceUnavailableError) return { kind: 'unavailable', error: err };
     throw err;
   }
   if (!profile) return REFUSED;

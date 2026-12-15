@@ -3,8 +3,9 @@ import { withSentryConfig } from "@sentry/nextjs";
 import { API_CORS_HEADERS } from "./lib/cors-headers";
 
 const nextConfig: NextConfig = {
-  // @ansari/types exports raw `.ts` (no build step), so Next must compile it.
-  transpilePackages: ["@ansari/types"],
+  // @ansari/types and @ansari/server-errors export raw `.ts` (no build step),
+  // so Next must compile them.
+  transpilePackages: ["@ansari/types", "@ansari/server-errors"],
   // Lint runs as its own step (`pnpm lint`) and in CI; keep `next build`
   // decoupled from ESLint so the build gate isn't coupled to lint findings.
   eslint: {

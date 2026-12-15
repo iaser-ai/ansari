@@ -170,7 +170,7 @@ describe('limitThreadTurn', () => {
     for (const empty of [
       [{ type: 'done', data: '' }],
       [{ type: 'text', data: ' \n' }, { type: 'done', data: '' }],
-      [{ type: 'error', data: 'The model returned an empty answer. Please try again.' }],
+      [{ type: 'error', data: 'The model returned an empty answer. Please try again.', failure: { condition: 'EmptyFinalCompletion' } }],
     ] as FacilitatorStreamEvent[][]) {
       expect(await collect(limitThreadTurn([userOfTokens(150)], 'thread-1', runs(empty)))).toEqual(empty);
     }

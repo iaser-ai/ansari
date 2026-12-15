@@ -332,3 +332,22 @@ See `codev/reviews/466-google-and-apple-sign-in-end-t.md` for the full context.
 - **`vi.mock` intercepts `await import()`, not `require`.** Lazy native modules are loaded with `import()`. That way the tests can stub them, and an over-the-air bundle on an older binary evaluates none of them until a tap.
 - **`Number(null)` is 0.** A missing `X-Retry-After` header read as "retry now" until a test sent no header.
 - **A library's peer range and its compatibility matrix are different claims.** `react-native-nitro-google-signin` asks for React Native ≥ 0.76 with no ceiling, but its `compatibility.json` stops at 0.87, for an older minor. Name a pairing missing from both "untested", not "unsupported", and let a real build decide.
+
+
+## Error reporting (issue #479)
+
+See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
+
+- **A count asserted under a per-window limit must own its window.** Two tests asserted "one event" and passed only because an earlier test had used the window; alone they saw two. Reset the limiter before each test, and assert the exact count with the whole payload, never a loop over the calls (a loop passes with none).
+- **"Nothing was sent" needs a second witness.** A floor can hold an event back, so "no event" is true of a failure that was reported. Assert that no log line was written either, and keep a positive control in the same file.
+- **A type-level test lives where the typecheck reads.** `apps/api` excludes `tests/**` from `tsc` and vitest does not typecheck, so `@ts-expect-error` in a test file is a comment. Put the assertions in a source file nothing imports; an unused `@ts-expect-error` is then the failure. Prove it by removing the type's brand.
+- **A type holds typed code only.** A cast, untyped code or a test fixture passes any string. Where the value reaches a client, check it at run time as well and fall back to a fixed value.
+- **A package that counts another's log lines is a consumer no typecheck sees.** `apps/eval` counts `apps/api`'s lines by fixed phrase through a replaced `console`. Keep each phrase in the line's first string, write through the live `console` at each call, and drive the real code paths through the consumer's own capture in a test; reword each phrase in turn to see only its case fail.
+- **A guard in `setupFiles` imports a leaf, in each hook.** A setup file that imports a module with dependencies loads them ahead of a test file's mocks. Keep the state it reads in a file that imports nothing, and load it with a dynamic import inside the hook, so a test that resets the modules is still read.
+- **An import pin listed by hand stops where its author stopped.** The middleware's pin named the files it loads and missed two that a new import reached. Walk the imports from the entry file and fail when the set reached is not exactly the listed set.
+- **Replacing an SDK convenience drops what it did besides the obvious.** `Sentry.captureRequestError` also puts the request on the scope. The existing envelope suites, left unedited, are what showed whether the replacement kept it.
+- **Per-answer checks belong in the harness every pin file goes through.** Each answer's mocks live in its own file, and one file cannot load them all. Put the repeated checks in the shared function and add a test that every pin file calls it.
+- **Decide "fixed text or not" by behaviour.** Run an answer with two failures of different kinds and compare the texts. A reader's classification of the source is not a test.
+- **On Windows, check out LF before trusting a red suite.** `core.autocrlf=true` broke tests that compare bytes or hashes (37 failures became 19 with `core.autocrlf=false`, `core.eol=lf` in the worktree's own config). What still fails is a baseline of exact entries that only shrinks and never gains a test from a file the work touches; CI is the proof for those files.
+- **`pnpm install` re-resolves peers nobody touched.** After adding a workspace dependency, restore the lockfile, add only the importer entry, and prove it with `pnpm install --frozen-lockfile`.
+- **A secret scanner reads constant names.** A table of wording constants tripped `generic-api-key`. Have the finding adjudicated, then pin its fingerprints in `.gitleaksignore` in a group of their own.

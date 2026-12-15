@@ -1,6 +1,7 @@
 import { eq, and, desc, sql } from 'drizzle-orm';
-import * as Sentry from '@sentry/nextjs';
 import { db, type Executor } from './index';
+import { report } from '../report';
+import { PLACES } from '../report/places';
 import {
   threads,
   messages,
@@ -274,18 +275,12 @@ export async function persistOrphanToolCalls(data: {
       modelId: data.provenance?.modelId ?? null,
     });
   } catch (error) {
-    const e = error as { name?: string; code?: string };
-    const summary = {
-      threadId: data.threadId,
-      reason: data.reason,
-      recordCount: data.toolCalls.length,
-      name: e?.name,
-      code: e?.code,
-    };
-    console.error('[tool-calls] orphan persist failed', summary);
     // A lost orphan row is exactly the undercount this column exists to remove —
-    // surface it, at warning level (the user-facing error already fired).
-    Sentry.captureMessage('tool-calls orphan persist failed', { level: 'warning', extra: summary });
+    // surface it, at a place of its own (the user-facing error already fired).
+    report(PLACES.toolCallsOrphanPersist, error, {
+      logAs: '[tool-calls] orphan persist failed',
+      fields: { threadId: data.threadId, reason: data.reason, recordCount: data.toolCalls.length },
+    });
   }
 }
 

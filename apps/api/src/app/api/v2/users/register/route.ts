@@ -6,16 +6,13 @@ import { users } from '@/db/schema';
 import { insertAppUserRow } from '@/lib/db/users';
 import { CLIENT_HEADER, getClientId } from '@/lib/attribution';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import {
-  LEGACY_DETAIL,
-    mintJwt,
-  signUp,
-  tooManyRequestsResponse,
-  unavailableResponse,
-} from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, signUp, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy register over apps/auth (spec 300, plan phase 8). The order is the
 // legacy one, so registration is no oracle: validation (422, here) → reserved
@@ -36,7 +33,7 @@ const registerSchema = z.object({
   register_to_mail_list: z.boolean().optional().default(false),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.usersRegisterPost, async function POST(request: NextRequest) {
   const limited = limitLegacyRoute(request, 'register');
   if (limited) return limited;
 
@@ -87,11 +84,18 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Registration: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return unavailableResponse({
+        error,
+        logAs: 'Registration: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
-    // Sanitized metadata only: a driver error can embed the email or a hash.
-    console.error('Registration error:', safeErrorMeta(error));
-    return createErrorResponse('Registration failed', 500);
+    // Reported as its name and code only: a driver error can embed the email or a hash.
+    return failureAnswer(
+      PLACES.usersRegisterPost,
+      { error, logAs: 'Registration error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.registration
+    );
   }
-}
+});

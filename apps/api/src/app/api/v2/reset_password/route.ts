@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import {
-  LEGACY_DETAIL,
-    resetPassword,
-  tooManyRequestsResponse,
-  unavailableResponse,
-} from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, resetPassword, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy reset over apps/auth (spec 300, plan phase 8). apps/auth checks the
 // token before the strength (the legacy order), consumes it atomically, and
@@ -23,7 +21,7 @@ const resetSchema = z.object({
     .max(128, 'new_password must be at most 128 characters'),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.resetPasswordPost, async function POST(request: NextRequest) {
   const limited = limitLegacyRoute(request, 'reset_password');
   if (limited) return limited;
 
@@ -50,10 +48,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'success' });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Reset password: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return unavailableResponse({
+        error,
+        logAs: 'Reset password: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
-    console.error('Reset password error:', safeErrorMeta(error));
-    return createErrorResponse('Password reset failed', 500);
+    return failureAnswer(
+      PLACES.resetPasswordPost,
+      { error, logAs: 'Reset password error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.passwordReset
+    );
   }
-}
+});

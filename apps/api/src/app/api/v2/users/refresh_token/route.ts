@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import {
-  LEGACY_DETAIL,
-    mintJwt,
-  unavailableResponse,
-} from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy refresh over apps/auth (spec 300, plan phase 8): the refresh_token is
 // the Better Auth session token. It is exchanged for a fresh JWT and returned
@@ -20,7 +19,7 @@ const refreshSchema = z.object({
   refresh_token: z.string().min(1, 'Refresh token is required'),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.usersRefreshTokenPost, async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const parseResult = refreshSchema.safeParse(body);
@@ -41,10 +40,17 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Token refresh: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return unavailableResponse({
+        error,
+        logAs: 'Token refresh: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
-    console.error('Token refresh error:', safeErrorMeta(error));
-    return createErrorResponse('Token refresh failed', 500);
+    return failureAnswer(
+      PLACES.usersRefreshTokenPost,
+      { error, logAs: 'Token refresh error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.tokenRefresh
+    );
   }
-}
+});

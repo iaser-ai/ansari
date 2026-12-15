@@ -12,6 +12,9 @@ import type { PGlite } from '@electric-sql/pglite';
 const h = vi.hoisted(() => ({
   db: null as unknown,
   sentry: [] as { message: string; extra: unknown }[],
+  // Every message event whole, and every exception event: its name, message and hint.
+  messages: [] as unknown[][],
+  exceptions: [] as { name: string; message: string; hint: unknown }[],
 }));
 
 vi.mock('@/lib/db/index', () => ({
@@ -24,11 +27,16 @@ vi.mock('@/lib/db/index', () => ({
 vi.mock('@sentry/nextjs', () => ({
   captureMessage: (message: string, context: { extra?: unknown }) => {
     h.sentry.push({ message, extra: context?.extra });
+    h.messages.push([message, context]);
+  },
+  captureException: (error: Error, hint: unknown) => {
+    h.exceptions.push({ name: error.name, message: error.message, hint });
   },
   setUser: () => {},
 }));
 
 import { resolveUser } from '@/lib/auth/resolve-user';
+import { resetReportFloor } from '@/lib/report';
 import { getOrCreateSystemUser } from '@/lib/db/users';
 import { resetEnvCache } from '@/lib/config';
 import {
@@ -58,6 +66,10 @@ beforeEach(async () => {
   app = await migrateAppDb();
   h.db = appDrizzle(app);
   h.sentry.length = 0;
+  h.messages.length = 0;
+  h.exceptions.length = 0;
+  // Every test starts with the reporter's windows closed, so an event count is this test's own.
+  resetReportFloor();
   process.env.AUTH_URL = service.publicUrl;
   resetEnvCache();
 });
@@ -113,9 +125,15 @@ async function tombstone(id: string) {
 /** Every argument any console.warn call received, serialized. */
 function captureWarnings() {
   const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   return {
     text: () => JSON.stringify(spy.mock.calls),
-    restore: () => spy.mockRestore(),
+    /** The reporter's lines: a failure is written at error level. */
+    errorLines: () => errors.mock.calls,
+    restore: () => {
+      spy.mockRestore();
+      errors.mockRestore();
+    },
   };
 }
 
@@ -179,7 +197,22 @@ describe('scenario 9c: first-use app row', () => {
     const { id, jwt } = await signUpDirect(nextEmail('outage'));
     process.env.AUTH_URL = await deadUrl();
     resetEnvCache();
-    expect((await resolveUser(id, jwt)).kind).toBe('unavailable');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warns = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await resolveUser(id, jwt);
+      expect(result.kind).toBe('unavailable');
+      // The error is handed to the caller, which reports it where it answers; nothing is
+      // logged or sent here, so one failure is one report.
+      expect((result as { error?: Error }).error?.constructor.name).toBe('AuthServiceUnavailableError');
+      expect(errors).not.toHaveBeenCalled();
+      expect(warns).not.toHaveBeenCalled();
+      expect(h.exceptions).toEqual([]);
+      expect(h.messages).toEqual([]);
+    } finally {
+      errors.mockRestore();
+      warns.mockRestore();
+    }
     expect(await appUserCount()).toBe(0);
   });
 });
@@ -200,6 +233,13 @@ describe('scenario 9f: an email the app database already holds', () => {
       expect(h.sentry).toEqual([
         { message: 'auth user has no app row: email-conflict', extra: { sub: id, holderId: legacy.id } },
       ]);
+      // The whole event, exactly: a key added to its tags or its extra fails here.
+      expect(h.messages).toStrictEqual([
+        [
+          'auth user has no app row: email-conflict',
+          { level: 'error', extra: { sub: id, holderId: legacy.id }, tags: { reason: 'email-conflict' } },
+        ],
+      ]);
       expect(JSON.stringify(h.sentry)).not.toContain(email);
     } finally {
       warnings.restore();
@@ -219,6 +259,12 @@ describe('scenario 9f: an email the app database already holds', () => {
       expect(h.sentry).toEqual([
         { message: 'auth user has no app row: system-email', extra: { sub: id, holderId: system.id } },
       ]);
+      expect(h.messages).toStrictEqual([
+        [
+          'auth user has no app row: system-email',
+          { level: 'error', extra: { sub: id, holderId: system.id }, tags: { reason: 'system-email' } },
+        ],
+      ]);
     } finally {
       warnings.restore();
     }
@@ -237,6 +283,12 @@ describe('scenario 9f: an email the app database already holds', () => {
       expect(warnings.text()).not.toContain(email);
       expect(h.sentry).toEqual([
         { message: 'auth user has no app row: reserved-domain', extra: { sub: id, holderId: null } },
+      ]);
+      expect(h.messages).toStrictEqual([
+        [
+          'auth user has no app row: reserved-domain',
+          { level: 'error', extra: { sub: id, holderId: null }, tags: { reason: 'reserved-domain' } },
+        ],
       ]);
     } finally {
       warnings.restore();
@@ -328,7 +380,18 @@ describe('scenario 9a: tombstones', () => {
       expect(await authUserCount(target.id)).toBe(1);
       expect(await authUserCount(other.id)).toBe(1);
       expect((await tombstone(target.id)).auth_deleted_at).toBeNull();
-      expect(warnings.text()).toContain('NotTheSubjectError');
+      // The failed completion is reported once, at its own place: the error's name and
+      // the ids, nothing of the token.
+      expect(warnings.errorLines()).toEqual([
+        ['pending auth delete not completed', { name: 'NotTheSubjectError' }, { sub: target.id, status: null }],
+      ]);
+      expect(h.exceptions).toEqual([
+        {
+          name: 'NotTheSubjectError',
+          message: 'account-delete auth-pending',
+          hint: { level: 'error', tags: { 'server-error': 'account-delete auth-pending' }, extra: { suppressed: 0 } },
+        },
+      ]);
     } finally {
       warnings.restore();
     }

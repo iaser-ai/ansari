@@ -227,10 +227,12 @@ function toolTurnThenDone(text: string, toolCalls?: ToolCallRecord[], provenance
   };
 }
 
+// The engine's text for the user is a failure text (#489); the stand-in yields one of the engine's own.
+const ENGINE_TEXT = 'This is taking longer than expected. Please try again.';
 function toolTurnThenError(message: string, toolCalls?: ToolCallRecord[], provenance?: ModelProvenance) {
   return async function* () {
     yield { type: 'tool_use' as const, data: JSON.stringify({ name: 'search_mawsuah' }) };
-    yield { type: 'error' as const, data: message, toolCalls, provenance };
+    yield { type: 'error' as const, data: message, failure: { condition: 'ScriptedFailure' }, toolCalls, provenance };
   };
 }
 
@@ -273,10 +275,10 @@ describe('POST /api/v2/threads/[id] (web)', () => {
   });
 
   it('a facilitator error after tools → no assistant row, one orphan with reason error', async () => {
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('vertex exploded', RECORDS)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS)());
 
     const body = await readAll(await threadPost(webReq('q'), ctx));
-    expect(body).toContain('Error: vertex exploded');
+    expect(body).toContain(`Error: ${ENGINE_TEXT}`);
 
     expect(await assistantRows()).toHaveLength(0);
     const orphans = await orphanRows();
@@ -304,7 +306,7 @@ describe('POST /api/v2/threads/[id] (web)', () => {
   });
 
   it('history replay on the next turn is unaffected by an orphan row', async () => {
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('vertex exploded', RECORDS)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS)());
     await readAll(await threadPost(webReq('first'), ctx));
 
     mockRunFacilitator.mockImplementation(() => toolTurnThenDone('Answer.', RECORDS)());
@@ -382,12 +384,12 @@ describe('POST /api/v2/threads/[id]/chat (SSE)', () => {
   });
 
   it('a facilitator error after tools → orphan with reason error, error event on the wire unchanged', async () => {
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('vertex exploded', RECORDS)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS)());
 
     const body = await readAll(await chatPost(chatReq('q'), ctx));
     expect(body.split(SSE_HEARTBEAT).join('')).toBe(
       `data: ${JSON.stringify({ type: 'tool_call', name: 'search_mawsuah' })}\n\n` +
-        `data: ${JSON.stringify({ type: 'error', message: 'vertex exploded' })}\n\n`
+        `data: ${JSON.stringify({ type: 'error', message: ENGINE_TEXT })}\n\n`
     );
 
     expect(await assistantRows()).toHaveLength(0);
@@ -437,11 +439,11 @@ describe('POST /api/v2/mcp-complete (ai-skill)', () => {
   });
 
   it('a facilitator error after tools → orphan with reason error, and the 500 contract is unchanged', async () => {
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('Gemini API timeout', RECORDS)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS)());
 
     const res = await mcpPost(mcpReq('q'));
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: 'Gemini API timeout' });
+    expect(await res.json()).toEqual({ error: ENGINE_TEXT });
 
     expect(await assistantRows()).toHaveLength(0);
     const orphans = await orphanRows();
@@ -516,7 +518,7 @@ describe('per-turn model provenance (issue #99) — terminal-event provenance �
   });
 
   it('an error-turn orphan row carries the failed provider (web route)', async () => {
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('vertex exploded', RECORDS, GEMINI)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS, GEMINI)());
 
     await readAll(await threadPost(webReq('q'), ctx));
 
@@ -544,7 +546,7 @@ describe('per-turn model provenance (issue #99) — terminal-event provenance �
     expect(rows[0].modelProvider).toBe('inkling');
     expect(rows[0].modelId).toBe('tinker://sft-dpo-bf16');
 
-    mockRunFacilitator.mockImplementation(() => toolTurnThenError('Gemini API timeout', RECORDS, GEMINI)());
+    mockRunFacilitator.mockImplementation(() => toolTurnThenError(ENGINE_TEXT, RECORDS, GEMINI)());
     await mcpPost(mcpReq('q'));
     const orphans = await orphanRows();
     expect(orphans).toHaveLength(1);

@@ -16,6 +16,8 @@
 //
 // Windows are in seconds, as better-auth's `customRules` expects.
 
+import { SERVER_ERROR_EVENT_WINDOW_SECONDS } from '@ansari/server-errors';
+
 export type LimitRule = { readonly window: number; readonly max: number };
 
 const MINUTE = 60;
@@ -309,7 +311,7 @@ export const EXCHANGE_ALERT_WINDOW = 5 * MINUTE;
  * every request and every health probe is a 5xx, costs one event per place
  * per minute instead of one per request. Every 5xx is still logged.
  */
-export const SERVER_ERROR_EVENT_WINDOW = MINUTE;
+export const SERVER_ERROR_EVENT_WINDOW = SERVER_ERROR_EVENT_WINDOW_SECONDS;
 
 /** 401s from the exchange in one EXCHANGE_ALERT_WINDOW. A healthy consumer sees none outside a rotation. */
 export const EXCHANGE_UNAUTHORIZED_ALERT: LimitRule = { window: EXCHANGE_ALERT_WINDOW, max: 20 };

@@ -1,7 +1,11 @@
 import { NextRequest } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { logLine } from '@/lib/report';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import {
   createMessageIfThreadExists,
@@ -35,23 +39,6 @@ const whatsappResponseSchema = z.object({
   messages: z.array(z.string().min(1)).min(1),
 });
 
-function errorSummary(error: unknown): { name: string; code?: string | number } {
-  if (typeof error !== 'object' || error === null) return { name: typeof error };
-  const value = error as { name?: unknown; code?: unknown };
-  return {
-    name: typeof value.name === 'string' ? value.name : 'Error',
-    ...(typeof value.code === 'string' || typeof value.code === 'number' ? { code: value.code } : {}),
-  };
-}
-
-function logError(message: string, error: unknown): void {
-  if (process.env.NODE_ENV === 'development') {
-    console.error(message, error);
-    return;
-  }
-  console.error(message, errorSummary(error));
-}
-
 function stripJsonFence(text: string): string {
   let cleaned = text.trim();
   if (cleaned.startsWith('```json')) cleaned = cleaned.substring(7);
@@ -61,7 +48,7 @@ function stripJsonFence(text: string): string {
 }
 
 // POST /api/v2/chat/complete - Non-streaming endpoint for WhatsApp
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.chatCompletePost, async function POST(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -107,7 +94,7 @@ export async function POST(request: NextRequest) {
     // without a model call; the notice is stored, as the thread route stores its own.
     const history = assessHistory(messageHistory);
     if (history.verdict === 'block') {
-      console.warn('[chat-complete] thread history over block threshold', {
+      logLine('warn', '[chat-complete] thread history over block threshold', {
         threadId,
         estimatedTokens: history.estimatedTokens,
       });
@@ -148,8 +135,12 @@ export async function POST(request: NextRequest) {
           case 'done': {
             const finalText = event.finalText ?? '';
             if (finalText.trim().length === 0) {
-              console.error('[chat-complete] empty facilitator answer');
-              Sentry.captureMessage('chat-complete empty answer', { level: 'error' });
+              const answer = failureAnswer(
+                PLACES.chatCompletePost,
+                { condition: 'EmptyAnswer', logAs: '[chat-complete] empty facilitator answer' },
+                { shape: 'detail', status: 500 },
+                FAILURE_TEXTS.emptyAnswer
+              );
               await persistOrphanToolCalls({
                 threadId,
                 reason: 'empty_final',
@@ -158,7 +149,7 @@ export async function POST(request: NextRequest) {
                 toolCalls: event.toolCalls,
                 provenance: event.provenance,
               });
-              return createErrorResponse('The model returned an empty answer. Please try again.', 500);
+              return answer;
             }
 
             // A turn that fell back to Inkling has no response schema, so its answer can be
@@ -171,11 +162,12 @@ export async function POST(request: NextRequest) {
               parsedResponse = JSON.parse(answerText);
             } catch (parseError) {
               if (event.provenance?.provider !== 'inkling' || /^[{[]/.test(answerText)) {
-                logError('[chat-complete] failed to parse WhatsApp response', parseError);
-                Sentry.captureMessage('chat-complete failed to parse WhatsApp response', {
-                  level: 'error',
-                  extra: errorSummary(parseError),
-                });
+                const answer = failureAnswer(
+                  PLACES.chatCompletePost,
+                  { error: parseError, logAs: '[chat-complete] failed to parse WhatsApp response' },
+                  { shape: 'detail', status: 500 },
+                  FAILURE_TEXTS.parseModelResponse
+                );
                 await persistOrphanToolCalls({
                   threadId,
                   reason: 'invalid_json',
@@ -184,17 +176,23 @@ export async function POST(request: NextRequest) {
                   toolCalls: event.toolCalls,
                   provenance: event.provenance,
                 });
-                return createErrorResponse('Failed to parse AI model response', 500);
+                return answer;
               }
               parsedResponse = { messages: [finalText.trim()] };
             }
 
             const validation = whatsappResponseSchema.safeParse(parsedResponse);
             if (!validation.success) {
-              console.error('[chat-complete] invalid response format', {
-                issueCount: validation.error.issues.length,
-              });
-              Sentry.captureMessage('chat-complete invalid response format', { level: 'error' });
+              const answer = failureAnswer(
+                PLACES.chatCompletePost,
+                {
+                  condition: 'InvalidResponseFormat',
+                  logAs: '[chat-complete] invalid response format',
+                  fields: { issueCount: validation.error.issues.length },
+                },
+                { shape: 'detail', status: 500 },
+                FAILURE_TEXTS.invalidModelResponse
+              );
               await persistOrphanToolCalls({
                 threadId,
                 reason: 'invalid_json',
@@ -203,7 +201,7 @@ export async function POST(request: NextRequest) {
                 toolCalls: event.toolCalls,
                 provenance: event.provenance,
               });
-              return createErrorResponse('Invalid response format from AI model', 500);
+              return answer;
             }
 
             const modelMessages = validation.data.messages;
@@ -230,12 +228,14 @@ export async function POST(request: NextRequest) {
             return Response.json({ messages: answer });
           }
 
-          case 'error':
-            logError('[chat-complete] facilitator error', new Error(event.data));
-            Sentry.captureMessage('chat-complete facilitator error', {
-              level: 'error',
-              extra: { name: 'FacilitatorError' },
-            });
+          case 'error': {
+            // The engine's failure is reported here, where it is answered.
+            const answer = failureAnswer(
+              PLACES.chatCompletePost,
+              { ...engineFailure(event.failure), logAs: '[chat-complete] facilitator error' },
+              { shape: 'detail', status: 500 },
+              event.data
+            );
 
             // Persist orphan tool calls on error
             await persistOrphanToolCalls({
@@ -247,20 +247,32 @@ export async function POST(request: NextRequest) {
               provenance: event.provenance,
             });
 
-            return createErrorResponse(event.data || 'An error occurred while processing your message', 500);
+            return answer;
+          }
         }
       }
     } catch (error) {
-      logError('[chat-complete] stream error', error);
-      Sentry.captureMessage('chat-complete stream error', { level: 'error', extra: errorSummary(error) });
-      return createErrorResponse('Failed to process chat message', 500);
+      return failureAnswer(
+        PLACES.chatCompletePost,
+        { error, logAs: '[chat-complete] stream error' },
+        { shape: 'detail', status: 500 },
+        FAILURE_TEXTS.processChatMessage
+      );
     }
 
     // If we get here, something went wrong
-    return createErrorResponse('Unexpected end of stream', 500);
+    return failureAnswer(
+      PLACES.chatCompletePost,
+      { condition: 'StreamEndedWithoutTerminal', logAs: '[chat-complete] unexpected end of stream' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.unexpectedEndOfStream
+    );
   } catch (error) {
-    logError('[chat-complete] error', error);
-    Sentry.captureMessage('chat-complete request error', { level: 'error', extra: errorSummary(error) });
-    return createErrorResponse('Failed to process chat message', 500);
+    return failureAnswer(
+      PLACES.chatCompletePost,
+      { error, logAs: '[chat-complete] error' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.processChatMessage
+    );
   }
-}
+});

@@ -18,6 +18,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@ansari/server-errors": "workspace:*",
     "@ansari/types": "workspace:*",
     "@better-auth/api-key": "1.7.29",
     "@better-auth/expo": "1.7.29",

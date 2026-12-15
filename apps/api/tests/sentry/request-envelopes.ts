@@ -60,6 +60,19 @@ export function initSentry(options: Sentry.NodeOptions): void {
   });
 }
 
+type SentItem = [{ type: string }, Record<string, unknown>];
+
+/** Every event item sent since the last call, and the text of everything sent with them (the #479 suites). */
+export async function takeSentEvents(): Promise<{ events: Record<string, unknown>[]; text: string }> {
+  await Sentry.flush(2000);
+  const sent = envelopes.splice(0);
+  const events = sent
+    .flatMap((e) => (e as [unknown, SentItem[]])[1])
+    .filter(([header]) => header.type === "event")
+    .map(([, event]) => event);
+  return { events, text: JSON.stringify(sent) };
+}
+
 /**
  * Every envelope item an unhandled route error and an in-request event
  * produce, and which fixtures they hold (by name). The in-request event is

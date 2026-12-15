@@ -21,30 +21,20 @@
 //                     verify route, the WhatsApp exchange, /health).
 //   unhandledError    the last Express middleware: anything else.
 import { limits, redactError } from '@ansari/auth';
+import {
+  createServerErrorFloor,
+  scrubbedError as scrubbedErrorWith,
+  type ReportServerError,
+  type ServerErrorEvent,
+} from '@ansari/server-errors';
 import * as Sentry from '@sentry/node';
 import type { NextFunction, Request, Response } from 'express';
 
-import { createFixedWindowTally } from './alerts';
+export type { ReportServerError, ServerErrorEvent };
 
 /** `{name, code}` only: a driver error's message can carry query parameters. */
 export function errorMeta(err: unknown): { name: string; code?: unknown } {
   return err instanceof Error ? redactError(err) : { name: 'unknown' };
-}
-
-/** One V8 call-site line (`    at fn (file:1:2)`). */
-const STACK_FRAME = /^ {4}at .*:\d+:\d+\)?$/;
-
-/**
- * The call sites of `err`'s stack, read only after its header (`String(err)`,
- * the name and the whole message, which may span lines and may itself look
- * like a call site). A stack that does not start with that header (a message
- * changed after construction) gives no frames at all.
- */
-function callSites(err: unknown): string[] {
-  if (!(err instanceof Error) || typeof err.stack !== 'string') return [];
-  const header = String(err);
-  if (!err.stack.startsWith(`${header}\n`)) return [];
-  return err.stack.slice(header.length + 1).split('\n').filter((line) => STACK_FRAME.test(line));
 }
 
 /**
@@ -52,22 +42,8 @@ function callSites(err: unknown): string[] {
  * message, and its call sites. No cause: Sentry would send a cause whole.
  */
 export function scrubbedError(where: string, err: unknown): Error {
-  const { name, code } = errorMeta(err);
-  const scrubbed = new Error(code === undefined ? where : `${where} (code ${String(code)})`);
-  scrubbed.name = name;
-  scrubbed.stack = [`${scrubbed.name}: ${scrubbed.message}`, ...callSites(err)].join('\n');
-  return scrubbed;
+  return scrubbedErrorWith(where, err, errorMeta);
 }
-
-/**
- * The one call for a 5xx answered at `where`: always one log line,
- * `<logAs> {name, code}` (`<where> failed:` by default), and a Sentry event
- * when the floor lets it through.
- */
-export type ReportServerError = (where: string, err: unknown, logAs?: string) => void;
-
-/** What one floored event carries: the scrubbed error and how many 5xx at `where` were held back before it. */
-export type ServerErrorEvent = { where: string; error: Error; suppressed: number };
 
 /** One Sentry event, tagged `server-error: <where>`, with `suppressed` as its one extra. */
 export function sendServerErrorEvent({ where, error, suppressed }: ServerErrorEvent): void {
@@ -92,17 +68,7 @@ export function createServerErrorReporter({
   now = Date.now,
   send = sendServerErrorEvent,
 }: ServerErrorReporterOptions = {}): ReportServerError {
-  const tally = createFixedWindowTally(windowMs, now);
-  const suppressed = new Map<string, number>();
-  return (where, err, logAs = `${where} failed:`) => {
-    console.error(logAs, errorMeta(err));
-    if (!tally(where, 1)) {
-      suppressed.set(where, (suppressed.get(where) ?? 0) + 1);
-      return;
-    }
-    send({ where, error: scrubbedError(where, err), suppressed: suppressed.get(where) ?? 0 });
-    suppressed.delete(where);
-  };
+  return createServerErrorFloor({ windowMs, now, send, log: (logAs, meta) => console.error(logAs, meta), errorMeta });
 }
 
 export const AUTH_ROUTER = 'auth-router';

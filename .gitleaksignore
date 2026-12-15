@@ -29,3 +29,9 @@ d124945f53dcf27cb68de896c25b4f006d9bba4c:backend/tests/session-version-reuse.tes
 e5be51f092321d12ec509ad4ae1f4584dd572817:apps/api/tests/auth/helpers.ts:generic-api-key:34
 6f62770f4d2297f6dfc0d4e28b2e0029964cdee3:apps/api/tests/auth/layer.test.ts:generic-api-key:443
 d9504cceecbaba270979e1232a487c3cf375cd48:apps/api/tests/contract/legacy-users-contract.test.ts:generic-api-key:78
+
+# Spec 479 (#479), adjudicated by the security architect, 2026-12-15: false
+# positives. Each value is a reference to a wording constant (an entry of the
+# failure texts table, `T.authUnavailable`), not a credential.
+7c8432b14ae959b40370cff6a57fbc782cd72c8a:apps/api/tests/failure-answers/answers.ts:generic-api-key:405
+7c8432b14ae959b40370cff6a57fbc782cd72c8a:apps/api/tests/failure-answers/answers.ts:generic-api-key:424

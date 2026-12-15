@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // The edge check's probe (spec 300; plan P-4), removed by the contract PR. It
 // tells the caller only what the edge says about the caller itself: the
@@ -15,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-export function GET(request: NextRequest) {
+export const GET = withReporting(PLACES.diagClientIpGet, function GET(request: NextRequest) {
   const realIp = request.headers.get('x-real-ip');
   const forwarded = (request.headers.get('x-forwarded-for') ?? '')
     .split(',')
@@ -32,4 +34,4 @@ export function GET(request: NextRequest) {
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );
-}
+});

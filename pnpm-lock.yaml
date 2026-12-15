@@ -37,6 +37,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@ansari/server-errors':
+        specifier: workspace:*
+        version: link:../../packages/server-errors
       '@ansari/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -140,6 +143,9 @@ importers:
       '@ansari/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@ansari/server-errors':
+        specifier: workspace:*
+        version: link:../../packages/server-errors
       '@sentry/node':
         specifier: ^10.69.0
         version: 10.69.0(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))
@@ -568,6 +574,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@ansari/server-errors':
+        specifier: workspace:*
+        version: link:../server-errors
       '@ansari/types':
         specifier: workspace:*
         version: link:../types
@@ -641,6 +650,30 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
+
+  packages/server-errors:
+    devDependencies:
+      '@ansari/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@ansari/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@vitest/coverage-v8':
+        specifier: ^5.1.1
+        version: 5.1.1(vitest@5.1.1)
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      typescript-eslint:
+        specifier: 'catalog:'
+        version: 8.70.1(eslint@9.39.5(jiti@2.7.0))(typescript@6.0.3)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@25.9.9)(@vitest/coverage-v8@5.1.1)(jsdom@26.1.0)(vite@8.2.1(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.11)(yaml@2.9.1))
 
   packages/tsconfig: {}
 

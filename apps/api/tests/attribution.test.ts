@@ -72,6 +72,11 @@ describe('getClientId (spec 56)', () => {
       'invalid X-Ansari-Client header',
       expect.objectContaining({ level: 'warning' })
     );
+    // The event's fields, exactly: a key added to it or to its tags or extra fails here.
+    const hint = captureMessage.mock.calls[0][1] as { extra: Record<string, unknown>; tags: unknown };
+    expect(Object.keys(hint).sort()).toEqual(['extra', 'level', 'tags']);
+    expect(Object.keys(hint.extra)).toEqual(['rawTruncated']);
+    expect(hint.tags).toStrictEqual({ client: INVALID_CLIENT });
   });
 
   it("treats the literal reserved word 'invalid' as malformed (not a real client)", () => {

@@ -1,5 +1,8 @@
 import type { NextResponse } from 'next/server';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer, type Failure } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
 import { z } from 'zod';
 import { ACCOUNT_PATH, AuthServiceUnavailableError, authServiceFetch, type AuthServiceRequest } from './client';
 
@@ -22,7 +25,7 @@ export const LEGACY_DETAIL = {
   invalidRefreshToken: 'Invalid or expired refresh token',
   invalidResetToken: 'Invalid or expired reset token',
   tooManyRequests: 'Too many requests. Please try again later.',
-  unavailable: 'Authentication service unavailable',
+  unavailable: FAILURE_TEXTS.authUnavailable,
 } as const;
 
 /** The legacy weak-password `detail` (apps/auth sends the same, byte for byte). */
@@ -31,9 +34,14 @@ export function weakPasswordDetail(suggestions: string[]): string {
 }
 
 
-/** apps/auth could not answer: fail closed, and never as a credentials error. */
-export function unavailableResponse(): NextResponse {
-  return createErrorResponse(LEGACY_DETAIL.unavailable, 503);
+/**
+ * apps/auth could not answer: fail closed, and never as a credentials error.
+ * The caller says what failed (the caught error, or a named condition), and it
+ * is reported at the one place every layer route shares, so an outage of
+ * apps/auth is one event in a window, not one per route.
+ */
+export function unavailableResponse(failure: Failure): NextResponse {
+  return failureAnswer(PLACES.authService, failure, { shape: 'detail', status: 503 }, LEGACY_DETAIL.unavailable);
 }
 
 export function tooManyRequestsResponse(retryAfter: string | null): NextResponse {

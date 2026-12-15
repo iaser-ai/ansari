@@ -2,16 +2,19 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/db/schema';
 import { config } from '@/lib/config';
+import { report } from '@/lib/report';
+import { PLACES } from '@/lib/report/places';
 
 /**
  * An idle pooled client that loses its connection (a database restart,
  * failover, `pg_terminate_backend`) makes the pool emit `error`. With no
  * listener that is an uncaught exception (issue #310); the pool already
- * discards the dead client and the next query reconnects, so log and go on.
- * Only `{name, code}`: a driver error can carry query text and parameters.
+ * discards the dead client and the next query reconnects, so report and go on.
+ * The reporter writes and sends only `{name, code}`: a driver error can carry
+ * query text and parameters.
  */
 export function onPoolError(err: Error & { code?: string }): void {
-  console.error('[db] idle client error', { name: err.name, code: err.code });
+  report(PLACES.dbIdleClient, err, { logAs: '[db] idle client error' });
 }
 
 // Create a singleton pool

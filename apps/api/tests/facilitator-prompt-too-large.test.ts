@@ -8,7 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * exceeds…", or Inkling's "[inkling] provider error in stream — …exceeds the
  * model's context window…" on a rescue of a thread it cannot fit). The
  * facilitator's terminal error now says it in plain words; the provider's text
- * goes to the log and Sentry only. Any other error keeps its own text.
+ * goes to the log and Sentry only. Any other error is answered with the default
+ * failure text (#489), never its own.
  *
  * Mock scaffolding mirrors tests/facilitator-inkling-rung.test.ts.
  */
@@ -86,13 +87,17 @@ import {
   type Message,
 } from '../lib/facilitator/agent';
 
-type Event = { type: string; data?: string };
+type Event = { type: string; data?: string; failure?: { error?: unknown } };
+
+/** The error the last terminal `error` event handed to its consumer to report. */
+let handedOn: unknown;
 
 async function terminalError(): Promise<string | undefined> {
   const history: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'q' }] }];
   const events: Event[] = [];
   for await (const e of runFacilitator(history) as AsyncGenerator<Event>) events.push(e);
   expect(events.map((e) => e.type)).toEqual(['error']);
+  handedOn = events[0].failure?.error;
   return events[0].data;
 }
 
@@ -128,7 +133,7 @@ describe('userFacingModelError', () => {
     }
   });
 
-  it('leaves every other error with its own text', () => {
+  it('answers every other error with the default failure text', () => {
     for (const other of [
       'No response from Gemini for 60s - possible hang',
       'ApiError: 429 dual-pool exhausted',
@@ -139,9 +144,9 @@ describe('userFacingModelError', () => {
       'input token count: 1200',
       "The model's context window is 65536 tokens.",
     ]) {
-      expect(userFacingModelError(new Error(other)), other).toBe(other);
+      expect(userFacingModelError(new Error(other)), other).toBe('Something went wrong. Please try again.');
     }
-    expect(userFacingModelError('not an Error')).toBe('Unknown error');
+    expect(userFacingModelError('not an Error')).toBe('Something went wrong. Please try again.');
   });
 
   it('the plain message names no provider, model or token count', () => {
@@ -150,14 +155,16 @@ describe('userFacingModelError', () => {
 });
 
 describe('runFacilitator: a prompt too large for the model', () => {
-  it('Gemini refuses and no rescue is configured → the plain message; the provider text is logged, not shown', async () => {
+  it('Gemini refuses and no rescue is configured → the plain message; the provider error is handed on to be reported, not shown', async () => {
     h.inklingConfigured = false;
     h.scripts = [errorRound(GEMINI_REFUSAL)];
 
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
-    const logged = vi.mocked(console.error).mock.calls.find(([label]) => label === 'Facilitator error:');
-    expect((logged?.[1] as Error).message).toBe(GEMINI_REFUSAL);
-    expect(Sentry.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: GEMINI_REFUSAL }));
+    // The engine neither logs nor captures it: the place that answers reports it (#479).
+    expect(handedOn).toBeInstanceOf(Error);
+    expect((handedOn as Error).message).toBe(GEMINI_REFUSAL);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('Gemini hangs, the Inkling rescue cannot fit the thread → the plain message', async () => {
@@ -166,7 +173,9 @@ describe('runFacilitator: a prompt too large for the model', () => {
 
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
     expect(h.inklingCalls).toBe(1);
-    expect(Sentry.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: INKLING_REFUSAL }));
+    expect(handedOn).toBeInstanceOf(Error);
+    expect((handedOn as Error).message).toBe(INKLING_REFUSAL);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('Gemini refuses, then the rescue refuses too → the plain message', async () => {
@@ -176,10 +185,11 @@ describe('runFacilitator: a prompt too large for the model', () => {
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
   });
 
-  it('any other terminal error still surfaces with its own text', async () => {
+  it('any other terminal error is answered with the default failure text, and handed on as it is', async () => {
     h.inklingConfigured = false;
     h.scripts = [errorRound('Vertex returned HTML instead of JSON')];
 
-    expect(await terminalError()).toBe('Vertex returned HTML instead of JSON');
+    expect(await terminalError()).toBe('Something went wrong. Please try again.');
+    expect((handedOn as Error).message).toBe('Vertex returned HTML instead of JSON');
   });
 });

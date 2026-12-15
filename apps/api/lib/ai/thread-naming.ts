@@ -1,6 +1,7 @@
-import * as Sentry from '@sentry/nextjs';
 import { callGemini } from './gemini-client';
 import { findMessagesByThread, updateThread } from '../db/threads';
+import { report } from '../report';
+import { PLACES } from '../report/places';
 
 // Cap in characters, not words: layout is character-bound and word counts are
 // meaningless for unspaced scripts. 60 chars comfortably fits the 5-8 words the prompt asks for.
@@ -57,7 +58,10 @@ export async function maybeGenerateThreadName(
       await updateThread(threadId, userId, { name: title });
     }
   } catch (error) {
-    console.error(`[thread-naming] Failed to auto-name thread ${threadId}:`, error);
-    Sentry.captureException(error);
+    // The request that asked is already answered: reported at a place of its own.
+    report(PLACES.threadNaming, error, {
+      logAs: '[thread-naming] Failed to auto-name thread:',
+      fields: { threadId },
+    });
   }
 }
