@@ -42,9 +42,9 @@ The four parts that get a security review are each a phase of their own: the
 `apps/auth` import change (phase 2), `lib/auth-service/` and
 `src/middleware.ts` (phase 7), and the R7 wording (phase 9).
 
-Facts this plan rests on, each checked in the tree at `85839ed4`:
+Facts this plan rests on, each checked in the tree at `17956014` (after PR #446 merged):
 
-- `apps/api` has 23 `route.ts` files exporting 32 handlers, all as
+- `apps/api` has 24 `route.ts` files exporting 33 handlers, all as
   `export [async] function <METHOD>`.
 - `apps/api/Dockerfile` and `apps/auth/Dockerfile` both `COPY packages
   packages`; `apps/auth` bundles every `@ansari/*` package with tsdown
@@ -125,7 +125,8 @@ changes, so every later phase is checked against it.
 - `apps/api/tests/failure-answers/*.pins.test.ts` (new), one file per route
   group: `users`, `threads`, `chat-streams`, `share`, `account-misc`
   (preferences, feedback, app-check, admin stats, password reset), `service-key`
-  (chat completions, mcp-complete), `health`, `shared-helpers`.
+  (chat completions, mcp-complete), `chat-complete` (the non-streaming answer
+  route), `health`, `shared-helpers`.
 - `apps/api/tests/failure-answers/answers.ts` (new): the list the pin files
   iterate, one entry per failure answer: route, method, how the failure is
   planted, and the expected status, content type and shape.
@@ -415,13 +416,14 @@ route).
 #### Objective
 
 The remaining route handlers are wrapped and answer their 5xx through the
-helper, completing all 23 route files (32 handlers). Responses do not change.
+helper, completing all 24 route files (33 handlers). Responses do not change.
 
 #### Files to Create / Modify
 
 - The `route.ts` files of the groups `threads`, `chat-streams`, `share` and
   `service-key` from phase 1 (`v2/threads/**`, `v2/share/**`,
-  `v1/chat/completions`, `v2/mcp-complete`), changed exactly as phase 4
+  `v1/chat/completions`, `v2/mcp-complete`), and the group `chat-complete`
+  (`v2/chat/complete`, from PR #446), changed exactly as phase 4
   changes its groups. The stream bodies of the two streamed chat routes and
   the engine failure handling stay for phase 6.
 - `apps/api/lib/report/places.ts`: their places.
@@ -443,7 +445,7 @@ helper, completing all 23 route files (32 handlers). Responses do not change.
       edited.
 - [ ] Phase 1 pins pass with only the added place assertion.
 - [ ] A count test: the number of `withReporting(` exports equals the number
-      of handlers (32 today), read from source.
+      of handlers (33 today), read from source.
 - [ ] `tests/contract/` passes; `contract-frozen.test.ts` hashes untouched.
 - [ ] The scans that count `runFacilitator(` calls and pinned models pass.
 - [ ] Build and tests pass.
@@ -498,9 +500,9 @@ itself. Mid-stream failures are reported at the stream's place (R5).
   calls `report`.
 - The shared helpers that answer a 5xx for many routes (`lib/auth/`): answer
   through `failureAnswer` at their own place.
-- The four routes that consume the facilitator stream
-  (`v1/chat/completions`, `v2/mcp-complete`, `v2/threads/[id]`,
-  `v2/threads/[id]/chat`): each failure signalled to the client is one
+- The five routes that consume the facilitator stream
+  (`v1/chat/completions`, `v2/mcp-complete`, `v2/chat/complete`,
+  `v2/threads/[id]`, `v2/threads/[id]/chat`): each failure signalled to the client is one
   `failureAnswer` call and nothing else. On an `error` event it is called
   with the route's place and `event.failure`; in an in-stream `catch`, with
   the stream's place and the caught error. The helper reports and builds
@@ -549,11 +551,27 @@ itself. Mid-stream failures are reported at the stream's place (R5).
 As listed; the facilitator is driven by the scripted model the existing
 facilitator tests use.
 
-**PR #446.** If it has merged before this phase, rebase first: its `finalText`
-becomes a field of the `done` kind of the union, and its new route is wrapped
-and moved onto the module here. If it merges after, the same two edits are the
-rebase on its side or ours, whichever is second. Nothing from the fork is run
-before it is on `develop`.
+**PR #446** merged on 2026-12-15 and is in this branch (`17956014`). What it
+brings into this plan:
+
+- `finalText` on the `done` event becomes a field of the `done` kind of the
+  union (this phase).
+- The route `v2/chat/complete` is one more handler and one more consumer of
+  the facilitator stream. It is pinned in phase 1 (its own group), wrapped
+  and moved onto the helper in phase 5, and its engine failure handling and
+  its own local error-logging helper are replaced by the module in this
+  phase. Its existing suites (`tests/whatsapp-chat-complete*.test.ts`) keep
+  their assertions on responses.
+- The source scan that keeps the word for the WhatsApp source out of
+  `apps/api` has an allow-list of two files. Nothing under `lib/report/`
+  names that source: the route's place is its path, and its diagnostic
+  messages stay in the route file.
+- `lib/db/threads.ts`, `lib/ai/gemini-client.ts` and
+  `lib/facilitator/history-limit.ts` changed; their output calls are moved in
+  this phase as already planned.
+- The `apps/whatsapp` service reads only the status of a failure answer, not
+  its text (`apps/whatsapp/src/services/ansariClient.ts`), so the spec's
+  assumption about clients in this repository still holds.
 
 ### Phase 7: Auth-service layer and middleware
 
@@ -792,7 +810,7 @@ arguments so it can be reviewed on its own.
 | The wrapper changes a handler's type or breaks a scan that reads route exports | Medium | Medium | `tsc` over all handlers; existing scans run in phase 4; `runFacilitator(` calls stay literal in the routes |
 | `AsyncLocalStorage` state does not reach the catch of a streamed body (it runs after the handler returned) | Medium | Medium | Stream failures report explicitly at the stream's place and do not rely on the per-request store; covered by `report-paths.test.ts` |
 | Moving ~46 test files' assertions hides a weakened test | Medium | Medium | Assertion targets only; count and list in the review; no test deleted |
-| PR #446 merges mid-work | Medium | Low | Rebase at the next phase boundary; its route and `done` field handled in phase 6; the phase 8 scans name anything missed |
+| Something of PR #446 (merged before the work began) is missed | Low | Low | Its route and `done` field are named in phases 1, 5 and 6; the phase 8 scans name anything else |
 | Porch's root `tests` check exceeds its time limit on this machine under load | Medium | Low | Report and rerun once when quiet (lessons-learned, #400); never bypass |
 | A source-only package is resolved differently by vite, Next and tsdown | Low | High | Phase 2 proves tsdown and vitest; phase 3 proves `next build` and vitest in `apps/api`, before any caller exists |
 | Between phase 1 and phase 9 an existing wording changes unnoticed | Low | Medium | Existing route tests and the frozen contract suite assert those texts and are not edited in that respect (criterion of phases 4 to 7); phase 9 pins them all |

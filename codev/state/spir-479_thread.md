@@ -98,3 +98,14 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   file under `lib/report/`. Also: eval's mirror type stays flat; places built from a route
   go through one branded builder; one `failureAnswer` call per failure signalled.
   Answers in `479-plan-iter2-rebuttals.md`.
+
+## 2026-12-15 — merged develop (dbe3145a, PR #446) and checked the plan
+
+- Clean merge, no conflicts (the branch has no code yet). PR #446 is now in the tree:
+  24 route files and 33 handlers, five consumers of the facilitator stream, `finalText`
+  on the `done` event. Plan updated: the new route has its own pin group, is wrapped in
+  phase 5 and its engine handling moves in phase 6; counts corrected; the "if #446 merges"
+  text replaced by what it actually brought.
+- Checked: the `apps/whatsapp` service reads only the status of a failure answer, so the
+  spec's assumption about clients in this repository holds. The spec's "23 route files" is
+  now one short; left as written (approved text), the plan carries the current count.
