@@ -27,11 +27,24 @@ import {
   AuthError,
   createAuthApi,
   INVALID_RESET_TOKEN_MESSAGE as CLIENT_INVALID_RESET_TOKEN_MESSAGE,
+  providerCopy,
   type AuthApi,
 } from '../../frontend/lib/auth/api';
 import { CLIENT_IDS } from '../../frontend/lib/auth/client-id-values';
 import { generateGuestCredentials } from '../../frontend/lib/auth/guest';
 import { BASE, freshIp, startService, type Service } from './helpers/service';
+import {
+  clearSocialEnv,
+  googleClaims,
+  KeyEndpoints,
+  NONCE,
+  nextSub,
+  setSocialEnv,
+  signToken,
+  testKey,
+  type TestKey,
+} from '../../../packages/auth/tests/social/helpers';
+import { GOOGLE_JWKS_URL } from '../../../packages/auth/src/social/jwks-cache';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -326,6 +339,155 @@ describe('X-Ansari-Client: the client ids and apps/auth agree', () => {
     const email = `via-client-${id}@example.com`;
     await client(id).signUp({ email, password: 'Frontend-pass-123!' });
     expect(await registeredVia(email)).toBe(id);
+  });
+});
+
+// signInWithProvider (#466, spec section 1) against a real apps/auth with
+// Google configured and Apple not. Tokens are real RS256 JWTs signed by a
+// test key; only Google's key endpoint is stubbed. Every failure must carry
+// the client's fixed copy, chosen from status and code, never the server's.
+describe('social sign-in: section 1, each answer and its copy', () => {
+  let social: Service;
+  let endpoints: KeyEndpoints;
+  let key: TestKey;
+  // The key cache's clock, moved past its 30-second fetch cooldown by hand.
+  let cacheNow = Date.now();
+  const SERVER_TEXT = /account not linked|banned from|invalid|unable|not found|origin/i;
+
+  const socialClient = (clientId: string = CLIENT_IDS.web) =>
+    createAuthApi({ baseUrl: social.publicUrl, clientId });
+  const googleToken = async (claims = googleClaims()) => ({
+    token: await signToken(claims, { key }),
+    nonce: NONCE,
+  });
+
+  async function refused(call: () => Promise<unknown>, status: number, copy: string): Promise<void> {
+    const error = await failure(call);
+    expect(error.endpoint).toBe('sign-in-social');
+    expect(error.status).toBe(status);
+    expect(error.message).toBe(copy);
+  }
+
+  beforeAll(async () => {
+    setSocialEnv();
+    delete process.env.APPLE_CLIENT_ID;
+    delete process.env.APPLE_APP_BUNDLE_IDENTIFIER;
+    key = await testKey('frontend-g1');
+    endpoints = new KeyEndpoints();
+    endpoints.sets.set(GOOGLE_JWKS_URL, [key.jwk]);
+    social = await startService({ socialDeps: { fetch: endpoints.fetch, now: () => cacheNow, logRole: () => {} } });
+    using(webFetch);
+  });
+
+  afterAll(async () => {
+    clearSocialEnv();
+    await social?.close();
+  });
+
+  it("Google's keys cannot be had: 503, shown as unreachable", async () => {
+    endpoints.mode = 'down';
+    await refused(async () => socialClient().signInWithProvider('google', await googleToken()), 503, providerCopy.unreachable);
+    endpoints.mode = 'ok';
+    cacheNow += 31_000;
+  });
+
+  it.each([
+    ['native', nativeFetch, CLIENT_IDS.android],
+    ['web', webFetch, CLIENT_IDS.web],
+  ] as const)('200 over the %s transport: a session the existing /token exchange accepts', async (_label, transport, clientId) => {
+    using(transport);
+    const email = `social-${clientId}@gmail.com`;
+    const session = await socialClient(clientId).signInWithProvider('google', await googleToken(googleClaims({ email })));
+    expect(session.sessionToken).toMatch(/\S{20,}/);
+    expect(session).toMatchObject({ firstName: 'Aisha', lastName: 'Rahman' });
+    expect((await socialClient(clientId).mintJwt(session.sessionToken)).split('.')).toHaveLength(3);
+    const { rows } = await social.client.query<{ registered_via: string | null }>(
+      'select registered_via from auth.users where email = $1',
+      [email]
+    );
+    expect(rows[0]?.registered_via).toBe(clientId);
+    using(webFetch);
+  });
+
+  it('400 (a request shape S2 refuses: a short nonce)', async () => {
+    const idToken = { ...(await googleToken()), nonce: 'short' };
+    await refused(() => socialClient().signInWithProvider('google', idToken), 400, providerCopy.refused('google'));
+  });
+
+  it('404 (a provider this deployment has not configured)', async () => {
+    await refused(() => socialClient().signInWithProvider('apple', { token: 'a.b.c', nonce: NONCE }), 404, providerCopy.refused('apple'));
+  });
+
+  it('401 (a token that fails verification)', async () => {
+    const idToken = await googleToken(googleClaims({ aud: 'someone-else.apps.googleusercontent.com' }));
+    await refused(() => socialClient().signInWithProvider('google', idToken), 401, providerCopy.refused('google'));
+  });
+
+  it('403 (an untrusted Origin, the origin check)', async () => {
+    const idToken = await googleToken();
+    using((input, init) => realFetch(input, { ...init, headers: { ...headerRecord(init), origin: 'https://evil.example', 'x-real-ip': freshIp() } }));
+    await refused(() => socialClient().signInWithProvider('google', idToken), 403, providerCopy.refused('google'));
+    using(webFetch);
+  });
+
+  it('401 OAUTH_LINK_ERROR (the email already has an account): the fixed copy, not "account not linked"', async () => {
+    const email = 'has-a-password@gmail.com';
+    await socialClient().signUp({ email, password: 'Frontend-pass-123!' });
+    const idToken = await googleToken(googleClaims({ email }));
+    await refused(() => socialClient().signInWithProvider('google', idToken), 401, providerCopy.emailTaken);
+  });
+
+  it("403 BANNED_USER: the banned copy, which is what email sign-in shows a banned account", async () => {
+    const sub = nextSub('frontend-banned');
+    const email = 'frontend-banned@gmail.com';
+    await socialClient().signInWithProvider('google', await googleToken(googleClaims({ sub, email })));
+    await social.client.query('update auth.users set banned = true where email = $1', [email]);
+    await refused(
+      async () => socialClient().signInWithProvider('google', await googleToken(googleClaims({ sub, email }))),
+      403,
+      providerCopy.banned,
+    );
+
+    const passwordEmail = 'frontend-banned-password@example.com';
+    await socialClient().signUp({ email: passwordEmail, password: 'Frontend-pass-123!' });
+    await social.client.query('update auth.users set banned = true where email = $1', [passwordEmail]);
+    const emailRefusal = await failure(() => socialClient().signIn(passwordEmail, 'Frontend-pass-123!'));
+    expect(emailRefusal.status).toBe(403);
+    expect(emailRefusal.message).toBe(providerCopy.banned);
+  });
+
+  it('429 once one address has spent its refusals', async () => {
+    const ip = freshIp();
+    using((input, init) => realFetch(input, { ...init, headers: { ...headerRecord(init), origin: BASE, 'x-real-ip': ip } }));
+    const bad = await googleToken(googleClaims({ aud: 'not-ours.apps.googleusercontent.com' }));
+    for (let i = 0; i < 10; i += 1) {
+      await refused(() => socialClient().signInWithProvider('google', bad), 401, providerCopy.refused('google'));
+    }
+    await refused(() => socialClient().signInWithProvider('google', bad), 429, providerCopy.tooMany);
+    using(webFetch);
+  });
+
+  it('no answer at all: unreachable, status 0', async () => {
+    const offline = createAuthApi({ baseUrl: 'http://127.0.0.1:9', clientId: CLIENT_IDS.web });
+    const error = await failure(async () => offline.signInWithProvider('google', await googleToken()));
+    expect(error.status).toBe(0);
+    expect(error.message).toBe(providerCopy.unreachable);
+  });
+
+  it("no copy the client showed is the server's own text", () => {
+    for (const copy of [providerCopy.refused('google'), providerCopy.refused('apple'), providerCopy.emailTaken, providerCopy.tooMany, providerCopy.unreachable]) {
+      expect(copy).not.toMatch(SERVER_TEXT);
+    }
+  });
+
+  it('no social request carried a cookie or asked for one, and none named /get-session', () => {
+    const social = seen.filter((r) => r.url.includes('/sign-in/social'));
+    expect(social.length).toBeGreaterThan(5);
+    for (const request of seen) {
+      expect(new Headers(request.init.headers).get('cookie')).toBeNull();
+      expect(request.init.credentials).toBe('omit');
+      expect(request.url).not.toContain('get-session');
+    }
   });
 });
 

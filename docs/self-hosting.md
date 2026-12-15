@@ -127,6 +127,60 @@ empty-final retry ladder still applies as same-model retries.
 | `SENTRY_DSN` | `sentry.*.config.ts` | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
 | `SENTRY_AUTH_TOKEN` | build-time only | Optional — source-map uploads during `next build`. The build succeeds without it |
 
+### Google and Apple sign-in (`apps/auth`, optional, #466)
+
+Set on `apps/auth` only. All five are optional public client identifiers, never secrets:
+`apps/auth` verifies the providers' ID tokens against their published keys and needs no
+client secret or `.p8` key for sign-in. With none set, no provider is offered and
+sign-in is email only, as before. Each list is a comma list; entries are trimmed, and
+blanks and duplicates are dropped. A blank value counts as unset.
+
+| Variable | Notes |
+|----------|-------|
+| `GOOGLE_CLIENT_ID` | The Google **Web** client id. Turns Google on. Web tokens carry it as `aud`; Android tokens are expected to as well (an assumption until the first staging sign-in records it, RELEASE.md's `azp` record) |
+| `GOOGLE_IOS_CLIENT_ID` | Google iOS client ids (comma list) |
+| `GOOGLE_ANDROID_CLIENT_ID` | Google Android client ids, one per signing key (comma list). An Android token is expected to name its client only in `azp`, which must be one of the configured ids. Google does not document this; the first staging sign-in on each platform records what Google sends, and a token with no `azp` stops the release (RELEASE.md, the `azp` record) |
+| `APPLE_CLIENT_ID` | The Apple **Services ID**, the audience of web tokens |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | iOS bundle ids (comma list), the audience of tokens from the iPhone sheet. Apple is on when this or `APPLE_CLIENT_ID` is set. Disconnecting Apple at deletion from an iPhone uses only the **first** id, so with more than one, deleting from any other listed app does not disconnect Apple; apps/auth warns once at boot |
+
+A Google iOS or Android id without `GOOGLE_CLIENT_ID` leaves Google off, and `apps/auth`
+logs one warning at boot that names the missing variable. Boot never fails on these.
+
+Disconnecting Apple when an account is deleted (Apple's account-deletion guidance) uses
+three more optional variables on `apps/auth`, all three or none. They need Apple sign-in
+configured. A partial or invalid set leaves revocation off, with one boot warning that names
+the variables at fault and never their values.
+
+| Variable | Notes |
+|----------|-------|
+| `APPLE_TEAM_ID` | The Apple developer team id: 10 upper-case letters or digits |
+| `APPLE_KEY_ID` | The id of a key with Sign in with Apple enabled: 10 upper-case letters or digits |
+| `APPLE_PRIVATE_KEY` | That key's `.p8` content (PKCS#8, EC P-256), with real or `\n` line breaks. A secret: never logged |
+
+### The app's sign-in ids (`apps/frontend`, optional, #466)
+
+The app offers a provider button only when its id is set for the platform. These are public
+identifiers, inlined into the bundle at build time, so a change needs a new build (a web
+image, or an EAS build for the stores). No client secret ever enters `apps/frontend`.
+Trimmed; a blank value counts as unset. There is no default for any of them.
+
+| Variable | Where | Notes |
+|----------|-------|-------|
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | web image and EAS | The same Web client id as `GOOGLE_CLIENT_ID`. The web's Google button; on iOS and Android, the server client the token is minted for |
+| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image and EAS | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple. The native app does not read it; each EAS environment holds it so the four are the same everywhere |
+| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | EAS only | One iOS client id. Its reversed form becomes the iOS URL scheme the Google SDK needs in the binary |
+| `EXPO_PUBLIC_APPLE_SIGN_IN` | EAS only | `true` turns on Sign in with Apple on iOS: the capability in the build, and the button |
+
+- **Guideline 4.8:** `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` without `EXPO_PUBLIC_APPLE_SIGN_IN=true`
+  fails `app.config.ts`, and so every build and export, web and Android included. Set both or neither.
+- **The web image** (`Dockerfile.web`) declares only the two web ids as build arguments, so the
+  iOS-only two never reach a web build even if the service holds them.
+- **Android** offers Google only, never Apple. A person whose account was made with Apple
+  reaches it on Android by setting a password through the reset email.
+
+Setting up the Google and Apple accounts these come from, and the release order, are in
+[`docs/social-sign-in-runbook.md`](social-sign-in-runbook.md).
+
 ### Provisioning admins
 
 Admins are an `apps/auth` concern: admin access is the auth user's `role`, the only

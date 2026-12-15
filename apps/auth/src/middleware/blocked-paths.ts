@@ -33,7 +33,7 @@ const BLOCKED_EXACT = new Set(
 );
 
 /** An absolute-form request target (`GET http://host/api/auth/...`). */
-const ABSOLUTE_FORM = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
+export const ABSOLUTE_FORM = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
 
 /** Decode repeatedly so `%2561dmin` cannot survive as `%61dmin`. */
 const MAX_DECODE_PASSES = 4;

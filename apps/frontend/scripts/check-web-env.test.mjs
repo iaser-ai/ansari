@@ -143,6 +143,32 @@ describe('checkWebEnv', () => {
   });
 });
 
+describe('the sign-in provider ids (#466) are optional', () => {
+  const PROVIDERS = {
+    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'web.apps.googleusercontent.com',
+    EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'ios.apps.googleusercontent.com',
+    EXPO_PUBLIC_APPLE_SERVICES_ID: 'chat.ansari.web',
+    EXPO_PUBLIC_APPLE_SIGN_IN: 'true',
+  };
+
+  it('the required set is still exactly the two URLs', () => {
+    expect(checkWebEnv({})).toHaveLength(2);
+    expect(checkWebEnv({}).join('\n')).not.toMatch(/GOOGLE|APPLE/);
+  });
+
+  it('a build without any provider id passes, and one with all four passes', () => {
+    expect(checkWebEnv(STAGING)).toEqual([]);
+    expect(checkWebEnv({ ...STAGING, ...PROVIDERS })).toEqual([]);
+    expect(checkWebEnv({ ...PRODUCTION, ...PROVIDERS })).toEqual([]);
+  });
+
+  it('the production pairing rule is unchanged by them', () => {
+    const mixed = { ...PROVIDERS, EXPO_PUBLIC_API_URL: PRODUCTION.EXPO_PUBLIC_API_URL, EXPO_PUBLIC_AUTH_URL: STAGING.EXPO_PUBLIC_AUTH_URL };
+    expect(checkWebEnv(mixed)).toHaveLength(1);
+    expect(checkWebEnv(mixed)[0]).toContain('name different environments');
+  });
+});
+
 describe('check-web-env CLI', () => {
   const script = fileURLToPath(new URL('./check-web-env.mjs', import.meta.url));
   const run = (env) =>

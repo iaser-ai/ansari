@@ -29,7 +29,10 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   `resolveBaseUrl()` (`EXPO_PUBLIC_API_URL`, defaulting to staging).
 - Signing in is a sheet over the current screen (`components/AuthSheet.tsx`,
   raised through `lib/authSheet.ts`): a bottom sheet on a phone, a centred
-  dialog on desktop, with Apple/Google buttons that are UI only for now.
+  dialog on desktop. Its Apple and Google buttons sign in with provider ID
+  tokens (#466), each shown only when its id is set for the platform: see
+  `docs/self-hosting.md` ("The app's sign-in ids") and
+  `docs/social-sign-in-runbook.md`.
   `/login` and `/register` still work as links; they land on `/` with the
   sheet open. `AuthProvider` is mounted in
   `_layout.tsx` and registers the bearer-token + 401-refresh bridges for
@@ -233,7 +236,10 @@ environment. Production web stays on `legacy/frontend-web` for now (#416): its o
 Dockerfile, `EXPO_PUBLIC_API_V2_URL`, no such guard. The image build fails
 at its guard (`scripts/check-web-env.mjs`) when either is unset or when only one
 names production (the staging defaults serve local builds only); changing
-either requires a redeploy.
+either requires a redeploy. The image also takes two optional sign-in ids,
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID` (#466), and
+never the two iOS-only ones. Its Caddyfile answers `/auth/apple`, Apple's return
+URL, with a fixed page that only closes itself.
 
 ## Layout
 

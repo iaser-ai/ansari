@@ -142,3 +142,70 @@ it("leaves Sentry's data collection at its private defaults", async () => {
     await Sentry.close();
   }
 });
+
+// #466, S7: an event raised while POST /sign-in/social is handled. The probe is
+// the Google role line's writer, which runs inside the request, after the
+// token verified: it raises one Sentry message there.
+async function captureSocialSignInEvents(options: Sentry.NodeOptions) {
+  const { GOOGLE_JWKS_URL } = await import('../../../packages/auth/src/social/jwks-cache');
+  const helpers = await import('../../../packages/auth/tests/social/helpers');
+  const envelopes: unknown[] = [];
+  Sentry.init({
+    dsn: 'https://public@o0.ingest.sentry.io/0',
+    environment: 'test',
+    ...options,
+    transport: () => ({
+      send: async (envelope) => {
+        envelopes.push(envelope);
+        return {};
+      },
+      flush: async () => true,
+    }),
+  });
+  helpers.setSocialEnv();
+  const key = await helpers.testKey('g1');
+  const endpoints = new helpers.KeyEndpoints();
+  endpoints.sets.set(GOOGLE_JWKS_URL, [key.jwk]);
+  const service = await startService({
+    socialDeps: { fetch: endpoints.fetch, logRole: () => Sentry.captureMessage('probe: social sign-in') },
+  });
+  const claims = helpers.googleClaims({ email: `${FIXTURES.emailInBody}-social@gmail.com`, given_name: 'ProbeGivenMarker', family_name: 'ProbeFamilyMarker' });
+  const token = await helpers.signToken(claims, { key });
+  try {
+    const res = await send(service.publicUrl, `/api/auth/sign-in/social?src=askansari-web`, {
+      body: { provider: 'google', idToken: { token, nonce: helpers.NONCE } },
+    });
+    expect(res.status).toBe(200);
+    await Sentry.flush(2000);
+  } finally {
+    helpers.clearSocialEnv();
+    await service.close();
+    await Sentry.close();
+  }
+  const events = envelopes
+    .flatMap((e) => (e as [unknown, [{ type: string }, CapturedEvent][]])[1])
+    .filter(([header]) => header.type === 'event')
+    .map(([, event]) => event);
+  const text = JSON.stringify(envelopes);
+  const secrets = { token, nonce: helpers.NONCE, email: FIXTURES.emailInBody, givenName: 'ProbeGivenMarker', familyName: 'ProbeFamilyMarker' };
+  const leaked = Object.entries(secrets)
+    .filter(([, value]) => text.includes(value))
+    .map(([name]) => name);
+  return { events, leaked };
+}
+
+it('#466 S7: an event raised inside a social sign-in carries no token, nonce, email or name', async () => {
+  const { events, leaked } = await captureSocialSignInEvents(SERVICE_SENTRY_OPTIONS);
+  expect(events.map((e) => e.message)).toEqual(['probe: social sign-in']);
+  expect(event0Keys(events)).toEqual(['headers', 'method', 'url']);
+  expect(leaked).toEqual([]);
+});
+
+it('#466 S7 negative control: without the scrub, the same event carries the body', async () => {
+  const { leaked } = await captureSocialSignInEvents({ ...SERVICE_SENTRY_OPTIONS, beforeSend: undefined });
+  expect(leaked).toEqual(expect.arrayContaining(['token', 'nonce']));
+});
+
+function event0Keys(events: CapturedEvent[]): string[] {
+  return Object.keys(events[0]?.request ?? {}).sort();
+}

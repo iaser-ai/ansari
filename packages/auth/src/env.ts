@@ -13,6 +13,18 @@
 import { ENVIRONMENTS, environmentIssue } from '@ansari/types/environment';
 import { z } from 'zod';
 
+/** One optional value, trimmed; blank counts as unset. */
+const optionalValue = z
+  .string()
+  .optional()
+  .transform((raw) => raw?.trim() || undefined);
+
+/** An optional comma list: each entry trimmed, blanks dropped, duplicates removed, order kept. */
+const optionalList = z
+  .string()
+  .optional()
+  .transform((raw) => [...new Set((raw ?? '').split(',').map((v) => v.trim()).filter((v) => v.length > 0))]);
+
 /** Exported for the env-template test (apps/auth/tests/env-templates.test.ts). */
 export const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
@@ -58,6 +70,32 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3100),
   // apps/auth's Sentry project (the list-walk alert). Unset disables sending.
   SENTRY_DSN: z.string().url('SENTRY_DSN must be a valid URL').optional(),
+
+  // Google and Apple ID-token sign-in (#466). All optional: with none set,
+  // neither provider is registered and the service behaves as before. They are
+  // public client identifiers, not secrets; no provider secret is needed to
+  // verify an ID token. social/config.ts turns them into the accepted audiences.
+  // The Google Web client id: the audience of web tokens and of Android tokens.
+  GOOGLE_CLIENT_ID: optionalValue,
+  // Google iOS client ids, comma list.
+  GOOGLE_IOS_CLIENT_ID: optionalList,
+  // Google Android client ids, one per signing key, comma list; checked as `azp`.
+  GOOGLE_ANDROID_CLIENT_ID: optionalList,
+  // The Apple Services ID: the audience of web tokens.
+  APPLE_CLIENT_ID: optionalValue,
+  // iOS bundle ids, comma list: the audience of tokens from the iPhone sheet.
+  APPLE_APP_BUNDLE_IDENTIFIER: optionalList,
+
+  // Disconnecting Apple when an account is deleted (#466, S10), apps/auth only.
+  // All three or none; apps/auth checks them at boot (revocation-config.ts)
+  // and turns revocation off with one warning naming the variables at fault.
+  // No refinement here, so a bad value never fails boot or quotes itself.
+  // The Apple developer team id (10 upper-case letters or digits).
+  APPLE_TEAM_ID: z.string().optional(),
+  // The id of the Sign in with Apple key (10 upper-case letters or digits).
+  APPLE_KEY_ID: z.string().optional(),
+  // That key's .p8 content (PKCS#8 PEM, EC P-256), real or `\n` line breaks. Never logged.
+  APPLE_PRIVATE_KEY: z.string().optional(),
 }).superRefine((env, ctx) => {
   const issue = environmentIssue(env.NODE_ENV, env.ENVIRONMENT);
   if (issue) ctx.addIssue({ code: 'custom', path: ['ENVIRONMENT'], message: issue });

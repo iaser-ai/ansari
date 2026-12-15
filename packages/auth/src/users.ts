@@ -10,7 +10,7 @@ import { and, asc, eq, gt } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { normalizeEmail } from './reserved';
-import { session, users } from './schema';
+import { account, session, users } from './schema';
 
 export const ADMIN_ROLE = 'admin';
 /** The admin plugin's default role. */
@@ -29,6 +29,20 @@ export async function findUserByEmail(db: Db, email: string): Promise<UserRecord
     .from(users)
     .where(eq(users.email, normalizeEmail(email)));
   return user;
+}
+
+/**
+ * The provider's account id (`account_id`, the provider's `sub`) on user
+ * `userId`'s own account row for `providerId`, or null. It reads only that
+ * user's rows (#466, S10: no answer may say whose some other identity is).
+ */
+export async function findProviderAccountId(db: Db, userId: string, providerId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ accountId: account.accountId })
+    .from(account)
+    .where(and(eq(account.userId, userId), eq(account.providerId, providerId)))
+    .limit(1);
+  return row?.accountId ?? null;
 }
 
 /**

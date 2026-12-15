@@ -38,6 +38,10 @@ vi.mock('@/lib/auth/delete-account', async (importActual) => {
   return { deleteAccountRequest };
 });
 
+// Google's remembered account (#466): cleared on sign-out only.
+const clearGoogleAccount = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/auth/providers/google', () => ({ clearGoogleAccount }));
+
 import * as store from '@/lib/auth/store';
 import { AuthError } from '@/lib/auth/api';
 import { handleUnauthorized } from '@/lib/api/auth-bridge';
@@ -908,3 +912,87 @@ describe('AuthProvider defers the guest on a public page', () => {
   });
 });
 
+
+describe("sign-out clears Google's remembered account (#466)", () => {
+  async function mountSignedIn() {
+    loadSessionMock.mockResolvedValueOnce({
+      accessToken: 'jwt',
+      sessionToken: 'live-session',
+      firstName: 'Real',
+      lastName: 'User',
+      isGuest: false,
+    });
+    await mount();
+  }
+
+  it('an explicit sign-out asks the Google SDK to forget its account', async () => {
+    await mountSignedIn();
+    await act(async () => {
+      await authApi.logout();
+    });
+    expect(clearGoogleAccount).toHaveBeenCalledTimes(1);
+    expect(signOut).toHaveBeenCalledWith('live-session');
+  });
+
+  it('a clearing that fails or hangs never holds up or breaks the sign-out', async () => {
+    await mountSignedIn();
+    clearGoogleAccount.mockImplementationOnce(() => new Promise<void>(() => {}));
+    await act(async () => {
+      await authApi.logout();
+    });
+    expect(clearSessionMock).toHaveBeenCalled();
+    await waitFor(() => expect(authApi.isGuest).toBe(true));
+  });
+
+  it('a session that ends with a 401 (refresh) does not call it', async () => {
+    await mountSignedIn();
+    mintJwt.mockRejectedValueOnce(new AuthError('Session ended.', 401, 'token'));
+    await act(async () => {
+      await handleUnauthorized();
+    });
+    expect(clearSessionMock).toHaveBeenCalled();
+    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    expect(clearGoogleAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe("account deletion clears Google's remembered account (#466)", () => {
+  async function mountSignedIn() {
+    loadSessionMock.mockResolvedValueOnce({
+      accessToken: 'jwt',
+      sessionToken: 'live-session',
+      firstName: 'Real',
+      lastName: 'User',
+      isGuest: false,
+    });
+    await mount();
+  }
+
+  it('a successful deletion asks the Google SDK to forget its account', async () => {
+    await mountSignedIn();
+    await act(async () => {
+      await authApi.deleteAccount();
+    });
+    expect(deleteAccountRequest).toHaveBeenCalledTimes(1);
+    expect(clearGoogleAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('a deletion that fails does not', async () => {
+    await mountSignedIn();
+    deleteAccountRequest.mockRejectedValueOnce(new Error('lost response'));
+    await act(async () => {
+      await authApi.deleteAccount().catch(() => {});
+    });
+    expect(clearGoogleAccount).not.toHaveBeenCalled();
+  });
+
+  it('freshAccountToken mints a JWT for the account', async () => {
+    await mountSignedIn();
+    let token = '';
+    await act(async () => {
+      token = await authApi.freshAccountToken();
+    });
+    expect(token).toBe('jwt-for-live-session');
+    expect(mintJwt).toHaveBeenCalledWith('live-session');
+  });
+});
