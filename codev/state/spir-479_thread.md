@@ -932,3 +932,32 @@ Windows machine.
   remain the owner's, at the final head.
 - Porch requested the `pr` gate. The pull request stays a draft; the gate is the
   owner's.
+
+## Verify: the head running, before the merge (2026-12-15)
+
+The owner approved the `pr` gate at head `a16ba185` (ruling relayed by the architect,
+21:18 UTC); recorded with porch. The owner's Docker builds of both images passed at
+`51e18340`; the only paths changed since are under `codev/`.
+
+Run on this Windows machine, on the production build made at `70e0ccb3` (source
+identical to `51e18340` and to the approved head): `next start` with
+`NODE_ENV=production`, the CI env file, `ENVIRONMENT=staging`, apps/auth's address set
+to one nothing listens on, and the local pglite socket server as the database.
+
+- `GET /api/health` → 200, `{"status":"ok","service":"ansari-backend",…}`.
+- `GET /api/v2/threads`, no bearer → 401 `{"detail":"Not authenticated"}`.
+- `GET /api/v2/threads`, a bearer that is not a valid token → 401
+  `{"detail":"Invalid or expired token"}` (twice).
+- `POST /api/v2/users/login` with apps/auth unreachable → 503
+  `{"detail":"Authentication service unavailable"}`: the fixed wording, through the
+  helper. The server's log held exactly one line for it, from the report module:
+  `Login: apps/auth unavailable { name: 'i' } { status: null }`. No Sentry DSN was set,
+  so no event was sent.
+- Both servers stopped afterwards.
+
+Seen here and worth a follow-up, not a change in this pull request: in the production
+build the name on that line is `i`. An error class defined in the service's own code
+has its name shortened by the build, and the name is read from the class. The log line
+and the event carry that short name for such a class; built-in and driver error names
+are not affected. The source maps of #469 do not restore it; a class that should keep
+its name needs it set as a string.
