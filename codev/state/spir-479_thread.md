@@ -32,3 +32,17 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - From the architect (PR #446): a later route is covered by a check, not a list.
 - The raw review outputs are left uncommitted on purpose: one of them enumerates call
   sites, which the public-repo rule excludes.
+
+## 2026-12-15 — spec widened at the gate
+
+- Still at `spec-approval`; not approved. The owner widened the issue (#489): failure
+  answers carry fixed wording instead of an error's own text. Spec revised: R6 now says
+  nothing changes except R7's wording (marked as a departure from the earlier version),
+  R7 added (one table of failure texts, one helper that reports and answers, type + scan
+  + run-time checks so a later route is covered without a list).
+- Checked `tests/contract/`: every failure text the frozen contract pins is already fixed
+  wording, so nothing frozen moves.
+- Reading taken: existing fixed wordings stay; only an answer without fixed wording
+  changes, to the default.
+- Package-or-copy stays open for the owner. Reviewers re-run on the revised spec; raw
+  review outputs stay uncommitted.

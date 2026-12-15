@@ -25,6 +25,9 @@ follows a rule.
   the model provider) makes every request an event. Without a limit the outage
   floods the Sentry project and spends its quota.
 
+- **Failure answers** (added 2026-12-15 by the owner's word, #489). Failure
+  answers carry fixed wording instead of an error's own text.
+
 `apps/auth` had the same three problems and got one answer in #470 (PR #477):
 one call per 5xx, one scrubbed shape, a per-place floor on events. This spec
 brings `apps/api` to that shape.
@@ -204,8 +207,7 @@ internal field holding the original error, or a named condition where there is
 no error value (for example the iteration limit). The facilitator stops
 logging and capturing its failures itself; each consumer of the stream reports
 the event at its own place. The field never reaches a client: routes build
-what they send from named fields, and the response pins (R6) prove the bytes
-are unchanged. `apps/eval` uses only types from the engine and is unaffected.
+what they send from named fields, and the response pins (R6) prove it. `apps/eval` uses only types from the engine and is unaffected.
 
 **The window constant.** The shared package owns the 60 second window.
 `@ansari/auth`'s `limits.SERVER_ERROR_EVENT_WINDOW` keeps its name and takes
@@ -232,20 +234,67 @@ answer is unaffected.
 
 After a streamed answer has begun (status 200 already sent), a failure is
 still reported, at the stream's own place, through the reporter and under the
-floor. The `error` event the client receives on the stream is unchanged. What
+floor. The `error` event the client receives on the stream keeps its shape;
+its text follows R7. What
 counts as a failure today (and what does not, such as the client going away)
 is unchanged.
 
-### R6. No response changes
+### R6. No response changes, except the wording of R7
 
-Every status, body and header a client receives today for a failure is the
-same after this work, on every route, including the bodies of the streamed
-`error` events. This spec changes what operators see, never what clients see.
-That holds for every body as it is today, whatever its text is derived from:
-the pins record today's bytes, and the no-marker criteria apply to log lines
-and events, not to response bodies.
-If the work shows that a response *should* change, that is a separate issue,
-raised with the architect and not made here.
+> **Departure from the earlier version of this spec, by the owner's word
+> (2026-12-15, #489).** The earlier version froze every failure body as it
+> was. That no longer holds for the text of a failure answer: R7 sets it.
+> Everything else in this section stands.
+
+Every status, header, content type and body *shape* a client receives today
+for a failure is the same after this work, on every route, including the
+shape of the streamed `error` events. Every body *text* is also the same,
+except where R7 replaces it with fixed wording. Nothing else a client sees
+changes. If the work shows that some other response *should* change, that is
+a separate issue, raised with the architect and not made here.
+
+### R7. Failure answers carry fixed wording (#489)
+
+Failure answers carry fixed wording instead of an error's own text.
+
+- **The rule.** The text a client receives for a failure is one of a fixed set
+  of wordings, the **failure texts**, held in one table in the reporting
+  module's directory. It is never built from a caught error, in whole or in
+  part. This covers every 5xx answer and every failure signalled inside a
+  streamed answer (the `error` event, and failure text appended to a streamed
+  body).
+- **The default wording** is `Something went wrong. Please try again.`
+- **Wordings that exist today stay.** A failure answer whose text is already
+  fixed wording keeps it, byte for byte, and its wording becomes an entry in
+  the table. That includes the texts the frozen legacy contract pins
+  (`tests/contract/`, unchanged by this work) and the engine's existing
+  wordings written for people (conversation too long, empty answer, blocked by
+  the provider, taking too long, and the like). Only an answer whose text is
+  not fixed wording today changes, and it changes to the default.
+- **One helper.** One function builds every failure answer: given the place,
+  the error and a failure text (the default when none is named), it reports
+  (R1) and returns the answer in the shape that route already uses. The
+  shapes are the four in use today and no new one: the `{ detail }` JSON body,
+  the OpenAI-style error body, the streamed `error` event, and the text
+  appended to a streamed body. Reporting and answering are therefore one
+  call, and a route cannot do one without the other.
+- **A later route is covered by a check, not a list.** Three mechanisms, each
+  tested:
+  1. *Type.* The helper's text parameter, and the text field of the engine's
+     `error` event, have a type that only the table produces. Passing any
+     other string, an error's message included, fails the typecheck. A
+     type-level test holds this.
+  2. *Scan.* The source scan (R2) also fails when a server file outside the
+     module builds a 5xx answer or writes a stream failure itself.
+  3. *Run time.* The wrapper (R2) sees each answer leave. A 5xx answer that
+     the helper did not build is reported under the handler's place, and the
+     test suite fails when that happens.
+- **4xx answers** whose text describes the request's own input (validation,
+  authentication, limits) are outside this rule and unchanged. If the work
+  finds a 4xx that carries a caught error's text, it comes under the rule.
+- **Status and shape never change** (R6). A client that shows the text shows
+  the new wording; a client that reads the status, the error code or the
+  event type sees no difference.
 
 ## Success Criteria
 
@@ -272,11 +321,27 @@ raised with the architect and not made here.
 - [ ] A facilitator failure beneath each route that runs it yields exactly one
       event.
 - [ ] A mid-stream failure on each streamed chat route yields one event at the
-      stream's place, and the stream's `error` event is byte-identical to
-      today's.
-- [ ] Response pin: for every 5xx answer site, a test asserting status, body
-      and content type exists and passes on the commit *before* any reporting
-      change, and passes unmodified on the final commit.
+      stream's place, and the stream's failure signal has today's shape and
+      a failure text (R7).
+- [ ] Response pin: for every failure answer, a test asserting status, content
+      type, shape and text exists. For an answer R7 does not change, it passes
+      on the commit *before* any other change and passes unmodified on the
+      final commit. For an answer R7 changes, status, content type and shape
+      are pinned the same way, and the text is asserted equal to the default
+      wording on the final commit.
+- [ ] Marker test (R7): a planted failure whose message, cause and properties
+      carry marker strings yields no marker in any failure body, any streamed
+      `error` event or any text appended to a streamed body, on every failure
+      answer and through the facilitator beneath each route that runs it.
+- [ ] Every failure text a client can receive is an entry of the table: the
+      pins assert membership, and the table's entries are asserted unique.
+- [ ] R7's three checks each fail when they should: a string that is not a
+      failure text fails the typecheck (type-level test); a planted line that
+      builds a 5xx answer outside the module fails the scan, and a near-miss
+      passes; a test handler that answers a 5xx without the helper trips the
+      wrapper's guard.
+- [ ] The frozen contract files under `tests/contract/` are unchanged, and
+      `contract-frozen.test.ts` passes with its hashes untouched.
 - [ ] A source scan fails if any server file under `apps/api/src` or
       `apps/api/lib` other than the module calls `console.*`,
       `Sentry.capture*` or `Sentry.addBreadcrumb`, and fails
@@ -290,9 +355,10 @@ raised with the architect and not made here.
 - [ ] Each guard is shown to fail when its fix is reverted and to pass when
       restored, and the review records each revert and its result. The guards
       are: the scrub of logs and events, the backstop, report-once (the mark
-      and the engine contract), the floor, the wrapper's fallback, and the
-      source scan. Response pins need no revert: they pass before and after
-      by design.
+      and the engine contract), the floor, the wrapper's fallback, the
+      source scan, and the fixed wording (with the helper's use reverted at
+      one answer, the marker test fails; restored, it passes). Pins of
+      unchanged answers need no revert: they pass before and after by design.
 - [ ] `apps/auth`'s existing suites pass unchanged after it imports the shared
       package (if the owner chooses the copy instead, this criterion is
       replaced by a test that holds the two copies equal).
@@ -303,8 +369,13 @@ raised with the architect and not made here.
 
 ## Constraints
 
-- **No response changes** (R6): every status and body a client sees today is
-  pinned before and after.
+- **No response changes other than R7's wording** (R6): every status, shape,
+  header and unchanged text a client sees today is pinned before and after.
+  R7 is the owner's widening of the issue (2026-12-15, #489) and this part of
+  the PR gets a security review.
+- **The frozen contract is not touched.** No file under `tests/contract/` and
+  no text it pins changes. Checked on 2026-12-15: every failure text the
+  frozen contract pins is already fixed wording, so R7 leaves it as it is.
 - **The streamed chat route keeps reporting mid-stream failures** (R5).
 - **Security review:** `lib/auth-service/` and `src/middleware.ts` are reviewed
   by the auth/security owner. (The issue names the first as
@@ -343,6 +414,15 @@ raised with the architect and not made here.
   the route pattern in its context argument.
 - Sentry's `beforeSend` receives the original exception in its hint, which is
   what the backstop reads.
+
+- R7 reads the owner's ruling as: an answer that already carries fixed wording
+  keeps it, and only an answer that does not changes, to the default. It does
+  not replace every failure text with the default (that would move texts the
+  frozen contract pins).
+- Clients show a failure text or ignore it; none in this repository
+  (`apps/frontend`, `apps/mcp`, `apps/whatsapp`) decides anything by matching
+  it. The released mobile and legacy web clients are outside this repository;
+  the routes their frozen contract covers keep their texts.
 
 ## Solution Approaches
 
@@ -411,11 +491,15 @@ reduce `Error` arguments.
    assumed in scope (see Assumptions). If the owner wants only `src/` and only
    `error`/`warn`, R2 narrows accordingly.
 
+3. **The default wording.** `Something went wrong. Please try again.` is the
+   suggested text. It is one table entry, so a different wording is a one-line
+   change before or after merge.
+
 **Nice-to-know**
 
-3. Whether the 60 second window should be configurable per service. Assumed
+4. Whether the 60 second window should be configurable per service. Assumed
    no: one constant, as in apps/auth.
-4. Whether diagnostic events should be floored too. Assumed no (unchanged
+5. Whether diagnostic events should be floored too. Assumed no (unchanged
    frequency); it can follow once their volume is seen.
 
 ## Test Scenarios
@@ -465,9 +549,19 @@ break a check.
 14. **Scan.** Fails on a planted `console.error` in a route and on an
     unwrapped handler; passes on a near-miss (the word in a comment or
     string); prints hit counts.
-15. **Reverts.** Each guard named in Success Criteria is run with its fix
+15. **Fixed wording, each failure answer.** Plant a marker-carrying failure:
+    the body (or stream failure signal) has today's status and shape, its text
+    is an entry of the table, and no marker appears in it. Covers a failure
+    in the handler, in the facilitator beneath it, and mid-stream.
+16. **Unchanged wordings.** Each failure answer whose text was already fixed
+    returns the same bytes as before, the frozen contract's among them.
+17. **R7's checks.** Type-level: a plain string where a failure text is
+    required does not compile. Scan: a planted 5xx built outside the module
+    fails, a near-miss passes, hit counts printed. Run time: a test handler
+    answering a 5xx without the helper trips the wrapper's guard.
+18. **Reverts.** Each guard named in Success Criteria is run with its fix
     reverted (red) and restored (green).
-16. **Neighbours.** `apps/auth` suites, `tests/contract/`, the #333 Sentry
+19. **Neighbours.** `apps/auth` suites, `tests/contract/`, the #333 Sentry
     suites and `apps/eval` typecheck all pass.
 
 ## Risks and Mitigation
@@ -475,6 +569,9 @@ break a check.
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
 | A response changes by accident while a `catch` is rewritten | Medium | High | Pin tests land first and pass unmodified at the end (R6) |
+| A client depends on the old text of an answer R7 changes | Low | Medium | Status, shape, error code and event type are unchanged; no client in this repository matches on the text; the frozen contract's texts do not move |
+| A wording written for people is replaced by the default by mistake | Low | Medium | Existing wordings become table entries and are pinned byte for byte (scenario 16) |
+| A later route builds its own failure answer | Medium | High | R7's type, scan and run-time checks, each shown to fail when it should |
 | Less diagnostic detail: an event no longer carries the error's message | Certain | Medium | Type, code, place and original call sites remain; fields carry ids and counts; accepted, as in #470 |
 | A place is missed, or a later route bypasses the module | Medium | Medium | Source scan for `console`/capture calls and unwrapped handlers; `beforeSend` backstop for shape |
 | The floor hides a second, different failure at the same place | Medium | Low | Every failure is logged with name and code; `suppressed` shows that more happened |
@@ -493,6 +590,7 @@ break a check.
   (`createFixedWindowTally`), `apps/auth/tests/server-errors-sentry.test.ts`.
 - Issue #333: `apps/api/lib/sentry-scrub.ts`, `apps/api/tests/sentry/`.
 - Issue #19: `apps/api/lib/log.ts` (`safeErrorMeta`).
+- Issue #489: fixed wording for failure answers (R7).
 - Related: #469 (source maps), #472 (release on events).
 - `codev/resources/lessons-critical.md`: never log a raw driver error; loud
   failures over quiet checks; negative-test every scan; production-shaped
