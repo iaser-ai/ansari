@@ -5,6 +5,13 @@ description: Agent Farm CLI — the tool for spawning builders, managing Tower, 
 
 # Agent Farm CLI
 
+**Which Tower.** Every command that talks to Tower takes `-p, --port`. Without it, afx uses
+`CODEV_TOWER_PORT`, which Tower sets to its own port in every terminal it starts (architects,
+builders, shells, the Machine Manager, cron task commands), so an agent always talks to the Tower
+that started it; outside a Tower terminal it is unset, and the port is 4100. A `CODEV_TOWER_PORT`
+that is not a port is an error, and when no Tower answers on the port it names, the command fails
+saying so: afx never tries 4100 in its place.
+
 ## afx spawn
 
 Spawns a new builder in an isolated git worktree.
@@ -17,7 +24,7 @@ afx spawn [number] [options]
 
 | Flag | Description |
 |------|-------------|
-| `--protocol <name>` | Protocol: spir, aspir, air, bugfix, maintain, experiment. **Required for numbered spawns.** |
+| `--protocol <name>` | Protocol: spir, aspir, air, bugfix, pir, maintain, experiment. **Required for numbered spawns.** |
 | `--task <text>` | Ad-hoc task (no issue number needed) |
 | `--shell` | Bare Claude session |
 | `--worktree` | Bare worktree session |
@@ -27,9 +34,13 @@ afx spawn [number] [options]
 | `--soft` | Soft mode (AI follows protocol, you verify) |
 | `--strict` | Strict mode (porch orchestrates) — this is the default |
 | `--resume` | Resume builder in existing worktree |
+| `--branch <name>` | Build on an existing remote branch instead of creating one. **Requires `--protocol`.** |
+| `--remote <name>` | Remote to fetch the `--branch` from (fork PRs) |
 | `--no-role` | Skip loading role prompt |
+| `--max-load <n>` | Refuse while the one-minute load average is ≥ N: exit 75, nothing created. Unsupported on native Windows (exits 1). |
+| `--wait <seconds>` | With `--max-load`: re-check every 15s for up to this long, then spawn or exit 75 |
 
-**There is NO `-t`, `--title`, or `--name` flag.** The branch name is auto-generated from the issue title. (`--branch <name>` exists but only selects an EXISTING remote branch, e.g. for fork PRs — it does not name a new branch.)
+**There is NO `-t`, `--title`, or `--name` flag.** The worktree is `.builders/<protocol>-<id>` and the branch `builder/<protocol>-<id>`, unless `--branch` reuses an existing one.
 
 **Global options (go BEFORE the subcommand — they don't appear in `afx spawn --help`):**
 
@@ -48,13 +59,16 @@ Use these for one-off overrides instead of editing `.codev/config.json`.
 **Examples:**
 ```bash
 afx spawn 42 --protocol spir           # SPIR builder for issue #42
-afx spawn 42 --protocol aspir          # ASPIR (autonomous, no human gates)
+afx spawn 42 --protocol aspir          # ASPIR (no spec/plan gates)
 afx spawn 42 --protocol air            # AIR (small features)
 afx spawn 42 --protocol bugfix         # Bugfix
+afx spawn 42 --protocol pir            # PIR (plan, dev and pr gates)
+afx spawn 42 --protocol spir --branch fix/foo --remote fork   # Reuse a contributor's branch
 afx spawn 42 --protocol spir --soft    # Soft mode
 afx spawn 42 --resume                  # Resume existing builder
 afx spawn --task "fix the flaky test"  # Ad-hoc task (no issue)
 afx spawn 42 --protocol spir --force   # Skip dirty-worktree check
+afx spawn 42 --protocol air --max-load 18 --wait 300   # Wait up to 5 min for load < 18
 ```
 
 **Pre-spawn checklist:**
@@ -62,9 +76,15 @@ afx spawn 42 --protocol spir --force   # Skip dirty-worktree check
 2. Commit specs/plans first — builders branch from HEAD and can't see uncommitted files
 3. `--protocol` is required for numbered spawns
 
+When the builder's harness is one Codev identifies (its command, or `shell.builderHarness`) and it
+reports signed out, spawn refuses before creating anything and names the sign-in command
+(`claude auth login`). A command that names no known harness spawns, with a note that its sign-in
+was not checked. In an imported workspace that is still a copy, `afx spawn <issue> --resume` of a
+builder that came by import first warns that its original may still run on the source Tower.
+
 ## afx send
 
-Sends a message to a running builder.
+Sends a message to a builder or an architect (see the addressing forms below).
 
 ```
 afx send [builder] [message]
@@ -73,50 +93,318 @@ afx send [builder] [message]
 | Flag | Description |
 |------|-------------|
 | `--all` | Send to all builders |
-| `--file <path>` | Include file content |
+| `--file <path>` | Append a file's content to the message |
+| `--message-file <path>` | Read the message body from a file — no shell quoting. Combines with `--file`; 48 KB limit on the result. |
 | `--interrupt` | Send Ctrl+C first |
 | `--raw` | Skip structured formatting |
 | `--no-enter` | Don't press Enter after message |
+| `--delay <seconds>` | Deliver after N seconds (persisted; survives a Tower restart, except a delayed `--interrupt` ^C) |
+| `--exit-code` | Exit by outcome (below). Without it, a held message exits 0 like a delivered one. |
+| `--retry <n>` | Up to N retries in total, only when the request provably never reached Tower (connection refused, Tower down). Never after held, refused or a timeout. |
 
 ```bash
-afx send 0042 "PR approved, please merge"
-afx send 0585 "check the test output" --file /tmp/test-results.txt
+afx send spir-42 "PR approved, please merge"
+afx send 585 "check the test output" --file /tmp/test-results.txt
+afx send architect --message-file /tmp/report.md --exit-code --retry 3
 ```
 
-## afx cleanup
+The reply is `delivered`, or `held` with a reason: a held message waits in Tower's inbox and
+delivers once the recipient's prompt is clear. See `afx inbox`. **Never resend a held message** —
+it is persisted and will deliver; a resend arrives twice.
 
-Removes a builder's worktree and branch after work is done.
+One exception is refused instead of held (exit 1, `STOPPED_IMPORTED`): a stopped builder that came
+by `afx workspace import` into a workspace still a copy, since its original may still be running on
+the source Tower. The refusal names the command that resumes it here, `afx spawn <issue> --resume`.
+
+`--exit-code` (with `--all`, the worst across recipients; 1 if there are none):
+
+| Exit | Outcome |
+|------|---------|
+| 0 | delivered, or scheduled by `--delay` |
+| 1 | failed or refused |
+| 3 | held |
+| 4 | delivered but unverified — header not seen, input raced the write, or the write was not serialized. Recorded as delivered; not resent. |
+
+**Addressing forms** — the recipient isn't only a builder ID:
+
+| Form | Routes to |
+|------|-----------|
+| `afx send spir-585 "…"` | Builder `spir-585`. A bare `585` also works when exactly one builder id ends in it; leading zeros are ignored. |
+| `afx send architect "…"` | From a builder: its spawning architect. From an architect: the `main` architect (else first registered). |
+| `afx send architect:<name> "…"` | A specific named architect in your own workspace (sibling-architect messaging). Architects can address any architect; a builder may only use its own `spawnedByArchitect`. |
+| `afx send <workspace>:architect "…"` | The **front door** of another workspace: its `main` architect, else the first registered. Any sender, builders included. |
+| `afx send <workspace>:architect:<name> "…"` | A named architect in **another workspace** on this Tower. Architects and humans only: a builder is refused, and the error names the front door to use instead. (A builder may still write its own workspace's name in front of its own spawning architect; that is the same as `architect:<name>`.) |
+| `afx send <workspace>:<builder-id> "…"` | A builder in another workspace. |
+| `afx send manager "…"` | The **Machine Manager**, this machine's own agent (see `afx manager`). Any agent on the Tower. It belongs to no workspace, so `manager` is never read as `<workspace>:manager`. |
+| `afx send afx://<tower>/<workspace>:architect "…"` | An agent on **another of your own Towers**, through Codev Cloud. After the slash, any `<workspace>:` form above but a shell. Needs remote messaging on at both Towers and a grant on the receiving one (`afx peer`). A builder may not name an architect there, only the front door. |
+
+```bash
+afx send architect:ob-refine "PR-iter-2 feedback ready"   # sibling architect, same workspace
+afx send taqwabench:architect "use porch.checks, don't fork protocol.json"  # another workspace's front door
+afx send codev-cloud:architect:tunnel "relay endpoint is on staging"         # a named architect in another workspace
+afx send afx://devvm/codev:architect:local "CI is green on the tunnel branch"  # an architect on another of your Towers
+```
+
+**To another of your Towers.** Take the address from `afx peer show <tower>`. The reply is
+`delivered`; `held on <tower>` (its prompt is not clear, it has no live terminal there yet, as after
+a reboot, or a grant there holds messages for a human's release); `held on this Tower` (that Tower is
+offline or the cloud unreachable: it is sent once it can be, in the order sent, within 30 days, and
+`afx inbox` lists it under Waiting for a peer — never resend it; if it is refused then, or expires,
+you get a message from `af-mailbox` saying why); or `refused` with the reason, exit 1, nothing stored there (remote messaging off
+at either end, no grant, no such agent on record there, a Tower that does not speak the protocol, a
+cloud with no relay). `--raw`, `--interrupt`, `--no-enter` and `--delay` are refused for a recipient
+on another Tower.
+
+**Find the address first: `afx workspace list`** — guessing fails with `NOT_FOUND`. It prints every
+workspace on this Tower with its agents, each as an address ready to paste (see `afx workspace`
+below). `<workspace>` is the workspace's directory name, or the name it was given with
+`afx workspace name`. A named architect that is not registered fails, listing the workspace's
+architects and its front door; nothing is rerouted. A message to a registered architect with no live
+terminal is held (`no-live-pty`), like any other, while its workspace is running; an address that
+names a stopped workspace on this Tower (one with no open terminal) is refused as not running.
+
+**Replying to another workspace.** A message from another workspace names its sender by full
+address, and its last line is the command that answers it. Run it as printed:
 
 ```
-afx cleanup [options]
+### [ARCHITECT codev:architect:review MESSAGE → tunnel | <time>] ###
+hello
+###############################  (reply: afx send codev:architect:review "…")
+```
+
+| Last line | Meaning |
+|-----------|---------|
+| `(reply: afx send <address> "…")` | The command that reaches the sender. A builder written to by an architect in another workspace is given that workspace's front door, and only when the front door reaches that architect. |
+| `(reply through your architect: afx send architect "…")` | To a builder, when the front door would not reach the architect that wrote: ask your own architect to pass the answer on. |
+| `(no reply address; the sender's workspace needs: afx workspace name <name>)` | The sender's workspace has no usable address name yet. |
+
+A message from another of your Towers is marked remote and names that Tower; reply the same way:
+
+```
+### [REMOTE, your Tower · afx://mbp/codev:architect:main → local | <time>] ###
+CI is green on the tunnel branch
+###############################  (reply: afx send afx://mbp/codev:architect:main "…")
+```
+
+Only the Tower in that address (`mbp`) is verified, by Codev Cloud. The workspace and agent after
+the slash are what that Tower says, and are worth what that Tower is worth.
+
+## afx interrupt
+
+Sends an ESC keystroke to a builder's PTY — the only thing that reaches it **mid-turn**.
+
+```
+afx interrupt <builder>
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-p, --project <id>` | Builder project ID (no leading zeros: `585` not `0585`) |
-| `-i, --issue <number>` | Cleanup bugfix builder by issue number |
-| `-t, --task <id>` | Cleanup task builder (e.g., `task-bEPd`) |
-| `-f, --force` | Force cleanup even if branch not merged |
+| `--no-enter` | Send ESC alone, without the trailing Enter |
+
+A builder chaining foreground waits inside one turn queues every `afx send` unread — including your order
+to stop. ESC ends the turn so the queue processes. Distinct from `afx send --interrupt` (Ctrl+C).
 
 ```bash
-afx cleanup -p 585              # Clean up project 585
-afx cleanup -p 585 -f           # Force (unmerged branch)
+afx interrupt spir-42
+afx send spir-42 "That producer died — stop waiting and report."
 ```
 
-**Note:** `afx cleanup` uses plain numbers (`585`), not zero-padded (`0585`). But `afx send` uses zero-padded IDs (`0585`).
+## afx refresh
+
+Refreshes a builder's context: save working state → `/clear` → re-orient. Use when a builder's context window
+is exhausted; `afx spawn --resume` reattaches the *same* conversation and does **not** give it a fresh one.
+
+```
+afx refresh <builder>
+```
+
+| Flag | Description |
+|------|-------------|
+| `--dry-run` | Print what would be sent; write nothing to the builder |
+| `--note <text>` | Extra context appended to the re-orientation |
+| `--file <path>` | Append file content (48KB max, read from *your* filesystem) |
+| `--interrupt-first` | ESC before the save request, for a builder already wedged |
+| `--mode <strict\|soft>` | Override mode if it cannot be detected |
+| `--timeout <seconds>` | Wait for the save-state receipt (default 300) |
+| `--min-bytes <n>` | Minimum state-file size to accept (default 1000) |
+| `--quiet-window <ms>` | Terminal silence counting as turn-ended (default 1500) |
+
+Every gate fails safe: if the state file never arrives, carries a stale nonce, is a stub, is still being
+written, or the builder will not go quiet, the command **aborts without clearing** and exits non-zero,
+naming the gate. Requires a harness with in-session context clearing (Claude Code); others abort loudly.
+
+`afx reset` is a deprecated alias: it still works, prints a one-line notice to stderr, and will be removed
+in a future release.
+
+```bash
+afx refresh spir-42 --dry-run                # inspect first — touches nothing
+afx refresh spir-42
+afx refresh spir-42 --note "PR #90 merged while you were mid-phase. Rebase first."
+afx refresh spir-42 --interrupt-first        # builder is wedged mid-turn
+```
+
+## afx self-refresh
+
+A builder refreshes **its own** context at a protocol boundary: save state, verify it, clear,
+re-orient. Two steps — `--begin` issues the challenge and prints what to save, then a second
+call verifies the saved state and clears. Porch chooses the moment (a context-refresh task);
+the `builder-refresh` skill carries the procedure.
+
+| Flag | Description |
+|------|-------------|
+| `--begin` | Issue the challenge and print what to save (step 1 of 2) |
+| `--boundary <id>` | Protocol boundary this refresh is for (e.g. `enter:review`) |
+| `--note <text>` | Addendum appended to the re-orientation |
+| `--dry-run` | Verify and assemble; send and clear nothing |
+| `--delay <seconds>` | Seconds Tower holds the re-entry before delivering it |
+
+## afx inbox
+
+Held (undelivered) messages for this workspace, in three groups: waiting for a local agent, held
+for release (messages from another Tower that a grant holds for a human), and waiting for a peer (messages
+from here to another Tower, held on this Tower).
+
+```bash
+afx inbox                       # List held messages, by group
+afx inbox show <id>             # One message, including its body; a message from another Tower shows the sender's full address and owner
+afx inbox release <id> --a-human-explicitly-approved-this   # Deliver one held for release (human only)
+afx inbox dismiss <id>          # Mark it dismissed; it is never delivered (or, waiting for a peer, never sent)
+```
+
+## afx peer
+
+Messaging between your own Towers through Codev Cloud. One switch on each Tower covers sending and
+receiving, and starts off. Set up two Towers in this order:
+
+1. **Connect both**, to the same cloud under one account: `afx tower connect --service <url>`
+   (without `--service`, the default cloud). A Tower holds one registration: connecting it to
+   another cloud replaces it.
+2. **Switch on both** (human only): `afx peer on --a-human-explicitly-approved-this`.
+3. **Grant on the receiving Tower** (human only): `afx peer grant <sender> codev:architect:local
+   --a-human-explicitly-approved-this`. A reply needs a grant the other way, on the sending Tower.
+4. **Find the address**: `afx peer show <tower>` on the sending Tower.
+5. **Send**: `afx send afx://<tower>/codev:architect:local "…"`.
+
+```bash
+afx peer list                   # The switch, and your other Towers: online or not, what each may message here
+afx peer show <tower>           # What runs on <tower> that this Tower may message, as addresses to paste
+afx peer on --a-human-explicitly-approved-this   # Turn remote messaging on (human only)
+afx peer off                    # Turn it off: this Tower sends nothing to other Towers and accepts nothing
+afx peer grants [<tower>]       # This Tower's grants
+afx peer grant <tower> <address>... [--hold] --a-human-explicitly-approved-this   # Let <tower> message recipients here (human only)
+afx peer revoke <tower> [<address>...]   # Remove those grants, or all of them for <tower>
+afx peer log [--peer <tower>] [-n <count>]   # The record of cross-Tower attempts, in and out; never a body
+afx peer limits                 # The limits this Tower enforces, and Codev Cloud's
+```
+
+- A grant names `codev:architect:local` (one architect), `codev:architect` (the front door),
+  `--workspace codev` (every architect there) or `--all` (every architect and builder). Never a
+  shell. `--hold` holds its messages for `afx inbox release`; where grants of both modes cover one
+  recipient, hold wins.
+- A round trip needs the switch on at both Towers and a grant on each receiving one.
+- **"Does not speak remote messaging":** a Tower states its protocol only when it connects, so that
+  Tower must be upgraded and reconnected (its Tower restarted: a human's decision).
+- **Just gone away:** a Tower that has just gone offline is still listed online for up to about two
+  minutes. A send to it then is held on this Tower as `no-answer`, and is sent when it returns.
+- **Human only:** `afx peer on`, `afx peer grant` and `afx inbox release` let another machine write
+  into an agent's prompt. An agent does not run them on its own initiative. Through Codev Cloud's
+  browser proxy they are refused: they are done at the Tower's own machine.
+- `afx peer off` and `afx peer revoke` refuse further messages at once; messages from that Tower accepted
+  but not yet delivered move to held for release.
+
+## afx cleanup
+
+Removes a finished builder's worktree and local branch, for every protocol. Otherwise keeps
+them and says why.
+
+```
+afx cleanup -p <id> | -i <issue> | -t <task> [options]
+```
+
+| Flag | Description |
+|------|-------------|
+| `-p, --project <id>` | Builder ID (no leading zeros: `585` not `0585`), or a worktree directory under `.builders/` with no registry row |
+| `-i, --issue <number>` | Cleanup bugfix builder by issue number |
+| `-t, --task <id>` | Cleanup task builder (e.g., `task-bEPd`) |
+| `-f, --force` | Waive the merged-PR requirement only (an abandoned lane, a builder that never had a PR) |
+| `--keep-worktree` | Stop the session and remove the registry row; leave the worktree and branches as they are |
+| `--keep-ignored` | No longer needed: the keep list is always copied out. Prints a notice |
+
+```bash
+afx cleanup -p 585                   # Remove if finished; otherwise prints every reason it was kept
+afx cleanup -p 585 -f                # Abandoned lane: no merged PR needed, everything else still checked
+afx cleanup -p 585 --keep-worktree   # Deregister only; worktree and branches stay
+```
+
+It removes the worktree and local branch only when all four hold:
+
+1. **The PR is merged.** No PR, an open one, one closed unmerged, or one whose state cannot be
+   read all keep the worktree.
+2. **Nothing would be lost:** no uncommitted work beyond spawn's files, every commit on the
+   remote, an `origin` remote to check that against, no initialized submodule. These are
+   `codev check worktree`'s own checks, run with no `check.skip`.
+3. **Nothing uses it:** no process running from it or naming its path (an `afx dev` server, a
+   shell), and no `cleanup.integrationPaths` entry resolving into it.
+4. **No hold is set** (`afx hold`, or any git worktree lock).
+
+If any fails, it changes nothing, prints `Kept <worktree>` with every reason, and exits 1.
+`--force` waives part 1 only. To remove, it stops the builder's own session, checks again,
+copies the keep-list files and spawn's files to `~/.agent-farm/kept/<workspace>/<worktree-dir>/`
+(checksum-verified), and runs `git worktree remove` without `--force`. **It never deletes the
+remote branch.** Exit codes: `0` removed (also a shell builder, or `--keep-worktree`); `1` kept,
+every reason printed; `2` the command failed: it prints what remains and keeps the registry row,
+so a re-run picks up where it stopped.
+
+The keep list is the ignored files matching `cleanup.keepIgnored` in `.codev/config.json`
+(default `codev/projects/**`, `codev/state/**`, `.builder-*`, `tmp/**`, `scratch/**`).
+Dependency and build output (`node_modules`, `dist`, virtualenvs, …) and symlinks are never
+copied. A kept folder left by another worktree is a reason to keep. `cleanup.integrationPaths`
+lists machine paths (absolute or `~/…`) that may point into a worktree, such as an OS plugin
+folder.
+
+**Note:** `afx cleanup -p` takes the plain number (`585`), not a zero-padded one (`0585`). `afx send` takes the full builder id (`spir-585`) or the bare number.
+
+## afx hold / afx unhold
+
+A hold records "this worktree is in use"; `afx cleanup` keeps a held worktree. Set one the moment
+a worktree becomes load-bearing (a sideload target, a running service), even after its lane is
+finished.
+
+```bash
+afx hold 585 --reason "Elgato sideload target"     # reason required: 1-200 characters, one line
+afx unhold 585                                     # lift a hold you set
+afx unhold 585 --a-human-explicitly-approved-this  # another's hold, or a lock set outside Codev
+```
+
+- The target resolves as `afx cleanup -p` does. A worktree takes one hold: to change the reason,
+  unhold and hold again.
+- Holds belong to architects and the human: a builder, or the Machine Manager, is refused. Only the
+  setter lifts a hold; anyone else, and any lock set outside Codev, needs a human's explicit
+  decision.
+- A hold is a git worktree lock, so `git worktree list` shows it `locked` and git refuses
+  `git worktree remove --force` on it. Git 2.31 or later is needed to list locks; on an older
+  git `afx hold` fails rather than set a hold it cannot read back. `afx status` lists every hold under `Holds:` (`holds` in
+  `--json`).
+- Exit codes: `0` done; `1` refused (already held, nothing to lift, not the setter); `2` failed.
 
 ## afx status
 
 ```bash
-afx status                      # Show all builders and workspace status
+afx status                      # Tower, workspace, architects and every builder
+afx status --mine               # Only builders this architect spawned
+afx status --activity           # Also: last transcript lines, API-error flag, running test/review processes (slower)
+afx status --json               # Machine-readable (add --activity for the activity fields)
 ```
 
-No flags needed. Shows Tower status, workspace, and all active builders.
+A `Remote messaging` line gives the switch, peers online, and this workspace's messages held for
+release and waiting for a peer. Each builder row shows its live porch **Phase** and the **Gate** it waits at with its age (read from the builder's own worktree `status.yaml`), and **Last active** — time since its terminal last printed (`stopped` = no live session). A field that cannot be read shows `unknown`.
+A `Holds:` section lists every held worktree under `.builders/` (with or without a builder row);
+owner filters never hide it, and no section means no holds.
 
 ## afx whoami
 
 ```bash
-afx whoami                      # Report this terminal's identity (workspace, type, name)
+afx whoami                      # Report this terminal's identity (workspace, type, name) and its address
 afx whoami --json               # Same, as a single JSON object
 ```
 
@@ -126,25 +414,228 @@ with an explanation when identity cannot be determined — it never guesses and
 never defaults to `main` (issue #1094). Builders also get an `architect:`
 field naming their spawning architect when recorded. Works without Tower.
 
+In the Machine Manager's terminal (Tower sets `CODEV_MACHINE_MANAGER=1` there and nowhere else) it
+reports type `machine-manager`, name and address `manager`, with no workspace.
+
+The last line, `address:`, is this terminal's own address as another workspace on this Tower
+types it (`codev:architect:review`, `codev:builder-spir-42`); `address` in `--json`. When there is
+none it reads `address: none (<why, with the remedy>)` (`addressUnavailable` in `--json`): identity
+and exit code are unaffected.
+
+## afx machine
+
+```bash
+afx machine                        # How this machine stands, in one call
+afx machine --json                 # The same figures as JSON (GET /api/machine)
+```
+
+Load averages and CPUs; memory available to new work (on macOS from the kernel's memory-status
+level, as `memory_pressure` reports it; never the free pages alone), fleet RSS and RSS by workspace; disk
+free and total for each volume that holds a running workspace or the agent-farm directory (each
+volume once); each workspace with its live agents (a builder's spawning architect in JSON,
+`spawnedByArchitect`), its repository (`origin`, never with a credential) and its open decisions
+(`decisions: N open`, from its Decisions file; JSON `decisionsFile`, `openDecisions`,
+`decisionsReason`); the installed Codev version; each harness, installed and signed in, from `codev doctor`'s checks
+(Tower re-runs them at most every 10 minutes); and the Machine Manager's state. It reports numbers,
+not verdicts. A figure that cannot be read says why. A stopped workspace is listed so it can be
+started, and nothing of it is read (#2156): its repository and decisions are null in JSON, with no
+reason, and the text prints only its line.
+
+## afx manager
+
+The **Machine Manager** is this machine's own agent: one per Tower, in no workspace, running in
+`~/.agent-farm/site-manager/` on the harness in `shell.machineManager` (else `shell.architect`) of
+`~/.codev/config.json`. Tower starts it when Tower starts, unless `machineManager.enabled` is false.
+On every launch Tower writes its role and the `afx` and `codev` skills into that directory.
+It sets up and tears down workspaces, watches what they share, keeps Codev and the harnesses fit,
+and answers questions about the machine. Reach it with `afx send manager "…"`.
+
+```bash
+afx manager status [--json]     # starting, running, not ready, stopped, off or failed, with the reason
+afx manager attach              # Attach this terminal to its terminal (detach with Ctrl-\; it keeps running)
+afx manager start               # Start it (for this Tower session, even when the config turns it off)
+afx manager stop                # Stop it until it is started again or Tower next starts
+afx manager restart             # Stop it and start it again
+```
+
+Each takes `-p, --port`. Start, stop and restart are idempotent and never leave two Machine Managers.
+`not ready` means its harness is waiting at a prompt on its screen (a fresh directory's
+folder-trust question, a sign-in): `afx manager attach` and answer it.
+
 ## afx tower
 
 ```bash
-afx tower start                 # Start Tower on port 4100
+afx tower start                 # Start Tower (-p, else CODEV_TOWER_PORT, else 4100)
 afx tower stop                  # Stop Tower
 afx tower log                   # Tail Tower logs
-afx tower status                # Check daemon and cloud connection status
+afx tower status                # Daemon and cloud connection; time reporting while on; this Tower's name and remote messaging
 afx tower connect               # Connect to Codev Cloud
+afx tower connect --service <url>   # To a cloud other than the default
+afx tower connect --claim       # Re-register, taking the name back from your disconnected tower
+afx tower connect --headless    # Sign in with a code entered on any device (default over SSH / no display)
 afx tower disconnect            # Disconnect from Codev Cloud
 ```
 
 There is NO `afx tower restart` — use `afx tower stop && afx tower start`.
 
+**Reporting your time to Codev Cloud** (Issue #2113) is off unless the owner turns it on:
+`{ "tower": { "reportTime": true } }` in `~/.codev/config.json`. Then, while connected, Tower sends
+Codev Cloud each closed 6-minute block's input counts per workspace, by address name (counts, never
+minutes or paths); workspaces named in `tower.reportTimeExclude` are never sent, and their counts
+go after 25 hours, so taking one off the list sends at most the last 25 hours. Turning it on sends
+what the record holds, up to 25 hours back; other unsent counts are kept 30 days. The Overview's
+Your time note and `afx tower status` show when it last sent and how many blocks are owed. What this
+Tower has sent stays in your Codev Cloud account until you delete it there. Turning it on is the
+owner's decision: never set it yourself.
+
+## afx ide
+
+Manages the Codev IDE server (VS Code server-web) that Tower forwards at `/ide/`. Tower spawns
+and owns the process; these commands drive it. Open a workspace at
+`http://localhost:4100/ide/?folder=<abs path>`.
+
+```bash
+afx ide install                 # npm i -g @cluesmith/codev-ide, then report the installed version
+afx ide start                   # Find codev-ide-server, ask Tower to spawn it (port 8200)
+afx ide start --server-path <bin>   # Use this binary instead of discovery
+afx ide start -p <port>         # Run the server on another port
+afx ide stop                    # Stop the server
+afx ide status                  # Port, PID, server path/version, extensions dir, sidebar version
+```
+
+**Discovery** (when `--server-path` is absent): `codev-ide-server` on `PATH`, then
+`@cluesmith/codev-ide` next to the running codev install, then under `npm root -g`. Nothing
+found exits 1 before Tower is contacted, naming `afx ide install` and `--server-path`.
+
+**On every start** Tower checks `codev-ide-server --version` against a minimum (an older server
+is refused with the installed version, the floor, and the upgrade command), installs the
+sidebar vsix that ships inside `@cluesmith/codev` into `~/.agent-farm/ide-extensions` (skipped
+when that version is already installed; other extensions in the directory are left alone), and
+spawns the server with `--extensions-dir` pointing there. The first start can take a minute or more.
+
+The server loads extensions only from `~/.agent-farm/ide-extensions`, so anything installed into
+its default extensions directory is no longer loaded. Install additional extensions there:
+`codev-ide-server --install-extension <id-or-vsix> --extensions-dir ~/.agent-farm/ide-extensions`.
+
+A server that is already running is never killed by `start`. If it predates the current server
+or sidebar, `start` warns: restart it with `afx ide stop && afx ide start`.
+
+There is NO `afx ide restart` and NO `afx ide upgrade`. To upgrade, run `afx ide install`, then
+`afx ide stop && afx ide start`.
+
 ## afx workspace
 
 ```bash
 afx workspace start             # Start workspace for current project
-afx workspace stop              # Stop workspace processes
+afx workspace stop              # Stop workspace processes (takes -p, --port)
+afx workspace add-architect --name <name>   # Add a named sibling architect terminal
+afx workspace remove-architect <name>       # Remove a sibling architect (cannot remove main)
+afx workspace recover           # Revive builders whose shellper died (e.g. after reboot)
+afx workspace list [--json]     # Every workspace on this Tower and its agents, as addresses
+afx workspace name <name>       # Give the current workspace an explicit address name
+afx workspace name --clear      # Remove it: addressed by its directory name again
+afx workspace setup <repo> [<dir>]          # Clone a repository and launch it as a workspace
+afx workspace remove <workspace>            # Dry run: what removal would delete, and what blocks it
+afx workspace remove <workspace> --yes      # Delete the directory, then Tower's records of it
+afx workspace export [<workspace>] [-o <file>]   # One archive: the folder, Tower's rows, the conversations
+afx workspace import <archive> [--dry-run]       # Same absolute path here; a copy until cutover
+afx workspace cutover [<workspace>] [--yes]      # Make the imported copy the live one on this Tower
 ```
+
+**`afx workspace setup <repo> [<dir>]`** clones, then launches (a repository without `codev/`
+is adopted). `<repo>` must be `https://…`, `ssh://…`, `user@host:path` or an absolute local
+path; anything else (`ext::…` and every `<transport>::` form, other schemes, a leading `-`) is
+refused before git runs. Without `<dir>` it clones into `machineManager.workspacesDir/<repo name>`
+from `~/.codev/config.json`. The destination must not exist. A failed clone leaves nothing; a
+clone that fails to launch stays, and the error names the path to retry with
+`cd <path> && afx workspace start`. Takes `-p, --port`.
+
+**`afx workspace remove <workspace>`** takes the workspace's name, as `afx workspace list`
+prints it, or its directory. A name that is also, from the current directory, the path to
+something else is refused as ambiguous: pass the full path. The full path comes first in the
+output. Stop the workspace first.
+Without `--yes` it deletes nothing: it reports what it would delete (with the files git ignores,
+which are not counted as work) and everything that blocks it. With `--yes` every check runs
+again, then the tree is deleted, then Tower removes its records: registry entry (it is no
+longer listed), architect and builder records, file tabs, cron state and peer grants; messages still held
+for its agents are dismissed, and messages they sent that have not left (for another Tower, or a
+delayed send not yet due) are cancelled, counted in the dry run. Refused whatever the flags: a workspace Tower does not know (a
+builder worktree never is: use `afx cleanup`), one still running (anything a stop left behind is
+listed), a symbolic link, a filesystem root, the home directory, the Machine Manager's home, the
+agent-farm directory, a directory inside or holding another workspace, a tree holding a mount
+point, any entry whose kind cannot be determined (on Windows, a reparse point that is not a
+symlink or junction) or whose existence cannot be checked, and a workspace holding its
+repository's git data while a worktree of that repository lies outside it (remove that worktree
+first: `git worktree remove`, or `afx workspace remove` if it is a workspace). Links, junctions included, are removed as links and never followed; the dry
+run lists them with their targets. Refused unless `--force`: uncommitted or untracked files,
+stashes, and commits no remote-tracking ref reaches (with no remote, every commit), in the
+workspace, its worktrees and its submodules, and a directory that is not a git repository. It
+judges from local state only and never fetches. A deletion that fails part-way exits non-zero,
+lists what remains and keeps the records. Takes `-p, --port`. Removing an imported copy also deletes
+the conversation folders its import created.
+
+**Moving a workspace to another machine** (`export`, `import`, `cutover`). On the old machine, while
+the workspace runs (a stop deletes builder rows): `afx workspace export [-o <file>] [--include-env]
+[--exclude <pattern>]`. It writes one `0600` archive: the folder (`.git`, worktrees and gitignored
+state included; ignored dependency/build folders, untracked credential files and untracked `.env*`
+left out and named; a tracked file always travels), Tower's `known_workspaces`, `architect`,
+`builders` and `cron_tasks` rows (no runtime columns, no cron output, nothing else of `global.db`),
+and each agent's Claude Code sessions whose recorded `cwd`s all lie in the workspace (other
+harnesses' conversations are not carried). The archive holds conversations: treat it as sensitive.
+On the new machine: `afx workspace import <archive> --dry-run`, then without `--dry-run`. Import puts
+the workspace at exactly the same absolute path and never overwrites (anything at the path, any row,
+any conversation folder it would write is a refusal). The result is a **copy**, labelled
+`copy of <tower> · not cut over`: its cron tasks are held (`held: copy until cutover`), its
+architects resume their conversations at `afx workspace start` and are told they are copies, its
+builders are stopped (`afx spawn <issue> --resume`), and a message to a stopped imported builder is
+refused. A trust offer (re-apply the source's Claude Code folder trust) is made once, only on a
+terminal, at import or the next `afx workspace start`. `afx workspace cutover [--yes]` makes the copy
+the live one: the label clears, cron fires, each `@startup` task runs once, and it prints the
+`afx workspace stop` to run on the original. Codev never touches the original. Import and cutover
+take `-p, --port`; all three refuse on native Windows.
+
+**`afx workspace list`** is how to find an address for `afx send`. One block per workspace, one
+address a line:
+
+```
+$ afx workspace list
+codev          /Users/ana/dev/codev
+  codev:architect:main            live
+  codev:architect:review          live
+  codev:builder-spir-1940         live
+codev-cloud    /Users/ana/dev/codev-cloud
+  codev-cloud:architect:main      live
+  codev-cloud:architect:tunnel    no live terminal
+```
+
+A line that is only an address and `live` / `no live terminal` is ready to paste; a message to an
+agent with no live terminal is held until it has one. The listing is for the caller: an agent
+you may not name carries `reach through <address>` (for a builder, another workspace's front
+door). A workspace that is not running is listed with no agents. A workspace shown as
+`(no address name)` says why on the next line, with the command that fixes it.
+
+**`afx workspace name <name>`** sets the name other workspaces write before the colon. It is the
+remedy when two workspaces share a directory name (neither can be addressed until one is named)
+or when a directory name cannot be written in an address. Letters, digits, `.`, `_` and `-`,
+starting with a letter or digit, stored lower-cased; `architect`, `arch`, `builder` and `manager` are
+reserved; a name another workspace already answers to is refused. Run it from the workspace to name (from a
+builder worktree it names the builder's workspace).
+
+These (`workspace list`, `workspace name`, the `address:` line of `whoami`, and
+`afx send <workspace>:architect:<name>`) need a Tower of this version. Right after an upgrade the
+running Tower is the old one: each says so, and `afx tower stop && afx tower start` fixes it.
+
+**Recreating a dead architect** (its process died while Tower kept the registration):
+re-add it under the SAME name, then re-init its identity:
+
+```bash
+afx workspace add-architect --name <name>
+afx send architect:<name> "/arch-init <name>"
+```
+
+Builder-to-architect affinity survives the death (builders keep their Owner), so a
+same-name re-add restores routing with no worktree impact and no builder disruption.
+`afx workspace recover` revives builders only, not architects.
 
 `afx dash` is a deprecated alias — use `afx workspace` instead.
 
@@ -158,7 +649,22 @@ afx cron enable <name>          # Enable
 afx cron disable <name>         # Disable
 ```
 
-There is NO `afx cron add` — create YAML files in `.af-cron/` directly.
+There is NO `afx cron add` — create YAML files in `.af-cron/` directly:
+
+```yaml
+name: Service Health Check      # required, unique per workspace
+schedule: "*/15 * * * *"        # required, cron expression (or @hourly/@daily/@startup)
+command: ./health-check.sh      # required, run via shell
+message: "Health alert: ${output}"  # required, ${output} = trimmed command output
+condition: "exitCode != 0"      # optional JS expression, see below
+target: architect               # optional, default architect
+timeout: 30                     # optional, seconds, default 30
+enabled: true                   # optional, default true
+```
+
+`condition` is a JavaScript expression with two variables in scope: `output` (string — the command's trimmed output) and `exitCode` (number — 0 on success, the command's exit code on non-zero exit, 124 on timeout, -1 on spawn failure). With a `condition`, the message is delivered exactly when it evaluates truthy — including on failed runs (e.g. `exitCode != 0` alerts when the command fails). Without a `condition`, the message is delivered only when the command exits 0.
+
+The command runs through the platform shell — `/bin/sh` on macOS/Linux, `cmd.exe` on Windows. cmd.exe does not treat single quotes as quotes, so quote arguments with double quotes (`\"` for a quote inside one, e.g. `--jq "select(.conclusion == \"failure\")"`). But cmd.exe still counts every `"` as a quote toggle, so the text *between* an escaped `\"…\"` pair is unquoted to it: keep shell metacharacters (`|`, `&`, `<`, `>`, `^`) out of inner strings, and put anything that needs them in a script. A condition is evaluated on failed runs too, so a condition that inspects `output` should also require `exitCode == 0` — otherwise the command's own error text (tool missing, not authenticated, offline) reads as the alert.
 
 ## Other commands
 
@@ -167,5 +673,9 @@ afx open <file>                 # Open file in annotation viewer (NOT system ope
 afx shell                       # Spawn utility shell
 afx attach                      # Attach to running builder terminal
 afx rename <name>               # Rename current shell session
+afx decisions init              # Create the decisions file; turns on the Decisions tab
+afx decisions lint [file]       # Check decision items before posting: exit 0 clean, 1 findings, 2 unreadable
 afx architect                   # Start architect session in current terminal
+afx dev [builder-id]            # Run a builder's dev server (see the runnable-worktrees skill)
+afx setup [builder-id]          # Re-run worktree.postSpawn for an existing builder
 ```

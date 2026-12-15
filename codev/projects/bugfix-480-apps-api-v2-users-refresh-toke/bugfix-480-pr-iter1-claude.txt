@@ -1,0 +1,78 @@
+I'll start by reading the diff and the key files.I've read the diff, the route, the contract test harness/assertions, the frozen-contract guard, both legacy clients, and every doc in the repo that describes the refresh wire shape. Here's my assessment.
+
+## Verification I performed
+
+**Root cause is real and precisely located.** `legacy/frontend-web/src/services/ApiService.ts:110` does `if (data.status !== 'success') throw new TokenRefreshError(...)` *before* `saveTokens` at `:114`, and `refreshAccessTokenDeduped` turns that throw into `resetAuthCallback()`. The old route body had no `status`. The claim in the PR body holds exactly as written.
+
+**The released mobile app is genuinely unaffected.** `legacy/frontend-app/src/services/ApiService.ts:88-96` reads only `access_token`/`refresh_token` (`:90`) and passes the body to `refreshTokensCallback`; nothing reads extra keys and nothing rejects them. An added key is inert there. Confirmed by reading, not by trusting the PR body.
+
+**No other consumer is strict.** `apps/frontend` has no `/v2/users/refresh_token` consumer at all. Outside `apps/api`/`legacy`/`codev`/`docs`, the only `refresh_token` matches are `packages/auth` schema/migrations (the DB column, unrelated). There is no OpenAPI spec or generated client that could reject an extra key.
+
+**The regression test would fail without the fix, for the right reason.** `expectWire` (`legacy-users-contract.test.ts:46`) asserts the *exact* key set against `fixture.shape`, so the fixture edit alone makes three existing refresh cases fail; and the new "legacy web cycle" case reproduces the web app's acceptance predicate literally (`response.status 2xx && data.status === 'success'`), which is false without the route change. `harness.expireAccessToken()` and `'threads.get'` both exist (`harness.ts:270`, `:75`). The 4-failure count in the PR body is consistent with what I can see.
+
+**Doc sweep is complete.** I grepped for every live statement that the refresh answer has no `status`. The hits are: spec 300 (`:267`, `:318`, `:322`, `:1147`), plan 300 (`:291`, `:796`), plan 63 (`:60`) — all four files annotated, with the 2026-10-16 decision preserved and a dated Departure beside it, which is the right treatment. `codev/plans/60-...:162-163` and `codev/plans/3-...:251` mention only `login`/`register` shapes, so they correctly needed nothing. No doc-pinning test (`cutover-docs.test.ts`, `self-hosting-docs.test.ts`) asserts the refresh shape — their `refresh_token` hits are rate-limit exemption rows.
+
+**The frozen-contract move is procedurally correct.** `contract-frozen.test.ts` is self-verifying: a wrong pin fails CI, so I don't need a shell to check the SHAs — the builder's green run is the proof. The preamble hash is untouched and the `vi.mock` allowlist assertion still passes (only `@/lib/db/index`). The new test text contains no `createHarness` literal, so the `replaceAll` mapping is unaffected. Requesting the security architect's sign-off in the PR body, rather than moving the hashes silently, is exactly what the file's comment demands.
+
+**Security:** nothing sensitive added; error paths, status codes, 401 semantics and the unchanged-refresh-token behaviour (issue #34) are all untouched.
+
+## Minor observations (not blockers)
+
+1. **One stale line citation.** `docs/cutover/better-auth-cutover.md:741` says "`apps/api/src/app/api/v2/users/refresh_token/route.ts:32` answers 401". The two added comment lines shifted that return to `:34`. No test pins it. Judgement call: if that document is a live reference, bump `:32` → `:34`; if it is a record of the 2026-11-21 window as it stood, leaving it is defensible — but say which, since this repo is otherwise scrupulous about line citations. (The `codev/projects/*` hits with route line numbers are historical review transcripts; leave those alone.)
+
+2. **Placement of the new case.** Adding "legacy web cycle" inside the hash-frozen assertion body is what forces the `ASSERTIONS_AT_PHASE_1` move to carry two changes rather than one. That said, the hash had to move anyway — the old case asserted `not.toHaveProperty('status')`, which is now false — so the new case is additive to an already-necessary move. An alternative would have been to put the web-predicate case in a non-frozen file (`tests/auth/layer.test.ts`) to keep the frozen body's delta to a single line. I'd call the chosen placement better: the regression belongs next to the contract it defends. Worth the architect knowing the tradeoff was available.
+
+3. **Mild redundancy** with the existing `login → 401 → refresh → retry` sequence (`:504-513`). Justified: that case passes `expectWire`, which is shape-level; the new one encodes the client's *acceptance predicate*, which is the thing that actually broke. Keep both.
+
+4. **Pre-existing, untouched:** `route.ts:6` has stray indentation on `mintJwt,` in the import block. Not from this PR, and not worth pulling into a bugfix diff — just noting I saw it so nobody thinks it arrived here.
+
+5. I could not inspect commit messages (no shell in this session), so I can't confirm the `[Bugfix #480] Fix:` / `Test:` prefixes first-hand. The architect's integration review should close that.
+
+Scope is tight (+88/-11; the code change is one line plus a two-line comment), no debug code, no stray TODOs, nothing under `legacy/`, no migration, no env var. `build_complete: false` in `status.yaml` is porch state and out of scope.
+
+---
+VERDICT: APPROVE
+SUMMARY: One-line root-cause fix, verified against both legacy clients and every live doc; regression test provably fails without it, and the frozen-contract hash move is correctly escalated for security sign-off.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None blocking.
+- Minor: `docs/cutover/better-auth-cutover.md:741` cites `refresh_token/route.ts:32` for the 401 return, now at `:34` after the added comment. Not test-pinned; decide whether that doc is a live reference (bump it) or a record of the cutover window (leave it, and say so).
+- Minor: the new contract case lands inside the hash-frozen body, making the `ASSERTIONS_AT_PHASE_1` move carry two changes instead of one. Acceptable — the hash had to move regardless, since the old case asserted the key's absence.
+
+PR_SUMMARY: |
+  ## Summary
+  Fixes #480. `POST /v2/users/refresh_token` now answers `{status: "success", access_token, refresh_token, token_type: "bearer"}`, so the production legacy web app accepts the refresh instead of discarding it and signing people out at every 15-minute JWT expiry.
+
+  ## Root Cause
+  The route returned `{access_token, refresh_token, token_type}` with no `status`. `legacy/frontend-web/src/services/ApiService.ts:110` throws `TokenRefreshError` unless `data.status === 'success'`, and does so before `saveTokens` (`:114`); `refreshAccessTokenDeduped` turns that throw into an auth reset. The server's refresh succeeded every time — the client threw the new pair away. `login` and `register` have always carried `status: "success"`; refresh never did.
+
+  This is a named departure from the 2026-10-16 decision in spec 300, which chose to keep the refresh shape frozen and retire legacy web at go-live. Go-live was later made backend-only (#416), so legacy web is still production, and the owner has decided to fix it in the backend. The original decision is preserved as history with a dated Departure note beside it.
+
+  ## Fix
+  - **Route:** add `status: 'success'` to the success body. Status codes, error bodies and the unchanged-refresh-token behaviour (issue #34) are untouched.
+  - **Frozen fixture:** `refresh_token.ok` pins the exact key set `{status, access_token, refresh_token, token_type}` with `status: "success"` and `token_type: "bearer"`; its `$comment` records this one deliberate edit.
+  - **Contract test:** the refresh case asserts the key instead of its absence, plus a new "legacy web cycle" case applying the web app's exact acceptance predicate (2xx *and* `status === 'success'`) and then using the new pair.
+  - **`contract-frozen.test.ts`:** the fixture and assertions SHA pins move once, with a dated note following the 2026-10-17 precedent; the preamble hash is unchanged. The file requires the security architect's sign-off for a change to these constants — **sign-off is requested here.**
+  - **Docs:** dated notes in spec 300, plan 300 and plan 63 wherever a document states the refresh answer has no `status`.
+  - Nothing under `legacy/`; no migration, no environment variable.
+
+  The released mobile app is unaffected: `legacy/frontend-app` `refreshAccessToken` requires only `access_token` and `refresh_token` (`:90`), saves those two, and its reducer reads the same two keys. An added key is inert for it, and the released-mobile contract sequences pass with the new fixture.
+
+  ## Test Plan
+  - [x] Regression test fails without the fix: with the fixture and test edited but the route unchanged, `legacy-users-contract.test.ts` has 4 failures, including `legacy web refreshAccessToken would throw TokenRefreshError: expected false to be true`.
+  - [x] With the fix: contract and layer files pass, 93/93.
+  - [x] `apps/api` full suite: 107 files, 1768 passed, 3 skipped, 0 failed. Lint 0 errors (5 warnings, all in untouched files); typecheck clean.
+  - [x] Porch `build` and multi-package `tests` checks passed.
+  - [x] `git diff develop -- legacy/` is empty.
+  - Known flake, unrelated and left running: `tests/migration/window-migration.test.ts` "aborts on a row in any single scaffold table" timed out once at 30.7 s under full-suite load; passes alone and on re-run.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 2 paths changed while this lane was running:
+  - apps/api/tests/contract/contract-frozen.test.ts
+  - codev/specs/300-better-auth-migration.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

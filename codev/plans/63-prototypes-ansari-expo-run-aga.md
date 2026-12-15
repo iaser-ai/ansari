@@ -58,7 +58,8 @@ generated **hooks/schemas** are replaced.
 - `POST /users/login` `{email, password}` → `{status, access_token, refresh_token, token_type,
   first_name, last_name}`. 401 `Invalid email or password`.
 - `POST /users/refresh_token` `{refresh_token}` → `{access_token, refresh_token, token_type}` (**no
-  `status`**). 401 on invalid/expired/reused.
+  `status`**). 401 on invalid/expired/reused. (Note, 2026-12-10: since issue #480 the answer also
+  carries `status: "success"`.)
 - `POST /users/logout` — Bearer header, no body → `{message}`. (All-device: bumps session_version.)
 - `GET /threads` → `[{thread_id, thread_name:string|null, source:string|null, created_at?, updated_at?}]`.
 - `POST /threads` `{name?, source?}` → same element shape (single object).

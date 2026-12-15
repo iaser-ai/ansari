@@ -1,0 +1,18 @@
+id: bugfix-480
+title: apps-api-v2-users-refresh-toke
+protocol: bugfix
+phase: pr
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-10T00:14:20.359Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    approved_at: '2026-12-10T00:22:37.091Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-09T23:19:57.764Z'
+updated_at: '2026-12-10T00:22:37.092Z'
+pr_ready_for_human: false
