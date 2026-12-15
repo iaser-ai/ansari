@@ -200,3 +200,48 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   headers), from reading both tests; CI on Linux runs them.
 - An early draft pull request is allowed after phase 2, so CI runs on every push. It is
   never marked ready; the pull request approval stays the owner's.
+
+## 2026-12-15 — phase 2: the shared package, adopted by apps/auth
+
+- `packages/server-errors` (`@ansari/server-errors`) holds the fixed-window tally, the
+  call-site reader, the scrubbed error and the floor, moved from `apps/auth` unchanged in
+  logic. It is source-only with no runtime dependency; the service passes in how it sends,
+  how it logs and how it reduces an error to `{name, code}`. Its window constant is
+  `SERVER_ERROR_EVENT_WINDOW_SECONDS = 60`.
+- `apps/auth`: `alerts.ts` re-exports the tally and its type; `server-errors.ts` keeps
+  `scrubbedError` and `createServerErrorReporter` with their names and signatures and
+  delegates, passing `errorMeta`, `sendServerErrorEvent` and a writer that calls the live
+  `console.error`. `packages/auth/src/limits.ts` takes `SERVER_ERROR_EVENT_WINDOW` from
+  the package. No test file of `apps/auth` or `packages/auth` is edited.
+- Checks, run by hand on this machine:
+  - the package: lint, typecheck, 19 tests, 100% of `src/index.ts` covered. Lint and
+    typecheck were shown to read it: a planted unused `var` and a wrong type failed both
+    (exit 1, exit 2), and both pass with it removed;
+  - `turbo run lint typecheck --filter ansari-auth... --force`: 8 tasks, all pass;
+  - `packages/auth` suites: 25 files, 480 tests pass. `apps/auth` suites: the only two
+    failures are the two `auth` entries of the local baseline that are not in
+    `cutover/copy.test.ts` (`frontend-client.test.ts` import graph,
+    `social-sign-in.test.ts` body bound); `server-errors-sentry.test.ts` passes, 23 of 23;
+  - `turbo run build --filter ansari-auth... --force` passes, and
+    `apps/auth/dist/index.mjs` holds `function createFixedWindowTally`,
+    `function callSites` and `function createServerErrorFloor`, with no import of
+    `@ansari/server-errors` left in it (tsdown bundled it).
+- Cache-key proof, `turbo run typecheck --filter ansari-auth --dry=json`, hash of
+  `ansari-auth#typecheck`:
+  - with the `globalDependencies` entry: `dd17f6ef5fe9b43d` clean, `a360a26a781fb6b1`
+    after appending a comment line to `packages/server-errors/src/index.ts`,
+    `dd17f6ef5fe9b43d` again once removed;
+  - with the entry removed: `58a7416ff7270977` clean and `58a7416ff7270977` after the
+    same edit. The entry is what moves the hash.
+- Revert check: with `createServerErrorReporter` replaced by a stub that sends the error
+  it was given, `apps/auth/tests/server-errors-sentry.test.ts` fails 9 of 23; restored, 23
+  of 23 pass. Nothing of the stub is left (`git diff` checked before the commit).
+- `pnpm-lock.yaml`: a plain `pnpm install` also re-resolved peers of packages this change
+  does not touch. Those lines were dropped; the lockfile gains only the three importer
+  entries (30 lines), and `pnpm install --frozen-lockfile` accepts it.
+- The local check gained a leg for the new package's tests, so they run in every porch
+  check here. In CI they run in the `auth` job (`--filter ansari-auth...`), and in the
+  `api` job once `apps/api` depends on the package (phase 3).
+- Left for the docs phase, noted for the architect: the comment in
+  `.github/workflows/ci.yml` on the shared-packages step counts four packages in scope;
+  there are five now. The step itself needs no change (`--filter './packages/*'`).
