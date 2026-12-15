@@ -22,7 +22,7 @@ so that nothing a client sees can move unnoticed:
 
 The four parts that get a security review are each a phase of their own: the
 `apps/auth` import change (phase 2), `lib/auth-service/` and
-`src/middleware.ts` (phase 6), and the R7 wording (phase 7).
+`src/middleware.ts` (phase 7), and the R7 wording (phase 8).
 
 Facts this plan rests on, each checked in the tree at `85839ed4`:
 
@@ -61,11 +61,12 @@ Facts this plan rests on, each checked in the tree at `85839ed4`:
     {"id": "phase_1", "title": "Failure answer pins"},
     {"id": "phase_2", "title": "Shared server-errors package, adopted by apps/auth"},
     {"id": "phase_3", "title": "apps/api reporting module"},
-    {"id": "phase_4", "title": "Route handlers report through the module"},
-    {"id": "phase_5", "title": "Engine and lib report through the module"},
-    {"id": "phase_6", "title": "Auth-service layer and middleware"},
-    {"id": "phase_7", "title": "Fixed wording for failure answers"},
-    {"id": "phase_8", "title": "Standing checks, eval guard and docs"}
+    {"id": "phase_4", "title": "Route wrapper and answer helper, adopted by the user and account routes"},
+    {"id": "phase_5", "title": "Thread, share and service-key routes report through the module"},
+    {"id": "phase_6", "title": "Engine and lib report through the module"},
+    {"id": "phase_7", "title": "Auth-service layer and middleware"},
+    {"id": "phase_8", "title": "Fixed wording for failure answers"},
+    {"id": "phase_9", "title": "Standing checks, eval guard and docs"}
   ]
 }
 ```
@@ -79,7 +80,7 @@ Facts this plan rests on, each checked in the tree at `85839ed4`:
 | `PLACES` | the table of place constants | `apps/api/lib/report/places.ts` |
 | `FAILURE_TEXTS`, `FailureText` | the table of wordings and its type | `apps/api/lib/report/failure-texts.ts` |
 | `report`, `logLine`, `diagnostic` | the three outputs (R1, R2) | `apps/api/lib/report/index.ts` |
-| `failureAnswer`, `streamFailure` | the one helper (R7), by shape | `apps/api/lib/report/answers.ts` |
+| `failureAnswer` | the one helper (R7); its `as` argument names the shape | `apps/api/lib/report/answers.ts` |
 | `withReporting` | the route wrapper | `apps/api/lib/report/route.ts` |
 
 The module is its own directory so that no existing test mock reaches it.
@@ -115,8 +116,17 @@ changes, so every later phase is checked against it.
 - [ ] For an answer whose text is fixed wording: status, content type, shape
       and exact text.
 - [ ] For an answer whose text is not fixed wording: status, content type and
-      shape only. Its entry carries `text: 'set in phase 7'`. Today's text is
+      shape only. Its entry carries `text: 'set in phase 8'`. Today's text is
       not asserted and not written down (agreed with the architect).
+- [ ] The split between the two kinds is decided by behaviour, not by a
+      reader: each entry is run twice with two different planted failures.
+      An entry pinned with text must return the same text both times; an
+      entry marked `set in phase 8` must return different text the two times.
+      A wording written for people can therefore not be marked for change by
+      mistake. Neither text is written down.
+- [ ] Every `route.ts` appears in the list, including a route that answers no
+      5xx of its own (it is listed with no entries and a note; it is still
+      wrapped in phase 4).
 - [ ] The frozen contract files are not touched.
 
 #### Acceptance Criteria
@@ -200,8 +210,9 @@ exactly as before.
 Unit tests in the package (tally windows, floor: first sent, rest counted,
 `suppressed` on the next, places independent, stacks that do not start with
 their header give no frames). `apps/auth`'s production-shaped suite unchanged
-as the integration proof. Revert check: restore `apps/auth/src/server-errors.ts`
-to delegate to a stub that sends the raw error, and the existing suite fails.
+as the integration proof. Revert check, done last and undone before the commit (`git diff` clean
+against the staged change): make `apps/auth/src/server-errors.ts` delegate to
+a stub that sends the raw error, and the existing suite fails.
 
 ### Phase 3: apps/api reporting module
 
@@ -238,7 +249,11 @@ and tested, with no caller yet.
 - `apps/api/lib/log.ts`: unchanged (`safeErrorMeta` stays; the module calls it).
 - `apps/api/src/instrumentation.ts`: `onRequestError` becomes the module's
   handler: place `uncaught <routePath>` from Next's context argument, no-op for
-  a marked error.
+  a marked error. It keeps the request on the event, as R4 requires: like
+  `Sentry.captureRequestError`, it opens an isolation scope and sets the
+  normalized request (method, path, headers) from Next's second argument
+  before it reports, so `scrubRequestEvent` has the same request to scrub as
+  today.
 - `apps/api/package.json`: `@ansari/server-errors` dependency.
   `apps/api/next.config.ts`: add it to `transpilePackages`.
   `apps/api/vitest.config.ts` and `apps/eval/vitest.config.ts`: nothing unless
@@ -256,9 +271,15 @@ and tested, with no caller yet.
   - `apps/api/tests/sentry/report-backstop.test.ts`: a raw
     `Sentry.captureException` leaves with no message; a module-built one keeps
     its value.
-- Existing: `apps/api/tests/sentry/*` (#333) keep passing with the wider
-  `beforeSend`; `tests/sentry/request-envelopes.ts` imports `onRequestError`
-  and is adjusted only if its typing requires.
+- Existing: the #333 suites (`apps/api/tests/sentry/*`) drive `onRequestError`
+  through `tests/sentry/request-envelopes.ts` and assert the request on each
+  event and the number of envelope items. They must pass with their
+  assertions unedited; that is the test that the request context above is
+  kept. Two things about them are checked when the phase is built, and
+  stated in the thread: that no file reports the same place twice inside one
+  window (the floor would hold the second back and change an item count; if
+  one does, that file gets a fresh reporter, not a changed assertion), and
+  that the negative-control file still sees every fixture it expects.
 
 #### Deliverables
 
@@ -281,7 +302,7 @@ and tested, with no caller yet.
 As listed. Markers are assembled at run time. The clock and `send` are
 injected for the floor cases; the production-shaped files use the real pipeline.
 
-### Phase 4: Route handlers report through the module
+### Phase 4: Route wrapper and answer helper, adopted by the user and account routes
 
 **Dependencies**: Phases 1, 3
 
@@ -292,10 +313,17 @@ Every route handler is wrapped, and every 5xx a route answers from its own
 
 #### Files to Create / Modify
 
-- `apps/api/lib/report/answers.ts` (new): `failureAnswer(place, err, shape,
-  text)` for the JSON shapes and the textless answer; it calls `report` and
-  returns the `NextResponse`, marked as helper-built. In this phase `text` is a
-  plain `string` (phase 7 narrows it).
+- `apps/api/lib/report/answers.ts` (new): `failureAnswer(place, failure, as,
+  text)`, the one exported function that builds a failure answer (R7). `as` is
+  a discriminated argument naming the shape; the return type follows it: a
+  `NextResponse` (marked helper-built) for the JSON shapes and the textless
+  answer, encoded bytes for the two stream shapes (used from phase 6). It
+  calls `report` itself. The per-shape builders are private to the file. In
+  this phase `text` is a plain `string` (phase 8 narrows it).
+- `apps/api/lib/report/unreported.ts` (new): the unreported-5xx counter, a
+  leaf file that imports nothing (not the reporter, not `@sentry/nextjs`), so
+  the suite guard of phase 9 can read it without loading Sentry ahead of a
+  test file's own mock.
 - `apps/api/lib/report/route.ts` (new): `withReporting(place, handler)`. An
   error escaping the handler is reported and rethrown scrubbed and marked. A
   5xx answer that is not helper-built and was not reported in this request is
@@ -303,7 +331,11 @@ Every route handler is wrapped, and every 5xx a route answers from its own
   Per-request state is an `AsyncLocalStorage` store. The answer is returned
   as it is; streams are never read or buffered.
 - `apps/api/lib/error-response.ts`: unchanged (4xx answers keep using it).
-- Every `route.ts` under `apps/api/src/app/api/` (23 files, 32 handlers):
+- The `route.ts` files of the groups `users`, `account-misc` and `health`
+  from phase 1 (`v2/users/*`, `v2/preferences`, `v2/feedback`, `v2/app-check`,
+  `v2/admin/stats`, `v2/request_password_reset`, `v2/reset_password`,
+  `health`, and the diagnostic route `v2/_diag/client-ip`). The remaining
+  groups follow in phase 5, the same way:
   - each export becomes `export const <METHOD> = withReporting(PLACES.x, async
     function <METHOD>(…) { … })`, the body unchanged;
   - each `catch` that answers a 5xx calls `failureAnswer` with its place and
@@ -311,7 +343,7 @@ Every route handler is wrapped, and every 5xx a route answers from its own
   - every other `console.*` in the file becomes `logLine`, every
     `Sentry.captureMessage` becomes `diagnostic`, with the same text.
   The stream bodies of the two streamed chat routes and the engine failure
-  handling in the routes that run the facilitator are left for phase 5.
+  handling in the routes that run the facilitator are left for phase 6.
 - `apps/api/lib/report/places.ts`: the route places.
 - `apps/api/tests/failure-answers/*.pins.test.ts`: each pin gains one
   assertion, that the reporter was called once with that answer's place (the
@@ -328,7 +360,8 @@ Every route handler is wrapped, and every 5xx a route answers from its own
 
 #### Deliverables
 
-- [ ] All handlers wrapped; all route `catch` answers through `failureAnswer`.
+- [ ] Every handler of these groups wrapped; their `catch` answers through
+      `failureAnswer`.
 - [ ] Count of existing test files changed, recorded in the thread for the
       review.
 
@@ -343,12 +376,55 @@ Every route handler is wrapped, and every 5xx a route answers from its own
 
 #### Test Plan
 
-Pins plus `route.test.ts`. The wrapper's typing is proven by `tsc` over all 32
-handlers (context parameter shapes differ per route).
+Pins plus `route.test.ts`. The wrapper's typing is proven by `tsc` over the
+handlers of both this phase and the next (context parameter shapes differ per
+route).
 
-### Phase 5: Engine and lib report through the module
+### Phase 5: Thread, share and service-key routes report through the module
 
 **Dependencies**: Phase 4
+
+#### Objective
+
+The remaining route handlers are wrapped and answer their 5xx through the
+helper, completing all 23 route files (32 handlers). Responses do not change.
+
+#### Files to Create / Modify
+
+- The `route.ts` files of the groups `threads`, `chat-streams`, `share` and
+  `service-key` from phase 1 (`v2/threads/**`, `v2/share/**`,
+  `v1/chat/completions`, `v2/mcp-complete`), changed exactly as phase 4
+  changes its groups. The stream bodies of the two streamed chat routes and
+  the engine failure handling stay for phase 6.
+- `apps/api/lib/report/places.ts`: their places.
+- `apps/api/tests/failure-answers/*.pins.test.ts` for these groups: the place
+  assertion.
+- Existing tests of these routes that assert on `console` or `@sentry/nextjs`
+  calls move to the module's call, same intent.
+
+#### Deliverables
+
+- [ ] Every remaining handler wrapped; every route `catch` answer through
+      `failureAnswer`.
+- [ ] Count of existing test files changed across phases 4 and 5, in the
+      thread.
+
+#### Acceptance Criteria
+
+- [ ] Phase 1 pins pass with only the added place assertion.
+- [ ] A count test: the number of `withReporting(` exports equals the number
+      of handlers (32 today), read from source.
+- [ ] `tests/contract/` passes; `contract-frozen.test.ts` hashes untouched.
+- [ ] The scans that count `runFacilitator(` calls and pinned models pass.
+- [ ] Build and tests pass.
+
+#### Test Plan
+
+The pins, and the existing suites of these routes.
+
+### Phase 6: Engine and lib report through the module
+
+**Dependencies**: Phase 5
 
 #### Objective
 
@@ -363,7 +439,13 @@ itself. Mid-stream failures are reported at the stream's place (R5).
   string }`. The facilitator's own `console.error` + `captureException` for a
   failure it yields are removed (the consumer reports). Its other log lines and
   diagnostic events go through `logLine` / `diagnostic` with the same text.
-  `Sentry.addBreadcrumb` calls are removed.
+  `Sentry.addBreadcrumb` calls are removed. A type alias `FacilitatorUsage`
+  is exported for the `done` kind's `usage` (a type only, so no test mock of
+  this file is affected).
+- `apps/api/src/app/api/v1/chat/completions/route.ts` and
+  `apps/api/src/app/api/v2/mcp-complete/route.ts`: their
+  `FacilitatorStreamEvent['usage']` types (five places) become
+  `FacilitatorUsage`; indexed access no longer compiles on a union.
 - `apps/api/lib/facilitator/index.ts`, `history-limit.ts`: output through the
   module.
 - `apps/api/lib/ai/gemini-client.ts`, `inkling-client.ts`, `thread-naming.ts`;
@@ -373,7 +455,9 @@ itself. Mid-stream failures are reported at the stream's place (R5).
   `apps/api/lib/ip-rate-limit.ts`, `rate-limit.ts`: every `console.*` and
   capture call through the module. A field that held text from an error holds
   the error (reduced by the module). The four phrases `apps/eval` counts stay
-  byte for byte as the fixed text of their lines.
+  byte for byte, and stay inside the line's first string argument: eval's
+  capture keeps only string and `Error` arguments, so a phrase moved into a
+  fields object would not be counted.
 - Caught failures that answer no 5xx (R1): each gets a place in `PLACES` and
   calls `report`.
 - The shared helpers that answer a 5xx for many routes (`lib/auth/`): answer
@@ -383,9 +467,10 @@ itself. Mid-stream failures are reported at the stream's place (R5).
   `v2/threads/[id]/chat`): on an `error` event, report `event.failure` at the
   route's place; in-stream `catch`: report at the stream's place. What is
   written to the client is built from the same named fields as today.
-- `apps/api/lib/report/answers.ts`: `streamFailure(place, failure, shape,
-  text)` for the two stream shapes (the `error` event and appended text).
-- `apps/eval/lib/runner.ts`: `FacilitatorEvent` mirrors the union.
+- `apps/api/lib/report/answers.ts`: the two stream shapes of `failureAnswer`
+  (the `error` event and appended text) come into use.
+- `apps/eval/lib/runner.ts`: `FacilitatorEvent` mirrors the union, and the
+  places that read `usage`, `toolCalls` or `type` off an event narrow by kind.
 - Tests:
   - `apps/api/tests/sentry/report-paths.test.ts` (new, production-shaped): one
     event, right place, no marker, for each path: a route's own `catch`, a
@@ -425,9 +510,9 @@ and moved onto the module here. If it merges after, the same two edits are the
 rebase on its side or ours, whichever is second. Nothing from the fork is run
 before it is on `develop`.
 
-### Phase 6: Auth-service layer and middleware
+### Phase 7: Auth-service layer and middleware
 
-**Dependencies**: Phase 5
+**Dependencies**: Phase 6
 
 #### Objective
 
@@ -441,8 +526,10 @@ contains nothing else.
   module, same texts, same fields. The 5xx answers built here go through
   `failureAnswer` at their own place.
 - `apps/api/src/middleware.ts`: the exported `middleware` is wrapped so an
-  error escaping it is reported and rethrown scrubbed. Its limiter call and
-  `config` export are unchanged.
+  error escaping it is reported and rethrown scrubbed. `middleware` is
+  synchronous and stays so: it gets a synchronous form of the wrapper
+  (`withReportingSync`, in `lib/report/route.ts`), not the async one. Its
+  limiter call, return type and `config` export are unchanged.
 - `apps/api/lib/report/places.ts`: the places for both.
 - Tests: the existing `tests/contract/api-key.test.ts`, the key-gate and
   middleware tests move their `console` / Sentry assertions to the module's
@@ -466,9 +553,9 @@ contains nothing else.
 
 Existing suites plus the marker case above.
 
-### Phase 7: Fixed wording for failure answers
+### Phase 8: Fixed wording for failure answers
 
-**Dependencies**: Phases 4, 5, 6
+**Dependencies**: Phases 4 to 7
 
 #### Objective
 
@@ -485,7 +572,7 @@ Failure answers carry fixed wording instead of an error's own text (R7, #489).
 - `apps/api/lib/facilitator/agent.ts`: the `error` kind's text is a
   `FailureText`. The function that words a terminal model error returns the
   existing wordings where they apply and the default otherwise.
-- The call sites of `failureAnswer` / `streamFailure`: each passes a table
+- The call sites of `failureAnswer`: each passes a table
   entry. Where the text was not fixed wording, it becomes the default.
 - `apps/api/tests/failure-answers/answers.ts`: the entries marked `set in phase
   7` get the default wording as their expected text. No other pin changes.
@@ -496,8 +583,8 @@ Failure answers carry fixed wording instead of an error's own text (R7, #489).
     body, `error` event or appended text; every text is a member of
     `FAILURE_TEXTS`; entries unique.
   - `apps/api/tests/report/failure-text.types.test.ts`: `@ts-expect-error` on a
-    plain string and on `error.message` passed as text, for both helpers and
-    for the engine's `error` kind.
+    plain string and on `error.message` passed as text, for each shape of the
+    helper and for the engine's `error` kind.
 - `apps/eval/lib/runner.ts`: follows the type if its mirror names the field.
 
 #### Deliverables
@@ -521,9 +608,9 @@ Failure answers carry fixed wording instead of an error's own text (R7, #489).
 As listed. The commit is kept to the table, the type and the call-site
 arguments so it can be reviewed on its own.
 
-### Phase 8: Standing checks, eval guard and docs
+### Phase 9: Standing checks, eval guard and docs
 
-**Dependencies**: Phases 4 to 7
+**Dependencies**: Phases 4 to 8
 
 #### Objective
 
@@ -546,8 +633,11 @@ the docs say how.
   Each scan runs first against a known-bad snippet and a known-good near-miss
   (the word in a comment, a string, a 4xx) and prints its hit counts.
 - `apps/api/tests/setup/unreported-guard.ts` (new) and
-  `apps/api/vitest.config.ts` (`setupFiles`): after each test, fail if
-  `unreportedCount()` moved, unless the test declared it expects that.
+  `apps/api/vitest.config.ts` (`setupFiles`): after each test, fail if the
+  counter in `lib/report/unreported.ts` moved, unless the test declared it
+  expects that. The setup file imports only that leaf. A test proves the
+  isolation: a file that mocks `@sentry/nextjs` with a partial factory still
+  gets its mock (the guard did not load the real one first).
 - `apps/eval/tests/log-phrases.test.ts` (new): drives the real code paths that
   log each of the four phrases through `installLogCapture` and asserts
   `requestEvents` counts each. `apps/eval/turbo.json` or the root inputs: any
@@ -569,9 +659,12 @@ the docs say how.
 #### Deliverables
 
 - [ ] The three scans, the suite guard, the eval phrase test, the docs.
-- [ ] Cold-cache proof: `pnpm install --frozen-lockfile`, then
-      `turbo run lint typecheck test build --force` for `ansari-api...`,
-      `ansari-auth...` and `ansari-eval`; results in the thread.
+- [ ] Cold-cache proof: `pnpm install --frozen-lockfile`, then `lint`,
+      `typecheck`, `test` and `build`, each as its own `turbo run … --force`
+      command, one after the other (`turbo.json` warns that `ansari-api`'s
+      typecheck and build race over `.next/types` when run together), for
+      `ansari-api...`, `ansari-auth...` and `ansari-eval`; results in the
+      thread.
 - [ ] Image proof for both services (see Risks for how, without Docker here).
 
 #### Acceptance Criteria
@@ -596,7 +689,7 @@ As listed.
 
 | Spec criterion | Test |
 |---|---|
-| Reporter called once per place | `tests/failure-answers/*.pins.test.ts` (phase 4, 5) |
+| Reporter called once per place | `tests/failure-answers/*.pins.test.ts` (phases 4 to 6) |
 | One event per path, real pipeline | `tests/sentry/report-paths.test.ts` |
 | No marker in logs or events; fields | `tests/report/report.test.ts`, `tests/sentry/report-events.test.ts`, `report-paths.test.ts` |
 | Token rule for name and code | `tests/report/report.test.ts` |
@@ -614,7 +707,7 @@ As listed.
 | Unreported 5xx caught by wrapper | `tests/report/route.test.ts`, `tests/setup/unreported-guard.ts` |
 | Reverts | recorded per phase, collected in the review |
 | `apps/auth` suites unchanged | `apps/auth/tests/` (phase 2) |
-| Cold cache, package in key and images | phase 2 and phase 8 proofs |
+| Cold cache, package in key and images | phase 2 and phase 9 proofs |
 
 ## Risks and Mitigation
 
@@ -624,7 +717,7 @@ As listed.
 | The wrapper changes a handler's type or breaks a scan that reads route exports | Medium | Medium | `tsc` over all handlers; existing scans run in phase 4; `runFacilitator(` calls stay literal in the routes |
 | `AsyncLocalStorage` state does not reach the catch of a streamed body (it runs after the handler returned) | Medium | Medium | Stream failures report explicitly at the stream's place and do not rely on the per-request store; covered by `report-paths.test.ts` |
 | Moving ~46 test files' assertions hides a weakened test | Medium | Medium | Assertion targets only; count and list in the review; no test deleted |
-| PR #446 merges mid-work | Medium | Low | Rebase at the next phase boundary; its route and `done` field handled in phase 5; the phase 8 scans name anything missed |
+| PR #446 merges mid-work | Medium | Low | Rebase at the next phase boundary; its route and `done` field handled in phase 6; the phase 9 scans name anything missed |
 | Porch's root `tests` check exceeds its time limit on this machine under load | Medium | Low | Report and rerun once when quiet (lessons-learned, #400); never bypass |
 | A source-only package is resolved differently by vite, Next and tsdown | Low | High | Phase 2 proves tsdown and vitest; phase 3 proves `next build` and vitest in `apps/api`, before any caller exists |
 | A new place is forgotten in `PLACES` documentation | Low | Low | The type makes an unknown place a compile error |

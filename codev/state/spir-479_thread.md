@@ -79,3 +79,7 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - Found while planning: Docker is not installed on this machine, so the image proof needs
   another route (clean-clone reproduction of the Dockerfile steps here, plus an image build
   elsewhere before the PR gate). Raised with the architect.
+- Plan review: Codex and Claude asked for changes, Gemini skipped. Answers in
+  `479-plan-iter1-rebuttals.md`. Main changes: the uncaught path keeps the request on the
+  event (the #333 suites must pass unedited); one answer helper, not two; the route phase
+  split in two (nine phases); fixed-or-not wording decided by running each answer twice.
