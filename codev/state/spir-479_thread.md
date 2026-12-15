@@ -463,3 +463,85 @@ Asked by security and the architect after reading phase 5; commit `462fdde7`.
 - Run here: `tests/report`, `tests/failure-answers`, both key files,
   `tests/mcp-complete.test.ts`, `tests/source-scan`: 365 passed, 3 skipped;
   `tsc --noEmit`; `eslint .` (0 errors).
+
+## Phase 6: the engine and lib report through the module (2026-12-15)
+
+Commit `e4a62d6d`.
+
+- The engine's stream event is a union by `type`. Its `error` kind carries `failure`,
+  the caught error or a named condition (`NoUserMessage`, `SynthesisIncomplete`,
+  `EmptyFinalCompletion`, `SafetyBlocked`, `MaxIterations`). The engine no longer logs
+  or captures a failure it yields. `FacilitatorUsage` and `FacilitatorFailure` are
+  exported as types. `apps/eval`'s mirror of the event stays flat, with a comment
+  saying why; it typechecks and its tests pass (but for the two this machine cannot run).
+- The five routes that read the stream answer each failure with one `failureAnswer`
+  call: the engine's `error` event at the route's place with `event.failure`, a failure
+  inside a stream (an empty answer, a throw) at the stream's place
+  (`POST /api/v2/threads/[id] stream`, `POST /api/v2/threads/[id]/chat stream`).
+  `engineFailure()` in `lib/report/answers.ts` gives the named condition
+  `FacilitatorErrorWithoutCause` to an event built without the field. Status, shape and
+  text of every answer are what they were; the pins hold that, and one caught a wrong
+  shape of mine before it was committed (mcp-complete's 502).
+- chat-completions and mcp-complete no longer turn the engine's event into a thrown
+  `Error` to reach their catch: the collector returns it and the route answers it.
+- Events that changed kind, for the review and the pull request. Each was a message
+  event (or a log line only) and is now a report, floored, named for its place:
+  the empty answer of the four routes that check for one, chat/complete's unparsable
+  and wrongly shaped answers and its engine failure, the lost tool records of a failed
+  turn (`tool-calls orphan-persist`), the thread title job (`thread-naming`, was an
+  unfloored exception), a lost idle database connection (`db idle-client`, was a log
+  line only), an account deletion whose auth half is still owed (was a log line only).
+  The 503 of `requireUser` and `requireAdmin` are reported at `require-user` and
+  `require-admin` (were a warning line only).
+- `resolveUser`'s `unavailable` result carries the error and logs nothing itself; its
+  two callers (`requireUser`, login) report it where they answer. Login reports the
+  error now, not a condition, so every report at `auth-service` has one name.
+- Lines whose text held an error's message carry its name and code as a field: the
+  Gemini client's two retry lines and the engine's rescue line and event. The four
+  phrases `apps/eval` counts are unchanged and still in the line's first string.
+- Breadcrumb calls are gone (breadcrumbs are off service-wide, so they sent nothing).
+  The one that flagged a repaired tool history in the Inkling client is a warning line.
+- Diagnostics moved unchanged onto `diagnostic()`: resolve-user's "auth user has no app
+  row" (pinned whole: level, `extra {sub, holderId}`, `tags {reason}`), the attribution
+  warning (`extra {rawTruncated}`, `tags {client}`; its key set is pinned), the
+  degraded search tool, the engine's own.
+- NOT done here, moved to phase 7: `lib/ip-rate-limit.ts`'s one warning line.
+  `tests/auth/layer.test.ts` pins that file's exact import list as part of the
+  middleware's, so the import of the module belongs with the middleware change that
+  security reads. `lib/rate-limit.ts` writes nothing and needed no change.
+- New tests: `tests/sentry/report-paths.test.ts` (production-shaped, real routes,
+  helpers and engine: one event at the right place for a route's catch, a shared
+  helper, the health probe, the engine beneath a route, a failure inside a stream, an
+  escaped error handed on to `onRequestError`, and a caught failure with no 5xx whose
+  second in a window is counted); `tests/report/engine-failure.test.ts` (the six
+  handlers that read the stream: no byte of `failure` is sent, and an event without
+  the field is still reported); `tests/report/caught-failures.test.ts`.
+- Revert checks, each run and restored: the engine capturing its failure again gives
+  two events (report-paths red); a route answering the engine's event without the
+  helper gives none (report-paths and its pin red).
+- Existing tests with a moved assertion in this phase, each asserting an exact count or
+  an exact line in a window of its own (`resetReportFloor()` before each test):
+  - `facilitator-budget`, `facilitator-prompt-too-large`: "the engine captured the
+    exception" became "the event hands the error on, and the engine captured nothing".
+  - `facilitator-inkling-rung`: three breadcrumb assertions became assertions on the
+    message event and line that say the same thing; the rescue's is asserted whole.
+  - `gemini.test`: the retry line is matched whole, with the error's name as its field.
+  - `inkling-client`: the breadcrumb became the warning line.
+  - `whatsapp-chat-complete`: one message event became one report with its place, and
+    the "recovered turn alerts nobody" case also asserts no exception and no error line.
+  - `auth/resolve-user`: the pending-delete warning became the report line and event,
+    asserted whole; the unavailable case asserts the error is handed on and nothing is
+    logged or sent.
+  - Fixtures only (an `error` event now built with `failure`, or an `unavailable`
+    result with its error): `history-limit`, `mcp-complete`, `toolcalls-routes`, four
+    pin files.
+  No assertion on a status, body or stream was edited.
+- Pins: every listed answer but one carries a place; the last
+  (`legacy-unavailable-503`) is phase 7.
+- Run here: `apps/api` whole suite 1961 passed, 76 skipped, failing only the two cases
+  this machine cannot run; `tsc --noEmit` and `eslint .` in `apps/api` and `apps/eval`;
+  `pnpm build`.
+- The two tests this machine cannot run: nothing they assert is touched. Every handler
+  is exported through the wrapper as before, `requireUser`'s 401 answers are unchanged
+  (only its 503 goes through the helper), and no response gained or lost a header. CI
+  is the proof; a red result there stops the next phase.
