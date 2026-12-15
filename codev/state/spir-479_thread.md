@@ -126,3 +126,17 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   Windows machine produces with `\`. Nothing in this phase touches what they read. Turbo
   stops at the first failed task, so the other packages' tests did not finish under porch.
 - Blocked on the check, not on the work. Told the architect; not bypassing it.
+
+## 2026-12-15 — the tests check on this machine
+
+- The architect authorised an untracked, worktree-only `.codev/config.local.json` for
+  porch's `tests` check (every package the root check runs, each under its own env file,
+  to the end; only `apps/repo-scans` left out, run by hand; its three Windows failures are
+  issue #491). The file is never committed.
+- A hand run of that override does not pass either: 37 tests fail in 14 files across
+  apps/api, apps/eval, `@ansari/auth` and apps/frontend, none of them a file this work
+  touches. The causes read as this machine's platform: files checked out with CRLF line
+  endings (git `core.autocrlf=true` in the user's global config) against tests that compare
+  bytes or hashes, `\` path separators, a symlink the OS refuses, and two `spawn` lookups.
+  The 71 phase 1 tests pass. apps/whatsapp passes whole.
+- Stopped and told the architect; `porch done` for phase 1 not run again.
