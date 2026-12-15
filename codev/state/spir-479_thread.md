@@ -114,3 +114,15 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 
 - Owner's ruling relayed by the architect: the plan at `cbc4351c` is approved. Recorded
   with porch. Implementing phase by phase in the plan's order, the wording phase last.
+
+## 2026-12-15 — phase 1 built; porch's tests check blocked
+
+- Phase 1 committed (`956f7cf1`): 59 pins in nine groups plus an inventory test, status,
+  content type and shape only. 71 tests pass; the commit touches only
+  `apps/api/tests/failure-answers/`.
+- `porch done` did not advance: its root `tests` check fails in `apps/repo-scans`, three
+  tests (`railway-env.test.ts`, `removed-variable.test.ts`), the same three on a rerun of
+  that package alone. They compare repository paths written with `/` against paths this
+  Windows machine produces with `\`. Nothing in this phase touches what they read. Turbo
+  stops at the first failed task, so the other packages' tests did not finish under porch.
+- Blocked on the check, not on the work. Told the architect; not bypassing it.
