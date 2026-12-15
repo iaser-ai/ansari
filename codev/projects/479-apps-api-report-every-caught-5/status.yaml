@@ -1,7 +1,7 @@
 id: '479'
 title: apps-api-report-every-caught-5
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: Failure answer pins
@@ -29,8 +29,8 @@ plan_phases:
     status: complete
   - id: phase_9
     title: Fixed wording for failure answers
-    status: in_progress
-current_plan_phase: phase_9
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -49,11 +49,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T12:21:40.823Z'
+updated_at: '2026-12-15T12:30:26.349Z'
 force_advanced:
   phase: plan
   iteration: 1
@@ -85,6 +85,8 @@ context_refreshes:
   - boundary: plan-phase:phase_9
     at: '2026-12-15T11:44:55.544Z'
     acknowledged_at: '2026-12-15T11:45:59.621Z'
+  - boundary: enter:review
+    at: '2026-12-15T12:30:25.952Z'
 pr_history:
   - phase: implement
     pr_number: 493
