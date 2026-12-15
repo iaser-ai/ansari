@@ -58,6 +58,12 @@ export const PLACES = Object.freeze({
   chatCompletionsAssistantLog: 'chat-completions assistant-log',
 } as const satisfies Record<string, string>);
 
+/**
+ * The name of the failure reported at `serviceKeyVerify`: one name on every
+ * route that verifies a key, so one outage is one group of events.
+ */
+export const KEY_VERIFY_UNAVAILABLE = 'KeyVerifyUnavailable';
+
 declare const uncaughtBrand: unique symbol;
 /** The place of an error no handler caught: `uncaught <route pattern>`. */
 export type UncaughtPlace = string & { readonly [uncaughtBrand]: true };

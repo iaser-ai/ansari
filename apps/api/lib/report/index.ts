@@ -286,7 +286,12 @@ export function createReporter({
 }
 
 /** The service's reporter: one floor per process. */
-const reporter = createReporter();
+let reporter = createReporter();
+
+/** Starts the service's floor again, with every window closed. For tests: a test that counts events needs a window of its own. */
+export function resetReportFloor(): void {
+  reporter = createReporter();
+}
 
 export const report: Reporter['report'] = (place, err, options) => reporter.report(place, err, options);
 export const reportCondition: Reporter['reportCondition'] = (place, name, code, options) =>

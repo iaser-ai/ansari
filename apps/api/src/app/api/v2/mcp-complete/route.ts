@@ -20,7 +20,7 @@ import { bearerOf } from '@/lib/auth-service/limited-keys';
 import { parseClientId } from '@ansari/types/attribution';
 import { diagnostic, logLine } from '@/lib/report';
 import { failureAnswer } from '@/lib/report/answers';
-import { PLACES } from '@/lib/report/places';
+import { KEY_VERIFY_UNAVAILABLE, PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
 const CONCISE_INSTRUCTION =
@@ -148,7 +148,8 @@ async function authorizeMcpRequest(
         response: failureAnswer(
           PLACES.serviceKeyVerify,
           {
-            error: unavailable,
+            // One name for this place on both routes that verify a key.
+            condition: KEY_VERIFY_UNAVAILABLE,
             logAs: '[ai-skill] mcp-complete key verify unavailable',
             fields: { status: unavailable?.status ?? null },
           },

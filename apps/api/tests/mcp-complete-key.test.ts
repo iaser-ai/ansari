@@ -58,6 +58,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { AUTH_SERVICE_TIMEOUT_MS, SERVICE_VERIFY_PATH } from '@/lib/auth-service/client';
 import { resetEnvCache } from '@/lib/config';
+import { resetReportFloor } from '@/lib/report';
 import { GET, POST } from '../src/app/api/v2/mcp-complete/route';
 
 const AUTH_URL = 'https://auth.mcp-gate-test.example';
@@ -191,6 +192,8 @@ beforeEach(async () => {
   vi.clearAllMocks();
   setEnv();
   mockCheckRateLimit.mockReturnValue({ allowed: true, retryAfter: 0 });
+  // Every test starts with the reporter's windows closed, so an event count is this test's own.
+  resetReportFloor();
   mockRunFacilitator.mockImplementation(() => facilitatorAnswers('A fine answer.'));
   fetchMock = vi.fn(async () => {
     throw new Error('no apps/auth answer was scripted for this test');
@@ -451,11 +454,18 @@ describe.each(['POST', 'GET'] as const)('%s, enforce mode', (method) => {
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
     // The outage is reported at the key-verify place: the line is the reporter's, with the status as its field.
+    expect(consoleSpies[2]).toHaveBeenCalledTimes(1);
     expect(consoleSpies[2]).toHaveBeenCalledWith(
       '[ai-skill] mcp-complete key verify unavailable',
-      { name: 'AuthServiceUnavailableError' },
+      { name: 'KeyVerifyUnavailable' },
       { status }
     );
+    // One event, at the place both key-verifying routes share, under the name they share.
+    expect(captureException).toHaveBeenCalledTimes(1);
+    const [error, hint] = captureException.mock.calls[0];
+    expect((error as Error).name).toBe('KeyVerifyUnavailable');
+    expect((error as Error).message).toBe('service-key verify');
+    expect(hint).toStrictEqual({ level: 'error', tags: { 'server-error': 'service-key verify' }, extra: { suppressed: 0 } });
     // Enforce mode fails closed quietly: the warning is log-only's.
     expect(captureMessage).not.toHaveBeenCalled();
   });
@@ -468,9 +478,15 @@ describe.each(['POST', 'GET'] as const)('%s, enforce mode', (method) => {
     await expectNothingPersisted();
     expect(consoleSpies[2]).toHaveBeenCalledWith(
       '[ai-skill] mcp-complete key verify unavailable',
-      { name: 'AuthServiceUnavailableError' },
+      { name: 'KeyVerifyUnavailable' },
       { status: null }
     );
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException.mock.calls[0][1]).toStrictEqual({
+      level: 'error',
+      tags: { 'server-error': 'service-key verify' },
+      extra: { suppressed: 0 },
+    });
   });
 
   it(`scenario 7: apps/auth slower than ${AUTH_SERVICE_TIMEOUT_MS} ms → 503 at the timeout, not before`, async () => {
@@ -522,6 +538,11 @@ describe.each(['POST', 'GET'] as const)('%s, enforce mode', (method) => {
     expect(res.status).toBe(500);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException.mock.calls[0][1]).toStrictEqual({
+      level: 'error',
+      tags: { 'server-error': `${method} /api/v2/mcp-complete` },
+      extra: { suppressed: 0 },
+    });
     await expectNothingPersisted();
   });
 });

@@ -15,7 +15,7 @@ vi.mock('@/lib/db/stats', () => ({}));
 import { NextRequest, NextResponse } from 'next/server';
 import { notFound, redirect } from 'next/navigation';
 
-import { isBuiltHere, isReported, report } from '@/lib/report';
+import { isBuiltHere, isReported, report, resetReportFloor } from '@/lib/report';
 import { failureAnswer, isFailureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
 import { UNREPORTED_SERVER_ERROR, unreportedCount, withReporting } from '@/lib/report/route';
@@ -348,6 +348,7 @@ describe('withReporting: answers it leaves alone', () => {
     expect(pulled).toBeLessThanOrEqual(1);
     expect(await received.text()).toBe('first second');
     expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
   });
 
   it('passes its arguments through, and what is not a response back', async () => {
@@ -362,6 +363,7 @@ describe('withReporting: answers it leaves alone', () => {
     expect(await handler(request, context)).toBeUndefined();
     expect(seen).toEqual([request, context]);
     expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
   });
 });
 
@@ -506,5 +508,20 @@ describe('failureAnswer: one call reports and builds the answer', () => {
   it('a response it did not build is not marked', () => {
     expect(isFailureAnswer(NextResponse.json({ detail: 'x' }, { status: 500 }))).toBe(false);
     expect(isFailureAnswer(undefined)).toBe(false);
+  });
+});
+
+describe('resetReportFloor: a window of its own for a test that counts events', () => {
+  it('closes every window, so the next failure at a place is sent with nothing held back', () => {
+    report(PLACE, failure());
+    report(PLACE, failure());
+    expect(reportedPlaces()).toEqual([PLACE]);
+
+    resetReportFloor();
+    report(PLACE, failure());
+
+    expect(reportedPlaces()).toEqual([PLACE, PLACE]);
+    expect(sentEvents()[1].extra).toEqual({ suppressed: 0 });
+    expect(lines).toHaveLength(3);
   });
 });

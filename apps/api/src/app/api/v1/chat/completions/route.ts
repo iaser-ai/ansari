@@ -45,7 +45,7 @@ import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
 import { logLine, report } from '@/lib/report';
 import { failureAnswer } from '@/lib/report/answers';
-import { PLACES } from '@/lib/report/places';
+import { KEY_VERIFY_UNAVAILABLE, PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import type { ContentBlock } from '@/db/schema/messages';
 import { config } from '@/lib/config';
@@ -145,7 +145,7 @@ function keyRefusal(check: Exclude<ApiKeyCheck, { verdict: 'valid' }>): NextResp
     case 'unverified':
       return failureAnswer(
         PLACES.serviceKeyVerify,
-        { condition: 'KeyVerifyUnavailable' },
+        { condition: KEY_VERIFY_UNAVAILABLE },
         { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
         'Authentication service unavailable.'
       );
