@@ -12,32 +12,20 @@ gates:
     approved_at: '2026-12-15T03:34:55.499Z'
   plan-approval:
     status: pending
+    requested_at: '2026-12-15T03:44:38.543Z'
+    reviewers: >-
+      2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh);
+      changes still requested by codex, claude
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: COMMENT
-        file: >-
-          C:\repos\iaser\ansari\.builders\spir-479\codev\projects\479-apps-api-report-every-caught-5\479-plan-iter1-gemini.txt
-        skipped: 'agy CLI not found (install: https://antigravity.google/cli/install.sh)'
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          C:\repos\iaser\ansari\.builders\spir-479\codev\projects\479-apps-api-report-every-caught-5\479-plan-iter1-codex.txt
-      - model: claude
-        verdict: REQUEST_CHANGES
-        file: >-
-          C:\repos\iaser\ansari\.builders\spir-479\codev\projects\479-apps-api-report-every-caught-5\479-plan-iter1-claude.txt
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T03:44:36.047Z'
+updated_at: '2026-12-15T03:44:38.918Z'
 force_advanced:
   phase: plan
   iteration: 1
