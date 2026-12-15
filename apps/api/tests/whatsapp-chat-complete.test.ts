@@ -116,6 +116,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -132,6 +133,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -165,6 +167,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -187,6 +190,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -216,6 +220,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -237,13 +242,14 @@ describe('POST /api/v2/chat/complete', () => {
       );
     });
 
-    it('accumulates text from facilitator events', async () => {
+    it('answers once when the text arrives in several events', async () => {
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: '{"messages":[' };
         yield { type: 'text', data: '"Test message"]}' };
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -268,6 +274,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: JSON.stringify(whatsappResponse),
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -294,6 +301,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Still delivered"]}',
           usage: {},
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -328,6 +336,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: 'not valid json',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls,
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -349,6 +358,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"invalid":"structure"}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls,
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -368,6 +378,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":"not an array"}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -385,6 +396,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["valid",42]}',
           usage: { promptTokenCount: 10, candidatesTokenCount: 20 },
           toolCalls: [],
           provenance: { provider: 'gemini', modelId: 'gemini-3-flash' },
@@ -402,6 +414,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: 'A plain-text answer from the fallback model.',
           toolCalls: [],
           provenance: { provider: 'inkling', modelId: 'thinkingmachines/inkling' },
         };
@@ -438,7 +451,7 @@ describe('POST /api/v2/chat/complete', () => {
       mockAssessHistory.mockReturnValue({ verdict: 'warn', estimatedTokens: 300_000 });
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: ANSWER };
-        yield { type: 'done', data: '', toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
+        yield { type: 'done', data: '', finalText: ANSWER, toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
       });
 
       const response = await POST(makeRequest({ message: 'test' }));
@@ -450,7 +463,7 @@ describe('POST /api/v2/chat/complete', () => {
       mockAssessHistory.mockReturnValue({ verdict: 'warn', estimatedTokens: 300_000 });
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: ANSWER };
-        yield { type: 'done', data: '', toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
+        yield { type: 'done', data: '', finalText: ANSWER, toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
       });
 
       await POST(makeRequest({ message: 'test' }));
@@ -466,7 +479,7 @@ describe('POST /api/v2/chat/complete', () => {
     it('stores an ok-level answer without the warning', async () => {
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: ANSWER };
-        yield { type: 'done', data: '', toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
+        yield { type: 'done', data: '', finalText: ANSWER, toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
       });
 
       await POST(makeRequest({ message: 'test' }));
@@ -511,7 +524,7 @@ describe('POST /api/v2/chat/complete', () => {
     it('leaves an ok-level answer unchanged', async () => {
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: ANSWER };
-        yield { type: 'done', data: '', toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
+        yield { type: 'done', data: '', finalText: ANSWER, toolCalls: [], provenance: { provider: 'gemini', modelId: 'm' } };
       });
 
       const response = await POST(makeRequest({ message: 'test' }));
@@ -535,6 +548,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'done',
           data: '',
+          finalText: '{"messages":["Test message"]}',
           usage,
           toolCalls,
           provenance,

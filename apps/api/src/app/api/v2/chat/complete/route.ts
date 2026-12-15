@@ -121,8 +121,6 @@ export async function POST(request: NextRequest) {
     }
 
     // Run facilitator with WhatsApp-specific prompt
-    let fullText = '';
-
     try {
       for await (const event of runFacilitator(messageHistory, undefined, {
         output: {
@@ -133,7 +131,8 @@ export async function POST(request: NextRequest) {
       })) {
         switch (event.type) {
           case 'text':
-            fullText += event.data;
+            // Not collected: a tool-call round, or a call cut at the soft deadline, can
+            // stream text ahead of the answer. The 'done' event has the final turn's text.
             break;
 
           case 'tool_use':
@@ -145,8 +144,9 @@ export async function POST(request: NextRequest) {
             // Tool results are handled internally by the facilitator
             break;
 
-          case 'done':
-            if (fullText.trim().length === 0) {
+          case 'done': {
+            const finalText = event.finalText ?? '';
+            if (finalText.trim().length === 0) {
               console.error('[chat-complete] empty facilitator answer');
               Sentry.captureMessage('chat-complete empty answer', { level: 'error' });
               await persistOrphanToolCalls({
@@ -162,10 +162,10 @@ export async function POST(request: NextRequest) {
 
             let parsedResponse: unknown;
             try {
-              parsedResponse = JSON.parse(stripJsonFence(fullText));
+              parsedResponse = JSON.parse(stripJsonFence(finalText));
             } catch (parseError) {
               if (event.provenance?.provider === 'inkling') {
-                parsedResponse = { messages: [fullText.trim()] };
+                parsedResponse = { messages: [finalText.trim()] };
               } else {
                 logError('[chat-complete] failed to parse WhatsApp response', parseError);
                 Sentry.captureMessage('chat-complete failed to parse WhatsApp response', {
@@ -190,8 +190,8 @@ export async function POST(request: NextRequest) {
                 issueCount: validation.error.issues.length,
               });
               Sentry.captureMessage('chat-complete invalid response format', { level: 'error' });
-              if (event.provenance?.provider === 'inkling' && fullText.trim()) {
-                parsedResponse = { messages: [fullText.trim()] };
+              if (event.provenance?.provider === 'inkling' && finalText.trim()) {
+                parsedResponse = { messages: [finalText.trim()] };
               } else {
                 await persistOrphanToolCalls({
                   threadId,
@@ -236,6 +236,7 @@ export async function POST(request: NextRequest) {
             }, user.id);
 
             return Response.json({ messages: answer });
+          }
 
           case 'error':
             logError('[chat-complete] facilitator error', new Error(event.data));

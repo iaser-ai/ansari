@@ -351,6 +351,14 @@ export interface FacilitatorStreamEvent {
   /** Set on the final 'done' event: token usage summed across all tool-loop iterations. */
   usage?: GeminiUsageMetadata;
   /**
+   * Set on the final 'done' event: the visible text of the final model turn alone.
+   * The `text` events are everything the request streamed, which can also hold text
+   * from a tool-call round, or from a call cut at the soft deadline before the
+   * synthesis pass rewrote the answer. A caller that parses the answer as one
+   * document (spec 360) must read this, not the sum of the `text` events.
+   */
+  finalText?: string;
+  /**
    * Set on the final 'done' event: the final model turn's Gemini Content — thought
    * signatures included — for the caller to persist so turn 2+ replays real history
    * instead of the text-only fallback (issue #70). Null when the payload failed the
@@ -720,6 +728,7 @@ export async function* runFacilitator(
     yield {
       type: 'done',
       data: '',
+      finalText: synthText,
       usage: totalUsage,
       rawPayload: persistablePayload,
       toolCalls: collectedToolCalls(),
@@ -931,6 +940,7 @@ export async function* runFacilitator(
         yield {
           type: 'done',
           data: '',
+          finalText: assistantText,
           usage: totalUsage,
           rawPayload: persistablePayload,
           toolCalls: collectedToolCalls(),
