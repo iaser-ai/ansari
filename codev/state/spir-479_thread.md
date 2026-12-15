@@ -875,3 +875,17 @@ can be restored as a table entry at one call site.
   0, `@ansari/server-errors` linked to `packages/server-errors`; auth install and build
   exit 0, `dist/index.mjs` holds `createServerErrorFloor` and imports no `@ansari/*`
   module. The real builds of both images remain the owner's, at the final head.
+
+## Review phase: the review document and the governance docs (2026-12-15)
+
+- `codev/reviews/479-apps-api-report-every-caught-5.md` written: every success
+  criterion of the spec mapped to its test, the index of guard reverts, the behaviour
+  changes, the departures table, what is not tested, the existing tests whose
+  assertions moved (17 files and one helper; four assertions on a body or stream, all
+  in phase 9; none deleted), the flaky list.
+- Docs: `arch-critical.md` has a map entry for arch.md's "Error reporting (apps/api)"
+  (no fact added, none demoted); `lessons-learned.md` has a section for this work, and
+  the hot map's server-side line names it. `packages/README.md` named `apps/auth` as
+  the shared package's only user; corrected.
+- No source or test file changed in this phase, so the proofs recorded at the phase 9
+  head stand for the code. The real Docker builds stay the owner's, at the final head.
