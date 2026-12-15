@@ -2,6 +2,10 @@
 // failure answer a client can receive from apps/api, with its status, content
 // type and shape. A failure answer is a 5xx answer, or a failure signalled
 // inside a streamed answer whose status was already sent.
+//
+// From phase 4 on an entry also names the place its failure is reported at,
+// once the code that answers it reports through the module.
+import { PLACES } from '@/lib/report/places';
 
 /** The pin files, one per group. */
 export type Group =
@@ -37,6 +41,8 @@ export interface FailureAnswer {
   status: number;
   contentType: 'application/json' | 'text/event-stream';
   shape: Shape;
+  /** Where the failure is reported; absent until its code reports through the module. */
+  place?: string;
 }
 
 const JSON_TYPE = 'application/json' as const;
@@ -46,7 +52,7 @@ function detail(id: string, group: Group, route: string, method: string, plant: 
   return { id, group, route, method, plant, status, contentType: JSON_TYPE, shape: 'detail' };
 }
 
-export const ANSWERS: FailureAnswer[] = [
+const LISTED: FailureAnswer[] = [
   // users
   detail('login-500', 'users', '/v2/users/login', 'POST', 'sign-in rejects'),
   detail('login-503', 'users', '/v2/users/login', 'POST', 'sign-in rejects: auth service unavailable', 503),
@@ -274,6 +280,37 @@ export const ANSWERS: FailureAnswer[] = [
   detail('require-admin-503', 'shared-helpers', 'lib/auth/require-admin.ts', 'any', 'the role check rejects: auth service unavailable', 503),
   detail('legacy-unavailable-503', 'shared-helpers', 'lib/auth-service/legacy.ts', 'any', 'called directly', 503),
 ];
+
+/**
+ * The place each answer's failure is reported at, by the answer's id. An
+ * apps/auth outage is reported at one place by every route it fails.
+ */
+export const PLACE_OF: Record<string, string> = {
+  'login-500': PLACES.usersLoginPost,
+  'login-503': PLACES.authService,
+  'login-503-profile': PLACES.authService,
+  'register-500': PLACES.usersRegisterPost,
+  'register-503': PLACES.authService,
+  'refresh-500': PLACES.usersRefreshTokenPost,
+  'refresh-503': PLACES.authService,
+  'logout-500': PLACES.usersLogoutPost,
+  'logout-503': PLACES.authService,
+  'me-get-500': PLACES.usersMeGet,
+  'me-delete-500': PLACES.usersMeDelete,
+  'preferences-get-500': PLACES.preferencesGet,
+  'preferences-put-500': PLACES.preferencesPut,
+  'feedback-500': PLACES.feedbackPost,
+  'app-check-500': PLACES.appCheckPost,
+  'admin-stats-500': PLACES.adminStatsGet,
+  'request-reset-503': PLACES.authService,
+  'reset-500': PLACES.resetPasswordPost,
+  'reset-503': PLACES.authService,
+  'health-503': PLACES.healthGet,
+};
+
+export const ANSWERS: FailureAnswer[] = LISTED.map((answer) =>
+  answer.id in PLACE_OF ? { ...answer, place: PLACE_OF[answer.id] } : answer
+);
 
 /**
  * Every `route.ts` under `src/app/api`, by its directory. A route with no

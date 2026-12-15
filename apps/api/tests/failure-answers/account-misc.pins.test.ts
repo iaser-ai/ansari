@@ -2,6 +2,8 @@
 // check, admin statistics and the two password-reset routes.
 import { beforeEach, vi } from 'vitest';
 
+vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
+
 const requireUser = vi.fn();
 vi.mock('@/lib/auth/require-user', () => ({ requireUser: (...args: unknown[]) => requireUser(...args) }));
 vi.mock('@/lib/auth/require-admin', () => ({

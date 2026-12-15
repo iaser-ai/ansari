@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/require-admin';
 import { createErrorResponse } from '@/lib/error-response';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import {
   getSummaryStats,
   getUsersPerDay,
@@ -10,7 +13,7 @@ import {
   getFeedbackSummary,
 } from '@/lib/db/stats';
 
-export async function GET(request: NextRequest) {
+export const GET = withReporting(PLACES.adminStatsGet, async function GET(request: NextRequest) {
   const authResult = await requireAdmin(request);
   if ('error' in authResult) return authResult.error;
 
@@ -53,7 +56,11 @@ export async function GET(request: NextRequest) {
       generated_at: new Date().toISOString(),
     });
   } catch (error) {
-    console.error('Admin stats error:', error);
-    return createErrorResponse('Internal server error', 500);
+    return failureAnswer(
+      PLACES.adminStatsGet,
+      { error, logAs: 'Admin stats error:' },
+      { shape: 'detail', status: 500 },
+      'Internal server error'
+    );
   }
-}
+});

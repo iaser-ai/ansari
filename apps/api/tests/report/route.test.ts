@@ -1,0 +1,510 @@
+// The route wrapper and the failure-answer helper (#479): what leaves a
+// wrapped handler, what is reported for it, and how often. Sentry's
+// `captureException` is replaced by a spy; the rest of the SDK is its own.
+// Markers are assembled at run time, so no source line holds one whole.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@sentry/nextjs', async (importOriginal) =>
+  (await import('../failure-answers/sentry-spy')).sentryWithSpy(importOriginal)
+);
+
+const requireAdmin = vi.fn();
+vi.mock('@/lib/auth/require-admin', () => ({ requireAdmin: (...args: unknown[]) => requireAdmin(...args) }));
+vi.mock('@/lib/db/stats', () => ({}));
+
+import { NextRequest, NextResponse } from 'next/server';
+import { notFound, redirect } from 'next/navigation';
+
+import { isBuiltHere, isReported, report } from '@/lib/report';
+import { failureAnswer, isFailureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { UNREPORTED_SERVER_ERROR, unreportedCount, withReporting } from '@/lib/report/route';
+import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
+import { onRequestError } from '../../src/instrumentation';
+import { captureException, reportedPlaces } from '../failure-answers/sentry-spy';
+
+const MARKER = ['planted', 'marker', 'text'].join('-');
+const WINDOW_MS = 60_000;
+const PLACE = PLACES.preferencesGet;
+const OTHER_PLACE = PLACES.feedbackPost;
+
+/** A driver-shaped failure: markers in its message, its cause and its own properties. */
+function failure(): Error {
+  const err = new Error(`Failed query: select 1\nparams: ${MARKER}`, { cause: new Error(`cause ${MARKER}`) });
+  return Object.assign(err, { code: '57P01', detail: `detail ${MARKER}` });
+}
+
+type SentEvent = { name: string; message: string; cause: unknown; tags: unknown; extra: unknown };
+
+function sentEvents(): SentEvent[] {
+  return captureException.mock.calls.map(([error, hint]) => ({
+    name: (error as Error).name,
+    message: (error as Error).message,
+    cause: (error as Error).cause,
+    tags: (hint as { tags: unknown }).tags,
+    extra: (hint as { extra: unknown }).extra,
+  }));
+}
+
+async function thrownBy(run: () => unknown): Promise<unknown> {
+  try {
+    await run();
+  } catch (err) {
+    return err;
+  }
+  throw new Error('nothing was thrown');
+}
+
+let clock = Date.now();
+let lines: unknown[][];
+let countBefore: number;
+
+beforeEach(() => {
+  // Past the window of every earlier test, so the floor holds no event back.
+  clock += 2 * WINDOW_MS;
+  vi.useFakeTimers({ toFake: ['Date'], now: clock });
+  captureException.mockClear();
+  lines = [];
+  for (const level of ['error', 'warn', 'info', 'log'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push([level, ...args]));
+  }
+  countBefore = unreportedCount();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('withReporting: an error that escapes the handler', () => {
+  it('is reported once at the place, and rethrown scrubbed and marked', async () => {
+    const original = failure();
+    const handler = withReporting(PLACE, async () => {
+      throw original;
+    });
+
+    const thrown = (await thrownBy(() => handler())) as Error;
+
+    expect(thrown).not.toBe(original);
+    expect(isBuiltHere(thrown)).toBe(true);
+    expect(isReported(thrown)).toBe(true);
+    expect(thrown.name).toBe('Error');
+    expect(thrown.message).toBe(`${PLACE} (code 57P01)`);
+    expect(thrown.cause).toBeUndefined();
+    expect(JSON.stringify([thrown.message, thrown.stack, Object.entries(thrown)])).not.toContain(MARKER);
+
+    expect(reportedPlaces()).toEqual([PLACE]);
+    expect(sentEvents()[0]).toMatchObject({ name: 'Error', message: `${PLACE} (code 57P01)`, cause: undefined });
+    expect(lines).toEqual([['error', `${PLACE} failed:`, { name: 'Error', code: '57P01' }]]);
+    expect(JSON.stringify(captureException.mock.calls) + JSON.stringify(lines)).not.toContain(MARKER);
+    expect(unreportedCount()).toBe(countBefore);
+  });
+
+  it('`onRequestError` then sends nothing more for it, and writes no line', async () => {
+    const handler = withReporting(PLACE, async () => {
+      throw failure();
+    });
+    const thrown = await thrownBy(() => handler());
+
+    onRequestError(
+      thrown,
+      { path: '/api/v2/preferences', method: 'GET', headers: {} },
+      { routerKind: 'App Router', routePath: '/api/v2/preferences', routeType: 'route', renderSource: undefined, revalidateReason: undefined }
+    );
+
+    expect(reportedPlaces()).toEqual([PLACE]);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('unwrapped, the same error reaches `onRequestError` raw and is reported there instead', async () => {
+    // The control for the two tests above: without the wrapper nothing was
+    // reported at the handler's place.
+    const thrown = await thrownBy(async () => {
+      throw failure();
+    });
+    expect(reportedPlaces()).toEqual([]);
+
+    onRequestError(
+      thrown,
+      { path: '/api/v2/preferences', method: 'GET', headers: {} },
+      { routerKind: 'App Router', routePath: '/api/v2/preferences', routeType: 'route', renderSource: undefined, revalidateReason: undefined }
+    );
+    expect(reportedPlaces()).toEqual(['uncaught /api/v2/preferences']);
+  });
+
+  it('thrown before the first await of a handler without a promise, it is thrown the same way', () => {
+    const handler = withReporting(PLACE, (): Response => {
+      throw failure();
+    });
+
+    let thrown: unknown;
+    try {
+      handler();
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(isBuiltHere(thrown)).toBe(true);
+    expect((thrown as Error).message).toBe(`${PLACE} (code 57P01)`);
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('a value that is no error is reported and rethrown as one', async () => {
+    const handler = withReporting(PLACE, async () => {
+      throw `a string ${MARKER}`;
+    });
+
+    const thrown = (await thrownBy(() => handler())) as Error;
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown.message).toBe(PLACE);
+    expect(reportedPlaces()).toEqual([PLACE]);
+    expect(JSON.stringify(captureException.mock.calls) + JSON.stringify(lines)).not.toContain(MARKER);
+  });
+
+  it('through two wrappers it is reported once, at the inner place', async () => {
+    const inner = withReporting(OTHER_PLACE, async () => {
+      throw failure();
+    });
+    const outer = withReporting(PLACE, () => inner());
+
+    const thrown = (await thrownBy(() => outer())) as Error;
+
+    expect(thrown.message).toBe(`${OTHER_PLACE} (code 57P01)`);
+    expect(reportedPlaces()).toEqual([OTHER_PLACE]);
+    expect(lines).toHaveLength(1);
+  });
+
+  it.each([
+    ['a redirect', () => redirect('/elsewhere')],
+    ['a not-found', () => notFound()],
+  ])("Next's own control flow (%s) passes through as it is, unreported", async (_what, leave) => {
+    const control = await thrownBy(async () => leave());
+    const handler = withReporting(PLACE, async () => {
+      throw control;
+    });
+
+    expect(await thrownBy(() => handler())).toBe(control);
+    expect(isReported(control)).toBe(false);
+    expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+});
+
+describe('a route exported through the wrapper', () => {
+  it('an error outside its own catch is reported at its place and leaves scrubbed', async () => {
+    // The admin statistics route checks the caller before its `try`.
+    requireAdmin.mockRejectedValue(failure());
+
+    const thrown = (await thrownBy(() => adminStats(new NextRequest('http://localhost/api/v2/admin/stats')))) as Error;
+
+    expect(isBuiltHere(thrown)).toBe(true);
+    expect(thrown.message).toBe(`${PLACES.adminStatsGet} (code 57P01)`);
+    expect(reportedPlaces()).toEqual([PLACES.adminStatsGet]);
+    expect(JSON.stringify(captureException.mock.calls) + JSON.stringify(lines)).not.toContain(MARKER);
+  });
+});
+
+describe('withReporting: a 5xx answer the reporter was not told about', () => {
+  it('is returned as it is, reported as UnreportedServerError with its status, and counted', async () => {
+    const answer = NextResponse.json({ detail: 'Something failed' }, { status: 503 });
+    const handler = withReporting(PLACE, async () => answer);
+
+    const received = await handler();
+
+    expect(received).toBe(answer);
+    expect(received.status).toBe(503);
+    expect(await received.json()).toEqual({ detail: 'Something failed' });
+    expect(unreportedCount()).toBe(countBefore + 1);
+    expect(sentEvents()).toEqual([
+      {
+        name: UNREPORTED_SERVER_ERROR,
+        message: `${PLACE} (code 503)`,
+        cause: undefined,
+        tags: { 'server-error': PLACE },
+        extra: { suppressed: 0 },
+      },
+    ]);
+    expect(lines).toEqual([['error', `${PLACE} failed:`, { name: 'UnreportedServerError', code: '503' }]]);
+  });
+
+  it.each([500, 502, 599])('covers every status from 500 to 599 (%i)', async (status) => {
+    const handler = withReporting(PLACE, async () => new Response(null, { status }));
+    await handler();
+    expect(unreportedCount()).toBe(countBefore + 1);
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('is counted each time, also when the floor holds its event back', async () => {
+    const handler = withReporting(PLACE, async () => new Response(null, { status: 500 }));
+    await handler();
+    await handler();
+    expect(unreportedCount()).toBe(countBefore + 2);
+    expect(reportedPlaces()).toEqual([PLACE]);
+    expect(lines).toHaveLength(2);
+  });
+
+  it('from a handler without a promise, is still seen, and the answer comes back without one', () => {
+    const answer = new Response(null, { status: 500 });
+    const handler = withReporting(PLACE, () => answer);
+
+    expect(handler()).toBe(answer);
+    expect(unreportedCount()).toBe(countBefore + 1);
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('is not reported again when the handler reported the failure itself', async () => {
+    const handler = withReporting(PLACE, async () => {
+      await Promise.resolve();
+      report(OTHER_PLACE, failure());
+      return NextResponse.json({ detail: 'Something failed' }, { status: 500 });
+    });
+
+    expect((await handler()).status).toBe(500);
+    expect(unreportedCount()).toBe(countBefore);
+    expect(reportedPlaces()).toEqual([OTHER_PLACE]);
+  });
+
+  it('one request reporting does not cover another that runs beside it', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const reporting = withReporting(OTHER_PLACE, async () => {
+      report(OTHER_PLACE, failure());
+      await gate;
+      return new Response(null, { status: 500 });
+    });
+    const silent = withReporting(PLACE, async () => {
+      await gate;
+      return new Response(null, { status: 500 });
+    });
+
+    const both = Promise.all([reporting(), silent()]);
+    release();
+    await both;
+
+    expect(unreportedCount()).toBe(countBefore + 1);
+    expect(reportedPlaces()).toEqual([OTHER_PLACE, PLACE]);
+    expect(sentEvents()[1].name).toBe(UNREPORTED_SERVER_ERROR);
+  });
+});
+
+describe('withReporting: answers it leaves alone', () => {
+  it('a 5xx the helper built is one event, not two, and is not counted', async () => {
+    const handler = withReporting(PLACE, async () => {
+      try {
+        throw failure();
+      } catch (error) {
+        return failureAnswer(PLACE, { error }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+      }
+    });
+
+    const answer = await handler();
+
+    expect(answer.status).toBe(500);
+    expect(await answer.json()).toEqual({ detail: 'Failed to get preferences' });
+    expect(reportedPlaces()).toEqual([PLACE]);
+    expect(lines).toHaveLength(1);
+    expect(unreportedCount()).toBe(countBefore);
+  });
+
+  it('a helper-built 5xx reported at a shared place is not reported at the handler\'s too', async () => {
+    const handler = withReporting(PLACE, async () =>
+      failureAnswer(PLACES.authService, { condition: 'ProfileUnavailable' }, { shape: 'detail', status: 503 }, 'Unavailable')
+    );
+
+    expect((await handler()).status).toBe(503);
+    expect(reportedPlaces()).toEqual([PLACES.authService]);
+    expect(unreportedCount()).toBe(countBefore);
+  });
+
+  it.each([200, 204, 302, 400, 401, 404, 429, 499])('a %i is neither reported nor counted', async (status) => {
+    const answer = new Response(null, { status });
+    const handler = withReporting(PLACE, async () => answer);
+
+    expect(await handler()).toBe(answer);
+    expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
+    expect(unreportedCount()).toBe(countBefore);
+  });
+
+  it('a streamed 200 passes through unread, and its body arrives whole', async () => {
+    const encoder = new TextEncoder();
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled === 1) controller.enqueue(encoder.encode('first '));
+        else if (pulled === 2) controller.enqueue(encoder.encode('second'));
+        else controller.close();
+      },
+    });
+    const answer = new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    const handler = withReporting(PLACE, async () => answer);
+
+    const received = await handler();
+
+    expect(received).toBe(answer);
+    expect(received.bodyUsed).toBe(false);
+    // Nothing read past what the stream itself buffers ahead (one chunk).
+    expect(pulled).toBeLessThanOrEqual(1);
+    expect(await received.text()).toBe('first second');
+    expect(reportedPlaces()).toEqual([]);
+  });
+
+  it('passes its arguments through, and what is not a response back', async () => {
+    const seen: unknown[] = [];
+    const handler = withReporting(PLACE, async (...args: unknown[]) => {
+      seen.push(...args);
+      return undefined as unknown as Response;
+    });
+    const request = new Request('http://localhost/api/v2/preferences');
+    const context = { params: Promise.resolve({ id: 'x' }) };
+
+    expect(await handler(request, context)).toBeUndefined();
+    expect(seen).toEqual([request, context]);
+    expect(reportedPlaces()).toEqual([]);
+  });
+});
+
+describe('failureAnswer: one call reports and builds the answer', () => {
+  const read = async (answer: Response) => ({
+    status: answer.status,
+    contentType: answer.headers.get('content-type'),
+    body: await answer.json(),
+  });
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+  it('detail', async () => {
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+    expect(isFailureAnswer(answer)).toBe(true);
+    expect(await read(answer)).toEqual({
+      status: 500,
+      contentType: 'application/json',
+      body: { detail: 'Failed to get preferences' },
+    });
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('error-string', async () => {
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'error-string', status: 502 }, 'No answer');
+    expect(isFailureAnswer(answer)).toBe(true);
+    expect(await read(answer)).toEqual({ status: 502, contentType: 'application/json', body: { error: 'No answer' } });
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('openai-error', async () => {
+    const answer = failureAnswer(
+      PLACE,
+      { error: failure() },
+      { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
+      'Unavailable.'
+    );
+    expect(isFailureAnswer(answer)).toBe(true);
+    expect(await read(answer)).toEqual({
+      status: 503,
+      contentType: 'application/json',
+      body: { error: { message: 'Unavailable.', type: 'server_error', code: 'auth_unavailable' } },
+    });
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('status-only carries no text', async () => {
+    const answer = failureAnswer(
+      PLACES.healthGet,
+      { error: failure() },
+      { shape: 'status-only', status: 503, service: 'ansari-backend', timestamp: '2026-01-01T00:00:00.000Z' }
+    );
+    expect(isFailureAnswer(answer)).toBe(true);
+    expect(await read(answer)).toEqual({
+      status: 503,
+      contentType: 'application/json',
+      body: { status: 'error', service: 'ansari-backend', timestamp: '2026-01-01T00:00:00.000Z' },
+    });
+    expect(reportedPlaces()).toEqual([PLACES.healthGet]);
+  });
+
+  it('sse-error-event is one frame of the stream', () => {
+    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'sse-error-event' }, 'It "failed"\nhere');
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    const frame = decode(bytes);
+    expect(frame.startsWith('data: ')).toBe(true);
+    expect(frame.endsWith('\n\n')).toBe(true);
+    expect(frame.slice(0, -2)).not.toContain('\n');
+    expect(JSON.parse(frame.slice('data: '.length))).toEqual({ type: 'error', message: 'It "failed"\nhere' });
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('appended-text is a blank line and the text', () => {
+    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'appended-text' }, 'It failed');
+    expect(decode(bytes)).toBe('\n\nError: It failed');
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+
+  it('nothing of the failure is in any answer', async () => {
+    const shapes = [
+      failureAnswer(PLACES.usersMeGet, { error: failure() }, { shape: 'detail', status: 500 }, 'a'),
+      failureAnswer(PLACES.usersMeDelete, { error: failure() }, { shape: 'error-string', status: 500 }, 'a'),
+      failureAnswer(PLACES.appCheckPost, { error: failure() }, { shape: 'openai-error', status: 500, type: 't', code: 'c' }, 'a'),
+      failureAnswer(PLACES.healthGet, { error: failure() }, { shape: 'status-only', status: 503, service: 's', timestamp: 't' }),
+    ];
+    const streams = [
+      failureAnswer(PLACES.adminStatsGet, { error: failure() }, { shape: 'sse-error-event' }, 'a'),
+      failureAnswer(PLACES.usersLoginPost, { error: failure() }, { shape: 'appended-text' }, 'a'),
+    ];
+    const text = [...(await Promise.all(shapes.map((answer) => answer.text()))), ...streams.map(decode)].join('|');
+    expect(text).not.toContain(MARKER);
+    expect(text).not.toContain('57P01');
+    expect(text).not.toContain('Failed query');
+    expect(reportedPlaces()).toHaveLength(6);
+  });
+
+  it('a named condition is reported under its name and code, with no error value', () => {
+    failureAnswer(PLACE, { condition: 'ProfileUnavailable', code: 503 }, { shape: 'detail', status: 503 }, 'Unavailable');
+    expect(sentEvents()).toEqual([
+      {
+        name: 'ProfileUnavailable',
+        message: `${PLACE} (code 503)`,
+        cause: undefined,
+        tags: { 'server-error': PLACE },
+        extra: { suppressed: 0 },
+      },
+    ]);
+    expect(lines).toEqual([['error', `${PLACE} failed:`, { name: 'ProfileUnavailable', code: '503' }]]);
+  });
+
+  it('the line takes the text and the fields the caller fixes; the event does not', () => {
+    failureAnswer(
+      PLACE,
+      { error: failure(), logAs: 'Get preferences error:', fields: { status: null, attempt: 2 } },
+      { shape: 'detail', status: 500 },
+      'Failed to get preferences'
+    );
+    expect(lines).toEqual([
+      ['error', 'Get preferences error:', { name: 'Error', code: '57P01' }, { status: null, attempt: 2 }],
+    ]);
+    expect(sentEvents()[0].extra).toEqual({ suppressed: 0 });
+  });
+
+  it('answers the same when sending the event throws', async () => {
+    captureException.mockImplementationOnce(() => {
+      throw new Error(`transport down ${MARKER}`);
+    });
+
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+
+    expect(await read(answer)).toEqual({
+      status: 500,
+      contentType: 'application/json',
+      body: { detail: 'Failed to get preferences' },
+    });
+    expect(isFailureAnswer(answer)).toBe(true);
+    expect(lines).toEqual([
+      ['error', `${PLACE} failed:`, { name: 'Error', code: '57P01' }],
+      ['error', 'report send failed:', { place: PLACE, name: 'Error' }],
+    ]);
+  });
+
+  it('a response it did not build is not marked', () => {
+    expect(isFailureAnswer(NextResponse.json({ detail: 'x' }, { status: 500 }))).toBe(false);
+    expect(isFailureAnswer(undefined)).toBe(false);
+  });
+});

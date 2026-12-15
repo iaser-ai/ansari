@@ -3,9 +3,12 @@ import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { requireUser } from '@/lib/auth/require-user';
 import { getPreferences, setPreference } from '@/lib/db/preferences';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // GET /api/v2/preferences - Get all user preferences
-export async function GET(request: NextRequest) {
+export const GET = withReporting(PLACES.preferencesGet, async function GET(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -23,15 +26,19 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(prefsObject);
   } catch (error) {
-    console.error('Get preferences error:', error);
-    return createErrorResponse('Failed to get preferences', 500);
+    return failureAnswer(
+      PLACES.preferencesGet,
+      { error, logAs: 'Get preferences error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to get preferences'
+    );
   }
-}
+});
 
 const updatePreferencesSchema = z.record(z.string(), z.string());
 
 // PUT /api/v2/preferences - Update user preferences
-export async function PUT(request: NextRequest) {
+export const PUT = withReporting(PLACES.preferencesPut, async function PUT(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -62,7 +69,11 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json(prefsObject);
   } catch (error) {
-    console.error('Update preferences error:', error);
-    return createErrorResponse('Failed to update preferences', 500);
+    return failureAnswer(
+      PLACES.preferencesPut,
+      { error, logAs: 'Update preferences error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to update preferences'
+    );
   }
-}
+});

@@ -4,7 +4,9 @@ import { createErrorResponse } from '@/lib/error-response';
 import { requireUser } from '@/lib/auth/require-user';
 import { upsertFeedback } from '@/lib/db/feedback';
 import { findMessageInOwnedThread } from '@/lib/db/threads';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 const feedbackSchema = z.object({
   thread_id: z.string().uuid('Invalid thread ID'),
@@ -21,7 +23,7 @@ const feedbackSchema = z.object({
 });
 
 // POST /api/v2/feedback - Submit feedback on a message
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.feedbackPost, async function POST(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -66,9 +68,13 @@ export async function POST(request: NextRequest) {
       created_at: feedback.createdAt?.toISOString(),
     });
   } catch (error) {
-    // Log ONLY sanitized metadata — a raw driver error can embed user content
-    // (the feedback comment, query params). See @/lib/log (issue #19).
-    console.error('Feedback error:', safeErrorMeta(error));
-    return createErrorResponse('Failed to submit feedback', 500);
+    // Reported as its name and code only: a raw driver error can embed user
+    // content (the feedback comment, query params). See @/lib/report (issue #19).
+    return failureAnswer(
+      PLACES.feedbackPost,
+      { error, logAs: 'Feedback error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to submit feedback'
+    );
   }
-}
+});

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { config } from '@/lib/config';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 const requestSchema = z.object({
   platform: z.string().min(1),
@@ -8,7 +11,7 @@ const requestSchema = z.object({
   native_build_version: z.string(),
 });
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+export const POST = withReporting(PLACES.appCheckPost, async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json();
     const parseResult = requestSchema.safeParse(body);
@@ -68,7 +71,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       force_update_required: forceUpdateRequired,
     });
   } catch (error) {
-    console.error('[app-check] error:', error);
-    return NextResponse.json({ detail: 'Internal server error' }, { status: 500 });
+    return failureAnswer(
+      PLACES.appCheckPost,
+      { error, logAs: '[app-check] error:' },
+      { shape: 'detail', status: 500 },
+      'Internal server error'
+    );
   }
-}
+});

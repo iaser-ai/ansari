@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import {
-    requestPasswordReset,
-  tooManyRequestsResponse,
-  unavailableResponse,
-} from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, requestPasswordReset, tooManyRequestsResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { report } from '@/lib/report';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy reset request over apps/auth (spec 300, plan phase 8). apps/auth
 // sends the legacy-shaped link, and answers every email alike, with one rate
@@ -20,7 +19,7 @@ const requestSchema = z.object({
   email: z.string().email('Invalid email format'),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.requestPasswordResetPost, async function POST(request: NextRequest) {
   const limited = limitLegacyRoute(request, 'request_password_reset');
   if (limited) return limited;
 
@@ -44,10 +43,14 @@ export async function POST(request: NextRequest) {
     // An outage is the same for every address, so the 503 tells nothing about
     // which exist; the layer never lets a dead apps/auth look like success.
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Request password reset: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return failureAnswer(
+        PLACES.authService,
+        { error, logAs: 'Request password reset: apps/auth unavailable', fields: { status: error.status } },
+        { shape: 'detail', status: 503 },
+        LEGACY_DETAIL.unavailable
+      );
     }
-    console.error('Request password reset error:', safeErrorMeta(error));
+    report(PLACES.requestPasswordResetPost, error, { logAs: 'Request password reset error:' });
   }
   return NextResponse.json({ status: 'success' });
-}
+});

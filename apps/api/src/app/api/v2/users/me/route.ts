@@ -5,9 +5,12 @@ import { db } from '@/lib/db/index';
 import { deletedUsers, users } from '@/db/schema';
 import { AuthServiceUnavailableError, deleteAuthUser } from '@/lib/auth-service/client';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { report } from '@/lib/report';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
-export async function GET(request: NextRequest) {
+export const GET = withReporting(PLACES.usersMeGet, async function GET(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) return authResult.error;
@@ -23,10 +26,14 @@ export async function GET(request: NextRequest) {
       updated_at: user.updatedAt?.toISOString(),
     });
   } catch (error) {
-    console.error('Get user error:', safeErrorMeta(error));
-    return createErrorResponse('Failed to get user info', 500);
+    return failureAnswer(
+      PLACES.usersMeGet,
+      { error, logAs: 'Get user error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to get user info'
+    );
   }
-}
+});
 
 /**
  * Account deletion (spec 300, "Two databases" rule 5):
@@ -39,7 +46,7 @@ export async function GET(request: NextRequest) {
  *    request carrying this `sub`, a retry, or the operator script finishes it;
  *    the account is refused in the meantime, so the answer is still success.
  */
-export async function DELETE(request: NextRequest) {
+export const DELETE = withReporting(PLACES.usersMeDelete, async function DELETE(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) return authResult.error;
@@ -60,16 +67,19 @@ export async function DELETE(request: NextRequest) {
         .where(and(eq(deletedUsers.id, user.id), isNull(deletedUsers.authDeletedAt)));
     } catch (error) {
       const status = error instanceof AuthServiceUnavailableError ? error.status : null;
-      console.warn('auth delete pending after account deletion', {
-        userId: user.id,
-        status,
-        ...safeErrorMeta(error),
+      report(PLACES.accountDeleteAuthPending, error, {
+        logAs: 'auth delete pending after account deletion',
+        fields: { userId: user.id, status },
       });
     }
 
     return NextResponse.json({ message: 'Account successfully deleted' });
   } catch (error) {
-    console.error('Delete user error:', safeErrorMeta(error));
-    return createErrorResponse('Failed to delete account', 500);
+    return failureAnswer(
+      PLACES.usersMeDelete,
+      { error, logAs: 'Delete user error:' },
+      { shape: 'detail', status: 500 },
+      'Failed to delete account'
+    );
   }
-}
+});

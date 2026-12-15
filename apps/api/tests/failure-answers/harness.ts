@@ -2,10 +2,19 @@
 // what a client receives when a route answers a failure: the status, the
 // content type and the shape of the body. Each pin file mocks its own routes'
 // dependencies, plants a failure, and hands the response here to be read.
-import { describe, expect, it } from 'vitest';
+//
+// From phase 4 a pin also asserts where the failure was reported: one event,
+// at the answer's place, told to the reporter by the code that answers (the
+// route wrapper's fallback for an unreported 5xx did not fire). The pin file replaces Sentry's `captureException`
+// with the spy of ./sentry-spy; the clock below moves past the reporter's
+// window before each test, so an earlier test at the same place holds no
+// event back.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
+import { unreportedCount } from '@/lib/report/unreported';
 import { ANSWERS, type Group, type Shape } from './answers';
+import { captureException, reportedPlaces } from './sentry-spy';
 
 /** What a pin compares. */
 export interface ReadAnswer {
@@ -96,6 +105,10 @@ export function plantedFailure(): Error {
   return new Error('planted failure');
 }
 
+/** The reporter's window for events at one place (60 s), which each test starts beyond. */
+const REPORT_WINDOW_MS = 60_000;
+let clock = Date.now();
+
 /**
  * One test per answer of `group` in the list, each run by the pin file's own
  * runner of the same id; and one test that the file's runners and the list
@@ -105,6 +118,15 @@ export function pinGroup(group: Group, runners: Record<string, () => Promise<Res
   const answers = ANSWERS.filter((answer) => answer.group === group);
 
   describe(`failure answers: ${group}`, () => {
+    beforeEach(() => {
+      clock += 2 * REPORT_WINDOW_MS;
+      vi.useFakeTimers({ toFake: ['Date'], now: clock });
+      captureException.mockClear();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('has a runner for every listed answer, and no other', () => {
       expect(Object.keys(runners).sort()).toEqual(answers.map((answer) => answer.id).sort());
       expect(answers.length).toBeGreaterThan(0);
@@ -114,12 +136,17 @@ export function pinGroup(group: Group, runners: Record<string, () => Promise<Res
       it(`${answer.id}: ${answer.method} ${answer.route} answers ${answer.status} as ${answer.shape}`, async () => {
         const run = runners[answer.id];
         expect(run, `no runner for ${answer.id}`).toBeTypeOf('function');
+        const unreportedBefore = unreportedCount();
         const read = await readAnswer(await run());
         expect(read).toEqual({
           status: answer.status,
           contentType: answer.contentType,
           shape: answer.shape,
         });
+        if (answer.place !== undefined) {
+          expect(reportedPlaces()).toEqual([answer.place]);
+          expect(unreportedCount() - unreportedBefore).toBe(0);
+        }
       });
     }
   });

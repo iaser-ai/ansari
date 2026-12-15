@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, bearerToken } from '@/lib/auth/require-user';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { revokeSessions, unavailableResponse } from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, revokeSessions } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy logout over apps/auth (spec 300, plan phase 8; G-3): the legacy client
 // sends only its JWT, and logout ends EVERY session of the user, as today, at
@@ -11,7 +13,7 @@ import { safeErrorMeta } from '@/lib/log';
 // already ended is refused there, and here with the legacy 401. A JWT already
 // issued stays valid until its exp (15 minutes, the accepted window).
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.usersLogoutPost, async function POST(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) return authResult.error;
@@ -21,10 +23,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'Successfully logged out' });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Logout: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return failureAnswer(
+        PLACES.authService,
+        { error, logAs: 'Logout: apps/auth unavailable', fields: { status: error.status } },
+        { shape: 'detail', status: 503 },
+        LEGACY_DETAIL.unavailable
+      );
     }
-    console.error('Logout error:', safeErrorMeta(error));
-    return createErrorResponse('Logout failed', 500);
+    return failureAnswer(
+      PLACES.usersLogoutPost,
+      { error, logAs: 'Logout error:' },
+      { shape: 'detail', status: 500 },
+      'Logout failed'
+    );
   }
-}
+});

@@ -5,7 +5,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { ANSWERS, ROUTE_FILES } from './answers';
+import { ANSWERS, PLACE_OF, ROUTE_FILES } from './answers';
+import { PLACES } from '@/lib/report/places';
 
 const API_DIR = path.resolve(__dirname, '../../src/app/api');
 
@@ -34,6 +35,17 @@ describe('failure answers: inventory', () => {
       if (entry.answers === 'listed') expect(count, directory).toBeGreaterThan(0);
       else expect(count, directory).toBe(0);
     }
+  });
+
+  it('names a place only for a listed answer, and only a place of the table', () => {
+    const ids = ANSWERS.map((answer) => answer.id);
+    const places: string[] = Object.values(PLACES);
+    expect(Object.keys(PLACE_OF).length).toBeGreaterThan(0);
+    for (const [id, place] of Object.entries(PLACE_OF)) {
+      expect(ids, id).toContain(id);
+      expect(places, id).toContain(place);
+    }
+    expect(ANSWERS.filter((answer) => answer.place !== undefined).length).toBe(Object.keys(PLACE_OF).length);
   });
 
   it('gives every answer its own id, and a route that exists or a helper file', () => {

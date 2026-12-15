@@ -7,7 +7,33 @@
 // pattern Next supplies; `uncaughtPlace` is the only producer of that type.
 
 /** Every place the service's own code reports at. Each is added with the code that reports there. */
-export const PLACES = Object.freeze({} as const satisfies Record<string, string>);
+export const PLACES = Object.freeze({
+  // Routes: the method and the route pattern.
+  healthGet: 'GET /api/health',
+  diagClientIpGet: 'GET /api/v2/_diag/client-ip',
+  adminStatsGet: 'GET /api/v2/admin/stats',
+  appCheckPost: 'POST /api/v2/app-check',
+  feedbackPost: 'POST /api/v2/feedback',
+  preferencesGet: 'GET /api/v2/preferences',
+  preferencesPut: 'PUT /api/v2/preferences',
+  requestPasswordResetPost: 'POST /api/v2/request_password_reset',
+  resetPasswordPost: 'POST /api/v2/reset_password',
+  usersLoginPost: 'POST /api/v2/users/login',
+  usersLogoutPost: 'POST /api/v2/users/logout',
+  usersMeGet: 'GET /api/v2/users/me',
+  usersMeDelete: 'DELETE /api/v2/users/me',
+  usersRefreshTokenPost: 'POST /api/v2/users/refresh_token',
+  usersRegisterPost: 'POST /api/v2/users/register',
+
+  // Shared: one place for every route that answers the same failure, so an
+  // outage of what they share is one event in a window, not one per route.
+  /** apps/auth could not answer a `/v2/users` layer call. */
+  authService: 'auth-service',
+
+  // Caught failures that answer no 5xx.
+  /** The auth half of an account deletion failed; it is retried later. */
+  accountDeleteAuthPending: 'account-delete auth-pending',
+} as const satisfies Record<string, string>);
 
 declare const uncaughtBrand: unique symbol;
 /** The place of an error no handler caught: `uncaught <route pattern>`. */

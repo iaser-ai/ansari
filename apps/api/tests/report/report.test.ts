@@ -410,8 +410,11 @@ describe('logLine and its fields', () => {
 describe('places', () => {
   it('the table is frozen and its values are unique', () => {
     expect(Object.isFrozen(PLACES)).toBe(true);
-    const values = Object.values(PLACES);
+    const values: string[] = Object.values(PLACES);
+    expect(values.length).toBeGreaterThan(0);
     expect(new Set(values).size).toBe(values.length);
+    // The uncaught path's places are built at run time, and only there.
+    expect(values.filter((value) => value.startsWith('uncaught '))).toEqual([]);
   });
 
   it('the uncaught place is `uncaught <route pattern>` for a pattern as Next supplies it', () => {
