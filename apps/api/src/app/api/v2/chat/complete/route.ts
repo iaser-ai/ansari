@@ -162,13 +162,15 @@ export async function POST(request: NextRequest) {
             }
 
             // A turn that fell back to Inkling has no response schema, so its answer can be
-            // plain prose: text that is not JSON is the answer, as one message. JSON of the
-            // wrong shape is refused whichever model wrote it, or the user would be sent raw JSON.
+            // plain prose: text that does not look like JSON is the answer, as one message.
+            // JSON that is cut off or of the wrong shape is refused whichever model wrote it,
+            // or the user would be sent raw JSON.
+            const answerText = stripJsonFence(finalText);
             let parsedResponse: unknown;
             try {
-              parsedResponse = JSON.parse(stripJsonFence(finalText));
+              parsedResponse = JSON.parse(answerText);
             } catch (parseError) {
-              if (event.provenance?.provider !== 'inkling') {
+              if (event.provenance?.provider !== 'inkling' || /^[{[]/.test(answerText)) {
                 logError('[chat-complete] failed to parse WhatsApp response', parseError);
                 Sentry.captureMessage('chat-complete failed to parse WhatsApp response', {
                   level: 'error',

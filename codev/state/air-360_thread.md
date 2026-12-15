@@ -4,7 +4,7 @@
 
 - **Postgres suite.** `CI` does reach the test under turbo's strict mode, but unhashed: a cached local skip replayed as a pass with `CI=true`. Declared in `test:coverage`'s `env`, so the two runs no longer share a cache entry.
 - **Final turn only.** The facilitator's `done` event now carries `finalText`. The route stopped summing `text` events, which also hold tool-round text and answers cut at the soft deadline.
-- **Inkling.** Only text that is not JSON is wrapped as a message. JSON of the wrong shape is refused, as for Gemini.
+- **Inkling.** Only text that does not look like JSON is wrapped as a message. JSON that is cut off or of the wrong shape is refused, as for Gemini.
 - **Scan 6.** Removed from `apps/api`; `sourceFiles` is back to what `develop` has.
 - **The 10-message cap** lives only in `apps/whatsapp` (`prepareWhatsAppMessages`), because only the service knows the count after splitting. The API checks the shape and returns every message. So eleven messages are now an answer, not a wrong shape. An answer that ten full messages cannot hold loses its middle, with a notice, and the operator is told.
 

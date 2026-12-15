@@ -455,6 +455,44 @@ describe('POST /api/v2/chat/complete', () => {
       );
     });
 
+    it.each([
+      ['bare', '{"messages":["Patience is *sabr*. The Quran says'],
+      ['fenced', '```json\n{"messages":["Patience is *sabr*. The Quran says'],
+      ['an array', '["Patience is *sabr*. The Quran says'],
+    ])('refuses Inkling JSON that was cut off (%s) instead of sending it raw', async (_name, finalText) => {
+      const toolCalls = [{ type: 'tool_use', id: 'tool-1', name: 'search_quran', input: {} }];
+      const provenance = { provider: 'inkling', modelId: 'thinkingmachines/inkling' };
+      mockRunFacilitator.mockImplementation(async function* () {
+        yield { type: 'done', data: '', finalText, toolCalls, provenance };
+      });
+
+      const response = await POST(makeRequest({ message: 'test' }));
+
+      expect(response.status).toBe(500);
+      expect(mockCreateMessage).not.toHaveBeenCalled();
+      expect(mockPersistOrphanToolCalls).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'invalid_json', toolCalls, provenance }),
+      );
+    });
+
+    it('still sends Inkling prose that has brackets inside it', async () => {
+      const prose = 'Patience is *sabr* [1].\n\n*Sources:*\n[1] Quran 2:153 {Al-Baqarah}';
+      mockRunFacilitator.mockImplementation(async function* () {
+        yield {
+          type: 'done',
+          data: '',
+          finalText: prose,
+          toolCalls: [],
+          provenance: { provider: 'inkling', modelId: 'thinkingmachines/inkling' },
+        };
+      });
+
+      const response = await POST(makeRequest({ message: 'test' }));
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ messages: [prose] });
+    });
+
     it('persists tool records as orphans when the model returns no text', async () => {
       const toolCalls = [{ type: 'tool_use', id: 'tool-1', name: 'search_quran', input: {} }];
       mockRunFacilitator.mockImplementation(async function* () {
