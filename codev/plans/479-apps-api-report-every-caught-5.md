@@ -31,6 +31,13 @@ work edits in that respect. A phase that moves an existing test's `console`
 or Sentry assertion leaves its assertions on the response as they are; that
 is an acceptance criterion of phases 4 to 7.
 
+This departs from the timing in one spec criterion (the response pin of an
+unchanged answer "passes on the commit before any other change" with its
+text): for text, that pin now starts at phase 9. Status, content type and
+shape are pinned from phase 1 as the spec says. The departure is the
+architect's instruction after review; the spec's criterion is otherwise met
+in full at the final commit.
+
 The four parts that get a security review are each a phase of their own: the
 `apps/auth` import change (phase 2), `lib/auth-service/` and
 `src/middleware.ts` (phase 7), and the R7 wording (phase 9).
@@ -47,10 +54,13 @@ Facts this plan rests on, each checked in the tree at `85839ed4`:
   `packages/types/src/**`; `apps/api/turbo.json` lists the `tsconfig.json` of
   each workspace package vite transforms.
 - CI's `api` and `auth` jobs run `turbo run … --filter ansari-api...` and
-  `--filter ansari-auth...`, which include workspace dependencies, so a new
-  package's own lint, typecheck and tests run in both.
-- `apps/api/tsconfig.json` includes `**/*.ts`, so `tsc --noEmit` typechecks the
-  tests: a type-level test is a real check.
+  `--filter ansari-auth...`, which include workspace dependencies. The `auth`
+  job runs `test`; the `api` job runs `test:coverage`. The new package
+  therefore defines both scripts, so its tests run in each.
+- `apps/api/tsconfig.json` excludes `tests/**` (and its ESLint config ignores
+  them), so nothing typechecks an `apps/api` test file. A compile-time
+  assertion therefore lives under `lib/`, where `tsc --noEmit` reads it.
+  `apps/eval/tsconfig.json` includes its tests, so they are typechecked.
 - Route tests mock `lib/facilitator/agent` with `runFacilitator` alone, and a
   source scan counts literal `runFacilitator(` calls under `src`
   (`lessons-learned.md`, issue #400). So nothing new is exported from the
@@ -161,7 +171,8 @@ exactly as before.
 
 - `packages/server-errors/package.json`, `tsconfig.json`, `eslint.config.mjs`,
   `vitest.config.ts` (new), modelled on `packages/types` (source-only, `exports`
-  pointing at `./src/index.ts`, no runtime dependency).
+  pointing at `./src/index.ts`, no runtime dependency), with `test` and
+  `test:coverage` scripts.
 - `packages/server-errors/src/index.ts` (new) exporting, moved verbatim from
   `apps/auth`:
   - `createFixedWindowTally`, `FixedWindowTally`
@@ -182,8 +193,6 @@ exactly as before.
   add the dependency.
 - `turbo.json`: `packages/server-errors/src/**` in `globalDependencies`, with
   the comment the neighbouring entries carry.
-- `apps/api/turbo.json`: `packages/server-errors/tsconfig.json` beside the
-  other package tsconfigs (both lists).
 - `pnpm-lock.yaml`.
 - `packages/README.md`: one line for the package.
 
@@ -212,8 +221,9 @@ exactly as before.
 Unit tests in the package (tally windows, floor: first sent, rest counted,
 `suppressed` on the next, places independent, stacks that do not start with
 their header give no frames). `apps/auth`'s production-shaped suite unchanged
-as the integration proof. Revert check, done last and undone before the commit (`git diff` clean
-against the staged change): make `apps/auth/src/server-errors.ts` delegate to
+as the integration proof. Revert check, done last and undone before the commit; the commit is made
+only when `git status` shows nothing but the intended staged files and
+`git diff` (unstaged) is empty: make `apps/auth/src/server-errors.ts` delegate to
 a stub that sends the raw error, and the existing suite fails.
 
 ### Phase 3: apps/api reporting module
@@ -241,8 +251,17 @@ and tested, with no caller yet.
   - `isReported(err)`, the mark (two `WeakSet`s).
   - `createReporter(options)` for tests (clock, send), and the process-wide
     default instance.
-- `apps/api/lib/report/places.ts` (new): `PLACES`, a frozen table; its values
-  are the only `place` type.
+- `apps/api/lib/report/places.ts` (new): `PLACES`, a frozen table, and the
+  `Place` type: a value of `PLACES`, or an `UncaughtPlace`. The latter is a
+  branded string that only `uncaughtPlace(routePath)` in this file produces;
+  it accepts a route pattern as Next supplies it (leading `/`, no `?`, no
+  `#`) and returns `uncaught <pattern>`, and for anything else returns the
+  constant `uncaught (unknown route)`. No cast and no bare `string` place
+  elsewhere.
+- Constraint on imports: `lib/report/index.ts`, `places.ts` and (phase 9)
+  `failure-texts.ts` import nothing from `next`. They are reached from the
+  engine, which `apps/eval` typechecks and runs; the `NextResponse` builders
+  stay in `answers.ts` and `route.ts`.
 - `apps/api/lib/report/backstop.ts` (new): `stripUnbuiltExceptionMessages(event,
   hint)`.
 - `apps/api/lib/sentry-scrub.ts`: `SENTRY_REQUEST_PRIVACY.beforeSend` becomes
@@ -256,6 +275,9 @@ and tested, with no caller yet.
   normalized request (method, path, headers) from Next's second argument
   before it reports, so `scrubRequestEvent` has the same request to scrub as
   today.
+- `apps/api/turbo.json`: `packages/server-errors/tsconfig.json` beside the
+  other package tsconfigs, in both lists (`tests/turbo-coverage-inputs.test.ts`
+  holds them equal).
 - `apps/api/package.json`: `@ansari/server-errors` dependency.
   `apps/api/next.config.ts`: add it to `transpilePackages`.
   `apps/api/vitest.config.ts` and `apps/eval/vitest.config.ts`: nothing unless
@@ -444,7 +466,13 @@ itself. Mid-stream failures are reported at the stream's place (R5).
 
 - `apps/api/lib/facilitator/agent.ts`: `FacilitatorStreamEvent` becomes a union
   by `type`. The `error` kind gains `failure: { error: unknown } | { condition:
-  string }`. The facilitator's own `console.error` + `captureException` for a
+  string }`, required in the type. Every place in `lib/` that builds an
+  `error` event supplies it (`history-limit.ts`'s synthesized one included).
+  A consumer still tolerates its absence at run time, reporting the named
+  condition `FacilitatorErrorWithoutCause`, because test fixtures are not
+  typechecked; the fixtures that build `error` events
+  (`tests/history-limit.test.ts`, `tests/facilitator-toolcalls.test.ts` and
+  any other found by search) are updated to carry it. The facilitator's own `console.error` + `captureException` for a
   failure it yields are removed (the consumer reports). Its other log lines and
   diagnostic events go through `logLine` / `diagnostic` with the same text.
   `Sentry.addBreadcrumb` calls are removed. A type alias `FacilitatorUsage`
@@ -472,13 +500,20 @@ itself. Mid-stream failures are reported at the stream's place (R5).
   through `failureAnswer` at their own place.
 - The four routes that consume the facilitator stream
   (`v1/chat/completions`, `v2/mcp-complete`, `v2/threads/[id]`,
-  `v2/threads/[id]/chat`): on an `error` event, report `event.failure` at the
-  route's place; in-stream `catch`: report at the stream's place. What is
-  written to the client is built from the same named fields as today.
+  `v2/threads/[id]/chat`): each failure signalled to the client is one
+  `failureAnswer` call and nothing else. On an `error` event it is called
+  with the route's place and `event.failure`; in an in-stream `catch`, with
+  the stream's place and the caught error. The helper reports and builds
+  what is written; no route calls `report` beside it, and nothing relies on
+  the mark to remove a second report. What is written to the client has the
+  shape it has today.
 - `apps/api/lib/report/answers.ts`: the two stream shapes of `failureAnswer`
   (the `error` event and appended text) come into use.
-- `apps/eval/lib/runner.ts`: `FacilitatorEvent` mirrors the union, and the
-  places that read `usage`, `toolCalls` or `type` off an event narrow by kind.
+- `apps/eval/lib/runner.ts`: no change to its `FacilitatorEvent`. It is a
+  flat interface with every kind-specific field optional, and each member of
+  the new union is assignable to it; a comment there records that it stays
+  flat on purpose. (`apps/eval/tests/run.test.ts` indexes that type and is
+  typechecked, which is the reason not to turn it into a union.)
 - Tests:
   - `apps/api/tests/sentry/report-paths.test.ts` (new, production-shaped): one
     event, right place, no marker, for each path: a route's own `catch`, a
@@ -686,10 +721,12 @@ phase 8 do not depend on the table.
     handler, in the facilitator beneath it and mid-stream; no marker in any
     body, `error` event or appended text; every text is a member of
     `FAILURE_TEXTS`; entries unique.
-  - `apps/api/tests/report/failure-text.types.test.ts`: `@ts-expect-error` on a
+  - `apps/api/lib/report/failure-texts.type-check.ts` (new, a source file, not
+    a test: `apps/api`'s tests are not typechecked): `@ts-expect-error` on a
     plain string and on `error.message` passed as text, for each shape of the
-    helper and for the engine's `error` kind.
-- `apps/eval/lib/runner.ts`: follows the type if its mirror names the field.
+    helper and for the engine's `error` kind. It exports nothing and nothing
+    imports it; `tsc --noEmit` (the `typecheck` task, already in CI's `api`
+    job) reads it, and an unused `@ts-expect-error` is itself an error.
 
 #### Deliverables
 
@@ -706,8 +743,9 @@ phase 8 do not depend on the table.
       restored it passes (recorded).
 - [ ] The marker test passes; with the helper's use reverted at one answer it
       fails, restored it passes (recorded).
-- [ ] Removing a `@ts-expect-error` line's cause makes `tsc` fail (the
-      type-level test is live).
+- [ ] With the brand removed from `FailureText` (so any string is accepted),
+      `pnpm api typecheck` fails on `failure-texts.type-check.ts`; restored,
+      it passes (recorded). `ansari-eval#typecheck` passes.
 - [ ] `tests/contract/` untouched; `contract-frozen.test.ts` passes.
 - [ ] The standing checks of phase 8 pass unchanged, and the sequenced cold
       run (`lint`, `typecheck`, `test`, `build`, each `--force`, one after the
@@ -738,7 +776,7 @@ arguments so it can be reviewed on its own.
 | Mid-stream reported, shape kept | `report-paths.test.ts`, `chat-streams.pins.test.ts` |
 | Response pins | `tests/failure-answers/*.pins.test.ts` (status, type, shape: phase 1; text: phase 9) |
 | R7 marker test, table membership | `tests/failure-answers/no-error-text.test.ts`, `wording-kind.test.ts` (phase 9) |
-| R7's three checks | `tests/report/failure-text.types.test.ts`, `tests/source-scan/reporting-scan.test.ts`, `tests/report/route.test.ts` + suite guard |
+| R7's three checks | `lib/report/failure-texts.type-check.ts` (by `typecheck`), `tests/source-scan/reporting-scan.test.ts`, `tests/report/route.test.ts` + suite guard |
 | Frozen contract untouched | `tests/contract/contract-frozen.test.ts` |
 | Source scan | `tests/source-scan/reporting-scan.test.ts` |
 | Unreported 5xx caught by wrapper | `tests/report/route.test.ts`, `tests/setup/unreported-guard.ts` |

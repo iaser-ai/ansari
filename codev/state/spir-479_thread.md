@@ -93,3 +93,8 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   tests and the frozen contract suite, whose response assertions are not edited.
 - Porch's plan round limit (1) is used, so the revision was not re-reviewed.
 - Docker: the real build of both images is the owner's, at a commit the architect names.
+- Second plan review (hand-run): both asked for changes. A fact in the plan was wrong:
+  `apps/api` does not typecheck its tests, so the type-level check now lives in a source
+  file under `lib/report/`. Also: eval's mirror type stays flat; places built from a route
+  go through one branded builder; one `failureAnswer` call per failure signalled.
+  Answers in `479-plan-iter2-rebuttals.md`.
