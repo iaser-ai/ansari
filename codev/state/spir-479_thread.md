@@ -109,3 +109,8 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - Checked: the `apps/whatsapp` service reads only the status of a failure answer, so the
   spec's assumption about clients in this repository holds. The spec's "23 route files" is
   now one short; left as written (approved text), the plan carries the current count.
+
+## 2026-12-15 — plan approved
+
+- Owner's ruling relayed by the architect: the plan at `cbc4351c` is approved. Recorded
+  with porch. Implementing phase by phase in the plan's order, the wording phase last.
