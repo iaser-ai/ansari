@@ -83,3 +83,13 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   `479-plan-iter1-rebuttals.md`. Main changes: the uncaught path keeps the request on the
   event (the #333 suites must pass unedited); one answer helper, not two; the route phase
   split in two (nine phases); fixed-or-not wording decided by running each answer twice.
+
+## 2026-12-15 — plan reordered at the gate
+
+- Still at `plan-approval`, not approved, no code. The order of steps was changed after
+  review: phase 1 pins status, content type and shape only; every test of an answer's text
+  arrives with the wording phase, which is now the last code step (phase 9), after the
+  standing checks (phase 8). Meanwhile existing wordings are held by the existing route
+  tests and the frozen contract suite, whose response assertions are not edited.
+- Porch's plan round limit (1) is used, so the revision was not re-reviewed.
+- Docker: the real build of both images is the owner's, at a commit the architect names.
