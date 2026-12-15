@@ -427,3 +427,39 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   streams included, unread. The guarded-handler case of `layer.test.ts` was run again from
   a temporary copy with the path separator normalised (deleted after) and passes with all
   33 handlers wrapped.
+
+## Phase 5 follow-up: exact counts for the key-verify outage (2026-12-15)
+
+Asked by security and the architect after reading phase 5; commit `462fdde7`.
+
+- One name for the place `service-key verify`: both routes report the condition
+  `KeyVerifyUnavailable` (`KEY_VERIFY_UNAVAILABLE` in `lib/report/places.ts`).
+  mcp-complete reported the caught error under its own name before, so one outage made
+  two groups of events. Its line keeps its text and its `status` field. Status, shape
+  and text of both answers are unchanged.
+- `resetReportFloor()` in `lib/report/index.ts` starts the service's floor again. The
+  two key test files call it before each test, so an event count is the test's own and
+  does not depend on what an earlier test left in a window.
+- Assertions that could pass with no event, found and fixed:
+  - `tests/chat-completions-key.test.ts`, scenario 15 (12 cases): a loop over the
+    calls, which passed with none. Now exactly one event, with its name, message and
+    whole hint (`suppressed: 0`), and exactly one error line. A new case shows a second
+    outage inside the window sends nothing and is still logged, and the next window's
+    event carries `suppressed: 1`.
+  - the same file, "any other failure of the check" and "not configured": each asserted
+    one exception and passed only because an earlier test had used the window. Alone
+    they see two events: the key gate's own and the 503's at its place. They assert
+    both now. The gate's own goes when the gate hands its failure to the reporter
+    (phase 7), and the count there becomes one.
+  - `tests/mcp-complete-key.test.ts`, enforce mode (8 cases and the network error, for
+    POST and GET): asserted the line only. Now exactly one event with its whole hint.
+    The route-catch 500 case asserts the event's place as well as its count.
+  - `tests/report/route.test.ts`: two cases that assert nothing was reported (a
+    streamed 200, a non-response) now assert no line was written either, which no
+    window can hide. Its other "nothing reported" cases already did, and each has a
+    positive control in the same file. The pins assert the exact list of places.
+- Revert check: with the report call taken out of `failureAnswer`, 35 cases of the two
+  key files fail; restored, 149 pass.
+- Run here: `tests/report`, `tests/failure-answers`, both key files,
+  `tests/mcp-complete.test.ts`, `tests/source-scan`: 365 passed, 3 skipped;
+  `tsc --noEmit`; `eslint .` (0 errors).
