@@ -48,7 +48,7 @@ Success (`200`):
 { "messages": ["first part of the answer", "second part"] }
 ```
 
-- The response contains 1-10 WhatsApp-formatted strings. The WhatsApp service splits any item over 4,096 characters before sending. If splitting would require more than 10 outbound messages, it sends no answer parts and gives the user the standard failure notice.
+- The response contains one or more WhatsApp-formatted strings, all of them in the stored answer. The model is asked for at most 10. The WhatsApp service splits any item over 4,096 characters before sending, joins the last messages when an answer would need more than 10, and leaves out text from the middle, with a notice, only when ten full messages cannot hold it.
 - On a thread near the history limit, the first item is the history warning. Over the block threshold, or when the incoming message alone is over it, the response is a single notice item and no model call is made.
 - An incoming message over the history block threshold is refused before a thread is created or replaced.
 

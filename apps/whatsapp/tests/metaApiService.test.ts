@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Secret } from '../src/config';
-import { MetaApiError } from '../src/errors';
+import { AnswerOverMessageCapError, MetaApiError } from '../src/errors';
 import { MetaApiServiceMock, MetaApiServiceReal, metaErrorSummary } from '../src/services/metaApiService';
 import { runWithRequestId } from '../src/logger';
 import { capturingLogger, fakeFetch, jsonResponse, type Handler } from './helpers/network';
@@ -124,13 +124,29 @@ describe('what is sent', () => {
     expect(sent.join('')).toBe(text);
   });
 
-  it('rejects answers that would need more than ten messages before sending any', async () => {
-    const { service, calls } = setup(ok);
+  it('sends the whole of an answer that splits into more than ten messages', async () => {
+    const { service, calls, reports } = setup(ok);
+    // Six items of 5,000 characters split into twelve parts, but fit in eight full messages
+    const items = Array.from({ length: 6 }, (_, i) => `${i} `.repeat(2_500));
 
-    await expect(service.sendMessage(BSUID, Array.from({ length: 11 }, (_, i) => `part ${i + 1}`))).rejects.toThrow(
-      '10-message WhatsApp limit',
-    );
-    expect(calls).toHaveLength(0);
+    await service.sendMessage(BSUID, [...items, '*Sources:*\n[1] Quran 2:153']);
+
+    const sent = calls.map((call) => (call.json as { text: { body: string } }).text.body);
+    expect(sent.length).toBeLessThanOrEqual(10);
+    expect(sent.at(-1)).toContain('*Sources:*\n[1] Quran 2:153');
+    expect(reports).toEqual([]);
+  });
+
+  it('still answers when the text cannot fit the cap, and tells the operator with counts only', async () => {
+    const { service, calls, reports } = setup(ok);
+
+    await service.sendMessage(BSUID, [MESSAGE_TEXT, 'x'.repeat(4_096 * 12), '*Sources:*\n[1] Quran 2:153']);
+
+    expect(calls).toHaveLength(10);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.error).toBeInstanceOf(AnswerOverMessageCapError);
+    expect(reports[0]).toMatchObject({ errorType: 'answer_over_message_cap', context: { needed: 13, cap: 10 } });
+    expect(JSON.stringify(reports[0]!.context) + String(reports[0]!.error)).not.toContain(MESSAGE_TEXT);
   });
 
   it('stops at the first part Meta refuses, so later parts are not sent out of order', async () => {

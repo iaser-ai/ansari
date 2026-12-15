@@ -24,7 +24,7 @@ This review records the changes made for PR #446 review feedback. The spec defin
 ### WhatsApp delivery
 
 - Oversized answer parts are split at sensible text boundaries without splitting Unicode characters.
-- The service refuses answers that would need more than 10 outbound messages before sending any answer parts. A Meta rejection during delivery triggers the existing failure-notice path.
+- The service never refuses an answer for its length: it joins the last messages when an answer would need more than 10, and leaves out text from the middle, with a notice, only when ten full messages cannot hold it. A Meta rejection during delivery triggers the existing failure-notice path.
 
 ### Deferred product questions
 

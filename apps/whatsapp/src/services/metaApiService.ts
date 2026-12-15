@@ -35,7 +35,7 @@ export interface MetaApiService {
    */
   sendTypingIndicator(recipient: string, messageId: string): Promise<void>;
   /**
-   * Send text messages, in order.
+   * Send text messages, in order, split and capped by `prepareWhatsAppMessages`.
    * https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/text-messages
    *
    * @throws {MetaApiError} if Meta refuses or cannot be reached; messages after the failed one are not sent.
@@ -226,7 +226,14 @@ export class MetaApiServiceReal implements MetaApiService {
       logger.error('Cannot send message: No recipient');
       return;
     }
-    const safeParts = prepareWhatsAppMessages(messageParts);
+    const { parts: safeParts, overCap } = prepareWhatsAppMessages(messageParts);
+    if (overCap) {
+      logger.error('Part of an answer was left out', overCap);
+      this.#reportError(overCap, {
+        errorType: 'answer_over_message_cap',
+        context: { needed: overCap.needed, cap: overCap.cap, request_id: getRequestId() },
+      });
+    }
     if (safeParts.length === 0) {
       logger.warn('No message parts to send');
       return;

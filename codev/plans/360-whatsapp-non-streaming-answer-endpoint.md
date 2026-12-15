@@ -29,7 +29,7 @@ JSON Response { messages: string[] }
 WhatsApp Service safely splits long strings, then sends each part in order
 ```
 
-The model supplies logical message boundaries and is prompted to keep each string under 4,096 characters. The WhatsApp service enforces the limit independently and refuses an answer that would require more than 10 outbound messages.
+The model supplies logical message boundaries and is prompted to keep each string under 4,096 characters. The WhatsApp service enforces the limit independently, joins the last messages when an answer would need more than 10, and leaves out text from the middle, with a notice, only when ten full messages cannot hold it.
 
 ## Phase 1: Research & Design (1-2 days)
 
@@ -130,7 +130,7 @@ The model supplies logical message boundaries and is prompted to keep each strin
 - [x] Verify malformed JSON and invalid message shapes do not persist an assistant answer
 - [x] Verify WhatsApp facilitator calls carry the JSON MIME type and response schema
 - [x] Test thread create/reuse/expiry behavior (`thread-lifecycle.test.ts` and the PGlite-backed `thread-lifecycle.integration.test.ts`)
-- [x] Test Unicode-safe message splitting, the 4,096-character outbound limit, and rejection before sending when more than 10 parts would be required
+- [x] Test Unicode-safe message splitting, the 4,096-character outbound limit, and the 10-message cap, which keeps the whole answer where it fits and always its sources
 - [x] Test the WhatsApp client and conversation manager branches in the WhatsApp suite
 
 ### 4.2 Integration Tests
@@ -159,12 +159,12 @@ Moved to *Follow-up after the PR is accepted*. Deployment is not required for Ph
 ## Technical Decisions
 
 ### Text Splitting
-**Choice**: Gemini is prompted to return logical `messages[]` entries. The WhatsApp service deterministically splits any entry over 4,096 Unicode code points and refuses an answer that would require more than 10 outbound messages before sending any answer parts.
+**Choice**: Gemini is prompted to return logical `messages[]` entries. The WhatsApp service deterministically splits any entry over 4,096 Unicode code points, joins the last messages when an answer would need more than 10, and leaves out text from the middle, with a notice, only when ten full messages cannot hold it.
 
 **Reasoning**:
 - Preserves WhatsApp formatting while enforcing Meta's hard per-message size limit
 - Keeps the model's logical message boundaries unless an entry must be split
-- Avoids partially sending an answer that exceeds the service's 10-message cap
+- Never costs the user an answer, or its sources, because of the service's own 10-message cap
 
 ### LLM Output Format
 **Choice**: WhatsApp Gemini calls set `responseMimeType: application/json` and a response schema requiring `{ "messages": string[] }`. The prompt continues to define WhatsApp formatting and message-length guidance; the API removes optional Markdown code fences and independently validates a non-empty array of non-empty strings.
@@ -193,7 +193,7 @@ Moved to *Follow-up after the PR is accepted*. Deployment is not required for Ph
 
 | Risk | Mitigation |
 |------|------------|
-| Model returns invalid JSON or an overlong answer | Validate JSON/error paths; split oversized parts and refuse answers requiring more than 10 outbound messages. |
+| Model returns invalid JSON or an overlong answer | Validate JSON/error paths; split oversized parts and fit the answer into 10 outbound messages. |
 | Thread lifecycle race conditions | Per-user advisory transaction lock, atomic inbound storage/history snapshot, and guarded assistant persistence. A real PostgreSQL concurrency test runs in CI; its first result is pending. |
 | Latency exceeds target | Measure real responses; one local model smoke test took 13.69 seconds, so the <5-second target is not yet met. |
 
@@ -306,7 +306,7 @@ These were not in the original phases. Each is recorded here with the phase that
 
 - **What:** `apps/whatsapp/src/formatting/` remains deleted. The service preserves the API's formatting, but deterministically splits any outbound part over 4,096 Unicode code points and caps an answer at 10 outbound messages.
 - **Why:** A second formatting pass could change the API's WhatsApp formatting (for example, rewriting `*bold*`). A narrow size guard is still needed because Meta enforces a hard per-message limit.
-- **Failure behavior:** If an answer needs more than 10 outbound messages, the service sends none of its answer parts and returns through the existing failure-notice path. A send rejected after earlier parts were accepted also triggers that notice.
+- **Failure behavior:** The cap never refuses an answer: the service joins the last messages when an answer would need more than 10, and leaves out text from the middle, with a notice, only when ten full messages cannot hold it (reported as `AnswerOverMessageCapError`, counts only). A send Meta rejects, even after earlier parts were accepted, triggers the failure notice.
 - **Known consequence:** the thread title (`pythonSplitWords`) moved with the thread lifecycle, so `utils/pythonText.ts` goes too.
 
 ### A5. Divider lines are discouraged by the WhatsApp prompt only (found in the owner's 15,000-character WhatsApp test, 2026-11-27)

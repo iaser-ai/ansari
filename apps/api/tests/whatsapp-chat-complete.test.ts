@@ -501,6 +501,33 @@ describe('POST /api/v2/chat/complete', () => {
       );
     });
 
+    it.each([
+      ['ten messages behind the warning', 'warn', 10],
+      ['eleven messages', 'ok', 11],
+    ] as const)('returns and stores every one of %s, the sources included', async (_name, verdict, count) => {
+      const messages = [...Array.from({ length: count - 1 }, (_, i) => `Part ${i + 1}`), '*Sources:*\n[1] Quran 2:153'];
+      mockAssessHistory.mockReturnValue({ verdict, estimatedTokens: 300_000 });
+      mockRunFacilitator.mockImplementation(async function* () {
+        yield {
+          type: 'done',
+          data: '',
+          finalText: JSON.stringify({ messages }),
+          toolCalls: [],
+          provenance: { provider: 'gemini', modelId: 'm' },
+        };
+      });
+
+      const response = await POST(makeRequest({ message: 'test' }));
+
+      const expected = verdict === 'warn' ? [HISTORY_WARNING_MESSAGE, ...messages] : messages;
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ messages: expected });
+      expect(mockCreateMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ content: [{ type: 'text', text: expected.join('\n\n') }] }),
+        USER.id,
+      );
+    });
+
     it('stores an ok-level answer without the warning', async () => {
       mockRunFacilitator.mockImplementation(async function* () {
         yield { type: 'text', data: ANSWER };

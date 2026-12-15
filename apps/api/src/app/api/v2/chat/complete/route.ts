@@ -28,10 +28,11 @@ const chatCompleteSchema = z.object({
   expiryHours: z.number().int().min(0).max(24).optional().default(3),
 });
 
-const MAX_WHATSAPP_MESSAGES = 10;
-
+// The shape only. The prompt asks for at most 10 messages, but how many are sent is decided
+// once, by the WhatsApp service, which is where they are split to fit WhatsApp's length limit:
+// a cap here would refuse, or cut the sources off, an answer the service can still send whole.
 const whatsappResponseSchema = z.object({
-  messages: z.array(z.string().min(1)).min(1).max(MAX_WHATSAPP_MESSAGES),
+  messages: z.array(z.string().min(1)).min(1),
 });
 
 function errorSummary(error: unknown): { name: string; code?: string | number } {
@@ -203,13 +204,9 @@ export async function POST(request: NextRequest) {
               return createErrorResponse('Invalid response format from AI model', 500);
             }
 
-            // Count the warning within the 10-message cap (Amr, PR #446).
-            // If warn verdict would exceed the cap, send only the first 10 parts.
             const modelMessages = validation.data.messages;
-            const answer: string[] =
-              history.verdict === 'warn'
-                ? [HISTORY_WARNING_MESSAGE, ...modelMessages].slice(0, MAX_WHATSAPP_MESSAGES)
-                : modelMessages.slice(0, MAX_WHATSAPP_MESSAGES);
+            const answer =
+              history.verdict === 'warn' ? [HISTORY_WARNING_MESSAGE, ...modelMessages] : modelMessages;
             const storedText = answer.join('\n\n');
             await createMessageIfThreadExists({
               threadId,

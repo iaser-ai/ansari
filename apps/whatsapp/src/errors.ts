@@ -97,3 +97,20 @@ export class MetaApiError extends Error {
     this.status = status;
   }
 }
+
+/**
+ * An answer needed more WhatsApp messages than the cap allows, so its middle was left out. Reported to the operator, never
+ * thrown: the user still gets the answer. It carries counts only, no answer text.
+ */
+export class AnswerOverMessageCapError extends Error {
+  override readonly name = 'AnswerOverMessageCapError';
+
+  readonly needed: number;
+  readonly cap: number;
+
+  constructor(needed: number, cap: number) {
+    super(`The answer needs ${needed} WhatsApp messages; the cap is ${cap}`);
+    this.needed = needed;
+    this.cap = cap;
+  }
+}
