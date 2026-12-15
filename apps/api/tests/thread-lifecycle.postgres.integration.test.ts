@@ -38,13 +38,15 @@ function getPool(): Pool {
   return pool;
 }
 
-// In CI, fail loud if the variable is absent; locally, skip is fine (Amr, PR #446).
+// Without the variable the suite below skips, so a local run never connects to whatever database
+// PG* or localhost names. In CI a skip would leave the lock untested behind a green check, so there
+// the absence fails this file instead.
 const isCI = process.env.CI === 'true';
 if (isCI && !POSTGRES_TEST_URL) {
   throw new Error('POSTGRES_TEST_URL must be set in CI');
 }
 
-describe('WhatsApp thread lifecycle with concurrent PostgreSQL requests', () => {
+describe.skipIf(!POSTGRES_TEST_URL)('WhatsApp thread lifecycle with concurrent PostgreSQL requests', () => {
   beforeAll(async () => {
     const client = new Pool({ connectionString: POSTGRES_TEST_URL, max: 10 });
     pool = client;
