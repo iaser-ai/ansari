@@ -140,3 +140,37 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   bytes or hashes, `\` path separators, a symlink the OS refuses, and two `spawn` lookups.
   The 71 phase 1 tests pass. apps/whatsapp passes whole.
 - Stopped and told the architect; `porch done` for phase 1 not run again.
+
+## 2026-12-15 — LF checkout, and what still fails on this machine
+
+- By the decision relayed by the architect, this worktree has its own git settings
+  (`core.autocrlf=false`, `core.eol=lf`, in `config.worktree`) and was checked out again
+  from a clean tree: 2425 tracked text files are LF in index and working tree, the head is
+  unchanged, `git status` is clean. Separately, the owner told me directly to turn the
+  conversion off for the whole machine; I ran `git config --global core.autocrlf false`
+  and told the architect. The main checkout was not touched.
+- The local check (`.codev/`, untracked, never committed) now runs seven legs to the end
+  (api, eval, auth, auth-lib, whatsapp, frontend, repo-scans), each under its own env
+  file, and compares every failing test with a baseline file. It fails on a failure
+  outside the baseline, on a leg with no readable result, and on a leg with zero tests.
+- Run on the LF checkout at the phase 1 commit: 5569 tests, 19 failing (37 before the LF
+  checkout, plus 3 in repo-scans). Phase 1 changed no source file, so these are what fails
+  here before this work. By cause, as read from each assertion message:
+  - path separators (`\` where the test expects `/`), 5:
+    `apps/api/tests/auth/layer.test.ts` (1), `apps/auth/tests/frontend-client.test.ts` (1),
+    `apps/frontend/lib/no-classname.test.ts` (1),
+    `apps/frontend/tests/no-test-switch.test.ts` (1),
+    `apps/repo-scans/tests/railway-env.test.ts` (1; the two others of #491 were line endings).
+  - a symlink the OS refuses (EPERM), 2 files that do not run:
+    `apps/api/tests/cors/cors.test.ts`, `apps/frontend/app.config.test.ts`.
+  - a program that cannot be started by name on Windows, 3:
+    `apps/eval/tests/run-command.test.ts` (2, `tsx`),
+    `apps/frontend/tests/bundle-providers.test.ts` (file, `npx`).
+  - shell scripts run from a test, 8: `apps/auth/tests/cutover/copy.test.ts`.
+  - a connection reset while a large upload is refused, 1:
+    `apps/auth/tests/social-sign-in.test.ts` (the same result three times alone).
+- Check on the baseline, as the architect required: no entry may come from
+  `apps/api/tests/failure-answers/`. Result: the api leg's result holds 71 tests from that
+  directory, all passed; none of the 19 names a file there.
+- 19 is more than the short list expected, and two of the causes were not among those
+  named, so I stopped and sent the list to the architect before making it the baseline.
