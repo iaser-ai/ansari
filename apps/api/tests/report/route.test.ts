@@ -116,6 +116,37 @@ describe('withReporting: an error that escapes the handler', () => {
     expect(unreportedCount()).toBe(countBefore);
   });
 
+  it('an error whose stack or toString throws when read is still reported once and rethrown scrubbed', async () => {
+    const stackThrows = Object.assign(failure(), {});
+    Object.defineProperty(stackThrows, 'stack', {
+      get() {
+        throw new Error(`stack ${MARKER}`);
+      },
+    });
+    const toStringThrows = failure();
+    toStringThrows.toString = () => {
+      throw new Error(`toString ${MARKER}`);
+    };
+
+    for (const original of [stackThrows, toStringThrows]) {
+      resetReportFloor();
+      captureException.mockClear();
+      lines.length = 0;
+      const handler = withReporting(PLACE, async () => {
+        throw original;
+      });
+
+      const thrown = (await thrownBy(() => handler())) as Error;
+
+      expect(isBuiltHere(thrown)).toBe(true);
+      expect(thrown.message).toBe(`${PLACE} (code 57P01)`);
+      expect(thrown.stack).toBe(`Error: ${PLACE} (code 57P01)`);
+      expect(reportedPlaces()).toEqual([PLACE]);
+      expect(lines).toEqual([['error', `${PLACE} failed:`, { name: 'Error', code: '57P01' }]]);
+      expect(JSON.stringify(captureException.mock.calls) + JSON.stringify(lines)).not.toContain(MARKER);
+    }
+  });
+
   it('`onRequestError` then sends nothing more for it, and writes no line', async () => {
     const handler = withReporting(PLACE, async () => {
       throw failure();

@@ -53,13 +53,20 @@ const STACK_FRAME = /^ {4}at .*:\d+:\d+\)?$/;
  * The call sites of `err`'s stack, read only after its header (`String(err)`,
  * the name and the whole message, which may span lines and may itself look
  * like a call site). A stack that does not start with that header (a message
- * changed after construction) gives no frames at all.
+ * changed after construction) gives no frames at all. Never throws: an error
+ * whose `stack` or `toString` throws when read gives no frames either.
  */
 export function callSites(err: unknown): string[] {
-  if (!(err instanceof Error) || typeof err.stack !== 'string') return [];
-  const header = String(err);
-  if (!err.stack.startsWith(`${header}\n`)) return [];
-  return err.stack.slice(header.length + 1).split('\n').filter((line) => STACK_FRAME.test(line));
+  try {
+    if (!(err instanceof Error)) return [];
+    const stack: unknown = err.stack;
+    if (typeof stack !== 'string') return [];
+    const header = String(err);
+    if (!stack.startsWith(`${header}\n`)) return [];
+    return stack.slice(header.length + 1).split('\n').filter((line) => STACK_FRAME.test(line));
+  } catch {
+    return [];
+  }
 }
 
 /**

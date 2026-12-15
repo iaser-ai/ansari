@@ -89,6 +89,26 @@ describe('callSites', () => {
     expect(callSites({ stack: `Error: x\n    at forged (${MARKER}:1:2)` })).toEqual([]);
     expect(callSites(Object.assign(new Error('x'), { stack: undefined }))).toEqual([]);
   });
+
+  it('gives no frames, and does not throw, for an error whose stack or toString throws when read', () => {
+    const stackThrows = new Error('x');
+    Object.defineProperty(stackThrows, 'stack', {
+      get() {
+        throw new Error(MARKER);
+      },
+    });
+    const toStringThrows = new Error('x');
+    toStringThrows.toString = () => {
+      throw new Error(MARKER);
+    };
+
+    expect(callSites(stackThrows)).toEqual([]);
+    expect(callSites(toStringThrows)).toEqual([]);
+
+    const scrubbed = scrubbedError('GET /x', stackThrows, () => ({ name: 'Error' }));
+    expect(scrubbed.message).toBe('GET /x');
+    expect(scrubbed.stack).toBe('Error: GET /x');
+  });
 });
 
 describe('scrubbedError', () => {
