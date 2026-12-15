@@ -718,9 +718,7 @@ phase 8 do not depend on the table.
 - `apps/api/lib/report/answers.ts`: `text` narrows from `string` to
   `FailureText` (default when omitted). `withReporting`'s unreported-5xx case
   now also covers a 5xx not built by the helper.
-- `apps/api/lib/facilitator/agent.ts`: the `error` kind's text is a
-  `FailureText`. The function that words a terminal model error returns the
-  existing wordings where they apply and the default otherwise.
+- `apps/api/lib/facilitator/agent.ts`: follows the type.
 - The call sites of `failureAnswer`: each passes a table
   entry. Where the text was not fixed wording, it becomes the default.
 - `apps/api/tests/failure-answers/answers.ts`: every entry gains its expected
