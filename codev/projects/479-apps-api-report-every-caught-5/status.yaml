@@ -1,7 +1,7 @@
 id: '479'
 title: apps-api-report-every-caught-5
 protocol: spir
-phase: review
+phase: verify
 plan_phases:
   - id: phase_1
     title: Failure answer pins
@@ -53,11 +53,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T21:18:57.716Z'
+updated_at: '2026-12-15T21:19:02.358Z'
 force_advanced:
   phase: plan
   iteration: 1
