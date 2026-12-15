@@ -305,3 +305,13 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
 - `pnpm-lock.yaml`: one importer entry for `apps/api` (3 lines), accepted by
   `pnpm install --frozen-lockfile`.
 - CI on the head before this phase (`3f45c8b5`): all eight checks pass.
+
+## 2026-12-15 — phase 3 check: a flaky timeout, rerun passed
+
+- Porch's first full check of phase 3 failed on two cases of
+  `apps/auth/tests/limits.test.ts`, each at vitest's 30 s timeout under the load of the
+  whole run: "101 sign-ins and 101 token exchanges from one IP are never 429" and "the
+  list-walk alert fires once at 20 distinct emails, with no raw email". Phase 3 changes
+  nothing under `apps/auth` or `packages/`; both passed in the phase 2 check and in CI.
+- Not added to the baseline, not skipped. The check was run again unchanged and passed
+  (build, tests). The architect was told. To be named under Flaky Tests in the review.
