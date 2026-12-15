@@ -1,0 +1,307 @@
+// The list the failure-answer pins iterate (spec 479, phase 1): one entry per
+// failure answer a client can receive from apps/api, with its status, content
+// type and shape. A failure answer is a 5xx answer, or a failure signalled
+// inside a streamed answer whose status was already sent.
+
+/** The pin files, one per group. */
+export type Group =
+  | 'users'
+  | 'threads'
+  | 'chat-streams'
+  | 'share'
+  | 'account-misc'
+  | 'service-key'
+  | 'chat-complete'
+  | 'health'
+  | 'shared-helpers';
+
+/**
+ * The body shapes in use:
+ * - `detail`: `{ detail: string }`
+ * - `error-string`: `{ error: string }`
+ * - `openai-error`: `{ error: { message, type, code } }`
+ * - `status-only`: the health body, `{ status: 'error', service, timestamp }`, which carries no text
+ * - `sse-error-event`: an event stream whose last frame is `{ type: 'error', message: string }`
+ * - `appended-text`: a streamed body that ends with a blank line and `Error: …`
+ */
+export type Shape = 'detail' | 'error-string' | 'openai-error' | 'status-only' | 'sse-error-event' | 'appended-text';
+
+export interface FailureAnswer {
+  id: string;
+  group: Group;
+  /** The route pattern under `/api`, or the helper's file for a shared helper. */
+  route: string;
+  method: string;
+  /** How the pin makes it happen. */
+  plant: string;
+  status: number;
+  contentType: 'application/json' | 'text/event-stream';
+  shape: Shape;
+}
+
+const JSON_TYPE = 'application/json' as const;
+const STREAM_TYPE = 'text/event-stream' as const;
+
+function detail(id: string, group: Group, route: string, method: string, plant: string, status = 500): FailureAnswer {
+  return { id, group, route, method, plant, status, contentType: JSON_TYPE, shape: 'detail' };
+}
+
+export const ANSWERS: FailureAnswer[] = [
+  // users
+  detail('login-500', 'users', '/v2/users/login', 'POST', 'sign-in rejects'),
+  detail('login-503', 'users', '/v2/users/login', 'POST', 'sign-in rejects: auth service unavailable', 503),
+  detail('login-503-profile', 'users', '/v2/users/login', 'POST', 'the app row cannot be resolved: unavailable', 503),
+  detail('register-500', 'users', '/v2/users/register', 'POST', 'the address lookup rejects'),
+  detail('register-503', 'users', '/v2/users/register', 'POST', 'sign-up rejects: auth service unavailable', 503),
+  detail('refresh-500', 'users', '/v2/users/refresh_token', 'POST', 'minting rejects'),
+  detail('refresh-503', 'users', '/v2/users/refresh_token', 'POST', 'minting rejects: auth service unavailable', 503),
+  detail('logout-500', 'users', '/v2/users/logout', 'POST', 'authentication rejects'),
+  detail('logout-503', 'users', '/v2/users/logout', 'POST', 'revoking rejects: auth service unavailable', 503),
+  detail('me-get-500', 'users', '/v2/users/me', 'GET', 'authentication rejects'),
+  detail('me-delete-500', 'users', '/v2/users/me', 'DELETE', 'authentication rejects'),
+
+  // threads
+  detail('threads-list-500', 'threads', '/v2/threads', 'GET', 'authentication rejects'),
+  detail('threads-create-500', 'threads', '/v2/threads', 'POST', 'authentication rejects'),
+  detail('thread-get-500', 'threads', '/v2/threads/[id]', 'GET', 'authentication rejects'),
+  detail('thread-patch-500', 'threads', '/v2/threads/[id]', 'PATCH', 'authentication rejects'),
+  detail('thread-delete-500', 'threads', '/v2/threads/[id]', 'DELETE', 'authentication rejects'),
+  detail('thread-name-500', 'threads', '/v2/threads/[id]/name', 'POST', 'authentication rejects'),
+  detail('thread-documents-500', 'threads', '/v2/threads/[id]/documents', 'GET', 'authentication rejects'),
+  detail('thread-share-500', 'threads', '/v2/threads/[id]/share', 'POST', 'authentication rejects'),
+
+  // chat-streams
+  detail('thread-post-500', 'chat-streams', '/v2/threads/[id]', 'POST', 'authentication rejects, before the stream'),
+  {
+    id: 'thread-post-stream-engine',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]',
+    method: 'POST',
+    plant: 'the facilitator yields an error event',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'appended-text',
+  },
+  {
+    id: 'thread-post-stream-empty',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]',
+    method: 'POST',
+    plant: 'the facilitator finishes with no text',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'appended-text',
+  },
+  {
+    id: 'thread-post-stream-throw',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]',
+    method: 'POST',
+    plant: 'the facilitator stream throws',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'appended-text',
+  },
+  detail('chat-post-500', 'chat-streams', '/v2/threads/[id]/chat', 'POST', 'authentication rejects, before the stream'),
+  {
+    id: 'chat-post-stream-engine',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]/chat',
+    method: 'POST',
+    plant: 'the facilitator yields an error event',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'sse-error-event',
+  },
+  {
+    id: 'chat-post-stream-empty',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]/chat',
+    method: 'POST',
+    plant: 'the facilitator finishes with no text',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'sse-error-event',
+  },
+  {
+    id: 'chat-post-stream-throw',
+    group: 'chat-streams',
+    route: '/v2/threads/[id]/chat',
+    method: 'POST',
+    plant: 'the facilitator stream throws',
+    status: 200,
+    contentType: STREAM_TYPE,
+    shape: 'sse-error-event',
+  },
+
+  // share
+  detail('share-get-500', 'share', '/v2/share/[id]', 'GET', 'the share lookup rejects'),
+  detail('share-post-500', 'share', '/v2/share/[id]', 'POST', 'authentication rejects'),
+  detail('share-documents-500', 'share', '/v2/share/[id]/documents', 'GET', 'the share lookup rejects'),
+
+  // account-misc
+  detail('preferences-get-500', 'account-misc', '/v2/preferences', 'GET', 'authentication rejects'),
+  detail('preferences-put-500', 'account-misc', '/v2/preferences', 'PUT', 'authentication rejects'),
+  detail('feedback-500', 'account-misc', '/v2/feedback', 'POST', 'authentication rejects'),
+  detail('app-check-500', 'account-misc', '/v2/app-check', 'POST', 'the body cannot be read'),
+  detail('admin-stats-500', 'account-misc', '/v2/admin/stats', 'GET', 'a statistics query rejects'),
+  detail(
+    'request-reset-503',
+    'account-misc',
+    '/v2/request_password_reset',
+    'POST',
+    'the reset request rejects: auth service unavailable',
+    503
+  ),
+  detail('reset-500', 'account-misc', '/v2/reset_password', 'POST', 'the reset rejects'),
+  detail('reset-503', 'account-misc', '/v2/reset_password', 'POST', 'the reset rejects: auth service unavailable', 503),
+
+  // service-key
+  {
+    id: 'completions-503-key',
+    group: 'service-key',
+    route: '/v1/chat/completions',
+    method: 'POST',
+    plant: 'the key cannot be verified',
+    status: 503,
+    contentType: JSON_TYPE,
+    shape: 'openai-error',
+  },
+  {
+    id: 'completions-503-model',
+    group: 'service-key',
+    route: '/v1/chat/completions',
+    method: 'POST',
+    plant: 'the requested model is not configured on this server',
+    status: 503,
+    contentType: JSON_TYPE,
+    shape: 'openai-error',
+  },
+  {
+    id: 'completions-500-engine',
+    group: 'service-key',
+    route: '/v1/chat/completions',
+    method: 'POST',
+    plant: 'the facilitator yields an error event',
+    status: 500,
+    contentType: JSON_TYPE,
+    shape: 'openai-error',
+  },
+  {
+    id: 'completions-500-throw',
+    group: 'service-key',
+    route: '/v1/chat/completions',
+    method: 'POST',
+    plant: 'the facilitator stream throws',
+    status: 500,
+    contentType: JSON_TYPE,
+    shape: 'openai-error',
+  },
+  {
+    id: 'mcp-post-503-key',
+    group: 'service-key',
+    route: '/v2/mcp-complete',
+    method: 'POST',
+    plant: 'the key cannot be verified',
+    status: 503,
+    contentType: JSON_TYPE,
+    shape: 'error-string',
+  },
+  {
+    id: 'mcp-post-502-empty',
+    group: 'service-key',
+    route: '/v2/mcp-complete',
+    method: 'POST',
+    plant: 'the facilitator finishes with no text',
+    status: 502,
+    contentType: JSON_TYPE,
+    shape: 'error-string',
+  },
+  {
+    id: 'mcp-post-500-engine',
+    group: 'service-key',
+    route: '/v2/mcp-complete',
+    method: 'POST',
+    plant: 'the facilitator yields an error event',
+    status: 500,
+    contentType: JSON_TYPE,
+    shape: 'error-string',
+  },
+  {
+    id: 'mcp-post-500',
+    group: 'service-key',
+    route: '/v2/mcp-complete',
+    method: 'POST',
+    plant: 'the thread cannot be created',
+    status: 500,
+    contentType: JSON_TYPE,
+    shape: 'error-string',
+  },
+  {
+    id: 'mcp-get-500',
+    group: 'service-key',
+    route: '/v2/mcp-complete',
+    method: 'GET',
+    plant: 'the thread cannot be created',
+    status: 500,
+    contentType: JSON_TYPE,
+    shape: 'error-string',
+  },
+
+  // chat-complete
+  detail('chat-complete-500', 'chat-complete', '/v2/chat/complete', 'POST', 'authentication rejects'),
+  detail('chat-complete-500-empty', 'chat-complete', '/v2/chat/complete', 'POST', 'the facilitator finishes with no text'),
+  detail('chat-complete-500-parse', 'chat-complete', '/v2/chat/complete', 'POST', 'the answer is not the JSON asked for'),
+  detail('chat-complete-500-format', 'chat-complete', '/v2/chat/complete', 'POST', 'the answer is JSON of the wrong form'),
+  detail('chat-complete-500-engine', 'chat-complete', '/v2/chat/complete', 'POST', 'the facilitator yields an error event'),
+  detail('chat-complete-500-throw', 'chat-complete', '/v2/chat/complete', 'POST', 'the facilitator stream throws'),
+  detail('chat-complete-500-ended', 'chat-complete', '/v2/chat/complete', 'POST', 'the facilitator stream ends with no final event'),
+
+  // health
+  {
+    id: 'health-503',
+    group: 'health',
+    route: '/health',
+    method: 'GET',
+    plant: 'the database ping rejects',
+    status: 503,
+    contentType: JSON_TYPE,
+    shape: 'status-only',
+  },
+
+  // shared-helpers
+  detail('require-user-503', 'shared-helpers', 'lib/auth/require-user.ts', 'any', 'the app row cannot be resolved: unavailable', 503),
+  detail('require-admin-503', 'shared-helpers', 'lib/auth/require-admin.ts', 'any', 'the role check rejects: auth service unavailable', 503),
+  detail('legacy-unavailable-503', 'shared-helpers', 'lib/auth-service/legacy.ts', 'any', 'called directly', 503),
+];
+
+/**
+ * Every `route.ts` under `src/app/api`, by its directory. A route with no
+ * failure answer of its own is listed too, with the reason.
+ */
+export const ROUTE_FILES: Record<string, { answers: 'listed' } | { answers: 'none'; why: string }> = {
+  health: { answers: 'listed' },
+  'v1/chat/completions': { answers: 'listed' },
+  'v2/%5Fdiag/client-ip': { answers: 'none', why: 'reads request headers only; it has no catch and answers no 5xx' },
+  'v2/admin/stats': { answers: 'listed' },
+  'v2/app-check': { answers: 'listed' },
+  'v2/chat/complete': { answers: 'listed' },
+  'v2/feedback': { answers: 'listed' },
+  'v2/mcp-complete': { answers: 'listed' },
+  'v2/preferences': { answers: 'listed' },
+  'v2/request_password_reset': { answers: 'listed' },
+  'v2/reset_password': { answers: 'listed' },
+  'v2/share/[id]': { answers: 'listed' },
+  'v2/share/[id]/documents': { answers: 'listed' },
+  'v2/threads': { answers: 'listed' },
+  'v2/threads/[id]': { answers: 'listed' },
+  'v2/threads/[id]/chat': { answers: 'listed' },
+  'v2/threads/[id]/documents': { answers: 'listed' },
+  'v2/threads/[id]/name': { answers: 'listed' },
+  'v2/threads/[id]/share': { answers: 'listed' },
+  'v2/users/login': { answers: 'listed' },
+  'v2/users/logout': { answers: 'listed' },
+  'v2/users/me': { answers: 'listed' },
+  'v2/users/refresh_token': { answers: 'listed' },
+  'v2/users/register': { answers: 'listed' },
+};
