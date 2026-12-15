@@ -53,7 +53,7 @@ build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-11T22:55:21.554Z'
-updated_at: '2026-12-15T07:53:21.927Z'
+updated_at: '2026-12-15T07:53:50.273Z'
 force_advanced:
   phase: plan
   iteration: 1
@@ -64,3 +64,8 @@ context_refreshes:
   - boundary: plan-phase:phase_2
     at: '2026-12-15T07:23:50.765Z'
     acknowledged_at: '2026-12-15T07:25:01.087Z'
+pr_history:
+  - phase: implement
+    pr_number: 493
+    branch: builder/spir-479
+    created_at: '2026-12-15T07:53:49.822Z'
