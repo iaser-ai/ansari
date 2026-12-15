@@ -8,7 +8,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * exceeds…", or Inkling's "[inkling] provider error in stream — …exceeds the
  * model's context window…" on a rescue of a thread it cannot fit). The
  * facilitator's terminal error now says it in plain words; the provider's text
- * goes to the log and Sentry only. Any other error keeps its own text.
+ * goes to the log and Sentry only. Any other error is answered with the default
+ * failure text (#489), never its own.
  *
  * Mock scaffolding mirrors tests/facilitator-inkling-rung.test.ts.
  */
@@ -132,7 +133,7 @@ describe('userFacingModelError', () => {
     }
   });
 
-  it('leaves every other error with its own text', () => {
+  it('answers every other error with the default failure text', () => {
     for (const other of [
       'No response from Gemini for 60s - possible hang',
       'ApiError: 429 dual-pool exhausted',
@@ -143,9 +144,9 @@ describe('userFacingModelError', () => {
       'input token count: 1200',
       "The model's context window is 65536 tokens.",
     ]) {
-      expect(userFacingModelError(new Error(other)), other).toBe(other);
+      expect(userFacingModelError(new Error(other)), other).toBe('Something went wrong. Please try again.');
     }
-    expect(userFacingModelError('not an Error')).toBe('Unknown error');
+    expect(userFacingModelError('not an Error')).toBe('Something went wrong. Please try again.');
   });
 
   it('the plain message names no provider, model or token count', () => {
@@ -184,10 +185,11 @@ describe('runFacilitator: a prompt too large for the model', () => {
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
   });
 
-  it('any other terminal error still surfaces with its own text', async () => {
+  it('any other terminal error is answered with the default failure text, and handed on as it is', async () => {
     h.inklingConfigured = false;
     h.scripts = [errorRound('Vertex returned HTML instead of JSON')];
 
-    expect(await terminalError()).toBe('Vertex returned HTML instead of JSON');
+    expect(await terminalError()).toBe('Something went wrong. Please try again.');
+    expect((handedOn as Error).message).toBe('Vertex returned HTML instead of JSON');
   });
 });

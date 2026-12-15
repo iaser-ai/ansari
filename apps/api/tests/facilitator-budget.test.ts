@@ -340,7 +340,9 @@ describe('runFacilitator request-time budget — Phase 2 (Spec 49)', () => {
 
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toBe('genuine LLM failure');
+    // The user is given the default failure text; the error itself is handed on for the report.
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toBe('genuine LLM failure');
     expect(h.calls).toHaveLength(1); // no synthesis pass was attempted
     expect(Sentry.captureMessage).not.toHaveBeenCalled(); // not a budget short-circuit
     // A genuine error: the engine hands it to the place that answers, which reports it

@@ -4,6 +4,7 @@ import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
 import { LEGACY_DETAIL, mintJwt, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -49,7 +50,7 @@ export const POST = withReporting(PLACES.usersRefreshTokenPost, async function P
       PLACES.usersRefreshTokenPost,
       { error, logAs: 'Token refresh error:' },
       { shape: 'detail', status: 500 },
-      'Token refresh failed'
+      FAILURE_TEXTS.tokenRefresh
     );
   }
 });

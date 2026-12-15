@@ -30,6 +30,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { isBuiltHere, isReported, report, resetReportFloor } from '@/lib/report';
 import { failureAnswer, isFailureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { UNREPORTED_SERVER_ERROR, unreportedCount, withReporting, withReportingSync } from '@/lib/report/route';
 import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
@@ -222,7 +223,7 @@ describe('a route exported through the wrapper', () => {
 
 // The suite guard (tests/setup/unreported-guard.ts) fails a test in which such
 // an answer is made; each case below that makes one on purpose says how many.
-describe('withReporting: a 5xx answer the reporter was not told about', () => {
+describe('withReporting: a 5xx answer the helper did not build', () => {
   it('is returned as it is, reported as UnreportedServerError with its status, and counted', async () => {
     expectUnreportedAnswers(1);
     const answer = NextResponse.json({ detail: 'Something failed' }, { status: 503 });
@@ -274,7 +275,8 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
     expect(reportedPlaces()).toEqual([PLACE]);
   });
 
-  it('is not reported again when the handler reported the failure itself', async () => {
+  it('is reported and counted also when the handler reported the failure itself', async () => {
+    expectUnreportedAnswers(1);
     const handler = withReporting(PLACE, async () => {
       await Promise.resolve();
       report(OTHER_PLACE, failure());
@@ -282,28 +284,6 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
     });
 
     expect((await handler()).status).toBe(500);
-    expect(unreportedCount()).toBe(countBefore);
-    expect(reportedPlaces()).toEqual([OTHER_PLACE]);
-  });
-
-  it('one request reporting does not cover another that runs beside it', async () => {
-    expectUnreportedAnswers(1);
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const reporting = withReporting(OTHER_PLACE, async () => {
-      report(OTHER_PLACE, failure());
-      await gate;
-      return new Response(null, { status: 500 });
-    });
-    const silent = withReporting(PLACE, async () => {
-      await gate;
-      return new Response(null, { status: 500 });
-    });
-
-    const both = Promise.all([reporting(), silent()]);
-    release();
-    await both;
-
     expect(unreportedCount()).toBe(countBefore + 1);
     expect(reportedPlaces()).toEqual([OTHER_PLACE, PLACE]);
     expect(sentEvents()[1].name).toBe(UNREPORTED_SERVER_ERROR);
@@ -316,7 +296,7 @@ describe('withReporting: answers it leaves alone', () => {
       try {
         throw failure();
       } catch (error) {
-        return failureAnswer(PLACE, { error }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+        return failureAnswer(PLACE, { error }, { shape: 'detail', status: 500 }, FAILURE_TEXTS.getPreferences);
       }
     });
 
@@ -331,7 +311,7 @@ describe('withReporting: answers it leaves alone', () => {
 
   it('a helper-built 5xx reported at a shared place is not reported at the handler\'s too', async () => {
     const handler = withReporting(PLACE, async () =>
-      failureAnswer(PLACES.authService, { condition: 'ProfileUnavailable' }, { shape: 'detail', status: 503 }, 'Unavailable')
+      failureAnswer(PLACES.authService, { condition: 'ProfileUnavailable' }, { shape: 'detail', status: 503 }, FAILURE_TEXTS.authUnavailable)
     );
 
     expect((await handler()).status).toBe(503);
@@ -399,7 +379,7 @@ describe('failureAnswer: one call reports and builds the answer', () => {
   const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
   it('detail', async () => {
-    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, FAILURE_TEXTS.getPreferences);
     expect(isFailureAnswer(answer)).toBe(true);
     expect(await read(answer)).toEqual({
       status: 500,
@@ -410,9 +390,9 @@ describe('failureAnswer: one call reports and builds the answer', () => {
   });
 
   it('error-string', async () => {
-    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'error-string', status: 502 }, 'No answer');
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'error-string', status: 502 }, FAILURE_TEXTS.emptyAnswerRetry);
     expect(isFailureAnswer(answer)).toBe(true);
-    expect(await read(answer)).toEqual({ status: 502, contentType: 'application/json', body: { error: 'No answer' } });
+    expect(await read(answer)).toEqual({ status: 502, contentType: 'application/json', body: { error: 'The model returned an empty answer. Please retry.' } });
     expect(reportedPlaces()).toEqual([PLACE]);
   });
 
@@ -421,13 +401,13 @@ describe('failureAnswer: one call reports and builds the answer', () => {
       PLACE,
       { error: failure() },
       { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
-      'Unavailable.'
+      FAILURE_TEXTS.authUnavailableSentence
     );
     expect(isFailureAnswer(answer)).toBe(true);
     expect(await read(answer)).toEqual({
       status: 503,
       contentType: 'application/json',
-      body: { error: { message: 'Unavailable.', type: 'server_error', code: 'auth_unavailable' } },
+      body: { error: { message: 'Authentication service unavailable.', type: 'server_error', code: 'auth_unavailable' } },
     });
     expect(reportedPlaces()).toEqual([PLACE]);
   });
@@ -448,32 +428,35 @@ describe('failureAnswer: one call reports and builds the answer', () => {
   });
 
   it('sse-error-event is one frame of the stream', () => {
-    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'sse-error-event' }, 'It "failed"\nhere');
+    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'sse-error-event' }, FAILURE_TEXTS.modelNotConfigured);
     expect(bytes).toBeInstanceOf(Uint8Array);
     const frame = decode(bytes);
     expect(frame.startsWith('data: ')).toBe(true);
     expect(frame.endsWith('\n\n')).toBe(true);
     expect(frame.slice(0, -2)).not.toContain('\n');
-    expect(JSON.parse(frame.slice('data: '.length))).toEqual({ type: 'error', message: 'It "failed"\nhere' });
+    expect(JSON.parse(frame.slice('data: '.length))).toEqual({
+      type: 'error',
+      message: "Model 'ansari-facilitator-inkling' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).",
+    });
     expect(reportedPlaces()).toEqual([PLACE]);
   });
 
   it('appended-text is a blank line and the text', () => {
-    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'appended-text' }, 'It failed');
-    expect(decode(bytes)).toBe('\n\nError: It failed');
+    const bytes = failureAnswer(PLACE, { error: failure() }, { shape: 'appended-text' }, FAILURE_TEXTS.unexpectedEndOfStream);
+    expect(decode(bytes)).toBe('\n\nError: Unexpected end of stream');
     expect(reportedPlaces()).toEqual([PLACE]);
   });
 
   it('nothing of the failure is in any answer', async () => {
     const shapes = [
-      failureAnswer(PLACES.usersMeGet, { error: failure() }, { shape: 'detail', status: 500 }, 'a'),
-      failureAnswer(PLACES.usersMeDelete, { error: failure() }, { shape: 'error-string', status: 500 }, 'a'),
-      failureAnswer(PLACES.appCheckPost, { error: failure() }, { shape: 'openai-error', status: 500, type: 't', code: 'c' }, 'a'),
+      failureAnswer(PLACES.usersMeGet, { error: failure() }, { shape: 'detail', status: 500 }),
+      failureAnswer(PLACES.usersMeDelete, { error: failure() }, { shape: 'error-string', status: 500 }),
+      failureAnswer(PLACES.appCheckPost, { error: failure() }, { shape: 'openai-error', status: 500, type: 't', code: 'c' }),
       failureAnswer(PLACES.healthGet, { error: failure() }, { shape: 'status-only', status: 503, service: 's', timestamp: 't' }),
     ];
     const streams = [
-      failureAnswer(PLACES.adminStatsGet, { error: failure() }, { shape: 'sse-error-event' }, 'a'),
-      failureAnswer(PLACES.usersLoginPost, { error: failure() }, { shape: 'appended-text' }, 'a'),
+      failureAnswer(PLACES.adminStatsGet, { error: failure() }, { shape: 'sse-error-event' }),
+      failureAnswer(PLACES.usersLoginPost, { error: failure() }, { shape: 'appended-text' }),
     ];
     const text = [...(await Promise.all(shapes.map((answer) => answer.text()))), ...streams.map(decode)].join('|');
     expect(text).not.toContain(MARKER);
@@ -482,8 +465,52 @@ describe('failureAnswer: one call reports and builds the answer', () => {
     expect(reportedPlaces()).toHaveLength(6);
   });
 
+  it('with no text named, every shape carries the default wording', async () => {
+    const DEFAULT = 'Something went wrong. Please try again.';
+    expect(FAILURE_TEXTS.default).toBe(DEFAULT);
+    expect(await failureAnswer(PLACES.usersMeGet, { error: failure() }, { shape: 'detail', status: 500 }).json()).toEqual({
+      detail: DEFAULT,
+    });
+    expect(
+      await failureAnswer(PLACES.usersMeDelete, { error: failure() }, { shape: 'error-string', status: 500 }).json()
+    ).toEqual({ error: DEFAULT });
+    expect(
+      await failureAnswer(
+        PLACES.appCheckPost,
+        { error: failure() },
+        { shape: 'openai-error', status: 500, type: 't', code: 'c' }
+      ).json()
+    ).toEqual({ error: { message: DEFAULT, type: 't', code: 'c' } });
+    expect(decode(failureAnswer(PLACES.adminStatsGet, { error: failure() }, { shape: 'sse-error-event' }))).toBe(
+      `data: ${JSON.stringify({ type: 'error', message: DEFAULT })}\n\n`
+    );
+    expect(decode(failureAnswer(PLACES.usersLoginPost, { error: failure() }, { shape: 'appended-text' }))).toBe(
+      `\n\nError: ${DEFAULT}`
+    );
+  });
+
+  it('a text that is no entry of the table, an error\'s own included, is answered with the default', async () => {
+    // Only untyped code can pass one; the cast stands in for it.
+    const own = failure().message as FailureText;
+    const answers = [
+      failureAnswer(PLACES.usersMeGet, { error: failure() }, { shape: 'detail', status: 500 }, own),
+      failureAnswer(PLACES.usersMeDelete, { error: failure() }, { shape: 'error-string', status: 500 }, own),
+      failureAnswer(PLACES.appCheckPost, { error: failure() }, { shape: 'openai-error', status: 500, type: 't', code: 'c' }, own),
+    ];
+    const streams = [
+      failureAnswer(PLACES.adminStatsGet, { error: failure() }, { shape: 'sse-error-event' }, own),
+      failureAnswer(PLACES.usersLoginPost, { error: failure() }, { shape: 'appended-text' }, own),
+      failureAnswer(PLACES.feedbackPost, { error: failure() }, { shape: 'appended-text' }, '' as FailureText),
+    ];
+    const text = [...(await Promise.all(answers.map((answer) => answer.text()))), ...streams.map(decode)];
+    for (const one of text) {
+      expect(one).toContain('Something went wrong. Please try again.');
+      expect(one).not.toContain(MARKER);
+    }
+  });
+
   it('a named condition is reported under its name and code, with no error value', () => {
-    failureAnswer(PLACE, { condition: 'ProfileUnavailable', code: 503 }, { shape: 'detail', status: 503 }, 'Unavailable');
+    failureAnswer(PLACE, { condition: 'ProfileUnavailable', code: 503 }, { shape: 'detail', status: 503 }, FAILURE_TEXTS.authUnavailable);
     expect(sentEvents()).toEqual([
       {
         name: 'ProfileUnavailable',
@@ -501,7 +528,7 @@ describe('failureAnswer: one call reports and builds the answer', () => {
       PLACE,
       { error: failure(), logAs: 'Get preferences error:', fields: { status: null, attempt: 2 } },
       { shape: 'detail', status: 500 },
-      'Failed to get preferences'
+      FAILURE_TEXTS.getPreferences
     );
     expect(lines).toEqual([
       ['error', 'Get preferences error:', { name: 'Error', code: '57P01' }, { status: null, attempt: 2 }],
@@ -514,7 +541,7 @@ describe('failureAnswer: one call reports and builds the answer', () => {
       throw new Error(`transport down ${MARKER}`);
     });
 
-    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, 'Failed to get preferences');
+    const answer = failureAnswer(PLACE, { error: failure() }, { shape: 'detail', status: 500 }, FAILURE_TEXTS.getPreferences);
 
     expect(await read(answer)).toEqual({
       status: 500,

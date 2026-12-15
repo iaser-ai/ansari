@@ -563,6 +563,12 @@ describe('the machine callers, both directions', () => {
     // imports. It is checked against a walk of the imports themselves, so a
     // file reached through a new import fails here until it is listed and
     // read: the pin cannot stop one step short of what the middleware loads.
+    //
+    // With the failure texts (#489) the helper reads its wording from
+    // lib/report/failure-texts.ts, a table of fixed strings that imports
+    // nothing, so that file is listed. The wrapper no longer keeps a tally per
+    // request, so lib/report/index.ts and the outside list lose
+    // `node:async_hooks`.
     const PINNED: Record<string, string[]> = {
       'src/middleware.ts': [
         '@/lib/config',
@@ -577,8 +583,9 @@ describe('the machine callers, both directions', () => {
       'lib/rate-limit.ts': ['next/server', 'node:net'],
       'lib/cors-headers.ts': [],
       'lib/report/route.ts': ['./answers', './index', './places', './unreported', './unreported', 'next/navigation'],
-      'lib/report/answers.ts': ['../error-response', './index', './places', 'next/server'],
-      'lib/report/index.ts': ['../log', './places', '@ansari/server-errors', '@sentry/nextjs', 'node:async_hooks'],
+      'lib/report/answers.ts': ['../error-response', './failure-texts', './index', './places', 'next/server'],
+      'lib/report/failure-texts.ts': [],
+      'lib/report/index.ts': ['../log', './places', '@ansari/server-errors', '@sentry/nextjs'],
       'lib/report/places.ts': [],
       'lib/report/unreported.ts': [],
       'lib/log.ts': [],
@@ -608,7 +615,6 @@ describe('the machine callers, both directions', () => {
       '@sentry/nextjs',
       'next/navigation',
       'next/server',
-      'node:async_hooks',
       'node:crypto',
       'node:net',
       'zod',

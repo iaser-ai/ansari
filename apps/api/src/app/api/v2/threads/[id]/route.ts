@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -79,7 +80,7 @@ export const GET = withReporting(PLACES.threadGet, async function GET(request: N
       PLACES.threadGet,
       { error, logAs: 'Get thread error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get thread'
+      FAILURE_TEXTS.getThread
     );
   }
 });
@@ -123,7 +124,7 @@ export const PATCH = withReporting(PLACES.threadPatch, async function PATCH(requ
       PLACES.threadPatch,
       { error, logAs: 'Update thread error:' },
       { shape: 'detail', status: 500 },
-      'Failed to update thread'
+      FAILURE_TEXTS.updateThread
     );
   }
 });
@@ -275,7 +276,7 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
                       PLACES.threadPostStream,
                       { condition: 'EmptyAnswer', logAs: '[chat] empty facilitator answer', fields: { threadId } },
                       { shape: 'appended-text' },
-                      'The model returned an empty answer. Please try again.'
+                      FAILURE_TEXTS.emptyAnswer
                     )
                   );
                   safeClose();
@@ -348,8 +349,7 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
             failureAnswer(
               PLACES.threadPostStream,
               { error, logAs: 'Stream error:' },
-              { shape: 'appended-text' },
-              error instanceof Error ? error.message : 'Unknown error'
+              { shape: 'appended-text' }
             )
           );
           safeClose();
@@ -365,7 +365,7 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
       PLACES.threadPost,
       { error, logAs: 'Chat error:' },
       { shape: 'detail', status: 500 },
-      'Failed to process chat message'
+      FAILURE_TEXTS.processChatMessage
     );
   }
 });
@@ -392,7 +392,7 @@ export const DELETE = withReporting(PLACES.threadDelete, async function DELETE(r
       PLACES.threadDelete,
       { error, logAs: 'Delete thread error:' },
       { shape: 'detail', status: 500 },
-      'Failed to delete thread'
+      FAILURE_TEXTS.deleteThread
     );
   }
 });

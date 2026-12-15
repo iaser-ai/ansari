@@ -4,6 +4,7 @@ import type { User } from '@/db/schema';
 import { verifyAccessToken } from './verify-jwt';
 import { resolveUser } from './resolve-user';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 
 /**
@@ -37,7 +38,7 @@ export async function requireUser(
           fields: { sub: verified.sub, status: resolved.error.status },
         },
         { shape: 'detail', status: 503 },
-        'Authentication service unavailable'
+        FAILURE_TEXTS.authUnavailable
       ),
     };
   }

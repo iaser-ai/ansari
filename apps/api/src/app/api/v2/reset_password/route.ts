@@ -5,6 +5,7 @@ import { LEGACY_DETAIL, resetPassword, tooManyRequestsResponse, unavailableRespo
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -57,7 +58,7 @@ export const POST = withReporting(PLACES.resetPasswordPost, async function POST(
       PLACES.resetPasswordPost,
       { error, logAs: 'Reset password error:' },
       { shape: 'detail', status: 500 },
-      'Password reset failed'
+      FAILURE_TEXTS.passwordReset
     );
   }
 });

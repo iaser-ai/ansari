@@ -1,5 +1,5 @@
 // The suite guard for #479: every test in apps/api fails when a wrapped
-// handler answered a 5xx that the reporter was not told about, unless the
+// handler answered a 5xx that the failure helper did not build, unless the
 // test said how many such answers it makes on purpose.
 //
 // The route wrapper (lib/report/route.ts) counts those answers in

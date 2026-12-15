@@ -611,7 +611,7 @@ describe('streamInkling', () => {
     // Issue #400: the facilitator recognises this error by the provider's wording and
     // tells the user in plain words. Checked on the error the real client throws for the
     // real frame, so a change to how the client words it cannot quietly bring the raw
-    // text back; any other provider error keeps its own text.
+    // text back; any other provider error is answered with the default failure text.
     it('the context-window error is the one the facilitator turns into its plain message', async () => {
       fetchMock.mockResolvedValue(rawSseResponse(CONTEXT_WINDOW_FRAME));
       const tooLarge = await collect(streamInkling('q')).catch((e: unknown) => e);
@@ -619,7 +619,8 @@ describe('streamInkling', () => {
 
       fetchMock.mockResolvedValue(sseResponse([{ error: { type: 'server_error', message: 'sampler unavailable' } }]));
       const other = await collect(streamInkling('q')).catch((e: unknown) => e);
-      expect(userFacingModelError(other)).toBe('[inkling] provider error in stream — server_error: sampler unavailable');
+      expect((other as Error).message).toBe('[inkling] provider error in stream — server_error: sampler unavailable');
+      expect(userFacingModelError(other)).toBe('Something went wrong. Please try again.');
     });
 
     it('an error frame followed by [DONE] is still an error, never an empty completion', async () => {

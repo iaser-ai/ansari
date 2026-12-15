@@ -6,6 +6,7 @@ import { LEGACY_DETAIL, mintJwt, signIn, tooManyRequestsResponse, unavailableRes
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -69,7 +70,7 @@ export const POST = withReporting(PLACES.usersLoginPost, async function POST(req
       PLACES.usersLoginPost,
       { error, logAs: 'Login error:' },
       { shape: 'detail', status: 500 },
-      'Login failed'
+      FAILURE_TEXTS.login
     );
   }
 });

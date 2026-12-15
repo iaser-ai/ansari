@@ -4,6 +4,7 @@ import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
 import { revokeSessions, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -33,7 +34,7 @@ export const POST = withReporting(PLACES.usersLogoutPost, async function POST(re
       PLACES.usersLogoutPost,
       { error, logAs: 'Logout error:' },
       { shape: 'detail', status: 500 },
-      'Logout failed'
+      FAILURE_TEXTS.logout
     );
   }
 });

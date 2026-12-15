@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/require-admin';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import {
@@ -60,7 +61,7 @@ export const GET = withReporting(PLACES.adminStatsGet, async function GET(reques
       PLACES.adminStatsGet,
       { error, logAs: 'Admin stats error:' },
       { shape: 'detail', status: 500 },
-      'Internal server error'
+      FAILURE_TEXTS.internalServerError
     );
   }
 });

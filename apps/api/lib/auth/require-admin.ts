@@ -3,6 +3,7 @@ import type { User } from '@/db/schema';
 import { AuthServiceUnavailableError, getAuthAccount } from '@/lib/auth-service/client';
 import { bearerToken, requireUser } from './require-user';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 
 /** The role apps/auth's role script grants (packages/auth `ADMIN_ROLE`). */
@@ -39,7 +40,7 @@ export async function requireAdmin(
           fields: { userId: authResult.user.id, status: err.status },
         },
         { shape: 'detail', status: 503 },
-        'Authentication service unavailable'
+        FAILURE_TEXTS.authUnavailable
       ),
     };
   }

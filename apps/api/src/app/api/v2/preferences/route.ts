@@ -4,6 +4,7 @@ import { createErrorResponse } from '@/lib/error-response';
 import { requireUser } from '@/lib/auth/require-user';
 import { getPreferences, setPreference } from '@/lib/db/preferences';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -30,7 +31,7 @@ export const GET = withReporting(PLACES.preferencesGet, async function GET(reque
       PLACES.preferencesGet,
       { error, logAs: 'Get preferences error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get preferences'
+      FAILURE_TEXTS.getPreferences
     );
   }
 });
@@ -73,7 +74,7 @@ export const PUT = withReporting(PLACES.preferencesPut, async function PUT(reque
       PLACES.preferencesPut,
       { error, logAs: 'Update preferences error:' },
       { shape: 'detail', status: 500 },
-      'Failed to update preferences'
+      FAILURE_TEXTS.updatePreferences
     );
   }
 });

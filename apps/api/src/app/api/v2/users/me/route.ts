@@ -7,6 +7,7 @@ import { AuthServiceUnavailableError, deleteAuthUser } from '@/lib/auth-service/
 import { createErrorResponse } from '@/lib/error-response';
 import { report } from '@/lib/report';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -30,7 +31,7 @@ export const GET = withReporting(PLACES.usersMeGet, async function GET(request: 
       PLACES.usersMeGet,
       { error, logAs: 'Get user error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get user info'
+      FAILURE_TEXTS.getUserInfo
     );
   }
 });
@@ -79,7 +80,7 @@ export const DELETE = withReporting(PLACES.usersMeDelete, async function DELETE(
       PLACES.usersMeDelete,
       { error, logAs: 'Delete user error:' },
       { shape: 'detail', status: 500 },
-      'Failed to delete account'
+      FAILURE_TEXTS.deleteAccount
     );
   }
 });

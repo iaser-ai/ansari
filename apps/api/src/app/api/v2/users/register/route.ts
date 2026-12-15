@@ -10,6 +10,7 @@ import { LEGACY_DETAIL, mintJwt, signUp, tooManyRequestsResponse, unavailableRes
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -94,7 +95,7 @@ export const POST = withReporting(PLACES.usersRegisterPost, async function POST(
       PLACES.usersRegisterPost,
       { error, logAs: 'Registration error:' },
       { shape: 'detail', status: 500 },
-      'Registration failed'
+      FAILURE_TEXTS.registration
     );
   }
 });

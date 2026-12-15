@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -153,7 +154,7 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
                       PLACES.threadChatPostStream,
                       { condition: 'EmptyAnswer', logAs: '[chat] empty facilitator answer', fields: { threadId } },
                       { shape: 'sse-error-event' },
-                      'The model returned an empty answer. Please try again.'
+                      FAILURE_TEXTS.emptyAnswer
                     )
                   );
                   safeClose();
@@ -228,8 +229,7 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
             failureAnswer(
               PLACES.threadChatPostStream,
               { error, logAs: 'Stream error:' },
-              { shape: 'sse-error-event' },
-              error instanceof Error ? error.message : 'Unknown error'
+              { shape: 'sse-error-event' }
             )
           );
           safeClose();
@@ -245,7 +245,7 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
       PLACES.threadChatPost,
       { error, logAs: 'Chat error:' },
       { shape: 'detail', status: 500 },
-      'Failed to process chat message'
+      FAILURE_TEXTS.processChatMessage
     );
   }
 });

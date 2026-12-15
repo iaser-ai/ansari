@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { config } from '@/lib/config';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -75,7 +76,7 @@ export const POST = withReporting(PLACES.appCheckPost, async function POST(reque
       PLACES.appCheckPost,
       { error, logAs: '[app-check] error:' },
       { shape: 'detail', status: 500 },
-      'Internal server error'
+      FAILURE_TEXTS.internalServerError
     );
   }
 });

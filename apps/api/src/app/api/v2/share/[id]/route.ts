@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { findShareById, createThreadSnapshot } from '@/lib/db/shares';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -46,7 +47,7 @@ export const GET = withReporting(PLACES.shareGet, async function GET(request: Ne
       PLACES.shareGet,
       { error, logAs: 'Get share error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get shared content'
+      FAILURE_TEXTS.getSharedContent
     );
   }
 });
@@ -78,7 +79,7 @@ export const POST = withReporting(PLACES.sharePost, async function POST(request:
       PLACES.sharePost,
       { error, logAs: 'Create share error:' },
       { shape: 'detail', status: 500 },
-      'Failed to create share link'
+      FAILURE_TEXTS.createShareLink
     );
   }
 });

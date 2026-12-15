@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth/require-user';
 import { upsertFeedback } from '@/lib/db/feedback';
 import { findMessageInOwnedThread } from '@/lib/db/threads';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -74,7 +75,7 @@ export const POST = withReporting(PLACES.feedbackPost, async function POST(reque
       PLACES.feedbackPost,
       { error, logAs: 'Feedback error:' },
       { shape: 'detail', status: 500 },
-      'Failed to submit feedback'
+      FAILURE_TEXTS.submitFeedback
     );
   }
 });

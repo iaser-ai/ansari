@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { findShareById } from '@/lib/db/shares';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -34,7 +35,7 @@ export const GET = withReporting(PLACES.shareDocumentsGet, async function GET(re
       PLACES.shareDocumentsGet,
       { error, logAs: 'Get share documents error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get shared documents'
+      FAILURE_TEXTS.getSharedDocuments
     );
   }
 });

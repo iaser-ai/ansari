@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { logLine } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -138,7 +139,7 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
                 PLACES.chatCompletePost,
                 { condition: 'EmptyAnswer', logAs: '[chat-complete] empty facilitator answer' },
                 { shape: 'detail', status: 500 },
-                'The model returned an empty answer. Please try again.'
+                FAILURE_TEXTS.emptyAnswer
               );
               await persistOrphanToolCalls({
                 threadId,
@@ -165,7 +166,7 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
                   PLACES.chatCompletePost,
                   { error: parseError, logAs: '[chat-complete] failed to parse WhatsApp response' },
                   { shape: 'detail', status: 500 },
-                  'Failed to parse AI model response'
+                  FAILURE_TEXTS.parseModelResponse
                 );
                 await persistOrphanToolCalls({
                   threadId,
@@ -190,7 +191,7 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
                   fields: { issueCount: validation.error.issues.length },
                 },
                 { shape: 'detail', status: 500 },
-                'Invalid response format from AI model'
+                FAILURE_TEXTS.invalidModelResponse
               );
               await persistOrphanToolCalls({
                 threadId,
@@ -233,7 +234,7 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
               PLACES.chatCompletePost,
               { ...engineFailure(event.failure), logAs: '[chat-complete] facilitator error' },
               { shape: 'detail', status: 500 },
-              event.data || 'An error occurred while processing your message'
+              event.data
             );
 
             // Persist orphan tool calls on error
@@ -255,7 +256,7 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
         PLACES.chatCompletePost,
         { error, logAs: '[chat-complete] stream error' },
         { shape: 'detail', status: 500 },
-        'Failed to process chat message'
+        FAILURE_TEXTS.processChatMessage
       );
     }
 
@@ -264,14 +265,14 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
       PLACES.chatCompletePost,
       { condition: 'StreamEndedWithoutTerminal', logAs: '[chat-complete] unexpected end of stream' },
       { shape: 'detail', status: 500 },
-      'Unexpected end of stream'
+      FAILURE_TEXTS.unexpectedEndOfStream
     );
   } catch (error) {
     return failureAnswer(
       PLACES.chatCompletePost,
       { error, logAs: '[chat-complete] error' },
       { shape: 'detail', status: 500 },
-      'Failed to process chat message'
+      FAILURE_TEXTS.processChatMessage
     );
   }
 });

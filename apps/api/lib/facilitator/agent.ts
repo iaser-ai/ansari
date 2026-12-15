@@ -7,6 +7,7 @@
  * - Same streaming event interface for frontend compatibility
  */
 import { diagnostic, errorShape, logLine } from '../report';
+import { FAILURE_TEXTS, type FailureText } from '../report/failure-texts';
 import {
   streamGemini,
   type Content,
@@ -84,7 +85,7 @@ const SYNTHESIS_DIRECTIVE =
 
 // User-facing message when even the best-effort synthesis cannot produce a usable answer.
 // A clean bounded error — never a raw internal error string, never a silent close.
-const BUDGET_ERROR_MESSAGE = 'This is taking longer than expected. Please try again.';
+const BUDGET_ERROR_MESSAGE = FAILURE_TEXTS.takingTooLong;
 
 // Empty-final-completion handling (issues #60/#70/#74/#79). Vertex's degraded-completion
 // family can finish a call with a real finishReason and zero visible text. The #42 rule
@@ -117,27 +118,26 @@ const RETRYABLE_EMPTY_FINISH_REASONS = new Set([
   'MALFORMED_FUNCTION_CALL',
   'MALFORMED_RESPONSE',
 ]);
-const EMPTY_ANSWER_ERROR_MESSAGE =
-  'The model returned an empty answer. Please try again.';
-const SAFETY_BLOCKED_ERROR_MESSAGE =
-  'The response was blocked by the provider. Please rephrase your question and try again.';
+const EMPTY_ANSWER_ERROR_MESSAGE = FAILURE_TEXTS.emptyAnswer;
+const SAFETY_BLOCKED_ERROR_MESSAGE = FAILURE_TEXTS.safetyBlocked;
 
 // A model refused the request because the prompt exceeds its limit (issue #400): Gemini's
 // 1,048,576-token input limit, or Inkling's 65,536-token window on a rescue of a thread it
 // cannot fit. Recognised by each provider's own wording, since neither error carries a code
 // that says so. The user is told in plain words; the provider's text goes to the log and
-// Sentry only. An error that matches neither wording still surfaces with its own text.
+// Sentry only. An error that matches neither wording is answered with the default failure text.
 const PROMPT_TOO_LARGE_ERRORS = [
   /input token count.{0,40}exceeds the maximum number of tokens/i,
   /exceeds the model's context window/i,
 ];
-export const PROMPT_TOO_LARGE_MESSAGE =
-  'Ansari could not answer because this conversation is too long. Please try again, or start a new conversation.';
+export const PROMPT_TOO_LARGE_MESSAGE = FAILURE_TEXTS.conversationTooLong;
 
-/** What the user is told for a terminal model error: plain words for a prompt too large, else the error's own text. */
-export function userFacingModelError(error: unknown): string {
-  const message = error instanceof Error ? error.message : 'Unknown error';
-  return PROMPT_TOO_LARGE_ERRORS.some((pattern) => pattern.test(message)) ? PROMPT_TOO_LARGE_MESSAGE : message;
+/** What the user is told for a terminal model error: plain words for a prompt too large, else the default failure text. */
+export function userFacingModelError(error: unknown): FailureText {
+  const message = error instanceof Error ? error.message : '';
+  return PROMPT_TOO_LARGE_ERRORS.some((pattern) => pattern.test(message))
+    ? PROMPT_TOO_LARGE_MESSAGE
+    : FAILURE_TEXTS.default;
 }
 
 // Degenerate-fragment detection (issue #66). Beyond a fully empty final (#60), Vertex's
@@ -405,8 +405,8 @@ export type FacilitatorStreamEvent =
     } & FacilitatorTerminal)
   | ({
       type: 'error';
-      /** The text for the user. */
-      data: string;
+      /** The text for the user: a failure text, never an error's own. */
+      data: FailureText;
       failure: FacilitatorFailure;
     } & FacilitatorTerminal);
 
@@ -510,7 +510,7 @@ export async function* runFacilitator(
   // Get the last user message to send
   const lastMessage = messageHistory[messageHistory.length - 1];
   if (!lastMessage || lastMessage.role !== 'user') {
-    yield { type: 'error', data: 'No user message to process', failure: { condition: 'NoUserMessage' } };
+    yield { type: 'error', data: FAILURE_TEXTS.noUserMessage, failure: { condition: 'NoUserMessage' } };
     return;
   }
 
@@ -1130,7 +1130,7 @@ export async function* runFacilitator(
   // Max iterations reached
   yield {
     type: 'error',
-    data: 'Maximum iterations reached',
+    data: FAILURE_TEXTS.maxIterations,
     failure: { condition: 'MaxIterations' },
     toolCalls: collectedToolCalls(),
     provenance: currentProvenance(),

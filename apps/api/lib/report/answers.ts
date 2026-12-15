@@ -14,10 +14,14 @@
 //   appended-text     a blank line and `Error: text`, appended to a streamed body
 //
 // The first four are responses, marked so the route wrapper (route.ts) knows
-// the reporter was told; the last two are the bytes to write to a stream.
+// the helper built them; the last two are the bytes to write to a stream.
+//
+// The text is a failure text (failure-texts.ts): an entry of the one table of
+// wordings, the default when none is named. It is never an error's own text.
 import { NextResponse } from 'next/server';
 
 import { createErrorResponse } from '../error-response';
+import { FAILURE_TEXTS, isFailureText, type FailureText } from './failure-texts';
 import { report, reportCondition, type ReportOptions } from './index';
 import type { Place } from './places';
 
@@ -76,18 +80,21 @@ const encoder = new TextEncoder();
 /**
  * Reports `failure` at `place` and returns the answer for it, in the shape
  * `as` names: a response for the JSON shapes and the textless one, the bytes
- * to write for the two stream shapes.
+ * to write for the two stream shapes. `text` is the wording the client is
+ * given: an entry of `FAILURE_TEXTS`, the default when left out. A value that
+ * is not an entry (it can only arrive untyped) is answered with the default.
  */
 export function failureAnswer(place: Place, failure: Failure, as: TextlessFailure): NextResponse;
-export function failureAnswer(place: Place, failure: Failure, as: JsonFailure, text: string): NextResponse;
-export function failureAnswer(place: Place, failure: Failure, as: StreamFailure, text: string): Uint8Array;
+export function failureAnswer(place: Place, failure: Failure, as: JsonFailure, text?: FailureText): NextResponse;
+export function failureAnswer(place: Place, failure: Failure, as: StreamFailure, text?: FailureText): Uint8Array;
 export function failureAnswer(
   place: Place,
   failure: Failure,
   as: TextlessFailure | JsonFailure | StreamFailure,
-  text = ''
+  wording?: FailureText
 ): NextResponse | Uint8Array {
   tell(place, failure);
+  const text = isFailureText(wording) ? wording : FAILURE_TEXTS.default;
   switch (as.shape) {
     case 'detail':
       return marked(createErrorResponse(text, as.status));

@@ -69,7 +69,8 @@ import { captureException, reportedPlaces } from '../failure-answers/sentry-spy'
 
 const MARKER = ['planted', 'marker', 'text'].join('-');
 const CONDITION = ['Planted', 'Condition', 'Name'].join('');
-const TEXT_FOR_THE_USER = 'the engine said so';
+// The engine's text is a failure text; any other string would be answered with the default.
+const TEXT_FOR_THE_USER = 'This is taking longer than expected. Please try again.';
 
 const request = (url: string, method: string, body?: unknown) =>
   new NextRequest(`http://localhost${url}`, {

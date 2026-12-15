@@ -5,6 +5,10 @@
 //
 // From phase 4 on an entry also names the place its failure is reported at,
 // once the code that answers it reports through the module.
+//
+// From phase 9 an entry names its text too: the entry of the failure texts
+// table (#489) a client is given, whatever failed.
+import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 
 /** The pin files, one per group. */
@@ -43,16 +47,21 @@ export interface FailureAnswer {
   shape: Shape;
   /** Where the failure is reported; absent until its code reports through the module. */
   place?: string;
+  /** The text a client is given, an entry of the failure texts; `null` for the answer that carries none. */
+  text: FailureText | null;
 }
+
+/** An entry as listed: its place and its text are joined on by its id. */
+type Listed = Omit<FailureAnswer, 'place' | 'text'>;
 
 const JSON_TYPE = 'application/json' as const;
 const STREAM_TYPE = 'text/event-stream' as const;
 
-function detail(id: string, group: Group, route: string, method: string, plant: string, status = 500): FailureAnswer {
+function detail(id: string, group: Group, route: string, method: string, plant: string, status = 500): Listed {
   return { id, group, route, method, plant, status, contentType: JSON_TYPE, shape: 'detail' };
 }
 
-const LISTED: FailureAnswer[] = [
+const LISTED: Listed[] = [
   // users
   detail('login-500', 'users', '/v2/users/login', 'POST', 'sign-in rejects'),
   detail('login-503', 'users', '/v2/users/login', 'POST', 'sign-in rejects: auth service unavailable', 503),
@@ -347,9 +356,80 @@ export const PLACE_OF: Record<string, string> = {
   'require-admin-503': PLACES.requireAdmin,
 };
 
-export const ANSWERS: FailureAnswer[] = LISTED.map((answer) =>
-  answer.id in PLACE_OF ? { ...answer, place: PLACE_OF[answer.id] } : answer
-);
+const T = FAILURE_TEXTS;
+
+/**
+ * The text of each answer, by the answer's id. An answer whose failure is a
+ * caught error with no wording of its own carries the default; the pins'
+ * engine is a stand-in that yields the engine's `takingTooLong` wording, and
+ * the routes pass the engine's text on.
+ */
+export const TEXT_OF: Record<string, FailureText | null> = {
+  'login-500': T.login,
+  'login-503': T.authUnavailable,
+  'login-503-profile': T.authUnavailable,
+  'register-500': T.registration,
+  'register-503': T.authUnavailable,
+  'refresh-500': T.tokenRefresh,
+  'refresh-503': T.authUnavailable,
+  'logout-500': T.logout,
+  'logout-503': T.authUnavailable,
+  'me-get-500': T.getUserInfo,
+  'me-delete-500': T.deleteAccount,
+  'threads-list-500': T.listThreads,
+  'threads-create-500': T.createThread,
+  'thread-get-500': T.getThread,
+  'thread-patch-500': T.updateThread,
+  'thread-delete-500': T.deleteThread,
+  'thread-name-500': T.renameThread,
+  'thread-documents-500': T.getThreadDocuments,
+  'thread-share-500': T.createShareLink,
+  'thread-post-500': T.processChatMessage,
+  'thread-post-stream-engine': T.takingTooLong,
+  'thread-post-stream-empty': T.emptyAnswer,
+  'thread-post-stream-throw': T.default,
+  'chat-post-500': T.processChatMessage,
+  'chat-post-stream-engine': T.takingTooLong,
+  'chat-post-stream-empty': T.emptyAnswer,
+  'chat-post-stream-throw': T.default,
+  'share-get-500': T.getSharedContent,
+  'share-post-500': T.createShareLink,
+  'share-documents-500': T.getSharedDocuments,
+  'preferences-get-500': T.getPreferences,
+  'preferences-put-500': T.updatePreferences,
+  'feedback-500': T.submitFeedback,
+  'app-check-500': T.internalServerError,
+  'admin-stats-500': T.internalServerError,
+  'request-reset-503': T.authUnavailable,
+  'reset-500': T.passwordReset,
+  'reset-503': T.authUnavailable,
+  'completions-503-key': T.authUnavailableSentence,
+  'completions-503-model': T.modelNotConfigured,
+  'completions-500-engine': T.takingTooLong,
+  'completions-500-throw': T.default,
+  'mcp-post-503-key': T.authUnavailable,
+  'mcp-post-502-empty': T.emptyAnswerRetry,
+  'mcp-post-500-engine': T.takingTooLong,
+  'mcp-post-500': T.default,
+  'mcp-get-500': T.default,
+  'chat-complete-500': T.processChatMessage,
+  'chat-complete-500-empty': T.emptyAnswer,
+  'chat-complete-500-parse': T.parseModelResponse,
+  'chat-complete-500-format': T.invalidModelResponse,
+  'chat-complete-500-engine': T.takingTooLong,
+  'chat-complete-500-throw': T.processChatMessage,
+  'chat-complete-500-ended': T.unexpectedEndOfStream,
+  'health-503': null,
+  'require-user-503': T.authUnavailable,
+  'require-admin-503': T.authUnavailable,
+  'legacy-unavailable-503': T.authUnavailable,
+};
+
+export const ANSWERS: FailureAnswer[] = LISTED.map((answer) => {
+  if (!(answer.id in TEXT_OF)) throw new Error(`no text listed for ${answer.id}`);
+  const text = TEXT_OF[answer.id];
+  return answer.id in PLACE_OF ? { ...answer, place: PLACE_OF[answer.id], text } : { ...answer, text };
+});
 
 /**
  * Every `route.ts` under `src/app/api`, by its directory. A route with no

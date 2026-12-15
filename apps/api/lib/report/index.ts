@@ -20,8 +20,6 @@
 //
 // This file imports nothing from `next`: the engine reaches it, and apps/eval
 // typechecks and runs the engine.
-import { AsyncLocalStorage } from 'node:async_hooks';
-
 import {
   SERVER_ERROR_EVENT_WINDOW_SECONDS,
   createServerErrorFloor,
@@ -141,20 +139,6 @@ export function scrubbed(place: Place, err: unknown): Error {
   return error;
 }
 
-/** How many failures were reported while one request's handler ran. */
-export type RequestReports = { count: number };
-
-const requestReports = new AsyncLocalStorage<RequestReports>();
-
-/**
- * Runs `run` with `reports` as its request's tally: every failure reported
- * from inside it, however deep and across every await, adds one. The route
- * wrapper (route.ts) reads the tally when the answer leaves.
- */
-export function countingReports<T>(reports: RequestReports, run: () => T): T {
-  return requestReports.run(reports, run);
-}
-
 export type LogLevel = 'error' | 'warn' | 'info' | 'log';
 
 function write(level: LogLevel, text: string, ...rest: LoggedValue[]): void {
@@ -269,8 +253,6 @@ export function createReporter({
     try {
       if (isReported(err)) return;
       if (isObject(err)) reported.add(err);
-      const reports = requestReports.getStore();
-      if (reports) reports.count += 1;
       line(place, err, options);
       floor(place, err);
     } catch (failure) {

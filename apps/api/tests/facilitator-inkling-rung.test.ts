@@ -442,7 +442,8 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(h.inklingCalls).toHaveLength(0);
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toBe('genuine LLM failure');
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toBe('genuine LLM failure');
   });
 
   it('TINKER_API_KEY unset → rescue skipped, error surfaces as before', async () => {
@@ -483,7 +484,9 @@ describe('Inkling rescue on terminal Gemini errors (issue #79)', () => {
     expect(h.inklingCalls).toHaveLength(1); // and no second rescue
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toMatch(/inkling/i);
+    // The text is the default; which model failed is in the error handed on for the report.
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toMatch(/inkling/i);
   });
 
   it('rescue engages mid-request too: a continuation failure after healthy tool rounds', async () => {
@@ -572,13 +575,14 @@ describe('an escalated request logs which model answered (issue #399)', () => {
     });
   });
 
-  it('a rescue that fails logs no answer: the error names Inkling instead', async () => {
+  it('a rescue that fails logs no answer: the error handed on for the report names Inkling instead', async () => {
     h.scripts = [errorRound('No response from Gemini for 60s - possible hang')];
     h.inklingScripts = [errorRound('[inkling] provider error in stream — invalid_request_error: too long')];
 
     const events = await collect(runFacilitator([userMessage('q')]) as AsyncGenerator<Event>);
 
-    expect(events.find((e) => e.type === 'error')?.data).toBe(
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toBe(
       '[inkling] provider error in stream — invalid_request_error: too long'
     );
     expect(answeredLogs()).toHaveLength(0);
@@ -681,6 +685,8 @@ describe('forced Inkling primary — provider option (issue #74 amendment)', () 
     expect(h.calls).toHaveLength(0);
     expect(types).toContain('error');
     expect(types).not.toContain('done');
-    expect(events.find((e) => e.type === 'error')?.data).toMatch(/inkling/i);
+    // The text is the default; which model failed is in the error handed on for the report.
+    expect(events.find((e) => e.type === 'error')?.data).toBe('Something went wrong. Please try again.');
+    expect((events.find((e) => e.type === 'error') as { failure?: { error?: Error } } | undefined)?.failure?.error?.message).toMatch(/inkling/i);
   });
 });

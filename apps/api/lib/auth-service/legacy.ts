@@ -1,6 +1,7 @@
 import type { NextResponse } from 'next/server';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer, type Failure } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { z } from 'zod';
 import { ACCOUNT_PATH, AuthServiceUnavailableError, authServiceFetch, type AuthServiceRequest } from './client';
@@ -24,7 +25,7 @@ export const LEGACY_DETAIL = {
   invalidRefreshToken: 'Invalid or expired refresh token',
   invalidResetToken: 'Invalid or expired reset token',
   tooManyRequests: 'Too many requests. Please try again later.',
-  unavailable: 'Authentication service unavailable',
+  unavailable: FAILURE_TEXTS.authUnavailable,
 } as const;
 
 /** The legacy weak-password `detail` (apps/auth sends the same, byte for byte). */

@@ -204,8 +204,8 @@ describe('POST /api/v2/mcp-complete', () => {
     expect(response.status).toBe(400);
   });
 
-  it('returns 500 with error message when facilitator fails', async () => {
-    mockRunFacilitator.mockReturnValue(mockFacilitatorError('Gemini API timeout'));
+  it('returns 500 with the engine\'s failure text when facilitator fails', async () => {
+    mockRunFacilitator.mockReturnValue(mockFacilitatorError('This is taking longer than expected. Please try again.'));
     const request = makePostRequest({
       messages: [{ role: 'user', content: 'Test' }],
     });
@@ -214,7 +214,7 @@ describe('POST /api/v2/mcp-complete', () => {
     const body = await response.json();
 
     expect(response.status).toBe(500);
-    expect(body.error).toBe('Gemini API timeout');
+    expect(body.error).toBe('This is taking longer than expected. Please try again.');
   });
 
   it('requires a key (#314): no Authorization header → 401, the facilitator never runs', async () => {

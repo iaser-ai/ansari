@@ -25,6 +25,7 @@ import { bearerOf } from '@/lib/auth-service/limited-keys';
 import { parseClientId } from '@ansari/types/attribution';
 import { diagnostic, logLine } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { KEY_VERIFY_UNAVAILABLE, PLACES, type Place } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -159,7 +160,7 @@ async function authorizeMcpRequest(
             fields: { status: unavailable?.status ?? null },
           },
           { shape: 'error-string', status: 503 },
-          'Authentication service unavailable'
+          FAILURE_TEXTS.authUnavailable
         ),
       };
     }
@@ -217,7 +218,7 @@ async function collectFacilitatorResponse(
   usage?: FacilitatorUsage;
   toolCalls?: ToolCallRecord[];
   provenance?: ModelProvenance;
-  error?: string;
+  error?: FailureText;
   failure?: FacilitatorFailure;
 }> {
   let fullText = '';
@@ -315,7 +316,7 @@ async function handleMcpComplete(
 
   if (facilitatorError !== undefined) {
     // Tool records from a failed turn (spec 73), then the 500 with the
-    // facilitator's message, reported at the handler's place.
+    // engine's failure text, reported at the handler's place.
     await persistOrphanToolCalls({
       threadId: thread.id,
       reason: 'error',
@@ -346,7 +347,7 @@ async function handleMcpComplete(
         fields: { threadId: thread.id },
       },
       { shape: 'error-string', status: 502 },
-      'The model returned an empty answer. Please retry.'
+      FAILURE_TEXTS.emptyAnswerRetry
     );
     await persistOrphanToolCalls({
       threadId: thread.id,
@@ -413,8 +414,7 @@ export const POST = withReporting(PLACES.mcpCompletePost, async function POST(re
     return failureAnswer(
       PLACES.mcpCompletePost,
       { error, logAs: POST_ERROR_LINE },
-      { shape: 'error-string', status: 500 },
-      error instanceof Error ? error.message : 'Internal server error'
+      { shape: 'error-string', status: 500 }
     );
   }
 });
@@ -444,8 +444,7 @@ export const GET = withReporting(PLACES.mcpCompleteGet, async function GET(reque
     return failureAnswer(
       PLACES.mcpCompleteGet,
       { error, logAs: GET_ERROR_LINE },
-      { shape: 'error-string', status: 500 },
-      error instanceof Error ? error.message : 'Internal server error'
+      { shape: 'error-string', status: 500 }
     );
   }
 });

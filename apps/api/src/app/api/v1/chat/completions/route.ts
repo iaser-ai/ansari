@@ -46,6 +46,7 @@ import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
 import { logLine, report } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import type { ContentBlock } from '@/db/schema/messages';
@@ -148,7 +149,7 @@ function keyRefusal(check: Exclude<ApiKeyCheck, { verdict: 'valid' }>): NextResp
         PLACES.serviceKeyVerify,
         check.failure,
         { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
-        'Authentication service unavailable.'
+        FAILURE_TEXTS.authUnavailableSentence
       );
     case 'limited':
       return check.limit === 'budget'
@@ -227,7 +228,7 @@ function toFacilitatorMessages(messages: OpenAIRequest['messages']): Message[] {
 
 type Collected = { text: string; usage?: FacilitatorUsage };
 /** The engine's `error` event: its text for the caller and what failed, for the route to report. */
-type EngineFailed = { failed: { text: string; failure: FacilitatorFailure } };
+type EngineFailed = { failed: { text: FailureText; failure: FacilitatorFailure } };
 
 /**
  * Run the facilitator to completion and aggregate text + usage. A facilitator
@@ -332,7 +333,7 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
       PLACES.chatCompletionsPost,
       { condition: 'ModelNotConfigured' },
       { shape: 'openai-error', status: 503, type: 'server_error', code: 'inkling_not_configured' },
-      `Model '${INKLING_MODEL_ID}' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).`
+      FAILURE_TEXTS.modelNotConfigured
     );
   }
 
@@ -411,8 +412,7 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
     return failureAnswer(
       PLACES.chatCompletionsPost,
       { error: err, logAs: '[chat-completions] facilitator error:' },
-      facilitatorFailed,
-      err instanceof Error ? err.message : 'Internal facilitator error.'
+      facilitatorFailed
     );
   }
 

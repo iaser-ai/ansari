@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -48,7 +49,7 @@ export const GET = withReporting(PLACES.threadDocumentsGet, async function GET(r
       PLACES.threadDocumentsGet,
       { error, logAs: 'Get thread documents error:' },
       { shape: 'detail', status: 500 },
-      'Failed to get thread documents'
+      FAILURE_TEXTS.getThreadDocuments
     );
   }
 });

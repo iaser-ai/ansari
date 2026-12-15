@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -34,7 +35,7 @@ export const GET = withReporting(PLACES.threadsGet, async function GET(request: 
       PLACES.threadsGet,
       { error, logAs: 'List threads error:' },
       { shape: 'detail', status: 500 },
-      'Failed to list threads'
+      FAILURE_TEXTS.listThreads
     );
   }
 });
@@ -93,7 +94,7 @@ export const POST = withReporting(PLACES.threadsPost, async function POST(reques
       PLACES.threadsPost,
       { error, logAs: 'Create thread error:' },
       { shape: 'detail', status: 500 },
-      'Failed to create thread'
+      FAILURE_TEXTS.createThread
     );
   }
 });
