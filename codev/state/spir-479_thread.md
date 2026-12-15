@@ -768,3 +768,80 @@ passed alone and in porch's check. Named for the review's flaky list.
 
 CI on the head before this phase (`d3ff27d2`, which holds the pin commit): all 8
 checks green.
+
+## Phase 9: fixed wording for failure answers (2026-12-15)
+
+CI on the phase 8 push (head `37435421`): all 8 checks green; the architect was told
+before this phase began.
+
+Code: `7c8432b1`, one commit.
+
+**What it is.** `apps/api/lib/report/failure-texts.ts` holds `FAILURE_TEXTS`, the one
+table of every wording a client can be given for a failure (36 entries with the default
+`Something went wrong. Please try again.`), and `FailureText`, a type only that file
+produces. `failureAnswer` takes a `FailureText` (the default when left out); the engine's
+`error` event carries one. Every call site passes a table entry. An answer whose text was
+fixed wording keeps it byte for byte; an answer with no wording of its own carries the
+default (#489).
+
+**Beyond the plan's wording, for the reviewers:**
+
+- *A run-time check as well as the type.* The helper answers any value that is not an
+  entry of the table with the default. The type holds typed code; this holds what the
+  type cannot see (a cast, untyped code, a test fixture). Tests of the routes that fed a
+  made-up engine text through a route now feed one of the engine's own wordings.
+- *The wrapper's unreported case.* A 5xx the helper did not build is now reported and
+  counted whether or not the handler reported a failure itself (the plan's line on
+  `withReporting`). The per-request tally that the old condition needed had no reader
+  left, so it is removed from `lib/report/index.ts`, and with it the module's use of
+  `node:async_hooks`. The middleware's pinned import closure in
+  `tests/auth/layer.test.ts` changes in the same commit, with the reason written there:
+  `lib/report/failure-texts.ts` is added (it imports nothing), and `node:async_hooks`
+  leaves `lib/report/index.ts` and the list of outside modules.
+- *`lib/auth-service/legacy.ts`*: `LEGACY_DETAIL.unavailable` is now the table's entry
+  (same bytes), so `unavailableResponse` passes a `FailureText`. Nothing else there moved.
+- *Where the per-answer checks run.* The plan names `wording-kind.test.ts` and
+  `no-error-text.test.ts` as the place each answer is run with planted failures. Each
+  answer's mocks live in its own pin file, and one test file cannot load the nine pin
+  files' mocks together, so the per-answer runs are in `pinGroup` (`harness.ts`), which
+  every pin file goes through: three tests per answer (status, type, shape, text and
+  place; the same text for two failures of different kinds; no trace of either failure
+  and the text an entry of the table). The two named files hold what those stand on:
+  the table byte for byte, unique entries, the list's texts, that every pin file goes
+  through `pinGroup`, and the real engine on its own with a failing model.
+- *The engine beneath the routes.* The three pin files whose routes run the engine now
+  keep the real engine module and replace the model client instead; twelve runs put the
+  real engine back under the six handlers, with the model failing at once and after
+  some text, each with three kinds of failure.
+- *One wording had no way to be reached* once the engine's text is typed (the fallback
+  beside the engine's text in `v2/chat/complete`); it is not in the table.
+
+**Tests whose assertions moved** (none deleted): `tests/report/route.test.ts` (helper
+texts are table entries; the case "not reported again when the handler reported itself"
+is now "reported and counted also when…"; the case of two requests side by side went
+with the tally; two cases added), `tests/report/engine-failure.test.ts`,
+`tests/toolcalls-routes.test.ts`, `tests/mcp-complete.test.ts` (the stand-in engine
+yields an engine wording), and the engine's own tests, which now assert the default as
+the user's text and read the error from the event's `failure` field:
+`facilitator-budget`, `facilitator-inkling-rung` (4), `facilitator-pinned-model`,
+`facilitator-prompt-too-large` (2), `facilitator-toolcalls`, `inkling-client`,
+`primary-backend`. `tests/contract/` is untouched and `contract-frozen.test.ts` passes.
+
+**Reverts** (each red, then green when restored; counts are of
+`tests/failure-answers/`, 216 tests when green):
+
+| Reverted | Result |
+|---|---|
+| The brand removed from `FailureText` | `tsc --noEmit`: 14 unused `@ts-expect-error`, all in `failure-texts.type-check.ts`; restored, exit 0 |
+| The helper takes any string, and one stream's catch passes the error's text | 4 failed: that answer's three pins and the helper's own case |
+| The helper takes any string, and the engine passes the error's text on | 19 failed: all twelve runs through the engine, the engine's own cases |
+| The engine passes the error's text on, the helper still checking | 6 failed: the engine's own cases (the routes are held by the helper) |
+| One route answers a 500 it builds itself, with the error's text | 4 failed: that answer's three pins, and scan 3 of `reporting-scan.test.ts` |
+
+**Phase 8's standing checks**, unchanged, on this commit: the three scans, the suite
+guard, the import pin (changed as said above) and `apps/eval`'s typecheck pass.
+
+**One timeout under load**: in the first full local run of this phase,
+`tests/migration/window-migration.test.ts` ("0009 scaffold cleanup (scenario 15) aborts
+on a row in any single scaffold table") hit the 30 s limit; it passed alone. Named for
+the review's flaky list.
