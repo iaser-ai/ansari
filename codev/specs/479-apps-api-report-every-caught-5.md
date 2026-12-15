@@ -537,7 +537,8 @@ reduce `Error` arguments.
 
 **Important**
 
-1. **Shared package or copy?** Approach 1 edits `apps/auth` imports. If the
+1. **Shared package or copy?** *Decided by the owner, 2026-12-15: the shared
+   package (Approach 1).* The question as it stood: Approach 1 edits `apps/auth` imports. If the
    owner prefers `apps/auth` untouched so soon after #477, Approach 2 with an
    equality test is the fallback. The spec is written for Approach 1; under
    the fallback the event, log and floor contracts are unchanged, the window

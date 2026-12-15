@@ -60,3 +60,12 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   reporter (the social sign-in route) and one more user of the fixed-window tally, all
   importing from the same two files, so the shared-package move stays imports-only there.
   No spec change needed.
+
+## 2026-12-15 — spec approved
+
+- Owner's ruling relayed by the architect: the widened spec is approved, with the shared
+  package (Approach 1). Recorded with porch (`1d84756f`). Moving to the plan.
+- For the plan, from the architect: the package in `globalDependencies` and
+  `transpilePackages` and in both images, proven by a cold-cache build; the security-reviewed
+  parts (apps/auth imports, `lib/auth-service/`, `src/middleware.ts`, the R7 wording) small
+  and in their own commits; PR #446's `done` event field and new route accounted for.
