@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { User } from '@/db/schema';
 import { AuthServiceUnavailableError, getAuthAccount } from '@/lib/auth-service/client';
 import { bearerToken, requireUser } from './require-user';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
 
 /** The role apps/auth's role script grants (packages/auth `ADMIN_ROLE`). */
 const ADMIN_ROLE = 'admin';
@@ -28,9 +30,17 @@ export async function requireAdmin(
     role = await getAuthAccount(authResult.user.id, jwt);
   } catch (err) {
     if (!(err instanceof AuthServiceUnavailableError)) throw err;
-    console.warn('admin role check failed', { userId: authResult.user.id, status: err.status });
     return {
-      error: NextResponse.json({ detail: 'Authentication service unavailable' }, { status: 503 }),
+      error: failureAnswer(
+        PLACES.requireAdmin,
+        {
+          error: err,
+          logAs: 'admin role check failed',
+          fields: { userId: authResult.user.id, status: err.status },
+        },
+        { shape: 'detail', status: 503 },
+        'Authentication service unavailable'
+      ),
     };
   }
 

@@ -230,7 +230,7 @@ function toolTurnThenDone(text: string, toolCalls?: ToolCallRecord[], provenance
 function toolTurnThenError(message: string, toolCalls?: ToolCallRecord[], provenance?: ModelProvenance) {
   return async function* () {
     yield { type: 'tool_use' as const, data: JSON.stringify({ name: 'search_mawsuah' }) };
-    yield { type: 'error' as const, data: message, toolCalls, provenance };
+    yield { type: 'error' as const, data: message, failure: { condition: 'ScriptedFailure' }, toolCalls, provenance };
   };
 }
 

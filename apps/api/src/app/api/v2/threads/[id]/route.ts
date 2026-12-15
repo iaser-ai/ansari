@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
-import { failureAnswer } from '@/lib/report/answers';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -271,10 +270,13 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
 
               case 'done':
                 if (fullText.trim().length === 0) {
-                  console.error('[chat] empty facilitator answer', { threadId });
-                  Sentry.captureMessage('chat empty answer', { level: 'error', extra: { threadId } });
                   safeEnqueue(
-                    encoder.encode('\n\nError: The model returned an empty answer. Please try again.')
+                    failureAnswer(
+                      PLACES.threadPostStream,
+                      { condition: 'EmptyAnswer', logAs: '[chat] empty facilitator answer', fields: { threadId } },
+                      { shape: 'appended-text' },
+                      'The model returned an empty answer. Please try again.'
+                    )
                   );
                   safeClose();
                   // No assistant row for an empty final — the turn's tool records go to
@@ -317,7 +319,15 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
                 break;
 
               case 'error':
-                safeEnqueue(encoder.encode(`\n\nError: ${event.data}`));
+                // The engine's failure is reported here, where the client is told.
+                safeEnqueue(
+                  failureAnswer(
+                    PLACES.threadPost,
+                    { ...engineFailure(event.failure), logAs: '[chat] facilitator error:', fields: { threadId } },
+                    { shape: 'appended-text' },
+                    event.data
+                  )
+                );
                 safeClose();
                 // Tool records from a failed turn (spec 73) — after the client is closed out.
                 await persistOrphanToolCalls({
@@ -334,10 +344,13 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
 
           safeClose();
         } catch (error) {
-          console.error('Stream error:', error);
-          Sentry.captureException(error);
           safeEnqueue(
-            encoder.encode(`\n\nError: ${error instanceof Error ? error.message : 'Unknown error'}`)
+            failureAnswer(
+              PLACES.threadPostStream,
+              { error, logAs: 'Stream error:' },
+              { shape: 'appended-text' },
+              error instanceof Error ? error.message : 'Unknown error'
+            )
           );
           safeClose();
         } finally {

@@ -35,7 +35,8 @@ import { randomUUID } from 'crypto';
 import {
   runFacilitator,
   type Message,
-  type FacilitatorStreamEvent,
+  type FacilitatorFailure,
+  type FacilitatorUsage,
 } from '@/lib/facilitator/agent';
 import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitator/history-limit';
 import { db } from '@/lib/db/index';
@@ -44,7 +45,7 @@ import { clientOwnerId } from '@/lib/db/client-owners';
 import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
 import { logLine, report } from '@/lib/report';
-import { failureAnswer } from '@/lib/report/answers';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { KEY_VERIFY_UNAVAILABLE, PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import type { ContentBlock } from '@/db/schema/messages';
@@ -224,21 +225,26 @@ function toFacilitatorMessages(messages: OpenAIRequest['messages']): Message[] {
   return result;
 }
 
+type Collected = { text: string; usage?: FacilitatorUsage };
+/** The engine's `error` event: its text for the caller and what failed, for the route to report. */
+type EngineFailed = { failed: { text: string; failure: FacilitatorFailure } };
+
 /**
- * Run the facilitator to completion and aggregate text + usage.
+ * Run the facilitator to completion and aggregate text + usage. A facilitator
+ * `error` is returned, not thrown, so the route reports what failed.
  */
 async function collectResponse(
   messages: Message[],
   provider: 'gemini' | 'inkling'
-): Promise<{ text: string; usage?: NonNullable<FacilitatorStreamEvent['usage']> }> {
+): Promise<Collected | EngineFailed> {
   let fullText = '';
-  let usage: FacilitatorStreamEvent['usage'];
+  let usage: FacilitatorUsage | undefined;
 
   for await (const event of runFacilitator(messages, undefined, { provider })) {
     if (event.type === 'text') {
       fullText += event.data;
     } else if (event.type === 'error') {
-      throw new Error(event.data);
+      return { failed: { text: event.data, failure: engineFailure(event.failure) } };
     } else if (event.type === 'done') {
       usage = event.usage;
     }
@@ -388,14 +394,24 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
     report(PLACES.chatCompletionsInboundLog, err, { logAs: '[chat-completions] failed to log inbound messages:' });
   }
 
-  let result: { text: string; usage?: NonNullable<FacilitatorStreamEvent['usage']> };
+  const facilitatorFailed = { shape: 'openai-error', status: 500, type: 'server_error', code: 'facilitator_failed' } as const;
+  let result: Collected;
   try {
-    result = await collectResponse(facilitatorMessages, provider);
+    const collected = await collectResponse(facilitatorMessages, provider);
+    if ('failed' in collected) {
+      return failureAnswer(
+        PLACES.chatCompletionsPost,
+        { ...collected.failed.failure, logAs: '[chat-completions] facilitator error:' },
+        facilitatorFailed,
+        collected.failed.text
+      );
+    }
+    result = collected;
   } catch (err) {
     return failureAnswer(
       PLACES.chatCompletionsPost,
       { error: err, logAs: '[chat-completions] facilitator error:' },
-      { shape: 'openai-error', status: 500, type: 'server_error', code: 'facilitator_failed' },
+      facilitatorFailed,
       err instanceof Error ? err.message : 'Internal facilitator error.'
     );
   }

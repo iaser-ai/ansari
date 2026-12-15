@@ -53,6 +53,7 @@ vi.mock('@/lib/attribution', () => ({
 }));
 
 import * as Sentry from '@sentry/nextjs';
+import { resetReportFloor } from '@/lib/report';
 import { POST } from '../src/app/api/v2/chat/complete/route';
 import {
   HISTORY_BLOCK_MESSAGE,
@@ -73,6 +74,8 @@ function makeRequest(body: unknown): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Every test starts with the reporter's windows closed, so an event count is this test's own.
+  resetReportFloor();
   mockRequireUser.mockResolvedValue({ user: USER });
   mockGetOrCreateThread.mockResolvedValue({
     thread: THREAD,
@@ -429,8 +432,10 @@ describe('POST /api/v2/chat/complete', () => {
         expect.objectContaining({ content: [{ type: 'text', text: 'A plain-text answer from the fallback model.' }] }),
         USER.id,
       );
-      // A recovered turn is not a failure, so it must not alert as one
+      // A recovered turn is not a failure, so it must not alert as one: no event, no error line.
       expect(Sentry.captureMessage).not.toHaveBeenCalled();
+      expect(Sentry.captureException).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
       expect(mockPersistOrphanToolCalls).not.toHaveBeenCalled();
     });
 
@@ -449,7 +454,21 @@ describe('POST /api/v2/chat/complete', () => {
 
       expect(response.status).toBe(500);
       expect(mockCreateMessage).not.toHaveBeenCalled();
-      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+      // Reported once, at the route's place, as a named condition.
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      const [reported, hint] = vi.mocked(Sentry.captureException).mock.calls[0];
+      expect((reported as Error).name).toBe('InvalidResponseFormat');
+      expect(hint).toStrictEqual({
+        level: 'error',
+        tags: { 'server-error': 'POST /api/v2/chat/complete' },
+        extra: { suppressed: 0 },
+      });
+      expect(console.error).toHaveBeenCalledTimes(1);
+      expect(console.error).toHaveBeenCalledWith(
+        '[chat-complete] invalid response format',
+        { name: 'InvalidResponseFormat' },
+        { issueCount: expect.any(Number) }
+      );
       expect(mockPersistOrphanToolCalls).toHaveBeenCalledWith(
         expect.objectContaining({ reason: 'invalid_json', toolCalls, provenance }),
       );
@@ -671,7 +690,7 @@ describe('POST /api/v2/chat/complete', () => {
   describe('error handling', () => {
     it('returns 500 when facilitator throws an error', async () => {
       mockRunFacilitator.mockImplementation(async function* () {
-        yield { type: 'error', data: 'Facilitator error' };
+        yield { type: 'error', data: 'Facilitator error', failure: { condition: 'ScriptedFailure' } };
       });
 
       const response = await POST(makeRequest({ message: 'test' }));
@@ -686,6 +705,7 @@ describe('POST /api/v2/chat/complete', () => {
         yield {
           type: 'error',
           data: 'Facilitator error',
+          failure: { condition: 'ScriptedFailure' },
           toolCalls,
           provenance,
         };

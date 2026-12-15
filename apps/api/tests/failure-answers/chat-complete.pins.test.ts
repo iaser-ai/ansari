@@ -35,7 +35,7 @@ const done = (finalText: string) =>
     yield { type: 'done' as const, data: '', finalText, provenance: { provider: 'gemini', modelId: 'pin-model' } };
   };
 async function* engineError() {
-  yield { type: 'error' as const, data: 'the engine said so' };
+  yield { type: 'error' as const, data: 'the engine said so', failure: { error: plantedFailure() } };
 }
 async function* textOnly() {
   yield { type: 'text' as const, data: 'some text' };

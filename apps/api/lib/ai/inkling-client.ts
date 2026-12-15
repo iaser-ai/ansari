@@ -30,7 +30,7 @@
  *   request is refused with HTTP 200 and one in-stream error frame, which this
  *   client surfaces; it does not trim history to fit.
  */
-import * as Sentry from '@sentry/nextjs';
+import { logLine } from '../report';
 import { config } from '../config';
 import type {
   Content,
@@ -73,7 +73,8 @@ export function isInklingConfigured(): boolean {
   const configured = !!config.inkling.apiKey;
   if (!configured && !warnedUnconfigured) {
     warnedUnconfigured = true;
-    console.warn(
+    logLine(
+      'warn',
       '[inkling] INKLING_API_KEY/TINKER_API_KEY not set — Inkling fallback rung and error rescue disabled'
     );
   }
@@ -184,11 +185,8 @@ function toOpenAiMessages(
   if (synthesizedCallCount > 0) {
     // No PII: counters only. Flags histories where a functionCall was dropped
     // upstream and the converter recovered instead of throwing (issue #81).
-    Sentry.addBreadcrumb({
-      category: 'inkling',
-      level: 'warning',
-      message: 'synthesized assistant tool_call for orphaned functionResponse (issue #81)',
-      data: { synthesizedCallCount },
+    logLine('warn', '[inkling] synthesized assistant tool_call for orphaned functionResponse (issue #81)', {
+      synthesizedCallCount,
     });
   }
   return messages;

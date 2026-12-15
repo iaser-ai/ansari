@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
-import { runFacilitator, type Message, type FacilitatorStreamEvent } from '@/lib/facilitator/agent';
+import {
+  runFacilitator,
+  type FacilitatorFailure,
+  type FacilitatorUsage,
+  type Message,
+} from '@/lib/facilitator/agent';
 import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitator/history-limit';
 import {
   toolCallsOrNull,
@@ -19,8 +24,8 @@ import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-servic
 import { bearerOf } from '@/lib/auth-service/limited-keys';
 import { parseClientId } from '@ansari/types/attribution';
 import { diagnostic, logLine } from '@/lib/report';
-import { failureAnswer } from '@/lib/report/answers';
-import { KEY_VERIFY_UNAVAILABLE, PLACES } from '@/lib/report/places';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { KEY_VERIFY_UNAVAILABLE, PLACES, type Place } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
 const CONCISE_INSTRUCTION =
@@ -202,19 +207,21 @@ function prepareMessages(inputMessages: Array<{ role: 'user' | 'assistant'; cont
  * accumulated token usage and tool records from the terminal event.
  *
  * A facilitator `error` is RETURNED (not thrown) so its tool records survive
- * to be persisted (spec 73); the caller re-raises it, keeping the 500 contract.
+ * to be persisted (spec 73); the caller answers it, keeping the 500 contract,
+ * and reports its `failure` there.
  */
 async function collectFacilitatorResponse(
   messages: Message[]
 ): Promise<{
   text: string;
-  usage?: NonNullable<FacilitatorStreamEvent['usage']>;
+  usage?: FacilitatorUsage;
   toolCalls?: ToolCallRecord[];
   provenance?: ModelProvenance;
   error?: string;
+  failure?: FacilitatorFailure;
 }> {
   let fullText = '';
-  let usage: FacilitatorStreamEvent['usage'];
+  let usage: FacilitatorUsage | undefined;
   let toolCalls: ToolCallRecord[] | undefined;
   let provenance: ModelProvenance | undefined;
 
@@ -230,6 +237,7 @@ async function collectFacilitatorResponse(
           toolCalls: event.toolCalls,
           provenance: event.provenance,
           error: event.data,
+          failure: engineFailure(event.failure),
         };
       case 'done':
         usage = event.usage;
@@ -243,11 +251,13 @@ async function collectFacilitatorResponse(
 }
 
 /**
- * Core handler shared by GET and POST.
+ * Core handler shared by GET and POST. `at` is the calling handler's place
+ * and the fixed text of its failure line.
  */
 async function handleMcpComplete(
   inputMessages: Array<{ role: 'user' | 'assistant'; content: string }>,
-  client: string | null
+  client: string | null,
+  at: { place: Place; logAs: string }
 ): Promise<NextResponse> {
   logLine('log', `[ai-skill] mcp-complete request: ${inputMessages.length} message(s)`);
   Sentry.setTag('source', 'ai-skill');
@@ -300,11 +310,12 @@ async function handleMcpComplete(
     toolCalls,
     provenance,
     error: facilitatorError,
+    failure,
   } = await collectFacilitatorResponse(messages);
 
   if (facilitatorError !== undefined) {
-    // Tool records from a failed turn (spec 73), then the same throw as before so
-    // the route's catch still answers 500 with the facilitator's message.
+    // Tool records from a failed turn (spec 73), then the 500 with the
+    // facilitator's message, reported at the handler's place.
     await persistOrphanToolCalls({
       threadId: thread.id,
       reason: 'error',
@@ -313,7 +324,12 @@ async function handleMcpComplete(
       toolCalls,
       provenance,
     });
-    throw new Error(facilitatorError);
+    return failureAnswer(
+      at.place,
+      { ...engineFailure(failure), logAs: at.logAs },
+      { shape: 'error-string', status: 500 },
+      facilitatorError
+    );
   }
 
   // Backstop (issue #60): never ship an empty 200. If the facilitator completed with no
@@ -322,11 +338,16 @@ async function handleMcpComplete(
   // contentless attribution footer. No assistant row persisted, no PII logged — only
   // the turn's tool records, to the orphan table (spec 73).
   if (responseText.trim().length === 0) {
-    console.error('[ai-skill] mcp-complete: empty facilitator answer', { threadId: thread.id });
-    Sentry.captureMessage('mcp-complete empty answer', {
-      level: 'error',
-      extra: { threadId: thread.id },
-    });
+    const answer = failureAnswer(
+      at.place,
+      {
+        condition: 'EmptyAnswer',
+        logAs: '[ai-skill] mcp-complete: empty facilitator answer',
+        fields: { threadId: thread.id },
+      },
+      { shape: 'error-string', status: 502 },
+      'The model returned an empty answer. Please retry.'
+    );
     await persistOrphanToolCalls({
       threadId: thread.id,
       reason: 'empty_final',
@@ -335,7 +356,7 @@ async function handleMcpComplete(
       toolCalls,
       provenance,
     });
-    return createErrorResponse('The model returned an empty answer. Please retry.', 502);
+    return answer;
   }
 
   const fullResponse = responseText + ATTRIBUTION;
@@ -365,6 +386,9 @@ async function handleMcpComplete(
   });
 }
 
+const POST_ERROR_LINE = '[ai-skill] mcp-complete POST error:';
+const GET_ERROR_LINE = '[ai-skill] mcp-complete GET error:';
+
 // POST /api/v2/mcp-complete
 export const POST = withReporting(PLACES.mcpCompletePost, async function POST(request: NextRequest): Promise<NextResponse> {
   const rateLimitResponse = applyRateLimit(request);
@@ -381,11 +405,14 @@ export const POST = withReporting(PLACES.mcpCompletePost, async function POST(re
       return createErrorResponse(errors, 400);
     }
 
-    return await handleMcpComplete(parseResult.data.messages, gate.client);
+    return await handleMcpComplete(parseResult.data.messages, gate.client, {
+      place: PLACES.mcpCompletePost,
+      logAs: POST_ERROR_LINE,
+    });
   } catch (error) {
     return failureAnswer(
       PLACES.mcpCompletePost,
-      { error, logAs: '[ai-skill] mcp-complete POST error:' },
+      { error, logAs: POST_ERROR_LINE },
       { shape: 'error-string', status: 500 },
       error instanceof Error ? error.message : 'Internal server error'
     );
@@ -409,11 +436,14 @@ export const GET = withReporting(PLACES.mcpCompleteGet, async function GET(reque
       return createErrorResponse('Query parameter "q" must be at most 2000 characters', 400);
     }
 
-    return await handleMcpComplete([{ role: 'user', content: q.trim() }], gate.client);
+    return await handleMcpComplete([{ role: 'user', content: q.trim() }], gate.client, {
+      place: PLACES.mcpCompleteGet,
+      logAs: GET_ERROR_LINE,
+    });
   } catch (error) {
     return failureAnswer(
       PLACES.mcpCompleteGet,
-      { error, logAs: '[ai-skill] mcp-complete GET error:' },
+      { error, logAs: GET_ERROR_LINE },
       { shape: 'error-string', status: 500 },
       error instanceof Error ? error.message : 'Internal server error'
     );

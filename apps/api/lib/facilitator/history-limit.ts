@@ -18,6 +18,7 @@
  * and thoughtSignature blobs in stored payloads.
  */
 import { config } from '../config';
+import { logLine } from '../report';
 import { convertToGeminiHistory } from './history';
 import type { FacilitatorStreamEvent, Message } from './agent';
 
@@ -77,7 +78,7 @@ export function estimateHistoryTokens(messages: Message[]): number {
 export function incomingMessageTooLong(text: string, threadId?: string): boolean {
   const estimatedTokens = Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_PER_TOKEN);
   if (estimatedTokens < config.threadHistory.blockTokens) return false;
-  console.warn('[history-limit] incoming message refused', {
+  logLine('warn', '[history-limit] incoming message refused', {
     ...(threadId ? { threadId } : {}),
     estimatedTokens,
   });
@@ -117,7 +118,7 @@ export async function* limitThreadTurn(
     return;
   }
 
-  console.warn('[history-limit] thread history over a threshold', { threadId, verdict, estimatedTokens });
+  logLine('warn', '[history-limit] thread history over a threshold', { threadId, verdict, estimatedTokens });
 
   if (verdict === 'block') {
     yield { type: 'text', data: HISTORY_BLOCK_MESSAGE };

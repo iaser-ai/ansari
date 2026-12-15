@@ -42,7 +42,7 @@ export const POST = withReporting(PLACES.usersLoginPost, async function POST(req
     if (resolved.kind === 'unavailable') {
       return failureAnswer(
         PLACES.authService,
-        { condition: 'ProfileUnavailable', logAs: 'Login: apps/auth unavailable' },
+        { error: resolved.error, logAs: 'Login: apps/auth unavailable', fields: { status: resolved.error.status } },
         { shape: 'detail', status: 503 },
         LEGACY_DETAIL.unavailable
       );

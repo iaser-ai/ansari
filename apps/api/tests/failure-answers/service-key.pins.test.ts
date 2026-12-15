@@ -50,7 +50,7 @@ const KEY = { authorization: 'Bearer pin-service-key' };
 const QUESTION = { messages: [{ role: 'user', content: 'a question' }] };
 
 async function* engineError() {
-  yield { type: 'error' as const, data: 'the engine said so' };
+  yield { type: 'error' as const, data: 'the engine said so', failure: { error: plantedFailure() } };
 }
 async function* emptyDone() {
   yield { type: 'done' as const, data: '' };

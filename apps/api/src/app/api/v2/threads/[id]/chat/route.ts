@@ -1,8 +1,7 @@
 import { NextRequest } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
-import { failureAnswer } from '@/lib/report/answers';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
@@ -149,11 +148,12 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
 
               case 'done':
                 if (fullText.trim().length === 0) {
-                  console.error('[chat] empty facilitator answer', { threadId });
-                  Sentry.captureMessage('chat empty answer', { level: 'error', extra: { threadId } });
                   safeEnqueue(
-                    encoder.encode(
-                      `data: ${JSON.stringify({ type: 'error', message: 'The model returned an empty answer. Please try again.' })}\n\n`
+                    failureAnswer(
+                      PLACES.threadChatPostStream,
+                      { condition: 'EmptyAnswer', logAs: '[chat] empty facilitator answer', fields: { threadId } },
+                      { shape: 'sse-error-event' },
+                      'The model returned an empty answer. Please try again.'
                     )
                   );
                   safeClose();
@@ -201,8 +201,14 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
                 break;
 
               case 'error':
+                // The engine's failure is reported here, where the client is told.
                 safeEnqueue(
-                  encoder.encode(`data: ${JSON.stringify({ type: 'error', message: event.data })}\n\n`)
+                  failureAnswer(
+                    PLACES.threadChatPost,
+                    { ...engineFailure(event.failure), logAs: '[chat] facilitator error:', fields: { threadId } },
+                    { shape: 'sse-error-event' },
+                    event.data
+                  )
                 );
                 safeClose();
                 // Tool records from a failed turn (spec 73) — after the client is closed out.
@@ -218,14 +224,12 @@ export const POST = withReporting(PLACES.threadChatPost, async function POST(req
             }
           }
         } catch (error) {
-          console.error('Stream error:', error);
-          Sentry.captureException(error);
           safeEnqueue(
-            encoder.encode(
-              `data: ${JSON.stringify({
-                type: 'error',
-                message: error instanceof Error ? error.message : 'Unknown error',
-              })}\n\n`
+            failureAnswer(
+              PLACES.threadChatPostStream,
+              { error, logAs: 'Stream error:' },
+              { shape: 'sse-error-event' },
+              error instanceof Error ? error.message : 'Unknown error'
             )
           );
           safeClose();

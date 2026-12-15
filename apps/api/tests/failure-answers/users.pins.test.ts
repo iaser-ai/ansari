@@ -67,7 +67,7 @@ pinGroup('users', {
   'login-503-profile': () => {
     legacy.signIn.mockResolvedValue({ kind: 'ok', userId: USER.id, sessionToken: 'session' });
     legacy.mintJwt.mockResolvedValue('jwt');
-    resolveUser.mockResolvedValue({ kind: 'unavailable' });
+    resolveUser.mockResolvedValue({ kind: 'unavailable', error: unavailable() });
     return login(jsonRequest('/api/v2/users/login', 'POST', CREDENTIALS));
   },
   'register-500': () => {

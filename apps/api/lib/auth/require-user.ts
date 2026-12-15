@@ -3,6 +3,8 @@ import * as Sentry from '@sentry/nextjs';
 import type { User } from '@/db/schema';
 import { verifyAccessToken } from './verify-jwt';
 import { resolveUser } from './resolve-user';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
 
 /**
  * The successor to `authenticateRequest` (spec 300): the same
@@ -26,7 +28,18 @@ export async function requireUser(
 
   const resolved = await resolveUser(verified.sub, token);
   if (resolved.kind === 'unavailable') {
-    return { error: detail('Authentication service unavailable', 503) };
+    return {
+      error: failureAnswer(
+        PLACES.requireUser,
+        {
+          error: resolved.error,
+          logAs: 'profile fetch failed',
+          fields: { sub: verified.sub, status: resolved.error.status },
+        },
+        { shape: 'detail', status: 503 },
+        'Authentication service unavailable'
+      ),
+    };
   }
   if (resolved.kind === 'refused') return { error: detail('Token not found or expired', 401) };
 

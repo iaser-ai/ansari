@@ -315,7 +315,14 @@ export const PLACE_OF: Record<string, string> = {
   'thread-documents-500': PLACES.threadDocumentsGet,
   'thread-share-500': PLACES.threadSharePost,
   'thread-post-500': PLACES.threadPost,
+  // Inside the stream: the engine's failure at the route's place, the stream's own at its stage.
+  'thread-post-stream-engine': PLACES.threadPost,
+  'thread-post-stream-empty': PLACES.threadPostStream,
+  'thread-post-stream-throw': PLACES.threadPostStream,
   'chat-post-500': PLACES.threadChatPost,
+  'chat-post-stream-engine': PLACES.threadChatPost,
+  'chat-post-stream-empty': PLACES.threadChatPostStream,
+  'chat-post-stream-throw': PLACES.threadChatPostStream,
   'share-get-500': PLACES.shareGet,
   'share-post-500': PLACES.sharePost,
   'share-documents-500': PLACES.shareDocumentsGet,
@@ -329,6 +336,14 @@ export const PLACE_OF: Record<string, string> = {
   'mcp-get-500': PLACES.mcpCompleteGet,
   'chat-complete-500': PLACES.chatCompletePost,
   'chat-complete-500-throw': PLACES.chatCompletePost,
+  'chat-complete-500-empty': PLACES.chatCompletePost,
+  'chat-complete-500-parse': PLACES.chatCompletePost,
+  'chat-complete-500-format': PLACES.chatCompletePost,
+  'chat-complete-500-engine': PLACES.chatCompletePost,
+  'chat-complete-500-ended': PLACES.chatCompletePost,
+  'mcp-post-502-empty': PLACES.mcpCompletePost,
+  'require-user-503': PLACES.requireUser,
+  'require-admin-503': PLACES.requireAdmin,
 };
 
 export const ANSWERS: FailureAnswer[] = LISTED.map((answer) =>

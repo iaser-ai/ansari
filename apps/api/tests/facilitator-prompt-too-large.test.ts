@@ -86,13 +86,17 @@ import {
   type Message,
 } from '../lib/facilitator/agent';
 
-type Event = { type: string; data?: string };
+type Event = { type: string; data?: string; failure?: { error?: unknown } };
+
+/** The error the last terminal `error` event handed to its consumer to report. */
+let handedOn: unknown;
 
 async function terminalError(): Promise<string | undefined> {
   const history: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'q' }] }];
   const events: Event[] = [];
   for await (const e of runFacilitator(history) as AsyncGenerator<Event>) events.push(e);
   expect(events.map((e) => e.type)).toEqual(['error']);
+  handedOn = events[0].failure?.error;
   return events[0].data;
 }
 
@@ -150,14 +154,16 @@ describe('userFacingModelError', () => {
 });
 
 describe('runFacilitator: a prompt too large for the model', () => {
-  it('Gemini refuses and no rescue is configured → the plain message; the provider text is logged, not shown', async () => {
+  it('Gemini refuses and no rescue is configured → the plain message; the provider error is handed on to be reported, not shown', async () => {
     h.inklingConfigured = false;
     h.scripts = [errorRound(GEMINI_REFUSAL)];
 
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
-    const logged = vi.mocked(console.error).mock.calls.find(([label]) => label === 'Facilitator error:');
-    expect((logged?.[1] as Error).message).toBe(GEMINI_REFUSAL);
-    expect(Sentry.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: GEMINI_REFUSAL }));
+    // The engine neither logs nor captures it: the place that answers reports it (#479).
+    expect(handedOn).toBeInstanceOf(Error);
+    expect((handedOn as Error).message).toBe(GEMINI_REFUSAL);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('Gemini hangs, the Inkling rescue cannot fit the thread → the plain message', async () => {
@@ -166,7 +172,9 @@ describe('runFacilitator: a prompt too large for the model', () => {
 
     expect(await terminalError()).toBe(PROMPT_TOO_LARGE_MESSAGE);
     expect(h.inklingCalls).toBe(1);
-    expect(Sentry.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: INKLING_REFUSAL }));
+    expect(handedOn).toBeInstanceOf(Error);
+    expect((handedOn as Error).message).toBe(INKLING_REFUSAL);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('Gemini refuses, then the rescue refuses too → the plain message', async () => {

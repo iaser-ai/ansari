@@ -108,7 +108,7 @@ async function* mockFacilitatorGenerator(text: string) {
 }
 
 async function* mockFacilitatorError(errorMsg: string) {
-  yield { type: 'error' as const, data: errorMsg };
+  yield { type: 'error' as const, data: errorMsg, failure: { condition: 'ScriptedFailure' } };
 }
 
 function setupSuccessfulMocks() {

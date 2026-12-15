@@ -31,7 +31,7 @@ const ID = 'thread-1';
 const THREAD = { id: ID, userId: USER.id, name: null, source: 'web' };
 
 async function* engineError() {
-  yield { type: 'error' as const, data: 'the engine said so' };
+  yield { type: 'error' as const, data: 'the engine said so', failure: { error: plantedFailure() } };
 }
 async function* emptyDone() {
   yield { type: 'done' as const, data: '' };

@@ -2,6 +2,8 @@
 // for many routes.
 import { beforeEach, vi } from 'vitest';
 
+vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
+
 vi.mock('@/lib/auth/verify-jwt', () => ({
   verifyAccessToken: vi.fn().mockResolvedValue({ sub: 'user-1', sid: 'session-1' }),
 }));
@@ -35,7 +37,7 @@ beforeEach(() => {
 
 pinGroup('shared-helpers', {
   'require-user-503': () => {
-    resolveUser.mockResolvedValue({ kind: 'unavailable' });
+    resolveUser.mockResolvedValue({ kind: 'unavailable', error: new AuthServiceUnavailableError(503) });
     return errorOf(requireUser(signedIn()));
   },
   'require-admin-503': () => {

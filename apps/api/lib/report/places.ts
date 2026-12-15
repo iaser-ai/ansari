@@ -43,12 +43,20 @@ export const PLACES = Object.freeze({
   mcpCompletePost: 'POST /api/v2/mcp-complete',
   mcpCompleteGet: 'GET /api/v2/mcp-complete',
 
+  // Route stages: a failure inside a streamed answer, after its status was sent.
+  threadPostStream: 'POST /api/v2/threads/[id] stream',
+  threadChatPostStream: 'POST /api/v2/threads/[id]/chat stream',
+
   // Shared: one place for every route that answers the same failure, so an
   // outage of what they share is one event in a window, not one per route.
   /** apps/auth could not answer a `/v2/users` layer call. */
   authService: 'auth-service',
   /** apps/auth could not verify a service key. */
   serviceKeyVerify: 'service-key verify',
+  /** apps/auth could not answer the first-use profile fetch of a signed-in request. */
+  requireUser: 'require-user',
+  /** apps/auth could not answer an admin request's role check. */
+  requireAdmin: 'require-admin',
 
   // Caught failures that answer no 5xx.
   /** The auth half of an account deletion failed; it is retried later. */
@@ -56,6 +64,12 @@ export const PLACES = Object.freeze({
   /** The record of a chat-completions request could not be written; the caller is still answered. */
   chatCompletionsInboundLog: 'chat-completions inbound-log',
   chatCompletionsAssistantLog: 'chat-completions assistant-log',
+  /** A thread's automatic title could not be made; the thread keeps its default. */
+  threadNaming: 'thread-naming',
+  /** The tool records of a turn that produced no answer could not be stored. */
+  toolCallsOrphanPersist: 'tool-calls orphan-persist',
+  /** An idle pooled database connection was lost; the pool replaces it. */
+  dbIdleClient: 'db idle-client',
 } as const satisfies Record<string, string>);
 
 /**

@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/nextjs';
+import { diagnostic, logLine } from '../report';
 import type { ToolResult, ToolDegradation } from './types';
 
 /**
@@ -379,15 +379,17 @@ export interface DegradedToolInfo {
 export function reportDegradedTool(info: DegradedToolInfo): void {
   const { tool, provider, status, attempts, errorClass, queryLength } = info;
 
-  console.warn(
-    `[${provider}] ${tool}: degraded — errorClass=${errorClass ?? 'unknown'} status=${
+  logLine(
+    'warn',
+    `[${provider}] ${tool}: degraded %s errorClass=${errorClass ?? 'unknown'} status=${
       status ?? 'n/a'
     } attempts=${attempts ?? 'n/a'}`,
   );
 
-  Sentry.captureMessage(`Search tool degraded: ${tool}`, {
-    level: 'warning',
-    tags: { tool, provider },
-    extra: { status, attempts, errorClass, queryLength },
-  });
+  diagnostic(
+    `Search tool degraded: ${tool}`,
+    'warning',
+    { status, attempts, errorClass, queryLength },
+    { tool, provider },
+  );
 }

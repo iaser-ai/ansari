@@ -6,7 +6,7 @@
  * - Tool calls via functionCall/functionResponse
  * - Same streaming event interface for frontend compatibility
  */
-import * as Sentry from '@sentry/nextjs';
+import { diagnostic, errorShape, logLine } from '../report';
 import {
   streamGemini,
   type Content,
@@ -345,27 +345,19 @@ function buildToolResultRecord(
   return record;
 }
 
-export interface FacilitatorStreamEvent {
-  type: 'text' | 'tool_use' | 'tool_result' | 'done' | 'error';
-  data: string;
-  /** Set on the final 'done' event: token usage summed across all tool-loop iterations. */
-  usage?: GeminiUsageMetadata;
-  /**
-   * Set on the final 'done' event: the visible text of the final model turn alone.
-   * The `text` events are everything the request streamed, which can also hold text
-   * from a tool-call round, or from a call cut at the soft deadline before the
-   * synthesis pass rewrote the answer. A caller that parses the answer as one
-   * document (spec 360) must read this, not the sum of the `text` events.
-   */
-  finalText?: string;
-  /**
-   * Set on the final 'done' event: the final model turn's Gemini Content — thought
-   * signatures included — for the caller to persist so turn 2+ replays real history
-   * instead of the text-only fallback (issue #70). Null when the payload failed the
-   * consistency guard (a functionCall part with no paired functionResponse must
-   * never be persisted — it would 400 every later turn of the thread).
-   */
-  rawPayload?: Content | null;
+/** Token usage of one request, summed across every model call of its tool loop. */
+export type FacilitatorUsage = GeminiUsageMetadata;
+
+/**
+ * What failed, for the consumer of the stream to report at its own place
+ * (#479): the caught error, or a named condition where there is no error
+ * value. The facilitator does not log or capture a failure it yields. This
+ * field is internal: a consumer never serializes it.
+ */
+export type FacilitatorFailure = { error: unknown } | { condition: string };
+
+/** The fields every terminal event (`done` and `error`) carries. */
+interface FacilitatorTerminal {
   /**
    * Set on EVERY terminal event (`done` AND `error`) when the request dispatched at
    * least one tool (spec 73): the ordered tool_use/tool_result records across all
@@ -386,6 +378,37 @@ export interface FacilitatorStreamEvent {
    */
   provenance?: ModelProvenance;
 }
+
+export type FacilitatorStreamEvent =
+  | { type: 'text' | 'tool_use' | 'tool_result'; data: string }
+  | ({
+      type: 'done';
+      data: string;
+      /** Token usage summed across all tool-loop iterations. */
+      usage?: FacilitatorUsage;
+      /**
+       * Set on the final 'done' event: the visible text of the final model turn alone.
+       * The `text` events are everything the request streamed, which can also hold text
+       * from a tool-call round, or from a call cut at the soft deadline before the
+       * synthesis pass rewrote the answer. A caller that parses the answer as one
+       * document (spec 360) must read this, not the sum of the `text` events.
+       */
+      finalText?: string;
+      /**
+       * Set on the final 'done' event: the final model turn's Gemini Content — thought
+       * signatures included — for the caller to persist so turn 2+ replays real history
+       * instead of the text-only fallback (issue #70). Null when the payload failed the
+       * consistency guard (a functionCall part with no paired functionResponse must
+       * never be persisted — it would 400 every later turn of the thread).
+       */
+      rawPayload?: Content | null;
+    } & FacilitatorTerminal)
+  | ({
+      type: 'error';
+      /** The text for the user. */
+      data: string;
+      failure: FacilitatorFailure;
+    } & FacilitatorTerminal);
 
 /**
  * Format tool result for Gemini's functionResponse
@@ -487,7 +510,7 @@ export async function* runFacilitator(
   // Get the last user message to send
   const lastMessage = messageHistory[messageHistory.length - 1];
   if (!lastMessage || lastMessage.role !== 'user') {
-    yield { type: 'error', data: 'No user message to process' };
+    yield { type: 'error', data: 'No user message to process', failure: { condition: 'NoUserMessage' } };
     return;
   }
 
@@ -560,7 +583,7 @@ export async function* runFacilitator(
   // and counters only.
   const logEscalatedAnswer = () => {
     if (!useInklingRung || inklingPrimary) return;
-    console.warn('[facilitator] escalated request answered', {
+    logLine('warn', '[facilitator] escalated request answered', {
       ...currentProvenance(),
       escalation: inklingRescueUsed ? 'terminal-error rescue' : 'empty-final ladder',
       elapsedMs: Date.now() - startTime,
@@ -603,14 +626,12 @@ export async function* runFacilitator(
     const orphanCallCount = parts.filter((p) => p.functionCall).length;
     if (orphanCallCount > 0) {
       const summary = { orphanCallCount, iterations, toolCallCount: tracker.history.length };
-      console.error(
+      logLine(
+        'error',
         '[facilitator] final turn carries functionCall parts — persisting null instead (issue #70)',
         summary
       );
-      Sentry.captureMessage('facilitator final rawPayload functionCall desync', {
-        level: 'error',
-        extra: summary,
-      });
+      diagnostic('facilitator final rawPayload functionCall desync', 'error', summary);
       return null;
     }
     return { role: 'model', parts };
@@ -635,11 +656,8 @@ export async function* runFacilitator(
         toolCallCount: tracker.history.length,
         degradedCount,
       };
-      console.warn('[facilitator] request-budget short-circuit', summary);
-      Sentry.captureMessage('facilitator request-budget short-circuit', {
-        level: 'warning',
-        extra: summary,
-      });
+      logLine('warn', '[facilitator] request-budget short-circuit', summary);
+      diagnostic('facilitator request-budget short-circuit', 'warning', summary);
     };
 
     const synthesisHistory = userMessageInHistory
@@ -678,12 +696,11 @@ export async function* runFacilitator(
         }
       }
     } catch (error) {
-      console.error('Facilitator synthesis error:', error);
-      Sentry.captureException(error);
       logShortCircuit('error');
       yield {
         type: 'error',
         data: BUDGET_ERROR_MESSAGE,
+        failure: { error },
         toolCalls: collectedToolCalls(),
         provenance: currentProvenance(),
       };
@@ -703,6 +720,7 @@ export async function* runFacilitator(
       yield {
         type: 'error',
         data: BUDGET_ERROR_MESSAGE,
+        failure: { condition: 'SynthesisIncomplete' },
         toolCalls: collectedToolCalls(),
         provenance: currentProvenance(),
       };
@@ -877,39 +895,21 @@ export async function* runFacilitator(
             if (inklingAvailable && emptyFinalRetries >= MAX_EMPTY_FINAL_RETRIES && !useInklingRung) {
               // The same-model retry also produced a degenerate final — leave Vertex (#79).
               useInklingRung = true;
-              // Engagement breadcrumb for measuring the rung (issue #74). No PII:
-              // counters and finishReason only, never query text.
-              Sentry.addBreadcrumb({
-                category: 'inkling',
-                level: 'warning',
-                message: 'empty-final ladder escalated to Inkling fallback rung (#74)',
-                data: {
-                  emptyFinalRetries,
-                  iterations,
-                  toolCallCount: tracker.history.length,
-                  finishReason,
-                },
-              });
             }
             const retrySummary = {
               ...summary,
               nextModel: useInklingRung ? config.inkling.model : currentModel,
             };
-            console.warn('[facilitator] empty final completion — retrying', retrySummary);
-            Sentry.captureMessage('facilitator empty final completion (retrying)', {
-              level: 'warning',
-              extra: retrySummary,
-            });
+            logLine('warn', '[facilitator] empty final completion — retrying', retrySummary);
+            diagnostic('facilitator empty final completion (retrying)', 'warning', retrySummary);
             continue;
           }
-          console.error('[facilitator] empty final completion — failing', summary);
-          Sentry.captureMessage('facilitator empty final completion', {
-            level: 'error',
-            extra: summary,
-          });
+          logLine('error', '[facilitator] empty final completion — failing', summary);
+          diagnostic('facilitator empty final completion', 'error', summary);
           yield {
             type: 'error',
             data: finishReason === 'SAFETY' ? SAFETY_BLOCKED_ERROR_MESSAGE : EMPTY_ANSWER_ERROR_MESSAGE,
+            failure: { condition: finishReason === 'SAFETY' ? 'SafetyBlocked' : 'EmptyFinalCompletion' },
             toolCalls: collectedToolCalls(),
             provenance: currentProvenance(),
           };
@@ -1104,33 +1104,22 @@ export async function* runFacilitator(
       ) {
         inklingRescueUsed = true;
         useInklingRung = true;
-        // Same no-PII breadcrumb shape as the #74 ladder engagement but a DISTINCT
-        // message, so ladder-engagements and error-rescues stay separable in Sentry.
-        // The error text is provider-generated (never query text); truncated anyway.
+        // A recovery that is the designed path: a diagnostic event, not a report.
+        // Counters and the error's name and code only, never its text.
         const rescueSummary = {
           elapsedMs: Date.now() - startTime,
           iterations,
           toolCallCount: tracker.history.length,
-          error: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+          error: errorShape(error),
         };
-        console.warn('[facilitator] terminal Gemini error — rescuing on Inkling', rescueSummary);
-        Sentry.addBreadcrumb({
-          category: 'inkling',
-          level: 'warning',
-          message: 'terminal Gemini error rescued on Inkling (#79)',
-          data: rescueSummary,
-        });
-        Sentry.captureMessage('facilitator terminal Gemini error rescued on Inkling', {
-          level: 'warning',
-          extra: rescueSummary,
-        });
+        logLine('warn', '[facilitator] terminal Gemini error — rescuing on Inkling', rescueSummary);
+        diagnostic('facilitator terminal Gemini error rescued on Inkling', 'warning', rescueSummary);
         continue;
       }
-      console.error('Facilitator error:', error);
-      Sentry.captureException(error);
       yield {
         type: 'error',
         data: userFacingModelError(error),
+        failure: { error },
         toolCalls: collectedToolCalls(),
         provenance: currentProvenance(),
       };
@@ -1142,6 +1131,7 @@ export async function* runFacilitator(
   yield {
     type: 'error',
     data: 'Maximum iterations reached',
+    failure: { condition: 'MaxIterations' },
     toolCalls: collectedToolCalls(),
     provenance: currentProvenance(),
   };

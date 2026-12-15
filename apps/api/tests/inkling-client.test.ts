@@ -410,12 +410,9 @@ describe('streamInkling', () => {
     // Internal thoughts still never cross.
     expect(JSON.stringify(body.messages)).not.toContain('INTERNAL THOUGHT');
     // Recovery is flagged, no PII (counters only).
-    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
-      expect.objectContaining({
-        category: 'inkling',
-        message: expect.stringContaining('synthesized assistant tool_call'),
-        data: { synthesizedCallCount: 1 },
-      })
+    expect(console.warn).toHaveBeenCalledWith(
+      '[inkling] synthesized assistant tool_call for orphaned functionResponse (issue #81)',
+      { synthesizedCallCount: 1 }
     );
   });
 

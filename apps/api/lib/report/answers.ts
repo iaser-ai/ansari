@@ -27,6 +27,17 @@ import type { Place } from './places';
  */
 export type Failure = ({ error: unknown } | { condition: string; code?: string | number }) & ReportOptions;
 
+/**
+ * The failure of an engine `error` event, as a route reports it. The event's
+ * type requires the field; an event built without one (a test fixture, which
+ * nothing typechecks) is reported as a named condition.
+ */
+export function engineFailure(
+  failure: { error: unknown } | { condition: string } | undefined
+): { error: unknown } | { condition: string } {
+  return failure ?? { condition: 'FacilitatorErrorWithoutCause' };
+}
+
 /** The statuses a failure answer has. */
 export type FailureStatus = 500 | 502 | 503;
 
