@@ -51,3 +51,12 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   `apps/eval` reads this service's log lines by fixed phrase, so those phrases are kept
   byte for byte and the module writes through the live `console`. Also: caught failures
   that answer no 5xx get a place and the floor; name and code are passed only as tokens.
+
+## 2026-12-15 — merged develop (77adc145, #478 Google and Apple sign-in)
+
+- Clean merge, no conflicts. Checked against the spec: `apps/api/src`, `apps/api/lib` and
+  `apps/eval` are untouched; `apps/auth/src/server-errors.ts` is untouched and
+  `SERVER_ERROR_EVENT_WINDOW` is still one minute. apps/auth gained more callers of the
+  reporter (the social sign-in route) and one more user of the fixed-window tally, all
+  importing from the same two files, so the shared-package move stays imports-only there.
+  No spec change needed.
