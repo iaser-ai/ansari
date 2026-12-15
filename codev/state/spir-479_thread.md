@@ -315,3 +315,66 @@ Issue #479: apps/api reports every caught 5xx to Sentry, one scrubbed shape for 
   nothing under `apps/auth` or `packages/`; both passed in the phase 2 check and in CI.
 - Not added to the baseline, not skipped. The check was run again unchanged and passed
   (build, tests). The architect was told. To be named under Flaky Tests in the review.
+
+## 2026-12-15 — phase 4: the route wrapper and the answer helper
+
+- New in `apps/api/lib/report/`: `route.ts` (`withReporting`), `answers.ts`
+  (`failureAnswer`, `isFailureAnswer`), `unreported.ts` (the counter, a leaf). `index.ts`
+  gained a per-request tally of reports (`countingReports`, an `AsyncLocalStorage`), which
+  the wrapper reads when the answer leaves.
+- Adopted by 13 route files, 15 handlers: `health`, `v2/_diag/client-ip`,
+  `v2/admin/stats`, `v2/app-check`, `v2/feedback`, `v2/preferences` (2),
+  `v2/request_password_reset`, `v2/reset_password`, `v2/users/login`, `logout`, `me` (2),
+  `refresh_token`, `register`. No `console.*` and no `safeErrorMeta` call is left in them.
+- `PLACES`: 15 route places, one shared place (`auth-service`), one place for a caught
+  failure that answers no 5xx (`account-delete auth-pending`).
+- Choices made while building:
+  - `failureAnswer(place, failure, as, text)`: `failure` is `{ error }` or
+    `{ condition, code? }`, and carries the log line's fixed text and fields (`logAs`,
+    `fields`), so each route's line keeps the text it has. `as` names the shape with the
+    pins' own words (`detail`, `error-string`, `openai-error`, `status-only`,
+    `sse-error-event`, `appended-text`); a status is one of 500, 502, 503.
+  - The 503 a `/v2/users` layer route answers when apps/auth cannot answer is reported at
+    the one shared place `auth-service`, by every route alike, so an outage is one event
+    in a window. The routes call the helper with `LEGACY_DETAIL.unavailable`;
+    `lib/auth-service/legacy.ts` is not touched in this phase (it is phase 7's), so its
+    `unavailableResponse` has no caller among these routes now. Phase 7 decides what it
+    becomes; said to the architect.
+  - Login's 503 for a profile that could not be resolved has no error value in the route
+    today; it is reported as the named condition `ProfileUnavailable` at the same place.
+  - Two caught failures that answer no 5xx are in these files and report now: the auth
+    half of an account deletion (its own place), and a reset request that failed for a
+    reason other than an outage (the route's place; the answer is still success).
+  - The wrapper keeps a handler that answers without a promise as it is: the diagnostic
+    route is synchronous and its existing test calls it so.
+  - Next's own thrown control flow (redirect, not-found, a bail-out of static rendering)
+    passes through the wrapper untouched, by Next's `unstable_rethrow`.
+  - The pins see the event through a spy on Sentry's `captureException`
+    (`tests/failure-answers/sentry-spy.ts`), with the clock moved past the window before
+    each test. A pin with a place also asserts the wrapper's fallback did not fire.
+- Existing test files changed: 0 for a moved `console` or Sentry assertion (none of the
+  suites of these routes needed one: `tests/api/feedback.test.ts` reads the code off the
+  line, which is still there). Changed otherwise: the three pin files of these groups (one
+  mock line each), the pins' `harness.ts`, `answers.ts` and `inventory.pins.test.ts` (the
+  place), and `tests/report/report.test.ts` (the places test now also requires entries).
+  No assertion on a status, body or stream was edited.
+- Tests: `tests/report/route.test.ts` (new, 40). With the module's suite and the pins: 12
+  files, 158 tests pass. Also green: the suites of these routes, the source scans,
+  `tests/contract/` (hashes untouched), the Sentry suites, `tsc --noEmit`, `eslint .`
+  (0 errors), `ansari-eval` typecheck, `next build`.
+- Reverts, each red then green (those 12 files):
+  - the helper does not report: 32 failed;
+  - login answers its 500 by hand, not through the helper: 1 failed (its pin: the
+    wrapper's fallback fired);
+  - the admin statistics handler unwrapped: 1 failed (its escaped-error test);
+  - restored: 158 of 158 pass. Nothing of a revert is left.
+- The two tests this machine cannot run, and how the wrapper keeps what they assert:
+  - `tests/cors/cors.test.ts` finds each route's methods by the text
+    `export (async function|function|const) <METHOD>`, which `export const GET =
+    withReporting(…)` matches; the CORS headers come from `next.config.ts`, and the wrapper
+    returns the handler's own response object, adding and removing nothing.
+  - The guarded-handler case of `tests/auth/layer.test.ts` finds guarded files by the text
+    `requireUser(request)` / `requireAdmin(request)` (the bodies are unchanged) and calls
+    each export with a request and a context; the wrapper passes both through and returns
+    the helper's 401 as it is. Run here from a temporary copy with the path separator
+    normalised (deleted after): it passes, with the wrapped handlers in it.
