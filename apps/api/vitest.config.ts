@@ -6,6 +6,9 @@ export default defineConfig({
     environment: 'node',
     include: ['**/*.test.ts', '**/*.test.tsx'],
     exclude: ['node_modules', '.next'],
+    // #479: fails a test in which a wrapped handler answered a 5xx without the
+    // reporting helper. It loads lib/report/unreported.ts only (see the file).
+    setupFiles: ['./tests/setup/unreported-guard.ts'],
     // Issues #292/#290: vitest's defaults (5 s per test, 10 s per hook) are a
     // load-dependent coin flip for CPU-bound work this suite does on purpose —
     // a pglite WASM cold start per file (plus every migration in the parity

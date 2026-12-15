@@ -36,6 +36,7 @@ import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
 import { onRequestError } from '../../src/instrumentation';
 import { middleware } from '../../src/middleware';
 import { captureException, reportedPlaces } from '../failure-answers/sentry-spy';
+import { expectUnreportedAnswers } from '../setup/unreported-guard';
 
 const MARKER = ['planted', 'marker', 'text'].join('-');
 const WINDOW_MS = 60_000;
@@ -219,8 +220,11 @@ describe('a route exported through the wrapper', () => {
   });
 });
 
+// The suite guard (tests/setup/unreported-guard.ts) fails a test in which such
+// an answer is made; each case below that makes one on purpose says how many.
 describe('withReporting: a 5xx answer the reporter was not told about', () => {
   it('is returned as it is, reported as UnreportedServerError with its status, and counted', async () => {
+    expectUnreportedAnswers(1);
     const answer = NextResponse.json({ detail: 'Something failed' }, { status: 503 });
     const handler = withReporting(PLACE, async () => answer);
 
@@ -243,6 +247,7 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
   });
 
   it.each([500, 502, 599])('covers every status from 500 to 599 (%i)', async (status) => {
+    expectUnreportedAnswers(1);
     const handler = withReporting(PLACE, async () => new Response(null, { status }));
     await handler();
     expect(unreportedCount()).toBe(countBefore + 1);
@@ -250,6 +255,7 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
   });
 
   it('is counted each time, also when the floor holds its event back', async () => {
+    expectUnreportedAnswers(2);
     const handler = withReporting(PLACE, async () => new Response(null, { status: 500 }));
     await handler();
     await handler();
@@ -259,6 +265,7 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
   });
 
   it('from a handler without a promise, is still seen, and the answer comes back without one', () => {
+    expectUnreportedAnswers(1);
     const answer = new Response(null, { status: 500 });
     const handler = withReporting(PLACE, () => answer);
 
@@ -280,6 +287,7 @@ describe('withReporting: a 5xx answer the reporter was not told about', () => {
   });
 
   it('one request reporting does not cover another that runs beside it', async () => {
+    expectUnreportedAnswers(1);
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const reporting = withReporting(OTHER_PLACE, async () => {

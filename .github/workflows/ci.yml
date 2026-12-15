@@ -282,10 +282,10 @@ jobs:
 
       # This step exists for @ansari/types specifically — the one package under
       # packages/ with NO consumer, so it sits outside every app's dependency closure
-      # and no `--filter <app>...` can reach it. `./packages/*` now puts four packages
-      # in scope (eslint-config, tsconfig, types, auth); the tasks that RUN are the
-      # lint+typecheck of the two that define them — @ansari/types and @ansari/auth —
-      # so expect "4 packages in scope, 4 tasks".
+      # and no `--filter <app>...` can reach it. `./packages/*` now puts five packages
+      # in scope (eslint-config, tsconfig, types, auth, server-errors); the tasks that RUN
+      # are the lint+typecheck of the three that define them — @ansari/types, @ansari/auth
+      # and @ansari/server-errors — so expect "5 packages in scope, 6 tasks".
       #
       # @ansari/auth is picked up here incidentally (lint+typecheck only); its test AND
       # build coverage live in the dedicated `auth` job above via `ansari-auth...`. The
