@@ -20,6 +20,8 @@
         ".env.ci",
         "$TURBO_ROOT$/packages/auth/drizzle/**",
         "$TURBO_ROOT$/packages/auth/tests/helpers/**",
+        // The social suites (#466) sign their tokens with packages/auth's test keys.
+        "$TURBO_ROOT$/packages/auth/tests/social/**",
         "$TURBO_ROOT$/apps/frontend/lib/auth/**",
         "$TURBO_ROOT$/apps/frontend/lib/api/wire-schemas.ts",
         "$TURBO_ROOT$/apps/frontend/vendor/api-client-react/custom-fetch.ts",

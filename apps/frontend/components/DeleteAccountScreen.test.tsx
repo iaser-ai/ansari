@@ -42,7 +42,20 @@ const auth = vi.hoisted(() => ({
   deleteAccount: vi.fn(),
 }));
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ ...auth.state, deleteAccount: auth.deleteAccount }),
+  useAuth: () => ({
+    ...auth.state,
+    deleteAccount: auth.deleteAccount,
+    freshAccountToken: vi.fn(async () => 'jwt'),
+    checkSession: vi.fn(async () => {}),
+  }),
+}));
+// These are the deletion's rules without Apple: no Apple sheet on this
+// platform (DeleteAccountScreen.apple.test.tsx covers the Apple step).
+vi.mock('@/lib/auth/apple-code', () => ({
+  APPLE_REVOKE_CLIENT: null,
+  appleCodeOffered: () => false,
+  requestAppleCode: vi.fn(),
+  prepareAppleCode: vi.fn(),
 }));
 
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';

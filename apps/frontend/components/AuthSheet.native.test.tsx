@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+/**
+ * The sign-in card on iOS and Android (#466, spec section 5): the native
+ * cells of the button table, live since phase 6. Platform.OS is set per
+ * test; the provider modules are stood in for at their boundary.
+ * The set-up mirrors AuthSheet.providers.test.tsx.
+ */
+
+const os = vi.hoisted(() => ({ value: 'ios' }));
+vi.mock('react-native', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-native')>();
+  return {
+    ...actual,
+    Platform: {
+      ...actual.Platform,
+      get OS() {
+        return os.value;
+      },
+    },
+  };
+});
+
+vi.mock('react-native-reanimated', async () => {
+  const { Text, View } = await import('react-native');
+  const chain = (): unknown => new Proxy({}, { get: () => () => chain() });
+  return {
+    default: { View, Text },
+    FadeIn: chain(),
+    ReduceMotion: { System: 'system' },
+    Easing: { bezier: () => () => 0 },
+    cubicBezier: () => 'ease-out',
+    useAnimatedStyle: (fn: () => object) => fn(),
+  };
+});
+vi.mock('react-native-keyboard-controller', () => ({
+  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 } }),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
+vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
+vi.mock('@/components/PressableScale', async () => {
+  const { Pressable } = await import('react-native');
+  return { PressableScale: Pressable };
+});
+vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
+vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
+// By default the sheet is gone the moment it closes. With `leaving` set it
+// stays mounted after closing, as the real `Sheet` does through its exit
+// animation, until `exit()` (its `onExited`).
+const sheet = vi.hoisted(() => ({ leaving: false, exited: null as null | (() => void) }));
+vi.mock('@/components/Sheet', () => ({
+  Sheet: ({
+    open,
+    header,
+    children,
+    onExited,
+  }: {
+    open: boolean;
+    header: React.ReactNode;
+    children: React.ReactNode;
+    onExited?: () => void;
+  }) => {
+    sheet.exited = onExited ?? null;
+    return open || sheet.leaving ? (
+      <div data-testid="sheet" data-open={String(open)}>
+        {header}
+        {children}
+      </div>
+    ) : null;
+  },
+}));
+
+const auth = vi.hoisted(() => ({
+  login: vi.fn(async () => {}),
+  register: vi.fn(async () => {}),
+  loginAsGuest: vi.fn(async () => {}),
+  submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
+}));
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }));
+
+const apple = vi.hoisted(() => ({
+  prepareAppleSignIn: vi.fn(),
+  startAppleSignIn: vi.fn(),
+}));
+vi.mock('@/lib/auth/providers/apple', () => apple);
+
+const google = vi.hoisted(() => ({
+  googleSignIn: {} as Record<string, unknown>,
+}));
+vi.mock('@/lib/auth/providers/google', () => google);
+
+import { AuthSheet } from '@/components/AuthSheet';
+import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
+
+const start = vi.fn(async () => ({ kind: 'token', token: 'native.google', nonce: 'z'.repeat(64) }));
+
+beforeEach(() => {
+  google.googleSignIn = { kind: 'promise', start };
+});
+
+afterEach(() => {
+  act(() => closeAuthSheet());
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+function raise() {
+  render(<AuthSheet />);
+  act(() => openAuthSheet('login'));
+}
+
+function configure(env: Record<string, string>) {
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+}
+
+const ALL = {
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'web.apps.googleusercontent.com',
+  EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'ios.apps.googleusercontent.com',
+  EXPO_PUBLIC_APPLE_SERVICES_ID: 'chat.ansari.web',
+  EXPO_PUBLIC_APPLE_SIGN_IN: 'true',
+};
+
+const shown = () => ({
+  apple: screen.queryByTestId('auth-apple') !== null,
+  google: screen.queryByTestId('auth-google') !== null,
+  gis: screen.queryByTestId('gis-button') !== null,
+});
+
+describe('iOS', () => {
+  beforeEach(() => {
+    os.value = 'ios';
+  });
+
+  it('everything set: Apple, then our own Google button (never the web one)', () => {
+    configure(ALL);
+    raise();
+    expect(shown()).toEqual({ apple: true, google: true, gis: false });
+  });
+
+  it('Guideline 4.8: without EXPO_PUBLIC_APPLE_SIGN_IN=true, no Google either', () => {
+    configure({ ...ALL, EXPO_PUBLIC_APPLE_SIGN_IN: 'false' });
+    raise();
+    expect(shown()).toEqual({ apple: false, google: false, gis: false });
+    expect(screen.queryByTestId('auth-divider')).toBeNull();
+  });
+
+  it('Apple without Google is allowed; a blank iOS client id hides Google', () => {
+    configure({ ...ALL, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: '   ' });
+    raise();
+    expect(shown()).toEqual({ apple: true, google: false, gis: false });
+  });
+
+  it('Google’s button starts the native attempt and posts its token', async () => {
+    configure(ALL);
+    raise();
+    fireEvent.click(screen.getByTestId('auth-google'));
+    await waitFor(() => expect(auth.submitProviderToken).toHaveBeenCalledWith('google', { token: 'native.google', nonce: 'z'.repeat(64) }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ googleIosClientId: 'ios.apps.googleusercontent.com' }));
+  });
+
+  it('Apple’s button starts the native attempt', async () => {
+    apple.startAppleSignIn.mockResolvedValueOnce({ kind: 'canceled' });
+    configure(ALL);
+    raise();
+    fireEvent.click(screen.getByTestId('auth-apple'));
+    await waitFor(() => expect(apple.startAppleSignIn).toHaveBeenCalledTimes(1));
+    expect(auth.submitProviderToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('Android', () => {
+  beforeEach(() => {
+    os.value = 'android';
+  });
+
+  it('never Apple; Google with the web client id', () => {
+    configure(ALL);
+    raise();
+    expect(shown()).toEqual({ apple: false, google: true, gis: false });
+  });
+
+  it('no web client id: no button, no rule', () => {
+    configure({ ...ALL, EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: '' });
+    raise();
+    expect(shown()).toEqual({ apple: false, google: false, gis: false });
+    expect(screen.queryByTestId('auth-divider')).toBeNull();
+  });
+});

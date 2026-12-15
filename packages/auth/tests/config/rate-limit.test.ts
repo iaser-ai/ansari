@@ -8,7 +8,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAuth, schema, type Auth, type Db } from '../../src/index';
-import { DEFAULT_RULE, ROUTER_RULES } from '../../src/limits';
+import { DEFAULT_RULE, ROUTER_RULES, SIGN_IN_SOCIAL_PER_IP, SIGN_IN_SOCIAL_REFUSED_PER_IP } from '../../src/limits';
 import { drizzleFor, migrate, setAuthEnv } from '../helpers/auth-db';
 import { BASE, call, type CallOptions } from '../helpers/http';
 
@@ -55,9 +55,15 @@ describe('rate-limit configuration', () => {
     });
   });
 
-  it('switches the router limiter off on exactly the paths the layer calls', () => {
-    expect(Object.keys(ROUTER_RULES).sort()).toEqual(Object.keys(LAYER_CALLS).sort());
-    for (const rule of Object.values(ROUTER_RULES)) expect(rule).toBe(false);
+  it('switches the router limiter off on exactly the paths the layer calls, and has one per-IP rule, for /sign-in/social (#466)', () => {
+    const { '/sign-in/social': social, ...layer } = ROUTER_RULES;
+    expect(Object.keys(layer).sort()).toEqual(Object.keys(LAYER_CALLS).sort());
+    for (const rule of Object.values(layer)) expect(rule).toBe(false);
+    // The layer never calls /sign-in/social; the app does, directly (S6).
+    expect(Object.keys(LAYER_CALLS)).not.toContain('/sign-in/social');
+    expect(social).toEqual(SIGN_IN_SOCIAL_PER_IP);
+    expect(SIGN_IN_SOCIAL_PER_IP).toEqual({ window: 60, max: 60 });
+    expect(SIGN_IN_SOCIAL_REFUSED_PER_IP).toEqual({ window: 60, max: 10 });
   });
 
   it('reads the client IP from x-real-ip only, with no trusted proxies', () => {

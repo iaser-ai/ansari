@@ -166,6 +166,18 @@
     "NEXT_RUNTIME",
     "RESEND_API_KEY",
     "SENTRY_DSN",
+    // Google and Apple ID-token sign-in (#466), apps/auth only, in packages/auth's
+    // Zod schema. Public client ids; undeclared, a configured provider would be
+    // invisible to tasks and absent from the cache key.
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_IOS_CLIENT_ID",
+    "GOOGLE_ANDROID_CLIENT_ID",
+    "APPLE_CLIENT_ID",
+    "APPLE_APP_BUNDLE_IDENTIFIER",
+    // Apple revocation at account deletion (#466, S10), apps/auth only.
+    "APPLE_TEAM_ID",
+    "APPLE_KEY_ID",
+    "APPLE_PRIVATE_KEY",
     // Build-time only, consumed by withSentryConfig (not by our source) for
     // source-map uploads during `next build`. Documented in
     // docs/self-hosting.md; invisible to any grep of our own code.

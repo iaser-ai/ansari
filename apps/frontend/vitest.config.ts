@@ -28,6 +28,10 @@ export default defineConfig({
       'constants/**/*.test.{ts,tsx}',
       // Build scripts (plain Node ESM, e.g. the Dockerfile.web env guard).
       'scripts/**/*.test.mjs',
+      // Whole-app scans and bundle checks (#466).
+      'tests/**/*.test.{ts,tsx}',
+      // The app config (#466): app.config.ts over app.json.
+      'app.config.test.ts',
     ],
   },
 });

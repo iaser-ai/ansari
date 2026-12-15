@@ -92,6 +92,16 @@ describe('getAuthAccount', () => {
     expect(seen[0].headers.authorization).toBe('Bearer subject-jwt');
   });
 
+  it("a /me body with apps/auth's apple_linked (#466) gives the same object as before: the field never leaves apps/api", async () => {
+    const id = randomUUID();
+    reply = { status: 200, body: account(id) };
+    const before = await getAuthAccount(id, 'x');
+    reply = { status: 200, body: account(id, { apple_linked: true }) };
+    const withField = await getAuthAccount(id, 'x');
+    expect(withField).toEqual(before);
+    expect(withField).not.toHaveProperty('apple_linked');
+  });
+
   it('401 (the session ended) and 404 (no such user) are null', async () => {
     for (const status of [401, 404]) {
       reply = { status };
