@@ -57,6 +57,8 @@ export const PLACES = Object.freeze({
   requireUser: 'require-user',
   /** apps/auth could not answer an admin request's role check. */
   requireAdmin: 'require-admin',
+  /** An error escaped the service-wide middleware, before any route handler ran. */
+  middleware: 'middleware',
 
   // Caught failures that answer no 5xx.
   /** The auth half of an account deletion failed; it is retried later. */

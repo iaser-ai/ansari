@@ -45,5 +45,5 @@ pinGroup('shared-helpers', {
     getAuthAccount.mockRejectedValue(new AuthServiceUnavailableError(503));
     return errorOf(requireAdmin(signedIn()));
   },
-  'legacy-unavailable-503': async () => unavailableResponse(),
+  'legacy-unavailable-503': async () => unavailableResponse({ error: new AuthServiceUnavailableError(503) }),
 });

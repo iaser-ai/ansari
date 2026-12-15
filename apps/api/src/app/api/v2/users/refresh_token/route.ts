@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, mintJwt } from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
@@ -39,12 +39,11 @@ export const POST = withReporting(PLACES.usersRefreshTokenPost, async function P
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Token refresh: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Token refresh: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     return failureAnswer(
       PLACES.usersRefreshTokenPost,

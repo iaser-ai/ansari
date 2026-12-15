@@ -12,15 +12,29 @@ const requireAdmin = vi.fn();
 vi.mock('@/lib/auth/require-admin', () => ({ requireAdmin: (...args: unknown[]) => requireAdmin(...args) }));
 vi.mock('@/lib/db/stats', () => ({}));
 
+// The real limiter, with a fault a test can plant in it.
+const limiter = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
+vi.mock('@/lib/ip-rate-limit', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/ip-rate-limit')>();
+  return {
+    ...real,
+    limitByIp: (...args: Parameters<typeof real.limitByIp>) => {
+      if (limiter.fault) throw limiter.fault;
+      return real.limitByIp(...args);
+    },
+  };
+});
+
 import { NextRequest, NextResponse } from 'next/server';
 import { notFound, redirect } from 'next/navigation';
 
 import { isBuiltHere, isReported, report, resetReportFloor } from '@/lib/report';
 import { failureAnswer, isFailureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
-import { UNREPORTED_SERVER_ERROR, unreportedCount, withReporting } from '@/lib/report/route';
+import { UNREPORTED_SERVER_ERROR, unreportedCount, withReporting, withReportingSync } from '@/lib/report/route';
 import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
 import { onRequestError } from '../../src/instrumentation';
+import { middleware } from '../../src/middleware';
 import { captureException, reportedPlaces } from '../failure-answers/sentry-spy';
 
 const MARKER = ['planted', 'marker', 'text'].join('-');
@@ -71,6 +85,7 @@ beforeEach(() => {
   countBefore = unreportedCount();
 });
 afterEach(() => {
+  limiter.fault = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -508,6 +523,91 @@ describe('failureAnswer: one call reports and builds the answer', () => {
   it('a response it did not build is not marked', () => {
     expect(isFailureAnswer(NextResponse.json({ detail: 'x' }, { status: 500 }))).toBe(false);
     expect(isFailureAnswer(undefined)).toBe(false);
+  });
+});
+
+describe('withReportingSync: the wrapper of a function that answers without a promise', () => {
+  it('passes its arguments through and returns the answer itself, never a promise', () => {
+    const answer = NextResponse.next();
+    const seen: unknown[] = [];
+    const wrapped = withReportingSync(PLACES.middleware, (a: string, b: number) => {
+      seen.push(a, b);
+      return answer;
+    });
+
+    expect(wrapped('x', 2)).toBe(answer);
+    expect(seen).toEqual(['x', 2]);
+    expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('an error that escapes is reported once at the place, and rethrown scrubbed and marked', () => {
+    const wrapped = withReportingSync(PLACES.middleware, (): Response => {
+      throw failure();
+    });
+
+    let thrown: unknown;
+    try {
+      wrapped();
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(isBuiltHere(thrown)).toBe(true);
+    expect((thrown as Error).message).toBe(`${PLACES.middleware} (code 57P01)`);
+    expect((thrown as Error).cause).toBeUndefined();
+    expect(reportedPlaces()).toEqual([PLACES.middleware]);
+    expect(lines).toEqual([['error', `${PLACES.middleware} failed:`, { name: 'Error', code: '57P01' }]]);
+    expect(JSON.stringify([(thrown as Error).stack, captureException.mock.calls, lines])).not.toContain(MARKER);
+    expect(unreportedCount()).toBe(countBefore);
+  });
+
+  it('an error already scrubbed by a wrapper further in is rethrown as it is, with no second report', () => {
+    const inner = withReportingSync(PLACE, (): Response => {
+      throw failure();
+    });
+    const outer = withReportingSync(PLACES.middleware, () => inner());
+
+    let thrown: unknown;
+    try {
+      outer();
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect((thrown as Error).message).toBe(`${PLACE} (code 57P01)`);
+    expect(reportedPlaces()).toEqual([PLACE]);
+  });
+});
+
+describe('the middleware, exported through the wrapper', () => {
+  const request = () => new NextRequest('http://localhost/api/v2/threads', { headers: { 'x-real-ip': '203.0.113.9' } });
+
+  it('answers as before, without a promise, and reports nothing', () => {
+    const answer = middleware(request());
+
+    expect(answer).toBeInstanceOf(NextResponse);
+    expect(answer.headers.get('x-middleware-next')).toBe('1');
+    expect(reportedPlaces()).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('an error escaping the limiter is reported at the middleware\'s place and leaves scrubbed', () => {
+    limiter.fault = failure();
+
+    let thrown: unknown;
+    try {
+      middleware(request());
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(thrown).not.toBe(limiter.fault);
+    expect(isBuiltHere(thrown)).toBe(true);
+    expect((thrown as Error).message).toBe('middleware (code 57P01)');
+    expect(reportedPlaces()).toEqual(['middleware']);
+    expect(lines).toEqual([['error', 'middleware failed:', { name: 'Error', code: '57P01' }]]);
+    expect(JSON.stringify([(thrown as Error).stack, captureException.mock.calls, lines])).not.toContain(MARKER);
   });
 });
 

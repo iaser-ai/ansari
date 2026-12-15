@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, requestPasswordReset, tooManyRequestsResponse } from '@/lib/auth-service/legacy';
+import { requestPasswordReset, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { report } from '@/lib/report';
-import { failureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 
@@ -43,12 +42,11 @@ export const POST = withReporting(PLACES.requestPasswordResetPost, async functio
     // An outage is the same for every address, so the 503 tells nothing about
     // which exist; the layer never lets a dead apps/auth look like success.
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Request password reset: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Request password reset: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     report(PLACES.requestPasswordResetPost, error, { logAs: 'Request password reset error:' });
   }

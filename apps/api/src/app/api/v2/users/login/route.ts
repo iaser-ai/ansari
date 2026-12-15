@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveUser } from '@/lib/auth/resolve-user';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, mintJwt, signIn, tooManyRequestsResponse } from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, signIn, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
@@ -40,12 +40,11 @@ export const POST = withReporting(PLACES.usersLoginPost, async function POST(req
 
     const resolved = await resolveUser(result.userId, accessToken);
     if (resolved.kind === 'unavailable') {
-      return failureAnswer(
-        PLACES.authService,
-        { error: resolved.error, logAs: 'Login: apps/auth unavailable', fields: { status: resolved.error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error: resolved.error,
+        logAs: 'Login: apps/auth unavailable',
+        fields: { status: resolved.error.status },
+      });
     }
     // An account apps/api refuses (a tombstone, an email conflict) cannot log in.
     if (resolved.kind === 'refused') return createErrorResponse(LEGACY_DETAIL.invalidCredentials, 401);
@@ -60,12 +59,11 @@ export const POST = withReporting(PLACES.usersLoginPost, async function POST(req
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Login: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Login: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     return failureAnswer(
       PLACES.usersLoginPost,

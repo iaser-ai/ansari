@@ -6,7 +6,7 @@ import { users } from '@/db/schema';
 import { insertAppUserRow } from '@/lib/db/users';
 import { CLIENT_HEADER, getClientId } from '@/lib/attribution';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, mintJwt, signUp, tooManyRequestsResponse } from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, signUp, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
@@ -83,12 +83,11 @@ export const POST = withReporting(PLACES.usersRegisterPost, async function POST(
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Registration: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Registration: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     // Reported as its name and code only: a driver error can embed the email or a hash.
     return failureAnswer(

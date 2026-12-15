@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, resetPassword, tooManyRequestsResponse } from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, resetPassword, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
@@ -47,12 +47,11 @@ export const POST = withReporting(PLACES.resetPasswordPost, async function POST(
     return NextResponse.json({ status: 'success' });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Reset password: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Reset password: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     return failureAnswer(
       PLACES.resetPasswordPost,

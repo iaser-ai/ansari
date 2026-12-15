@@ -73,7 +73,7 @@ const postMcp = () => mcpPost(jsonRequest('/api/v2/mcp-complete', 'POST', QUESTI
 
 pinGroup('service-key', {
   'completions-503-key': () => {
-    checkApiKey.mockResolvedValue({ verdict: 'unverified' });
+    checkApiKey.mockResolvedValue({ verdict: 'unverified', failure: { condition: 'KeyVerifyUnavailable' } });
     return postCompletions();
   },
   'completions-503-model': () => {

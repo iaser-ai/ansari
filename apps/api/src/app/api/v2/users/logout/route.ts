@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, bearerToken } from '@/lib/auth/require-user';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import { LEGACY_DETAIL, revokeSessions } from '@/lib/auth-service/legacy';
+import { revokeSessions, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
 import { failureAnswer } from '@/lib/report/answers';
 import { PLACES } from '@/lib/report/places';
@@ -23,12 +23,11 @@ export const POST = withReporting(PLACES.usersLogoutPost, async function POST(re
     return NextResponse.json({ message: 'Successfully logged out' });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      return failureAnswer(
-        PLACES.authService,
-        { error, logAs: 'Logout: apps/auth unavailable', fields: { status: error.status } },
-        { shape: 'detail', status: 503 },
-        LEGACY_DETAIL.unavailable
-      );
+      return unavailableResponse({
+        error,
+        logAs: 'Logout: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
     return failureAnswer(
       PLACES.usersLogoutPost,

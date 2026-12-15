@@ -305,6 +305,7 @@ export const PLACE_OF: Record<string, string> = {
   'request-reset-503': PLACES.authService,
   'reset-500': PLACES.resetPasswordPost,
   'reset-503': PLACES.authService,
+  'legacy-unavailable-503': PLACES.authService,
   'health-503': PLACES.healthGet,
   'threads-list-500': PLACES.threadsGet,
   'threads-create-500': PLACES.threadsPost,

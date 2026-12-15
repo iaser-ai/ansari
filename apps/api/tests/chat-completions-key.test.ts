@@ -452,11 +452,13 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
     expect(verdictLines()).toEqual([{ verdict: 'unverified' }]);
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[api-key] chat-completions key verify unavailable', { status });
-    // The 503 is reported at the key-verify place, as a named condition: every
-    // event sent for it carries that place and nothing of the request.
-    expect(consoleSpies[2]).toHaveBeenCalledTimes(1);
-    expect(consoleSpies[2]).toHaveBeenCalledWith('service-key verify failed:', { name: 'KeyVerifyUnavailable' });
+    // The 503 is reported at the key-verify place, as a named condition: one
+    // line, with apps/auth's status, and every event sent for it carries that
+    // place and nothing of the request. The gate writes no line of its own.
+    expect(consoleSpies[1]).not.toHaveBeenCalled();
+    expect(consoleSpies[2].mock.calls).toEqual([
+      ['[api-key] chat-completions key verify unavailable', { name: 'KeyVerifyUnavailable' }, { status }],
+    ]);
     expect(captureException).toHaveBeenCalledTimes(1);
     const [error, hint] = captureException.mock.calls[0];
     expect((error as Error).name).toBe('KeyVerifyUnavailable');
@@ -479,8 +481,8 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     expect((await call()).status).toBe(503);
     expect(captureException).toHaveBeenCalledTimes(1);
     expect(consoleSpies[2].mock.calls).toEqual([
-      ['service-key verify failed:', { name: 'KeyVerifyUnavailable' }],
-      ['service-key verify failed:', { name: 'KeyVerifyUnavailable' }],
+      ['[api-key] chat-completions key verify unavailable', { name: 'KeyVerifyUnavailable' }, { status: 500 }],
+      ['[api-key] chat-completions key verify unavailable', { name: 'KeyVerifyUnavailable' }, { status: 500 }],
     ]);
 
     vi.setSystemTime(start.getTime() + 60_000);
@@ -493,15 +495,15 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     });
   });
 
-  it('a network error → 503, the status null in the warning', async () => {
+  it('a network error → 503, the status null on the line', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
     const res = await call();
     expect(res.status).toBe(503);
     expect(res.json).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
-    expect(consoleSpies[1]).toHaveBeenCalledWith('[api-key] chat-completions key verify unavailable', {
-      status: null,
-    });
+    expect(consoleSpies[2].mock.calls).toEqual([
+      ['[api-key] chat-completions key verify unavailable', { name: 'KeyVerifyUnavailable' }, { status: null }],
+    ]);
   });
 
   it(`apps/auth slower than ${AUTH_SERVICE_TIMEOUT_MS} ms → 503 at the timeout, not before`, async () => {
@@ -548,17 +550,39 @@ describe('apps/auth gives no usable answer (scenario 15)', () => {
     expect(res.json).toStrictEqual(UNAVAILABLE);
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
-    expect(consoleSpies[2]).toHaveBeenCalledWith('[api-key] chat-completions key check failed', {
-      name: 'RangeError',
-    });
-    // Two events until the key gate hands its failure to the reporter: the gate's own, then the 503's at its place.
-    expect(captureException).toHaveBeenCalledTimes(2);
-    expect(captureException.mock.calls[1][1]).toStrictEqual({
-      level: 'error',
-      tags: { 'server-error': 'service-key verify' },
-      extra: { suppressed: 0 },
-    });
-    expect(captureException.mock.calls[0][0]).toBeInstanceOf(RangeError);
+    expect(consoleSpies[2].mock.calls).toEqual([['[api-key] chat-completions key check failed', { name: 'RangeError' }]]);
+    // One event: the gate hands its failure to the route, which reports it with the 503 at the key-verify place.
+    expect(captureException).toHaveBeenCalledTimes(1);
+    const [error, hint] = captureException.mock.calls[0];
+    expect((error as Error).name).toBe('RangeError');
+    expect((error as Error).message).toBe('service-key verify');
+    expect(hint).toStrictEqual({ level: 'error', tags: { 'server-error': 'service-key verify' }, extra: { suppressed: 0 } });
+  });
+
+  it('a failure of the check that holds the key: the key is in no line, no event and no answer', async () => {
+    // The error carries the caller's key in its message, its cause and a property of its own.
+    fetchMock.mockImplementation(async () => ({
+      get status(): number {
+        throw Object.assign(new RangeError(`no status for ${KEY}`, { cause: new Error(KEY) }), { bearer: KEY });
+      },
+    }));
+    const res = await call();
+    expect(res.status).toBe(503);
+    expect(res.json).toStrictEqual(UNAVAILABLE);
+    expect(captureException).toHaveBeenCalledTimes(1);
+    const [error, hint] = captureException.mock.calls[0];
+    const sent = error as Error & Record<string, unknown>;
+    expect(sent.cause).toBeUndefined();
+    const everything = JSON.stringify([
+      res.json,
+      ...consoleSpies.map((spy) => spy.mock.calls),
+      setTag.mock.calls,
+      captureMessage.mock.calls,
+      { name: sent.name, message: sent.message, stack: sent.stack, own: { ...sent } },
+      hint,
+    ]);
+    expect(everything).toContain('service-key verify');
+    expect(everything).not.toContain(KEY);
   });
 });
 
@@ -574,18 +598,18 @@ describe('apps/auth is not configured on this server (AUTH_URL and its companion
     expect(fetchMock).not.toHaveBeenCalled();
     await expectNothingPersisted();
     expect(verdictsRecorded()).toEqual(['unverified']);
-    expect(consoleSpies[2]).toHaveBeenCalledWith(
-      '[api-key] chat-completions key check failed: apps/auth is not configured (AUTH_URL and its companions)',
-      { name: 'Error' }
-    );
-    // Two events until the key gate hands its failure to the reporter: the gate's own, then the 503's at its place.
-    expect(captureException).toHaveBeenCalledTimes(2);
-    expect(captureException.mock.calls[1][1]).toStrictEqual({
-      level: 'error',
-      tags: { 'server-error': 'service-key verify' },
-      extra: { suppressed: 0 },
-    });
-    expect(String((captureException.mock.calls[0][0] as Error).message)).toMatch(/^apps\/auth is not configured: set AUTH_URL/);
+    expect(consoleSpies[2].mock.calls).toEqual([
+      [
+        '[api-key] chat-completions key check failed: apps/auth is not configured (AUTH_URL and its companions)',
+        { name: 'Error' },
+      ],
+    ]);
+    // One event, at the key-verify place; the line above says what is missing.
+    expect(captureException).toHaveBeenCalledTimes(1);
+    const [error, hint] = captureException.mock.calls[0];
+    expect((error as Error).name).toBe('Error');
+    expect((error as Error).message).toBe('service-key verify');
+    expect(hint).toStrictEqual({ level: 'error', tags: { 'server-error': 'service-key verify' }, extra: { suppressed: 0 } });
   });
 
   it('no bearer → 401, as on a configured server', async () => {
@@ -848,22 +872,19 @@ describe('attribution (scenario 20)', () => {
     expect(await threadClients()).toEqual([{ client: KEY_CLIENT }]);
     const messages = await client.query('SELECT DISTINCT client FROM messages');
     expect(messages.rows).toEqual([{ client: KEY_CLIENT }]);
-    expect(captureMessage).toHaveBeenCalledTimes(1);
-    expect(captureMessage).toHaveBeenCalledWith('chat-completions client mismatch', {
-      level: 'warning',
-      tags: { client: KEY_CLIENT, header_client: 'muslimpedia' },
-    });
+    // The whole event: its message, its level and exactly these two tags, no extra.
+    expect(captureMessage.mock.calls).toStrictEqual([
+      ['chat-completions client mismatch', { level: 'warning', tags: { client: KEY_CLIENT, header_client: 'muslimpedia' } }],
+    ]);
     expect(setTag).not.toHaveBeenCalledWith('client', 'muslimpedia');
   });
 
   it('a malformed header → one warning tagged invalid, the raw value never sent, no invalid-header event', async () => {
     const res = await call({ clientHeader: '<script>RAWMARKER</script>' });
     expect(res.status).toBe(200);
-    expect(captureMessage).toHaveBeenCalledTimes(1);
-    expect(captureMessage).toHaveBeenCalledWith('chat-completions client mismatch', {
-      level: 'warning',
-      tags: { client: KEY_CLIENT, header_client: 'invalid' },
-    });
+    expect(captureMessage.mock.calls).toStrictEqual([
+      ['chat-completions client mismatch', { level: 'warning', tags: { client: KEY_CLIENT, header_client: 'invalid' } }],
+    ]);
     expect(JSON.stringify([captureMessage.mock.calls, setTag.mock.calls])).not.toContain('RAWMARKER');
     expect(await threadClients()).toEqual([{ client: KEY_CLIENT }]);
   });

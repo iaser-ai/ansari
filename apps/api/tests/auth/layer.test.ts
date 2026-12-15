@@ -521,11 +521,37 @@ describe('the machine callers, both directions', () => {
     expect(existsSync(path.resolve(__dirname, '../../middleware.ts'))).toBe(false);
     const importsOf = (file: string) =>
       [...readFileSync(path.resolve(__dirname, '../..', file), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1]).sort();
-    expect(importsOf('src/middleware.ts')).toEqual(['@/lib/config', '@/lib/ip-rate-limit', 'next/server', 'next/server']);
-    expect(importsOf('lib/ip-rate-limit.ts')).toEqual(['./cors-headers', './rate-limit', 'next/server', 'node:crypto']);
+    // Since #479 the middleware is exported through the reporting wrapper and
+    // the limiter writes its one log line through the report module, so both
+    // lists name it. The rule this pin protects is unchanged, and the report
+    // module is held to it below: it logs and sends events, and nothing in it
+    // authenticates, calls a service or reads a token.
+    expect(importsOf('src/middleware.ts')).toEqual([
+      '@/lib/config',
+      '@/lib/ip-rate-limit',
+      '@/lib/report/places',
+      '@/lib/report/route',
+      'next/server',
+      'next/server',
+    ]);
+    expect(importsOf('lib/ip-rate-limit.ts')).toEqual(['./cors-headers', './rate-limit', './report', 'next/server', 'node:crypto']);
+    expect(importsOf('lib/report/route.ts')).toEqual(['./answers', './index', './places', './unreported', './unreported', 'next/navigation']);
+    expect(importsOf('lib/report/answers.ts')).toEqual(['../error-response', './index', './places', 'next/server']);
+    expect(importsOf('lib/report/index.ts')).toEqual(['../log', './places', '@ansari/server-errors', '@sentry/nextjs', 'node:async_hooks']);
+    expect(importsOf('lib/report/places.ts')).toEqual([]);
+    expect(importsOf('lib/report/unreported.ts')).toEqual([]);
     expect(importsOf('lib/rate-limit.ts')).toEqual(['next/server', 'node:net']);
     expect(importsOf('lib/cors-headers.ts')).toEqual([]);
-    for (const file of ['src/middleware.ts', 'lib/ip-rate-limit.ts', 'lib/rate-limit.ts']) {
+    for (const file of [
+      'src/middleware.ts',
+      'lib/ip-rate-limit.ts',
+      'lib/rate-limit.ts',
+      'lib/report/route.ts',
+      'lib/report/answers.ts',
+      'lib/report/index.ts',
+      'lib/report/places.ts',
+      'lib/report/unreported.ts',
+    ]) {
       const source = readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
       expect(source).not.toMatch(/\bfetch\(|jose|jwtVerify|verifyServiceKey|authServiceFetch/);
     }
