@@ -66,3 +66,10 @@
 - **Checks:** full frontend vitest 1155/1155 (93 files), then 9 i18n tests after the split;
   `tsc` clean; eslint has no new warnings; `turbo run build typecheck` for ansari-frontend passed
   from a deleted generated file.
+- **Architect (10:01), the phase 5 switch, final.** Fail closed, with no
+  `EXPO_PUBLIC_I18N_ALL_LANGUAGES`:
+  - native shows drafts only when `__DEV__`, or when `Updates.channel` is `development` or
+    `preview`; an empty or unknown channel shows none;
+  - web shows drafts only on the staging API host or a localhost dev server;
+  - the staging host is one named constant beside `PRODUCTION_API_HOSTS`;
+  - at phase 5 this is written into the plan and into the spec's "development flag" wording.
