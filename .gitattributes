@@ -1,0 +1,15 @@
+# Every text file is LF in the working tree, whatever the developer's
+# core.autocrlf is. Several suites hash or string-match checked-in files
+# (apps/api/tests/contract/contract-frozen.test.ts and the *-docs tests), so a
+# CRLF checkout fails them on Windows while CI, on Linux, passes (#449).
+* text=auto eol=lf
+
+# Binary: never converted, never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff2 binary
+*.pdf binary
+*.zip binary

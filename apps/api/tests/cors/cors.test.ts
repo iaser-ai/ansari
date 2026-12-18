@@ -91,6 +91,10 @@ let server: NextTestServer;
 
 beforeAll(async () => {
   server = await startNextServer();
+  // Warm the dev server before the first test (#449): the first request pays
+  // for compiling /instrumentation and /middleware, which under a full parallel
+  // run on Windows can outlast a test's own budget. The hook has 120 s.
+  await fetch(server.url + '/api/health').then((res) => res.arrayBuffer());
 }, 120_000);
 
 afterAll(async () => {
