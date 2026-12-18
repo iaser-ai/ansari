@@ -56,6 +56,7 @@ import Animated, {
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
 import { isolateText, useLanguage, useT } from '@/lib/i18n';
+import { pinTextDirection } from '@/lib/pin-direction';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -800,6 +801,9 @@ export function Sidebar({
                   // makes.
                   const gestures = drawer && Platform.OS !== 'web';
                   const swipedOpen = revealed === item.id;
+                  // A title is the reader's own question: it reads in
+                  // its own script's direction, not the interface's.
+                  const titlePin = pinTextDirection(item.title);
                   const row = (
                     // The row and its actions button are siblings, not nested:
                     // a button inside a button is invalid HTML, and RNW renders
@@ -873,6 +877,7 @@ export function Sidebar({
                         >
                           <Text
                             numberOfLines={1}
+                            {...titlePin.props}
                             style={[
                               styles.rowText,
                               {
@@ -883,8 +888,10 @@ export function Sidebar({
                                   ? fonts.bodyMedium
                                   : fonts.body,
                               },
+                              titlePin.style,
                             ]}
                           >
+                            {titlePin.mark}
                             {item.title}
                           </Text>
                         </View>

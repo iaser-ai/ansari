@@ -17,6 +17,7 @@ import { withAlpha } from '@/lib/color';
 import { openExternalLink } from '@/lib/link';
 import { heading } from '@/lib/semantics';
 import { answerDirection, isMostlyArabic, splitArabicRuns } from '@/lib/script';
+import { pinDirection, type Direction } from '@/lib/pin-direction';
 import {
   parseAnswer,
   type Block,
@@ -87,7 +88,10 @@ import { RADIUS, rounded } from '@/constants/radius';
  * translation sharing a block with the Arabic it translates was set
  * right-to-left. Arabic inside a left-to-right block still reads
  * right-to-left within the line; that much the bidi algorithm does on
- * its own once the block's direction is fixed.
+ * its own once the block's direction is fixed. The answer's root is
+ * pinned the same way, so its layout (a list's markers, a quotation's
+ * rule, a table's columns) runs in the answer's direction, whichever
+ * way the interface around it reads.
  *
  * Text selection: `user-select` inherits on the web and a selectable
  * <Text> carries down to its children on native, so `selectable` on
@@ -133,7 +137,19 @@ export function AnswerProse({
     linkHint: t('answer:opensInBrowser'),
   };
 
-  return <>{renderBlocks(blocks, ctx, 0)}</>;
+  // The answer's own direction lays out everything inside it — a list's
+  // hanging markers, a quotation's rule — so an answer reads the same in
+  // either interface: `direction` for native layout, `dir` on the web,
+  // where it also scopes each block's `start` and `end`.
+  return (
+    <View
+      testID="answer-root"
+      {...(Platform.OS === 'web' ? { dir: direction } : null)}
+      style={{ direction }}
+    >
+      {renderBlocks(blocks, ctx, 0)}
+    </View>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -169,34 +185,6 @@ interface Ctx {
    * not drawn again inside the text the box holds.
    */
   pinnedMarkers: ReadonlySet<number>;
-}
-
-type Direction = 'ltr' | 'rtl';
-
-/**
- * What pins a root <Text> to a base direction, per platform.
- *
- * The web takes the `dir` attribute (react-native-web otherwise writes
- * `dir="auto"`), iOS takes `writingDirection`, and Android takes
- * neither, so there the block opens with an invisible directional mark,
- * which its first-strong-character rule then reads. Copy and Share use
- * the message's own text, so the mark never leaves the screen.
- */
-function pinDirection(direction: Direction): {
-  props: object;
-  style: TextStyle | null;
-  mark: string | null;
-} {
-  return {
-    props: Platform.OS === 'web' ? { dir: direction } : {},
-    style: Platform.OS === 'ios' ? { writingDirection: direction } : null,
-    mark:
-      Platform.OS === 'android'
-        ? direction === 'ltr'
-          ? '\u200E'
-          : '\u200F'
-        : null,
-  };
 }
 
 /**
@@ -470,7 +458,6 @@ function renderBlock(
   const size = bodySize(desktop, ctx.width);
   const leading = answerLeading(desktop, ctx.width);
   const pinned = pinDirection(ctx.direction);
-  const rtl = ctx.direction === 'rtl';
 
   switch (block.type) {
     case 'paragraph':
@@ -572,33 +559,31 @@ function renderBlock(
           {block.items.map((item, i) => (
             <View
               key={i}
-              style={[
-                styles.listRow,
-                rtl && styles.listRowRtl,
-                i > 0 && styles.listRowGap,
-              ]}
+              style={[styles.listRow, i > 0 && styles.listRowGap]}
             >
-              <Text
-                selectable={ctx.selectable}
-                {...pinned.props}
-                style={[
-                  styles.listMarker,
-                  rtl && styles.listMarkerRtl,
-                  pinned.style,
-                  {
-                    fontSize: block.ordered ? size * 0.92 : size * 0.9,
-                    lineHeight: leading,
-                    color: withAlpha(colors.foreground, 0.62),
-                    fontFamily: block.ordered ? fonts.proseMedium : fonts.prose,
-                  },
-                ]}
-              >
-                {block.ordered
-                  ? `${block.start + i}.`
-                  : depth > 0
-                    ? '\u25E6'
-                    : '\u2022'}
-              </Text>
+              <View style={styles.listMarker}>
+                <Text
+                  selectable={ctx.selectable}
+                  {...pinned.props}
+                  style={[
+                    pinned.style,
+                    {
+                      fontSize: block.ordered ? size * 0.92 : size * 0.9,
+                      lineHeight: leading,
+                      color: withAlpha(colors.foreground, 0.62),
+                      fontFamily: block.ordered
+                        ? fonts.proseMedium
+                        : fonts.prose,
+                    },
+                  ]}
+                >
+                  {block.ordered
+                    ? `${block.start + i}.`
+                    : depth > 0
+                      ? '\u25E6'
+                      : '\u2022'}
+                </Text>
+              </View>
               <View style={styles.listContent}>
                 {renderBlocks(item.blocks, ctx, depth + 1)}
               </View>
@@ -620,9 +605,8 @@ function renderBlock(
         <View
           key={key}
           style={[
-            rtl ? styles.quoteRtl : styles.quote,
-            rtl ? { borderRightColor: rule } : { borderLeftColor: rule },
-            { marginTop: first ? 0 : 20 },
+            styles.quote,
+            { borderStartColor: rule, marginTop: first ? 0 : 20 },
           ]}
         >
           {renderBlocks(block.blocks, ctx, depth)}
@@ -1084,8 +1068,8 @@ const styles = StyleSheet.create({
   // middles.
   pillRow: {
     position: 'absolute',
-    left: 12,
-    right: 12,
+    start: 12,
+    end: 12,
     bottom: -PILL_HEIGHT / 2,
     height: PILL_HEIGHT,
     flexDirection: 'row',
@@ -1165,34 +1149,25 @@ const styles = StyleSheet.create({
   listRowGap: {
     marginTop: 7,
   },
-  // The hanging indent: a fixed, right-aligned marker column, so a
-  // wrapped line begins under the first word rather than under the
-  // bullet, and two-digit numbers stay aligned with single digits.
+  // The hanging indent: a fixed marker column, its markers set against
+  // the text, so a wrapped line begins under the first word rather than
+  // under the bullet, and two-digit numbers stay aligned with single
+  // digits. The row and the column's end follow the answer's direction,
+  // so a right-to-left answer hangs its markers on the right. The marker
+  // is aligned by its box (`alignItems`), not by `textAlign`: the
+  // platforms disagree on whether a physical `textAlign` follows a
+  // subtree's direction, and Yoga's `flex-end` does on all three.
   listMarker: {
     minWidth: 17,
-    marginRight: 9,
-    textAlign: 'right',
-  },
-  // An answer that reads right-to-left hangs its markers on the right.
-  listRowRtl: {
-    flexDirection: 'row-reverse',
-  },
-  listMarkerRtl: {
-    marginRight: 0,
-    marginLeft: 9,
-    textAlign: 'left',
+    marginEnd: 9,
+    alignItems: 'flex-end',
   },
   listContent: {
     flex: 1,
   },
   quote: {
-    borderLeftWidth: 2,
-    paddingLeft: 16,
-    marginBottom: 5,
-  },
-  quoteRtl: {
-    borderRightWidth: 2,
-    paddingRight: 16,
+    borderStartWidth: 2,
+    paddingStart: 16,
     marginBottom: 5,
   },
   codeBlock: {
@@ -1229,13 +1204,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tableCellGap: {
-    paddingRight: 14,
+    paddingEnd: 14,
   },
   tableCellText: {
     fontFamily: fonts.prose,
   },
-  // The stacked form: one record per row, each field a label hanging to
-  // the left of its value, records parted by a hairline.
+  // The stacked form: one record per row, each field a label hanging
+  // before its value, records parted by a hairline.
   tableRecordGap: {
     borderTopWidth: StyleSheet.hairlineWidth,
     marginTop: 12,
@@ -1247,13 +1222,13 @@ const styles = StyleSheet.create({
   },
   tableFieldLabel: {
     flex: 0.72,
-    paddingRight: 12,
+    paddingEnd: 12,
   },
   tableFieldValue: {
     flex: 1,
   },
   // A break between passages, not a divider: short, centred, and set
-  // apart from the left-aligned hairline that opens the footnotes.
+  // apart from the start-aligned hairline that opens the footnotes.
   rule: {
     width: 64,
     height: StyleSheet.hairlineWidth,

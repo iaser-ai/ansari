@@ -391,3 +391,48 @@ review tooling and the selector. Production looks the same: `offered.json` is `{
 
 Checks: `tsc` clean; frontend vitest 1326/1326 in 104 files; ESLint: no warnings in the 31 files
 this phase touches.
+
+## Phase 6: answers pin their own layout direction (2026-12-19)
+
+- **Answer root.** `AnswerProse` wraps its blocks in a View (`answer-root`) carrying
+  `direction: answerDirection(content)` (native layout) and `dir` (web). On the web this matters
+  more than it looks: react-native-web compiles a logical style to a physical side by its locale
+  context, and only an element with `dir` (or `lang`) opens a new context
+  (`createElement` wraps it in a `LocaleProvider`). So the root's `dir` is what makes `paddingStart`
+  inside the answer resolve by the answer's direction, not the page's.
+- **Hand flips retired.** `quote`/`quoteRtl` → one `quote` (`borderStartWidth`, `paddingStart`,
+  `borderStartColor`); `listRowRtl` (`row-reverse`) and `listMarkerRtl` gone. The marker column
+  is now a View (`minWidth 17`, `marginEnd 9`, `alignItems: 'flex-end'`) around the marker text,
+  not a physical `textAlign`: the platforms disagree on whether a physical `textAlign` follows a
+  subtree's direction (iOS Fabric maps Left/Right to NSTextAlignmentLeft/Right as is; Android's
+  `getTextAlignment` swaps by `isRTL`), and Yoga's `flex-end` follows direction on all three.
+  Also logical: the scripture pill row (`start/end: 12`), table cell gap and stacked-field label
+  (`paddingEnd`). Code blocks keep `dir="ltr"`.
+- **`lib/pin-direction.ts`** (new): `pinDirection` moved out of `AnswerProse`, plus
+  `pinTextDirection(text)` for the reader's own words: `dir="auto"` on the web, the text's
+  `answerDirection` as `writingDirection` on iOS and as the leading mark on Android. Used by
+  `AskedQuestion` and the sidebar thread titles. On the web both already got `dir="auto"` from
+  react-native-web, so nothing changes there.
+- `AnswerMessage`, `CitationChip`, `FootnoteGroup`: no physical sites beyond symmetric hit
+  areas, which the scan does not flag; nothing to convert. The answer's footer (sources, Copy,
+  Share) stays interface chrome and follows the interface.
+- **Scan:** the `AnswerProse.tsx` whole-file exemption is removed; 2 exemptions left (brass glint,
+  edge-swipe strip).
+- **Tests:** `AnswerProse.test.tsx` "layout direction (#499 phase 6)": Arabic answer → root
+  `dir`/`direction` rtl, quote rule and padding on the right from logical classes
+  (`r-borderInlineStartWidth`, `r-paddingInlineStart`), marker gap on the left from
+  `r-marginInlineEnd`, `align-items: flex-end`, list row `row`, no `*-reverse` anywhere; English
+  the mirror; the Arabic answer gives the same layout under an rtl and an ltr ancestor; an
+  English answer stays ltr under an rtl ancestor; code stays ltr. Mutation-checked: dropping the
+  root pin fails all four layout cases; putting the quote/marker back to physical fails them and
+  the scan. `lib/pin-direction.test.ts`: per-platform pins. The block helper in the test now
+  skips the root (`[dir]:not([data-testid="answer-root"])`).
+- **Web before/after** (English interface): phase 5 export vs phase 6 export, a real staging
+  thread's messages replaced in the browser by a fixture (Arabic answer with quote, heading and
+  numbered list; English answer with a scripture box, bullets and a quote; Arabic thread title),
+  desktop 1440 and phone 390. 5 pairs, **0 differing pixels** each (ImageMagick AE, no fuzz).
+  Images in scratch only (`~/.cache/spir-499-scratch/out-p6-{before,after}/`), none committed.
+- **Owed:** the iOS Simulator and native iOS/Android images for this phase; asked of the
+  architect with the stage 2 native runs.
+
+Checks: `tsc` clean; frontend vitest 1337/1337 in 105 files.

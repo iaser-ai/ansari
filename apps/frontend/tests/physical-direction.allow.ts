@@ -14,16 +14,14 @@
  * Each carries the same comment at the place. Symmetric hit areas
  * (`hitSlop={{ left: 4, right: 4, … }}`) are not directional and not
  * flagged, so `AnswerMessage`, `CitationChip` and `FootnoteGroup` need no
- * entry yet.
+ * entry. An answer has none either: its layout is logical, run in the
+ * answer's own direction (`AnswerProse` pins its root).
  */
 export type Exemption = {
   file: string;
   text?: string;
   reason: string;
 };
-
-const PHASE_6 =
-  "phase 6 converts the answer: its direction follows the answer's script, not the interface";
 
 export const EXEMPTIONS: Exemption[] = [
   {
@@ -36,5 +34,4 @@ export const EXEMPTIONS: Exemption[] = [
     text: "left: 0",
     reason: "the right-to-left stage flips the drawer, its swipe and this strip together",
   },
-  { file: "components/AnswerProse.tsx", reason: PHASE_6 },
 ];
