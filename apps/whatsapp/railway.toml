@@ -19,6 +19,13 @@
 #               answers /whatsapp/v2. Repointing production is the cutover step,
 #               done with the owner's go-ahead.
 #
+# Watch paths (verified against the dashboard on 2026-12-18): staging listed only
+# `/apps/whatsapp/**`, so a push touching only `packages/**` or the lockfile was
+# skipped and the service kept running the old shared code, with no error. It now
+# carries the six patterns below, the same set production already had. Railway
+# stores them with a leading slash; this file writes them without one, as
+# `repoWiring.test.ts` asserts.
+#
 # Production: this service must run with ENVIRONMENT=production, which is the only
 # environment that answers messages with no prefix. Order of the Meta steps: subscribe
 # the production WhatsApp account to the staging (or development) Meta app only once
