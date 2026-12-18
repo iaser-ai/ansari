@@ -24,8 +24,23 @@ The phases follow the three stages:
 
 Stage 1 ends at phase 4 and is **reviewable and shippable on its own**: no visible change, no
 native module, and OTA-safe. At the end of phase 4 I will tell the architect that stage 1 is
-ready, so a stage 1 PR can be opened then if they want one. Otherwise all phases are commits in
-one PR, per the protocol.
+ready. **Stage 1 is its own PR, opened and merged before phase 5 starts** (architect's
+instruction). Under porch it works like this:
+
+1. Phases 1–4 are built and committed on `builder/spir-499` as usual, each with `porch done`.
+2. After phase 4's `porch done`, I push the phase 4 head to a separate branch,
+   `builder/spir-499-stage1` (`git push origin HEAD:builder/spir-499-stage1`). I open a PR from it
+   to `develop`, titled "[Spec 499] Stage 1: English catalogue and logical styles (no visible
+   change)". I record it with `porch done 499 --pr <N> --branch builder/spir-499-stage1` and tell
+   the architect.
+3. I do not merge it. Porch hands a merge task only at the project's end, so a mid-flight merge
+   is the human's word, carried out by whoever the architect names. Until it is merged I do not
+   start phase 5, and say so in my thread.
+4. Once it is merged, I bring `builder/spir-499` up to date with `git fetch origin develop && git
+   merge origin/develop` (a merge, no rebase, so porch's recorded commits stay valid). Then I
+   start phase 5.
+5. The project's final PR is from `builder/spir-499`, as porch expects. It shows only stages 2
+   and 3, because stage 1 is already in `develop`.
 
 **What the merged PR ships to readers:** stage 1's catalogue and styles (no visible change), and
 the machinery for every language. **No new language is offered**, because `offered.json` stays
@@ -745,7 +760,17 @@ the **same role names and every call site**, and changes only what a name resolv
   names when `I18nManager.isRTL` is true. Native direction only changes across a reload, and
   after phase 7's cold-start reconciliation `isRTL` equals the interface direction, so the map is
   constant for the run. Arabic and Urdu share the Naskh faces, so direction alone picks the map.
-  Latin text inside an Arabic interface falls back to the system Latin face.
+  **What a reader sees for Latin text inside the Arabic interface on native.** I checked the
+  `@expo-google-fonts` files themselves, by reading their `cmap` tables:
+  `NotoSansArabic_400Regular.ttf`/`600SemiBold.ttf` (0.4.3) and
+  `NotoNaskhArabic_400Regular.ttf`/`600SemiBold.ttf` (0.4.5) each carry all 52 Latin letters A–Z
+  and a–z, the 10 ASCII digits, and 256 Arabic code points. So there is no fallback to the
+  system face. An English thread title in the Arabic sidebar, the word "Ansari", or an email
+  address is set in **Noto Sans Arabic's own Latin glyphs** (body roles), or Noto Naskh Arabic's
+  (display roles). That is Noto's Latin design, close in weight and size to Inter but not Inter.
+  On the web, the `unicode-range` scope keeps Latin in Inter and Literata, so the two platforms
+  differ here. Both are recorded in the review, and the phase 8 screenshot set includes an English
+  thread title in the Arabic sidebar on web and native so the owner can see it.
 - **What doesn't change:** the `prose*` roles, which answers use, and `fonts.arabic` (Amiri) stay
   as they are in every language. The interface never changes how an answer is set. The About
   page's reading text uses `prose*`, so its Arabic glyphs fall back to the system face; that is
@@ -861,12 +886,12 @@ and the development flag shows every language.
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| No Mac, Android SDK or idb on this machine; native and iOS-Simulator checks can't run here | Certain | High | Native builds through the existing EAS workflows (`eas-build.yml`). iOS Simulator + idb runs on the Mac Tower. I will ask the architect at plan approval how to reach it. Phases 3 and 5–8 do not pass until those images exist |
-| Hermes lacks `Intl.PluralRules`, so English plurals break on device in stage 1 | Medium | High | Polyfill in phase 1, and the polyfill path is unit-tested with `PluralRules` deleted. Verified on native in the phase 3 check |
-| iOS swaps `textAlign: 'left'` under RTL and Android doesn't | High | Medium | No physical `textAlign` survives phase 4 (scan). Native RTL check in phase 6 |
+| No Mac, Android SDK or idb on this machine; native and iOS-Simulator checks can't run here | Certain | High | Native builds through the existing EAS workflows (`eas-build.yml`). iOS Simulator + idb runs on the Mac Tower. How these checks are run is the owner's decision, put to them with this plan. Phases 4 and 6–9 do not pass until those images exist |
+| Hermes lacks `Intl.PluralRules`, so English plurals break on device in stage 1 | Medium | High | Polyfill in phase 1, and the polyfill path is unit-tested with `PluralRules` deleted. Verified on native in the phase 4 stage 1 check |
+| iOS swaps `textAlign: 'left'` under RTL and Android doesn't | High | Medium | No physical `textAlign` survives phase 4 (scan); `textStart`/`textEnd` are settled on device in phase 7's native RTL check |
 | `I18nManager.forceRTL` before a failed save leaves mixed state | Low | High | Order: save, then `forceRTL`, then reload. Unit-tested |
 | A literal escapes the catalogue | Medium | Low | Negative-tested scan. Review list for later additions |
-| i18next's types don't reject missing interpolation values | Medium | Low | Template-literal wrapper in `useT()`, proven by the type test |
+| Typed interpolation can't be read from JSON (`resolveJsonModule` widens values) | Certain | Low | Generated literal types (`gen-i18n-types.mjs` in `gen:types`), proven by the type test (phase 1) |
 | `lib/auth/api.ts` grows an import outside apps/auth's turbo inputs | Low | Medium | `api.ts` names keys as literals and imports nothing new. The apps/auth test already fails on an out-of-input import |
 | The OS flips the layout for an unoffered RTL language (a device set to Arabic) | Medium | High | `supportsRTL: false` (no `allowRTL`); direction only by `forceRTL`; cold-start reconciliation; prebuild pins in `app.config.test.ts` |
 | A live web direction switch leaves a Reanimated worklet on the old direction | Medium | Medium | Manual check in phase 7: live switch, then open the drawer |
