@@ -45,7 +45,7 @@ instruction). Under porch it works like this:
 **What the merged PR ships to readers:** stage 1's catalogue and styles (no visible change), and
 the machinery for every language. **No new language is offered**, because `offered.json` stays
 `{"en": {}}` until the owner's reviewer clears a language's drafts. That clearing is a later
-commit, per language. The development flag shows all eight for verification.
+commit, per language. The draft switch (phase 5) shows all eight for verification.
 
 Verified facts this plan relies on:
 
@@ -426,8 +426,8 @@ deploy.
 
 The app resolves its language at start, saves the reader's choice on the device, and offers
 only languages whose drafts are cleared. This phase is still left-to-right only: no non-English
-language is offered yet, so production looks the same, and the selector is reachable under the
-development flag.
+language is offered yet, so production looks the same, and the selector is reachable where the
+draft switch shows drafts.
 
 #### Files to Create / Modify
 
@@ -464,10 +464,23 @@ development flag.
   the title `common.selectLanguage`. A same-direction choice applies at once and is saved.
   Direction changes arrive in phase 7.
 - `apps/frontend/components/Sidebar.tsx`: a "Language" row in the footer, rendered only when more
-  than one language is offered, or when `EXPO_PUBLIC_I18N_ALL_LANGUAGES=1` (the development flag).
-- No `turbo.json` change: `globalEnv` already declares `EXPO_PUBLIC_*`, which covers
-  `EXPO_PUBLIC_I18N_ALL_LANGUAGES` in strict mode and in the cache key. Nothing needs it on
-  `scripts/check-web-env.mjs`'s required list.
+  than one language is offered, or where the draft switch shows drafts.
+- **The draft switch** (agreed with the architect at phase 5, replacing the planned
+  `EXPO_PUBLIC_I18N_ALL_LANGUAGES`; fail closed, no variable to set):
+  - `lib/i18n/drafts-rule.ts` (pure): native shows drafts only when `__DEV__`, or when
+    `Updates.channel` is `development` or `preview`; an empty, missing or unknown channel shows
+    none. Web shows drafts only in a bundle whose API host is the staging host, or on a page served
+    from localhost;
+  - the staging host is one named constant, `STAGING_API_HOST`, beside `PRODUCTION_API_HOSTS` in
+    `scripts/check-web-env.mjs`; the app's copy is the host of `DEFAULT_API_URL`, pinned equal by
+    `drafts-rule.test.ts`;
+  - `lib/i18n/drafts.ts` / `drafts.web.ts` read it at boot (`expo-updates` by `import()`; a failure
+    shows none);
+  - showing drafts lists every language with a catalogue in the selector and lets a saved choice
+    select one; the device's language still selects only an offered language;
+  - `drafts-rule.test.ts` negative-tests production, an unknown host, an empty and a missing
+    channel, and look-alike hosts.
+- No `turbo.json` change and no new environment variable.
 - `apps/frontend/scripts/import-legacy-locales.mjs` (new; run by hand, never by CI or tests):
   - reads `legacy/frontend-app/src/i18n/locales/<legacyCode>/*.json`;
   - for each key in a mapping table (`scripts/legacy-map.json`: spec Appendix B's A and B rows,
@@ -517,7 +530,7 @@ development flag.
 - [ ] `i18n-catalogue.test.ts` is negative-tested: a fixture language with a draft key that is
   marked offered fails, a placeholder mismatch fails, and an offered language with a missing key
   not in its review list fails.
-- [ ] The production build shows no Language row; with the flag, it shows English only.
+- [ ] The production build shows no Language row; where the draft switch shows drafts, it shows English only.
 - [ ] The release note says this phase adds a native module (`expo-localization`): from here on,
   shipping needs a store build. Following the #466/#428 lessons, `tests/native-lazy-imports.test.ts`
   and `bundle-providers.test.ts` still pass.
@@ -586,7 +599,7 @@ jsdom component tests as above. Manual: the image set above.
 
 The interface mirrors right-to-left on the web and on native, with the reload rules and the
 explicit flips, and carries a complete Arabic catalogue. Arabic is offered to readers only when
-its review clears; until then, the development flag shows it.
+its review clears; until then, the draft switch (phase 5) shows it.
 
 #### Files to Create / Modify
 
@@ -880,7 +893,7 @@ Catalogue test and unit tests as above; manual checks per platform as above.
 **After phase 9, the owner's review.** `locales/review/*.md` (spec Appendix A as completed) goes
 to the reviewer. A language moves into `offered.json` only in a later commit that marks its
 drafts `reviewed`, made on the reviewer's corrections. Until then, production offers English only
-and the development flag shows every language.
+and the draft switch (phase 5) shows every language.
 
 ## Risks and Mitigation
 

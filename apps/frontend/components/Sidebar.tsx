@@ -34,6 +34,8 @@ import { landmark } from '@/lib/semantics';
 import { railSectionLabel } from '@/lib/rail-search';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
+import { languageRowShown, selectableLanguages } from '@/lib/i18n/languages';
+import { openLanguageSheet } from '@/lib/languageSheet';
 import { SearchField } from '@/components/SearchField';
 import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
@@ -53,7 +55,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
-import { isolateText, useT } from '@/lib/i18n';
+import { isolateText, useLanguage, useT } from '@/lib/i18n';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -199,6 +201,7 @@ export function Sidebar({
 }) {
   const colors = useColors();
   const t = useT();
+  const language = useLanguage();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
   // the reader just typed, carried on the route while the thread is
@@ -302,6 +305,15 @@ export function Sidebar({
   // Account deletion is a page of its own (#306): the same address the
   // app stores link to. Only a real account is offered it; a guest has
   // nothing of its own to delete.
+  const openLanguage = () => {
+    if (onNavigate) {
+      onNavigate();
+      setTimeout(openLanguageSheet, DURATION.exit);
+    } else {
+      openLanguageSheet();
+    }
+  };
+
   const openDeleteAccount = () => {
     onNavigate?.();
     router.push('/delete-account');
@@ -1065,6 +1077,30 @@ export function Sidebar({
                 two sit side by side without either being placed
                 relative to the other — the toggle is absolute and does
                 not move, and this simply starts where it ends. */}
+            {/* The interface language: shown only when there is a choice
+                to make, or in a build that shows drafts (#499). The
+                language in force is named in its own words beside it. */}
+            {languageRowShown() ? (
+              <PressableScale
+                onPress={openLanguage}
+                accessibilityRole="button"
+                accessibilityLabel={t('language')}
+                testID="sidebar-language"
+                style={(state) => [
+                  styles.languageRow,
+                  { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
+                ]}
+              >
+                <Feather name="globe" size={14} color={colors.mutedForeground} />
+                <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+                  {t('language')}
+                </Text>
+                <Text style={[styles.footerLinkText, { color: colors.mutedForeground }]}>
+                  {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
+                </Text>
+              </PressableScale>
+            ) : null}
+
             <View style={[styles.colophon, { borderTopColor: colors.border }]}>
               <View style={styles.colophonRow}>
                 <View style={styles.colophonLinks}>
@@ -1326,6 +1362,17 @@ const styles = StyleSheet.create({
   colophonRow: {
     alignSelf: 'stretch',
     paddingHorizontal: 6,
+  },
+  languageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    // The callout's and the colophon's inset, so the three share one edge.
+    paddingHorizontal: 6,
+    marginBottom: 4,
+    cursor: 'pointer',
   },
   colophonLinks: {
     flexDirection: 'row',

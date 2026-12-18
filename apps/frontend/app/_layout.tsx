@@ -12,11 +12,13 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AmbientVideo } from '@/components/AmbientVideo';
 import { MessageActionSheet } from '@/components/MessageActionSheet';
 import { AuthSheet } from '@/components/AuthSheet';
+import { LanguageSheet } from '@/components/LanguageSheet';
 import { PaperBackground } from '@/components/PaperBackground';
 import { Sidebar } from '@/components/Sidebar';
 import { SidebarDrawer } from '@/components/SidebarDrawer';
 import { ToastStack } from '@/components/ToastStack';
 import { useAppFonts } from '@/hooks/useAppFonts';
+import { useLanguageBoot } from '@/hooks/useLanguageBoot';
 import { useColors } from '@/hooks/useColors';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useScheme } from '@/hooks/useScheme';
@@ -318,14 +320,19 @@ export default function RootLayout() {
   // immediately ready and the first paint is not withheld while several
   // megabytes of type download. See `hooks/useAppFonts.web.ts`.
   const fontsReady = useAppFonts();
+  // The interface language, resolved before the first render so text and
+  // direction never disagree on screen (#499). Quick everywhere: storage,
+  // the device's locales and, on native, the update channel.
+  const languageReady = useLanguageBoot(queryClient);
+  const ready = fontsReady && languageReady;
 
   useEffect(() => {
-    if (fontsReady) {
+    if (ready) {
       SplashScreen.hideAsync();
     }
-  }, [fontsReady]);
+  }, [ready]);
 
-  if (!fontsReady) return null;
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>
@@ -358,6 +365,8 @@ export default function RootLayout() {
                     looking at, raised from the account corner, the
                     rail, or a `/login` / `/register` link. */}
                 <AuthSheet />
+                {/* And the language selector, raised from the rail's footer. */}
+                <LanguageSheet />
               </KeyboardProvider>
             </GestureHandlerRootView>
           </RouteAuthProvider>

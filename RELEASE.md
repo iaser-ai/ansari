@@ -646,6 +646,26 @@ change to undo: accounts made with Google or Apple keep their rows and can set a
 through the reset email. A store build cannot be rolled back; unset the server's ids to turn
 its buttons into the "couldn't sign in" line.
 
+## The interface language release (#499, stage 2 onward)
+
+The app resolves its interface language at start and saves the reader's choice on the device.
+**No migration, no server change and no new variable.** Production still offers English only:
+a language is offered by a later commit that clears its review (`apps/frontend/locales/offered.json`).
+
+**From this release on, shipping the app needs a store build first.** It adds a native module,
+`expo-localization`, and its config plugin. That changes the `fingerprint` runtime version, so
+binaries released before it stop receiving over-the-air updates built from it onward (see
+*Native builds and updates* below). Ship the builds first. The module is loaded with `import()`,
+so JavaScript that reaches a binary without it starts in English instead of crashing.
+
+**Drafts are shown only off production**, with nothing to set: a development bundle, a build on the
+`development` or `preview` update channel, the staging web app (built against the staging API) or
+a localhost dev server lists every language with a catalogue. A production build or a
+production web image never does.
+
+**Rollback:** revert the merge commit and ship a store build. A saved choice stays on the device
+(`ansari-language`) and is ignored by an older build.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

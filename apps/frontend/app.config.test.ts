@@ -117,6 +117,13 @@ describe('app.config.ts keeps app.json', () => {
     expect(exp.android.package).toBe('chat.ansari.app');
     expect(exp.runtimeVersion).toEqual({ policy: 'fingerprint' });
   });
+
+  it("declares expo-localization with supportsRTL false: the app, not the device's language, decides the direction (#499)", () => {
+    const entries = (resolved({}).plugins as unknown[]).filter(
+      (p) => p === 'expo-localization' || (Array.isArray(p) && p[0] === 'expo-localization'),
+    );
+    expect(entries).toEqual([['expo-localization', { supportsRTL: false }]]);
+  });
 });
 
 describe("Google's iOS URL scheme: the same trimmed variable as the JavaScript", () => {

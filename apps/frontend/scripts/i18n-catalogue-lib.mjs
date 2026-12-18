@@ -1,0 +1,212 @@
+/**
+ * The interface catalogues on disk (#499), read the one way the catalogue
+ * test, the review-list generator and the legacy import all read them.
+ * Plain Node, no dependencies.
+ *
+ *   locales/<lang>/<ns>.json        one namespace of one language (flat keys)
+ *   locales/<lang>/_provenance.json where each entry came from, per key:
+ *                                   {"source":"legacy","ref":"<ns>.<key>","value":"…"},
+ *                                   {"source":"draft"} or {"source":"reviewed"}
+ *   locales/offered.json            the offered languages: "en": {}, and for any
+ *                                   other "<code>": {"baseline": [<keys>]}
+ *   locales/review/<lang>.md        what the reviewer receives
+ *
+ * Keys are written `<ns>:<key>`, as `t` takes them (`common` included).
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const PROVENANCE_FILE = '_provenance.json';
+export const PROVENANCE_SOURCES = ['legacy', 'draft', 'reviewed'];
+
+const PLURAL = /_(zero|one|two|few|many|other)$/;
+
+/** Nested JSON as `prefix.key` → string. A value that is neither string nor object is reported. */
+export function flatten(object, prefix = '', out = {}, bad = []) {
+  for (const [key, value] of Object.entries(object)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === 'string') out[path] = value;
+    else if (value && typeof value === 'object' && !Array.isArray(value)) flatten(value, path, out, bad);
+    else bad.push(path);
+  }
+  return out;
+}
+
+/** Every `{{name}}` and `<n>` / `</n>` / `<n/>` in a message, sorted. */
+export function placeholders(message, { ignoreCount = false } = {}) {
+  const found = [
+    ...[...message.matchAll(/\{\{\s*([^}\s,]+)[^}]*\}\}/g)].map((m) => `{{${m[1]}}}`),
+    ...[...message.matchAll(/<\/?\d+\s*\/?>/g)].map((m) => m[0].replace(/\s/g, '')),
+  ];
+  return found.filter((p) => !(ignoreCount && p === '{{count}}')).sort();
+}
+
+/** A plural form's base (`n_sources_few` → `n_sources`), or null for a plain key. */
+export function pluralBase(key) {
+  return PLURAL.test(key) ? key.replace(PLURAL, '') : null;
+}
+
+function readJson(path, problems) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    problems.push(`${path}: does not parse (${error instanceof Error ? error.message : String(error)})`);
+    return null;
+  }
+}
+
+/** One language's catalogue as `ns:key` → message, plus its provenance (null if absent). */
+export function readLanguage(localesDir, lang, problems = []) {
+  const dir = join(localesDir, lang);
+  const messages = {};
+  let provenance = null;
+  for (const file of readdirSync(dir).sort()) {
+    if (!file.endsWith('.json')) continue;
+    const json = readJson(join(dir, file), problems);
+    if (json === null) continue;
+    if (file === PROVENANCE_FILE) {
+      provenance = json;
+      continue;
+    }
+    const ns = file.slice(0, -'.json'.length);
+    const bad = [];
+    for (const [key, value] of Object.entries(flatten(json, '', {}, bad))) messages[`${ns}:${key}`] = value;
+    for (const key of bad) problems.push(`${lang}/${file}: ${key} is not a string`);
+  }
+  return { messages, provenance };
+}
+
+/** The language directories under `locales/` (not `review/`). */
+export function languageDirs(localesDir) {
+  return readdirSync(localesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== 'review')
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** The keys a review list names: every `` `ns:key` `` in it. */
+export function reviewListKeys(localesDir, lang) {
+  const path = join(localesDir, 'review', `${lang}.md`);
+  if (!existsSync(path)) return new Set();
+  return new Set([...readFileSync(path, 'utf8').matchAll(/`([a-z][\w-]*:[^`\s]+)`/gi)].map((m) => m[1]));
+}
+
+/** Whether `messages` carries English key `key`: the key itself, or any form of its plural. */
+function carries(messages, key) {
+  if (key in messages) return true;
+  const base = pluralBase(key);
+  return base !== null && Object.keys(messages).some((k) => pluralBase(k) === base);
+}
+
+/** The English message a language's key is compared with: the same key, or its plural's `_other`. */
+function englishFor(english, key) {
+  if (key in english) return english[key];
+  const base = pluralBase(key);
+  return base === null ? undefined : english[`${base}_other`];
+}
+
+/**
+ * Every rule the catalogue test enforces, over a `locales/` directory.
+ * Returns the problems found (empty is a pass) and what was checked, so a
+ * pass can be shown not to be vacuous.
+ *
+ * @param {{ localesDir: string, languages: string[] }} options
+ *   `languages`: the codes the app's language table knows (`languages.ts`).
+ */
+export function checkCatalogues({ localesDir, languages }) {
+  const problems = [];
+  const checked = { englishKeys: 0, languages: [], entries: 0 };
+
+  const english = readLanguage(localesDir, 'en', problems).messages;
+  checked.englishKeys = Object.keys(english).length;
+  if (checked.englishKeys === 0) problems.push('en: no English keys found');
+
+  // offered.json: one schema.
+  const offered = readJson(join(localesDir, 'offered.json'), problems) ?? {};
+  if (typeof offered !== 'object' || Array.isArray(offered)) problems.push('offered.json: not an object');
+  for (const [code, entry] of Object.entries(offered)) {
+    if (!languages.includes(code)) problems.push(`offered.json: ${code} is offered but not in the language table`);
+    if (code === 'en') {
+      if (JSON.stringify(entry) !== '{}') problems.push('offered.json: en must be {}');
+      continue;
+    }
+    const baseline = entry?.baseline;
+    if (
+      !Array.isArray(baseline) ||
+      baseline.length === 0 ||
+      baseline.some((k) => typeof k !== 'string') ||
+      Object.keys(entry).some((k) => k !== 'baseline')
+    ) {
+      problems.push(`offered.json: ${code} must be {"baseline": [<keys>]}`);
+    } else if (JSON.stringify(baseline) !== JSON.stringify([...new Set(baseline)].sort())) {
+      problems.push(`offered.json: ${code}'s baseline must be sorted and without repeats`);
+    }
+  }
+  if (!('en' in offered)) problems.push('offered.json: en is not offered');
+
+  for (const lang of languageDirs(localesDir)) {
+    if (lang === 'en') continue;
+    checked.languages.push(lang);
+    if (!languages.includes(lang)) problems.push(`${lang}: a catalogue for a language not in the language table`);
+    const { messages, provenance } = readLanguage(localesDir, lang, problems);
+    checked.entries += Object.keys(messages).length;
+    if (provenance === null) {
+      problems.push(`${lang}: no ${PROVENANCE_FILE}`);
+      continue;
+    }
+
+    // Every entry has a provenance, every provenance names a key, and a
+    // legacy entry still says what was copied.
+    for (const key of Object.keys(messages)) {
+      if (englishFor(english, key) === undefined) problems.push(`${lang}: ${key} is not an English key`);
+      if (!(key in provenance)) problems.push(`${lang}: ${key} has no provenance`);
+    }
+    for (const [key, record] of Object.entries(provenance)) {
+      if (englishFor(english, key) === undefined) problems.push(`${lang}: provenance names ${key}, not an English key`);
+      if (!record || !PROVENANCE_SOURCES.includes(record.source)) {
+        problems.push(`${lang}: ${key} has provenance ${JSON.stringify(record)}`);
+        continue;
+      }
+      if (record.source === 'legacy') {
+        if (typeof record.ref !== 'string' || typeof record.value !== 'string') {
+          problems.push(`${lang}: ${key} is legacy without its ref and value`);
+        } else if (messages[key] !== record.value) {
+          problems.push(`${lang}: ${key} differs from the legacy value it records (${record.ref})`);
+        }
+      }
+    }
+
+    // Placeholders match English.
+    for (const [key, message] of Object.entries(messages)) {
+      const source = englishFor(english, key);
+      if (source === undefined) continue;
+      const plural = pluralBase(key) !== null;
+      const ours = placeholders(message, { ignoreCount: plural });
+      const theirs = placeholders(source, { ignoreCount: plural });
+      if (JSON.stringify(ours) !== JSON.stringify(theirs)) {
+        problems.push(`${lang}: ${key} has placeholders ${ours.join(' ') || '(none)'}, English has ${theirs.join(' ') || '(none)'}`);
+      }
+    }
+
+    // The offering gate.
+    if (lang in offered) {
+      const baseline = new Set(offered[lang]?.baseline ?? []);
+      const listed = reviewListKeys(localesDir, lang);
+      for (const key of Object.keys(english)) {
+        const missing = !carries(messages, key);
+        const draft = provenance[key]?.source === 'draft';
+        if (!missing && !draft) continue;
+        if (baseline.has(key)) {
+          problems.push(`${lang}: offered, but ${key} is ${missing ? 'missing' : 'a draft'} and in its baseline`);
+        } else if (!listed.has(key)) {
+          problems.push(`${lang}: offered, and ${key} is ${missing ? 'missing' : 'a draft'} but not in review/${lang}.md`);
+        }
+      }
+    }
+  }
+  const dirs = new Set(languageDirs(localesDir));
+  for (const code of Object.keys(offered)) {
+    if (!dirs.has(code)) problems.push(`offered.json: ${code} is offered but has no catalogue`);
+  }
+  return { problems, checked };
+}

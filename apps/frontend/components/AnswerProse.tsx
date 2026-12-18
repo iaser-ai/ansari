@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { isolateText, t as translate, useT } from '@/lib/i18n';
+import { isolateText, useT } from '@/lib/i18n';
 import { useDesktop } from '@/hooks/useDesktop';
 import { fonts } from '@/constants/colors';
 import { answerLeading, answerSize } from '@/constants/layout';
@@ -110,6 +110,7 @@ export function AnswerProse({
   selectable?: boolean;
 }) {
   const colors = useColors();
+  const t = useT();
   const desktop = useDesktop();
   const { width } = useWindowDimensions();
   const direction = useMemo(() => answerDirection(content), [content]);
@@ -129,6 +130,7 @@ export function AnswerProse({
     script: direction === 'ltr' ? 'prose' : 'none',
     centered: false,
     pinnedMarkers: NO_MARKERS,
+    linkHint: t('answer:opensInBrowser'),
   };
 
   return <>{renderBlocks(blocks, ctx, 0)}</>;
@@ -138,6 +140,11 @@ export function AnswerProse({
 
 interface Ctx {
   colors: ReturnType<typeof useColors>;
+  /**
+   * A link's spoken hint, read through the component's `t` so a language
+   * change re-renders it (a module-level `t` call here would be memoized).
+   */
+  linkHint: string;
   desktop: boolean;
   /** The window's width — what the phone's type scale is chosen against. */
   width: number;
@@ -342,7 +349,7 @@ function renderSpans(
             pressRetentionOffset={{ top: 14, bottom: 14, left: 10, right: 10 }}
             suppressHighlighting
             accessibilityRole="link"
-            accessibilityHint={translate('answer:opensInBrowser')}
+            accessibilityHint={ctx.linkHint}
             style={[styles.link, { color: ctx.colors.link }]}
           >
             {inner}

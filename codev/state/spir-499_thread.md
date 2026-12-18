@@ -332,3 +332,62 @@ a later commit would still carry the blobs into develop's history). With the arc
 - **Standing rule from here on:** no screenshot or other image is committed to a branch that
   merges. Evidence goes to scratch and to never-merged `review/499-…` branches, linked by pinned
   commit.
+
+## Phase 5: language choice (2026-12-19)
+
+What it delivers: the language in force at start, the saved choice, the offering gate, the
+review tooling and the selector. Production looks the same: `offered.json` is `{"en": {}}`.
+
+- **Resolution** (`lib/i18n/resolve.ts`, pure): saved `ansari-language` → legacy `ac-language`
+  (mapped `tur`→`tr`, `tml`→`ta`, `in`→`id`) → first offered device language → English. An
+  unusable stored value is ignored and kept. The legacy value is copied under the new key only
+  when the new key was read and is empty, so a failed read never lets it overwrite a choice.
+  `boot.ts` runs it behind the splash/font gate (`useLanguageBoot` in `_layout.tsx`); it never
+  throws.
+- **Native modules load lazily.** `expo-localization` is read with `import()` (added to
+  `tests/native-lazy-imports.test.ts`, lazy count 3 → 4), and so is `expo-updates` for the
+  channel. JavaScript that reaches a binary without them starts in English.
+- **The draft switch**, as agreed (fail closed, no variable): `lib/i18n/drafts-rule.ts`. Native:
+  `__DEV__` or channel `development`/`preview`. Web: bundle built against the staging API host,
+  or a localhost page. `STAGING_API_HOST` sits beside `PRODUCTION_API_HOSTS` in
+  `scripts/check-web-env.mjs`, pinned equal to the app's (host of `DEFAULT_API_URL`). Negative
+  tests: production hosts, unknown host, staging look-alike, empty/missing/unknown/`Preview`
+  channel. `tests/no-test-switch.test.ts` now lists `lib/i18n/drafts.ts`'s `__DEV__` with its
+  reason. Spec and plan wording updated (the plan's `EXPO_PUBLIC_I18N_ALL_LANGUAGES` is gone).
+- **Staleness on a language change:** thread list and threads are invalidated
+  (`lib/i18n/stale.ts`, tested on a real QueryClient). Found while doing it: two render-time
+  `t` calls through the module-level `t` (ThinkingLine's spoken label, AnswerProse's link hint)
+  would be memoized by the React Compiler and stay in the old language; both now use the
+  component's `t`.
+- **Catalogue rules** in `scripts/i18n-catalogue-lib.mjs`, run by `tests/i18n-catalogue.test.ts`
+  over the real tree (308 English keys) and over fixtures. Negative tests fail with exact messages:
+  an offered draft, a placeholder mismatch, a lost `<0>` tag, a later key missing and not listed
+  for review (the listed near miss passes), a missing baseline key, an edited legacy value,
+  stray or missing provenance, unparseable JSON, `offered.json` off schema.
+- **Hand-run scripts.** `import-legacy-locales.mjs <lang> [--check]` with `legacy-map.json`
+  (Appendix B, A and B rows minus `login.title`, plus the two `join` drafts), and
+  `i18n-review.mjs <lang>`. Exercised on ar/ta/ur, then the generated files were deleted (Arabic
+  is generated for real in phase 7): 28/27/26 legacy entries; Urdu `login.forgot*` missing →
+  drafts; Tamil `common.authorizedFooterText` app/web disagreement → draft with both values; the
+  checker passes over all three. `--check`: 0 differences; a tampered catalogue value and a
+  tampered recorded value each give exit 1 naming the key; regenerating restores 0.
+- **Selector:** `components/LanguageSheet.tsx` (radio list by endonym, `aria-checked` on the
+  web, 360 px dialog on desktop), raised from a "Language · English" row above the rail's
+  colophon (`sidebar-language`), shown only when more than one language is offered or drafts
+  are shown. New keys `common:language`, `common:selectLanguage`.
+- **Web check** (`expo export -p web`, served in place of staging by CDP, headless Chromium):
+  - staging-built bundle, `localStorage['ac-language']='tur'` then reload: screen English,
+    `ansari-language=tr`, `ac-language=tur` kept, row "Language English" shown, sheet lists
+    `language-en` checked; choosing English saves `en`; phone drawer shows the row.
+  - production-built bundle (prod hosts blocked in the browser): same migration, **no Language
+    row**.
+  Screens in scratch only (`~/.cache/spir-499-scratch/shots/p5/`), none committed.
+- **Release note:** RELEASE.md "The interface language release": a store build first from here
+  on (new native module and config plugin change the fingerprint).
+- **For phase 7:** the `expo-localization` plugin with `supportsRTL: false` also writes
+  `android:supportsRtl="false"` into the manifest, so phase 7's plugin must set it back to
+  `true`. The `cantChangeLanguage*` map rows join `legacy-map.json` with their keys in phase 7.
+  The simulator profile goes in its own commit on the conditions the architect relayed.
+
+Checks: `tsc` clean; frontend vitest 1326/1326 in 104 files; ESLint: no warnings in the 31 files
+this phase touches.
