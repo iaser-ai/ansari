@@ -168,8 +168,14 @@ function GoogleWebButton({
         if (next > 0 && next !== width) setWidth(next);
       }}
     >
-      {/* Google's library draws its button into this element. */}
-      <div ref={host} style={{ display: 'flex', justifyContent: 'center' }} />
+      {/*
+        Google's library draws its button, an iframe, into this element.
+        Google's document declares no colour scheme, so it is light in both
+        modes, and a browser puts an opaque white backdrop behind an iframe
+        whose own scheme differs from its document's. The iframe inherits
+        this element's scheme, so it stays light on a dark page too (#497).
+      */}
+      <div ref={host} style={{ display: 'flex', justifyContent: 'center', colorScheme: 'light' }} />
     </View>
   );
 }
