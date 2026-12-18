@@ -11,10 +11,10 @@ plan_phases:
     status: complete
   - id: phase_3
     title: 'English catalogue: accounts, pages, errors, and the scan'
-    status: in_progress
+    status: complete
   - id: phase_4
     title: Logical start/end styles outside answers
-    status: pending
+    status: in_progress
   - id: phase_5
     title: 'Language choice: detection, saved choice, offering gate, selector'
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
     status: pending
-current_plan_phase: phase_3
+current_plan_phase: phase_4
 gates:
   spec-approval:
     status: approved
@@ -47,11 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T11:27:04.651Z'
+updated_at: '2026-12-18T11:27:12.779Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -59,3 +59,5 @@ context_refreshes:
   - boundary: plan-phase:phase_3
     offered_at: '2026-12-18T10:37:54.518Z'
     acknowledged_at: '2026-12-18T10:39:40.194Z'
+  - boundary: plan-phase:phase_4
+    offered_at: '2026-12-18T11:27:12.750Z'
