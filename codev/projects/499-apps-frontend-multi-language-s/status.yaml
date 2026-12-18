@@ -44,6 +44,9 @@ gates:
     approved_at: '2026-12-18T09:40:15.900Z'
   pr:
     status: pending
+    requested_at: '2026-12-18T23:30:35.367Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    pr: 509
   verify-approval:
     status: pending
 iteration: 1
@@ -51,7 +54,7 @@ build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T23:15:35.882Z'
+updated_at: '2026-12-18T23:30:35.391Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -89,3 +92,4 @@ pr_history:
     pr_number: 509
     branch: builder/spir-499
     created_at: '2026-12-18T23:15:31.376Z'
+pr_ready_for_human: true
