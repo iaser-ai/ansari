@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: i18n runtime and typed English catalogue
-    status: in_progress
+    status: complete
   - id: phase_2
     title: 'English catalogue: reading and chat surfaces'
-    status: pending
+    status: in_progress
   - id: phase_3
     title: 'English catalogue: accounts, pages, errors, and the scan'
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -47,8 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T10:10:03.964Z'
+updated_at: '2026-12-18T10:10:10.259Z'
+context_refreshes:
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-18T10:10:10.230Z'
