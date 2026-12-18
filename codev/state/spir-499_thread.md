@@ -270,3 +270,44 @@
     `sources-panel-desktop` (0.8 px).
 - **Still owed for stage 1:** the iOS Simulator (Safari + idb), native iOS and native Android
   before | after images. They need the Mac; asked of the architect.
+
+## Stage 1 PR #502: integration review fixes (2026-12-18)
+
+The architect's integration review (PR comment at `6149eca`) asked for six fixes. All done; no
+phase 5 work started.
+
+1. **Fragment sentences.** AuthSheet's footer lines are one entry each with the action as a tag
+   (`auth:switchToLogIn`, `auth:switchToRegister`, `auth:orContinueAsGuest`; the five fragment
+   keys are gone). About's featured item: `about:featuredLabel` and `about:featuredVenueMonth`.
+   The catalogue scan gained a `fragment` rule: a template of only substitutions and punctuation
+   in a text position, or JSX values joined by a punctuation-only separator. Planted tests and
+   near-misses (`{' '}`, keys, testIDs); on the real tree it reports About's two old sites (lines
+   90, 130) and nothing in the fixed file. Spec Appendix B gained a rule for these joined entries.
+2. **Directory vs import table.** `lib/i18n/i18n.test.ts` compares `locales/en/*.json` with
+   `resources.en`, by name AND content; tested on a temp dir with a planted file and a mis-wired
+   namespace, and by planting a file in the real `locales/en` (fails; removed, green).
+3. **"Native takes too" was half wrong, and hid a real bug.** Reanimated 4.7.1 on native passes
+   every style update through `stylePropsBuilder` (`updateProps.native.ts`). Its `{ as:
+   'paddingLeft' }` entries borrow only the *processing*; the key is kept, so
+   `paddingInlineStart` reaches Fabric under its own name and Yoga resolves it by direction.
+   Pinned by `hooks/animated-logical.test.ts` against the real builder. The four hooks' styles
+   are applied on the web only (callers gate on `desktop` / `useSourcePanelPresentation`, both
+   web-only; native is phone-only); comments now say so. **But** RN's
+   `CascadedRectangleCorners::resolve` takes `topStart ? topStart : startStart`: the sheet's
+   static `borderTopStartRadius` (from `roundedTop`) would have pinned the corner under the
+   animated `borderStartStartRadius` on native, so the corner would not grow mid-drag.
+   `roundedTop` now uses `borderStart{Start,End}Radius`, and the physical-direction scan has a
+   `corner` rule (any `border{Top,Bottom}{Start,End}Radius`), negative-tested by reverting
+   `roundedTop`. Web pixels unchanged (sheet corners 0 px on phone).
+4. **English fixed (the one deliberate visible change in stage 1, accessibility labels only):**
+   "View N more Other sources sources" → "View N more other sources"; "Scholarly works sources"
+   → "scholarly works"; and the `_one` forms say "source"/"work". `answer:gradeMore` at 0 is
+   unreachable: `grades` is set only with two or more (`lib/document-citations.ts:233`).
+5. PR body: the two auth-file changes that are not string moves, and `SERVER_COPY`'s 5 of 11
+   rows pinned against the real service.
+6. **Web size:** the single web JS bundle grows from 3,863,685 to 4,058,532 bytes (+194,847,
+   +5.0 %), gzip 949,391 → 1,010,673 (+61,282, +6.5 %). The English catalogue is ~20 KB of that
+   raw; the rest is i18next, react-i18next and the plural rules data for the eight languages.
+
+Checks: `tsc` clean; frontend vitest 1237/1237 in 98 files; ESLint no errors. Re-shot About's
+featured line and the sign-in sheet (log in, sign up) before | after: same text, 0–41 px.

@@ -87,7 +87,11 @@ function FeaturedEntry({
     <Pressable
       onPress={() => openExternalLink(item.href)}
       accessibilityRole="link"
-      accessibilityLabel={`${item.title}. ${item.venue}. ${month}.`}
+      accessibilityLabel={t('about:featuredLabel', {
+        title: item.title,
+        venue: item.venue,
+        month,
+      })}
       accessibilityHint={t('about:opensInNewTab')}
       style={(state) => [
         styles.entry,
@@ -127,7 +131,7 @@ function FeaturedEntry({
                 { color: withAlpha(colors.foreground, 0.72) },
               ]}
             >
-              {item.venue} · {month}
+              {t('about:featuredVenueMonth', { venue: item.venue, month })}
             </Text>
             <Text
               style={[

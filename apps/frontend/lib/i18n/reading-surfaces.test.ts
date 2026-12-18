@@ -47,8 +47,20 @@ describe("plural entries, in English exactly as the strings they replaced", () =
     expect(t("answer:viewMore", { count: 1 })).toBe("View 1 more");
     expect(t("answer:viewMoreQuran", { count: 3 })).toBe("View 3 more Qur'an sources");
     expect(t("answer:viewMoreHadith", { count: 3 })).toBe("View 3 more Hadith sources");
-    expect(t("answer:viewMoreScholarly", { count: 3 })).toBe("View 3 more Scholarly works sources");
-    expect(t("answer:viewMoreOther", { count: 3 })).toBe("View 3 more Other sources sources");
+    expect(t("answer:viewMoreScholarly", { count: 3 })).toBe("View 3 more scholarly works");
+    expect(t("answer:viewMoreOther", { count: 3 })).toBe("View 3 more other sources");
+  });
+
+  // The one deliberate change to English in stage 1 (#499 review): the
+  // labels that read "Other sources sources" and "Scholarly works sources",
+  // and a plural noun after a count of one.
+  it("names a folded group's pills in plain English, singular for one", () => {
+    expect(t("answer:viewMoreQuran", { count: 1 })).toBe("View 1 more Qur'an source");
+    expect(t("answer:viewMoreHadith", { count: 1 })).toBe("View 1 more Hadith source");
+    expect(t("answer:viewMoreScholarly", { count: 1 })).toBe("View 1 more scholarly work");
+    expect(t("answer:viewMoreOther", { count: 1 })).toBe("View 1 more other source");
+    expect(t("answer:showFewerScholarly")).toBe("Show fewer scholarly works");
+    expect(t("answer:showFewerOther")).toBe("Show fewer other sources");
   });
 
   it("summarises a hadith's grades: one verdict, or the first and a count", () => {

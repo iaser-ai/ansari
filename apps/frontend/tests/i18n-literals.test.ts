@@ -129,6 +129,41 @@ describe("the scan rules, on planted sources", () => {
     ).toEqual([]);
   });
 
+  it("flags a sentence assembled from values and punctuation", () => {
+    const found = scanSource(
+      "planted.tsx",
+      `const A = ({ item, month }) => (
+        <Pressable accessibilityLabel={\`\${item.title}. \${item.venue}. \${month}.\`}>
+          <Text>{item.venue} · {month}</Text>
+          <Text>{a}{' — '}{b}</Text>
+          <Text>{open ? \`\${n}/\${total}\` : null}</Text>
+        </Pressable>
+      );`
+    ).hits;
+    expect(found.map((h) => [h.rule, h.text])).toEqual([
+      ["fragment", "…. …. …."],
+      ["fragment", "… · …"],
+      ["fragment", "… — …"],
+      ["fragment", "…/…"],
+    ]);
+  });
+
+  it("does not flag a fragment's near-misses", () => {
+    expect(
+      hits(`
+        const key = \`\${id}-\${n}\`;
+        const A = ({ a, b }) => (
+          <Pressable testID={\`row-\${a}-\${b}\`} accessibilityLabel={t('k', { a, b })}>
+            <Text>{a}{' '}{b}</Text>
+            <Text>{a}</Text>
+            <Text>{b}</Text>
+            <Text>{t('about:featuredVenueMonth', { venue: a, month: b })}</Text>
+          </Pressable>
+        );
+      `)
+    ).toEqual([]);
+  });
+
   it("does not flag an SVG path or an import path", () => {
     expect(
       hits(
