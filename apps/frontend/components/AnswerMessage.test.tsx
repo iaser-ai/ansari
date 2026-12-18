@@ -27,6 +27,7 @@ vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock('@/lib/messageActions', () => ({ openMessageActions: vi.fn() }));
+vi.mock('@/components/FootnoteGroup', () => ({ FootnoteGroup: () => null }));
 
 import { AnswerMessage } from '@/components/AnswerMessage';
 
@@ -59,5 +60,34 @@ describe('AnswerMessage on a phone', () => {
     Platform.OS = 'ios';
     render(<AnswerMessage message={message} onSourcesOpen={() => {}} />);
     expect(screen.getByTestId('prose').dataset.selectable).toBe('false');
+  });
+});
+
+describe('the Sources heading', () => {
+  // #499 stage 2, finding 3: in Arabic, Android drew the title with no
+  // count when the count was a span nested inside the title's text. The
+  // title, the dot and the count are three texts in one header row now.
+  const cited = {
+    ...message,
+    citations: [1, 2, 3].map((marker) => ({
+      marker,
+      sourceType: 'quran',
+      reference: `Qur'an 2:${marker}`,
+      title: 'Al-Baqarah',
+    })),
+  } as unknown as Message;
+
+  it('shows the count in a text of its own, beside the title, not inside it', () => {
+    render(<AnswerMessage message={cited} onSourcesOpen={() => {}} />);
+    const count = screen.getByTestId('sources-count');
+    expect(count.textContent).toBe('3');
+    const title = screen.getByText('Sources');
+    expect(title.contains(count)).toBe(false);
+    expect(title.parentElement).toBe(count.parentElement);
+  });
+
+  it('is one heading, named with its count', () => {
+    render(<AnswerMessage message={cited} onSourcesOpen={() => {}} />);
+    expect(screen.getByRole('heading', { name: 'Sources, 3' })).toBeTruthy();
   });
 });

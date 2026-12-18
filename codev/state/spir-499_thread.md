@@ -573,3 +573,49 @@ results to be recorded here when they come back.
 - Checks: `tsc` clean, frontend vitest 1410/1410 (113 files), no new lint warnings,
   `build-web-fonts.mjs --check` 0 stale.
 - Screenshots: `~/.cache/spir-499-scratch/out-p8`, `out-p8b` (not committed).
+
+## Stage 2 device-run findings (2026-12-19)
+
+The Mac Tower ran `42db8fe6` on iOS Simulator native, Android emulator native and Simulator Safari
+(issue 499, last two comments; screenshots on `review/499-stage2-rtl-screenshots`). The mechanics
+passed. The architect's disposition: fix 1, 2, 3, 4, 6; assess 5. Done in this commit:
+
+1. **Drawer "···" over a title's first letter** (title in the other script). The row now holds a
+   gutter on the button's side for such a title (`rowTitleClear`, `runsAgainst`) instead of fading
+   its head under the button; same-script titles keep the fade. Text still runs and now aligns by
+   its own script (see 6).
+2. **Composer left-to-right in Arabic** (iOS, web). `pinFieldDirection`: empty → interface
+   direction, typed → the words' script. Web via `dir` (RNW's default `dir="auto"` reads an empty
+   textarea as LTR). iOS via `writingDirection` plus a PHYSICAL `textAlign`: RN 0.88 passes the
+   layout direction into a TextInput's measuring (`BaseTextInputShadowNode`) but not into its text
+   attributes, so `RCTResolveTextAlignment` sees LTR and natural → left. Android untouched
+   (EditText already started at the right; typed case owed to the re-run).
+3. **Android Sources heading lost its count** ("المصادر ·"). The cause is NOT confirmed: no
+   Android toolchain here, and RN's `TextLayoutManager` width path (desiredWidth, no boring layout
+   for RTL) shows no obvious clip. Removed the trigger instead: title, dot and count are three
+   texts in a header row (mirrors by itself; no paragraph mixes an RTL word with a digit run in a
+   nested span). Accessible name `answer:sourcesHeading` ("Sources, 3"). Re-run must confirm.
+4. **"OK" in the Arabic refusal dialog.** `showNotice` passes `[{ text: t('ok') }]`; new
+   `common:ok` (ar draft "حسنًا"). Only `lib/notice.ts` raises `Alert.alert`. The literal scan now
+   reads `Alert.alert` (title, message, each button's `text`), `confirmAction`, and flags an
+   `Alert.alert` with no buttons array (mutation: removing the buttons from `showNotice` → 1 hit).
+5. **Restart dialog buttons not mirrored.** Assessed, left: it is the OS's alert. `forceRTL` only
+   stores a preference RN's own layout reads (`RCTI18nUtil`, Android `I18nUtil.forceRTL` →
+   SharedPreferences); `RCTAlertController` and `AlertFragment` set no direction, so UIKit and
+   Android lay the dialog out by the phone's language (English on the test phones).
+6. **English in the Arabic interface right-aligned on native, left on web.** Platforms now agree
+   on the web's rule: non-interface text aligns by its own script. `pinTextDirection` adds
+   `textAlign: 'right'` on native when the text runs against the interface: RN swaps left/right
+   under RTL (iOS `RCTResolveTextAlignment`, Android `getTextAlignment`), so `'right'` is the
+   interface's end = the other script's start. Applied to: asked question, drawer title, source
+   folio reference/title/grades/translation, Sources header excerpt (quotes now
+   `answer:quotedExcerpt`), About's published titles. Rule stated once in arch.md ("Whose
+   direction a text takes").
+
+Side note for the review: `constants/text-align.ts` assumes native does NOT swap
+(`textStart` = `'right'` under RTL). The source says it does, so `textEnd` renders at the physical
+right in Arabic. The device run saw the five sites "at the start as expected", which fits the swap.
+Not changed here; flagged for the architect.
+
+Checks: `tsc` clean; frontend vitest 1422/1422 (113 files); no new lint warnings; mutation of the
+heading test (old nested heading → 2 fail) and of the alert scan (above).

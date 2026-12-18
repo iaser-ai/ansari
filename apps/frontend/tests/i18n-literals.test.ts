@@ -4,7 +4,7 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { EXEMPTIONS, type Exemption } from "./i18n-literals.allow";
-import { scanSource, type Hit } from "./i18n-literals.scan";
+import { DEFAULT_ALERT_BUTTON, scanSource, type Hit } from "./i18n-literals.scan";
 
 /**
  * The catalogue scan (#499): no user-facing English stays a literal in the
@@ -86,6 +86,36 @@ describe("the scan rules, on planted sources", () => {
       ["notice", "Gone for good"],
       ["notice", "Delete"],
     ]);
+  });
+
+  it("flags an Alert.alert's text, its button labels, and an alert with no buttons", () => {
+    const found = hits(
+      "Alert.alert('Heads up', 'Read this', [{ text: 'Got it', style: 'cancel' }]);\nAlert.alert(title, message);",
+      "planted.ts"
+    );
+    expect(found.map((h) => [h.rule, h.text, h.line])).toEqual([
+      ["notice", "Heads up", 1],
+      ["notice", "Read this", 1],
+      ["notice", "Got it", 1],
+      ["notice", DEFAULT_ALERT_BUTTON, 2],
+    ]);
+  });
+
+  it("does not flag an Alert.alert whose buttons come through t()", () => {
+    expect(
+      hits(
+        "Alert.alert(title, message, [{ text: t('ok') }]);\nconfirmAction(title, message, t('restart'));",
+        "planted.ts"
+      )
+    ).toEqual([]);
+  });
+
+  it("flags confirmAction's three text arguments", () => {
+    expect(
+      hits("confirmAction('Restart?', 'It will close', 'Restart');", "planted.ts").map(
+        (h) => h.text
+      )
+    ).toEqual(["Restart?", "It will close", "Restart"]);
   });
 
   it("flags a user-facing error class given a literal message", () => {

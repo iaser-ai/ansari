@@ -373,6 +373,9 @@
   "answer:questionCopied": {
     "source": "draft"
   },
+  "answer:quotedExcerpt": {
+    "source": "draft"
+  },
   "answer:quranReference": {
     "source": "draft"
   },
@@ -463,6 +466,9 @@
     "source": "draft"
   },
   "answer:sources": {
+    "source": "draft"
+  },
+  "answer:sourcesHeading": {
     "source": "draft"
   },
   "answer:viewMoreHadith_few": {
@@ -918,6 +924,9 @@
     "value": "تسجيل الخروج"
   },
   "common:menu": {
+    "source": "draft"
+  },
+  "common:ok": {
     "source": "draft"
   },
   "common:privacy": {

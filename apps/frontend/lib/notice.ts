@@ -18,7 +18,9 @@ export function showNotice(title: string, message: string) {
     window.alert(`${title}\n\n${message}`);
     return;
   }
-  Alert.alert(title, message);
+  // Never the system's default button: it reads "OK" in the phone's
+  // language, not the interface's (#499).
+  Alert.alert(title, message, [{ text: t('ok') }]);
 }
 
 export function confirmDestructive(

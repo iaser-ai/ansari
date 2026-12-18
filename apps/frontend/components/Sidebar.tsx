@@ -58,7 +58,7 @@ import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
 import { isolateText, useLanguage, useT } from '@/lib/i18n';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import type { Direction } from '@/lib/i18n/flip';
-import { pinTextDirection } from '@/lib/pin-direction';
+import { pinTextDirection, runsAgainst } from '@/lib/pin-direction';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -807,6 +807,13 @@ export function Sidebar({
                   // A title is the reader's own question: it reads in
                   // its own script's direction, not the interface's.
                   const titlePin = pinTextDirection(item.title);
+                  // A title in the other script starts at the interface's
+                  // end, under the actions button, so it holds that side
+                  // clear and keeps its whole first word (#499 stage 2,
+                  // finding 1). The text runs in its own direction; the
+                  // row (the button's side, the gutter) follows the
+                  // interface.
+                  const titleAgainst = runsAgainst(item.title, direction);
                   const row = (
                     // The row and its actions button are siblings, not nested:
                     // a button inside a button is invalid HTML, and RNW renders
@@ -874,8 +881,12 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            TITLE_FADE[direction],
-                            armed ? titleFadeArmed : titleFadeAtRest,
+                            titleAgainst
+                              ? styles.rowTitleClear
+                              : [
+                                  TITLE_FADE[direction],
+                                  armed ? titleFadeArmed : titleFadeAtRest,
+                                ],
                           ]}
                         >
                           <Text
@@ -1334,6 +1345,13 @@ const styles = StyleSheet.create({
   // be a fade with nothing to hide.
   rowTitle: {
     alignSelf: 'stretch',
+  },
+  // A title in the other script than the interface's ends where the
+  // button sits, so it stops short of it instead of fading under it: the
+  // button (24 wide, 4 in from the row's edge) and a 4px gap, less the
+  // row's own 8px end padding.
+  rowTitleClear: {
+    paddingEnd: 24,
   },
   rowText: {
     fontSize: 13,

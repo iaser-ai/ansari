@@ -19,6 +19,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { LEAF_SHADOW_REACH, SourceStack } from '@/components/SourceStack';
 import type { Citation } from '@/lib/api';
+import { pinTextDirection } from '@/lib/pin-direction';
 import { RADIUS, rounded } from '@/constants/radius';
 
 /**
@@ -148,6 +149,7 @@ export function SourcePanel({
   if (!current) return null;
 
   const count = current.citations.length;
+  const excerptPin = pinTextDirection(current.excerpt);
   const label = t('answer:panelLabel', { excerpt: isolateText(current.excerpt), count });
 
   const header = (
@@ -161,11 +163,15 @@ export function SourcePanel({
         <Text style={[styles.title, { color: colors.strongForeground }]}>
           {t('answer:sources')}
         </Text>
+        {/* The answer's own words: they read and align by their own
+            script (#499 stage 2, finding 6). */}
         <Text
-          style={[styles.excerpt, { color: colors.mutedForeground }]}
+          {...excerptPin.props}
+          style={[styles.excerpt, { color: colors.mutedForeground }, excerptPin.style]}
           numberOfLines={2}
         >
-          “{current.excerpt}”
+          {excerptPin.mark}
+          {t('answer:quotedExcerpt', { excerpt: current.excerpt })}
         </Text>
       </View>
       <PressableScale

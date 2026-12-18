@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const os = vi.hoisted(() => ({ value: "web" }));
+const os = vi.hoisted(() => ({ value: "web", rtl: false }));
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
   return {
     ...actual,
+    I18nManager: {
+      ...actual.I18nManager,
+      get isRTL() {
+        return os.rtl;
+      },
+    },
     Platform: {
       ...actual.Platform,
       get OS() {
@@ -14,10 +20,16 @@ vi.mock("react-native", async (importOriginal) => {
   };
 });
 
-import { pinDirection, pinTextDirection } from "@/lib/pin-direction";
+import {
+  pinDirection,
+  pinFieldDirection,
+  pinTextDirection,
+  runsAgainst,
+} from "@/lib/pin-direction";
 
 afterEach(() => {
   os.value = "web";
+  os.rtl = false;
 });
 
 const ARABIC_QUESTION = "ما حكم صلاة الجماعة؟";
@@ -57,7 +69,7 @@ describe("pinTextDirection: the reader's own words (#499 phase 6)", () => {
 
   it("gives iOS the text's own direction", () => {
     os.value = "ios";
-    expect(pinTextDirection(ARABIC_QUESTION).style).toEqual({ writingDirection: "rtl" });
+    expect(pinTextDirection(ARABIC_QUESTION).style).toMatchObject({ writingDirection: "rtl" });
     expect(pinTextDirection(ENGLISH_QUESTION).style).toEqual({ writingDirection: "ltr" });
   });
 
@@ -65,5 +77,69 @@ describe("pinTextDirection: the reader's own words (#499 phase 6)", () => {
     os.value = "android";
     expect(pinTextDirection(ARABIC_QUESTION).mark).toBe("\u200F");
     expect(pinTextDirection(ENGLISH_QUESTION).mark).toBe("\u200E");
+  });
+});
+
+describe("pinTextDirection: alignment by the text's own script (#499 stage 2, finding 6)", () => {
+  // React Native swaps 'left' and 'right' under RTL, so 'right' is the
+  // interface's end on native: the start of a text in the other script.
+  it("aligns a text in the interface's own script by default", () => {
+    os.value = "ios";
+    expect(pinTextDirection(ENGLISH_QUESTION).style).not.toHaveProperty("textAlign");
+    os.rtl = true;
+    expect(pinTextDirection(ARABIC_QUESTION).style).not.toHaveProperty("textAlign");
+  });
+
+  it("aligns a text against the interface to the interface's end, on iOS and Android", () => {
+    for (const platform of ["ios", "android"]) {
+      os.value = platform;
+      os.rtl = true;
+      expect(pinTextDirection(ENGLISH_QUESTION).style).toMatchObject({ textAlign: "right" });
+      os.rtl = false;
+      expect(pinTextDirection(ARABIC_QUESTION).style).toMatchObject({ textAlign: "right" });
+    }
+  });
+
+  it("leaves the web's alignment to dir=auto", () => {
+    os.rtl = true;
+    expect(pinTextDirection(ENGLISH_QUESTION).style).toBeNull();
+  });
+
+  it("says which texts run against the interface", () => {
+    expect(runsAgainst(ENGLISH_QUESTION, "rtl")).toBe(true);
+    expect(runsAgainst(ARABIC_QUESTION, "rtl")).toBe(false);
+    expect(runsAgainst(ARABIC_QUESTION, "ltr")).toBe(true);
+    expect(runsAgainst(ENGLISH_QUESTION, "ltr")).toBe(false);
+  });
+});
+
+describe("pinFieldDirection: the composer (#499 stage 2, finding 2)", () => {
+  it("runs an empty field with the interface, on the web and iOS", () => {
+    expect(pinFieldDirection("", "rtl")).toEqual({ props: { dir: "rtl" }, style: null });
+    expect(pinFieldDirection("  ", "ltr").props).toEqual({ dir: "ltr" });
+    os.value = "ios";
+    expect(pinFieldDirection("", "rtl").style).toEqual({
+      writingDirection: "rtl",
+      textAlign: "right",
+    });
+  });
+
+  it("runs typed words by their own script, whatever the interface", () => {
+    expect(pinFieldDirection(ENGLISH_QUESTION, "rtl").props).toEqual({ dir: "ltr" });
+    expect(pinFieldDirection(ARABIC_QUESTION, "ltr").props).toEqual({ dir: "rtl" });
+    os.value = "ios";
+    expect(pinFieldDirection(ENGLISH_QUESTION, "rtl").style).toEqual({
+      writingDirection: "ltr",
+      textAlign: "left",
+    });
+    expect(pinFieldDirection(ARABIC_QUESTION, "ltr").style).toEqual({
+      writingDirection: "rtl",
+      textAlign: "right",
+    });
+  });
+
+  it("leaves Android's EditText to its own rules", () => {
+    os.value = "android";
+    expect(pinFieldDirection("", "rtl")).toEqual({ props: {}, style: null });
   });
 });

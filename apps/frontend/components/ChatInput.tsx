@@ -28,6 +28,8 @@ import { withAlpha } from '@/lib/color';
 import { composerShadow, type ComposerEdge } from '@/lib/composer-shadow';
 import { sendHaptic } from '@/lib/haptics';
 import { selfInkedFocusId } from '@/lib/semantics';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { pinFieldDirection } from '@/lib/pin-direction';
 
 const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
@@ -321,6 +323,10 @@ export function ChatInput({
   // its own.
   const [inputHeight, setInputHeight] = useState(42);
   const canSend = text.trim().length > 0 && !sending && !disabled;
+  // Empty, the field runs with the interface (its placeholder is interface
+  // text); typed, with the words' own script.
+  const interfaceDirection = useInterfaceDirection();
+  const fieldPin = pinFieldDirection(text, interfaceDirection);
 
   const submit = () => {
     if (!canSend) return;
@@ -367,11 +373,13 @@ export function ChatInput({
       // web selection wash is set once, globally, from the same palette.
       cursorColor={colors.caret}
       selectionColor={colors.caret}
+      {...fieldPin.props}
       style={[
         styles.input,
         Platform.OS === 'web' && styles.inputWeb,
         Platform.OS === 'web' && { height: inputHeight },
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
+        fieldPin.style,
       ]}
       multiline
       autoFocus={autoFocus}

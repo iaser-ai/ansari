@@ -25,6 +25,12 @@ export type Exemption = {
 
 export const EXEMPTIONS: Exemption[] = [
   {
+    file: "lib/pin-direction.ts",
+    text: 'textAlign: "right"',
+    reason:
+      "native only: React Native swaps left and right under RTL, so this is the interface's end, where a text in the other script starts",
+  },
+  {
     file: "components/BrassSendButton.tsx",
     text: "left: SIZE / 2 - 9",
     reason: "the glint is light on metal, on one fixed diagonal",
