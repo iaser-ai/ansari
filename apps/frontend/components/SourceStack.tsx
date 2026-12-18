@@ -296,7 +296,7 @@ function AnchorMark({
         <Animated.View
           style={[
             styles.mark,
-            { backgroundColor: tint, borderLeftColor: edge },
+            { backgroundColor: tint, borderStartColor: edge },
             markStyle,
           ]}
         />
@@ -332,6 +332,6 @@ const styles = StyleSheet.create({
   },
   mark: {
     ...StyleSheet.absoluteFill,
-    borderLeftWidth: 2,
+    borderStartWidth: 2,
   },
 });

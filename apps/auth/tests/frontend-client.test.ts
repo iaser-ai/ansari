@@ -28,7 +28,9 @@ import {
   createAuthApi,
   INVALID_RESET_TOKEN_MESSAGE as CLIENT_INVALID_RESET_TOKEN_MESSAGE,
   providerCopy,
+  SERVER_COPY,
   type AuthApi,
+  type AuthCopyKey,
 } from '../../frontend/lib/auth/api';
 import { CLIENT_IDS } from '../../frontend/lib/auth/client-id-values';
 import { generateGuestCredentials } from '../../frontend/lib/auth/guest';
@@ -93,10 +95,20 @@ const webFetch: FetchLike = (input, init) => {
 /** Every request the client made, as the transport saw it. */
 const seen: { url: string; init: RequestInit }[] = [];
 
+/** The body of the last error response apps/auth served, as JSON. */
+let lastServed: { code?: unknown; message?: unknown } | null = null;
+
 function using(transport: FetchLike): void {
-  globalThis.fetch = ((input: string, init: RequestInit) => {
+  globalThis.fetch = (async (input: string, init: RequestInit) => {
     seen.push({ url: String(input), init });
-    return transport(input, init);
+    const response = await transport(input, init);
+    if (response.status >= 400) {
+      lastServed = await response
+        .clone()
+        .json()
+        .catch(() => null);
+    }
+    return response;
   }) as typeof fetch;
 }
 
@@ -132,6 +144,23 @@ async function failure(call: () => Promise<unknown>): Promise<AuthError> {
     return error as AuthError;
   }
   throw new Error('expected the call to fail');
+}
+
+/**
+ * #499: a failure whose server message a screen may show translated. The
+ * client's `message` is the message apps/auth served, word for word, and its
+ * `copy.key` is the one the client lists for that code and message.
+ * apps/frontend/lib/auth/copy-keys.test.ts checks each key's English is that
+ * message, so the catalogue's English is what apps/auth says.
+ */
+async function servedCopy(call: () => Promise<unknown>, key: AuthCopyKey): Promise<AuthError> {
+  lastServed = null;
+  const error = await failure(call);
+  expect(typeof lastServed?.message).toBe('string');
+  expect(error.message).toBe(lastServed?.message);
+  expect(error.copy?.key).toBe(key);
+  expect(SERVER_COPY).toContainEqual({ code: lastServed?.code, message: lastServed?.message, key });
+  return error;
 }
 
 describe.each([
@@ -179,7 +208,10 @@ describe.each([
   });
 
   it('a wrong password is 401 from sign-in (the one failure that replaces a guest)', async () => {
-    const error = await failure(() => api().signIn(email, 'Wrong-pass-123!'));
+    const error = await servedCopy(
+      () => api().signIn(email, 'Wrong-pass-123!'),
+      'auth:serverInvalidEmailOrPassword'
+    );
     expect([error.status, error.endpoint]).toEqual([401, 'sign-in']);
   });
 
@@ -189,12 +221,20 @@ describe.each([
   });
 
   it('a taken email is 409 from sign-up, with the legacy message', async () => {
-    const error = await failure(() => api().signUp({ email, password }));
+    const error = await servedCopy(() => api().signUp({ email, password }), 'auth:serverEmailTaken');
     expect([error.status, error.endpoint, error.message]).toEqual([
       409,
       'sign-up',
       'An account with this email already exists',
     ]);
+  });
+
+  it('a short password is 400 from sign-up, with its key', async () => {
+    const error = await servedCopy(
+      () => api().signUp({ email: `short-${label}@example.com`, password: 'Ab1!' }),
+      'auth:serverPasswordTooShort'
+    );
+    expect([error.status, error.endpoint]).toEqual([400, 'sign-up']);
   });
 
   it('sign-out ends the session: /token then answers 401', async () => {
@@ -287,7 +327,10 @@ describe.each([
 
     const token = await requestToken(email);
     await api().resetPassword(token, 'Third-pass-789!');
-    const reused = await failure(() => api().resetPassword(token, 'Fourth-pass-012!'));
+    const reused = await servedCopy(
+      () => api().resetPassword(token, 'Fourth-pass-012!'),
+      'auth:serverInvalidResetToken'
+    );
     expect([reused.status, reused.endpoint, reused.message]).toEqual([
       400,
       'reset-password',
@@ -298,7 +341,10 @@ describe.each([
   });
 
   it('an invented token is the same 400', async () => {
-    const error = await failure(() => api().resetPassword('not-a-real-token', newPassword));
+    const error = await servedCopy(
+      () => api().resetPassword('not-a-real-token', newPassword),
+      'auth:serverInvalidResetToken'
+    );
     expect([error.status, error.message]).toEqual([400, INVALID_RESET_TOKEN_MESSAGE]);
   });
 
@@ -451,7 +497,10 @@ describe('social sign-in: section 1, each answer and its copy', () => {
     const passwordEmail = 'frontend-banned-password@example.com';
     await socialClient().signUp({ email: passwordEmail, password: 'Frontend-pass-123!' });
     await social.client.query('update auth.users set banned = true where email = $1', [passwordEmail]);
-    const emailRefusal = await failure(() => socialClient().signIn(passwordEmail, 'Frontend-pass-123!'));
+    const emailRefusal = await servedCopy(
+      () => socialClient().signIn(passwordEmail, 'Frontend-pass-123!'),
+      'auth:banned'
+    );
     expect(emailRefusal.status).toBe(403);
     expect(emailRefusal.message).toBe(providerCopy.banned);
   });

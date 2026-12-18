@@ -120,7 +120,8 @@ export function AnsariMarkBrass({
             left is a hairline along the upper-left contours. Drawn this
             way the highlight can only ever appear inside the mark, so
             it reads as light catching a raised edge instead of as a
-            pale duplicate peeking out from behind. */}
+            pale duplicate peeking out from behind. physical-direction:
+            the light falls from the upper left in every language.  */}
         <Mask
           id={highlightId}
           maskUnits="userSpaceOnUse"

@@ -236,9 +236,19 @@
     // local `@import`/`@source`, this task goes STALE-SILENT — edits to that file
     // will not bust the cache and the generated dts will quietly lag. If that
     // happens, add the file here or fall back to `$TURBO_DEFAULT$`.
+    //
+    // The same task also writes `lib/i18n/resources.gen.d.ts` from the English
+    // catalogue (#499, `scripts/gen-i18n-types.mjs`). It is gitignored too, so
+    // it is an output for the same reason; and the catalogue and the generator
+    // are inputs, or a changed string would replay a stale type file.
     "gen:types": {
-      "inputs": ["src/global.css", "package.json"],
-      "outputs": ["uniwind-types.d.ts"]
+      "inputs": [
+        "src/global.css",
+        "package.json",
+        "locales/en/*.json",
+        "scripts/gen-i18n-types.mjs"
+      ],
+      "outputs": ["uniwind-types.d.ts", "lib/i18n/resources.gen.d.ts"]
     },
 
     "lint": {

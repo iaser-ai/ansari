@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BrassSendButton } from '@/components/BrassSendButton';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { useScheme } from '@/hooks/useScheme';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_OUT } from '@/constants/motion';
@@ -285,7 +286,7 @@ function ComposerSurface({
 export function ChatInput({
   onSend,
   sending,
-  placeholder = 'Ask Ansari',
+  placeholder,
   autoFocus = false,
   onFocusChange,
   inputRef,
@@ -309,6 +310,7 @@ export function ChatInput({
   shimmerSend?: boolean;
 }) {
   const colors = useColors();
+  const t = useT();
   const fieldKey = useId();
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
@@ -356,7 +358,7 @@ export function ChatInput({
       ref={inputRef}
       value={text}
       onChangeText={setText}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('chat:askAnsari')}
       // The hero ink used to carry this, at 2.2:1 against the composer
       // in both modes — decorative, not readable. The placeholder ink
       // is tuned to clear 4.5:1 on the composer surface it sits on.
@@ -379,8 +381,8 @@ export function ChatInput({
       // composer, because the ask and the thread both have one on
       // screen through the hand-off. See `SELF_INKED_FOCUS`.
       nativeID={selfInkedFocusId(fieldKey)}
-      accessibilityLabel="Your question"
-      accessibilityHint="Type a question. On the web, press Enter to send and Shift Enter for a new line."
+      accessibilityLabel={t('chat:questionLabel')}
+      accessibilityHint={t('chat:questionHint')}
       submitBehavior="submit"
       onSubmitEditing={submit}
       onKeyPress={submitOnEnter}
@@ -457,8 +459,8 @@ const styles = StyleSheet.create({
   lip: {
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     height: RIM_WIDTH,
   },
   row: {
@@ -478,8 +480,8 @@ const styles = StyleSheet.create({
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
     // the send disc supplies the breathing room instead.
-    paddingLeft: 10,
-    paddingRight: 4,
+    paddingStart: 10,
+    paddingEnd: 4,
     // `minWidth: 0` is what lets the field actually shrink. A flex item
     // will not go below its own min-content width unless it is told to,
     // and a textarea's min-content width is the browser's default

@@ -62,6 +62,8 @@ export function EdgeSwipe({
         // touches meant for whatever is under it — but the gesture's
         // own activation area, which leaves the page's own hit testing
         // untouched.
+        // physical-direction: the left edge until the right-to-left stage
+        // flips the drawer, its swipe and this strip together.
         .hitSlop({ left: 0, width: EDGE_SWIPE.zone })
         // Rightwards only, and only once it means it. A vertical drag
         // that begins at the edge belongs to the list behind.

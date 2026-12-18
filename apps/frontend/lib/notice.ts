@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { t } from '@/lib/i18n';
 
 /**
  * Cross-platform dialogs. React Native's `Alert` is a silent no-op on
@@ -33,7 +34,7 @@ export function confirmDestructive(
     return;
   }
   Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
+    { text: t('cancel'), style: 'cancel' },
     { text: actionLabel, style: 'destructive', onPress: onConfirm },
   ]);
 }

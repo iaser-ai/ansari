@@ -5,6 +5,7 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import {
   closeSidebarDrawer,
@@ -39,6 +40,7 @@ import { Sidebar } from '@/components/Sidebar';
  */
 export function SidebarDrawer() {
   const colors = useColors();
+  const t = useT();
   const open = useSidebarDrawer();
   const drawn = useSidebarDrawerDrawn();
   const progress = useSidebarDrawerProgress();
@@ -86,7 +88,7 @@ export function SidebarDrawer() {
           style={StyleSheet.absoluteFill}
           onPress={closeSidebarDrawer}
           accessibilityRole="button"
-          accessibilityLabel="Close menu"
+          accessibilityLabel={t('sidebar:closeMenu')}
           testID="sidebar-drawer-scrim"
         />
       </Animated.View>
