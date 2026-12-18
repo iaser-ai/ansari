@@ -1,9 +1,36 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: i18n runtime and typed English catalogue
+    status: in_progress
+  - id: phase_2
+    title: 'English catalogue: reading and chat surfaces'
+    status: pending
+  - id: phase_3
+    title: 'English catalogue: accounts, pages, errors, and the scan'
+    status: pending
+  - id: phase_4
+    title: Logical start/end styles outside answers
+    status: pending
+  - id: phase_5
+    title: 'Language choice: detection, saved choice, offering gate, selector'
+    status: pending
+  - id: phase_6
+    title: Answers pin their own layout direction
+    status: pending
+  - id: phase_7
+    title: Right-to-left interface and the Arabic catalogue
+    status: pending
+  - id: phase_8
+    title: Arabic interface typeface
+    status: pending
+  - id: phase_9
+    title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -20,8 +47,8 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T09:40:15.928Z'
+updated_at: '2026-12-18T09:40:32.385Z'
