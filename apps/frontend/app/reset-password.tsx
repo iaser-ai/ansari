@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { authApi } from '@/lib/auth/client';
 import { AuthError, INVALID_RESET_TOKEN_MESSAGE } from '@/lib/auth/api';
+import { authErrorText } from '@/lib/auth/error-text';
 import { useAuth } from '@/lib/auth/context';
 import { handOverResetToken, peekResetToken, takeResetToken } from '@/lib/auth/reset-token';
 import { openAuthSheet } from '@/lib/authSheet';
@@ -19,8 +20,6 @@ import { useT } from '@/lib/i18n';
  * - missing: no token reached this page (a reload, or a later visit).
  */
 type Outcome = 'form' | 'done' | 'invalid' | 'missing';
-
-const UNREACHABLE = "Ansari can't be reached right now. Please try again shortly.";
 
 /**
  * `/reset-password?token=…` (#304): the page the reset email links to, on
@@ -71,11 +70,11 @@ export default function ResetPasswordScreen() {
     if (submitting || !token) return;
     setError(null);
     if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      setError(t('auth:passwordLength'));
       return;
     }
     if (password !== confirm) {
-      setError('The two passwords do not match.');
+      setError(t('auth:passwordsDoNotMatch'));
       return;
     }
     setSubmitting(true);
@@ -89,9 +88,9 @@ export default function ResetPasswordScreen() {
       if (e instanceof AuthError && e.status === 400 && e.message === INVALID_RESET_TOKEN_MESSAGE) {
         setOutcome('invalid');
       } else if (e instanceof AuthError && (e.status === 0 || e.status >= 500)) {
-        setError(UNREACHABLE);
+        setError(t('auth:resetUnreachable'));
       } else {
-        setError(e instanceof AuthError ? e.message : 'Something went wrong. Please try again.');
+        setError(e instanceof AuthError ? authErrorText(e, e.message) : t('auth:unexpectedError'));
       }
     } finally {
       setSubmitting(false);
@@ -109,9 +108,9 @@ export default function ResetPasswordScreen() {
   if (outcome === 'done') {
     return (
       <AuthPage
-        documentTitle="Password changed · Ansari"
-        title="Password changed"
-        subtitle="You've been signed out everywhere. Sign in with your new password."
+        documentTitle={t('auth:passwordChangedPageTitle')}
+        title={t('auth:passwordChanged')}
+        subtitle={t('auth:passwordChangedBody')}
       >
         <PrimaryButton label={t('logIn')} onPress={signIn} testID="reset-sign-in" />
       </AuthPage>
@@ -121,12 +120,12 @@ export default function ResetPasswordScreen() {
   if (outcome === 'missing') {
     return (
       <AuthPage
-        documentTitle="Reset your password · Ansari"
-        title="Open your reset link"
-        subtitle="Open the link from your email again, or ask for a new one."
+        documentTitle={t('auth:resetPageTitle')}
+        title={t('auth:resetLinkMissingTitle')}
+        subtitle={t('auth:resetLinkMissingBody')}
       >
         <PrimaryButton
-          label="Send a new link"
+          label={t('auth:sendNewLink')}
           onPress={() => router.replace('/forgot-password')}
           testID="reset-request-new"
         />
@@ -137,12 +136,12 @@ export default function ResetPasswordScreen() {
   if (outcome === 'invalid') {
     return (
       <AuthPage
-        documentTitle="Reset link expired · Ansari"
-        title="This link no longer works"
-        subtitle="Reset links work once, for one hour. Ask for a new one and use the newest email."
+        documentTitle={t('auth:resetLinkExpiredPageTitle')}
+        title={t('auth:resetLinkExpiredTitle')}
+        subtitle={t('auth:resetLinkExpiredBody')}
       >
         <PrimaryButton
-          label="Send a new link"
+          label={t('auth:sendNewLink')}
           onPress={() => router.replace('/forgot-password')}
           testID="reset-request-new"
         />
@@ -152,12 +151,12 @@ export default function ResetPasswordScreen() {
 
   return (
     <AuthPage
-      documentTitle="Choose a new password · Ansari"
-      title="Choose a new password"
-      subtitle="At least 8 characters. Mix letters, numbers and symbols."
+      documentTitle={t('auth:choosePasswordPageTitle')}
+      title={t('auth:choosePasswordTitle')}
+      subtitle={t('auth:passwordAdvice')}
     >
       <Field
-        label="New password"
+        label={t('auth:newPassword')}
         value={password}
         onChangeText={setPassword}
         secureTextEntry
@@ -166,7 +165,7 @@ export default function ResetPasswordScreen() {
         testID="new-password-input"
       />
       <Field
-        label="Confirm new password"
+        label={t('auth:confirmNewPassword')}
         value={confirm}
         onChangeText={setConfirm}
         secureTextEntry
@@ -182,7 +181,7 @@ export default function ResetPasswordScreen() {
         </Text>
       )}
       <PrimaryButton
-        label="Set new password"
+        label={t('auth:setNewPassword')}
         onPress={submit}
         busy={submitting}
         testID="reset-submit"

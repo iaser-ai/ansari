@@ -21,10 +21,13 @@
 import "./plural-polyfill";
 import { createInstance } from "i18next";
 import { initReactI18next, Trans, useTranslation } from "react-i18next";
+import enAbout from "@/locales/en/about.json";
 import enAccount from "@/locales/en/account.json";
 import enAnswer from "@/locales/en/answer.json";
+import enAuth from "@/locales/en/auth.json";
 import enChat from "@/locales/en/chat.json";
 import enCommon from "@/locales/en/common.json";
+import enErrors from "@/locales/en/errors.json";
 import enHome from "@/locales/en/home.json";
 import enSidebar from "@/locales/en/sidebar.json";
 import enTopics from "@/locales/en/topics.json";
@@ -35,9 +38,12 @@ export const DEFAULT_NS = "common";
 export const resources = {
   en: {
     common: enCommon,
+    about: enAbout,
     account: enAccount,
     answer: enAnswer,
+    auth: enAuth,
     chat: enChat,
+    errors: enErrors,
     home: enHome,
     sidebar: enSidebar,
     topics: enTopics,
@@ -47,9 +53,12 @@ export const resources = {
 /** Every namespace, the default first: `t` takes `key` for `common` and `ns:key` for the rest. */
 export const NAMESPACES = [
   "common",
+  "about",
   "account",
   "answer",
+  "auth",
   "chat",
+  "errors",
   "home",
   "sidebar",
   "topics",

@@ -138,3 +138,77 @@
     - kerning between “ and A in the not-delivered sentence. It is now one text node instead of
       three, so the pair kerns.
   - No text or layout changed.
+
+## Phase 3: accounts, pages, errors, the scan (2026-12-18)
+
+- **Moved to the catalogue.** New namespaces `auth` (sign-in sheet, forgot/reset, every auth
+  failure), `about` (About, its featured list and month names, the Terms/Privacy `<Head>`, "Ask
+  Ansari a question", "Email {{address}}"), `errors` (not-found, error fallback, link notices,
+  storage). `account` gained the delete page. About's linked paragraphs are `<Trans>` entries with
+  indexed tags (`<0>…</0>`); the rendered text and links are unchanged (screenshots).
+- **Auth copy keys.** `AuthError` gained `copy?: {key, params}`; `message` is unchanged.
+  - Fixed copy (the fallbacks, `TOO_MANY`, `UNAVAILABLE`, `UNREACHABLE`, `providerCopy`) always
+    carries a key.
+  - A server message carries a key only when BOTH its code and its exact English are in
+    `SERVER_COPY`. A reworded server message is shown as served, in English, never under a key
+    that says something else. That is stricter than the plan's code-only list, on purpose:
+    `USER_ALREADY_EXISTS` and `INVALID_TOKEN` each come with two different messages (apps/auth's
+    and better-auth's).
+  - `PASSWORD_TOO_WEAK` (apps/auth's zxcvbn suggestions) is built at run time, so it stays
+    English. It joins the phase 5 review list as a known English-only text.
+  - `AccountSessionEndedError`, `AccountDeleteNotSentError` and the new `StorageUnavailableError`
+    (was a bare `Error` in `store.ts`) carry fixed keys.
+  - Screens show `authErrorText(error, fallback)` (`lib/auth/error-text.ts`), whose map has one
+    literal `t('auth:…')` per key so `tsc` checks each.
+  - Pins: `lib/auth/copy-keys.test.ts` (33 cases, every key exercised) and apps/auth
+    `frontend-client.test.ts` (`servedCopy`: the client's message is the served one, word for
+    word, and the key is the listed one) for wrong password, taken email, short password (new
+    test), the reused and the invented reset token, and a banned email sign-in. Both
+    negative-tested: changing one `SERVER_COPY` message fails the apps/auth pin.
+- **The scan** (`tests/i18n-literals.{scan,allow,test}.ts`). Rules as the plan lists, plus: a
+  literal in a JSX expression child, and the sentence rule applies to ANY prose-shaped literal
+  (not only module constants). The worklist proved why: `{isRegister ? 'Create account' : 'Log
+  in'}`, `setError('…')` and a local `const title = …` were all invisible to the plan's rules.
+  - Last run: 158 files, 87,878 nodes, 142 hits exempted by 17 entries, 0 open. A stale
+    exemption fails.
+  - Negative-tested on planted sources (10 cases) and on the real tree: putting "Go to home
+    screen!" back into `+not-found.tsx` fails the scan.
+  - Plan exemptions with no hit today (`load-script.ts`, `guest.ts`, `surah-names.ts`,
+    `testID`, styles) are named in the allowlist header rather than as entries, since an unused
+    entry fails.
+- **Also translated, not in Appendix A** (they join the phase 5 review list): the seven featured
+  venues ("podcast", "essay", "conference talk" are interface words); the Terms and Privacy page
+  titles and descriptions; better-auth's and apps/auth's email-flow messages, one entry each
+  (Appendix A names them only as "the better-auth codes' English messages").
+- **Kept English:** "Effective Date:" (with the legal body), the work titles, the brand
+  "Ansari" as masthead and as a new thread's page title, the dev-only stack dump.
+- **Known staleness:** an error or provider note already on screen stays in the language it was
+  raised in until the next attempt. Not worth state plumbing; the language selector is never on
+  the same screen as these.
+- **Deviations.**
+  - `lib/page-metadata.test.ts` (a source scan) lists About's, Terms' and Privacy's catalogue
+    titles beside Home's and Chat's, as phase 2 did for those; no assertion changed.
+  - `InlineLink`'s `children` became optional (`<Trans>` supplies it).
+  - `APPLE_CHOICE_COPY` keeps its export and shape (its test reads it); its values are getters
+    over the catalogue.
+- **Checks.** `tsc` clean. Frontend vitest 1216/1216 in 96 files with `--maxWorkers=2` (porch's
+  setting). With default workers, `lib/worklets.test.ts`'s two source walks hit the 5 s timeout
+  once (6.1 s, 5.5 s) under load and pass alone; not touched by this change, noted here in case
+  it recurs. apps/auth `frontend-client.test.ts` 51/51. ESLint: no new warnings.
+- **Screenshots** `codev/reviews/assets/spir-499/phase-3/`, 50 before (`d94b1919`) | after
+  pairs, desktop and phone, same CDP method as phase 2 (driver scene `accounts`):
+  - About (every scroll position), Terms, Privacy, not-found, delete account (signed out; signed
+    in: start, confirm, and deleted, with a throwaway staging account deleted through the page),
+    forgot password (form, empty, sent), reset password (no token, form, too short, mismatch,
+    invalid token), the sign-in sheet (log in, empty, a real "Invalid email or password" from
+    staging, sign up, too short).
+  - Pixel diff: 31 of 50 identical; About and the legal pages differ by 1–80 px (scrollbar,
+    antialiasing); the rest differ only where the typed address differs between the two runs
+    (each run used its own addresses, because staging limits resets to 3 an hour per address,
+    which an earlier run hit).
+  - **Not shot:** the provider buttons and their notes (this build has no provider ids; covered
+    by `AuthSheet.providers.test.tsx` through the same `unavailableCopy`/copy keys), the delete
+    page's "session ended" and Apple-choice states, reset "password changed" (needs a real
+    emailed token), and the error fallback (no way to raise it in a production build). Their
+    English is pinned by tests instead: `DeleteAccountScreen.apple.test.tsx` reads
+    `APPLE_CHOICE_COPY`, and `ResetScreens.test.tsx` the reset states.

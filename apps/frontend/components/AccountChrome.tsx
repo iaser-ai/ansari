@@ -41,7 +41,7 @@ export function AccountChrome() {
     [session?.firstName, session?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || 'Signed in';
+      .join(' ') || t('sidebar:signedIn');
 
   return (
     <Animated.View style={[styles.wrap, edge]}>

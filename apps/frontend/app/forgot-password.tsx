@@ -5,10 +5,12 @@ import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
 import { authApi } from '@/lib/auth/client';
 import { AuthError } from '@/lib/auth/api';
+import { authErrorText } from '@/lib/auth/error-text';
 import { openAuthSheet } from '@/lib/authSheet';
 import { Field } from '@/components/AuthField';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { isolateText, t as translate, useT } from '@/lib/i18n';
 
 /**
  * `/forgot-password` (#304): ask apps/auth for a reset email. The address
@@ -26,17 +28,16 @@ import { PressableScale } from '@/components/PressableScale';
  */
 function requestError(e: unknown): string {
   if (e instanceof AuthError) {
-    if (e.status === 429) return 'Too many reset requests for this address. Try again later.';
-    if (e.status === 0 || e.status >= 500) {
-      return "Ansari can't be reached right now. Please try again shortly.";
-    }
-    return e.message;
+    if (e.status === 429) return translate('auth:resetTooMany');
+    if (e.status === 0 || e.status >= 500) return translate('auth:resetUnreachable');
+    return authErrorText(e, e.message);
   }
-  return 'Something went wrong. Please try again.';
+  return translate('auth:unexpectedError');
 }
 
 export default function ForgotPasswordScreen() {
   const colors = useColors();
+  const t = useT();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -47,7 +48,7 @@ export default function ForgotPasswordScreen() {
     setError(null);
     const trimmed = email.trim();
     if (!trimmed) {
-      setError('Enter the email you signed up with.');
+      setError(t('auth:enterSignUpEmail'));
       return;
     }
     setSubmitting(true);
@@ -68,19 +69,18 @@ export default function ForgotPasswordScreen() {
 
   return (
     <AuthPage
-      documentTitle="Reset your password · Ansari"
-      title="Reset your password"
-      subtitle="Enter your account's email and we'll send you a link to choose a new password."
+      documentTitle={t('auth:resetPageTitle')}
+      title={t('auth:resetTitle')}
+      subtitle={t('auth:forgotSubtitle')}
     >
       {sent ? (
         <Text style={[styles.note, { color: colors.foreground }]} testID="reset-request-sent">
-          If an account exists for {email.trim()}, a link to reset its password is on its way.
-          It works once, for one hour.
+          {t('auth:resetRequestSent', { email: isolateText(email.trim()) })}
         </Text>
       ) : (
         <>
           <Field
-            label="Email"
+            label={t('auth:email')}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -113,7 +113,7 @@ export default function ForgotPasswordScreen() {
               <ActivityIndicator color={colors.primaryForeground} />
             ) : (
               <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>
-                Send reset link
+                {t('auth:sendResetLink')}
               </Text>
             )}
           </PressableScale>
@@ -126,7 +126,7 @@ export default function ForgotPasswordScreen() {
         style={styles.link}
       >
         <Text style={[styles.linkText, { color: colors.foreground, fontFamily: fonts.bodyMedium }]}>
-          Back to sign in
+          {t('auth:backToSignIn')}
         </Text>
       </PressableScale>
     </AuthPage>
