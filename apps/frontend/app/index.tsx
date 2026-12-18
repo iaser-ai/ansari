@@ -77,6 +77,7 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useT } from '@/lib/i18n';
 
 // The ask is a single move, so the thread must not arrive before the
 // paper has finished clearing. Conversation creation is usually faster
@@ -102,6 +103,7 @@ const PAN_X =
   Platform.OS === 'web' ? ({ touchAction: 'pan-x' } as object) : null;
 export default function HomeScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   // The home screen stays mounted beneath open conversations, so
   // "first prompt sent" state must not strand it: the ambient layer
@@ -436,7 +438,7 @@ export default function HomeScreen() {
         toast.error("Couldn't start that question", {
           detail: 'Check your connection and ask again.',
           action: question
-            ? { label: 'Try again', onPress: () => ask(question) }
+            ? { label: t('tryAgain'), onPress: () => ask(question) }
             : undefined,
         });
       },
@@ -551,7 +553,7 @@ export default function HomeScreen() {
           >
             <GlassCircleButton
               onPress={openSidebarDrawer}
-              accessibilityLabel="Menu"
+              accessibilityLabel={t('menu')}
               testID="menu-button"
             >
               <Feather name="menu" size={19} color={colors.foreground} />

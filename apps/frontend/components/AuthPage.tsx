@@ -23,6 +23,7 @@ import { heading } from '@/lib/semantics';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { HeaderBar } from '@/components/HeaderBar';
+import { useT } from '@/lib/i18n';
 
 /**
  * A page that holds one short account form — the two halves of a password
@@ -44,6 +45,7 @@ export function AuthPage({
   children: React.ReactNode;
 }) {
   const colors = useColors();
+  const t = useT();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -98,7 +100,7 @@ export function AuthPage({
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
               <Feather name="chevron-left" size={20} color={colors.foreground} />
             </GlassCircleButton>

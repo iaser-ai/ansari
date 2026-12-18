@@ -53,6 +53,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
+import { useT } from '@/lib/i18n';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -197,6 +198,7 @@ export function Sidebar({
   nativeID?: string;
 }) {
   const colors = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
   // the reader just typed, carried on the route while the thread is
@@ -268,7 +270,7 @@ export function Sidebar({
     confirmDestructive(
       'Delete conversation?',
       conversation.title,
-      'Delete',
+      t('delete'),
       () => deleteConversation.mutate({ conversationId: conversation.id }),
     );
   };
@@ -929,7 +931,7 @@ export function Sidebar({
                         )
                       }
                       action={{
-                        label: 'Delete',
+                        label: t('delete'),
                         accessibilityLabel: `Delete ${item.title}`,
                         onPress: () => {
                           setRevealed(null);
@@ -985,7 +987,7 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log out
+                      {t('logOut')}
                     </Text>
                   </PressableScale>
                   <PressableScale
@@ -1042,7 +1044,7 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log in
+                      {t('logIn')}
                     </Text>
                   </PressableScale>
                 </>

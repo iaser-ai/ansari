@@ -15,6 +15,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { answerExcerpt } from '@/components/SourcePanel';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useT } from '@/lib/i18n';
 
 /**
  * What can be done with a message, when a reader holds it down.
@@ -37,6 +38,7 @@ import { RADIUS, rounded } from '@/constants/radius';
  */
 export function MessageActionSheet() {
   const colors = useColors();
+  const t = useT();
   const target = useMessageActions();
   const open = target !== null;
 
@@ -110,8 +112,8 @@ export function MessageActionSheet() {
       header={header}
     >
       <View style={styles.actions}>
-        <Action icon="copy" label="Copy" onPress={copy} />
-        <Action icon="share-2" label="Share" onPress={share} />
+        <Action icon="copy" label={t('copy')} onPress={copy} />
+        <Action icon="share-2" label={t('share')} onPress={share} />
         <Action icon="type" label="Select text" onPress={select} />
       </View>
     </Sheet>

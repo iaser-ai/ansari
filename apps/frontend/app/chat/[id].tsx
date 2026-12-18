@@ -87,6 +87,7 @@ import { answerWait } from '@/lib/chat-wait';
 import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 import { stripStreamingCitations } from '@/lib/citations';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useT } from '@/lib/i18n';
 
 // Key held by the question carried in from the home screen, and then
 // by the server's copy of it once it arrives, so the row survives the
@@ -176,6 +177,7 @@ function SendFailure({
 
 export default function ChatScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -982,7 +984,7 @@ export default function ChatScreen() {
             >
               <GlassCircleButton
                 onPress={openSidebarDrawer}
-                accessibilityLabel="Menu"
+                accessibilityLabel={t('menu')}
                 testID="menu-button"
               >
                 <Feather name="menu" size={19} color={colors.foreground} />

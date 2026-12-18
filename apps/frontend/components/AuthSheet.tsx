@@ -48,6 +48,7 @@ import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Field } from '@/components/AuthField';
+import { useT } from '@/lib/i18n';
 
 // Turning between "Log in" and "Sign up" is the same card showing its
 // other face: what changes fades in where it stands, nothing travels.
@@ -212,6 +213,7 @@ function KeyboardFoot() {
  */
 export function AuthSheet() {
   const colors = useColors();
+  const t = useT();
   const mode = useAuthSheet();
   const open = mode !== null;
   const { login, register, loginAsGuest, submitProviderToken } = useAuth();
@@ -449,7 +451,7 @@ export function AuthSheet() {
         ]}
         testID="auth-close"
         accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessibilityLabel={t('close')}
       >
         <Feather name="x" size={17} color={colors.mutedForeground} />
       </PressableScale>

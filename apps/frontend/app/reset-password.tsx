@@ -10,6 +10,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 import { Field } from '@/components/AuthField';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { useT } from '@/lib/i18n';
 
 /**
  * - form: a token is in hand.
@@ -41,6 +42,7 @@ const UNREACHABLE = "Ansari can't be reached right now. Please try again shortly
  */
 export default function ResetPasswordScreen() {
   const colors = useColors();
+  const t = useT();
   const { checkSession } = useAuth();
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const fromLink = (Array.isArray(params.token) ? params.token[0] : params.token)?.trim() || null;
@@ -111,7 +113,7 @@ export default function ResetPasswordScreen() {
         title="Password changed"
         subtitle="You've been signed out everywhere. Sign in with your new password."
       >
-        <PrimaryButton label="Log in" onPress={signIn} testID="reset-sign-in" />
+        <PrimaryButton label={t('logIn')} onPress={signIn} testID="reset-sign-in" />
       </AuthPage>
     );
   }

@@ -8,6 +8,7 @@ import { fonts } from '@/constants/colors';
 import { isHovered } from '@/lib/web';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
+import { useT } from '@/lib/i18n';
 
 /**
  * Account chrome: the way in, kept in the top-right corner where a
@@ -28,6 +29,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 export function AccountChrome() {
   const colors = useColors();
   const { status, session, isGuest, logout } = useAuth();
+  const t = useT();
   // A guest is on a throwaway account — offer sign-in, not a name + "log out".
   const hasRealAccount = status === 'signedIn' && !isGuest;
   // The corner belongs to the page, so it travels with it: when the
@@ -66,7 +68,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.foreground }]}>
-              Log out
+              {t('logOut')}
             </Text>
           </Pressable>
         </>
@@ -82,7 +84,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.mutedForeground }]}>
-              Log in
+              {t('logIn')}
             </Text>
           </Pressable>
 
@@ -96,7 +98,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.foreground }]}>
-              Sign up
+              {t('signUp')}
             </Text>
           </Pressable>
         </>

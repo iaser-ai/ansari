@@ -46,6 +46,7 @@ import {
   Section,
   SectionHeading,
 } from '@/components/ReadingPage';
+import { useT } from '@/lib/i18n';
 
 const FEEDBACK_EMAIL = 'feedback@ansari.chat';
 const DOCS_URL = 'https://docs.ansari.chat/';
@@ -158,6 +159,7 @@ function FeaturedEntry({
  */
 export default function AboutScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
@@ -396,7 +398,7 @@ export default function AboutScreen() {
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
               <Feather
                 name="chevron-left"

@@ -36,6 +36,7 @@ import {
   Para,
   Section,
 } from '@/components/ReadingPage';
+import { useT } from '@/lib/i18n';
 
 // The same single settle the About page makes — see `app/about.tsx`.
 const PAGE_ENTER = FadeIn.duration(DURATION.enter)
@@ -163,6 +164,7 @@ export function LegalPage({
 }) {
   const colors = useColors();
   const screenLandmark = useScreenLandmark();
+  const t = useT();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -254,7 +256,7 @@ export function LegalPage({
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
               <Feather
                 name="chevron-left"

@@ -17,6 +17,7 @@ import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/
 import { openAuthSheet } from '@/lib/authSheet';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { isolateText, useT } from '@/lib/i18n';
 
 type Step = 'start' | 'confirm' | 'apple-choice' | 'deleted' | 'ended';
 
@@ -83,6 +84,7 @@ const NOT_CONFIRMED =
  */
 export default function DeleteAccountScreen() {
   const colors = useColors();
+  const t = useT();
   const { status, session, isGuest, deleteAccount, freshAccountToken, checkSession } = useAuth();
   const [step, setStep] = useState<Step>('start');
   const [error, setError] = useState<string | null>(null);
@@ -230,7 +232,7 @@ export default function DeleteAccountScreen() {
         title="Delete your account"
         subtitle="Sign in to the account you want to delete. A guest session has no account to delete."
       >
-        <Button label="Log in" onPress={() => openAuthSheet('login')} testID="delete-sign-in" />
+        <Button label={t('logIn')} onPress={() => openAuthSheet('login')} testID="delete-sign-in" />
       </AuthPage>
     );
   }
@@ -239,7 +241,7 @@ export default function DeleteAccountScreen() {
     <AuthPage
       documentTitle="Delete your account · Ansari"
       title="Delete your account"
-      subtitle={`Signed in as ${accountName}.`}
+      subtitle={t('account:signedInAs', { name: isolateText(accountName) })}
     >
       <Text style={[styles.note, { color: colors.foreground }]} testID="delete-what">
         Deleting your account removes it and every question you have asked, with
@@ -277,7 +279,7 @@ export default function DeleteAccountScreen() {
             testID="delete-cancel"
             style={styles.link}
           >
-            <Text style={[styles.linkText, { color: colors.foreground }]}>Cancel</Text>
+            <Text style={[styles.linkText, { color: colors.foreground }]}>{t('cancel')}</Text>
           </PressableScale>
         </>
       ) : step === 'start' ? (
@@ -309,7 +311,7 @@ export default function DeleteAccountScreen() {
             testID="delete-cancel"
             style={styles.link}
           >
-            <Text style={[styles.linkText, { color: colors.foreground }]}>Cancel</Text>
+            <Text style={[styles.linkText, { color: colors.foreground }]}>{t('cancel')}</Text>
           </PressableScale>
         </>
       )}
