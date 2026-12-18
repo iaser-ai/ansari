@@ -619,3 +619,12 @@ Not changed here; flagged for the architect.
 
 Checks: `tsc` clean; frontend vitest 1422/1422 (113 files); no new lint warnings; mutation of the
 heading test (old nested heading → 2 fail) and of the alert scan (above).
+
+## Stage 2 re-run builds (2026-12-19)
+
+Dispatched at `a93d4699` for the Mac's re-run of findings 1–4, 6 and the phase 8 typeface:
+- iOS `preview-simulator`: GitHub run 50396529977 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b28-03fa-76dd-b017-e982d703d701
+- Android `preview`: GitHub run 50396543575 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b28-292a-7f57-a717-8d661b6e5c5d
+
+Architect: leave `constants/text-align.ts` unchanged until the Mac reports on the five
+`textStart`/`textEnd` sites in Arabic. Then on to phase 9.
