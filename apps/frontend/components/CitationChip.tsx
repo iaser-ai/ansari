@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { tapHaptic } from '@/lib/haptics';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { withAlpha } from '@/lib/color';
 import type { Citation } from '@/lib/api';
@@ -59,6 +60,7 @@ export function CitationChip({
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const [pressed, setPressed] = useState(false);
   const press = {
     onPress: () => {
@@ -78,7 +80,10 @@ export function CitationChip({
       pressRetentionOffset={{ top: 14, bottom: 14, left: 10, right: 10 }}
       suppressHighlighting
       accessibilityRole="link"
-      accessibilityLabel={`Source ${citation.marker}: ${citation.reference}`}
+      accessibilityLabel={t('answer:sourceChip', {
+        marker: citation.marker,
+        reference: isolateText(citation.reference),
+      })}
       style={styles.run}
       testID={`citation-chip-${citation.marker}`}
     >

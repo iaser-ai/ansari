@@ -14,6 +14,7 @@ import type {
 import { SAMPLE_ANSWER_CONTENT, SAMPLE_CITATIONS } from '@/lib/sample-citations';
 import { stripUnbackedCitations } from '@/lib/citations';
 import { resolveCitations } from '@/lib/document-citations';
+import { t } from '@/lib/i18n';
 
 /**
  * Map apps/api wire shapes onto the UI types.
@@ -38,12 +39,13 @@ import { resolveCitations } from '@/lib/document-citations';
  * a wrong-shaped response never reaches here — it throws at `.parse()`.
  */
 
-const UNTITLED = 'New conversation';
+/** An unnamed thread's display title, in the interface's language when mapped. */
+const untitled = () => t('chat:untitled');
 
 export function mapConversation(thread: WireThread): Conversation {
   return {
     id: thread.thread_id,
-    title: thread.thread_name?.trim() || UNTITLED,
+    title: thread.thread_name?.trim() || untitled(),
     preview: '', // apps/api has no preview
     messageCount: 0, // apps/api has no message count
     createdAt: thread.created_at ?? '',
@@ -204,7 +206,7 @@ export function mapConversationDetail(
   );
   return {
     id,
-    title: detail.thread_name?.trim() || UNTITLED,
+    title: detail.thread_name?.trim() || untitled(),
     createdAt: detail.created_at ?? '',
     updatedAt: detail.updated_at ?? detail.created_at ?? '',
     messages,

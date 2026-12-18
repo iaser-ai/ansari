@@ -435,8 +435,8 @@ export default function HomeScreen() {
         // still in hand, so asking again is one tap rather than a modal
         // to clear and a composer to refill.
         const question = variables.data.title ?? '';
-        toast.error("Couldn't start that question", {
-          detail: 'Check your connection and ask again.',
+        toast.error(t('home:startFailed'), {
+          detail: t('home:startFailedDetail'),
           action: question
             ? { label: t('tryAgain'), onPress: () => ask(question) }
             : undefined,
@@ -523,11 +523,8 @@ export default function HomeScreen() {
       <View style={styles.flex} {...screenLandmark}>
         {Platform.OS === 'web' && (
           <Head>
-            <title>Ansari · Ask about the Qur&apos;an and Sunnah</title>
-            <meta
-              name="description"
-              content="Ask Ansari about the Qur'an and Sunnah. Every answer cites its sources, so you can open the original text and verify."
-            />
+            <title>{t('home:pageTitle')}</title>
+            <meta name="description" content={t('home:pageDescription')} />
           </Head>
         )}
         {/* Desktop keeps its navigation in the rail, which stays put
@@ -656,7 +653,7 @@ export default function HomeScreen() {
                     { color: colors.greetingInk },
                   ]}
                 >
-                  Welcome, seeker of knowledge
+                  {t('home:greeting')}
                 </Text>
               </Animated.View>
             </Pressable>
@@ -747,7 +744,7 @@ export default function HomeScreen() {
                   // for the thread's, and the thread's asks for a
                   // follow-up: matching the words here means the route
                   // change doesn't rewrite them.
-                  placeholder={asking ? 'Ask a follow-up…' : undefined}
+                  placeholder={asking ? t('chat:askFollowUp') : undefined}
                   // The empty page's one live control: the brass catches
                   // the light once, after the greeting has settled, and
                   // never again.
@@ -780,7 +777,7 @@ export default function HomeScreen() {
                   <Text
                     style={[styles.footer, { color: colors.mutedForeground }]}
                   >
-                    Verify results with scholars.
+                    {t('home:verifyWithScholars')}
                   </Text>
                 </Animated.View>
               )}
@@ -839,7 +836,7 @@ export default function HomeScreen() {
             pointerEvents="none"
           >
             <Text style={[styles.footer, { color: colors.mutedForeground }]}>
-              Verify results with scholars.
+              {t('home:verifyWithScholars')}
             </Text>
           </Animated.View>
         )}

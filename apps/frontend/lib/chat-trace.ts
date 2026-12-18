@@ -1,4 +1,5 @@
 import type { ChatStreamEvent } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 /**
  * The transient retrieval trace shown while the assistant is still working,
@@ -28,7 +29,8 @@ export interface TraceEntry {
 }
 
 // Used when the backend omits a tool name. Such an entry belongs to no source
-// category (see `sourceProgress`).
+// category (see `sourceProgress`), so it is never shown: an internal key,
+// not interface text.
 const GENERIC_TOOL = 'the sources';
 
 /**
@@ -97,13 +99,14 @@ export interface SourceProgress {
  * usually reaches for them: the row tends to light left to right rather
  * than jumping about. Keys are the `displayTool` labels of the four tools
  * (`TOOL_LABELS`, apps/api/lib/tools/resilience.ts); the Mawsuah is the
- * encyclopedia of fiqh.
+ * encyclopedia of fiqh. A label is a function, so the row reads in the
+ * interface's language at the moment it is drawn.
  */
-export const SOURCE_CATALOGUE: readonly { key: string; label: string }[] = [
-  { key: 'quran', label: "Qur'an" },
-  { key: 'hadith', label: 'Hadith' },
-  { key: 'mawsuah', label: 'Fiqh' },
-  { key: 'tafsir encyclopedia', label: 'Tafsir' },
+export const SOURCE_CATALOGUE: readonly { key: string; label: () => string }[] = [
+  { key: 'quran', label: () => t('answer:kindQuran') },
+  { key: 'hadith', label: () => t('answer:kindHadith') },
+  { key: 'mawsuah', label: () => t('answer:kindFiqh') },
+  { key: 'tafsir encyclopedia', label: () => t('answer:kindTafsir') },
 ];
 
 /**
@@ -118,7 +121,7 @@ export const SOURCE_CATALOGUE: readonly { key: string; label: string }[] = [
  * dropped. Nameless entries belong to no category.
  */
 export function sourceProgress(entries: TraceEntry[]): SourceProgress[] {
-  const categories = SOURCE_CATALOGUE.map(({ key, label }) => ({ key, label }));
+  const categories = SOURCE_CATALOGUE.map(({ key, label }) => ({ key, label: label() }));
   for (const { tool } of entries) {
     if (tool === GENERIC_TOOL) continue;
     if (!categories.some((c) => c.key === tool)) {

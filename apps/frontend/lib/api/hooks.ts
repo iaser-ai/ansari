@@ -17,7 +17,8 @@ import {
   decodeDeleteResult,
   decodeHealth,
 } from '@/lib/api/decode';
-import { SUGGESTED_TOPICS } from '@/lib/suggested-topics';
+import { suggestedTopics } from '@/lib/suggested-topics';
+import { useLanguage } from '@/lib/i18n';
 import type {
   Conversation,
   ConversationDetail,
@@ -199,9 +200,12 @@ export function useSendMessage(
 export function useListSuggestedQuestions(
   options?: QueryHookOptions<SuggestedTopic[]>,
 ): UseQueryResult<SuggestedTopic[], Error> {
+  // Keyed by the interface language, so a change of language builds the
+  // list again in the new one rather than serving the cached old one.
+  const language = useLanguage();
   return useQuery({
-    queryKey: getListSuggestedQuestionsQueryKey(),
-    queryFn: async () => SUGGESTED_TOPICS,
+    queryKey: [...getListSuggestedQuestionsQueryKey(), language],
+    queryFn: async () => suggestedTopics(),
     staleTime: Infinity,
     ...options?.query,
   });

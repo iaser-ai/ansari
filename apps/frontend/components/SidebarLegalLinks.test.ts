@@ -9,18 +9,19 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(path.join(__dirname, 'Sidebar.tsx'), 'utf8');
 
-function footerLinkCall(label: string): string {
+/** A link's call, found by its catalogue key (`t('terms')`, #499). */
+function footerLinkCall(key: string): string {
   const call = source.match(
-    new RegExp(`footerLink\\(\\s*'${label}',[\\s\\S]*?\\)\\s*\\}`),
+    new RegExp(`footerLink\\(\\s*t\\('${key}'\\),[\\s\\S]*?\\)\\s*\\}`),
   );
-  if (!call) throw new Error(`no footerLink for ${label}`);
+  if (!call) throw new Error(`no footerLink for ${key}`);
   return call[0];
 }
 
 describe('rail legal links (issue #241)', () => {
   it.each([
-    ['Terms', '/terms', 'terms-button'],
-    ['Privacy', '/privacy', 'privacy-button'],
+    ['terms', '/terms', 'terms-button'],
+    ['privacy', '/privacy', 'privacy-button'],
   ])('%s navigates to %s', (label, route, testID) => {
     const call = footerLinkCall(label);
     expect(call).toContain(`router.push('${route}')`);
@@ -32,8 +33,8 @@ describe('rail legal links (issue #241)', () => {
   });
 
   it('the scan finds a link that is there, and not one that is not', () => {
-    expect(footerLinkCall('About')).toContain("router.push('/about')");
-    expect(() => footerLinkCall('Cookies')).toThrow();
+    expect(footerLinkCall('about')).toContain("router.push('/about')");
+    expect(() => footerLinkCall('cookies')).toThrow();
   });
 });
 

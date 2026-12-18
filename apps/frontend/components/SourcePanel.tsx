@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, t as translate, useT } from '@/lib/i18n';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { announce } from '@/lib/announce';
 import {
@@ -102,6 +103,7 @@ export function SourcePanel({
   onClose: () => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const asPanel = useSourcePanelPresentation();
   const slide = useSourcePanelSlide();
   const phase = useSourcePanelPhase();
@@ -126,9 +128,13 @@ export function SourcePanel({
     if (!request) return;
     const source = request.citations.find((c) => c.marker === request.marker);
     announce(
-      `Sources for the answer beginning ${request.excerpt}. ` +
-        `${request.citations.length} ${request.citations.length === 1 ? 'source' : 'sources'}, ` +
-        `showing ${source?.reference ?? `source ${request.marker}`}.`,
+      translate('answer:panelAnnounce', {
+        excerpt: isolateText(request.excerpt),
+        count: request.citations.length,
+        reference: source
+          ? isolateText(source.reference)
+          : translate('answer:sourceNumber', { marker: request.marker }),
+      }),
     );
   }, [request]);
 
@@ -142,9 +148,7 @@ export function SourcePanel({
   if (!current) return null;
 
   const count = current.citations.length;
-  const label =
-    `Sources for the answer beginning ${current.excerpt}: ` +
-    `${count} ${count === 1 ? 'source' : 'sources'}`;
+  const label = t('answer:panelLabel', { excerpt: isolateText(current.excerpt), count });
 
   const header = (
     <View
@@ -155,7 +159,7 @@ export function SourcePanel({
     >
       <View style={styles.headerText}>
         <Text style={[styles.title, { color: colors.strongForeground }]}>
-          Sources
+          {t('answer:sources')}
         </Text>
         <Text
           style={[styles.excerpt, { color: colors.mutedForeground }]}
@@ -176,7 +180,7 @@ export function SourcePanel({
         ]}
         testID="sources-close"
         accessibilityRole="button"
-        accessibilityLabel="Close sources"
+        accessibilityLabel={t('answer:closeSources')}
       >
         <Feather name="x" size={17} color={colors.mutedForeground} />
       </PressableScale>

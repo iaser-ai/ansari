@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { withAlpha } from '@/lib/color';
 import { isHovered } from '@/lib/web';
@@ -100,7 +101,6 @@ export function FootnoteGroup({
       {fold !== null && (
         <FootnoteToggle
           kind={group.kind}
-          label={group.label}
           hidden={fold.hidden}
           expanded={expanded}
           onPress={() => setExpanded((open) => !open)}
@@ -117,18 +117,17 @@ export function FootnoteGroup({
  */
 export function FootnoteToggle({
   kind,
-  label,
   hidden,
   expanded,
   onPress,
 }: {
   kind: Group['kind'];
-  label: string;
   hidden: number;
   expanded: boolean;
   onPress: () => void;
 }) {
   const colors = useColors();
+  const t = useT();
 
   return (
     <PressableScale
@@ -137,11 +136,7 @@ export function FootnoteToggle({
       accessibilityState={{ expanded }}
       // react-native-web reads only the aria prop, not accessibilityState.
       aria-expanded={expanded}
-      accessibilityLabel={
-        expanded
-          ? `Show fewer ${label} sources`
-          : `View ${hidden} more ${label} sources`
-      }
+      accessibilityLabel={toggleLabel(t, kind, expanded, hidden)}
       style={(state) => [
         styles.toggle,
         {
@@ -154,7 +149,7 @@ export function FootnoteToggle({
       testID={`footnote-toggle-${kind}`}
     >
       <Text style={[styles.toggleText, { color: colors.secondaryForeground }]}>
-        {expanded ? 'Show less' : `View ${hidden} more`}
+        {expanded ? t('answer:showLess') : t('answer:viewMore', { count: hidden })}
       </Text>
       <Feather
         name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -163,6 +158,31 @@ export function FootnoteToggle({
       />
     </PressableScale>
   );
+}
+
+/**
+ * What the toggle says to a screen reader, naming the group. One entry per
+ * kind, never the kind's word dropped into a sentence: other languages
+ * inflect the sentence around it.
+ */
+function toggleLabel(
+  t: ReturnType<typeof useT>,
+  kind: Group['kind'],
+  expanded: boolean,
+  count: number,
+): string {
+  switch (kind) {
+    case 'quran':
+      return expanded ? t('answer:showFewerQuran') : t('answer:viewMoreQuran', { count });
+    case 'hadith':
+      return expanded ? t('answer:showFewerHadith') : t('answer:viewMoreHadith', { count });
+    case 'scholarly':
+      return expanded
+        ? t('answer:showFewerScholarly')
+        : t('answer:viewMoreScholarly', { count });
+    case 'other':
+      return expanded ? t('answer:showFewerOther') : t('answer:viewMoreOther', { count });
+  }
 }
 
 function FootnotePill({
@@ -177,6 +197,7 @@ function FootnotePill({
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const label = footnoteLabel(citation);
 
   return (
@@ -188,7 +209,11 @@ function FootnotePill({
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
       aria-hidden={hidden}
       accessibilityRole="button"
-      accessibilityLabel={`Sources for this answer, from source ${citation.marker}: ${citation.reference}, ${citation.sourceTitle}`}
+      accessibilityLabel={t('answer:footnotePill', {
+        marker: citation.marker,
+        reference: isolateText(citation.reference),
+        title: isolateText(citation.sourceTitle),
+      })}
       style={(state) => [
         styles.pill,
         {

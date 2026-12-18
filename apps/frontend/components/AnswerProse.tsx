@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, t as translate, useT } from '@/lib/i18n';
 import { useDesktop } from '@/hooks/useDesktop';
 import { fonts } from '@/constants/colors';
 import { answerLeading, answerSize } from '@/constants/layout';
@@ -341,7 +342,7 @@ function renderSpans(
             pressRetentionOffset={{ top: 14, bottom: 14, left: 10, right: 10 }}
             suppressHighlighting
             accessibilityRole="link"
-            accessibilityHint="Opens in your browser"
+            accessibilityHint={translate('answer:opensInBrowser')}
             style={[styles.link, { color: ctx.colors.link }]}
           >
             {inner}
@@ -838,6 +839,7 @@ function ScripturePill({
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const label = footnoteLabel(citation);
   const kind = sourceKindLabel(citation.sourceType);
   return (
@@ -848,7 +850,11 @@ function ScripturePill({
       }}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={`Source ${citation.marker}: ${kind}, ${citation.reference}`}
+      accessibilityLabel={t('answer:sourcePill', {
+        marker: citation.marker,
+        kind,
+        reference: isolateText(citation.reference),
+      })}
       style={(state) => [
         styles.pill,
         {

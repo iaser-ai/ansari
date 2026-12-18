@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { openExternalLink } from '@/lib/link';
 import { PressableScale } from '@/components/PressableScale';
@@ -32,6 +33,7 @@ import { sourceKindLabel } from '@/lib/footnote-groups';
  */
 export function SourceFolio({ citation }: { citation: Citation }) {
   const colors = useColors();
+  const t = useT();
 
   return (
     <View style={styles.folio} testID={`source-folio-${citation.marker}`}>
@@ -61,7 +63,7 @@ export function SourceFolio({ citation }: { citation: Citation }) {
         {citation.grades && (
           <View style={styles.grades} testID={`source-grades-${citation.marker}`}>
             <Text style={[styles.gradesLabel, { color: colors.mutedForeground }]}>
-              Grades
+              {t('answer:grades')}
             </Text>
             {citation.grades.map((grade, index) => (
               <Text
@@ -131,6 +133,7 @@ export function SourceFolio({ citation }: { citation: Citation }) {
  */
 function SourceLink({ citation }: { citation: Citation }) {
   const colors = useColors();
+  const t = useT();
   const [hovered, setHovered] = useState(false);
   const ink = hovered ? colors.strongForeground : colors.mutedForeground;
 
@@ -143,7 +146,9 @@ function SourceLink({ citation }: { citation: Citation }) {
       style={(state) => [styles.link, { opacity: state.pressed ? 0.55 : 1 }]}
       testID={`source-open-${citation.marker}`}
       accessibilityRole="link"
-      accessibilityLabel={`Read the full source for ${citation.reference}`}
+      accessibilityLabel={t('answer:readFullSourceFor', {
+        reference: isolateText(citation.reference),
+      })}
     >
       <Text
         style={[
@@ -151,7 +156,7 @@ function SourceLink({ citation }: { citation: Citation }) {
           { color: ink, textDecorationColor: colors.accent },
         ]}
       >
-        Read the full source
+        {t('answer:readFullSource')}
       </Text>
       <Feather
         name="arrow-up-right"

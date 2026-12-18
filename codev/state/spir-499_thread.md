@@ -73,3 +73,68 @@
   - web shows drafts only on the staging API host or a localhost dev server;
   - the staging host is one named constant beside `PRODUCTION_API_HOSTS`;
   - at phase 5 this is written into the plan and into the spec's "development flag" wording.
+
+## Phase 2: English catalogue, reading and chat surfaces
+
+- **Namespaces.** `home`, `chat`, `answer`, `sidebar` and `topics` are new. `common` gained About,
+  Terms, Privacy, Clear search and Dismiss notice. The whole of `Sidebar.tsx` is converted,
+  including its account callout and colophon (`© {{year}} AH · Ansari`).
+- **Composite strings are one entry each.**
+  - The message sheet has separate Answer and Question entries.
+  - The footnote toggle has one plural entry per group kind (`viewMoreQuran`, …).
+  - The sources panel's label and announcement are plurals.
+  - The thinking line's spoken status is one entry per state, joined by a catalogue separator.
+- **Isolation.** `isolateText` wraps the question (not-delivered card, retry label), thread
+  titles (`Delete {{title}}`, page titles), every `{{reference}}`, the panel excerpt, and the
+  grade inside the grade summary.
+- **Lib labels are read when drawn, not at import.**
+  - `suggestedTopics()` is now a function, and its query key carries the language.
+  - `SOURCE_CATALOGUE` labels are functions; footnote group headings come from `groupLabel(kind)`.
+- **Translated at map time, so stale after a language change until refetch.** That covers
+  `chat:untitled` in `mappers.ts`, and the Qur'an reference and grade summary built in
+  `document-citations.ts`. To handle it:
+  - the two parsers that take that text apart (`footnoteLabel`'s Qur'an prefix and
+    `titleWithoutGrades`) accept both English and the language in force;
+  - a test registers a second language and proves it, with a mutation check on each path (both
+    caught);
+  - **phase 5 should invalidate the thread queries when the language changes.**
+- **Left as is, on purpose.**
+  - `chat-trace.ts`'s `'the sources'` is an internal key and is never drawn.
+  - `sample-citations.ts` is answer content.
+  - The tafsir/mawsuah work titles are names of works.
+- **English kept byte-identical, oddities included.** The toggle label still says "View 3 more
+  Other sources sources". It is an accessibility label only, and the Arabic drafts need not copy
+  it.
+- **Test edits beyond imports, which could not be avoided.**
+  - Three source scans read literal text that now lives in the catalogue:
+    - `page-metadata.test.ts` now also reads the catalogue's titles (with an em-dash check on
+      them);
+    - `SidebarLegalLinks.test.ts` finds links by key;
+    - `SidebarDeleteAccount.test.ts` plants its near-miss on the key. Its branch splitter used to
+      end at the first `)}`, which now falls inside `{t('…')}`; it ends at the ternary's own line
+      now.
+  - `FootnoteToggle` lost its unused `label` prop, and its test lost that prop line.
+  - The message sheet's test ids are fixed strings, no longer derived from the (translatable)
+    label.
+  - No behavioural assertion changed.
+- **Checks.** `tsc` is clean, and frontend vitest passes 1167/1167 in 94 files. The new
+  `lib/i18n/reading-surfaces.test.ts` covers the plurals, isolation in "Delete {title}", and the
+  second-language parsers. ESLint shows no new warnings: every warning on the touched files is
+  also there at HEAD.
+- **Screenshots: before (`d94b1919`) and after, for every acceptance scene.**
+  - Images: `codev/reviews/assets/spir-499/phase-2/`, 19 scenes, desktop 1440×900 and phone
+    390×844.
+  - Method (as in bugfix-497):
+    - two `expo export -p web` builds against staging's API and auth;
+    - each served in place of `staging.askansari.ai`'s files by CDP `Fetch` interception, in
+      headless Chromium (`--ozone-platform=headless`), with reduced motion;
+    - one real guest question ("What is the meaning of Surah Al-Fatihah?"), which gave 8 sources
+      and a scripture box, and one share of that thread;
+    - "not delivered" made by failing the follow-up's POST in the browser.
+  - Pixel diff (`magick compare -metric AE`): 9 of 19 pairs are identical, and the rest differ by
+    1–70 pixels:
+    - the search field's blinking caret;
+    - one antialiasing pixel in the colophon;
+    - kerning between “ and A in the not-delivered sentence. It is now one text node instead of
+      three, so the pair kerns.
+  - No text or layout changed.

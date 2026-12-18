@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import chat from '@/locales/en/chat.json';
+import home from '@/locales/en/home.json';
 
 // The words a reader sees outside the page itself — the tab strip, a search
 // listing, a share card — carry no em-dash (#238). These are source scans:
@@ -20,6 +22,10 @@ const TITLE_SOURCES = [
   // Signing in is a sheet over the page now (`AuthSheet`), not a page,
   // so it leaves the tab's title alone and has none of its own.
 ];
+
+// The words of the translated titles live in the catalogue (#499); the
+// `<title>` blocks name their keys.
+const CATALOGUE_TITLES = [home.pageTitle, chat.pageTitle, chat.sharePageTitle];
 
 function titleBlocks(source: string): string[] {
   return [...source.matchAll(/<title>([\s\S]*?)<\/title>/g)].map((m) => m[1]);
@@ -43,11 +49,17 @@ describe('page titles', () => {
     for (const title of titles) expect(title).not.toContain('—');
   });
 
+  it.each(CATALOGUE_TITLES)('the catalogue title "%s" has no em-dash', (title) => {
+    expect(title).not.toContain('—');
+  });
+
   it('separates with the middle dot', () => {
-    const titles = TITLE_SOURCES.flatMap((f) => titleBlocks(read(f))).join('\n');
-    expect(titles).toContain('Ansari · Ask about the Qur&apos;an and Sunnah');
-    expect(titles).toContain('${threadTitle} · Ansari');
-    expect(titles).toContain('${title} · Ansari');
+    const titles = [
+      ...TITLE_SOURCES.flatMap((f) => titleBlocks(read(f))),
+      ...CATALOGUE_TITLES,
+    ].join('\n');
+    expect(titles).toContain("Ansari · Ask about the Qur'an and Sunnah");
+    expect(titles).toContain('{{title}} · Ansari');
     expect(titles).toContain('Shared conversation · Ansari');
     expect(titles).toContain('Terms of Service · Ansari');
     expect(titles).toContain('Privacy Policy · Ansari');

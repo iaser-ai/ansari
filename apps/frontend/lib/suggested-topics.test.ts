@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { SUGGESTED_TOPICS } from './suggested-topics';
+import { suggestedTopics } from './suggested-topics';
+
+const SUGGESTED_TOPICS = suggestedTopics();
 
 // The home screen flattens the topics in array order (#243): a desktop shows
 // the first three as sample lines, a phone shows every question as a chip.
