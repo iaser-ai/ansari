@@ -4,7 +4,8 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
-import { textEnd } from '@/constants/text-align';
+import { alignTo } from '@/constants/text-align';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { openExternalLink } from '@/lib/link';
 import { PressableScale } from '@/components/PressableScale';
 import { toSuperscript } from '@/components/CitationChip';
@@ -36,6 +37,7 @@ import { sourceKindLabel } from '@/lib/footnote-groups';
 export function SourceFolio({ citation }: { citation: Citation }) {
   const colors = useColors();
   const t = useT();
+  const interfaceDirection = useInterfaceDirection();
 
   // Reference data is shown as served, so it reads AND aligns by its own
   // script, never the interface's (#499 stage 2, finding 6): an English
@@ -121,7 +123,7 @@ export function SourceFolio({ citation }: { citation: Citation }) {
               simply on — on a phone as well as under a cursor. */}
           <Text
             selectable
-            style={[styles.arabic, { color: colors.cardForeground }]}
+            style={[styles.arabic, { color: colors.cardForeground, textAlign: alignTo('rtl', interfaceDirection) }]}
           >
             {citation.arabicText}
           </Text>
@@ -265,7 +267,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 52,
     fontFamily: fonts.arabic,
-    textAlign: textEnd,
+    // Aligned at render by its own script (`alignTo`): the right, always.
     writingDirection: 'rtl',
   },
   // The translation reads in the answer's own voice, because that is

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -17,6 +18,7 @@ import { fonts } from '@/constants/colors';
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '@/constants/layout';
 import { coinTurnAt, DURATION, EASE_OUT } from '@/constants/motion';
 import { hijriYear } from '@/lib/hijri';
+import { useColophonStack } from '@/lib/colophon-layout';
 import {
   narrowInkAt,
   setSidebarCollapsed,
@@ -487,30 +489,44 @@ export function Sidebar({
   // page, and drawing them as controls would give the rail's quietest
   // corner more weight than the one thing in it worth pressing. They
   // brighten to full ink under the cursor, which is all a link owes.
-  const footerLink = (label: string, onPress: () => void, testID: string) => (
-    <PressableScale
-      onPress={() => {
-        onNavigate?.();
-        onPress();
-      }}
-      accessibilityRole="button"
-      testID={testID}
-      style={(state) => [
-        styles.footerLink,
-        { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
-      ]}
-    >
-      <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
-        {label}
-      </Text>
-    </PressableScale>
+  const footerLink = (
+    label: string,
+    onPress: () => void,
+    testID: string,
+    onLayout: (event: LayoutChangeEvent) => void,
+  ) => (
+    <View onLayout={onLayout}>
+      <PressableScale
+        onPress={() => {
+          onNavigate?.();
+          onPress();
+        }}
+        accessibilityRole="button"
+        testID={testID}
+        style={(state) => [
+          styles.footerLink,
+          { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
+        ]}
+      >
+        <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+          {label}
+        </Text>
+      </PressableScale>
+    </View>
   );
 
-  const separator = (
-    <Text style={[styles.footerLinkText, { color: colors.mutedForeground }]}>
-      ·
-    </Text>
-  );
+  // One line when it fits, else one link per line with no separators
+  // (`lib/colophon-layout.ts`): never a dot at a line's end or a lone link.
+  const colophon = useColophonStack(3, COLOPHON_GAP);
+  const separator = (onLayout?: (event: LayoutChangeEvent) => void) =>
+    colophon.stacked ? null : (
+      <Text
+        onLayout={onLayout}
+        style={[styles.footerLinkText, { color: colors.mutedForeground }]}
+      >
+        ·
+      </Text>
+    );
 
   // Pinned to the trailing edge at the head of the rail, so it keeps the
   // same inset from the border whatever width the rail is and rides that
@@ -1124,23 +1140,30 @@ export function Sidebar({
 
             <View style={[styles.colophon, { borderTopColor: colors.border }]}>
               <View style={styles.colophonRow}>
-                <View style={styles.colophonLinks}>
+                <View
+                  onLayout={colophon.onRow}
+                  style={colophon.stacked ? styles.colophonLinksStacked : styles.colophonLinks}
+                  testID={colophon.stacked ? 'colophon-links-stacked' : 'colophon-links'}
+                >
                   {footerLink(
                     t('about'),
                     () => router.push('/about'),
                     'about-button',
+                    colophon.onLink(0),
                   )}
-                  {separator}
+                  {separator(colophon.onSeparator)}
                   {footerLink(
                     t('terms'),
                     () => router.push('/terms'),
                     'terms-button',
+                    colophon.onLink(1),
                   )}
-                  {separator}
+                  {separator()}
                   {footerLink(
                     t('privacy'),
                     () => router.push('/privacy'),
                     'privacy-button',
+                    colophon.onLink(2),
                   )}
                 </View>
                 {/* The imprint is the quietest thing the rail says: half the
@@ -1171,6 +1194,9 @@ export function Sidebar({
     </Animated.View>
   );
 }
+
+/** The gap between the colophon's links and separators. */
+const COLOPHON_GAP = 5;
 
 const styles = StyleSheet.create({
   // Absolute rather than a flex sibling: the ask measures its own stage
@@ -1405,10 +1431,13 @@ const styles = StyleSheet.create({
   colophonLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    // Longer in some languages than the rail is wide (Arabic, #499): the
-    // links wrap rather than run off the edge. English fits on one line.
-    flexWrap: 'wrap',
-    columnGap: 5,
+    columnGap: COLOPHON_GAP,
+  },
+  // Longer in some languages than the rail is wide (Arabic, Urdu, Tamil,
+  // #499): one link per line, each at its own width.
+  colophonLinksStacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   footerLink: {
     paddingVertical: 3,

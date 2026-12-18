@@ -40,6 +40,8 @@ export async function chooseLanguage(code: string, { confirmRestart }: ChooseOpt
   if (needsRestart(code)) {
     if (isAnswerStreaming()) return { applied: false, reason: 'busy' };
     if (!(await (confirmRestart?.(code) ?? Promise.resolve(false)))) return { applied: false, reason: 'cancelled' };
+    // Asked again after the question: an answer may have started while it was open.
+    if (isAnswerStreaming()) return { applied: false, reason: 'busy' };
     if (!(await saveLanguage(code))) return { applied: false, reason: 'not-saved' };
     await restartInDirection(languageDirection(code));
     return { applied: false, reason: 'next-launch' };

@@ -143,3 +143,38 @@ describe("pinFieldDirection: the composer (#499 stage 2, finding 2)", () => {
     expect(pinFieldDirection("", "rtl")).toEqual({ props: {}, style: null });
   });
 });
+
+describe("mixed scripts: the first strong character decides, on every platform (#499, stage 2 re-run finding b)", () => {
+  const REFERENCE = "القرآن Al-Fatihah 1:1";
+
+  it("the source reference the Mac saw starts with Arabic, so it reads and aligns right to left in the Arabic interface", () => {
+    os.rtl = true;
+    os.value = "ios";
+    // Mostly Latin letters, but the web's dir="auto" reads the first: Arabic.
+    expect(pinTextDirection(REFERENCE).style).toEqual({ writingDirection: "rtl" });
+    os.value = "android";
+    expect(pinTextDirection(REFERENCE)).toEqual({ props: {}, style: null, mark: "\u200F" });
+    expect(runsAgainst(REFERENCE, "rtl")).toBe(false);
+  });
+
+  it("the same reference in the English interface runs against it, and aligns at the right", () => {
+    os.value = "ios";
+    expect(pinTextDirection(REFERENCE).style).toEqual({ writingDirection: "rtl", textAlign: "right" });
+    expect(runsAgainst(REFERENCE, "ltr")).toBe(true);
+  });
+
+  it("a Latin reference holding Arabic starts left to right", () => {
+    os.value = "ios";
+    os.rtl = true;
+    expect(pinTextDirection("Al-Fatihah 1:1 الفاتحة").style).toMatchObject({ writingDirection: "ltr", textAlign: "right" });
+  });
+
+  it("the web leaves it to dir=auto, which applies the same rule", () => {
+    expect(pinTextDirection(REFERENCE).props).toEqual({ dir: "auto" });
+  });
+
+  it("the composer takes the same rule for typed words", () => {
+    expect(pinFieldDirection(REFERENCE, "ltr").props).toEqual({ dir: "rtl" });
+    expect(pinFieldDirection("Al-Fatihah الفاتحة الفاتحة", "rtl").props).toEqual({ dir: "ltr" });
+  });
+});

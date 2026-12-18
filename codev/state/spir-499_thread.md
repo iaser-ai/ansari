@@ -671,3 +671,55 @@ Architect: leave `constants/text-align.ts` unchanged until the Mac reports on th
 - Checks: `tsc` clean; frontend vitest 1465/1465 (114 files); no lint findings on the touched
   files; `build-web-fonts.mjs --check` 0 stale. Screens in `~/.cache/spir-499-scratch/out-p9`
   (not committed).
+
+## Stage 2 re-run at a93d4699: the three points and text-align.ts (2026-12-19)
+
+The Mac's re-run (issue 499, last two comments) found all five fixes holding. The architect's
+disposition: fix a, b and c, and make `constants/text-align.ts` truthful.
+
+- **a. Drawer footer wrapped in Arabic** (trailing dot, Privacy alone on a second line). Now the
+  links sit on one line when the whole line fits, otherwise one link per line with no separators
+  (`lib/colophon-layout.ts`, measured from the row's own `onLayout`). They never wrap by
+  `flexWrap`. Web check (390 px, staging export): English is one line; Arabic, Urdu, Tamil,
+  Turkish, Bosnian, Indonesian and French are stacked, each aligned to the start edge, 0 dots, no
+  overflow. Turkish alone needs 247 px of the 226 px row, so every language but English stacks at
+  phone width.
+- **b. A mixed-script reference ("القرآن Al-Fatihah 1:1") at the left on native.** The rule for
+  every text that is not an answer is now the FIRST strong character
+  (`lib/script.ts` `firstStrongDirection`), which is what the web's `dir="auto"` applies: the
+  question, thread title, source reference/title/excerpt/grades/translation, About's titles and
+  the composer's typed words. Native used `answerDirection` (majority of letters, which gives
+  "ltr" for that string). Answers keep the majority rule, because they are long and may open with
+  a Latin citation. Tests use the exact string, and putting the majority rule back fails 3.
+- **c. Restart dialog instead of the refusal, ~13 s after a follow-up.** Examined, and two
+  windows are real:
+  1. `isPending` turns false when the last chunk ARRIVES, while `useRevealedText` is still writing
+     the rest onto the page ("hurried out"). The selector read idle with answer text still
+     appearing. This fits the Mac's report.
+  2. Between the tap and the render that sees `isPending` (the mutation's notification is
+     batched), busy was still false.
+
+  Now the chat screen publishes `answerBusy(pending || sendStarted, streamingText, revealedText)`.
+  It is busy until the reveal has caught up, and it is set synchronously in `send()`;
+  `sendStarted` is cleared by the call's own `onSettled`, so coalesced notices cannot leave it
+  stuck. `chooseLanguage` also re-checks busy after the restart question is answered. Mutations:
+  dropping the reveal term fails `busy.test.ts`, and dropping the re-check fails the new
+  LanguageSheet case.
+- **text-align.ts.** React Native's source resolves a native `'left'`/`'right'` against the text
+  node's OWN layout direction: iOS `RCTResolveTextAlignment` (RCTAttributedTextUtils.mm) and
+  Android `TextLayoutManager.getTextAlignment` (normal/opposite against the paragraph). So native
+  `'left'` already is the start. The module swapped them again under RTL, so every `textEnd` sat
+  at the START in Arabic. The device run looked right because the one site that wants the
+  physical right (the source folio's Arabic verse) was right by that double swap, and the other
+  two sites (About's year column, the legal list markers) are a few pixels from their
+  alternative. There are three sites, not five: all are `textEnd`, and `textStart` is unused.
+  Fixed: native `textStart`/`textEnd` = `'left'`/`'right'` in both directions; new
+  `alignTo(textDirection, layoutDirection)` for the verse, which aligns by its own script. Web
+  check: the verse was at the LEFT in the Arabic interface on the web (RNW resolves `end` by the
+  page's `dir`), and is now at the right in both languages. The React Native source lines are
+  pinned in `constants/text-align.test.ts`, so an upgrade that changes them fails there.
+- **Porch's phase 9 test check** failed once on #508 (`apps/auth/tests/limits.test.ts` list-walk
+  timeout under machine load; the branch changes nothing in apps/auth). It was re-run after the
+  quiet window, with no override.
+- Checks: `tsc` clean; frontend vitest 1501/1501 (117 files); no new lint warnings (`chat/[id].tsx`
+  has the same 6 as HEAD). Screens in `~/.cache/spir-499-scratch/out-p9fix` (not committed).

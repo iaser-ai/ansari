@@ -51,6 +51,47 @@ export function answerDirection(source: string): 'ltr' | 'rtl' {
   return arabicShare(source) > 0.6 ? 'rtl' : 'ltr';
 }
 
+/** A letter of a right-to-left script: Hebrew, Arabic, Syriac, Thaana, N'Ko and their kin (bidi class R or AL). */
+const RTL_LETTER =
+  /(?=\p{L})[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u;
+const LETTER_ONE = /\p{L}/u;
+const ISOLATE_OPEN = /[\u2066\u2067\u2068]/u;
+const ISOLATE_CLOSE = "\u2069";
+
+/**
+ * The direction of a short text by its FIRST strong character, the rule a
+ * browser applies to `dir="auto"` (Unicode's P2–P3): the first letter, or
+ * left-to-right/right-to-left mark, outside an isolate decides; digits and
+ * punctuation are passed over; a text with none is left to right.
+ *
+ * This is the rule for every text that is not an answer: a question, a
+ * thread title, a source's reference, title or excerpt, the composer's
+ * typed words. The web gets it from `dir="auto"` and native is given it,
+ * so a mixed text such as "القرآن Al-Fatihah 1:1" runs the same way on
+ * every platform (#499, stage 2 re-run finding b). An answer is long and
+ * may open with a Latin citation, so it keeps the majority rule
+ * (`answerDirection`).
+ */
+export function firstStrongDirection(text: string): 'ltr' | 'rtl' {
+  let depth = 0;
+  for (const char of text) {
+    if (ISOLATE_OPEN.test(char)) {
+      depth++;
+      continue;
+    }
+    if (char === ISOLATE_CLOSE) {
+      if (depth > 0) depth--;
+      continue;
+    }
+    if (depth > 0) continue;
+    if (char === '\u200E') return 'ltr';
+    if (char === '\u200F' || char === '\u061C') return 'rtl';
+    if (RTL_LETTER.test(char)) return 'rtl';
+    if (LETTER_ONE.test(char)) return 'ltr';
+  }
+  return 'ltr';
+}
+
 /** `[1]` source markers, which are not words in any script. */
 const FOOTNOTE = /\[\d{1,4}\]/g;
 /** A Markdown link keeps its label; its destination is not prose. */

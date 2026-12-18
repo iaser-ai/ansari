@@ -15,6 +15,18 @@ export function setAnswerStreaming(next: boolean): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Whether the chat screen's answer is still being written, as the reader
+ * sees it (#499, stage 2 re-run finding c): the request is in flight, OR
+ * its text is not all on the page yet. The second matters because the
+ * request settles when the last chunk ARRIVES, while the paced reveal
+ * (`hooks/useRevealedText.ts`) is still writing the rest out; a switch in
+ * that tail would restart the app over an answer visibly mid-sentence.
+ */
+export function answerBusy(pending: boolean, streamingText: string, revealedText: string): boolean {
+  return pending || revealedText.length < streamingText.length;
+}
+
 export function isAnswerStreaming(): boolean {
   return streaming;
 }

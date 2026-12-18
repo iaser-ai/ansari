@@ -1,6 +1,6 @@
 import { I18nManager, Platform, type TextStyle } from "react-native";
 
-import { answerDirection } from "@/lib/script";
+import { firstStrongDirection } from "@/lib/script";
 
 export type Direction = "ltr" | "rtl";
 
@@ -34,13 +34,14 @@ export function pinDirection(direction: Direction): DirectionPin {
  * Arabic question stays right-to-left in an English interface and an
  * English one left-to-right in an Arabic interface.
  *
- * The web keeps `dir="auto"`, which the browser resolves from the text
- * itself; iOS and Android are given the direction `answerDirection` reads
- * from the text, the same way an answer's blocks are pinned.
+ * The web keeps `dir="auto"`, which the browser resolves from the
+ * text's first strong character; iOS and Android are given the direction
+ * by the same rule (`firstStrongDirection`), so a text mixing both scripts
+ * runs and aligns the same way on all three.
  */
 export function pinTextDirection(text: string): DirectionPin {
   if (Platform.OS === "web") return { props: { dir: "auto" }, style: null, mark: null };
-  const direction = answerDirection(text);
+  const direction = firstStrongDirection(text);
   const pin = pinDirection(direction);
   const interfaceDirection: Direction = I18nManager.isRTL ? "rtl" : "ltr";
   if (direction === interfaceDirection) return pin;
@@ -65,7 +66,7 @@ const ALIGN_AGAINST_INTERFACE: TextStyle = {
 
 /** Whether `text` runs against the interface's direction (`'ltr'` or `'rtl'`). */
 export function runsAgainst(text: string, interfaceDirection: Direction): boolean {
-  return answerDirection(text) !== interfaceDirection;
+  return firstStrongDirection(text) !== interfaceDirection;
 }
 
 /** iOS aligns a text field physically (no RTL swap reaches a TextInput). */
@@ -83,13 +84,15 @@ const FIELD_SIDE = { ltr: "left", rtl: "right" } as const;
  * TextInput's measuring but not into its text attributes, so its natural
  * alignment is always the left. Android's EditText already starts from
  * the layout's side and reads a typed paragraph by its first strong
- * character, so it is left as it is.
+ * character, so it is left as it is. Typed words take that same rule
+ * (`firstStrongDirection`) on every platform, so the question reads in the
+ * composer as it will once asked.
  */
 export function pinFieldDirection(
   text: string,
   interfaceDirection: Direction
 ): { props: { dir?: Direction }; style: TextStyle | null } {
-  const direction = text.trim() === "" ? interfaceDirection : answerDirection(text);
+  const direction = text.trim() === "" ? interfaceDirection : firstStrongDirection(text);
   if (Platform.OS === "web") return { props: { dir: direction }, style: null };
   if (Platform.OS === "ios") {
     return { props: {}, style: { writingDirection: direction, textAlign: FIELD_SIDE[direction] } };

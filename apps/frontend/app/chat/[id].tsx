@@ -88,7 +88,7 @@ import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 import { stripStreamingCitations } from '@/lib/citations';
 import { RADIUS, rounded } from '@/constants/radius';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
-import { setAnswerStreaming } from '@/lib/i18n/busy';
+import { answerBusy, setAnswerStreaming } from '@/lib/i18n/busy';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { towardEnd } from '@/lib/i18n/flip';
 
@@ -360,11 +360,15 @@ export default function ChatScreen() {
   const revealedText = useRevealedText(streamingText, !sendMessage.isPending);
 
   // While an answer is being written, the language selector refuses a
-  // switch that restarts the app (#499, `lib/i18n/busy.ts`).
+  // switch that restarts the app (#499, `lib/i18n/busy.ts`): from the
+  // send (set there, synchronously) until the reveal has written the
+  // last of the text, not only while the request is in flight.
+  const [sendStarted, setSendStarted] = useState(false);
+  const answerIsBusy = answerBusy(sendStarted || sendMessage.isPending, streamingText, revealedText);
   useEffect(() => {
-    setAnswerStreaming(sendMessage.isPending);
+    setAnswerStreaming(answerIsBusy);
     return () => setAnswerStreaming(false);
-  }, [sendMessage.isPending]);
+  }, [answerIsBusy]);
 
   // A follow-up asked from the foot of a long thread must not be
   // answered off-screen, so sending one brings the waiting line into
@@ -394,7 +398,13 @@ export default function ChatScreen() {
     // The carried-in question already renders under ECHO_ID; only a
     // thread-typed follow-up needs the synthetic echo.
     setPendingFollowUp(opening ? '' : content);
-    sendMessage.mutate({ conversationId, data: { content } });
+    // Busy from this moment: `isPending` reaches the render only after the
+    // mutation's batched notification. `sendStarted` carries it until the
+    // call settles, so a send whose pending and settled notices coalesce
+    // still turns busy off.
+    setAnswerStreaming(true);
+    setSendStarted(true);
+    sendMessage.mutate({ conversationId, data: { content } }, { onSettled: () => setSendStarted(false) });
     // Scrolling now would race the waiting line's own layout. The
     // thread follows instead: each size the list reports from here —
     // the question, the waiting line, every chunk of the answer — is

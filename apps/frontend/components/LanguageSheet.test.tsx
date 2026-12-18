@@ -84,6 +84,17 @@ describe('choosing a language of the other direction, on native', () => {
     expect(storage.items.has(LANGUAGE_KEY)).toBe(false);
   });
 
+  it('is refused when an answer starts while the restart question is open (#499, stage 2 re-run finding c)', async () => {
+    dialogs.confirmAction.mockImplementation(async () => {
+      setAnswerStreaming(true);
+      return true;
+    });
+    expect(await pickLanguage('ar')).toEqual({ applied: false, reason: 'busy' });
+    expect(storage.items.has(LANGUAGE_KEY)).toBe(false);
+    expect(I18nManager.forceRTL).not.toHaveBeenCalled();
+    expect(reloadAsync).not.toHaveBeenCalled();
+  });
+
   it('is refused when the save fails: no forceRTL, no restart, and the reader is told', async () => {
     storage.failWrites = true;
     expect(await pickLanguage('ar')).toEqual({ applied: false, reason: 'not-saved' });
