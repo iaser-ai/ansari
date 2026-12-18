@@ -42,6 +42,10 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | mcp | `apps/mcp/Dockerfile` |
 > | whatsapp-ts | `apps/whatsapp/Dockerfile` |
 >
+> **The `whatsapp` row is per environment** (verified 2026-12-18): staging's `whatsapp` service already deploys
+> `apps/whatsapp/Dockerfile` (the TypeScript port, repointed 2026-12-15 with #446's merge), while production's still deploys
+> `legacy/whatsapp/Dockerfile`. The `whatsapp-ts` row is the record of the port before it takes the `whatsapp` name at cutover.
+>
 > **Watch paths** — set these per service, or Railway rebuilds *every* service on every push
 > (any commit touches the root lockfile):
 >
@@ -64,7 +68,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 > `packages/`, the root lockfile or `package.json`; watching them would only rebuild it for changes it does not ship.
 > **whatsapp-ts** (`apps/whatsapp`, the TypeScript port, #358) sits inside the pnpm workspace and copies `packages/`, so it watches
 > the same shared paths as backend. Its record is named `whatsapp-ts` only until cutover, when it takes the `whatsapp` dashboard service.
-> **This dashboard service has not been created yet.** The Dockerfile exposes port 3200; the service variable `PORT=3200` must be set when it is created.
+> **Staging already runs it** (verified 2026-12-18): the staging `whatsapp` service deploys `apps/whatsapp/Dockerfile` from `develop`,
+> repointed on 2026-12-15 with #446's merge. Production still runs the Python service. The Dockerfile exposes port 3200, but Railway
+> assigns `PORT` itself and staging was given 8080, so do not set `PORT` as a service variable.
 > whatsapp and mcp add `.dockerignore`: their images build from the repo root, so that file decides what the build can see.
 >
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
