@@ -149,6 +149,21 @@ describe('the button', () => {
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    "the element Google draws its iframe into is light whatever the page's scheme, so the iframe gets no white backdrop (dark: %s, #497)",
+    async (dark) => {
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      try {
+        mount({ dark });
+        await answerScript(true);
+        expect(renders).toHaveLength(1);
+        expect(renders[0]?.parent.style.colorScheme).toBe('light');
+      } finally {
+        document.documentElement.style.colorScheme = '';
+      }
+    },
+  );
+
   it("a credential is handed on with that attempt's nonce; the next attempt has a new one", async () => {
     mount();
     await answerScript(true);
