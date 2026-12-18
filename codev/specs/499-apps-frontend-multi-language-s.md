@@ -95,7 +95,8 @@ confirms this by the inventory below.
   `apps/frontend`. A user who updates from it keeps its AsyncStorage, `ac-language` included.
 
 **Preferences.** apps/api has `GET`/`PUT /api/v2/preferences`: a per-user string→string map,
-JWT-authenticated, with any key accepted. Nothing in `apps/frontend` or the legacy frontend reads
+JWT-authenticated, with any key accepted. Saving the language there is a follow-up, not part
+of this work (see Out of scope). Nothing in `apps/frontend` or the legacy frontend reads
 or writes a language there today.
 
 ## Desired State
@@ -145,26 +146,9 @@ or writes a language there today.
 
   A stored value that is not an offered code is ignored for this start but **kept**, not
   overwritten, so the language returns once it is offered.
-- **Saved on the device.** The key is `ansari-language`, holding one of the codes below, in
-  AsyncStorage (localStorage on the web).
-- **Saved with the account.** When the session is a non-guest account, the choice is also saved
-  in `/api/v2/preferences` under `language`. The rules:
-  - **A choice made while signed in** writes the device first, then `PUT {language: <code>}`. If
-    the PUT fails, the device keeps the choice and a local `ansari-language-pending` flag is set.
-    The next start with a session retries the PUT, and clears the flag on success.
-  - **At sign-in, and at each start with a non-guest session,** the app reads the preferences:
-    - pending flag set: the device's choice is PUT instead (the device wins);
-    - server has an offered `language` that differs from the device's: it is adopted on the
-      device (see the native reload rule for when it takes effect);
-    - server has no `language`: the device's choice is PUT, so the account learns it;
-    - server has a `language` that is not an offered code (unknown, legacy-style or not yet
-      offered): it is ignored and left in place. It is not overwritten until the reader makes a
-      choice on this device;
-    - the read fails: the device's choice stands, silently.
-  - **Two devices that disagree** converge on the last successful write. That is the server's
-    last-write-wins; the client adds no stronger guarantee.
-  - Guests are not synced; a guest account is disposable. Signing out leaves the device's choice
-    in place.
+- **Saved on the device only.** The key is `ansari-language`, holding one of the codes below, in
+  AsyncStorage (localStorage on the web). The choice is not saved with the account in this work,
+  and signing in or out does not change it.
 - **Web.** `<html lang>` and `<html dir>` follow the interface language. A saved right-to-left
   choice is applied before first paint by a small inline script in `public/index.html` that reads
   the saved key, so an Arabic reader never sees a left-to-right flash. The script accepts only a
@@ -180,17 +164,14 @@ or writes a language there today.
     - **While an answer is streaming:** a direction-changing switch is refused, with legacy's
       reviewed `cantChangeLanguageWhileAnsariWritingAlert*` strings. Reloading would cut the
       answer.
-    - **When the choice comes from the account at sign-in or start:** it is saved and takes effect
-      at the next launch if it changes direction, and at once if it does not. A session is never
-      reloaded without the reader's say.
   - **If the reload fails** (e.g. a dev build without an update runtime): the choice is saved, and
     the app tells the reader it applies on next launch.
   - **If the device save fails before a direction-changing reload,** the switch is refused and the
     reader is told. Reloading would come back in the old language with the new direction. A
     same-direction switch whose save fails still applies for the session.
   - **The language is resolved before the first render**, behind the existing splash/font gate.
-    Text and direction never disagree on screen. The one exception is a deferred account change,
-    which keeps both the old text and the old direction until relaunch.
+    Text and direction never disagree on screen. The app is never reloaded without the reader's
+    say.
 - **What must be flipped explicitly.** A transform or gesture is not mirrored by the platform, so
   each of these follows the interface direction in code:
   - the sidebar drawer enters from the start side (left in LTR, as today);
@@ -253,11 +234,17 @@ shows every language, so drafts can be verified on device before review. English
 offered. Appendix A lists the drafts known at spec time. Any string the plan's inventory adds
 joins the list under the same rule, so nothing reaches readers unreviewed.
 
-**Reused entries are reviewed too.** Appendix B's tables, A and B alike, are part of the review.
-"Same words" was judged on the English side, and a legacy translation is not always faithful to
-its own English. For example, Arabic `login.title` says "Sign in", not "Welcome back". The
-provenance check proves an entry was copied faithfully, not that it means the right thing. Until
-the review confirms them, reused entries count as drafts for the offering rule.
+**Reused legacy entries count as reviewed.** By the owner's decision, the legacy translations are
+already manually reviewed, so an Appendix B entry (table A or B) never holds a language back. Three
+exceptions are drafts instead, and they do hold it back:
+
+- a legacy key found unfaithful to the new English (Arabic and Urdu `login.title` say "Sign in"
+  where the new app says "Welcome back");
+- the Tamil keys on which the legacy app and web copies disagree;
+- a legacy value equal to its English source.
+
+Table B (same meaning, different words) is shown to the reviewer as a mapping to confirm, without
+blocking anything. A rejected mapping becomes a draft from then on.
 
 **After a language is offered**, a later change that adds an English string does not withdraw the
 language. A key that is missing or `draft` in an offered language falls back to English for that
@@ -271,9 +258,8 @@ listed, not silent.
 - Translating server-supplied text other than better-auth codes: the safety card, the history
   warning, grades and source titles.
 - Arabic surah names in pills (Open Questions 5).
-- Account-preference sync stays in scope: the issue names it ("when signed in, in
-  `/v2/preferences`"). Reviewers suggested cutting it to a follow-up; that is the architect's
-  call, and the sync rules above are written so they can be removed as one unit.
+- Saving the language with the account in `/api/v2/preferences`, and syncing it across devices.
+  The choice is saved on the device only. The architect is filing this as a follow-up.
 - Nastaliq for Urdu (Open Questions 1).
 - A "follow the device" item in the selector.
 - Localized digits. Western digits are used in every language (Open Questions 7).
@@ -303,7 +289,8 @@ listed, not silent.
   the logical conversion of answer-internal styles. An Arabic answer (quote and list included)
   and an English answer with a scripture box match their before images on web, iOS and Android.
 - [ ] **Catalogue parity.** A test fails if a language is first marked offered while it has a
-  missing key or a `draft` entry (reused entries included until reviewed). After that, a
+  missing key or a `draft` entry. Reused legacy entries are not drafts, except the three cases
+  above. After that, a
   missing or `draft` key in an offered language must appear in the language's review list; it
   falls back to English for that key only.
 - [ ] **Provenance is correct.** Each `legacy` entry's value equals the cited legacy key's value,
@@ -313,7 +300,7 @@ listed, not silent.
   shown by a screenshot taken at first paint. The layout is mirrored. Drawer, sources panel,
   swipe and chevrons are flipped. An English answer stays LTR, an Arabic answer RTL, and Terms
   and Privacy bodies stay LTR English. No text is clipped or truncated at phone width on the
-  screens of the English set; reused legacy strings are often longer than the new English.
+  screens of the English set. Reused legacy strings are often longer than the new English.
   Verified on the iOS Simulator (Safari) with idb and on desktop Chrome.
 - [ ] **Arabic on native.** On an iOS build and an Android build:
   - choosing Arabic asks, reloads, and comes back mirrored in Arabic;
@@ -326,9 +313,7 @@ listed, not silent.
 - [ ] **Persistence:**
   - the choice survives a restart on every platform;
   - a legacy `ac-language=tur` becomes `tr` on first start;
-  - a non-guest choice appears in `GET /api/v2/preferences` as `language`;
-  - signing in on a second device adopts it, under the deferred-reload rule on native;
-  - a failed PUT is retried at next start, and the device wins over the stale server value.
+  - signing in or out leaves the choice unchanged, and nothing is sent to the server.
 - [ ] **Language detection.** A device set to `tr-TR`, `ta-IN`, `ar-SA` or `in-ID` auto-selects
   `tr`, `ta`, `ar` or `id` respectively, once those languages are offered. A device set to an
   unoffered language gets English.
@@ -367,7 +352,7 @@ listed, not silent.
   and a native Android build. Headless Chrome alone is not enough.
 - **Legacy:** no checks, tests or scans on `legacy/*`; reading it is fine. The legacy JSON is read
   once, to generate entries, and is not imported at runtime.
-- **No apps/api change.** `/api/v2/preferences` already accepts the key.
+- **No apps/api change.**
 
 ## Assumptions
 
@@ -501,39 +486,31 @@ plan follows unless the owner says otherwise at spec approval.
 4. iOS, Arabic chosen: confirm, reload, mirrored. Cancel: unchanged. During a streaming answer:
    the alert is shown and nothing changes.
 5. Android, same as 4, plus the hardware back gesture and the edge swipe from the right edge.
-6. Signed in, choose French: `PUT /api/v2/preferences {language:"fr"}`. A second device signs in and
-   adopts French at once (same direction).
-7. Signed in on native, the account says `ar` and the device says `en`: the app saves `ar`,
-   applies it at next launch, and does not reload mid-session.
-8. PUT fails offline: the device shows the choice, the pending flag is set. The next start (with a
-   different server value) PUTs the device's choice, and the server value is not adopted.
-9. A guest chooses Urdu: device only, no PUT.
-10. An English answer in the Arabic interface: bullets, numbers, quote rule and scripture pill row
+6. An English answer in the Arabic interface: bullets, numbers, quote rule and scripture pill row
     are LTR, and the scripture box is unchanged from #228. An Arabic answer in the English
     interface is RTL throughout.
-11. Terms in Arabic: the bar title is in Arabic and mirrored; the body is English and LTR.
-12. Deleting an English-titled thread in Arabic: the label, the confirmation and the toast keep
+7. Terms in Arabic: the bar title is in Arabic and mirrored; the body is English and LTR.
+8. Deleting an English-titled thread in Arabic: the label, the confirmation and the toast keep
     the title intact and in order.
-13. Plural strings at counts 0, 1, 2, 5, 11 and 100 in Arabic and English.
-14. Email sign-in with a wrong password in Arabic: the translated copy for the code. An unknown
+9. Plural strings at counts 0, 1, 2, 5, 11 and 100 in Arabic and English.
+10. Email sign-in with a wrong password in Arabic: the translated copy for the code. An unknown
     code: the server's English message.
 
 **Non-functional:**
 
-15. English before/after screenshots, identical (stage 1).
-16. While English is active on the web, no language-specific font is fetched or registered (the
+11. English before/after screenshots, identical (stage 1).
+12. While English is active on the web, no language-specific font is fetched or registered (the
     network log has no request for it).
-17. Each scan test flags its planted bad line, passes its near-miss, and reports its hit counts.
-18. Tamil long strings: no clipped buttons or headers at phone width (stage 3).
+13. Each scan test flags its planted bad line, passes its near-miss, and reports its hit counts.
+14. Tamil long strings: no clipped buttons or headers at phone width (stage 3).
 
 **Error conditions:**
 
-19. Storage write fails: a same-direction choice applies for the session, and a
+15. Storage write fails: a same-direction choice applies for the session, and a
     direction-changing choice on native is refused with a note.
-20. Storage read fails: device detection is used.
-21. Preferences read times out: the device's choice stands.
-22. Unknown stored code: ignored.
-23. `reloadAsync` unavailable: the "applies on next launch" note is shown.
+16. Storage read fails: device detection is used.
+17. Unknown stored code: ignored.
+18. `reloadAsync` unavailable: the "applies on next launch" note is shown.
 
 ## Risks and Mitigation
 
@@ -547,7 +524,7 @@ plan follows unless the owner says otherwise at spec approval.
 | Hermes lacks `Intl.PluralRules` | Low | Medium | Polyfill, verified on device |
 | A direction-switch reload loses unsent composer text | Medium | Low | The confirmation dialog says the app restarts. Streaming is refused |
 | Interface faces enlarge the native binary | High | Low | Measured delta in the PR; drop the display weight above about 1.5 MB (Open Questions 9). On the web, fetched only when active |
-| A reused legacy translation means something else (Arabic `login.title` = "Sign in") | Medium | Medium | Reused entries are reviewed too, and count as drafts until confirmed |
+| A reused legacy translation means something else (Arabic `login.title` = "Sign in") | Low | Medium | Known unfaithful keys are drafts. Table B is shown to the reviewer as a mapping to confirm |
 | Answer styles flipped twice (hand flips kept beside the pin) | Medium | High | The pin replaces the hand flips in one change. Answer before/after images in the English interface |
 | LTR flash on web for RTL readers | Medium | Medium | Inline pre-paint script. First-paint screenshot |
 | Large single PR across three stages | High | Medium | Stages are independently shippable. The architect may ask for a PR per stage |
@@ -560,7 +537,6 @@ plan follows unless the owner says otherwise at spec approval.
 - `codev/resources/lessons-learned.md`: #228, #202, #245, #254; adding a native module (#466,
   #428).
 - `legacy/frontend-app/src/i18n/`, `legacy/frontend-web/src/i18n/` (read only).
-- `apps/api/src/app/api/v2/preferences/route.ts`.
 - i18next plural rules (CLDR); React Native `I18nManager`; Expo localization and RTL config.
 
 ## Appendix A: Strings with no reviewed translation (drafts for review)
@@ -728,9 +704,9 @@ it is not reused.
 ## Appendix B: Reused legacy translations
 
 The English text is the new app's; the translation is the cited legacy key's. **A** means the
-same words up to case or punctuation. **B** means the same meaning, different words. The reviewer
-confirms both tables, A and B, with each language's translation in front of them. Any entry they
-reject becomes a draft. "Same words" is judged on the English side only.
+same words up to case or punctuation. **B** means the same meaning, different words. Both count
+as reviewed, by the owner's decision. Table B is shown to the reviewer as a mapping to confirm,
+without blocking anything; a rejected mapping becomes a draft.
 
 **A (same words):**
 
@@ -775,7 +751,7 @@ reject becomes a draft. "Same words" is judged on the English side only.
 
 **Rules for the reused entries:**
 
-- Where the legacy app and web copies disagree (Tamil `common`: 8 keys), the `legacy/frontend-app`
-  value is used, and the disagreement is listed for the reviewer.
+- Where the legacy app and web copies disagree (Tamil `common`: 8 keys), the entry is a draft
+  for Tamil, with both values shown to the reviewer.
 - Where a legacy value equals its English source (e.g. French `promptPlaceholder`), it is treated
   as untranslated and becomes a draft.
