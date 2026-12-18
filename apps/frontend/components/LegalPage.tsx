@@ -15,6 +15,7 @@ import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { useScreenLandmark } from '@/hooks/useScreenLandmark';
 import { fonts } from '@/constants/colors';
+import { textEnd } from '@/constants/text-align';
 import {
   answerLeading,
   answerSize,
@@ -247,8 +248,8 @@ export function LegalPage({
               styles.header,
               {
                 top: chromeTop,
-                left: phoneGutter(width),
-                right: phoneGutter(width),
+                start: phoneGutter(width),
+                end: phoneGutter(width),
               },
             ]}
             pointerEvents="box-none"
@@ -342,8 +343,8 @@ const styles = StyleSheet.create({
   },
   listMarker: {
     minWidth: 17,
-    marginRight: 9,
-    textAlign: 'right',
+    marginEnd: 9,
+    textAlign: textEnd,
     fontFamily: fonts.prose,
   },
   listContent: {

@@ -212,3 +212,61 @@
     emailed token), and the error fallback (no way to raise it in a production build). Their
     English is pinned by tests instead: `DeleteAccountScreen.apple.test.tsx` reads
     `APPLE_CHOICE_COPY`, and `ResetScreens.test.tsx` the reset states.
+
+## Phase 4: logical start/end styles; stage 1 check (2026-12-18)
+
+- **Converted** every physical site outside the answer: `app/` (about, index, chat), the
+  components in the plan's table, `constants/radius.ts` (`roundedTop` corners →
+  `borderTop{Start,End}Radius`) and the two hooks. `paddingLeft`→`paddingStart`, `left`→`start`,
+  `borderLeft*`→`borderStart*`, and so on. The three `textAlign: 'right'` sites use `textEnd` from
+  the new `constants/text-align.ts` (web `'start'`/`'end'`; native `'left'`/`'right'`, swapped
+  under `I18nManager.isRTL`, read once at load).
+- **A trap found on the way, and guarded.** Reanimated writes an animated style to the DOM through
+  `createReactDOMStyle` *without* react-native-web's `preprocess`, so `paddingStart`, `start` or
+  `borderTopStartRadius` in a `useAnimatedStyle` result become `element.style.paddingStart`: not a
+  CSS property, silently dropped (checked with RNW 0.21.4's own function). Animated styles
+  therefore use CSS's names: `paddingInlineStart`/`End`, `insetInlineStart`/`End` (sidebar inset
+  and edge, source-panel inset and edge) and `borderStartStartRadius`/`StartEndRadius` (the sheet's
+  pulled corners). Native Fabric takes them too and gives them precedence over `start`/`end`
+  (`YogaLayoutableShadowNode::applyAliasedProps`), so an animated value still wins over the static
+  one, as before.
+- **The scan** `apps/frontend/tests/physical-direction.{test,allow}.ts`, on the TypeScript AST:
+  - rule 1: physical keys (`(margin|padding|border)(Left|Right)*`, physical corner radii, `left`,
+    `right`) in any object literal, and `textAlign: 'left'|'right'`. Symmetric hit areas
+    (`hitSlop`/`pressRetentionOffset`/`.hitSlop()`/`…SLOP` with equal `left` and `right`) pass; a
+    one-sided one is flagged;
+  - rule 2 (`animated`, no exemptions): an RN-only logical name inside a `useAnimatedStyle`
+    function;
+  - the shipped app: 159 files, 87,976 nodes, 17 hits exempted by 3 of 3 exemptions, 0 open;
+  - negative tests on planted sources (planted `paddingLeft: 4` caught; `paddingStart`, comments,
+    type members and `'left'` as a value pass), and on the real tree: `paddingLeft: 17` planted in
+    `ToastStack.tsx` → 1 open hit; a line exemption's `physical-direction:` comment removed →
+    fails; `paddingStart` put back into `useSidebarInset` → the `animated` rule fails. All restored
+    green. Stale and missing-file exemptions fail.
+- **Deviations from the plan.**
+  - Exemptions: `BrassSendButton` (glint), `EdgeSwipe`'s one-sided `.hitSlop({ left: 0 })` (the RTL
+    stage flips drawer, swipe and strip together) and `AnswerProse` whole-file (phase 6).
+    `AnswerMessage`, `CitationChip` and `FootnoteGroup` have no hit (their only physical keys are
+    symmetric hit areas, or none), so no entry: an entry would be stale. `AmbientVideo`'s pan (a
+    transform), `AnsariMarkBrass` (SVG emboss) and `lib/script.ts` are outside the scan's reach;
+    each carries a `physical-direction:` comment. `constants/text-align.ts` needs no entry (no
+    `textAlign` key in it).
+  - `lib/auth/context.tsx`'s counted "site" was the word "left" in a comment: nothing to convert.
+- **Checks.** `tsc` clean; frontend vitest 1230/1230 in 97 files; ESLint no errors, no warnings in
+  the new files.
+- **Screenshots, web** `codev/reviews/assets/spir-499/phase-4/`, 75 before (`d94b1919`, before
+  phase 1) | after (phase 4) pairs, desktop 1440×900 and phone 390×844, same CDP method:
+  the phases 2–3 set (home, drawer, sidebar, search, thread, sources, sources panel, not
+  delivered, share, About, Terms, Privacy, not found, reset/forgot, sign-in sheet, delete account)
+  plus phase 4's own: the collapsed desktop rail (chat and home), a hovered row with its action,
+  and the toast stack (desktop and phone, with clipboard permission granted so the toast shows).
+  Fresh staging guest thread `be92a316-21d0-4286-8fdd-5e1f8206b475`.
+  - Pixel diff (2 % fuzz): every pair 0–8 px except where the content differs between runs: the
+    typed addresses (auth, forgot: each run its own address), About desktop 0 (the sidebar list
+    caught loading in one run), and About scroll positions (≤80 px, antialiasing). The first
+    not-delivered pair was caught at different scroll offsets; re-shot: 8 px.
+  - The phase-4 scene's "open the sources panel with the rail collapsed" click did not open the
+    panel in either build; that pair is dropped. The panel's inset and edge are in
+    `sources-panel-desktop` (0.8 px).
+- **Still owed for stage 1:** the iOS Simulator (Safari + idb), native iOS and native Android
+  before | after images. They need the Mac; asked of the architect.

@@ -293,6 +293,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -SIZE / 2,
     bottom: -SIZE / 2,
+    // physical-direction: the glint is light on metal, crossing the disc on
+    // one fixed diagonal; it does not mirror with the interface.
     left: SIZE / 2 - 9,
     width: 18,
   },

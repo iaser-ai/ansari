@@ -728,7 +728,7 @@ const styles = StyleSheet.create({
     gap: 8,
     // Balances the close button on the right so the title sits on the
     // card's centre line, not the text column's.
-    paddingLeft: 30,
+    paddingStart: 30,
   },
   title: {
     fontSize: 23,

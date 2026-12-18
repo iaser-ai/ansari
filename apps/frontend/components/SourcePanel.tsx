@@ -250,7 +250,7 @@ export function SourcePanel({
 
   return (
     <Animated.View
-      style={[styles.panel, glass, { borderLeftColor: colors.glassRim }, slide]}
+      style={[styles.panel, glass, { borderStartColor: colors.glassRim }, slide]}
       nativeID={panelID}
       // Mid-glide the panel is not a place to click and not a thing to
       // read out; it is simply on its way.
@@ -276,10 +276,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: 0,
+    end: 0,
     width: SOURCE_PANEL_WIDTH,
     zIndex: 30,
-    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderStartWidth: StyleSheet.hairlineWidth,
   },
   // No horizontal padding of its own: the column's gutter lives in the
   // scrolled content instead, so the scroll viewport runs the full

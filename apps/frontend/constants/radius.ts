@@ -89,8 +89,8 @@ export function rounded(radius: number) {
 /** The same, for a surface that only rounds its top edge — a sheet. */
 export function roundedTop(radius: number) {
   return {
-    borderTopLeftRadius: radius,
-    borderTopRightRadius: radius,
+    borderTopStartRadius: radius,
+    borderTopEndRadius: radius,
     ...CONTINUOUS,
   };
 }

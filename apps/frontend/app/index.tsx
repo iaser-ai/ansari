@@ -154,8 +154,8 @@ export default function HomeScreen() {
   // width, which is what keeps the next one showing at the edge and the
   // shelf reading as something that continues.
   const shelfPad = {
-    paddingLeft: gutter,
-    paddingRight: gutter + 12,
+    paddingStart: gutter,
+    paddingEnd: gutter + 12,
   };
   const chipMax = { maxWidth: Math.min(260, screenWidth - gutter * 2 - 44) };
 
@@ -543,7 +543,7 @@ export default function HomeScreen() {
               // The disc stands on the same line as the first word of an
               // answer, so it takes the page's gutter rather than a
               // margin of its own.
-              { top: insets.top + CHROME_TOP, left: gutter, right: gutter },
+              { top: insets.top + CHROME_TOP, start: gutter, end: gutter },
               heroFade,
             ]}
             pointerEvents={asking ? 'none' : 'box-none'}
@@ -993,8 +993,8 @@ const styles = StyleSheet.create({
   },
   chrome: {
     position: 'absolute',
-    left: 18,
-    right: 18,
+    start: 18,
+    end: 18,
     zIndex: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1122,8 +1122,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingVertical: 7,
-    paddingLeft: 38,
-    paddingRight: 16,
+    paddingStart: 38,
+    paddingEnd: 16,
     cursor: 'pointer',
   },
   lineText: {
@@ -1139,7 +1139,7 @@ const styles = StyleSheet.create({
   // clear of the centered composition.
   footerDesktop: {
     position: 'absolute',
-    right: 0,
+    end: 0,
     bottom: 18,
     alignItems: 'center',
   },
@@ -1160,8 +1160,8 @@ const styles = StyleSheet.create({
   // so the card keeps its width and both edges at the hand-off.
   liftLayer: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     alignItems: 'center',
   },
   lift: {

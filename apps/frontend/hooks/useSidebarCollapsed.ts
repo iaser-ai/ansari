@@ -97,8 +97,10 @@ export function sidebarWidthAt(p: number) {
  * rail's edge rather than jumping once it has arrived.
  */
 export function useSidebarInset() {
+  // CSS's logical names, which native takes too: on the web an animated
+  // style skips react-native-web's renaming of `paddingStart` / `start`.
   return useAnimatedStyle(() => ({
-    paddingLeft: sidebarWidthAt(progress.get()),
+    paddingInlineStart: sidebarWidthAt(progress.get()),
   }));
 }
 
@@ -109,7 +111,7 @@ export function useSidebarInset() {
  */
 export function useSidebarEdge() {
   return useAnimatedStyle(() => ({
-    left: sidebarWidthAt(progress.get()),
+    insetInlineStart: sidebarWidthAt(progress.get()),
   }));
 }
 

@@ -45,6 +45,8 @@ export function isMostlyArabic(text: string): boolean {
  * the bar sits above an even split so a verse-heavy English answer does
  * not tip over.
  */
+// physical-direction: an answer reads in the direction of its own script,
+// never the interface's.
 export function answerDirection(source: string): 'ltr' | 'rtl' {
   return arabicShare(source) > 0.6 ? 'rtl' : 'ltr';
 }
