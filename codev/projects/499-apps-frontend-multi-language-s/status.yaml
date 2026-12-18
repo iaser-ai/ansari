@@ -1,7 +1,7 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T09:18:58.364Z'
+updated_at: '2026-12-18T09:19:05.023Z'
