@@ -1,7 +1,7 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: i18n runtime and typed English catalogue
@@ -29,8 +29,8 @@ plan_phases:
     status: complete
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
-    status: in_progress
-current_plan_phase: phase_9
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -47,11 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T23:10:47.388Z'
+updated_at: '2026-12-18T23:10:58.885Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -77,6 +77,8 @@ context_refreshes:
   - boundary: plan-phase:phase_9
     offered_at: '2026-12-18T21:56:05.644Z'
     acknowledged_at: '2026-12-18T21:57:37.685Z'
+  - boundary: enter:review
+    offered_at: '2026-12-18T23:10:58.856Z'
 pr_history:
   - phase: implement
     pr_number: 502
