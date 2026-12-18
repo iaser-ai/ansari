@@ -707,6 +707,7 @@ it goes green only when the publish finishes, and fails if the publish fails.
 |---|---|---|---|
 | `development` | dev-client build, internal distribution | `development` | `development` |
 | `preview` | release build, internal distribution | `preview` | `preview` |
+| `preview-simulator` | `preview` for the iOS Simulator (an `.app` to install with `xcrun simctl`/`idb`, not a device build); Android as `preview` | `preview` | `preview` |
 | `production-internal` | production build, internal distribution | `production` | `production` |
 | `production` | store build; build number auto-increments | `production` | `production` |
 
