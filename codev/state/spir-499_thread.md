@@ -731,3 +731,13 @@ Porch's phase 9 checks passed on the re-run after the quiet window (build 5.7 s,
 last run (per-language native screens and the re-run re-checks; list sent to the architect):
 - iOS `preview-simulator`: GitHub run 50406620243 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b63-dbbc-755f-a82f-d6e0f37eb6d8
 - Android `preview`: GitHub run 50406624879 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b63-d791-7b37-9925-7d5aa217ee70
+
+## Review artifacts (2026-12-19)
+
+- Written: `codev/reviews/499-apps-frontend-multi-language-s.md`; arch.md "Interface language and
+  direction (#499)" plus two corrections (the first-strong rule for non-answer text, the #228
+  quote rule's side); `lessons-learned.md` "Interface languages and right-to-left" (10 lessons,
+  cold); the arch-critical and lessons-critical map lines; README "Interface languages (#499)".
+- **PR not opened yet**, on the architect's standing order: it waits for the Mac's run on the
+  final pair at `fec0983f`. The review's stage 3 native item and the VoiceOver/TalkBack item are
+  marked pending until then.

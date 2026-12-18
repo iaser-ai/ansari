@@ -80,7 +80,7 @@ pnpm --filter ansari-frontend build:icons # regenerate icon rasters + public/ (n
 
 (`pnpm frontend <script>` is the root alias for the same filter.) Lint and
 typecheck run through the graph: `pnpm exec turbo run lint typecheck --filter
-ansari-frontend...`. `typecheck` depends on `gen:types` (uniwind codegen), so
+ansari-frontend...`. `typecheck` depends on `gen:types` (uniwind codegen and the i18n key types), so
 run it through turbo, or run `pnpm gen:types` first from this directory.
 
 `lib/api/config.ts` defaults the API and auth base URLs to staging
@@ -117,6 +117,37 @@ test then). The UI itself is `StyleSheet`-only, and
 `app/_layout.tsx` deliberately does **not** import `src/global.css`:
 Tailwind's preflight reset would restyle it on the web. Adopting Uniwind
 for new UI is a separate product decision.
+
+## Interface languages (#499)
+
+Every user-facing string is a key in `locales/en/<namespace>.json`; the
+architecture is in `codev/resources/arch.md` ("Interface language and
+direction").
+
+- **Adding a string.** Add the key to the English JSON, read it with
+  `const t = useT()` (components) or `t` from `@/lib/i18n` (outside React,
+  at call time, never at import), and run `pnpm gen:types` (or anything
+  through turbo) so `tsc` knows the key. `tests/i18n-literals.test.ts`
+  fails on literal text left in code. The other languages need nothing
+  at once: the new key falls back to English. Before a language that is
+  already offered ships, the key must be in its review list (below).
+- **A language's catalogue** is generated once from the reviewed legacy
+  translations, then completed with drafts:
+  `node scripts/import-legacy-locales.mjs <lang>` (`--check` re-diffs the
+  legacy values; run by hand, never in CI).
+- **Review.** `node scripts/i18n-review.mjs <lang>` writes
+  `locales/review/<lang>.md`: every draft or missing key, and the legacy
+  mappings to confirm. A reviewer clears an entry by marking it
+  `{"source":"reviewed"}` in `locales/<lang>/_provenance.json`.
+- **Offering** a language is adding it to `locales/offered.json` with its
+  `baseline`; the catalogue test refuses while it holds a draft or a
+  missing key. Only English is offered today.
+- **Seeing drafts.** There is no flag. Drafts are shown in the language
+  selector on a development build, an EAS `development` or `preview`
+  build, a web bundle built against the staging API, and a localhost
+  page; never in production.
+- **Fonts.** `pnpm build:fonts` regenerates the Arabic and Tamil web
+  subsets in `public/fonts/` (`--check` reports a stale one).
 
 ## What is left of the vendored Replit client
 

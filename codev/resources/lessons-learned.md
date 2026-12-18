@@ -197,6 +197,22 @@ See `codev/reviews/228-prototypes-ansari-expo-disting.md` for the full context.
 - **The renderer cannot recover structure the model didn't write.** One combined translation of three verses can't be split back into verses. Fix the output format at the prompt (#234) instead of guessing in the renderer.
 - **The `porch next` trap hit a fourth builder.** Reading the implement prompt with `porch next` recorded `dev-approval` as requested before any code existed.
 
+
+## Interface languages and right-to-left — frontend (issue #499)
+
+See `codev/reviews/499-apps-frontend-multi-language-s.md` for the full context.
+
+- **Read the platform's source before encoding what it does with "left" and "right".** `constants/text-align.ts` swapped `'left'`/`'right'` under RTL on the assumption that native does not; React Native already resolves them against the text's own direction, so every `textEnd` sat at the start in Arabic. The device run passed it, because the one site that wanted the physical right was right by the double swap and the others were a few pixels from their alternative. Pin the source lines you rely on in a test, so an upgrade that changes them fails. (From #499; went wrong.)
+- **A screenshot that looks right can hide two cancelling mistakes.** Check direction-sensitive layout with a case where the two candidate answers are far apart (a long line, an end-aligned short one), not one where they nearly coincide. (From #499; went wrong.)
+- **Reanimated on the web skips react-native-web's style preprocessing.** `paddingStart`, `start` or `borderTopStartRadius` returned from `useAnimatedStyle` become unknown DOM style properties and are dropped without a word. Animated styles use CSS's logical names (`paddingInlineStart`, `insetInlineStart`, `borderStartStartRadius`), and `tests/physical-direction.test.ts` has a rule for it. (From #499; found before it shipped.)
+- **On native, a static corner radius can pin an animated one.** React Native resolves `topStart ? topStart : startStart`, so a static `borderTopStartRadius` beat the animated `borderStartStartRadius`. Use one family of names per property across static and animated styles. (From #499; caught at review.)
+- **react-native-web resolves `start`/`end` by the nearest element with `dir` or `lang`.** A subtree that must keep its own direction (an answer, the legal body) needs `dir` on its root on the web, not only `writingDirection`. (From #499; went right: found by reading `createElement` before converting the answer.)
+- **Two direction rules for one text break it differently per platform.** The web's `dir="auto"` uses the first strong character; native used the majority of letters, so "القرآن Al-Fatihah 1:1" sat on opposite sides. Choose one rule per kind of text and apply it on every platform (first strong for short texts, majority for answers). (From #499; went wrong on device.)
+- **"Busy" must cover what the reader still sees arriving.** The mutation's `isPending` ends when the last chunk arrives, while the paced reveal is still writing; a restart then would cut the answer on screen. Derive busy from the request AND the reveal, set it synchronously at send, and re-check it after any question the user answers. (From #499; found on device.)
+- **The OS dialog is not the app.** `Alert.alert` and `window.confirm` lay out by the phone's language, and a button list left out shows the system's "OK". Pass every button through `t()` and scan for an alert without one. (From #499; found on device.)
+- **Draft translations need a width check at phone size.** Clamped chips cut 11 drafted questions; measure each language on the narrowest screen before review, not after. (From #499; went right: caught before review.)
+- **A lint-free JSX text scan still misses most copy.** Ternaries of literals, `setError('…')`, a local `const title = …` and fragment sentences joined in JSX all escaped the first rules; the worklist from a real run, not the rule list, decided what the scan must read. (From #499; went right.)
+
 ## Legal pages — frontend (issue #241)
 
 See `codev/reviews/241-prototypes-ansari-expo-replace.md` for the full context.
