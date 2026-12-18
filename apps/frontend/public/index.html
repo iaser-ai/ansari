@@ -380,7 +380,8 @@
       in `fonts` — react-native-web passes it straight through to CSS, so
       a mismatch here means a silent fallback everywhere.
 
-      The files are subsetted WOFF2 (see `scripts/build-web-fonts.js`):
+      The files are subsetted WOFF2 (the Arabic interface faces by
+      `scripts/build-web-fonts.mjs`, #499; the rest were cut before it existed):
       Latin with transliteration diacritics and superior figures for the
       interface and prose faces, Arabic for Amiri. Together they are
       about a fifth of the unsubsetted TTFs the native build carries.

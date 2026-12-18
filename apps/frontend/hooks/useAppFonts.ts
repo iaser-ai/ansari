@@ -14,6 +14,31 @@ import {
   Literata_600SemiBold,
 } from '@expo-google-fonts/literata';
 import { Amiri_400Regular } from '@expo-google-fonts/amiri';
+import {
+  NotoSansArabic_400Regular,
+  NotoSansArabic_500Medium,
+  NotoSansArabic_600SemiBold,
+  NotoSansArabic_700Bold,
+} from '@expo-google-fonts/noto-sans-arabic';
+import { NotoNaskhArabic_500Medium, NotoNaskhArabic_600SemiBold } from '@expo-google-fonts/noto-naskh-arabic';
+import { I18nManager } from 'react-native';
+
+/**
+ * The Arabic interface faces (#499), registered only in a right-to-left
+ * run: `constants/colors.ts` names them for the interface roles then, and
+ * never otherwise, so an English run loads nothing it does not use. The
+ * direction cannot change without a reload, so neither can this set.
+ */
+const ARABIC_INTERFACE_FACES = I18nManager.isRTL
+  ? {
+      NotoSansArabic_400Regular,
+      NotoSansArabic_500Medium,
+      NotoSansArabic_600SemiBold,
+      NotoSansArabic_700Bold,
+      NotoNaskhArabic_500Medium,
+      NotoNaskhArabic_600SemiBold,
+    }
+  : {};
 
 /**
  * Ansari's type, loaded the way native wants it.
@@ -49,6 +74,7 @@ export function useAppFonts(): boolean {
     // carries those too, so the app has one serif rather than two.
     Literata_600SemiBold,
     Amiri_400Regular,
+    ...ARABIC_INTERFACE_FACES,
   });
 
   return fontsLoaded || !!fontError;

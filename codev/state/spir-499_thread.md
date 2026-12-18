@@ -521,3 +521,55 @@ later).
 native iOS and Android builds (restart flow, refused mid-stream, mirrored gestures, VoiceOver /
 TalkBack in Arabic, cold start with stored `ac-language=ar`, the five `textStart`/`textEnd`
 sites, Hermes plurals), and the one session on the owner's iPhone.
+
+## Phase 7 native builds (2026-12-18, architect's order: before phase 8)
+
+Dispatched from `builder/spir-499` at `cd180a26` (= `42db8fe6` + porch's status.yaml only):
+- iOS `preview-simulator`: GitHub run 50386073370 → EAS workflow
+  https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28aee-a907-7ecd-b139-2055b4c5166c
+- Android `preview`: GitHub run 50386086886 → EAS workflow
+  https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28aee-cec5-75e4-a8ca-27039bcac741
+
+Build ids are on those pages (no EAS login on this machine). The Mac Tower runs the screen list;
+results to be recorded here when they come back.
+
+## Phase 8: the Arabic interface typeface (2026-12-19)
+
+- **Native:** `constants/colors.ts` `fontsFor(rtl)`; `fonts` is chosen once at module load by
+  `I18nManager.isRTL` (never on the web). RTL: body roles → Noto Sans Arabic 400/500/600/700,
+  display roles → Noto Naskh Arabic 600/500 (`displayItalic` → Naskh 500, which has no
+  italic). `prose*`, `arabic`, `mono` unchanged. `hooks/useAppFonts.ts` registers the six Noto
+  faces only when `isRTL` (test pins the registration block to the names the map uses;
+  mutation caught after tightening the check off the import line).
+- **Web:** `hooks/useAppFonts.web.ts` injects `<style id="ansari-arabic-type">` while the
+  interface is RTL: `@font-face` under the interface faces' own family names with an Arabic
+  `unicode-range`, removed when the language changes away. `scripts/build-web-fonts.mjs`
+  (`pnpm build:fonts`, `--check`, deterministic; stale-file negative test exits 1) writes
+  `public/fonts/Noto*.woff2`, Arabic-subset: 43–51 KB each, 283,636 bytes for six.
+- **Deviation (web only):** `Literata_500Medium` is both `displayMedium` (interface) and
+  `proseSemiBold` (answers). Aliasing it means a bold Arabic word inside an answer is set in
+  Naskh 500, not the system fallback, while the interface is Arabic. Native has no such
+  overlap (roles, not families). Recorded for the review.
+- **Network log (headless Chrome, staging export `dist-p8`):** English with an Arabic thread
+  title in the rail (thread list rewritten to «سورة العصر وقيمة الوقت»): no `/fonts/Noto*`
+  request, no injected rule. Arabic: `NotoSansArabic_400/500/600` fetched, rule present (Naskh
+  is fetched only where a display role sets Arabic glyphs). Back to English: rule removed.
+- **Sizes:** web export +285,441 bytes (the six WOFF2, fetched only in Arabic); JS bundle
+  +1,729 bytes (+443 gzip). Native: the six TTFs are 1,177,236 bytes uncompressed, under the
+  ~1.5 MB line, so the Naskh display weight stays. The real IPA/APK delta comes with the next
+  native build.
+- **English unchanged:** pixel diff against the phase 7 export on the p7 scene's English
+  screens: 0 px, except the first home shot (292 px, the ambient video's frame; the same screen
+  later in the run is 0).
+- **Fixed on the way (phase 4 missed them, seen in the Arabic drawer):**
+  - the rail row's hover fade was a physical CSS mask (`to right`, parked off the right): in
+    RTL it hid the first word of an Arabic title. Now chosen by direction (`TITLE_FADE`).
+  - the colophon links ran off the rail in Arabic: they wrap now (`flexWrap`, `columnGap`).
+    English still fits on one line (0 px diff).
+- **Known, not fixed here:** a thread title in the OTHER script (an English title in the
+  Arabic rail, an Arabic title in the English rail) has its first characters under the hover
+  fade and the action button, because the button sits at the interface's end and the text
+  starts there. True before this phase for Arabic titles in English; a follow-up candidate.
+- Checks: `tsc` clean, frontend vitest 1410/1410 (113 files), no new lint warnings,
+  `build-web-fonts.mjs --check` 0 stale.
+- Screenshots: `~/.cache/spir-499-scratch/out-p8`, `out-p8b` (not committed).

@@ -56,6 +56,8 @@ import Animated, {
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
 import { isolateText, useLanguage, useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import type { Direction } from '@/lib/i18n/flip';
 import { pinTextDirection } from '@/lib/pin-direction';
 
 /**
@@ -202,6 +204,7 @@ export function Sidebar({
 }) {
   const colors = useColors();
   const t = useT();
+  const direction = useInterfaceDirection();
   const language = useLanguage();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
@@ -871,7 +874,7 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            titleFade,
+                            TITLE_FADE[direction],
                             armed ? titleFadeArmed : titleFadeAtRest,
                           ]}
                         >
@@ -1384,7 +1387,10 @@ const styles = StyleSheet.create({
   colophonLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    // Longer in some languages than the rail is wide (Arabic, #499): the
+    // links wrap rather than run off the edge. English fits on one line.
+    flexWrap: 'wrap',
+    columnGap: 5,
   },
   footerLink: {
     paddingVertical: 3,
@@ -1446,29 +1452,42 @@ const styles = StyleSheet.create({
 const FADE_CLEAR = 20;
 const FADE_LENGTH = 38;
 
-const TITLE_MASK = `linear-gradient(to right, #000 calc(100% - ${
-  FADE_CLEAR + FADE_LENGTH
-}px), transparent calc(100% - ${FADE_CLEAR}px))`;
+/**
+ * The mask runs from the start edge to the end edge, where the actions
+ * button lands (#499): toward the right in LTR, toward the left in RTL,
+ * and anchored at the start, so the part sized past the row (at rest)
+ * hangs off the end. CSS gradients and mask positions are physical, so
+ * both are chosen by the interface direction.
+ */
+const titleMask = (toward: 'right' | 'left') =>
+  `linear-gradient(to ${toward}, #000 calc(100% - ${
+    FADE_CLEAR + FADE_LENGTH
+  }px), transparent calc(100% - ${FADE_CLEAR}px))`;
 
 const titleFadeArmed =
   Platform.OS === 'web'
     ? ({ maskSize: '100% 100%' } as unknown as ViewStyle)
     : null;
 
-const titleFade =
+const fadeFor = (dir: Direction) =>
   Platform.OS === 'web'
     ? ({
-        maskImage: TITLE_MASK,
+        // physical-direction: a CSS mask is physical; the side is chosen by direction.
+        maskImage: titleMask(dir === 'rtl' ? 'left' : 'right'),
+        maskPosition: dir === 'rtl' ? '100% 0' : '0 0',
         maskRepeat: 'no-repeat',
         // A gradient swapped for another gradient jumps; a length
         // interpolates. So the mask never changes — it is simply sized
         // wider than the row at rest, which parks its fade off the
-        // right edge, and slides back in as the button arrives.
+        // end edge, and slides back in as the button arrives.
         transitionProperty: '-webkit-mask-size, mask-size',
         transitionDuration: '160ms',
         transitionTimingFunction: 'ease-out',
       } as unknown as ViewStyle)
     : null;
+
+/** The fade for each direction, built once. */
+export const TITLE_FADE = { ltr: fadeFor('ltr'), rtl: fadeFor('rtl') } as const;
 
 const titleFadeAtRest =
   Platform.OS === 'web'
