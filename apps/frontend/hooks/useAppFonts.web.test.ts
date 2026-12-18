@@ -2,18 +2,40 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-import { ARABIC_FACES, ARABIC_TYPE_STYLE_ID, ARABIC_UNICODE_RANGE, useAppFonts } from './useAppFonts.web';
+import {
+  ARABIC_TYPE,
+  INTERFACE_TYPE_STYLE_ID,
+  TAMIL_TYPE,
+  scriptTypeFor,
+  useAppFonts,
+  type ScriptType,
+} from './useAppFonts.web';
 import { fonts } from '@/constants/colors';
 import { i18n } from '@/lib/i18n';
-import { ARABIC_RANGES, FACES } from '../scripts/build-web-fonts.mjs';
+import { KNOWN_CODES } from '@/lib/i18n/languages';
+import { FACES, RANGES } from '../scripts/build-web-fonts.mjs';
 
-/** The web's Arabic interface faces (#499): present only while the interface is right to left. */
+/** The web's interface faces of other scripts (#499): present only while the interface needs them. */
 afterEach(async () => {
   await i18n.changeLanguage('en');
-  document.getElementById(ARABIC_TYPE_STYLE_ID)?.remove();
+  document.getElementById(INTERFACE_TYPE_STYLE_ID)?.remove();
 });
 
-const rules = () => document.getElementById(ARABIC_TYPE_STYLE_ID)?.textContent ?? null;
+const rules = () => document.getElementById(INTERFACE_TYPE_STYLE_ID)?.textContent ?? null;
+
+/** The injected rules as [family, file, unicode-range] triples. */
+const parsed = (text: string | null) =>
+  [...(text ?? '').matchAll(/font-family: '([^']+)'; src: url\('\/fonts\/([^']+)\.woff2'\)[^}]*unicode-range: ([^;]+);/g)].map(
+    (m) => [m[1], m[2], m[3]],
+  );
+
+const expected = (type: ScriptType) => Object.entries(type.faces).map(([family, file]) => [family, file, type.unicodeRange]);
+
+async function switchTo(language: string) {
+  await act(async () => {
+    await i18n.changeLanguage(language);
+  });
+}
 
 describe('useAppFonts on the web', () => {
   it('is always ready, and adds no rule in English', () => {
@@ -22,36 +44,52 @@ describe('useAppFonts on the web', () => {
     expect(rules()).toBeNull();
   });
 
-  it('in Arabic: one rule per interface face, each scoped to the Arabic script; removed on switching back', async () => {
+  it.each(['ar', 'ur'])('in %s: one rule per interface face, each scoped to the Arabic script; removed on switching back', async (language) => {
     renderHook(() => useAppFonts());
-    await act(async () => {
-      await i18n.changeLanguage('ar');
-    });
-    const text = rules();
-    expect(text).not.toBeNull();
-    const faces = [...(text ?? '').matchAll(/font-family: '([^']+)'; src: url\('\/fonts\/([^']+)\.woff2'\)[^}]*unicode-range: ([^;]+);/g)];
-    expect(faces.map((m) => [m[1], m[2]])).toEqual(Object.entries(ARABIC_FACES));
-    for (const m of faces) expect(m[3]).toBe(ARABIC_UNICODE_RANGE);
-    await act(async () => {
-      await i18n.changeLanguage('en');
-    });
+    await switchTo(language);
+    expect(parsed(rules())).toEqual(expected(ARABIC_TYPE));
+    await switchTo('en');
     expect(rules()).toBeNull();
   });
 
-  it('aliases exactly the interface roles, never an answer-only face or Amiri', () => {
+  it('in Tamil: one rule per interface face, each scoped to the Tamil script; removed on switching back', async () => {
+    renderHook(() => useAppFonts());
+    await switchTo('ta');
+    expect(parsed(rules())).toEqual(expected(TAMIL_TYPE));
+    await switchTo('en');
+    expect(rules()).toBeNull();
+  });
+
+  it('switching Arabic → Tamil → Urdu replaces the rules in one style element, never stacks them', async () => {
+    renderHook(() => useAppFonts());
+    await switchTo('ar');
+    await switchTo('ta');
+    expect(document.querySelectorAll(`#${INTERFACE_TYPE_STYLE_ID}`)).toHaveLength(1);
+    expect(parsed(rules())).toEqual(expected(TAMIL_TYPE));
+    await switchTo('ur');
+    expect(document.querySelectorAll(`#${INTERFACE_TYPE_STYLE_ID}`)).toHaveLength(1);
+    expect(parsed(rules())).toEqual(expected(ARABIC_TYPE));
+  });
+
+  it('only Arabic, Urdu and Tamil need faces of their own; the Latin languages add none', () => {
+    const needing = KNOWN_CODES.filter((code) => scriptTypeFor(code) !== null);
+    expect(needing).toEqual(['ar', 'ur', 'ta']);
+  });
+
+  it.each([ARABIC_TYPE, TAMIL_TYPE])('$script aliases exactly the interface roles, never an answer-only face or Amiri', (type) => {
     const interfaceFaces = new Set([fonts.body, fonts.bodyMedium, fonts.bodySemiBold, fonts.bodyBold, fonts.display, fonts.displayMedium, fonts.displayItalic]);
-    expect(new Set(Object.keys(ARABIC_FACES))).toEqual(interfaceFaces);
+    expect(new Set(Object.keys(type.faces))).toEqual(interfaceFaces);
     for (const face of [fonts.prose, fonts.proseItalic, fonts.proseMedium, fonts.arabic]) {
-      expect(Object.keys(ARABIC_FACES)).not.toContain(face);
+      expect(Object.keys(type.faces)).not.toContain(face);
     }
   });
 
-  it('serves only files the generator writes, and its range is the generator\'s', () => {
-    const built = new Set((FACES as [string, string][]).map(([name]) => name));
-    for (const file of Object.values(ARABIC_FACES)) expect(built.has(file)).toBe(true);
-    const css = (ARABIC_RANGES as [number, number][])
+  it.each([ARABIC_TYPE, TAMIL_TYPE])("$script serves only files the generator cuts for its script, and its range is the generator's", (type) => {
+    const built = new Map((FACES as [string, string, string][]).map(([name, , script]) => [name, script]));
+    for (const file of Object.values(type.faces)) expect(built.get(file)).toBe(type.script);
+    const css = (RANGES[type.script] as [number, number][])
       .map(([from, to]) => `U+${from.toString(16).toUpperCase().padStart(4, '0')}-${to.toString(16).toUpperCase().padStart(4, '0')}`)
       .join(', ');
-    expect(ARABIC_UNICODE_RANGE).toBe(css);
+    expect(type.unicodeRange).toBe(css);
   });
 });

@@ -167,3 +167,40 @@ function catalogueDrift(dir: string, registered: Record<string, unknown>): strin
   }
   return problems;
 }
+
+describe("Urdu, Tamil, Turkish, Bosnian, Indonesian and French (#499, phase 9)", () => {
+  const STAGE_3 = ["ur", "ta", "tr", "bs", "id", "fr"] as const;
+
+  it.each(STAGE_3)("%s is registered, every namespace, and matches the files on disk", async (lang) => {
+    const { NAMESPACES, resources } = await import("@/lib/i18n");
+    expect(Object.keys(resources[lang]).sort()).toEqual([...NAMESPACES].sort());
+    expect(catalogueDrift(resolve(__dirname, `../../locales/${lang}`), resources[lang])).toEqual([]);
+  });
+
+  it.each([
+    ["bs", 1, "one", "Prikaži još 1 drugi izvor"],
+    ["bs", 3, "few", "Prikaži još 3 druga izvora"],
+    ["bs", 5, "other", "Prikaži još 5 drugih izvora"],
+    ["bs", 21, "one", "Prikaži još 21 drugi izvor"],
+    ["fr", 0, "one", "Voir 0 autre source"],
+    ["fr", 2, "other", "Voir 2 autres sources"],
+    ["fr", 1000000, "many", "Voir 1000000 d'autres sources"],
+    ["id", 1, "other", "Lihat 1 sumber lain lagi"],
+  ])("%s at %i takes the CLDR %s form", async (lang, count, form, text) => {
+    const { i18n } = await import("@/lib/i18n");
+    expect(new Intl.PluralRules(lang).select(count)).toBe(form);
+    expect(i18n.t("answer:viewMoreOther", { count, lng: lang })).toBe(text);
+  });
+
+  it("Urdu is right to left, the other five left to right", async () => {
+    const { i18n } = await import("@/lib/i18n");
+    expect(STAGE_3.map((lang) => [lang, i18n.dir(lang)])).toEqual([
+      ["ur", "rtl"],
+      ["ta", "ltr"],
+      ["tr", "ltr"],
+      ["bs", "ltr"],
+      ["id", "ltr"],
+      ["fr", "ltr"],
+    ]);
+  });
+});

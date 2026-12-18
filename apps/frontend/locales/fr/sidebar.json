@@ -1,0 +1,21 @@
+{
+  "askAnsari": "Demandez à Ansari",
+  "closeMenu": "Fermer le menu",
+  "collapse": "Réduire la barre latérale",
+  "colophon": "© {{year}} H · Ansari",
+  "deleteAccount": "Supprimer le compte",
+  "deleteConfirm": "Supprimer le fil de discussion ?",
+  "deleteThread": "Supprimer {{title}}",
+  "empty": "Vos questions apparaîtront ici.",
+  "expand": "Développer la barre latérale",
+  "keepBody": "Connectez-vous et vos questions restent avec vous, accompagnées de leurs sources.",
+  "keepTitle": "Gardez ce que vous avez appris",
+  "noMatch": "Aucun résultat pour le moment.",
+  "questions": "Questions",
+  "search": "Rechercher",
+  "searchQuestions": "Rechercher dans les questions",
+  "searchResults": "Résultats de recherche",
+  "signedIn": "Connecté",
+  "syncNote": "Vos questions vous suivent sur tous vos appareils.",
+  "yourQuestions": "Vos questions"
+}

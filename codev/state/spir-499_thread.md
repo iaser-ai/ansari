@@ -628,3 +628,46 @@ Dispatched at `a93d4699` for the Mac's re-run of findings 1–4, 6 and the phase
 
 Architect: leave `constants/text-align.ts` unchanged until the Mac reports on the five
 `textStart`/`textEnd` sites in Arabic. Then on to phase 9.
+
+## Phase 9: Urdu, Tamil, Turkish, Bosnian, Indonesian, French (2026-12-19)
+
+- **Catalogues.** `import-legacy-locales.mjs` for `ur ta tr bs id fr` (legacy `ur tml tur bs id
+  fr`): 28–30 legacy entries each, the rest drafts (279–295 per language; plural keys in each
+  language's own CLDR forms: bs one/few/other, fr one/many/other, id other only). Draft notes from
+  the import: Urdu lacks `login.forgotMessage` and `login.forgotYourPassword`; Tamil app/web
+  disagree on two keys (drafted to the current English); every language has the two joined auth
+  links. Drafts were written per language in parallel, then checked by script: every key present,
+  placeholders and `<n>` tags equal to English, Western digits. `--check` 0 differences for all
+  seven languages; `locales/review/<lang>.md` generated for each.
+- **Fixed in the drafts after a phone-width check:** the home screen's suggestion chips clamp at
+  two lines, and 11 draft questions were cut off (ta 5, id 3, fr 2, tr 1). Each was shortened to a
+  wording measured to fit the live chip at 390 px in its own face, and carries a reviewer note.
+  The Tamil "Select text" hints quote the legacy button label verbatim (its typo, a doubled ய்,
+  noted for the reviewer) so the hint names the button the reader sees.
+- **Faces.** Urdu: the Arabic faces unchanged (native role map by `isRTL`; web rules key on
+  direction, so `ur` is covered). Coverage checked with harfbuzz: Noto Sans Arabic and Noto Naskh
+  Arabic carry every Urdu letter in the legacy Urdu JSON plus ٹ ڈ ڑ ں ے ہ ھ ۓ ۂ. Tamil web:
+  `@expo-google-fonts/noto-sans-tamil`, 400–700 subset to U+0B80–0BFF + ZWNJ/ZWJ by
+  `build-web-fonts.mjs` (4 WOFF2, 56,064 bytes, fetched only in Tamil); the display roles take
+  the sans at the same weight (no Tamil serif). `hooks/useAppFonts.web.ts` now holds one style
+  element (`ansari-interface-type`) whose rules are chosen per language and replaced on a switch
+  (ar → ta → ur never stacks). Tamil native: the system face by fallback, as the plan said.
+- **Tests.** Catalogue test: every language complete, none offered, and offering any one of them
+  fails while it holds drafts. New `lib/i18n/boot-offered.test.ts` mocks `offered.json` to offer
+  all eight and boots on the real catalogues: `tr-TR`, `ta-IN`, `in-ID`, `id-ID`, `bs-BA`, `fr-CA`
+  each start in their language; stored `tml`/`tur` resolve. Plural spot checks for bs (1, 3, 5,
+  21), fr (0, 2, 1,000,000) and id. Web faces: Arabic for ar and ur, Tamil for ta, none for the
+  Latin languages. Literal scan: "Bahasa Indonesia" exempted as an endonym. Mutations: deleting a
+  French key fails the completeness test; breaking the Tamil branch fails 3 font tests.
+- **Web check** (staging-built export, headless Chromium, 390×844, drafts shown by the staging
+  rule): ta, ur, tr, bs, id, fr each on home, drawer, sign-in sheet and a thread; ta and ur also
+  desktop home and About. Urdu: `dir=rtl`, drawer from the right, sheet mirrored, Arabic faces
+  fetched. Tamil: Noto Sans Tamil fetched, no clipping on the sheet, drawer or home apart from the
+  chips above (fixed). Bosnian and Turkish otherwise clean. Native (iOS, Android) per language is
+  owed to the Mac: no toolchain here.
+- **Sizes.** Web JS bundle +249,432 bytes (+45,067 gzip) for the six catalogues (export with and
+  without their registration). Web fonts +56,064 bytes, Tamil only. Native: no new font files;
+  the catalogues ride in the JS bundle.
+- Checks: `tsc` clean; frontend vitest 1465/1465 (114 files); no lint findings on the touched
+  files; `build-web-fonts.mjs --check` 0 stale. Screens in `~/.cache/spir-499-scratch/out-p9`
+  (not committed).

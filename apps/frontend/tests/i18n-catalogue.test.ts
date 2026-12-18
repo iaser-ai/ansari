@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkCatalogues, placeholders } from '../scripts/i18n-catalogue-lib.mjs';
+import { checkCatalogues, languageKeys, placeholders, readLanguage } from '../scripts/i18n-catalogue-lib.mjs';
 import { KNOWN_CODES, LANGUAGES } from '../lib/i18n/languages';
 
 /**
@@ -30,27 +30,36 @@ describe('the real catalogues', () => {
     expect(problems).toEqual([]);
     // Not vacuous: the English catalogue was read.
     expect(checked.englishKeys).toBeGreaterThan(250);
-    // …and the Arabic catalogue, every key of it.
-    expect(checked.languages).toContain('ar');
+    // …and every other language's catalogue, every key of it.
+    expect(checked.languages).toEqual(TABLE.filter((code) => code !== 'en').sort());
     expect(checked.entries).toBeGreaterThan(checked.englishKeys);
   });
 
-  it('Arabic is not offered, and cannot be while it holds drafts', () => {
+  const english = readLanguage(LOCALES, 'en').messages as Record<string, string>;
+  const others = TABLE.filter((code) => code !== 'en');
+
+  it.each(others)('%s is complete: every English key, in its own plural forms, has text', (lang) => {
+    const messages = readLanguage(LOCALES, lang).messages as Record<string, string>;
+    const keys = languageKeys(english, lang) as string[];
+    expect(keys.length).toBeGreaterThan(250);
+    expect(keys.filter((key) => typeof messages[key] !== 'string' || messages[key].trim() === '')).toEqual([]);
+  });
+
+  it.each(others)('%s is not offered, and cannot be while it holds drafts', (lang) => {
     const offered = JSON.parse(readFileSync(join(LOCALES, 'offered.json'), 'utf8')) as Record<string, unknown>;
     expect(Object.keys(offered)).toEqual(['en']);
     // Offer it in a copy of the real tree: every draft fails, listed for review or not.
-    const copy = mkdtempSync(join(tmpdir(), 'ansari-i18n-offer-ar-'));
+    const copy = mkdtempSync(join(tmpdir(), `ansari-i18n-offer-${lang}-`));
     try {
       cpSync(LOCALES, copy, { recursive: true });
-      const provenance = JSON.parse(readFileSync(join(copy, 'ar', '_provenance.json'), 'utf8')) as Record<string, { source: string }>;
+      const provenance = JSON.parse(readFileSync(join(copy, lang, '_provenance.json'), 'utf8')) as Record<string, { source: string }>;
       const drafts = Object.keys(provenance).filter((key) => provenance[key].source === 'draft');
       expect(drafts.length).toBeGreaterThan(0);
       // With every English key as the baseline the offering commit would need.
-      const english = Object.keys(provenance).filter((key) => !/_(zero|two|few|many)$/.test(key)).sort();
-      writeFileSync(join(copy, 'offered.json'), JSON.stringify({ en: {}, ar: { baseline: english } }));
+      writeFileSync(join(copy, 'offered.json'), JSON.stringify({ en: {}, [lang]: { baseline: Object.keys(english).sort() } }));
       const { problems } = checkCatalogues({ localesDir: copy, languages: TABLE });
       expect(problems.length).toBeGreaterThan(0);
-      expect(problems.every((problem) => problem.startsWith('ar: offered, but '))).toBe(true);
+      expect(problems.every((problem) => problem.startsWith(`${lang}: offered, but `))).toBe(true);
     } finally {
       rmSync(copy, { recursive: true, force: true });
     }

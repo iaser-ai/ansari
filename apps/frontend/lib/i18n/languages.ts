@@ -43,6 +43,12 @@ export const DIRECTIONS: Record<LanguageCode, 'ltr' | 'rtl'> = {
 export const LANGUAGES: readonly Language[] = [
   { code: 'en', endonym: 'English', dir: DIRECTIONS.en },
   { code: 'ar', endonym: 'العربية', dir: DIRECTIONS.ar },
+  { code: 'ur', endonym: 'اردو', dir: DIRECTIONS.ur },
+  { code: 'ta', endonym: 'தமிழ்', dir: DIRECTIONS.ta },
+  { code: 'tr', endonym: 'Türkçe', dir: DIRECTIONS.tr },
+  { code: 'bs', endonym: 'Bosanski', dir: DIRECTIONS.bs },
+  { code: 'id', endonym: 'Bahasa Indonesia', dir: DIRECTIONS.id },
+  { code: 'fr', endonym: 'Français', dir: DIRECTIONS.fr },
 ];
 
 /** A language's direction; left to right for a code this work does not bring. */

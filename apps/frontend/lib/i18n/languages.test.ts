@@ -40,10 +40,24 @@ describe('the language table', () => {
     for (const language of LANGUAGES) expect(KNOWN_CODES).toContain(language.code);
   });
 
+  it('has a catalogue for every language this work brings (#499 stage 3), each named in its own script', () => {
+    expect(LANGUAGES.map((language) => language.code)).toEqual([...KNOWN_CODES]);
+    expect(Object.fromEntries(LANGUAGES.map((language) => [language.code, language.endonym]))).toEqual({
+      en: 'English',
+      ar: 'العربية',
+      ur: 'اردو',
+      ta: 'தமிழ்',
+      tr: 'Türkçe',
+      bs: 'Bosanski',
+      id: 'Bahasa Indonesia',
+      fr: 'Français',
+    });
+  });
+
   it('offers English, and English only while no review has cleared', () => {
     expect(isOffered('en')).toBe(true);
     expect(offeredLanguages().map((language) => language.code)).toEqual(['en']);
-    expect(isOffered('ar')).toBe(false);
+    for (const code of KNOWN_CODES) if (code !== 'en') expect(isOffered(code), code).toBe(false);
     expect(isOffered('constructor')).toBe(false);
   });
 
@@ -51,7 +65,7 @@ describe('the language table', () => {
     expect(languageRowShown()).toBe(false);
     setDraftsShown(true);
     expect(languageRowShown()).toBe(true);
-    expect(selectableLanguages().map((language) => language.code)).toEqual(['en', 'ar']);
+    expect(selectableLanguages().map((language) => language.code)).toEqual(['en', 'ar', 'ur', 'ta', 'tr', 'bs', 'id', 'fr']);
   });
 
   it("gives each language the direction i18next knows it by: Arabic and Urdu right to left", () => {

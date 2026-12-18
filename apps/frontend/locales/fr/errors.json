@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "Fermer les détails de l'erreur",
+  "errorDetails": "Détails de l'erreur",
+  "goHome": "Retour à l'accueil !",
+  "linkNotOpened": "Le lien n'a pas pu être ouvert",
+  "noMailApp": "Aucune application de messagerie n'est configurée",
+  "notFound": "Cet écran n'existe pas.",
+  "notFoundTitle": "Oups !",
+  "reloadToContinue": "Veuillez recharger l'application pour continuer.",
+  "somethingWentWrong": "Une erreur s'est produite",
+  "storageUnavailable": "Le stockage local n'est pas disponible ; la session ne peut pas être enregistrée.",
+  "tryAgain": "Réessayer",
+  "viewErrorDetails": "Voir les détails de l'erreur"
+}

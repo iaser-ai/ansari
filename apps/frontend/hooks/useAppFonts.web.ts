@@ -19,67 +19,110 @@ import { directionOf } from '@/lib/i18n/languages';
  * is why the split is a platform *file* rather than a branch inside
  * one.
  *
- * **The Arabic interface faces (#499).** While the interface is right to
- * left, this adds `@font-face` rules that register Noto Sans Arabic and
- * Noto Naskh Arabic under the interface faces' OWN family names
- * (`Inter_400Regular`, …, `Literata_600SemiBold`), scoped by
- * `unicode-range` to the Arabic script. So no style changes anywhere:
- * Latin glyphs keep Inter and Literata, and the browser fetches a Noto file
- * only for Arabic glyphs, only while the rules exist. In an English
- * interface they do not exist, so nothing is fetched, even for an Arabic
- * thread title. The files are `public/fonts/Noto*.woff2`
- * (`scripts/build-web-fonts.mjs`).
+ * **The interface faces of other scripts (#499).** While the interface is
+ * right to left (Arabic, Urdu), this adds `@font-face` rules that register
+ * Noto Sans Arabic and Noto Naskh Arabic under the interface faces' OWN
+ * family names (`Inter_400Regular`, …, `Literata_600SemiBold`), scoped by
+ * `unicode-range` to the Arabic script. While it is Tamil, the same is done
+ * with Noto Sans Tamil, scoped to the Tamil script (Noto has no Tamil serif
+ * the app uses, so the display roles take the sans at the same weight). So
+ * no style changes anywhere: Latin glyphs keep Inter and Literata, and the
+ * browser fetches a Noto file only for that script's glyphs, only while the
+ * rules exist. In an English interface they do not exist, so nothing is
+ * fetched, even for an Arabic thread title. The files are
+ * `public/fonts/Noto*.woff2` (`scripts/build-web-fonts.mjs`).
  *
  * Native sets the Arabic interface differently, by role
- * (`constants/colors.ts`): there a family name is one file.
+ * (`constants/colors.ts`): there a family name is one file. Native Tamil
+ * takes the system's Tamil face by per-glyph fallback.
  */
 
-/** The Arabic script's ranges, as CSS. Kept equal to `ARABIC_RANGES` in `scripts/build-web-fonts.mjs` (tested). */
+/** A script's interface faces: the ranges they set, and interface family name → Noto file. */
+export interface ScriptType {
+  script: 'arabic' | 'tamil';
+  unicodeRange: string;
+  faces: Readonly<Record<string, string>>;
+}
+
+/** The Arabic script's ranges, as CSS. Kept equal to `RANGES.arabic` in `scripts/build-web-fonts.mjs` (tested). */
 export const ARABIC_UNICODE_RANGE =
   'U+0600-06FF, U+0750-077F, U+0870-089F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F';
 
-/** Interface family name → the Noto file that sets its Arabic glyphs. */
-export const ARABIC_FACES: Readonly<Record<string, string>> = {
-  Inter_400Regular: 'NotoSansArabic_400Regular',
-  Inter_500Medium: 'NotoSansArabic_500Medium',
-  Inter_600SemiBold: 'NotoSansArabic_600SemiBold',
-  Inter_700Bold: 'NotoSansArabic_700Bold',
-  Literata_500Medium: 'NotoNaskhArabic_500Medium',
-  // Noto Naskh has no italic: the display italic's Arabic is upright.
-  Literata_500Medium_Italic: 'NotoNaskhArabic_500Medium',
-  Literata_600SemiBold: 'NotoNaskhArabic_600SemiBold',
+/** The Tamil script's ranges, as CSS. Kept equal to `RANGES.tamil` in `scripts/build-web-fonts.mjs` (tested). */
+export const TAMIL_UNICODE_RANGE = 'U+0B80-0BFF, U+200C-200D';
+
+export const ARABIC_TYPE: ScriptType = {
+  script: 'arabic',
+  unicodeRange: ARABIC_UNICODE_RANGE,
+  faces: {
+    Inter_400Regular: 'NotoSansArabic_400Regular',
+    Inter_500Medium: 'NotoSansArabic_500Medium',
+    Inter_600SemiBold: 'NotoSansArabic_600SemiBold',
+    Inter_700Bold: 'NotoSansArabic_700Bold',
+    Literata_500Medium: 'NotoNaskhArabic_500Medium',
+    // Noto Naskh has no italic: the display italic's Arabic is upright.
+    Literata_500Medium_Italic: 'NotoNaskhArabic_500Medium',
+    Literata_600SemiBold: 'NotoNaskhArabic_600SemiBold',
+  },
 };
 
-export const ARABIC_TYPE_STYLE_ID = 'ansari-arabic-type';
+export const TAMIL_TYPE: ScriptType = {
+  script: 'tamil',
+  unicodeRange: TAMIL_UNICODE_RANGE,
+  faces: {
+    Inter_400Regular: 'NotoSansTamil_400Regular',
+    Inter_500Medium: 'NotoSansTamil_500Medium',
+    Inter_600SemiBold: 'NotoSansTamil_600SemiBold',
+    Inter_700Bold: 'NotoSansTamil_700Bold',
+    Literata_500Medium: 'NotoSansTamil_500Medium',
+    // Tamil has no italic: the display italic's Tamil is upright.
+    Literata_500Medium_Italic: 'NotoSansTamil_500Medium',
+    Literata_600SemiBold: 'NotoSansTamil_600SemiBold',
+  },
+};
 
-/** The injected stylesheet's text. */
-export function arabicTypeRules(): string {
-  return Object.entries(ARABIC_FACES)
+/** The script faces an interface language needs on the web: Arabic's for right to left, Tamil's for Tamil, else none. */
+export function scriptTypeFor(language: string): ScriptType | null {
+  if (directionOf(language) === 'rtl') return ARABIC_TYPE;
+  if (language === 'ta') return TAMIL_TYPE;
+  return null;
+}
+
+export const INTERFACE_TYPE_STYLE_ID = 'ansari-interface-type';
+
+/** The injected stylesheet's text for one script. */
+export function scriptTypeRules(type: ScriptType): string {
+  return Object.entries(type.faces)
     .map(
       ([family, file]) =>
         `@font-face { font-family: '${family}'; src: url('/fonts/${file}.woff2') format('woff2'); ` +
-        `unicode-range: ${ARABIC_UNICODE_RANGE}; font-display: block; }`,
+        `unicode-range: ${type.unicodeRange}; font-display: block; }`,
     )
     .join('\n');
 }
 
-/** Add or remove the Arabic interface rules for a language. */
-export function applyArabicType(language: string): void {
+/** Add, replace or remove the interface's script rules for a language. */
+export function applyScriptType(language: string): void {
   if (typeof document === 'undefined') return;
-  const existing = document.getElementById(ARABIC_TYPE_STYLE_ID);
-  if (directionOf(language) === 'rtl') {
-    if (existing) return;
-    const style = document.createElement('style');
-    style.id = ARABIC_TYPE_STYLE_ID;
-    style.textContent = arabicTypeRules();
-    document.head.appendChild(style);
-  } else {
+  const existing = document.getElementById(INTERFACE_TYPE_STYLE_ID);
+  const type = scriptTypeFor(language);
+  if (!type) {
     existing?.remove();
+    return;
   }
+  const text = scriptTypeRules(type);
+  if (existing) {
+    if (existing.textContent !== text) existing.textContent = text;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = INTERFACE_TYPE_STYLE_ID;
+  style.textContent = text;
+  document.head.appendChild(style);
 }
 
 export function useAppFonts(): boolean {
   const language = useLanguage();
-  useEffect(() => applyArabicType(language), [language]);
+  useEffect(() => applyScriptType(language), [language]);
   return true;
 }
