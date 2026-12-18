@@ -51,7 +51,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T12:09:02.041Z'
+updated_at: '2026-12-18T12:09:30.280Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -64,3 +64,8 @@ context_refreshes:
     acknowledged_at: '2026-12-18T11:28:27.179Z'
   - boundary: plan-phase:phase_5
     offered_at: '2026-12-18T12:09:02.009Z'
+pr_history:
+  - phase: implement
+    pr_number: 502
+    branch: builder/spir-499-stage1
+    created_at: '2026-12-18T12:09:30.248Z'
