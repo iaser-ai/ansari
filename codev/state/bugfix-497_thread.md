@@ -25,3 +25,9 @@ from `~/.config/chromium-flags.conf`. That puts even a `--headless=new` run on t
 `document.visibilityState` can read `hidden` and frames stall: Google's iframe never settled, which looked
 like a light-mode failure. The cure is to launch `/usr/lib/chromium/chromium --headless=new --ozone-platform=headless`.
 A forced `Page.captureScreenshot` on a stalled page hangs instead of helping.
+
+**PR #501, CMAP.** codex APPROVE; claude APPROVE (minor notes). gemini lane skipped: the mise install makes
+`agy` a symlink to `antigravity`, which codev's `isRealAgyCli` rejects as the IDE launcher, even with
+`CODEV_AGY_BIN` set. The same skip shows on other builders' recent gemini files. Following claude's note,
+the light "after" shot was recaptured: it loads the fixed bundle and differs from staging's by 27
+anti-aliased pixels, so the earlier byte-identical pair was a coincidence of deterministic rendering.
