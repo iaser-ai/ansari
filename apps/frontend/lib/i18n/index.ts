@@ -21,6 +21,16 @@
 import "./plural-polyfill";
 import { createInstance } from "i18next";
 import { initReactI18next, Trans, useTranslation } from "react-i18next";
+import arAbout from "@/locales/ar/about.json";
+import arAccount from "@/locales/ar/account.json";
+import arAnswer from "@/locales/ar/answer.json";
+import arAuth from "@/locales/ar/auth.json";
+import arChat from "@/locales/ar/chat.json";
+import arCommon from "@/locales/ar/common.json";
+import arErrors from "@/locales/ar/errors.json";
+import arHome from "@/locales/ar/home.json";
+import arSidebar from "@/locales/ar/sidebar.json";
+import arTopics from "@/locales/ar/topics.json";
 import enAbout from "@/locales/en/about.json";
 import enAccount from "@/locales/en/account.json";
 import enAnswer from "@/locales/en/answer.json";
@@ -47,6 +57,18 @@ export const resources = {
     home: enHome,
     sidebar: enSidebar,
     topics: enTopics,
+  },
+  ar: {
+    common: arCommon,
+    about: arAbout,
+    account: arAccount,
+    answer: arAnswer,
+    auth: arAuth,
+    chat: arChat,
+    errors: arErrors,
+    home: arHome,
+    sidebar: arSidebar,
+    topics: arTopics,
   },
 } as const;
 

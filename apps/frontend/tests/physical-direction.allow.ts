@@ -32,6 +32,11 @@ export const EXEMPTIONS: Exemption[] = [
   {
     file: "components/EdgeSwipe.tsx",
     text: "left: 0",
-    reason: "the right-to-left stage flips the drawer, its swipe and this strip together",
+    reason: "a gesture's hit slop takes physical sides: the start edge's side, chosen by direction (`startSide`)",
+  },
+  {
+    file: "components/EdgeSwipe.tsx",
+    text: "right: 0",
+    reason: "a gesture's hit slop takes physical sides: the start edge's side, chosen by direction (`startSide`)",
   },
 ];

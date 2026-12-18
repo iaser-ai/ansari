@@ -48,6 +48,8 @@ import {
   SectionHeading,
 } from '@/components/ReadingPage';
 import { Trans, useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { backChevron } from '@/lib/i18n/flip';
 
 const FEEDBACK_EMAIL = 'feedback@ansari.chat';
 const DOCS_URL = 'https://docs.ansari.chat/';
@@ -182,6 +184,7 @@ function FeedbackLink({ children }: { children?: React.ReactNode }) {
 export default function AboutScreen() {
   const colors = useColors();
   const t = useT();
+  const direction = useInterfaceDirection();
   const screenLandmark = useScreenLandmark();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
@@ -378,7 +381,7 @@ export default function AboutScreen() {
               accessibilityLabel={t('back')}
             >
               <Feather
-                name="chevron-left"
+                name={backChevron(direction)}
                 size={20}
                 color={colors.foreground}
               />

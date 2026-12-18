@@ -10,9 +10,16 @@
 import { i18n } from './index';
 import { deviceLanguages } from './device';
 import { readDraftSwitch } from './drafts';
-import { offeredLanguages, selectableLanguages, setDraftsShown } from './languages';
+import { directionOf, offeredLanguages, selectableLanguages, setDraftsShown } from './languages';
+import { reconcileDirection } from './direction';
 import { resolveLanguage, type Resolution } from './resolve';
 import { readStoredLanguages, saveLanguage } from './store';
+
+/** The language to show in a layout of this direction: English for LTR, else the first selectable that matches. */
+function matchingLayout(layout: 'ltr' | 'rtl'): string {
+  if (layout === 'ltr') return 'en';
+  return selectableLanguages().find((language) => directionOf(language.code) === 'rtl')?.code ?? 'en';
+}
 
 export async function bootLanguage(): Promise<Resolution | null> {
   try {
@@ -29,8 +36,11 @@ export async function bootLanguage(): Promise<Resolution | null> {
       selectable: selectableLanguages().map((language) => language.code),
     });
     if (resolution.save !== null) await saveLanguage(resolution.save);
-    if (i18n.language !== resolution.language) await i18n.changeLanguage(resolution.language);
-    return resolution;
+    // Native: a language of the other direction from the layout's restarts
+    // the app once, or else shows one that matches (`direction.ts`).
+    const shown = await reconcileDirection(resolution.language, matchingLayout);
+    if (i18n.language !== shown) await i18n.changeLanguage(shown);
+    return shown === resolution.language ? resolution : { ...resolution, language: shown };
   } catch {
     return null;
   }

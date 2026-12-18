@@ -32,6 +32,40 @@ export function flatten(object, prefix = '', out = {}, bad = []) {
   return out;
 }
 
+/** A language's CLDR plural categories, in CLDR's order (`zero one two few many other`). */
+export function pluralForms(lang) {
+  const order = ['zero', 'one', 'two', 'few', 'many', 'other'];
+  const found = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+  return order.filter((form) => found.includes(form));
+}
+
+/**
+ * The keys `lang`'s catalogue has: English's, with each plural in the
+ * language's own forms (Arabic's `_zero` … `_other` for English's `_one`
+ * and `_other`), in English's order.
+ */
+export function languageKeys(english, lang) {
+  const forms = pluralForms(lang);
+  const keys = [];
+  const seen = new Set();
+  for (const key of Object.keys(english)) {
+    const base = pluralBase(key);
+    if (base === null) keys.push(key);
+    else if (!seen.has(base)) {
+      seen.add(base);
+      for (const form of forms) keys.push(`${base}_${form}`);
+    }
+  }
+  return keys;
+}
+
+/** The English a language's key translates: the key itself, or its plural's `_one` for `_one` and `_other` for any other form. */
+export function englishText(english, key) {
+  if (key in english) return english[key];
+  const base = pluralBase(key);
+  return base === null ? undefined : english[`${base}_other`];
+}
+
 /** Every `{{name}}` and `<n>` / `</n>` / `<n/>` in a message, sorted. */
 export function placeholders(message, { ignoreCount = false } = {}) {
   const found = [
@@ -186,6 +220,20 @@ export function checkCatalogues({ localesDir, languages }) {
       if (JSON.stringify(ours) !== JSON.stringify(theirs)) {
         problems.push(`${lang}: ${key} has placeholders ${ours.join(' ') || '(none)'}, English has ${theirs.join(' ') || '(none)'}`);
       }
+    }
+
+    // A plural carries every form of the language's own, and no other.
+    const forms = pluralForms(lang);
+    const bases = new Map();
+    for (const key of Object.keys(messages)) {
+      const base = pluralBase(key);
+      if (base !== null) (bases.get(base) ?? bases.set(base, new Set()).get(base)).add(key.slice(base.length + 1));
+    }
+    for (const [base, has] of bases) {
+      const lacking = forms.filter((form) => !has.has(form));
+      const extra = [...has].filter((form) => !forms.includes(form));
+      if (lacking.length) problems.push(`${lang}: ${base} lacks the plural forms ${lacking.join(', ')}`);
+      if (extra.length) problems.push(`${lang}: ${base} has plural forms ${lang} does not use: ${extra.join(', ')}`);
     }
 
     // The offering gate.

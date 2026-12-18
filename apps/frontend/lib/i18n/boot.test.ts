@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nManager } from 'react-native';
 
 import { bootLanguage } from './boot';
 import { chooseLanguage } from './choose';
 import { i18n } from './index';
 import { setDraftsShown } from './languages';
-import { LANGUAGE_KEY, LEGACY_LANGUAGE_KEY, readStoredLanguages, saveLanguage } from './store';
+import { DIRECTION_RELOAD_KEY, LANGUAGE_KEY, LEGACY_LANGUAGE_KEY, readStoredLanguages, saveLanguage } from './store';
 
 /** An AsyncStorage in memory, with switches to make a read or a write fail. */
 const storage = vi.hoisted(() => {
@@ -22,6 +23,10 @@ const storage = vi.hoisted(() => {
         if (state.failWrites) throw new Error('write failed');
         items.set(key, value);
       },
+      removeItem: async (key: string) => {
+        if (state.failWrites) throw new Error('write failed');
+        items.delete(key);
+      },
     },
   };
 });
@@ -30,8 +35,17 @@ const device = vi.hoisted(() => ({ locales: [] as string[], drafts: false }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage.module }));
 vi.mock('./device', () => ({ deviceLanguages: async () => device.locales }));
 vi.mock('./drafts', () => ({ readDraftSwitch: async () => device.drafts }));
+/** The native layout's direction (`I18nManager`), and the update runtime's restart. */
+const native = vi.hoisted(() => ({ rtl: false, reload: async (): Promise<void> => {} }));
+const reloadAsync = vi.hoisted(() => vi.fn());
+vi.mock('expo-updates', () => ({ reloadAsync }));
 
 beforeEach(async () => {
+  native.rtl = false;
+  reloadAsync.mockReset();
+  reloadAsync.mockImplementation(() => native.reload());
+  vi.spyOn(I18nManager, 'getConstants').mockImplementation(() => ({ isRTL: native.rtl }) as never);
+  vi.spyOn(I18nManager, 'forceRTL').mockImplementation(() => {});
   storage.items.clear();
   storage.state.failReads = false;
   storage.state.failWrites = false;
@@ -39,7 +53,10 @@ beforeEach(async () => {
   device.drafts = false;
   await i18n.changeLanguage('en');
 });
-afterEach(() => setDraftsShown(false));
+afterEach(() => {
+  setDraftsShown(false);
+  vi.restoreAllMocks();
+});
 
 describe('store', () => {
   it('reads both keys, and a failed read is a failure, not an empty value', async () => {
@@ -101,7 +118,96 @@ describe('chooseLanguage', () => {
   });
 
   it('refuses a code with no catalogue, saving nothing', async () => {
-    expect(await chooseLanguage('xx')).toEqual({ applied: false });
+    expect(await chooseLanguage('xx')).toEqual({ applied: false, reason: 'unknown' });
     expect(storage.items.has(LANGUAGE_KEY)).toBe(false);
+  });
+});
+
+describe('bootLanguage, native: text and layout direction never disagree (#499)', () => {
+  // Arabic is selectable only in a build that shows drafts, which is where
+  // it can be stored and resolved today.
+  beforeEach(() => {
+    device.drafts = true;
+  });
+
+  it('a stored Arabic choice in an LTR layout: sets the guard, forceRTL(true), then one restart', async () => {
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    await bootLanguage();
+    expect(storage.items.get(DIRECTION_RELOAD_KEY)).toBe('1');
+    expect(I18nManager.forceRTL).toHaveBeenCalledWith(true);
+    expect(reloadAsync).toHaveBeenCalledTimes(1);
+    const forced = vi.mocked(I18nManager.forceRTL).mock.invocationCallOrder[0];
+    expect(forced).toBeLessThan(reloadAsync.mock.invocationCallOrder[0]);
+  });
+
+  it('the second start, still mismatched with the guard set: no restart, and English, which matches the LTR layout', async () => {
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    storage.items.set(DIRECTION_RELOAD_KEY, '1');
+    expect(await bootLanguage()).toMatchObject({ language: 'en' });
+    expect(reloadAsync).not.toHaveBeenCalled();
+    expect(i18n.language).toBe('en');
+    // Set for the next start all the same.
+    expect(I18nManager.forceRTL).toHaveBeenCalledWith(true);
+    // The choice is kept.
+    expect(storage.items.get(LANGUAGE_KEY)).toBe('ar');
+  });
+
+  it('a restart that is unavailable leaves English on screen in the LTR layout, the guard set', async () => {
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    native.reload = async () => {
+      throw new Error('no update runtime');
+    };
+    expect(await bootLanguage()).toMatchObject({ language: 'en' });
+    expect(i18n.language).toBe('en');
+    expect(storage.items.get(DIRECTION_RELOAD_KEY)).toBe('1');
+    native.reload = async () => {};
+  });
+
+  it('an English choice in an RTL layout (the OS kept the old flag): forceRTL(false), one restart, and Arabic meanwhile', async () => {
+    native.rtl = true;
+    storage.items.set(LANGUAGE_KEY, 'en');
+    expect(await bootLanguage()).toMatchObject({ language: 'ar' });
+    expect(I18nManager.forceRTL).toHaveBeenCalledWith(false);
+    expect(reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('a match makes no restart, and clears the guard', async () => {
+    native.rtl = true;
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    storage.items.set(DIRECTION_RELOAD_KEY, '1');
+    expect(await bootLanguage()).toMatchObject({ language: 'ar' });
+    expect(reloadAsync).not.toHaveBeenCalled();
+    expect(I18nManager.forceRTL).not.toHaveBeenCalled();
+    expect(storage.items.has(DIRECTION_RELOAD_KEY)).toBe(false);
+    expect(i18n.language).toBe('ar');
+  });
+
+  it('English in the LTR layout, the everyday start: nothing happens', async () => {
+    expect(await bootLanguage()).toMatchObject({ language: 'en' });
+    expect(reloadAsync).not.toHaveBeenCalled();
+    expect(I18nManager.forceRTL).not.toHaveBeenCalled();
+  });
+
+  it('a guard that cannot be written means no restart (it could loop), only forceRTL for the next start', async () => {
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    storage.state.failWrites = true;
+    expect(await bootLanguage()).toMatchObject({ language: 'en' });
+    expect(reloadAsync).not.toHaveBeenCalled();
+    expect(I18nManager.forceRTL).toHaveBeenCalledWith(true);
+  });
+
+  it('a guard that cannot be read counts as tried: no restart', async () => {
+    storage.items.set(LANGUAGE_KEY, 'ar');
+    const { getItem } = storage.module;
+    storage.module.getItem = async (key: string) => {
+      if (key === DIRECTION_RELOAD_KEY) throw new Error('read failed');
+      return getItem(key);
+    };
+    try {
+      expect(await bootLanguage()).toMatchObject({ language: 'en' });
+      expect(reloadAsync).not.toHaveBeenCalled();
+    } finally {
+      storage.module.getItem = getItem;
+    }
   });
 });

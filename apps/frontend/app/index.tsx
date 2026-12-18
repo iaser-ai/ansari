@@ -72,7 +72,6 @@ import { PressableScale } from '@/components/PressableScale';
 import { ThinkingLine } from '@/components/ThinkingLine';
 import {
   getListConversationsQueryKey,
-  getListSuggestedQuestionsQueryKey,
   useCreateConversation,
   useListSuggestedQuestions,
 } from '@/lib/api';
@@ -407,9 +406,7 @@ export default function HomeScreen() {
     transform: [{ translateY: glide.get() * glideDistance }],
   }));
 
-  const suggestedQuery = useListSuggestedQuestions({
-    query: { queryKey: getListSuggestedQuestionsQueryKey() },
-  });
+  const suggestedQuery = useListSuggestedQuestions();
 
   const createConversation = useCreateConversation({
     mutation: {

@@ -436,3 +436,88 @@ this phase touches.
   architect with the stage 2 native runs.
 
 Checks: `tsc` clean; frontend vitest 1337/1337 in 105 files.
+
+## Phase 7: the right-to-left interface and the Arabic catalogue (2026-12-19)
+
+**Separate commit first:** `dea0555c`, the `preview-simulator` EAS profile under main's five
+conditions (own commit, new profile only, `preview` Environment, pin test
+`apps/repo-scans/tests/eas-profiles.test.ts`, RELEASE.md row). Main reviewed it, no findings.
+Note for the PR and every dispatch: always `platform=ios` with that profile (`all` builds a
+duplicate Android preview).
+
+**What landed:**
+- **Native config.** `app.config.ts` gains `withAndroidSupportsRtl`: expo-localization's plugin
+  with `supportsRTL: false` writes `android:supportsRtl="false"`, and Android then mirrors
+  nothing, `forceRTL` included. Expo runs the most recently registered mod first, so a mod
+  registered in `app.config.ts` (before app.json's plugins are applied) runs after
+  expo-localization's. Two real-prebuild pins in `app.config.test.ts`; the Android one,
+  negative-tested by dropping the plugin, fails on exactly `android:supportsRtl="false"`.
+- **expo-localization's native side** (read, `LocalizationModule.swift` / `.kt`): with no
+  `forcesRTL` in the config it applies `forceRTL(false)` ONCE, on the very first launch, then
+  leaves the direction to the app. Compatible with the cold-start reconciliation below.
+- **Direction runtime.** `lib/i18n/direction.ts` (native: `I18nManager`, `forceRTL` then
+  `Updates.reloadAsync`, else "next launch"; the cold-start reconciliation guarded by
+  `ansari-direction-reload`) and `direction.web.ts` (live: `<html lang dir>` on every change).
+  `lib/i18n/flip.ts`: `towardEnd`, `startSide`, `backChevron`. Each language's direction now
+  lives in `languages.ts` (`DIRECTIONS`, test-checked against i18next's list).
+- **Web root.** `app/_layout.tsx` puts `dir`/`lang` on the GestureHandlerRootView (an RNW View
+  on the web) so react-native-web resolves logical styles in the right direction (phase 6's
+  finding).
+- **Selector.** `chooseLanguage` + `pickLanguage` (LanguageSheet): a direction change on native
+  is refused while an answer streams (`lib/i18n/busy.ts`, published by the chat screen), asks
+  ("Ansari will restart to switch to ⁨العربية⁩."), refuses if the save fails, and only then
+  `forceRTL` + restart; a failed restart says "Applies the next time you open Ansari."
+- **Flips:** drawer, edge swipe (hit slop side + sign), chat back swipe, row reveal, source
+  panel slide, the three back chevrons. Physical-direction scan: EdgeSwipe's exemption now
+  covers `left: 0` and `right: 0` (chosen by `startSide`).
+- **Legal body** pinned `dir="ltr" lang="en"` / `direction: 'ltr'`; bar and back follow the UI.
+- **Google button** `locale: i18n.language`. **iOS** `accessibilityLanguage` on the focused
+  screen root (`useScreenLandmark`) and `+not-found`. The `AppleLanguages` fallback is NOT
+  added: only if VoiceOver ignores the prop on the device.
+- **Pre-paint script** in `public/index.html` (first script in the page): MAP literal of the
+  OFFERED languages only (`{ en: 'ltr' }` today); saved → legacy → browser languages, as
+  `resolve.ts`. `tests/prepaint-languages.test.ts` pins MAP to `offered.json` + `DIRECTIONS`
+  (negative fixtures) and runs the script in jsdom (injection values change nothing);
+  mutation (accept any code) caught.
+- **No server sees the language:** `tests/no-language-sync.test.ts` (AST: `/preferences`
+  literals; `language|lang|locale|lng|interfaceLanguage` in a sent object), planted-line
+  negatives and near misses. `context.test.tsx`: sign-in/out and guest provisioning leave the
+  stored language and the language in force alone.
+- **Arabic catalogue:** `locales/ar/` — 30 legacy entries, 316 drafts (written by me, all
+  `draft`), `locales/review/ar.md`. `import-legacy-locales.mjs ar --check`:
+  `ar: 30 legacy entries checked, 0 differences`. Not offered (`offered.json` is `{"en":{}}`);
+  a test offers it in a copy of the tree and shows every draft fails the gate.
+  - **Plurals:** the importer and review list now key plurals by the TARGET language's CLDR
+    forms (Arabic: zero one two few many other), and the catalogue rule requires exactly those
+    forms (fixtures: French lacking `many`, or carrying `two`, fail). Unit test: 0/1/2/5/11/100.
+  - New English keys in `common`: `cantChangeLanguageWhileAnsariWritingAlert{Title,Message}`
+    (legacy-map table A rows added; the English message is re-worded to match the reviewed
+    Arabic, legacy's English was broken), `restartToSwitch`, `restart`, `appliesNextLaunch`,
+    `languageNotSaved` (new, a draft in every language).
+- **Adjacent bug fixed:** the home screen passed `useListSuggestedQuestions` its own query key
+  without the language (phase 2), so after a live switch the suggested questions stayed
+  English. The hook's language-keyed key now wins; `lib/api/suggested-questions-language.test.tsx`
+  (mutation-checked).
+- **Security's three wordings** are drafts in `ar` and stay unoffered: they go past the
+  security architect before the Arabic offering commit.
+- **`APPLE_CHOICE_COPY`**: not touched in this phase, so left as is.
+
+**Checks:** `tsc` clean; frontend vitest 1402/1402 (110 files) before the suggested-questions
+fix, rerun by porch; no new ESLint warnings beyond the suite's own `import/first` pattern for
+tests that mock before importing.
+
+**Web, desktop Chrome (headless, staging export `dist-p7`, Arabic as a draft):** live switch
+from the sheet → `<html lang="ar" dir="rtl">` and the app root `rtl:ar`; Arabic text and Arabic
+suggested questions; rail on the right (Language row x 1340–1425 of 1440); sources panel at the
+end (x 0–380 in Arabic, 1060–1440 in English) with the column indented from it; Terms body
+`dir=ltr lang=en`, computed `ltr`; reload keeps `ar`; phone drawer enters from the right
+(x 290–375 of 390 for the Language row); back chevron points right; English answer stays LTR;
+back to English live → `ltr`. **First paint** on a local verification copy whose MAP includes
+`ar` (not committed): with the bundle held, `<html dir="rtl" lang="ar">` while `#root` is
+empty. Screenshots in `~/.cache/spir-499-scratch/out-p7/` (not committed; evidence branch
+later).
+
+**Owed (needs the Mac Tower / devices, via the architect):** iOS Simulator Safari + idb runs,
+native iOS and Android builds (restart flow, refused mid-stream, mirrored gestures, VoiceOver /
+TalkBack in Arabic, cold start with stored `ac-language=ar`, the five `textStart`/`textEnd`
+sites, Hermes plurals), and the one session on the owner's iPhone.

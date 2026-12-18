@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resources } from './index';
+import { i18n, resources } from './index';
 import {
+  DIRECTIONS,
   KNOWN_CODES,
   LANGUAGES,
+  directionOf,
   isOffered,
   languageRowShown,
   normalizeCode,
@@ -45,10 +47,18 @@ describe('the language table', () => {
     expect(isOffered('constructor')).toBe(false);
   });
 
-  it('hides the Language row in a build that shows no drafts, and lists English alone with drafts shown', () => {
+  it('hides the Language row in a build that shows no drafts, and lists every catalogue with drafts shown', () => {
     expect(languageRowShown()).toBe(false);
     setDraftsShown(true);
     expect(languageRowShown()).toBe(true);
-    expect(selectableLanguages().map((language) => language.code)).toEqual(['en']);
+    expect(selectableLanguages().map((language) => language.code)).toEqual(['en', 'ar']);
+  });
+
+  it("gives each language the direction i18next knows it by: Arabic and Urdu right to left", () => {
+    for (const code of KNOWN_CODES) expect(DIRECTIONS[code], code).toBe(i18n.dir(code));
+    expect(directionOf('ar')).toBe('rtl');
+    expect(directionOf('ur')).toBe('rtl');
+    expect(directionOf('xx')).toBe('ltr');
+    for (const language of LANGUAGES) expect(language.dir).toBe(DIRECTIONS[language.code]);
   });
 });

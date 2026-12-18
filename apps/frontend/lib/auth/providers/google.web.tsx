@@ -19,6 +19,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { i18n } from '@/lib/i18n';
 import { generateNonce } from '../crypto';
 import { nonceClaim } from './jwt';
 import { loadScript } from './load-script';
@@ -79,6 +80,8 @@ function GoogleWebButton({
       text: 'continue_with',
       shape: 'pill',
       logo_alignment: 'center',
+      // Google's own words on its button, in the interface language (#499).
+      locale: i18n.language,
       ...(hostWidth > 0 ? { width: Math.min(GIS_MAX_WIDTH, Math.floor(hostWidth)) } : {}),
     });
   };

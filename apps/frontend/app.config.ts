@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withEntitlementsPlist, withPodfile, type ConfigPlugin } from 'expo/config-plugins';
+import { withAndroidManifest, withEntitlementsPlist, withPodfile, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * The app config (#466): `app.json`, which Expo passes in as `config`, with
@@ -71,6 +71,25 @@ const withoutAppleSignInEntitlement: ConfigPlugin = (config) =>
     delete mod.modResults[APPLE_SIGN_IN_ENTITLEMENT];
     return mod;
   });
+
+/**
+ * `android:supportsRtl="true"` on the application (#499). app.json declares
+ * expo-localization with `supportsRTL: false`, so the device's language can
+ * never flip the layout on its own: the app decides, by `forceRTL`. But that
+ * plugin also writes `android:supportsRtl="false"` into the manifest, and
+ * without `"true"` there Android mirrors nothing, `forceRTL` included. This
+ * sets it back. It is applied here, before app.json's plugins, and Expo runs
+ * the most recently registered mod first, so this one runs after
+ * expo-localization's (app.config.test.ts pins the generated manifest).
+ */
+const withAndroidSupportsRtl: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (mod) => {
+    for (const application of mod.modResults.manifest.application ?? []) {
+      application.$['android:supportsRtl'] = 'true';
+    }
+    return mod;
+  });
+
 const GOOGLE_SUFFIX = '.apps.googleusercontent.com';
 
 const trimmed = (value: string | undefined): string | null => {
@@ -105,6 +124,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins,
     ios: { ...config.ios, ...(appleSignIn ? { usesAppleSignIn: true } : {}) },
   } as ExpoConfig;
-  const withPods = iosClientId ? resolved : withGoogleSignInPods(resolved);
+  const withRtl = withAndroidSupportsRtl(resolved);
+  const withPods = iosClientId ? withRtl : withGoogleSignInPods(withRtl);
   return appleSignIn ? withPods : withoutAppleSignInEntitlement(withPods);
 };

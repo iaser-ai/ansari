@@ -684,6 +684,32 @@ its review clears; until then, the draft switch (phase 5) shows it.
   default to the interface language during the native reload, so the whole app's accessibility
   language follows.
 
+**Carried into phase 7 (found in phases 5–6, or agreed with the architect, 2026-12-18/19):**
+
+- **Android `supportsRtl`.** `expo-localization`'s plugin with `supportsRTL: false` also writes
+  `android:supportsRtl="false"` into the manifest (`withExpoLocalization.js`,
+  `setAndroidSupportsRtl`). A small local config plugin, ordered after it, sets it back to
+  `"true"`; the prebuild pin above checks the result.
+- **The web's locale context.** react-native-web compiles logical styles (`marginStart`, …) to
+  physical sides from its own locale context, which only an element carrying `dir` or `lang`
+  opens. So the RTL interface on the web sets `dir` and `lang` on an app-root RNW element, not
+  only on `<html>`, or the phase 4 styles would not flip.
+- **`cantChangeLanguage*`.** The two English keys arrive in `common` here, with their rows in
+  `scripts/legacy-map.json` (table A).
+- **`APPLE_CHOICE_COPY`.** Its getters become a plain function when the file is touched.
+- **The iOS Simulator build profile** (main's five conditions): its own commit, build wiring
+  only; a NEW `preview-simulator` profile (extends `preview`, `ios.simulator: true`), no change
+  to an existing profile, channel or `runtimeVersion`; `eas-build.yml` maps it to the `preview`
+  Environment, never production, and the profile choices gain only that value; a pin test and
+  RELEASE.md's profile table change in the same commit; the PR says it adds iOS cloud builds.
+- **The iPhone.** Besides the Simulator runs (brokered to the Mac Tower by the architect, with
+  exact commands and commit), one session on the owner's own iPhone: VoiceOver in Arabic, the
+  restart on a direction switch, and the feel. The architect gets the build ids and a short
+  screen list.
+- **Security's three wordings** ("Invalid email or password", the reset "If an account exists
+  for …", `auth:providerEmailTaken`) go past the security architect before Arabic is offered.
+  Arabic stays unoffered in this PR, so this gates the offering commit, not this phase.
+
 #### Deliverables
 
 - [ ] Web RTL: live switching and pre-paint.

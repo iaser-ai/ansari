@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readLanguage } from './i18n-catalogue-lib.mjs';
+import { englishText, languageKeys, readLanguage } from './i18n-catalogue-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LOCALES = resolve(HERE, '..', 'locales');
@@ -37,7 +37,7 @@ export function reviewList(lang) {
     : { messages: {}, provenance: {} };
   const records = provenance ?? {};
 
-  const drafts = Object.keys(english).filter(
+  const drafts = languageKeys(english, lang).filter(
     (key) => !(key in records) || records[key].source === 'draft' || !(key in messages),
   );
   const tableB = MAP.entries.filter((entry) => entry.table === 'B' && records[entry.key]?.source === 'legacy');
@@ -54,7 +54,7 @@ export function reviewList(lang) {
     '',
     '| Key | English | Translation | Note |',
     '|---|---|---|---|',
-    ...drafts.map((key) => `| \`${key}\` | ${cell(english[key])} | ${cell(messages[key])} | ${cell(records[key]?.note)} |`),
+    ...drafts.map((key) => `| \`${key}\` | ${cell(englishText(english, key))} | ${cell(messages[key])} | ${cell(records[key]?.note)} |`),
     '',
     `## 2. Legacy mappings to confirm (${tableB.length})`,
     '',

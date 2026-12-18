@@ -144,7 +144,7 @@ describe('the button', () => {
       auto_select: false,
     });
     expect(renders).toHaveLength(1);
-    expect(renders[0]?.options).toMatchObject({ type: 'standard', theme: 'filled_black', text: 'continue_with' });
+    expect(renders[0]?.options).toMatchObject({ type: 'standard', theme: 'filled_black', text: 'continue_with', locale: 'en' });
     expect(prompt).not.toHaveBeenCalled();
     expect(onUnavailable).not.toHaveBeenCalled();
   });
@@ -194,6 +194,18 @@ describe('the button', () => {
     }
     expect(onCredential).toHaveBeenCalledTimes(1);
     expect(inits).toHaveLength(2);
+  });
+
+  it("draws Google's words in the interface language (#499)", async () => {
+    const { i18n } = await import('@/lib/i18n');
+    await i18n.changeLanguage('ar');
+    try {
+      mount({ dark: false });
+      await answerScript(true);
+      expect(renders[0]?.options).toMatchObject({ locale: 'ar' });
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('a theme or width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {

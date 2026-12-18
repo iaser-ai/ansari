@@ -11,6 +11,8 @@ import {
 } from 'react-native-reanimated';
 import { SOURCE_PANEL_MIN_WIDTH, SOURCE_PANEL_WIDTH } from '@/constants/layout';
 import { SPRING } from '@/constants/motion';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { towardEnd } from '@/lib/i18n/flip';
 
 /**
  * Whether an answer's sources present as a panel beside the reading
@@ -84,11 +86,18 @@ export function useSourcePanelEdge(base: number) {
   }));
 }
 
-/** The panel's own travel: fully off the right edge at rest. */
+/**
+ * The panel's own travel: fully off the end edge at rest (the right in
+ * LTR, the left in RTL; a transform is physical, so it is flipped here).
+ */
 export function useSourcePanelSlide() {
-  return useAnimatedStyle(() => ({
-    transform: [{ translateX: SOURCE_PANEL_WIDTH * (1 - progress.get()) }],
-  }));
+  const toEnd = towardEnd(useInterfaceDirection());
+  return useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: toEnd * SOURCE_PANEL_WIDTH * (1 - progress.get()) }],
+    }),
+    [toEnd],
+  );
 }
 
 /**

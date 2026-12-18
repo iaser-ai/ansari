@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -30,6 +30,30 @@ describe('the real catalogues', () => {
     expect(problems).toEqual([]);
     // Not vacuous: the English catalogue was read.
     expect(checked.englishKeys).toBeGreaterThan(250);
+    // …and the Arabic catalogue, every key of it.
+    expect(checked.languages).toContain('ar');
+    expect(checked.entries).toBeGreaterThan(checked.englishKeys);
+  });
+
+  it('Arabic is not offered, and cannot be while it holds drafts', () => {
+    const offered = JSON.parse(readFileSync(join(LOCALES, 'offered.json'), 'utf8')) as Record<string, unknown>;
+    expect(Object.keys(offered)).toEqual(['en']);
+    // Offer it in a copy of the real tree: every draft fails, listed for review or not.
+    const copy = mkdtempSync(join(tmpdir(), 'ansari-i18n-offer-ar-'));
+    try {
+      cpSync(LOCALES, copy, { recursive: true });
+      const provenance = JSON.parse(readFileSync(join(copy, 'ar', '_provenance.json'), 'utf8')) as Record<string, { source: string }>;
+      const drafts = Object.keys(provenance).filter((key) => provenance[key].source === 'draft');
+      expect(drafts.length).toBeGreaterThan(0);
+      // With every English key as the baseline the offering commit would need.
+      const english = Object.keys(provenance).filter((key) => !/_(zero|two|few|many)$/.test(key)).sort();
+      writeFileSync(join(copy, 'offered.json'), JSON.stringify({ en: {}, ar: { baseline: english } }));
+      const { problems } = checkCatalogues({ localesDir: copy, languages: TABLE });
+      expect(problems.length).toBeGreaterThan(0);
+      expect(problems.every((problem) => problem.startsWith('ar: offered, but '))).toBe(true);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 });
 
@@ -60,13 +84,15 @@ const EN = {
 };
 const FR_MESSAGES = {
   'fr/common.json': { cancel: 'Annuler', hello: 'Bonjour {{name}}', terms: 'Lire <0>les conditions</0>' },
-  'fr/chat.json': { n_sources_one: 'une source', n_sources_other: '{{count}} sources' },
+  // French has three forms: `many` is for millions (« 1 000 000 de sources »).
+  'fr/chat.json': { n_sources_one: 'une source', n_sources_many: '{{count}} de sources', n_sources_other: '{{count}} sources' },
 };
 const FR_PROVENANCE: Record<string, unknown> = {
   'common:cancel': { source: 'legacy', ref: 'common.cancel', value: 'Annuler' },
   'common:hello': { source: 'reviewed' },
   'common:terms': { source: 'reviewed' },
   'chat:n_sources_one': { source: 'reviewed' },
+  'chat:n_sources_many': { source: 'reviewed' },
   'chat:n_sources_other': { source: 'reviewed' },
 };
 const BASELINE = ['chat:n_sources_one', 'chat:n_sources_other', 'common:cancel', 'common:hello', 'common:terms'];
@@ -105,6 +131,20 @@ describe('the catalogue rules, on fixtures', () => {
     expect(check(good({ 'fr/_provenance.json': { ...FR_PROVENANCE, 'common:hello': { source: 'draft' } } }))).toEqual([
       'fr: offered, but common:hello is a draft and in its baseline',
     ]);
+  });
+
+  it("FAILS: a plural lacking one of the language's own forms, or carrying a form it does not use", () => {
+    expect(
+      check(good({ 'fr/chat.json': { n_sources_one: 'une source', n_sources_other: '{{count}} sources' } })),
+    ).toEqual(['fr: chat:n_sources lacks the plural forms many']);
+    expect(
+      check(
+        good({
+          'fr/chat.json': { ...FR_MESSAGES['fr/chat.json'], n_sources_two: 'deux sources' },
+          'fr/_provenance.json': { ...FR_PROVENANCE, 'chat:n_sources_two': { source: 'reviewed' } },
+        }),
+      ),
+    ).toEqual(['fr: chat:n_sources has plural forms fr does not use: two']);
   });
 
   it('FAILS: a placeholder mismatch', () => {

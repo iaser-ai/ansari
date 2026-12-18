@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { PROVENANCE_FILE, flatten, readLanguage } from './i18n-catalogue-lib.mjs';
+import { PROVENANCE_FILE, flatten, languageKeys, readLanguage } from './i18n-catalogue-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '..');
@@ -77,7 +77,7 @@ export function generate(lang) {
   };
 
   const mapped = new Map(MAP.entries.map((entry) => [entry.key, entry]));
-  for (const key of Object.keys(english)) {
+  for (const key of languageKeys(english, lang)) {
     if (existing[key]?.source === 'reviewed') {
       provenance[key] = existing[key];
       if (key in onDisk.messages) messages[key] = onDisk.messages[key];

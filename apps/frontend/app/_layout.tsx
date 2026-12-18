@@ -19,6 +19,8 @@ import { SidebarDrawer } from '@/components/SidebarDrawer';
 import { ToastStack } from '@/components/ToastStack';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { useLanguageBoot } from '@/hooks/useLanguageBoot';
+import { useLanguage } from '@/lib/i18n';
+import { directionOf } from '@/lib/i18n/languages';
 import { useColors } from '@/hooks/useColors';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useScheme } from '@/hooks/useScheme';
@@ -324,6 +326,12 @@ export default function RootLayout() {
   // direction never disagree on screen (#499). Quick everywhere: storage,
   // the device's locales and, on native, the update channel.
   const languageReady = useLanguageBoot(queryClient);
+  // The web's app root carries the interface's `dir` and `lang`: react-native-web
+  // resolves logical styles (`marginStart`, …) from the nearest element that
+  // has them, not from `<html>` (#499). Native mirrors through I18nManager.
+  const language = useLanguage();
+  const rootLocale =
+    Platform.OS === 'web' ? { dir: directionOf(language), lang: language } : null;
   const ready = fontsReady && languageReady;
 
   useEffect(() => {
@@ -343,7 +351,7 @@ export default function RootLayout() {
               path. Inside the query client because a principal change
               clears its cache. */}
           <RouteAuthProvider>
-            <GestureHandlerRootView>
+            <GestureHandlerRootView {...rootLocale}>
               <KeyboardProvider>
                 <WebManners />
                 <NativeChrome />

@@ -27,8 +27,28 @@ export interface Language {
   dir: 'ltr' | 'rtl';
 }
 
+/** The direction of each language this work brings. */
+export const DIRECTIONS: Record<LanguageCode, 'ltr' | 'rtl'> = {
+  en: 'ltr',
+  ar: 'rtl',
+  ur: 'rtl',
+  ta: 'ltr',
+  tr: 'ltr',
+  bs: 'ltr',
+  id: 'ltr',
+  fr: 'ltr',
+};
+
 /** Every language with a registered catalogue, in the selector's order. */
-export const LANGUAGES: readonly Language[] = [{ code: 'en', endonym: 'English', dir: 'ltr' }];
+export const LANGUAGES: readonly Language[] = [
+  { code: 'en', endonym: 'English', dir: DIRECTIONS.en },
+  { code: 'ar', endonym: 'العربية', dir: DIRECTIONS.ar },
+];
+
+/** A language's direction; left to right for a code this work does not bring. */
+export function directionOf(code: string): 'ltr' | 'rtl' {
+  return (KNOWN_CODES as readonly string[]).includes(code) ? DIRECTIONS[code as LanguageCode] : 'ltr';
+}
 
 /** The schema of `locales/offered.json`: English is `{}`, any other language carries its baseline. */
 export type OfferedFile = Record<string, { baseline?: string[] }>;

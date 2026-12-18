@@ -229,3 +229,49 @@ describe("the Google library's Podfile lines, in every iOS build", () => {
     expect(plugin).toContain("require('@expo/config-plugins/build/utils/generateCode')");
   });
 });
+
+describe('right-to-left: the app, not the device, decides the direction (#499)', () => {
+  const run = promisify(execFile);
+
+  /** The named files after a real prebuild of `platform` in a copy of this project. */
+  async function prebuilt(platform: 'ios' | 'android', files: string[]): Promise<string[]> {
+    const project = mkdtempSync(join(tmpdir(), 'ansari-prebuild-'));
+    try {
+      for (const file of ['app.json', 'app.config.ts', 'package.json']) copyFileSync(join(ROOT, file), join(project, file));
+      symlinkSync(join(ROOT, 'node_modules'), join(project, 'node_modules'), 'dir');
+      symlinkSync(join(ROOT, 'assets'), join(project, 'assets'), 'dir');
+      await run('npx', ['expo', 'prebuild', '--no-install', '--platform', platform], {
+        cwd: project,
+        env: {
+          ...process.env,
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: '',
+          EXPO_PUBLIC_APPLE_SIGN_IN: '',
+          EXPO_NO_TELEMETRY: '1',
+          CI: '1',
+        },
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      return files.map((file) => readFileSync(join(project, file), 'utf8'));
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  }
+
+  it('Android: expo-localization\'s supportsRTL false is in the strings, and the application still supports RTL', async () => {
+    const [manifest, strings] = await prebuilt('android', [
+      'android/app/src/main/AndroidManifest.xml',
+      'android/app/src/main/res/values/strings.xml',
+    ]);
+    expect(strings).toMatch(/<string name="ExpoLocalization_supportsRTL"[^>]*>false<\/string>/);
+    expect(strings).not.toContain('ExpoLocalization_forcesRTL');
+    const application = /<application\b[^>]*>/.exec(manifest)?.[0] ?? '';
+    expect(application).toContain('android:supportsRtl="true"');
+    expect(application).not.toContain('android:supportsRtl="false"');
+  }, 180_000);
+
+  it('iOS: Info.plist carries ExpoLocalization_supportsRTL false and no forcesRTL', async () => {
+    const [plist] = await prebuilt('ios', ['ios/Ansari/Info.plist']);
+    expect(plist).toMatch(/<key>ExpoLocalization_supportsRTL<\/key>\s*<false\/>/);
+    expect(plist).not.toContain('ExpoLocalization_forcesRTL');
+  }, 180_000);
+});

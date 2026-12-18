@@ -7,15 +7,19 @@ import { DURATION } from '@/constants/motion';
 import { RADIUS, rounded } from '@/constants/radius';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
-import { useLanguage, useT } from '@/lib/i18n';
-import { chooseLanguage } from '@/lib/i18n/choose';
-import { selectableLanguages, type Language } from '@/lib/i18n/languages';
+import { isolateText, t as translate, useLanguage, useT } from '@/lib/i18n';
+import { chooseLanguage, type ChooseResult } from '@/lib/i18n/choose';
+import { LANGUAGES, selectableLanguages, type Language } from '@/lib/i18n/languages';
 import { closeLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
+import { confirmAction, showNotice } from '@/lib/notice';
+import { toast } from '@/lib/toast';
 
 /**
  * The interface language selector (#499): each language by its own name,
  * the one in force ticked. A choice applies at once and is saved on the
- * device (`lib/i18n/choose.ts`).
+ * device (`lib/i18n/choose.ts`). On native, a language of the other
+ * direction asks to restart the app first, and is refused while an answer
+ * is being written or when it cannot be saved.
  *
  * Lists the offered languages, or every language with a catalogue in a
  * build that shows drafts. Mounted once by the root layout and raised from
@@ -32,7 +36,7 @@ export function LanguageSheet() {
     closeLanguageSheet();
     // After the sheet has left: the whole interface re-renders in the new
     // language, and a sheet halfway out is no place to watch it happen.
-    setTimeout(() => void chooseLanguage(code), DURATION.exit);
+    setTimeout(() => void pickLanguage(code), DURATION.exit);
   };
 
   return (
@@ -63,6 +67,33 @@ export function LanguageSheet() {
       </View>
     </Sheet>
   );
+}
+
+/** Choose `code`, asking and telling the reader what the choice needs. */
+export async function pickLanguage(code: string): Promise<ChooseResult> {
+  const endonym = LANGUAGES.find((language) => language.code === code)?.endonym ?? code;
+  const result = await chooseLanguage(code, {
+    confirmRestart: () =>
+      confirmAction(
+        translate('language'),
+        // An Arabic name in an English sentence, and back: kept in its own run.
+        translate('restartToSwitch', { language: isolateText(endonym) }),
+        translate('restart'),
+      ),
+  });
+  if (!result.applied) {
+    if (result.reason === 'busy') {
+      showNotice(
+        translate('cantChangeLanguageWhileAnsariWritingAlertTitle'),
+        translate('cantChangeLanguageWhileAnsariWritingAlertMessage'),
+      );
+    } else if (result.reason === 'not-saved') {
+      toast.error(translate('languageNotSaved'));
+    } else if (result.reason === 'next-launch') {
+      toast(translate('appliesNextLaunch'));
+    }
+  }
+  return result;
 }
 
 function Choice({

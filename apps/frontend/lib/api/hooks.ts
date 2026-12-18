@@ -204,10 +204,12 @@ export function useListSuggestedQuestions(
   // list again in the new one rather than serving the cached old one.
   const language = useLanguage();
   return useQuery({
-    queryKey: [...getListSuggestedQuestionsQueryKey(), language],
     queryFn: async () => suggestedTopics(),
     staleTime: Infinity,
     ...options?.query,
+    // After the caller's options: a key without the language would serve
+    // the list in the language it was first built in.
+    queryKey: [...getListSuggestedQuestionsQueryKey(), language],
   });
 }
 

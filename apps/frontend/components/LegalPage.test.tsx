@@ -67,6 +67,7 @@ vi.mock('@/lib/link', () => ({
 
 import { PRIVACY, TERMS } from '@/constants/legal';
 import { LegalPage } from '@/components/LegalPage';
+import { i18n } from '@/lib/i18n';
 
 afterEach(() => {
   cleanup();
@@ -112,5 +113,21 @@ describe('LegalPage (issue #241)', () => {
     expect(screen.getByTestId('legal-back-to-ask').textContent).toContain(
       'Ask Ansari a question',
     );
+  });
+
+  it('keeps the legal text English and left to right in an Arabic interface, the way back in Arabic (#499)', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      render(<LegalPage doc={TERMS} barTitle="Terms" />);
+      const body = screen.getByTestId('legal-body');
+      expect(body.getAttribute('dir')).toBe('ltr');
+      expect(body.getAttribute('lang')).toBe('en');
+      expect(body.textContent).toContain(TERMS.title);
+      const back = screen.getByTestId('legal-back-to-ask');
+      expect(body.contains(back)).toBe(false);
+      expect(back.textContent).toContain('اطرح سؤالًا على أنصاري');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });

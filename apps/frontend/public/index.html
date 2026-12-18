@@ -23,6 +23,53 @@
     <title>%WEB_TITLE%</title>
 
     <!--
+      The interface language before the first paint (#499): `lang` and
+      `dir` on <html> from the language the app will start in, so a
+      right-to-left reader never sees a left-to-right frame. It runs
+      before any other script and mirrors `lib/i18n/resolve.ts`: the
+      saved choice, then the legacy apps' `ac-language`, then the
+      browser's languages, each taken only if it is in MAP.
+
+      localStorage is untrusted (#264): a value is only ever looked up in
+      MAP, a literal of the OFFERED languages and their directions, and
+      nothing read is ever written into the page. Anything else does
+      nothing, and the app sets <html> itself once it starts.
+      `tests/prepaint-languages.test.ts` keeps MAP equal to
+      `locales/offered.json` with the directions in `lib/i18n/languages.ts`,
+      so offering a language without updating MAP fails CI. A draft
+      language shown by a development build is never applied here.
+    -->
+    <script id="ansari-language-prepaint">
+      (function () {
+        var MAP = { en: 'ltr' };
+        var ALIASES = { tur: 'tr', tml: 'ta', in: 'id' };
+        function code(raw) {
+          if (typeof raw !== 'string') return null;
+          var subtag = raw.trim().split(/[-_]/)[0].toLowerCase();
+          if (!/^[a-z]{2,3}$/.test(subtag)) return null;
+          subtag = ALIASES.hasOwnProperty(subtag) ? ALIASES[subtag] : subtag;
+          return MAP.hasOwnProperty(subtag) ? subtag : null;
+        }
+        try {
+          var candidates = [
+            window.localStorage.getItem('ansari-language'),
+            window.localStorage.getItem('ac-language'),
+          ].concat(Array.prototype.slice.call(navigator.languages || []));
+          for (var i = 0; i < candidates.length; i++) {
+            var found = code(candidates[i]);
+            if (found) {
+              document.documentElement.setAttribute('lang', found);
+              document.documentElement.setAttribute('dir', MAP[found]);
+              return;
+            }
+          }
+        } catch (error) {
+          // No storage: the markup's lang stands, left to right.
+        }
+      })();
+    </script>
+
+    <!--
       Ansari's own document shell, replacing Expo's default template.
       Expo picks this file up automatically (`public/index.html`) for both
       the dev server and the static export, and fills in the two

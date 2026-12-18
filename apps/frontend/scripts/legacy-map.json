@@ -3,6 +3,8 @@
   "languages": { "ar": "ar", "ur": "ur", "ta": "tml", "tr": "tur", "bs": "bs", "id": "id", "fr": "fr" },
   "entries": [
     { "key": "common:cancel", "ref": "common.cancel", "table": "A" },
+    { "key": "common:cantChangeLanguageWhileAnsariWritingAlertTitle", "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle", "table": "A" },
+    { "key": "common:cantChangeLanguageWhileAnsariWritingAlertMessage", "ref": "common.cantChangeLanguageWhileAnsariWritingAlertMessage", "table": "A" },
     { "key": "common:copy", "ref": "common.copy", "table": "A" },
     { "key": "answer:selectText", "ref": "common.selectText", "table": "A" },
     { "key": "common:close", "ref": "common.close", "table": "A" },

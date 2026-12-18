@@ -35,3 +35,35 @@ export async function saveLanguage(code: string): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * The one-shot guard on the start-time direction reload (`direction.ts`):
+ * set just before the app restarts itself into the other direction, and
+ * cleared once a start finds text and layout agreeing. While it is set no
+ * start reloads again, so a reload that does not take cannot loop.
+ */
+export const DIRECTION_RELOAD_KEY = 'ansari-direction-reload';
+
+/** Whether a start-time reload was already tried. A failed read counts as tried: no reload. */
+export async function directionReloadTried(): Promise<boolean> {
+  const flag = await read(DIRECTION_RELOAD_KEY);
+  return !flag.ok || flag.value !== null;
+}
+
+/** Set the guard. True only when it was written: without it there is no reload. */
+export async function markDirectionReload(): Promise<boolean> {
+  try {
+    await AsyncStorage.setItem(DIRECTION_RELOAD_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearDirectionReload(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(DIRECTION_RELOAD_KEY);
+  } catch {
+    // Left set: the next start that agrees tries again.
+  }
+}

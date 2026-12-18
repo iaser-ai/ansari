@@ -88,6 +88,9 @@ import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 import { stripStreamingCitations } from '@/lib/citations';
 import { RADIUS, rounded } from '@/constants/radius';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
+import { setAnswerStreaming } from '@/lib/i18n/busy';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { towardEnd } from '@/lib/i18n/flip';
 
 // Key held by the question carried in from the home screen, and then
 // by the server's copy of it once it arrives, so the row survives the
@@ -356,6 +359,13 @@ export default function ChatScreen() {
   // to pace against, so the remainder is hurried out.
   const revealedText = useRevealedText(streamingText, !sendMessage.isPending);
 
+  // While an answer is being written, the language selector refuses a
+  // switch that restarts the app (#499, `lib/i18n/busy.ts`).
+  useEffect(() => {
+    setAnswerStreaming(sendMessage.isPending);
+    return () => setAnswerStreaming(false);
+  }, [sendMessage.isPending]);
+
   // A follow-up asked from the foot of a long thread must not be
   // answered off-screen, so sending one brings the waiting line into
   // view. The question carried in from the ask is the exception: it
@@ -582,7 +592,8 @@ export default function ChatScreen() {
     setShowJumpToLatest(false);
   };
 
-  // Out of the thread with a swipe from the left edge.
+  // Out of the thread with a swipe from the start edge (the left in LTR,
+  // the right in RTL: the page moves toward the end, #499).
   //
   // The page goes with the finger rather than waiting for it to be
   // let go, which is the whole difference between a gesture and a
@@ -601,9 +612,13 @@ export default function ChatScreen() {
   // state or floating in the middle of the paper in the other.
   const [composerBlock, setComposerBlock] = useState(0);
   const backSwipe = useSharedValue(0);
-  const backSlide = useAnimatedStyle(() => ({
-    transform: [{ translateX: backSwipe.get() * screenWidth }],
-  }));
+  const toEnd = towardEnd(useInterfaceDirection());
+  const backSlide = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: toEnd * backSwipe.get() * screenWidth }],
+    }),
+    [toEnd, screenWidth],
+  );
   const settleBackSwipe = useCallback(
     (committed: boolean, velocity: number) => {
       if (!committed) {

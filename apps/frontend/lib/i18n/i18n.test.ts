@@ -114,10 +114,45 @@ describe("isolate", () => {
   });
 });
 
+describe("Arabic (#499, phase 7)", () => {
+  it("is registered, every namespace, and the drafts' text matches the files on disk", async () => {
+    const { NAMESPACES, resources } = await import("@/lib/i18n");
+    expect(Object.keys(resources.ar).sort()).toEqual([...NAMESPACES].sort());
+    expect(catalogueDrift(resolve(__dirname, "../../locales/ar"), resources.ar)).toEqual([]);
+  });
+
+  it.each([
+    [0, "zero", "لا مزيد من المصادر الأخرى"],
+    [1, "one", "عرض مصدر آخر"],
+    [2, "two", "عرض مصدرين آخرين"],
+    [5, "few", "عرض 5 مصادر أخرى"],
+    [11, "many", "عرض 11 مصدرًا آخر"],
+    [100, "other", "عرض 100 مصدر آخر"],
+  ])("plural at %i takes the CLDR %s form", async (count, form, text) => {
+    const { i18n } = await import("@/lib/i18n");
+    expect(new Intl.PluralRules("ar").select(count)).toBe(form);
+    expect(i18n.t("answer:viewMoreOther", { count, lng: "ar" })).toBe(text);
+  });
+
+  it("an English thread title in the Arabic delete label is isolated, so the sentence reads in order", async () => {
+    const { i18n, isolateText } = await import("@/lib/i18n");
+    await i18n.changeLanguage("ar");
+    try {
+      const title = "My first question.";
+      const label = i18n.t("sidebar:deleteThread", { title: isolateText(title) });
+      expect(label).toBe(`حذف ${FSI}My first question.${PDI}`);
+    } finally {
+      await i18n.changeLanguage("en");
+    }
+    // In English the same title is left as it was.
+    expect(isolateText("My first question.")).toBe("My first question.");
+  });
+});
+
 /** Where the catalogue directory and the registered resources disagree. */
 function catalogueDrift(dir: string, registered: Record<string, unknown>): string[] {
   const files = readdirSync(dir)
-    .filter((f) => f.endsWith(".json"))
+    .filter((f) => f.endsWith(".json") && !f.startsWith("_"))
     .map((f) => f.slice(0, -".json".length));
   const problems: string[] = [];
   for (const ns of [...new Set([...files, ...Object.keys(registered)])].sort()) {

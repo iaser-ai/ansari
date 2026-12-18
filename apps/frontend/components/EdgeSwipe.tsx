@@ -5,9 +5,14 @@ import { type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { EDGE_SWIPE } from '@/constants/motion';
 import { tapHaptic } from '@/lib/haptics';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { startSide, towardEnd } from '@/lib/i18n/flip';
 
 /**
- * A swipe in from the left edge of the screen.
+ * A swipe in from the start edge of the screen: the left in a left-to-right
+ * interface, the right in a right-to-left one (#499). A gesture's
+ * translation is physical, so it is read through `towardEnd`.
+ *
  *
  * The one gesture every phone reader already has in their hands, and
  * the app had none of it: a thread could only be left through the rail,
@@ -53,6 +58,9 @@ export function EdgeSwipe({
   children: React.ReactNode;
 }) {
   const live = enabled && Platform.OS !== 'web' && span > 0;
+  const dir = useInterfaceDirection();
+  const toEnd = towardEnd(dir);
+  const edge = startSide(dir);
 
   const pan = useMemo(
     () =>
@@ -62,28 +70,28 @@ export function EdgeSwipe({
         // touches meant for whatever is under it — but the gesture's
         // own activation area, which leaves the page's own hit testing
         // untouched.
-        // physical-direction: the left edge until the right-to-left stage
-        // flips the drawer, its swipe and this strip together.
-        .hitSlop({ left: 0, width: EDGE_SWIPE.zone })
-        // Rightwards only, and only once it means it. A vertical drag
+        // physical-direction: a hit slop takes physical sides; the start edge's
+        // side is chosen by the interface direction (`startSide`).
+        .hitSlop(edge === 'left' ? { left: 0, width: EDGE_SWIPE.zone } : { right: 0, width: EDGE_SWIPE.zone })
+        // Toward the end only, and only once it means it. A vertical drag
         // that begins at the edge belongs to the list behind.
-        .activeOffsetX(EDGE_SWIPE.slop)
+        .activeOffsetX(toEnd * EDGE_SWIPE.slop)
         .failOffsetY([-EDGE_SWIPE.slop, EDGE_SWIPE.slop])
         .onUpdate((event) => {
-          progress.set(Math.min(1, Math.max(0, event.translationX / span)));
+          progress.set(Math.min(1, Math.max(0, (toEnd * event.translationX) / span)));
         })
         .onEnd((event, success) => {
           const committed =
             success &&
             (progress.get() > EDGE_SWIPE.travel ||
-              event.velocityX > EDGE_SWIPE.flick);
+              toEnd * event.velocityX > EDGE_SWIPE.flick);
           // The tap on the hand belongs to the moment the decision is
           // made, not to the moment the animation lands.
           if (committed) scheduleOnRN(tapHaptic);
-          scheduleOnRN(onSettle, committed, event.velocityX / span);
+          scheduleOnRN(onSettle, committed, (toEnd * event.velocityX) / span);
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [live, span, onSettle],
+    [live, span, onSettle, toEnd, edge],
   );
 
   if (Platform.OS === 'web') return <>{children}</>;
