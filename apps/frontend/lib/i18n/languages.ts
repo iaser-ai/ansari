@@ -56,8 +56,8 @@ export function directionOf(code: string): 'ltr' | 'rtl' {
   return (KNOWN_CODES as readonly string[]).includes(code) ? DIRECTIONS[code as LanguageCode] : 'ltr';
 }
 
-/** The schema of `locales/offered.json`: English is `{}`, any other language carries its baseline. */
-export type OfferedFile = Record<string, { baseline?: string[] }>;
+/** The schema of `locales/offered.json`: English is `{}`, any other language carries the keys still pending review. */
+export type OfferedFile = Record<string, { pending?: string[] }>;
 
 const OFFERED: OfferedFile = offered;
 

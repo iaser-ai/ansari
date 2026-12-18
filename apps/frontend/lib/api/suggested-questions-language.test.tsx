@@ -9,7 +9,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { getListSuggestedQuestionsQueryKey, useListSuggestedQuestions } from '@/lib/api/hooks';
-import { i18n } from '@/lib/i18n';
+import { i18n, registerDrafts } from '@/lib/i18n';
+
+// The Arabic catalogue is drafts: registered as a build that shows drafts does.
+registerDrafts();
 
 /**
  * The suggested questions follow a live change of language (#499): their

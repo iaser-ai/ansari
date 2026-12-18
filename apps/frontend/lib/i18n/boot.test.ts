@@ -211,3 +211,36 @@ describe('bootLanguage, native: text and layout direction never disagree (#499)'
     }
   });
 });
+
+describe('drafts reach only a build that shows them (#509 review, fix 3)', () => {
+  it('a build that shows no drafts registers none at boot', async () => {
+    const add = vi.spyOn(i18n, 'addResourceBundle');
+    await bootLanguage();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('a build that shows drafts registers every catalogue at boot, before choosing', async () => {
+    device.drafts = true;
+    const add = vi.spyOn(i18n, 'addResourceBundle');
+    const change = vi.spyOn(i18n, 'changeLanguage');
+    storage.items.set(LANGUAGE_KEY, 'fr');
+    expect(await bootLanguage()).toMatchObject({ language: 'fr' });
+    expect(add).toHaveBeenCalledWith('ar', 'common', expect.any(Object), true, true);
+    expect(add.mock.invocationCallOrder[0]).toBeLessThan(change.mock.invocationCallOrder[0]);
+  });
+
+  it('production, a mirrored flag left by a preview build, only English offered, restart unavailable: English this run, forceRTL(false) for the next', async () => {
+    native.rtl = true;
+    storage.items.set(LANGUAGE_KEY, 'en');
+    native.reload = async () => {
+      throw new Error('no restart');
+    };
+    try {
+      expect(await bootLanguage()).toMatchObject({ language: 'en' });
+      expect(I18nManager.forceRTL).toHaveBeenCalledWith(false);
+      expect(i18n.language).toBe('en');
+    } finally {
+      native.reload = async () => {};
+    }
+  });
+});

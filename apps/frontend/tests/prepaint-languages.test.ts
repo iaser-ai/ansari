@@ -60,11 +60,11 @@ describe('the pre-paint MAP', () => {
 
   it('FAILS when offered.json gains a code the script lacks, and when the script keeps one no longer offered', () => {
     const script = prepaintScript(HTML);
-    expect(mapProblems(script, { en: {}, ar: { baseline: ['common:cancel'] } })).toEqual([
+    expect(mapProblems(script, { en: {}, ar: { pending: [] } })).toEqual([
       'ar is offered but not in the pre-paint MAP',
     ]);
     const withArabic = script.replace("var MAP = { en: 'ltr' };", "var MAP = { en: 'ltr', ar: 'ltr' };");
-    expect(mapProblems(withArabic, { en: {}, ar: { baseline: ['common:cancel'] } })).toEqual([
+    expect(mapProblems(withArabic, { en: {}, ar: { pending: [] } })).toEqual([
       'ar is ltr in the pre-paint MAP, rtl in languages.ts',
     ]);
     expect(mapProblems(withArabic, { en: {} })).toEqual(['ar is in the pre-paint MAP but not offered']);
@@ -78,13 +78,16 @@ describe('the pre-paint MAP', () => {
 describe('the pre-paint script, run', () => {
   const root = document.documentElement;
   let languages: string[] = [];
+  let language = '';
 
   beforeEach(() => {
     localStorage.clear();
     root.setAttribute('lang', 'en');
     root.removeAttribute('dir');
     languages = [];
+    language = '';
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => languages });
+    Object.defineProperty(navigator, 'language', { configurable: true, get: () => language });
   });
   afterEach(() => {
     localStorage.clear();
@@ -119,6 +122,13 @@ describe('the pre-paint script, run', () => {
     run(offeringArabic());
     expect(root.getAttribute('dir')).toBe('ltr');
     expect(root.getAttribute('lang')).toBe('en');
+  });
+
+  it("no list of languages: the browser's one language, as device.web.ts reads it (#509 review)", () => {
+    language = 'ar-SA';
+    run(offeringArabic());
+    expect(root.getAttribute('lang')).toBe('ar');
+    expect(root.getAttribute('dir')).toBe('rtl');
   });
 
   it('a saved ar while Arabic is not offered (a draft): changes nothing', () => {

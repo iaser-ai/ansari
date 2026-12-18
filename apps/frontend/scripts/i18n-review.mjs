@@ -30,10 +30,10 @@ const MAP = JSON.parse(readFileSync(join(HERE, 'legacy-map.json'), 'utf8'));
 const cell = (text) => (text ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
 
 /** The review list's Markdown for `lang`. */
-export function reviewList(lang) {
-  const english = readLanguage(LOCALES, 'en').messages;
-  const { messages, provenance } = existsSync(join(LOCALES, lang))
-    ? readLanguage(LOCALES, lang)
+export function reviewList(lang, localesDir = LOCALES) {
+  const english = readLanguage(localesDir, 'en').messages;
+  const { messages, provenance } = existsSync(join(localesDir, lang))
+    ? readLanguage(localesDir, lang)
     : { messages: {}, provenance: {} };
   const records = provenance ?? {};
 

@@ -67,7 +67,10 @@ vi.mock('@/lib/link', () => ({
 
 import { PRIVACY, TERMS } from '@/constants/legal';
 import { LegalPage } from '@/components/LegalPage';
-import { i18n } from '@/lib/i18n';
+import { i18n, registerDrafts } from '@/lib/i18n';
+
+// The Arabic catalogue is drafts: registered as a build that shows drafts does.
+registerDrafts();
 
 afterEach(() => {
   cleanup();

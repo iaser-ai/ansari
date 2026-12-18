@@ -7,7 +7,7 @@
  * channel) falls through to the next step, and at worst the app starts in
  * English.
  */
-import { i18n } from './index';
+import { i18n, registerDrafts } from './index';
 import { deviceLanguages } from './device';
 import { readDraftSwitch } from './drafts';
 import { directionOf, offeredLanguages, selectableLanguages, setDraftsShown } from './languages';
@@ -29,6 +29,8 @@ export async function bootLanguage(): Promise<Resolution | null> {
       readDraftSwitch(),
     ]);
     setDraftsShown(drafts);
+    // Drafts are registered only where they may be shown (`index.ts`).
+    if (drafts) registerDrafts();
     const resolution = resolveLanguage({
       ...stored,
       deviceLocales: device,

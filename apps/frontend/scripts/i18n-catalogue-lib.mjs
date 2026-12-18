@@ -8,7 +8,10 @@
  *                                   {"source":"legacy","ref":"<ns>.<key>","value":"…"},
  *                                   {"source":"draft"} or {"source":"reviewed"}
  *   locales/offered.json            the offered languages: "en": {}, and for any
- *                                   other "<code>": {"baseline": [<keys>]}
+ *                                   other "<code>": {"pending": [<keys>]}: the keys of
+ *                                   that language allowed to be a draft or missing,
+ *                                   because their English arrived after it was
+ *                                   offered. The offering commit writes `[]`.
  *   locales/review/<lang>.md        what the reviewer receives
  *
  * Keys are written `<ns>:<key>`, as `t` takes them (`common` included).
@@ -125,13 +128,6 @@ export function reviewListKeys(localesDir, lang) {
   return new Set([...readFileSync(path, 'utf8').matchAll(/`([a-z][\w-]*:[^`\s]+)`/gi)].map((m) => m[1]));
 }
 
-/** Whether `messages` carries English key `key`: the key itself, or any form of its plural. */
-function carries(messages, key) {
-  if (key in messages) return true;
-  const base = pluralBase(key);
-  return base !== null && Object.keys(messages).some((k) => pluralBase(k) === base);
-}
-
 /** The English message a language's key is compared with: the same key, or its plural's `_other`. */
 function englishFor(english, key) {
   if (key in english) return english[key];
@@ -164,16 +160,17 @@ export function checkCatalogues({ localesDir, languages }) {
       if (JSON.stringify(entry) !== '{}') problems.push('offered.json: en must be {}');
       continue;
     }
-    const baseline = entry?.baseline;
+    const pending = entry?.pending;
     if (
-      !Array.isArray(baseline) ||
-      baseline.length === 0 ||
-      baseline.some((k) => typeof k !== 'string') ||
-      Object.keys(entry).some((k) => k !== 'baseline')
+      !entry ||
+      typeof entry !== 'object' ||
+      !Array.isArray(pending) ||
+      pending.some((k) => typeof k !== 'string') ||
+      Object.keys(entry).some((k) => k !== 'pending')
     ) {
-      problems.push(`offered.json: ${code} must be {"baseline": [<keys>]}`);
-    } else if (JSON.stringify(baseline) !== JSON.stringify([...new Set(baseline)].sort())) {
-      problems.push(`offered.json: ${code}'s baseline must be sorted and without repeats`);
+      problems.push(`offered.json: ${code} must be {"pending": [<keys>]}`);
+    } else if (JSON.stringify(pending) !== JSON.stringify([...new Set(pending)].sort())) {
+      problems.push(`offered.json: ${code}'s pending must be sorted and without repeats`);
     }
   }
   if (!('en' in offered)) problems.push('offered.json: en is not offered');
@@ -236,19 +233,31 @@ export function checkCatalogues({ localesDir, languages }) {
       if (extra.length) problems.push(`${lang}: ${base} has plural forms ${lang} does not use: ${extra.join(', ')}`);
     }
 
-    // The offering gate.
+    // The offering gate. Every key the language carries (its OWN plural
+    // forms included: Arabic's `_few` is no English key) must be reviewed
+    // or legacy, unless `pending` names it. A pending key must really be a
+    // draft or missing, and be in the review list. So nothing unreviewed
+    // passes by being left out of a list: it passes only by being named.
     if (lang in offered) {
-      const baseline = new Set(offered[lang]?.baseline ?? []);
+      const pending = new Set(Array.isArray(offered[lang]?.pending) ? offered[lang].pending : []);
       const listed = reviewListKeys(localesDir, lang);
-      for (const key of Object.keys(english)) {
-        const missing = !carries(messages, key);
+      const keys = languageKeys(english, lang);
+      const known = new Set(keys);
+      for (const key of keys) {
+        const missing = !(key in messages);
         const draft = provenance[key]?.source === 'draft';
-        if (!missing && !draft) continue;
-        if (baseline.has(key)) {
-          problems.push(`${lang}: offered, but ${key} is ${missing ? 'missing' : 'a draft'} and in its baseline`);
-        } else if (!listed.has(key)) {
-          problems.push(`${lang}: offered, and ${key} is ${missing ? 'missing' : 'a draft'} but not in review/${lang}.md`);
+        if (!missing && !draft) {
+          if (pending.has(key)) problems.push(`${lang}: offered, and ${key} is pending but not a draft: take it out of pending`);
+          continue;
         }
+        if (!pending.has(key)) {
+          problems.push(`${lang}: offered, but ${key} is ${missing ? 'missing' : 'a draft'} and not pending`);
+        } else if (!listed.has(key)) {
+          problems.push(`${lang}: offered, and ${key} is pending but not in review/${lang}.md`);
+        }
+      }
+      for (const key of pending) {
+        if (!known.has(key)) problems.push(`${lang}: offered, and its pending names ${key}, not one of its keys`);
       }
     }
   }

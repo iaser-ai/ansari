@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createInstance } from "i18next";
 import { FSI, PDI, isolate } from "./isolate";
 
@@ -115,6 +115,9 @@ describe("isolate", () => {
 });
 
 describe("Arabic (#499, phase 7)", () => {
+  // A build that shows drafts registers them at boot; these read the drafts.
+  beforeAll(async () => (await import("@/lib/i18n")).registerDrafts());
+
   it("is registered, every namespace, and the drafts' text matches the files on disk", async () => {
     const { NAMESPACES, resources } = await import("@/lib/i18n");
     expect(Object.keys(resources.ar).sort()).toEqual([...NAMESPACES].sort());
@@ -169,6 +172,9 @@ function catalogueDrift(dir: string, registered: Record<string, unknown>): strin
 }
 
 describe("Urdu, Tamil, Turkish, Bosnian, Indonesian and French (#499, phase 9)", () => {
+  // A build that shows drafts registers them at boot; these read the drafts.
+  beforeAll(async () => (await import("@/lib/i18n")).registerDrafts());
+
   const STAGE_3 = ["ur", "ta", "tr", "bs", "id", "fr"] as const;
 
   it.each(STAGE_3)("%s is registered, every namespace, and matches the files on disk", async (lang) => {

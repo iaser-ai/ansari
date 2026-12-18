@@ -741,3 +741,24 @@ last run (per-language native screens and the re-run re-checks; list sent to the
 - **PR not opened yet**, on the architect's standing order: it waits for the Mac's run on the
   final pair at `fec0983f`. The review's stage 3 native item and the VoiceOver/TalkBack item are
   marked pending until then.
+
+## PR #509: integration review round 1 (2026-12-19)
+
+The architect's review at `c799d367` (seven points, two lanes plus security) and porch's PR
+consultation (Codex REQUEST_CHANGES, Claude COMMENT, Gemini skipped) all addressed in one commit:
+- **Offering gate:** reads each language's own plural forms; `offered.json` holds `pending` (keys
+  an offered language may hold as drafts, named; the offering commit writes `[]`) instead of
+  `baseline`, whose omissions passed. Mutation back to English's keys fails 6 tests.
+- **Drafts never registered** in a build that does not show them (`reviewedResources`,
+  `registerDrafts` at boot); a pending key reads in English. Mutation caught.
+- **`scripts/i18n-sync.mjs`** drafts a new English key in all seven languages, keeps `pending`,
+  regenerates review lists; idempotent on the real tree; README/arch.md/plan agree with the test.
+- **Web fonts** installed inside `changeLanguage` (`languageChanged`), before the gate opens.
+  Mutation caught.
+- Google button redraws on a language switch (mutation caught); "no Ansari server"; scan called a
+  tripwire; one `Direction` type; pre-paint falls back to `navigator.language`; comments in
+  `direction.ts` (Codex's stale-RTL-flag case, pinned in `boot.test.ts`) and `constants/colors.ts`;
+  Claude's Sidebar comment placement and endonym props.
+- Checks: `tsc` clean; frontend vitest 1521/1521 (118 files).
+- **Still owed:** the Mac's final run at `fec0983f`; the IPA/APK delta (needs the EAS build
+  pages; no EAS login here).

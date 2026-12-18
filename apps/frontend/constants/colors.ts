@@ -639,8 +639,11 @@ export function fontsFor(rtl: boolean): FontRoles {
  * Chosen once, at module load. On native the layout direction changes
  * only across a reload, and after the cold-start reconciliation
  * (`lib/i18n/direction.ts`) it equals the interface's, so the map is
- * constant for the run. The web keeps one map; its Arabic faces are
- * scoped by `unicode-range` instead.
+ * constant for the run. This is tied to the restart rule: a language of
+ * the other direction is applied only by restarting (`chooseLanguage`), and
+ * that restart is also what swaps this map. A switch that changed direction
+ * without one would keep the old faces. The web keeps one map; its Arabic
+ * faces are scoped by `unicode-range` instead.
  */
 export const fonts: FontRoles = fontsFor(Platform.OS !== 'web' && I18nManager.isRTL === true);
 

@@ -7,7 +7,9 @@
  *
  * Pure, and a worklet: it runs inside animated styles and gesture callbacks.
  */
-export type Direction = 'ltr' | 'rtl';
+import type { Direction } from '@/lib/pin-direction';
+
+export type { Direction };
 
 /** The physical sign of a move toward the end side: +1 (rightwards) in LTR, -1 in RTL. */
 export function towardEnd(dir: Direction): 1 | -1 {

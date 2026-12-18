@@ -14,7 +14,7 @@ import { LANGUAGE_KEY } from './store';
  * devices report it, selects its language and the screen is in it.
  */
 vi.mock('@/locales/offered.json', () => ({
-  default: { en: {}, ar: { baseline: [] }, ur: { baseline: [] }, ta: { baseline: [] }, tr: { baseline: [] }, bs: { baseline: [] }, id: { baseline: [] }, fr: { baseline: [] } },
+  default: { en: {}, ar: { pending: [] }, ur: { pending: [] }, ta: { pending: [] }, tr: { pending: [] }, bs: { pending: [] }, id: { pending: [] }, fr: { pending: [] } },
 }));
 
 const storage = vi.hoisted(() => {

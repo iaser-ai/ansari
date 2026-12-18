@@ -36,7 +36,7 @@ import { landmark } from '@/lib/semantics';
 import { railSectionLabel } from '@/lib/rail-search';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
-import { languageRowShown, selectableLanguages } from '@/lib/i18n/languages';
+import { directionOf, languageRowShown, selectableLanguages } from '@/lib/i18n/languages';
 import { openLanguageSheet } from '@/lib/languageSheet';
 import { SearchField } from '@/components/SearchField';
 import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
@@ -308,9 +308,8 @@ export function Sidebar({
     await logout();
   };
 
-  // Account deletion is a page of its own (#306): the same address the
-  // app stores link to. Only a real account is offered it; a guest has
-  // nothing of its own to delete.
+  // The language sheet opens once the drawer has started closing, as the
+  // sign-in sheet does, so two overlays never animate at once (#499).
   const openLanguage = () => {
     if (onNavigate) {
       onNavigate();
@@ -320,6 +319,9 @@ export function Sidebar({
     }
   };
 
+  // Account deletion is a page of its own (#306): the same address the
+  // app stores link to. Only a real account is offered it; a guest has
+  // nothing of its own to delete.
   const openDeleteAccount = () => {
     onNavigate?.();
     router.push('/delete-account');
@@ -1103,17 +1105,6 @@ export function Sidebar({
               )}
             </View>
 
-            {/* The rail's colophon, sharing its line with the toggle: the
-                foot of a page carries the imprint and the small print,
-                and one row of it is worth more than three stacked
-                lines. The rule sits above it rather than above the
-                callout, so it separates the two things the rail says
-                about itself from the one thing it asks of the reader.
-
-                The indent clears the toggle's column exactly, so the
-                two sit side by side without either being placed
-                relative to the other — the toggle is absolute and does
-                not move, and this simply starts where it ends. */}
             {/* The interface language: shown only when there is a choice
                 to make, or in a build that shows drafts (#499). The
                 language in force is named in its own words beside it. */}
@@ -1132,12 +1123,30 @@ export function Sidebar({
                 <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
                   {t('language')}
                 </Text>
-                <Text style={[styles.footerLinkText, { color: colors.mutedForeground }]}>
+                {/* The endonym in its own direction and, for a screen reader, its own voice, as the sheet's rows. */}
+                <Text
+                  accessibilityLanguage={language}
+                  style={[
+                    styles.footerLinkText,
+                    { color: colors.mutedForeground, writingDirection: directionOf(language) },
+                  ]}
+                >
                   {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
                 </Text>
               </PressableScale>
             ) : null}
 
+            {/* The rail's colophon, sharing its line with the toggle: the
+                foot of a page carries the imprint and the small print,
+                and one row of it is worth more than three stacked
+                lines. The rule sits above it rather than above the
+                callout, so it separates the two things the rail says
+                about itself from the one thing it asks of the reader.
+
+                The indent clears the toggle's column exactly, so the
+                two sit side by side without either being placed
+                relative to the other — the toggle is absolute and does
+                not move, and this simply starts where it ends. */}
             <View style={[styles.colophon, { borderTopColor: colors.border }]}>
               <View style={styles.colophonRow}>
                 <View

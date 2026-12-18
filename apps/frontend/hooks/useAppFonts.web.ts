@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { useLanguage } from '@/lib/i18n';
+import { i18n, useLanguage } from '@/lib/i18n';
 import { directionOf } from '@/lib/i18n/languages';
 
 /**
@@ -121,8 +121,21 @@ export function applyScriptType(language: string): void {
   document.head.appendChild(style);
 }
 
+/**
+ * The rules follow the language from i18next's own `languageChanged`
+ * event, which fires synchronously inside `changeLanguage`. Boot changes the
+ * language before the root layout's gate opens, and a live switch fires it
+ * before React re-renders, so the rules are in the page before any text of
+ * that script is drawn (`font-display: block` then holds the text back
+ * until the face arrives, rather than painting a fallback and swapping).
+ * Installed when this module loads, which the root layout does at start.
+ */
+i18n.on('languageChanged', applyScriptType);
+applyScriptType(i18n.language);
+
 export function useAppFonts(): boolean {
   const language = useLanguage();
+  // A backstop only: the listener above has already applied it.
   useEffect(() => applyScriptType(language), [language]);
   return true;
 }

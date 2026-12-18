@@ -63,7 +63,15 @@ export async function restartInDirection(dir: Direction): Promise<'next-launch'>
  * language whose direction matches the layout. `forceRTL` is set either
  * way, so the next start is right.
  *
- * Returns the language to show. Text and direction never disagree.
+ * Returns the language to show. Text and direction never disagree, with
+ * one exception: a layout with no language of its direction to show. A
+ * production build that finds the mirrored flag left by an earlier preview
+ * build (where Arabic was a draft) has no right-to-left language it may
+ * select, so if its one restart is unavailable or already tried, it shows
+ * English in a mirrored layout for that run. `forceRTL(false)` is set all the
+ * same, so the next start is left to right. Showing a draft to fill the gap
+ * would be worse; the case needs a preview install replaced by a production
+ * one, which store builds do not do.
  */
 export async function reconcileDirection(
   language: string,

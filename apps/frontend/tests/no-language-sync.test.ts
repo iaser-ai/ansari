@@ -5,9 +5,16 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
- * No server sees the interface language (#499). The choice is saved on the
- * device only: not with the account, not in `/v2/preferences`, and the
- * model is not told it. This scan keeps it so.
+ * No Ansari server sees the interface language (#499). The choice is saved
+ * on the device only: not with the account, not in `/v2/preferences`, and
+ * the model is not told it. Google is told it, as the `locale` of its own
+ * sign-in button on the web (`google.web.tsx`), so its words match the
+ * interface.
+ *
+ * This scan is a tripwire, not a proof: it matches by NAME (the endpoint's
+ * path, and the property names below in what is sent), so a value sent
+ * under another name, or built where it does not look, passes it. It
+ * catches the plain way of doing it by accident.
  *
  * Every non-test `.ts`/`.tsx` under `app`, `components`, `hooks`, `lib` and
  * `constants` is parsed. A hit is:

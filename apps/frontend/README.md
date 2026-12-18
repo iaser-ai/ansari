@@ -126,11 +126,20 @@ direction").
 
 - **Adding a string.** Add the key to the English JSON, read it with
   `const t = useT()` (components) or `t` from `@/lib/i18n` (outside React,
-  at call time, never at import), and run `pnpm gen:types` (or anything
-  through turbo) so `tsc` knows the key. `tests/i18n-literals.test.ts`
-  fails on literal text left in code. The other languages need nothing
-  at once: the new key falls back to English. Before a language that is
-  already offered ships, the key must be in its review list (below).
+  at call time, never at import), then run, from this directory:
+
+  ```bash
+  node scripts/i18n-sync.mjs   # drafts the key in all seven languages
+  pnpm gen:types               # or anything through turbo, so tsc knows the key
+  ```
+
+  Every language must stay complete (`tests/i18n-catalogue.test.ts` fails
+  until the sync has run). The sync writes the English text as a `draft` in
+  each language, adds it to `pending` for an offered language, and
+  regenerates the review lists; it also removes a key English no longer
+  has. A reader never sees a draft: a build that does not show drafts
+  registers none, so the key reads in English until it is reviewed.
+  `tests/i18n-literals.test.ts` fails on literal text left in code.
 - **A language's catalogue** is generated once from the reviewed legacy
   translations, then completed with drafts:
   `node scripts/import-legacy-locales.mjs <lang>` (`--check` re-diffs the
@@ -139,9 +148,12 @@ direction").
   `locales/review/<lang>.md`: every draft or missing key, and the legacy
   mappings to confirm. A reviewer clears an entry by marking it
   `{"source":"reviewed"}` in `locales/<lang>/_provenance.json`.
-- **Offering** a language is adding it to `locales/offered.json` with its
-  `baseline`; the catalogue test refuses while it holds a draft or a
-  missing key. Only English is offered today.
+- **Offering** a language is adding it to `locales/offered.json` as
+  `"<code>": {"pending": []}`. The catalogue test refuses while the language
+  holds a draft or lacks a key (in its own plural forms) that `pending` does
+  not name, and the offering commit names none. Afterwards only the sync
+  adds to `pending` (keys that arrive later), and takes a key out once it is
+  reviewed. Only English is offered today.
 - **Seeing drafts.** There is no flag. Drafts are shown in the language
   selector on a development build, an EAS `development` or `preview`
   build, a web bundle built against the staging API, and a localhost

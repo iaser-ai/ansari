@@ -208,6 +208,25 @@ describe('the button', () => {
     }
   });
 
+  it('a language change with the button drawn redraws it in the new language, without re-initialising (#509 review)', async () => {
+    const { i18n } = await import('@/lib/i18n');
+    mount({ dark: false });
+    await answerScript(true);
+    expect(renders).toHaveLength(1);
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('ar');
+      });
+      expect(renders).toHaveLength(2);
+      expect(renders[1]?.options).toMatchObject({ locale: 'ar' });
+      expect(inits).toHaveLength(1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
+
   it('a theme or width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {
     const view = mount();
     await answerScript(true);

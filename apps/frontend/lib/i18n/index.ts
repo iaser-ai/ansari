@@ -6,10 +6,17 @@
  * and the first render. That is also why a component test needs nothing
  * extra: the component imports `useT`, which imports this.
  *
- * Every language's catalogue is a static import registered here. There are no
- * lazy loaders and no run-time `addResourceBundle`, so `changeLanguage` is
- * synchronous, and a key missing in a language falls back to English, key by
- * key, through `fallbackLng`.
+ * Every language's catalogue is a static import. There are no lazy loaders,
+ * so `changeLanguage` is synchronous, and a key a language lacks falls back
+ * to English, key by key, through `fallbackLng`.
+ *
+ * Only REVIEWED text is registered at init (`reviewedResources`): English,
+ * and each offered language without the keys `offered.json` still lists as
+ * pending (drafts that arrived after it was offered), so those keys fall back
+ * to English too. A build that shows drafts (`drafts-rule.ts`) adds every
+ * catalogue whole at boot (`registerDrafts`), before the language is
+ * chosen. A build that does not cannot select an unoffered language, and has
+ * none of its text registered either.
  *
  * This module imports nothing native: it must load under vitest's node and
  * jsdom environments. The device's language is read elsewhere, at boot.
@@ -101,6 +108,7 @@ import urErrors from "@/locales/ur/errors.json";
 import urHome from "@/locales/ur/home.json";
 import urSidebar from "@/locales/ur/sidebar.json";
 import urTopics from "@/locales/ur/topics.json";
+import offered from "@/locales/offered.json";
 import { isolate } from "./isolate";
 
 export const DEFAULT_NS = "common";
@@ -218,10 +226,35 @@ export const NAMESPACES = [
   "topics",
 ] as const satisfies readonly (keyof (typeof resources)["en"])[];
 
+type Bundle = Record<string, string>;
+type Catalogue = Record<string, Bundle>;
+
+/**
+ * What a build that shows no drafts registers: English whole, each offered
+ * language without its pending keys, and nothing of an unoffered language.
+ * The catalogue test holds `pending` to exactly an offered language's draft
+ * and missing keys, so this registers no draft.
+ */
+export function reviewedResources(
+  all: Record<string, Catalogue> = resources,
+  offeredFile: Record<string, { pending?: string[] }> = offered,
+): Record<string, Catalogue> {
+  const out: Record<string, Catalogue> = {};
+  for (const [lang, catalogue] of Object.entries(all)) {
+    if (lang !== "en" && !Object.prototype.hasOwnProperty.call(offeredFile, lang)) continue;
+    const pending = new Set(offeredFile[lang]?.pending ?? []);
+    out[lang] = {};
+    for (const [ns, bundle] of Object.entries(catalogue)) {
+      out[lang][ns] = Object.fromEntries(Object.entries(bundle).filter(([key]) => !pending.has(`${ns}:${key}`)));
+    }
+  }
+  return out;
+}
+
 export const i18n = createInstance();
 
 void i18n.use(initReactI18next).init({
-  resources,
+  resources: reviewedResources(),
   lng: "en",
   fallbackLng: "en",
   ns: [...NAMESPACES],
@@ -232,6 +265,16 @@ void i18n.use(initReactI18next).init({
   // Everything is bundled, so nothing ever suspends.
   react: { useSuspense: false },
 });
+
+/**
+ * Register every catalogue whole, drafts included: only in a build that
+ * shows drafts, called by `bootLanguage` once the switch is read. Idempotent.
+ */
+export function registerDrafts(): void {
+  for (const [lang, catalogue] of Object.entries(resources as Record<string, Catalogue>)) {
+    for (const [ns, bundle] of Object.entries(catalogue)) i18n.addResourceBundle(lang, ns, bundle, true, true);
+  }
+}
 
 /** `t` for code outside React (notices, toasts raised from plain modules). */
 export const t = i18n.t.bind(i18n);

@@ -38,6 +38,17 @@ async function switchTo(language: string) {
 }
 
 describe('useAppFonts on the web', () => {
+  it('installs the rules inside changeLanguage itself, before any render: none is needed (#509 review, fix 5)', async () => {
+    // No hook rendered: boot changes the language before the root layout's
+    // gate opens, and the rules must already be there for the first paint.
+    const change = i18n.changeLanguage('ar');
+    expect(parsed(rules())).toEqual(expected(ARABIC_TYPE));
+    await change;
+    const back = i18n.changeLanguage('en');
+    expect(rules()).toBeNull();
+    await back;
+  });
+
   it('is always ready, and adds no rule in English', () => {
     const { result } = renderHook(() => useAppFonts());
     expect(result.current).toBe(true);

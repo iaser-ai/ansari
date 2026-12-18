@@ -54,7 +54,12 @@
           var candidates = [
             window.localStorage.getItem('ansari-language'),
             window.localStorage.getItem('ac-language'),
-          ].concat(Array.prototype.slice.call(navigator.languages || []));
+          ].concat(
+            // As lib/i18n/device.web.ts: the list, or the one language when there is no list.
+            navigator.languages && navigator.languages.length
+              ? Array.prototype.slice.call(navigator.languages)
+              : [navigator.language],
+          );
           for (var i = 0; i < candidates.length; i++) {
             var found = code(candidates[i]);
             if (found) {

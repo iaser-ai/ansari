@@ -29,8 +29,10 @@ shown only on development, preview and staging builds.
 - [x] **Answers look the same in the English interface after stage 2** (phase 6). Web: 5 pairs,
   0 differing pixels. Native: the Mac's stage 2 run of `42db8fe6` found answers keeping their own
   direction on iOS and Android.
-- [x] **Catalogue parity** (phase 5). `tests/i18n-catalogue.test.ts`: offering a language with a
-  draft or a missing key fails; after offering, a later key must be in the review list.
+- [x] **Catalogue parity** (phase 5, tightened at PR #509's review). `tests/i18n-catalogue.test.ts`:
+  offering a language with a draft or a missing key, in its own plural forms, fails; after
+  offering, a later key must be named in `pending` and in the review list, and it reads in
+  English (drafts are not registered in a build that does not show them).
 - [x] **Provenance** (phases 5, 7, 9). Each `legacy` entry records its legacy value, pinned by the
   suite without reading `legacy/*`; `import-legacy-locales.mjs <lang> --check` re-reads the legacy
   JSON by hand: 0 differences for all seven languages.
@@ -62,6 +64,8 @@ shown only on development, preview and staging builds.
 
 ## Deviations from Plan
 
+- **`offered.json` holds `pending`, not `baseline`** (PR #509 review): see Consultation Feedback.
+  Drafts are also no longer registered at all in a build that does not show them.
 - **Stage 1 shipped as its own PR (#502)** and I merged it on the owner's word, relayed by the
   architect; the plan had said I would not merge it.
 - **No `EXPO_PUBLIC_I18N_ALL_LANGUAGES` flag.** On the architect's decision (phase 1 thread entry),
@@ -94,7 +98,7 @@ shown only on development, preview and staging builds.
 
 Gemini's lane was skipped in every round (`agy` CLI not installed): its verdicts are `COMMENT`
 with `LANE_SKIPPED`, no concerns. No `CONSULT_ERROR`. No review per plan phase ran (the project
-default). The PR-phase consultation runs after this PR opens; it will be recorded here.
+default).
 
 ### Specify Phase (Round 1)
 
@@ -155,6 +159,58 @@ default). The PR-phase consultation runs after this PR opens; it will be recorde
 
 #### Gemini
 - Lane skipped (COMMENT, no concerns).
+
+### PR Phase (Round 1, PR #509 at `c799d367`)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: device validation unfinished (VoiceOver/TalkBack, phase 9 native, IPA/APK delta) →
+  **N/A here**: the Mac's final run at `fec0983f` is out, as the PR body states; its findings
+  land as commits on the PR. The size delta needs the EAS build pages (no EAS login on this
+  machine) and is asked of the architect.
+- **Concern**: a stale RTL flag in production with only English offered shows English in a
+  mirrored layout if the one restart is unavailable → **Addressed** as documentation and a test,
+  not a behaviour change: `direction.ts` states the case, `boot.test.ts` pins it (English this
+  run, `forceRTL(false)` for the next). Showing a draft right-to-left language to fill the gap
+  would break the offering promise; the case needs a preview install replaced by a production one.
+- **Concern**: web font rules installed in a passive effect → **Addressed** (fix 5 below).
+
+#### Claude (COMMENT)
+- **Concern**: the offering gate skips language-only plural forms → **Addressed** (fix 1).
+- **Concern**: two comments in `Sidebar.tsx` separated from their code → **Addressed**: moved back,
+  and `openLanguage` has its own comment.
+- **Concern**: the Google button does not redraw on a language change → **Addressed** (fix 6b).
+- **Concern**: the rail's endonym lacks `writingDirection`/`accessibilityLanguage` → **Addressed**.
+
+#### Gemini
+- Lane skipped (COMMENT, no concerns).
+
+### PR #509 integration review (architect, two lanes and security)
+
+All **Addressed**:
+1. **Plural forms escaped the gate.** It now iterates the language's own keys (`languageKeys`).
+   Regression test: French `_many` a draft with `_one`/`_other` reviewed fails; on the real tree
+   Arabic's `answer:viewMore_few` is among the problems. Mutation (back to English's keys) fails 6.
+2. **A thin baseline passed.** `baseline` is replaced by `pending`, which NAMES the keys an offered
+   language may hold as drafts; the offering commit writes `[]`. A draft passes only by being
+   named, never by being left out, and a review listing alone is no licence (test). A pending key
+   that is reviewed, unlisted or not a key fails.
+3. **A draft in an offered language showed the draft.** `lib/i18n/index.ts` registers only English
+   and offered languages minus their pending keys; `registerDrafts()` adds everything at boot in a
+   drafts build only. `lib/i18n/reviewed-resources.test.ts` shows both builds (mutation caught);
+   `boot.test.ts` shows registration happens only with drafts, before the language is chosen.
+4. **README vs test.** The test is kept (every language complete). `scripts/i18n-sync.mjs` drafts a
+   new key in all seven languages, keeps `pending`, removes dropped keys and regenerates the review
+   lists; README, arch.md and the plan say so. Tests: the sync on a fixture, the sync changing
+   nothing on the real tree, and every review list current.
+5. **Web font rules after first paint.** Installed from i18next's `languageChanged`, which fires
+   inside `changeLanguage`, before the gate opens and before a live switch re-renders. Test with
+   no hook rendered; mutation caught.
+6. **Security:** (a) "no Ansari server", and Google's `locale` named, in the test, arch.md and the
+   PR body; (b) the Google button redraws on the language (test, mutation caught); (c) the scan is
+   described as a tripwire.
+7. **Small:** `Direction` declared once (`pin-direction.ts`); the pre-paint script falls back to
+   `navigator.language` as `device.web.ts` does (test); the restart-rule sentence in `direction.ts`
+   and the font-map comment in `constants/colors.ts`.
 
 ### Stage 1 PR #502 integration review (architect)
 
@@ -226,7 +282,7 @@ body, and the web bundle size.
 ## Lessons Learned Updates
 
 - Routed: cold — `codev/resources/lessons-learned.md`, new section "Interface languages and
-  right-to-left — frontend (issue #499)", ten lessons, each tagged with its source and whether it
+  right-to-left — frontend (issue #499)", eleven lessons, each tagged with its source and whether it
   came from something that went wrong or right:
   - [From 499] Read the platform's source before encoding what it does with left/right; pin it.
     Applies when: any style depends on the platform's direction handling. Came from: went wrong
@@ -243,6 +299,9 @@ body, and the web bundle size.
     found on device.
   - [From 499] Width-check drafts at phone size before review. Came from: went right.
   - [From 499] A literal scan's rules come from a real worklist. Came from: went right.
+  - [From 499] A gate that trusts a hand-written list passes by omission: name the exceptions,
+    check the target's own key space, enforce at the reader. Came from: caught at integration
+    review (PR #509).
   - Applies when: working in apps/frontend on text, direction or languages; does not apply to the
     services.
 - Routed: hot — `codev/resources/lessons-critical.md` map line for "Scripture in answer prose" now
@@ -263,7 +322,7 @@ body, and the web bundle size.
 ## Follow-up Items
 
 - **Offer the languages.** Each needs its reviewer to clear `locales/review/<lang>.md`; then a
-  commit adds it to `offered.json` with its baseline (the pre-paint map follows, pinned by test).
+  commit adds it to `offered.json` as `{"pending": []}` (the pre-paint map follows, pinned by test).
   Security's three wordings in Arabic go past the security architect before the Arabic offering.
 - **Delete the evidence branches** (`review/499-stage1-web-screenshots`,
   `review/499-ios-simulator-screenshots`, `review/499-stage2-rtl-screenshots`, and the final

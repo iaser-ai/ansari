@@ -441,10 +441,12 @@ draft switch shows drafts.
   - `isOffered(code)`, read from `locales/offered.json`.
 - `apps/frontend/locales/offered.json` (new). One schema, used by the runtime, the pre-paint
   script's pin (phase 7) and the catalogue test: an object keyed by language code. English is
-  `"en": {}`. A language is added only by the commit that offers it, as `"<code>": {"baseline":
-  [<every English key at that commit, sorted>]}`. The baseline is the set that had to be
-  complete and non-draft when the language was first offered. A key outside it is a later
-  addition, and may fall back to English if it is listed for review. The file starts as
+  `"en": {}`. A language is added only by the commit that offers it, as `"<code>": {"pending":
+  []}`. **Amended at PR #509's review:** the first design recorded a `baseline` (the English keys
+  at the offering commit), and a thin baseline would have let drafts through by omission.
+  `pending` instead NAMES the keys an offered language may hold as a draft or lack (keys that
+  arrive later, added by `scripts/i18n-sync.mjs`), in the language's own plural forms; a pending
+  key must be listed for review, and leaves the list once reviewed. The file starts as
   `{"en": {}}` and is edited only when a language's review clears.
 - `apps/frontend/locales/<lang>/_provenance.json` (new per language, from phase 7): each key
   maps to `{"source":"legacy","ref":"<ns>.<key>","value":"<legacy value as copied>"}`,
@@ -500,9 +502,9 @@ draft switch shows drafts.
   This is what the reviewer receives.
 - `apps/frontend/tests/i18n-catalogue.test.ts` (new) checks that:
   - every catalogue file parses;
-  - for every offered language, every key in its `baseline` is present and not `draft`;
-  - every English key outside the baseline that is missing or `draft` in that language appears
-    in `locales/review/<lang>.md`;
+  - for every offered language, every key of the language (its own plural forms included) is
+    present and not `draft`, unless `pending` names it (amended at PR #509's review, above);
+  - every pending key is really missing or a draft, and appears in `locales/review/<lang>.md`;
   - `offered.json` parses to the one schema, and no language is offered unless it is in
     `languages.ts`;
   - every provenance entry names an existing key, and every `legacy` entry's value equals its
