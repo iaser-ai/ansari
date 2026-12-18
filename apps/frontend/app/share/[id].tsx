@@ -38,6 +38,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { answerExcerpt, SourcePanel, type SourceRequest } from '@/components/SourcePanel';
 import type { ConversationDetail, Message } from '@/lib/api';
 import { loadSharedThread, ShareNotFoundError } from '@/lib/api/share';
+import { isolateText, useT } from '@/lib/i18n';
 
 /**
  * A shared thread, read-only: the link apps/api hands out as `share_url`.
@@ -49,6 +50,7 @@ import { loadSharedThread, ShareNotFoundError } from '@/lib/api/share';
  */
 export default function SharedThreadScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();
@@ -122,7 +124,7 @@ export default function SharedThreadScreen() {
     <PressableScale
       onPress={() => router.replace('/')}
       accessibilityRole="link"
-      accessibilityLabel="Continue in Ansari"
+      accessibilityLabel={t('chat:continueInAnsari')}
       testID="share-continue"
       style={(state) => [
         styles.continueButton,
@@ -134,7 +136,7 @@ export default function SharedThreadScreen() {
       ]}
     >
       <Text style={[styles.continueText, { color: colors.primaryForeground }]}>
-        Continue in Ansari
+        {t('chat:continueInAnsari')}
       </Text>
     </PressableScale>
   );
@@ -143,7 +145,9 @@ export default function SharedThreadScreen() {
     <Animated.View style={[styles.flex, sourcesAsPanel && sourcesInset]} {...screenLandmark}>
       {Platform.OS === 'web' && (
         <Head>
-          <title>{title ? `${title} · Ansari` : 'Shared conversation · Ansari'}</title>
+          <title>
+            {title ? t('chat:pageTitle', { title: isolateText(title) }) : t('chat:sharePageTitle')}
+          </title>
         </Head>
       )}
       {Platform.OS === 'web' && !!title && (
@@ -163,15 +167,13 @@ export default function SharedThreadScreen() {
             color={notFound ? colors.mutedForeground : colors.destructive}
           />
           <Text style={[styles.statusText, { color: colors.mutedForeground }]}>
-            {notFound
-              ? 'This shared conversation doesn’t exist, or is no longer shared.'
-              : 'This shared conversation didn’t load. Check your connection.'}
+            {notFound ? t('chat:shareNotFound') : t('chat:shareLoadFailed')}
           </Text>
           {!notFound && (
             <PressableScale
               onPress={() => setAttempt((n) => n + 1)}
               accessibilityRole="button"
-              accessibilityLabel="Try loading this shared conversation again"
+              accessibilityLabel={t('chat:shareLoadRetry')}
               testID="share-retry"
               style={(state) => [
                 styles.retryButton,
@@ -183,7 +185,7 @@ export default function SharedThreadScreen() {
               ]}
             >
               <Text style={[styles.continueText, { color: colors.foreground }]}>
-                Try again
+                {t('tryAgain')}
               </Text>
             </PressableScale>
           )}

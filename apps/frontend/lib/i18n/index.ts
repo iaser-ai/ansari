@@ -22,19 +22,37 @@ import "./plural-polyfill";
 import { createInstance } from "i18next";
 import { initReactI18next, Trans, useTranslation } from "react-i18next";
 import enAccount from "@/locales/en/account.json";
+import enAnswer from "@/locales/en/answer.json";
+import enChat from "@/locales/en/chat.json";
 import enCommon from "@/locales/en/common.json";
+import enHome from "@/locales/en/home.json";
+import enSidebar from "@/locales/en/sidebar.json";
+import enTopics from "@/locales/en/topics.json";
 import { isolate } from "./isolate";
 
 export const DEFAULT_NS = "common";
 
 export const resources = {
-  en: { common: enCommon, account: enAccount },
+  en: {
+    common: enCommon,
+    account: enAccount,
+    answer: enAnswer,
+    chat: enChat,
+    home: enHome,
+    sidebar: enSidebar,
+    topics: enTopics,
+  },
 } as const;
 
 /** Every namespace, the default first: `t` takes `key` for `common` and `ns:key` for the rest. */
 export const NAMESPACES = [
   "common",
   "account",
+  "answer",
+  "chat",
+  "home",
+  "sidebar",
+  "topics",
 ] as const satisfies readonly (keyof (typeof resources)["en"])[];
 
 export const i18n = createInstance();
@@ -58,6 +76,11 @@ export const t = i18n.t.bind(i18n);
 /** `t` for components; re-renders when the language changes. */
 export function useT() {
   return useTranslation(NAMESPACES).t;
+}
+
+/** The interface language in force; re-renders when it changes. */
+export function useLanguage(): string {
+  return useTranslation().i18n.language;
 }
 
 export { Trans };

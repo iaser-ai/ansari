@@ -1,4 +1,5 @@
 import type { Citation, CitationSourceType } from '@/lib/api';
+import { isolateText, t } from '@/lib/i18n';
 
 /**
  * The foot of an answer, grouped by kind of source (issue #194).
@@ -10,30 +11,43 @@ import type { Citation, CitationSourceType } from '@/lib/api';
  */
 
 export interface FootnoteGroup {
-  kind: string;
+  kind: FootnoteGroupKind;
   label: string;
   /** In marker order. */
   citations: Citation[];
 }
 
-const GROUPS: { kind: CitationSourceType; label: string }[] = [
-  { kind: 'quran', label: "Qur'an" },
-  { kind: 'hadith', label: 'Hadith' },
-  { kind: 'scholarly', label: 'Scholarly works' },
-];
+/** A group's kind: the three known kinds of source, and the rest. */
+export type FootnoteGroupKind = Extract<CitationSourceType, 'quran' | 'hadith' | 'scholarly'> | 'other';
+
+const KNOWN_KINDS = ['quran', 'hadith', 'scholarly'] as const;
+
+/** A group's heading, in the interface's language. */
+export function groupLabel(kind: FootnoteGroupKind): string {
+  switch (kind) {
+    case 'quran':
+      return t('answer:kindQuran');
+    case 'hadith':
+      return t('answer:kindHadith');
+    case 'scholarly':
+      return t('answer:kindScholarlyPlural');
+    case 'other':
+      return t('answer:kindOther');
+  }
+}
 
 /** Qur'an, then hadith, then scholarly works; any other kind last. Empty groups are left out. */
 export function groupFootnotes(citations: Citation[]): FootnoteGroup[] {
   const sorted = [...citations].sort((a, b) => a.marker - b.marker);
-  const known = new Set<string>(GROUPS.map((g) => g.kind));
-  const groups: FootnoteGroup[] = GROUPS.map(({ kind, label }) => ({
+  const known = new Set<string>(KNOWN_KINDS);
+  const groups: FootnoteGroup[] = KNOWN_KINDS.map((kind) => ({
     kind,
-    label,
+    label: groupLabel(kind),
     citations: sorted.filter((c) => c.sourceType === kind),
   }));
   groups.push({
     kind: 'other',
-    label: 'Other sources',
+    label: groupLabel('other'),
     citations: sorted.filter((c) => !known.has(c.sourceType)),
   });
   return groups.filter((g) => g.citations.length > 0);
@@ -47,11 +61,11 @@ export function groupFootnotes(citations: Citation[]): FootnoteGroup[] {
 export function sourceKindLabel(sourceType: string): string {
   switch (sourceType) {
     case 'quran':
-      return "Qur'an";
+      return t('answer:kindQuran');
     case 'hadith':
-      return 'Hadith';
+      return t('answer:kindHadith');
     case 'scholarly':
-      return 'Scholarly work';
+      return t('answer:kindScholarly');
     default:
       return sourceType;
   }
@@ -63,13 +77,34 @@ export function sourceKindLabel(sourceType: string): string {
  */
 export function footnoteLabel(citation: Citation): { reference: string; detail?: string } {
   if (citation.sourceType === 'quran') {
-    return { reference: citation.reference.replace(/^Qur['’]an\s+/, '') };
+    return { reference: withoutQuranWord(citation.reference) };
   }
   if (citation.sourceType === 'hadith' && citation.grade) {
-    const more = citation.grades ? ` (+${citation.grades.length - 1} more)` : '';
-    return { reference: citation.reference, detail: `${citation.grade}${more}` };
+    const detail = citation.grades
+      ? t('answer:gradeMore', {
+          grade: isolateText(citation.grade),
+          count: citation.grades.length - 1,
+        })
+      : citation.grade;
+    return { reference: citation.reference, detail };
   }
   return { reference: citation.reference };
+}
+
+/**
+ * A Qur'an reference without its leading "Qur'an", which the group's
+ * heading already says. A reference reaches here in English from the
+ * stream (`Qur'an 4:103`) or in the interface's language from the
+ * documents (`answer:quranReference`), so both prefixes are taken off.
+ */
+function withoutQuranWord(reference: string): string {
+  const english = reference.replace(/^Qur['’]an\s+/, '');
+  if (english !== reference) return english;
+  // The words the catalogue's entry puts before the place, if any.
+  const [prefix = ''] = t('answer:quranReference', { place: '\u0000' }).split('\u0000');
+  return prefix.trim() !== '' && reference.startsWith(prefix)
+    ? reference.slice(prefix.length)
+    : reference;
 }
 
 /** How many rows of pills a group shows before it folds the rest away. */

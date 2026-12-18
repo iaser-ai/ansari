@@ -51,7 +51,9 @@ export function MessageActionSheet() {
 
   if (!current) return null;
 
-  const noun = current.kind === 'answer' ? 'Answer' : 'Question';
+  // One entry per kind of message, never a noun dropped into a sentence:
+  // other languages inflect the sentence around it.
+  const answer = current.kind === 'answer';
 
   const run = (action: () => void) => {
     closeMessageActions();
@@ -61,10 +63,10 @@ export function MessageActionSheet() {
   const copy = () =>
     run(async () => {
       if (await copyToClipboard(current.text)) {
-        toast.success(`${noun} copied`);
+        toast.success(answer ? t('answer:answerCopied') : t('answer:questionCopied'));
       } else {
-        toast.error(`Couldn't copy the ${noun.toLowerCase()}`, {
-          detail: 'Try “Select text” and copy the part you need.',
+        toast.error(answer ? t('answer:copyFailedAnswer') : t('answer:copyFailedQuestion'), {
+          detail: t('answer:selectToCopy'),
         });
       }
     });
@@ -74,8 +76,8 @@ export function MessageActionSheet() {
       try {
         await Share.share({ message: current.text });
       } catch {
-        toast.error('Sharing is unavailable', {
-          detail: 'Try “Select text” and share the part you need.',
+        toast.error(t('answer:shareUnavailable'), {
+          detail: t('answer:selectToShare'),
         });
       }
     });
@@ -83,15 +85,15 @@ export function MessageActionSheet() {
   const select = () =>
     run(() => {
       current.onSelectText();
-      toast('Press and hold to select', {
-        detail: `This ${noun.toLowerCase()} can now be selected, word by word.`,
+      toast(t('answer:pressToSelect'), {
+        detail: answer ? t('answer:selectableAnswer') : t('answer:selectableQuestion'),
       });
     });
 
   const header = (
     <View style={styles.header}>
       <Text style={[styles.title, { color: colors.strongForeground }]}>
-        {current.kind === 'answer' ? 'Answer' : 'Your question'}
+        {answer ? t('answer:sheetTitleAnswer') : t('answer:sheetTitleQuestion')}
       </Text>
       <Text
         style={[styles.excerpt, { color: colors.mutedForeground }]}
@@ -108,13 +110,13 @@ export function MessageActionSheet() {
       onClose={closeMessageActions}
       onExited={() => setCurrent(null)}
       accessibilityViewIsModal
-      accessibilityLabel={`Actions for this ${noun.toLowerCase()}`}
+      accessibilityLabel={answer ? t('answer:actionsAnswer') : t('answer:actionsQuestion')}
       header={header}
     >
       <View style={styles.actions}>
-        <Action icon="copy" label={t('copy')} onPress={copy} />
-        <Action icon="share-2" label={t('share')} onPress={share} />
-        <Action icon="type" label="Select text" onPress={select} />
+        <Action icon="copy" id="copy" label={t('copy')} onPress={copy} />
+        <Action icon="share-2" id="share" label={t('share')} onPress={share} />
+        <Action icon="type" id="select-text" label={t('answer:selectText')} onPress={select} />
       </View>
     </Sheet>
   );
@@ -126,10 +128,13 @@ export function MessageActionSheet() {
  */
 function Action({
   icon,
+  id,
   label,
   onPress,
 }: {
   icon: React.ComponentProps<typeof Feather>['name'];
+  /** The test id's stem: fixed, whatever language the label is in. */
+  id: string;
   label: string;
   onPress: () => void;
 }) {
@@ -139,7 +144,7 @@ function Action({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      testID={`message-action-${label.toLowerCase().replace(/\s+/g, '-')}`}
+      testID={`message-action-${id}`}
       style={(state) => [
         styles.action,
         {

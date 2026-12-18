@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { CONTINUOUS } from '@/constants/radius';
 import { isHovered, touchBrowser } from '@/lib/web';
@@ -52,6 +53,7 @@ export function SearchField({
   style?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
+  const t = useT();
   const fieldKey = useId();
   const [focused, setFocused] = useState(false);
   const compact = size === 'compact';
@@ -122,7 +124,7 @@ export function SearchField({
             onPress={onClear}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Clear search"
+            accessibilityLabel={t('clearSearch')}
             style={(state) => [
               styles.clear,
               { opacity: state.pressed || isHovered(state) ? 0.7 : 1 },

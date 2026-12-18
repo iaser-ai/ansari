@@ -8,6 +8,7 @@ import {
 } from '@/lib/citations';
 import { surahName } from '@/lib/surah-names';
 import { isMostlyArabic } from '@/lib/script';
+import { isolateText, t } from '@/lib/i18n';
 
 /**
  * Real sources behind an answer (issue #161).
@@ -135,15 +136,38 @@ export function parseGrades(raw: string | undefined): string[] {
   return grades;
 }
 
-/** The `Grade: … (+N more)` summary `toCitationFields` ends a hadith title with. */
+/** The `Grade: … (+N more)` summary `toCitationFields` ends a hadith title with, in English. */
 const GRADE_SUMMARY = /(?:^| · )Grade: .*$/;
+
+/**
+ * A hadith's grades as the one-line summary its title ends with: the first
+ * verdict, and a count of the rest. The grades themselves are reference
+ * data and stay as served; the words around them are the interface's.
+ */
+export function gradeSummary(grades: string[]): string | undefined {
+  if (grades.length === 0) return undefined;
+  const grade = grades.length > 1
+    ? t('answer:gradeMore', { grade: isolateText(grades[0]!), count: grades.length - 1 })
+    : isolateText(grades[0]!);
+  return t('answer:gradeSummary', { grade });
+}
 
 /**
  * A source's title for a view that lists its grades in full — the summary
  * would only repeat them. Unchanged for a source with a single grade.
+ *
+ * The summary is matched in the interface's language, and in English for a
+ * title built before the language changed.
  */
 export function titleWithoutGrades(citation: Citation): string {
-  return citation.grades ? citation.sourceTitle.replace(GRADE_SUMMARY, '') : citation.sourceTitle;
+  const title = citation.sourceTitle;
+  if (!citation.grades) return title;
+  const summary = gradeSummary(citation.grades);
+  if (summary !== undefined) {
+    if (title === summary) return '';
+    if (title.endsWith(` · ${summary}`)) return title.slice(0, -(summary.length + 3));
+  }
+  return title.replace(GRADE_SUMMARY, '');
 }
 
 type CitationFields = Omit<Citation, 'id' | 'marker'>;
@@ -166,9 +190,11 @@ function toCitationFields(p: ParsedDocument): CitationFields {
       return {
         sourceType: 'quran',
         reference: p.verse
-          ? `Qur'an ${name ? `${name} ` : ''}${p.verse[0]}:${p.verse[1]}`
+          ? t('answer:quranReference', {
+              place: isolateText(`${name ? `${name} ` : ''}${p.verse[0]}:${p.verse[1]}`),
+            })
           : doc.title,
-        sourceTitle: "The Holy Qur'an",
+        sourceTitle: t('answer:quranTitle'),
         arabicText: str(json.ar),
         translationText: str(json.en) ?? '',
         url: p.verse ? `https://quran.com/${p.verse[0]}/${p.verse[1]}` : undefined,
@@ -195,10 +221,7 @@ function toCitationFields(p: ParsedDocument): CitationFields {
         : head;
       // One line whatever the grading: the first verdict and a count of
       // the rest. The folio lists them all from `grades`.
-      const grade =
-        grades.length > 1
-          ? `Grade: ${grades[0]} (+${grades.length - 1} more)`
-          : grades[0] && `Grade: ${grades[0]}`;
+      const grade = gradeSummary(grades);
       const detail = [chapter, grade].filter(Boolean);
       return {
         sourceType: 'hadith',

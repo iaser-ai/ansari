@@ -28,6 +28,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { useDesktop } from '@/hooks/useDesktop';
 import { fonts } from '@/constants/colors';
 import {
@@ -103,6 +104,7 @@ function ToastCard({
   onMeasure: (id: string, height: number) => void;
 }) {
   const colors = useColors();
+  const t = useT();
 
   /** 0 off screen and transparent, 1 resting. Entrance and exit both. */
   const enter = useSharedValue(0);
@@ -316,7 +318,7 @@ function ToastCard({
             onPress={() => dismissToast(toast.id)}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Dismiss notice"
+            accessibilityLabel={t('dismissNotice')}
             testID="toast-dismiss"
             style={(state) => [
               styles.close,
