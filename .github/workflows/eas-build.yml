@@ -8,10 +8,10 @@ name: EAS Build
 #
 # The expo-github-action `token:` input is the ONLY place EXPO_TOKEN is used.
 # Never add `set -x`, env dumps or debug output to this job.
-# EXPO_TOKEN is read from the GitHub Environment the job runs in, mapped from
-# the profile: development -> development, preview -> preview,
-# production-internal and production -> production (whose required reviewer
-# must approve the run).
+# EXPO_TOKEN is a repository-level secret, the same in every GitHub Environment.
+# The job still names an Environment, mapped from the profile: development ->
+# development, preview -> preview, production-internal and production ->
+# production. None of them is protected, so no run waits for an approval.
 
 on:
   workflow_dispatch:

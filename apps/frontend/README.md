@@ -203,8 +203,8 @@ with the legacy store app's identity (`legacy/frontend-app/app.json`): name
 **Native builds and over-the-air updates go through GitHub Actions.** The
 workflows dispatch EAS Build / EAS Update for the profiles and channels in
 `eas.json`; see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates)
-(added by #268 / PR #269) for the profiles, the environments and who approves
-production.
+(added by #268 / PR #269) for the profiles, the GitHub Environments and the
+Expo token. No run waits for an approval, `production` included.
 
 > ⚠️ The `production` channel (`eas update --channel production`) and
 > `eas submit` reach real users. Day-to-day work uses `development` /

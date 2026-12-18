@@ -712,27 +712,19 @@ channel also names the EAS environment and the GitHub Environment.
   serializes per channel (all platforms) and waits for each EAS run, so
   updates to a channel publish in dispatch order.
 
-**Token and Environments (prerequisite, not yet done).** No `EXPO_TOKEN`
-exists yet, and neither do the three Environments (the repo's existing
-Environments are Railway's). Do these steps **in this order**:
+**Token and Environments.** The Expo token is stored once, as the
+repository-level Actions secret `EXPO_TOKEN`. Each job names a GitHub
+Environment (the table above for a build, the channel for an update), but the
+Environments hold no token of their own: `secrets.EXPO_TOKEN` resolves to the
+repository secret in all of them. The two dispatchers are the only place the
+token is used.
 
-1. **Create the GitHub Environments** `development`, `preview` and
-   `production`. Each gets a **deployment branch policy that allows only
-   `develop`**. `production` also gets **required reviewers**, so every
-   production build or update waits for a human approval.
-2. **Only then add the token.** Create an Expo **robot** access token with
-   access to the `ansari-project` / `ansari-chat` EAS project, and store it as
-   the `EXPO_TOKEN` secret in each of the three Environments.
-3. **Only then dispatch.** A dispatch that names an Environment which does not
-   exist yet auto-creates it **unprotected**, with no branch policy and no
-   reviewer. Dispatching before step 1 would therefore create exactly the
-   hole this setup closes.
-
-The branch policy is what makes the reviewer meaningful. A `workflow_dispatch`
-runs the *selected branch's own copy* of the workflow. Without a branch
-restriction, anyone who can push a branch can edit the dispatcher there,
-dispatch it against the `development` environment (no reviewer), and send the
-same token to `eas` with a production profile or channel. The production
-reviewer would never be asked. Restricting every Environment to `develop`
-means only reviewed workflow code ever receives the token. The dispatchers are
-the only place the token is used.
+**Nothing gates a dispatch.** As of 2026-12-18, only `preview` exists of the
+three Environments (the repo's others are Railway's). The first EAS Build
+dispatch created it, with no protection rules and no branch policy.
+`development` and `production` do not exist yet; the first dispatch that names
+one creates it, equally unprotected. No run waits for an approval,
+`production` included. A `workflow_dispatch` runs the *selected
+branch's own copy* of the workflow, so anyone who can push a branch and
+dispatch a workflow can use the token with any profile or channel,
+`production` included.
