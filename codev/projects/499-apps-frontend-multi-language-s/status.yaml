@@ -23,14 +23,14 @@ plan_phases:
     status: complete
   - id: phase_7
     title: Right-to-left interface and the Arabic catalogue
-    status: in_progress
+    status: complete
   - id: phase_8
     title: Arabic interface typeface
-    status: pending
+    status: in_progress
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
     status: pending
-current_plan_phase: phase_7
+current_plan_phase: phase_8
 gates:
   spec-approval:
     status: approved
@@ -47,11 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T20:49:42.651Z'
+updated_at: '2026-12-18T20:49:50.769Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -71,6 +71,8 @@ context_refreshes:
   - boundary: plan-phase:phase_7
     offered_at: '2026-12-18T19:56:36.843Z'
     acknowledged_at: '2026-12-18T19:57:22.142Z'
+  - boundary: plan-phase:phase_8
+    offered_at: '2026-12-18T20:49:50.713Z'
 pr_history:
   - phase: implement
     pr_number: 502
