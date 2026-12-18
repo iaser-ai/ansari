@@ -723,3 +723,11 @@ disposition: fix a, b and c, and make `constants/text-align.ts` truthful.
   quiet window, with no override.
 - Checks: `tsc` clean; frontend vitest 1501/1501 (117 files); no new lint warnings (`chat/[id].tsx`
   has the same 6 as HEAD). Screens in `~/.cache/spir-499-scratch/out-p9fix` (not committed).
+
+## Final build pair (2026-12-19)
+
+Porch's phase 9 checks passed on the re-run after the quiet window (build 5.7 s, tests 580 s,
+#508 green). Recorded as `c660bf31`. The one final pair, dispatched at `fec0983f` for the Mac's
+last run (per-language native screens and the re-run re-checks; list sent to the architect):
+- iOS `preview-simulator`: GitHub run 50406620243 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b63-dbbc-755f-a82f-d6e0f37eb6d8
+- Android `preview`: GitHub run 50406624879 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28b63-d791-7b37-9925-7d5aa217ee70
