@@ -122,7 +122,7 @@
   second-language parsers. ESLint shows no new warnings: every warning on the touched files is
   also there at HEAD.
 - **Screenshots: before (`d94b1919`) and after, for every acceptance scene.**
-  - Images: `codev/reviews/assets/spir-499/phase-2/`, 19 scenes, desktop 1440×900 and phone
+  - Images: [`phase-2/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-2) (evidence branch, see below), 19 scenes, desktop 1440×900 and phone
     390×844.
   - Method (as in bugfix-497):
     - two `expo export -p web` builds against staging's API and auth;
@@ -195,7 +195,7 @@
   setting). With default workers, `lib/worklets.test.ts`'s two source walks hit the 5 s timeout
   once (6.1 s, 5.5 s) under load and pass alone; not touched by this change, noted here in case
   it recurs. apps/auth `frontend-client.test.ts` 51/51. ESLint: no new warnings.
-- **Screenshots** `codev/reviews/assets/spir-499/phase-3/`, 50 before (`d94b1919`) | after
+- **Screenshots** [`phase-3/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-3) (evidence branch, see below), 50 before (`d94b1919`) | after
   pairs, desktop and phone, same CDP method as phase 2 (driver scene `accounts`):
   - About (every scroll position), Terms, Privacy, not-found, delete account (signed out; signed
     in: start, confirm, and deleted, with a throwaway staging account deleted through the page),
@@ -254,7 +254,7 @@
   - `lib/auth/context.tsx`'s counted "site" was the word "left" in a comment: nothing to convert.
 - **Checks.** `tsc` clean; frontend vitest 1230/1230 in 97 files; ESLint no errors, no warnings in
   the new files.
-- **Screenshots, web** `codev/reviews/assets/spir-499/phase-4/`, 75 before (`d94b1919`, before
+- **Screenshots, web** [`phase-4/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-4) (evidence branch, see below), 75 before (`d94b1919`, before
   phase 1) | after (phase 4) pairs, desktop 1440×900 and phone 390×844, same CDP method:
   the phases 2–3 set (home, drawer, sidebar, search, thread, sources, sources panel, not
   delivered, share, About, Terms, Privacy, not found, reset/forgot, sign-in sheet, delete account)
@@ -311,3 +311,24 @@ phase 5 work started.
 
 Checks: `tsc` clean; frontend vitest 1237/1237 in 98 files; ESLint no errors. Re-shot About's
 featured line and the sign-in sheet (log in, sign up) before | after: same text, 0–41 px.
+
+## Screenshots moved off the merging branches (2026-12-18)
+
+The owner's concern: the 145 before | after JPEGs (9.2 MB) would have grown every clone by about a
+quarter, permanently, once merged (the repo merges with merge commits only, so deleting them in
+a later commit would still carry the blobs into develop's history). With the architect's approval:
+
+- **Evidence branch `review/499-stage1-web-screenshots`**, never merged, pinned at `d5c9617a`
+  (the head the integration reviews and the EAS after-build were done on). The images:
+  https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499. A default clone still fetches that branch, so it is **to be deleted once the project's
+  final PR has merged**.
+- The 14 commits after `2de6acd9` were rewritten (`git filter-branch --index-filter 'git rm -r
+  --cached --ignore-unmatch codev/reviews/assets/spir-499' -- 2de6acd9..HEAD`). `git diff
+  d5c9617a 9bafddf7` is exactly the 145 image deletions; the `apps/` tree hash is identical;
+  no image object is reachable from the rewritten commits. Commits through `2de6acd9` (spec,
+  plan, gates, phase 1) kept their SHAs; porch's status records no SHAs. Phase commits named
+  earlier in this thread (`10bf56b0`, `29745974`, `18f105f7`, `d5c9617a` and porch's own) are
+  the pre-rewrite SHAs, reachable on the evidence branch.
+- **Standing rule from here on:** no screenshot or other image is committed to a branch that
+  merges. Evidence goes to scratch and to never-merged `review/499-…` branches, linked by pinned
+  commit.
