@@ -43,7 +43,14 @@
 # repointed, and the handshake run again.
 
 [build]
-builder = "dockerfile"
+# The dashboard reads RAILPACK (Railway's default), not `dockerfile` as the other
+# five railway.toml files spell it. The image is the same either way: a Dockerfile
+# path decides the build, and production's `whatsapp` service runs RAILPACK with
+# `/legacy/whatsapp/Dockerfile` today and is demonstrably built from that file.
+# Recorded as the dashboard has it, because this file is the record. The spelling
+# is Railway's schema enum (`RAILPACK`, `DOCKERFILE`, ...), not the lowercase the
+# other files use; those were not checked against their dashboards.
+builder = "RAILPACK"
 dockerfilePath = "apps/whatsapp/Dockerfile"
 watchPatterns = [
   "apps/whatsapp/**",
