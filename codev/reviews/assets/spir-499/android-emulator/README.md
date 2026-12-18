@@ -40,7 +40,7 @@ never appears (`about-blank-clean-install-*.jpg`, 15 s after opening).
 - BEFORE: blank on 4 of 6 opens. AFTER: blank on 2 of 4.
 - After a clean install the first open was blank in both builds.
 - Terms and Privacy rendered in the opens tried after the page had rendered once; Terms was also
-  blank in the first two BEFORE runs.
+  blank in an early BEFORE run.
 - With animations on, About and Terms rendered every time.
 
 ## How it was run
