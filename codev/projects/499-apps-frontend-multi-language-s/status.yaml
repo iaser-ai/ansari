@@ -17,10 +17,10 @@ plan_phases:
     status: complete
   - id: phase_5
     title: 'Language choice: detection, saved choice, offering gate, selector'
-    status: in_progress
+    status: complete
   - id: phase_6
     title: Answers pin their own layout direction
-    status: pending
+    status: in_progress
   - id: phase_7
     title: Right-to-left interface and the Arabic catalogue
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
     status: pending
-current_plan_phase: phase_5
+current_plan_phase: phase_6
 gates:
   spec-approval:
     status: approved
@@ -47,11 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T19:37:07.818Z'
+updated_at: '2026-12-18T19:37:15.247Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -65,6 +65,8 @@ context_refreshes:
   - boundary: plan-phase:phase_5
     offered_at: '2026-12-18T12:09:02.009Z'
     acknowledged_at: '2026-12-18T18:59:57.724Z'
+  - boundary: plan-phase:phase_6
+    offered_at: '2026-12-18T19:37:15.217Z'
 pr_history:
   - phase: implement
     pr_number: 502
