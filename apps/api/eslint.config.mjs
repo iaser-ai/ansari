@@ -23,6 +23,10 @@ const eslintConfig = [
     // consistent here rather than pulling ~45 test files into lint scope).
     ignores: [
       '.next/**',
+      // The CORS suite's temporary copy of the app (tests/cors/next-server.ts,
+      // #449). It is removed after the run; a killed run can leave one behind,
+      // and its copied src/lib must not be linted as if it were the app.
+      '.next-cors-*/**',
       'node_modules/**',
       'coverage/**',
       'next-env.d.ts',
