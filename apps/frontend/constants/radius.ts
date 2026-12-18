@@ -86,11 +86,19 @@ export function rounded(radius: number) {
   return { borderRadius: radius, ...CONTINUOUS };
 }
 
-/** The same, for a surface that only rounds its top edge — a sheet. */
+/**
+ * The same, for a surface that only rounds its top edge — a sheet.
+ *
+ * CSS's corner names (`borderStartStartRadius`), the ones an animated corner
+ * must use on the web. Static and animated corners share them: on native a
+ * `borderTopStartRadius` outranks a `borderStartStartRadius` whatever the
+ * order, so a static `borderTopStartRadius` would pin the sheet's corner
+ * while the drag animates the other name.
+ */
 export function roundedTop(radius: number) {
   return {
-    borderTopStartRadius: radius,
-    borderTopEndRadius: radius,
+    borderStartStartRadius: radius,
+    borderStartEndRadius: radius,
     ...CONTINUOUS,
   };
 }

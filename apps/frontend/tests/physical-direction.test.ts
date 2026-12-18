@@ -34,11 +34,19 @@ import { EXEMPTIONS, type Exemption } from "./physical-direction.allow";
  * react-native-web's renaming, so `paddingStart`, `start` or
  * `borderTopStartRadius` there are not CSS properties and are silently
  * dropped. Animated styles use CSS's own names (`paddingInlineStart`,
- * `insetInlineStart`, `borderStartStartRadius`), which native accepts too.
+ * `insetInlineStart`, `borderStartStartRadius`). On native, Reanimated's style
+ * builder passes those names through unchanged
+ * (`hooks/animated-logical.test.ts`) and Fabric resolves them by direction.
  * No exemption applies to this rule.
+ *
+ * A third, `corner`: `border{Top,Bottom}{Start,End}Radius` anywhere. Use
+ * `border{Start,End}{Start,End}Radius`. On native the first family outranks
+ * the second regardless of order (`CascadedRectangleCorners::resolve`), so a
+ * static `borderTopStartRadius` under an animated `borderStartStartRadius`
+ * would hold the corner still. One family everywhere keeps "later wins".
  */
 
-type Hit = { file: string; line: number; text: string; rule?: "animated" };
+type Hit = { file: string; line: number; text: string; rule?: "animated" | "corner" };
 
 const ROOT = resolve(__dirname, "..");
 const DIRS = ["app", "components", "hooks", "lib", "constants"];
@@ -48,6 +56,7 @@ const PHYSICAL_KEY =
   /^(?:(?:margin|padding)(?:Left|Right)|border(?:Left|Right)(?:Width|Color|Style)?|border(?:Top|Bottom)(?:Left|Right)Radius|left|right)$/;
 const HIT_AREA_PROPS = new Set(["hitSlop", "pressRetentionOffset"]);
 /** Logical names only react-native-web's own style path renames. */
+const OUTRANKING_CORNER = /^border(?:Top|Bottom)(?:Start|End)Radius$/;
 const RN_ONLY_LOGICAL_KEY =
   /^(?:start|end|(?:margin|padding)(?:Start|End)|border(?:Start|End)(?:Width|Color|Style)?|border(?:Top|Bottom)(?:Start|End)Radius)$/;
 
@@ -105,7 +114,7 @@ export function scanSource(file: string, source: string): { hits: Hit[]; nodes: 
   );
   const hits: Hit[] = [];
   let nodes = 0;
-  const hit = (node: ts.Node, rule?: "animated") =>
+  const hit = (node: ts.Node, rule?: "animated" | "corner") =>
     hits.push({
       file,
       line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
@@ -129,6 +138,11 @@ export function scanSource(file: string, source: string): { hits: Hit[]; nodes: 
           /^(left|right)$/.test(prop.initializer.text)
         ) {
           hit(prop);
+        } else if (
+          (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) &&
+          OUTRANKING_CORNER.test(keyName(prop.name) ?? "")
+        ) {
+          hit(prop, "corner");
         } else if (
           (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) &&
           RN_ONLY_LOGICAL_KEY.test(keyName(prop.name) ?? "") &&
@@ -198,7 +212,7 @@ describe("the scan rules, on planted sources", () => {
     expect(
       hits(`const s = StyleSheet.create({ a: {
         paddingStart: 4, marginEnd: 2, borderStartWidth: 1, start: 0, end: 8,
-        borderTopStartRadius: r, paddingInlineStart: 3, insetInlineEnd: 1,
+        borderStartStartRadius: r, paddingInlineStart: 3, insetInlineEnd: 1,
         textAlign: textEnd, paddingHorizontal: 6,
       } });`)
     ).toEqual([]);
@@ -237,8 +251,19 @@ describe("the scan rules, on planted sources", () => {
     ).hits;
     expect(found.map((h) => [h.rule, h.text])).toEqual([
       ["animated", "paddingStart: x.get()"],
-      ["animated", "borderTopStartRadius: r"],
+      ["corner", "borderTopStartRadius: r"],
       ["animated", "start: x.get()"],
+    ]);
+  });
+
+  it("flags the corner family that outranks the other on native, static or animated", () => {
+    const found = scanSource(
+      "planted.ts",
+      "const a = { borderTopStartRadius: 9, borderBottomEndRadius: 9, borderStartStartRadius: 9 };"
+    ).hits;
+    expect(found.map((h) => [h.rule, h.text])).toEqual([
+      ["corner", "borderTopStartRadius: 9"],
+      ["corner", "borderBottomEndRadius: 9"],
     ]);
   });
 

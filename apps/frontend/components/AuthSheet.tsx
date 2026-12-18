@@ -49,7 +49,7 @@ import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Field } from '@/components/AuthField';
-import { t as translate, useT } from '@/lib/i18n';
+import { t as translate, Trans, useT } from '@/lib/i18n';
 
 // Turning between "Log in" and "Sign up" is the same card showing its
 // other face: what changes fades in where it stands, nothing travels.
@@ -656,15 +656,21 @@ export function AuthSheet() {
             <Text
               style={[styles.footerText, { color: colors.mutedForeground }]}
             >
-              {isRegister ? t('auth:alreadyHaveAccount') : t('auth:newToAnsari')}{' '}
-              <Text
-                style={{
-                  color: colors.foreground,
-                  fontFamily: fonts.bodySemiBold,
-                }}
-              >
-                {isRegister ? t('logIn') : t('auth:createAnAccount')}
-              </Text>
+              {/* One sentence, its emphasised part a tag: a translation can
+                  put the action wherever its grammar wants it. */}
+              <Trans
+                t={t}
+                i18nKey={isRegister ? 'auth:switchToLogIn' : 'auth:switchToRegister'}
+                components={[
+                  <Text
+                    key="action"
+                    style={{
+                      color: colors.foreground,
+                      fontFamily: fonts.bodySemiBold,
+                    }}
+                  />,
+                ]}
+              />
             </Text>
           </PressableScale>
           <PressableScale
@@ -680,16 +686,20 @@ export function AuthSheet() {
             <Text
               style={[styles.footerText, { color: colors.mutedForeground }]}
             >
-              {t('auth:or')}{' '}
-              <Text
-                style={{
-                  color: colors.foreground,
-                  fontFamily: fonts.bodyMedium,
-                  textDecorationLine: 'underline',
-                }}
-              >
-                {t('auth:continueAsGuest')}
-              </Text>
+              <Trans
+                t={t}
+                i18nKey="auth:orContinueAsGuest"
+                components={[
+                  <Text
+                    key="guest"
+                    style={{
+                      color: colors.foreground,
+                      fontFamily: fonts.bodyMedium,
+                      textDecorationLine: 'underline',
+                    }}
+                  />,
+                ]}
+              />
             </Text>
           </PressableScale>
         </View>

@@ -324,10 +324,12 @@ export function Sheet({
         ? interpolate(offset, [0, DESKTOP_RISE], [1, 0], Extrapolation.CLAMP)
         : 1,
       // The curve itself comes from the static style; only its size
-      // moves as the sheet is pulled clear of the bottom edge. The
-      // CSS logical names, not `borderTopStartRadius`: on the web an
-      // animated style skips react-native-web's renaming, so only a
-      // real CSS property lands (see `tests/physical-direction.test.ts`).
+      // moves as the sheet is pulled clear of the bottom edge. CSS's
+      // logical names, not `borderTopStartRadius`: on the web an animated
+      // style skips react-native-web's renaming, so only a real CSS
+      // property lands. On native, Reanimated passes them through unchanged
+      // (`hooks/animated-logical.test.ts`). The static corner (`roundedTop`)
+      // uses the same names, so this one wins as the later style.
       borderStartStartRadius: radius,
       borderStartEndRadius: radius,
     };

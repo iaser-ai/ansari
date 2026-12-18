@@ -580,7 +580,8 @@ separates strings. `{x}` is an interpolated value.
 - Answer copied · Answer and sources copied · Couldn't copy the answer · Sharing is unavailable ·
   Hold the answer down and select the part you need.
 - Source {n}: {kind}, {reference} · Source {n}: {reference} · Opens in your browser.
-- View {n} more · Show less · View {n} more {kind} sources · Show fewer {kind} sources · Sources
+- View {n} more · Show less · View {n} more Qur'an/Hadith source(s), other source(s), scholarly
+  work(s) · Show fewer Qur'an/Hadith/other sources, scholarly works · Sources
   for this answer, from source {n}: {reference}, {title}.
 - Grades · Read the full source · Read the full source for {reference} · Grade: {grade} (+{n}
   more).
@@ -614,8 +615,10 @@ separates strings. `{x}` is an interpolated value.
 
 - Create your account · Keep your questions and their sources with you, across devices. · Pick up
   your questions where you left them.
-- or continue with email · or · Password (min 8 characters) · Enter your email and password.
-- Create account · Create an account · New to Ansari?
+- or continue with email · or <continue as a guest> · Password (min 8 characters) · Enter your
+  email and password.
+- Create account · New to Ansari? <Create an account> · Already have an account? <Log in> (one
+  entry each, the action a tag: no sentence is joined from fragments).
 - Continue with {provider} · Sign in with {provider} isn't available right now. Use your email
   below.
 - Couldn't start a guest session. Please try again.
@@ -755,3 +758,7 @@ without blocking anything; a rejected mapping becomes a draft.
   for Tamil, with both values shown to the reviewer.
 - Where a legacy value equals its English source (e.g. French `promptPlaceholder`), it is treated
   as untranslated and becomes a draft.
+- Where one new entry joins a reused value and the words around it (`or <0>continue as a
+  guest</0>`, `Already have an account? <0>Log in</0>`, from `login.guestLogin`,
+  `register.alreadyHaveAccount` and `common.login`), the reused value fills its part and the
+  whole entry is a draft: only the joining words and their order are new.

@@ -21,6 +21,13 @@
  *   or a `setError('…')`). Import paths, type positions and `t('…')`
  *   arguments are skipped.
  *
+ * - `fragment`: a sentence assembled in code from pieces, with no letters of
+ *   its own to catch: a template made only of substitutions and
+ *   punctuation (`${title}. ${venue}.`) in a text position (a `TEXT_PROPS`
+ *   value or a JSX child), or JSX children joined by a punctuation-only
+ *   separator (`{venue} · {month}`). Whitespace alone (`{' '}`) is not a
+ *   separator here. The fix is one catalogue entry with placeholders.
+ *
  * A literal counts only when it has two letters in a row (`\p{L}`, marks
  * allowed between them), so separators like `' · '`, colours like `#5F5A54`
  * and pure numbers never hit.
@@ -32,7 +39,7 @@
  */
 import ts from "typescript";
 
-export type Rule = "jsx-text" | "prop" | "notice" | "error" | "sentence";
+export type Rule = "jsx-text" | "prop" | "notice" | "error" | "sentence" | "fragment";
 
 export type Hit = { file: string; line: number; rule: Rule; text: string };
 
@@ -110,6 +117,64 @@ function literalsOf(node: ts.Node | undefined): Literal[] {
   }
   if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) return literalsOf(node.expression);
   return [];
+}
+
+/** A separator with something other than whitespace in it, and no letters. */
+function isPunctuationJoin(text: string): boolean {
+  return /\S/.test(text) && !/\p{L}/u.test(text);
+}
+
+/** Templates an expression may evaluate to that are only substitutions and punctuation. */
+function fragmentTemplatesOf(node: ts.Node | undefined): ts.TemplateExpression[] {
+  if (!node) return [];
+  if (ts.isTemplateExpression(node)) {
+    const statics = [node.head.text, ...node.templateSpans.map((span) => span.literal.text)];
+    return node.templateSpans.length >= 2 && isPunctuationJoin(statics.join("")) ? [node] : [];
+  }
+  if (ts.isParenthesizedExpression(node) || ts.isJsxExpression(node)) {
+    return fragmentTemplatesOf(node.expression);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return [...fragmentTemplatesOf(node.whenTrue), ...fragmentTemplatesOf(node.whenFalse)];
+  }
+  if (ts.isBinaryExpression(node)) {
+    return [...fragmentTemplatesOf(node.left), ...fragmentTemplatesOf(node.right)];
+  }
+  return [];
+}
+
+/** A JSX child that is a value, not a literal and not an element. */
+function isValueChild(node: ts.JsxChild): boolean {
+  if (!ts.isJsxExpression(node) || !node.expression) return false;
+  const e = node.expression;
+  return !ts.isStringLiteralLike(e) && !ts.isJsxElement(e) && !ts.isJsxSelfClosingElement(e);
+}
+
+/** The text of a JSX child that only joins its neighbours, if it is one. */
+function joinText(node: ts.JsxChild): string | undefined {
+  if (ts.isJsxText(node)) return node.text;
+  if (ts.isJsxExpression(node) && node.expression && ts.isStringLiteralLike(node.expression)) {
+    return node.expression.text;
+  }
+  return undefined;
+}
+
+/** `{a} · {b}`: two values joined by punctuation, as the separators in order. */
+function joinedChildren(children: ts.NodeArray<ts.JsxChild>): ts.JsxChild[] {
+  const kids = children.filter((c) => !(ts.isJsxText(c) && c.containsOnlyTriviaWhiteSpaces));
+  const out: ts.JsxChild[] = [];
+  for (let i = 1; i + 1 < kids.length; i++) {
+    const join = joinText(kids[i]);
+    if (
+      join !== undefined &&
+      isPunctuationJoin(join) &&
+      isValueChild(kids[i - 1]) &&
+      isValueChild(kids[i + 1])
+    ) {
+      out.push(kids[i]);
+    }
+  }
+  return out;
 }
 
 function objectLiterals(node: ts.Node | undefined, keys: string[][]): Literal[] {
@@ -202,8 +267,16 @@ export function scanSource(file: string, source: string): ScanResult {
     }
   };
 
+  const fragment = (node: ts.Node, text: string) =>
+    hits.push({ file, line: lineOf(node), rule: "fragment", text });
+
   const visit = (node: ts.Node) => {
     nodes++;
+    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+      for (const join of joinedChildren(node.children)) {
+        fragment(join, `…${(joinText(join) ?? "").replace(/\s+/g, " ")}…`);
+      }
+    }
     if (ts.isJsxText(node)) {
       if (LETTER.test(node.text)) {
         hits.push({
@@ -219,9 +292,13 @@ export function scanSource(file: string, source: string): ScanResult {
       (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))
     ) {
       report("jsx-text", literalsOf(node.expression));
+      for (const tpl of fragmentTemplatesOf(node.expression)) fragment(tpl, literalText(tpl));
     } else if (ts.isJsxAttribute(node) || ts.isPropertyAssignment(node)) {
       const name = propName(node.name);
-      if (name && TEXT_PROPS.has(name)) report("prop", literalsOf(node.initializer));
+      if (name && TEXT_PROPS.has(name)) {
+        report("prop", literalsOf(node.initializer));
+        for (const tpl of fragmentTemplatesOf(node.initializer)) fragment(tpl, literalText(tpl));
+      }
     } else if (ts.isCallExpression(node)) {
       const literals = noticeLiterals(node);
       if (literals) report("notice", literals);
