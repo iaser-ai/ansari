@@ -26,11 +26,11 @@ plan_phases:
     status: complete
   - id: phase_8
     title: Arabic interface typeface
-    status: in_progress
+    status: complete
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
-    status: pending
-current_plan_phase: phase_8
+    status: in_progress
+current_plan_phase: phase_9
 gates:
   spec-approval:
     status: approved
@@ -47,11 +47,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T21:28:20.802Z'
+updated_at: '2026-12-18T21:56:05.674Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -74,6 +74,8 @@ context_refreshes:
   - boundary: plan-phase:phase_8
     offered_at: '2026-12-18T20:49:50.713Z'
     acknowledged_at: '2026-12-18T20:53:05.862Z'
+  - boundary: plan-phase:phase_9
+    offered_at: '2026-12-18T21:56:05.644Z'
 pr_history:
   - phase: implement
     pr_number: 502
