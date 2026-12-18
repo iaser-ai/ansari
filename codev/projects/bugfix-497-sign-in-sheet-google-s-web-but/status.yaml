@@ -1,7 +1,7 @@
 id: bugfix-497
 title: sign-in-sheet-google-s-web-but
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,4 +11,4 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-18T07:35:26.485Z'
-updated_at: '2026-12-18T07:35:26.526Z'
+updated_at: '2026-12-18T07:39:41.738Z'
