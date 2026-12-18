@@ -17,7 +17,7 @@ import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/
 import { openAuthSheet } from '@/lib/authSheet';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
-import { isolateText, useT } from '@/lib/i18n';
+import { isolateText, t as translate, useT } from '@/lib/i18n';
 
 type Step = 'start' | 'confirm' | 'apple-choice' | 'deleted' | 'ended';
 
@@ -31,31 +31,32 @@ export const APPLE_READ_TIMEOUT_MS = 5000;
 
 /**
  * What the page says when disconnecting from Apple stopped short (#466,
- * spec section 5). Nothing was deleted in any of these cases.
+ * spec section 5). Nothing was deleted in any of these cases. Each text is
+ * read from the catalogue when it is shown, in the language then in force.
  */
-export const APPLE_CHOICE_COPY: Record<ChoiceReason, { retry: string; noRetry: string }> = {
-  mismatch: {
-    retry:
-      "That Apple ID isn't the one linked to this account, so nothing was deleted. Try again with the Apple ID you use for Ansari, or delete your account without disconnecting it from Apple.",
-    noRetry:
-      "That Apple ID isn't the one linked to this account, so nothing was deleted. You can delete your account without disconnecting it from Apple.",
+const choiceCopy = (retry: () => string, noRetry: () => string) => ({
+  get retry() {
+    return retry();
   },
-  unavailable: {
-    retry:
-      "We couldn't reach Sign in with Apple, so nothing was deleted. Try again, or delete your account without disconnecting it from Apple.",
-    noRetry:
-      "We couldn't reach Sign in with Apple, so nothing was deleted. You can delete your account without disconnecting it from Apple.",
+  get noRetry() {
+    return noRetry();
   },
-  'rate-limited': {
-    retry:
-      'Too many attempts to disconnect Apple, so nothing was deleted. Wait a minute and try again, or delete your account without disconnecting it from Apple.',
-    noRetry:
-      'Too many attempts to disconnect Apple, so nothing was deleted. You can delete your account without disconnecting it from Apple, or come back later.',
-  },
-};
+});
 
-const NOT_CONFIRMED =
-  "We couldn't confirm the deletion. If this device has been signed out, your account is gone; otherwise try again.";
+export const APPLE_CHOICE_COPY: Record<ChoiceReason, { readonly retry: string; readonly noRetry: string }> = {
+  mismatch: choiceCopy(
+    () => translate('account:appleMismatchRetry'),
+    () => translate('account:appleMismatchNoRetry'),
+  ),
+  unavailable: choiceCopy(
+    () => translate('account:appleUnavailableRetry'),
+    () => translate('account:appleUnavailableNoRetry'),
+  ),
+  'rate-limited': choiceCopy(
+    () => translate('account:appleRateLimitedRetry'),
+    () => translate('account:appleRateLimitedNoRetry'),
+  ),
+};
 
 /**
  * `/delete-account` (#306). The address is legacy web's, and probably the
@@ -156,7 +157,7 @@ export default function DeleteAccountScreen() {
     [session?.firstName, session?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || 'your account';
+      .join(' ') || t('account:yourAccount');
 
   const remove = async ({ skipApple = false }: { skipApple?: boolean } = {}) => {
     if (deleting) return;
@@ -190,11 +191,11 @@ export default function DeleteAccountScreen() {
         setStep('ended');
       } else if (e instanceof AccountDeleteNotSentError) {
         // Nothing was sent: the account is certainly still there.
-        setError(e.message);
+        setError(t(e.copy.key));
       } else {
         // A 5xx or a lost response cannot say whether the delete committed,
         // and no raw error text belongs on this page.
-        setError(NOT_CONFIRMED);
+        setError(t('account:notConfirmed'));
       }
     } finally {
       setDeleting(false);
@@ -204,11 +205,11 @@ export default function DeleteAccountScreen() {
   if (step === 'deleted') {
     return (
       <AuthPage
-        documentTitle="Account deleted · Ansari"
-        title="Your account has been deleted"
-        subtitle="Your account and its questions are gone. You can keep using Ansari as a guest."
+        documentTitle={t('account:deletedPageTitle')}
+        title={t('account:deletedTitle')}
+        subtitle={t('account:deletedBody')}
       >
-        <Button label="Back to Ansari" onPress={() => router.replace('/')} testID="delete-done" />
+        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-done" />
       </AuthPage>
     );
   }
@@ -216,11 +217,11 @@ export default function DeleteAccountScreen() {
   if (step === 'ended') {
     return (
       <AuthPage
-        documentTitle="Session ended · Ansari"
-        title="Your session has ended"
-        subtitle="If you already confirmed, your account is deleted. Otherwise, sign in and try again."
+        documentTitle={t('account:endedPageTitle')}
+        title={t('account:endedTitle')}
+        subtitle={t('account:endedBody')}
       >
-        <Button label="Back to Ansari" onPress={() => router.replace('/')} testID="delete-ended" />
+        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-ended" />
       </AuthPage>
     );
   }
@@ -228,9 +229,9 @@ export default function DeleteAccountScreen() {
   if (!hasRealAccount) {
     return (
       <AuthPage
-        documentTitle="Delete your account · Ansari"
-        title="Delete your account"
-        subtitle="Sign in to the account you want to delete. A guest session has no account to delete."
+        documentTitle={t('account:deletePageTitle')}
+        title={t('account:deleteTitle')}
+        subtitle={t('account:signInToDelete')}
       >
         <Button label={t('logIn')} onPress={() => openAuthSheet('login')} testID="delete-sign-in" />
       </AuthPage>
@@ -239,14 +240,12 @@ export default function DeleteAccountScreen() {
 
   return (
     <AuthPage
-      documentTitle="Delete your account · Ansari"
-      title="Delete your account"
+      documentTitle={t('account:deletePageTitle')}
+      title={t('account:deleteTitle')}
       subtitle={t('account:signedInAs', { name: isolateText(accountName) })}
     >
       <Text style={[styles.note, { color: colors.foreground }]} testID="delete-what">
-        Deleting your account removes it and every question you have asked, with
-        its answers. It cannot be undone, and you will be signed out on every
-        device.
+        {t('account:whatIsDeleted')}
       </Text>
       {error && (
         <Text style={[styles.error, { color: colors.destructive }]} testID="delete-error">
@@ -259,10 +258,10 @@ export default function DeleteAccountScreen() {
             {choice.canRetry ? APPLE_CHOICE_COPY[choice.reason].retry : APPLE_CHOICE_COPY[choice.reason].noRetry}
           </Text>
           {choice.canRetry && (
-            <Button label="Try again" busy={deleting} onPress={() => remove()} testID="delete-apple-retry" />
+            <Button label={t('tryAgain')} busy={deleting} onPress={() => remove()} testID="delete-apple-retry" />
           )}
           <Button
-            label="Delete without disconnecting Apple"
+            label={t('account:deleteWithoutApple')}
             destructive
             busy={deleting}
             onPress={() => remove({ skipApple: true })}
@@ -284,7 +283,7 @@ export default function DeleteAccountScreen() {
         </>
       ) : step === 'start' ? (
         <Button
-          label="Delete my account"
+          label={t('account:deleteMyAccount')}
           destructive
           onPress={() => setStep('confirm')}
           testID="delete-start"
@@ -292,10 +291,10 @@ export default function DeleteAccountScreen() {
       ) : (
         <>
           <Text style={[styles.note, { color: colors.foreground }]}>
-            Are you sure? This is permanent.
+            {t('account:areYouSure')}
           </Text>
           <Button
-            label="Yes, delete my account"
+            label={t('account:confirmDelete')}
             destructive
             busy={deleting || checkingApple}
             onPress={() => remove()}

@@ -44,6 +44,7 @@ const PAGE_ENTER = FadeIn.duration(DURATION.enter)
   .reduceMotion(ReduceMotion.System);
 
 function Inline({ part }: { part: LegalInline }) {
+  const t = useT();
   if (typeof part === 'string') return <>{part}</>;
   if (part.kind === 'link') {
     return (
@@ -55,7 +56,7 @@ function Inline({ part }: { part: LegalInline }) {
   return (
     <InlineLink
       onPress={() => openEmail(part.address)}
-      label={`Email ${part.address}`}
+      label={t('about:emailAddress', { address: part.address })}
     >
       {part.address}
     </InlineLink>

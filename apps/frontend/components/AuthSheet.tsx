@@ -24,7 +24,8 @@ import { RADIUS, rounded } from '@/constants/radius';
 import { isHovered } from '@/lib/web';
 import { heading } from '@/lib/semantics';
 import { useAuth } from '@/lib/auth/context';
-import { AuthError, providerCopy } from '@/lib/auth/api';
+import { AuthError } from '@/lib/auth/api';
+import { authErrorText } from '@/lib/auth/error-text';
 import {
   offeredProviders,
   providerIds,
@@ -48,7 +49,7 @@ import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Field } from '@/components/AuthField';
-import { useT } from '@/lib/i18n';
+import { t as translate, useT } from '@/lib/i18n';
 
 // Turning between "Log in" and "Sign up" is the same card showing its
 // other face: what changes fades in where it stands, nothing travels.
@@ -62,7 +63,7 @@ const LABEL: Record<ProviderName, Provider> = { apple: 'Apple', google: 'Google'
 
 /** Section 3's line for an attempt that ended before a token existed. */
 export const unavailableCopy = (provider: ProviderName) =>
-  `Sign in with ${LABEL[provider]} isn't available right now. Use your email below.`;
+  translate('auth:providerUnavailable', { provider: LABEL[provider] });
 
 /** What an attempt is busy with; one at a time, sheet-wide. */
 type Busy = null | 'email' | 'guest' | ProviderName;
@@ -80,10 +81,10 @@ function pageProtocol(): string | undefined {
  */
 function submitFailureCopy(error: unknown): string {
   if (error instanceof AuthError) {
-    if (error.endpoint === 'sign-in-social') return error.message;
-    if (error.status === 429) return providerCopy.tooMany;
+    if (error.endpoint === 'sign-in-social') return authErrorText(error, error.message);
+    if (error.status === 429) return translate('auth:tooMany');
   }
-  return providerCopy.unreachable;
+  return translate('auth:unreachable');
 }
 
 /**
@@ -108,6 +109,7 @@ function ProviderButton({
   disabled: boolean;
   busy: boolean;
 }) {
+  const t = useT();
   const dark = useScheme() === 'dark';
   const look =
     provider === 'Apple'
@@ -117,7 +119,7 @@ function ProviderButton({
       : dark
         ? { fill: '#131314', rim: '#8E918F', ink: '#E3E3E3' }
         : { fill: '#FFFFFF', rim: '#747775', ink: '#1F1F1F' };
-  const label = `Continue with ${provider}`;
+  const label = t('auth:continueWith', { provider });
   return (
     <PressableScale
       onPress={onPress}
@@ -300,11 +302,11 @@ export function AuthSheet() {
     setError(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
-      setError('Enter your email and password.');
+      setError(t('auth:enterEmailAndPassword'));
       return;
     }
     if (isRegister && password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      setError(t('auth:passwordLength'));
       return;
     }
     setBusy('email');
@@ -321,11 +323,7 @@ export function AuthSheet() {
       }
       closeAuthSheet();
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'Something went wrong. Please try again.',
-      );
+      setError(authErrorText(e, t('auth:unexpectedError')));
       setBusy(null);
     }
   };
@@ -408,18 +406,14 @@ export function AuthSheet() {
       await loginAsGuest();
       closeAuthSheet();
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Couldn't start a guest session. Please try again.",
-      );
+      setError(authErrorText(e, t('auth:guestFailed')));
       setBusy(null);
     }
   };
 
   const locked = busy !== null;
 
-  const title = isRegister ? 'Create your account' : 'Welcome back';
+  const title = isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
 
   const header = (
     <View style={styles.header}>
@@ -434,9 +428,7 @@ export function AuthSheet() {
           {title}
         </Animated.Text>
         <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          {isRegister
-            ? 'Keep your questions and their sources with you, across devices.'
-            : 'Pick up your questions where you left them.'}
+          {isRegister ? t('auth:registerSubtitle') : t('auth:loginSubtitle')}
         </Text>
       </View>
       <PressableScale
@@ -545,7 +537,7 @@ export function AuthSheet() {
               <Text
                 style={[styles.dividerText, { color: colors.mutedForeground }]}
               >
-                or continue with email
+                {t('auth:orContinueWithEmail')}
               </Text>
               <View
                 style={[styles.dividerLine, { backgroundColor: colors.border }]}
@@ -558,7 +550,7 @@ export function AuthSheet() {
           <Animated.View entering={FACE_ENTER} style={styles.nameRow}>
             <View style={styles.nameField}>
               <Field
-                label="First name"
+                label={t('auth:firstName')}
                 value={firstName}
                 onChangeText={setFirstName}
                 autoCapitalize="words"
@@ -569,7 +561,7 @@ export function AuthSheet() {
             </View>
             <View style={styles.nameField}>
               <Field
-                label="Last name"
+                label={t('auth:lastName')}
                 value={lastName}
                 onChangeText={setLastName}
                 autoCapitalize="words"
@@ -581,7 +573,7 @@ export function AuthSheet() {
           </Animated.View>
         )}
         <Field
-          label="Email"
+          label={t('auth:email')}
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
@@ -592,7 +584,7 @@ export function AuthSheet() {
           testID="email-input"
         />
         <Field
-          label={isRegister ? 'Password (min 8 characters)' : 'Password'}
+          label={isRegister ? t('auth:passwordWithMinimum') : t('auth:password')}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -615,7 +607,7 @@ export function AuthSheet() {
             <Text
               style={[styles.forgotText, { color: colors.mutedForeground }]}
             >
-              Forgot password?
+              {t('auth:forgotPassword')}
             </Text>
           </PressableScale>
         )}
@@ -648,7 +640,7 @@ export function AuthSheet() {
             <Text
               style={[styles.buttonText, { color: colors.primaryForeground }]}
             >
-              {isRegister ? 'Create account' : 'Log in'}
+              {isRegister ? t('auth:createAccount') : t('logIn')}
             </Text>
           )}
         </PressableScale>
@@ -664,14 +656,14 @@ export function AuthSheet() {
             <Text
               style={[styles.footerText, { color: colors.mutedForeground }]}
             >
-              {isRegister ? 'Already have an account? ' : 'New to Ansari? '}
+              {isRegister ? t('auth:alreadyHaveAccount') : t('auth:newToAnsari')}{' '}
               <Text
                 style={{
                   color: colors.foreground,
                   fontFamily: fonts.bodySemiBold,
                 }}
               >
-                {isRegister ? 'Log in' : 'Create an account'}
+                {isRegister ? t('logIn') : t('auth:createAnAccount')}
               </Text>
             </Text>
           </PressableScale>
@@ -688,7 +680,7 @@ export function AuthSheet() {
             <Text
               style={[styles.footerText, { color: colors.mutedForeground }]}
             >
-              or{' '}
+              {t('auth:or')}{' '}
               <Text
                 style={{
                   color: colors.foreground,
@@ -696,7 +688,7 @@ export function AuthSheet() {
                   textDecorationLine: 'underline',
                 }}
               >
-                continue as a guest
+                {t('auth:continueAsGuest')}
               </Text>
             </Text>
           </PressableScale>

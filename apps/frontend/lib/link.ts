@@ -1,5 +1,6 @@
 import { Linking, Platform } from 'react-native';
 import { safeHref } from '@/lib/markdown';
+import { t } from '@/lib/i18n';
 import { showNotice } from '@/lib/notice';
 
 /**
@@ -29,7 +30,7 @@ export async function openExternalLink(href: string): Promise<void> {
   try {
     await Linking.openURL(safe);
   } catch {
-    showNotice('Link could not be opened', safe);
+    showNotice(t('errors:linkNotOpened'), safe);
   }
 }
 
@@ -56,6 +57,6 @@ export async function openEmail(address: string): Promise<void> {
   try {
     await Linking.openURL(href);
   } catch {
-    showNotice('No mail app is set up', trimmed);
+    showNotice(t('errors:noMailApp'), trimmed);
   }
 }

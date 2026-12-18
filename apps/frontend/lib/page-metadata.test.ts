@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import about from '@/locales/en/about.json';
 import chat from '@/locales/en/chat.json';
 import home from '@/locales/en/home.json';
 
@@ -25,7 +26,14 @@ const TITLE_SOURCES = [
 
 // The words of the translated titles live in the catalogue (#499); the
 // `<title>` blocks name their keys.
-const CATALOGUE_TITLES = [home.pageTitle, chat.pageTitle, chat.sharePageTitle];
+const CATALOGUE_TITLES = [
+  home.pageTitle,
+  chat.pageTitle,
+  chat.sharePageTitle,
+  about.pageTitle,
+  about.termsPageTitle,
+  about.privacyPageTitle,
+];
 
 function titleBlocks(source: string): string[] {
   return [...source.matchAll(/<title>([\s\S]*?)<\/title>/g)].map((m) => m[1]);

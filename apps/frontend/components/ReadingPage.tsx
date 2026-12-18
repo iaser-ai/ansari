@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useT } from '@/lib/i18n';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
 import { answerLeading, answerSize } from '@/constants/layout';
@@ -37,7 +38,8 @@ export function InlineLink({
   onPress,
   label,
 }: {
-  children: string;
+  /** Optional only because `Trans` supplies it, from a paragraph's tag. */
+  children?: React.ReactNode;
   onPress: () => void;
   label?: string;
 }) {
@@ -171,11 +173,12 @@ export function AskAnsariButton({
   testID: string;
 }) {
   const colors = useColors();
+  const t = useT();
   return (
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Ask Ansari a question"
+      accessibilityLabel={t('about:askQuestion')}
       testID={testID}
       style={(state) => [
         styles.askButton,
@@ -190,7 +193,7 @@ export function AskAnsariButton({
     >
       <Feather name="plus" size={17} color={colors.foreground} />
       <Text style={[styles.askButtonText, { color: colors.foreground }]}>
-        Ask Ansari a question
+        {t('about:askQuestion')}
       </Text>
     </PressableScale>
   );
