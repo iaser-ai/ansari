@@ -459,8 +459,8 @@ const styles = StyleSheet.create({
   lip: {
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     height: RIM_WIDTH,
   },
   row: {
@@ -480,8 +480,8 @@ const styles = StyleSheet.create({
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
     // the send disc supplies the breathing room instead.
-    paddingLeft: 10,
-    paddingRight: 4,
+    paddingStart: 10,
+    paddingEnd: 4,
     // `minWidth: 0` is what lets the field actually shrink. A flex item
     // will not go below its own min-content width unless it is told to,
     // and a textarea's min-content width is the browser's default

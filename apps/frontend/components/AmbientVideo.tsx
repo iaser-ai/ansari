@@ -200,6 +200,8 @@ const MASK_KEYFRAMES = Object.fromEntries(
       `${i * 2}%`,
       {
         transform: [
+          // physical-direction: the palm shadow's drift is scenery, not
+          // layout; it does not mirror.
           { translateX: Math.sin(turn) * MASK_PAN_X },
           { translateY: Math.sin(2 * turn) * MASK_PAN_Y },
           { scale: MASK_SCALE },

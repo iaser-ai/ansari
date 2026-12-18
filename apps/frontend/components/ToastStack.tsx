@@ -381,7 +381,7 @@ export function ToastStack() {
       style={[
         styles.host,
         desktop
-          ? { top: DESKTOP_TOP, right: 20, width: DESKTOP_WIDTH }
+          ? { top: DESKTOP_TOP, end: 20, width: DESKTOP_WIDTH }
           : {
               // The line the phone's floating chrome leaves free. Most
               // screens have no bar at all now — only the one disc — so
@@ -389,8 +389,8 @@ export function ToastStack() {
               // row does, which puts it under the disc on a thread and
               // under the bar on the About page alike.
               top: threadContentTop(false, insets.top),
-              left: 12,
-              right: 12,
+              start: 12,
+              end: 12,
             },
       ]}
       pointerEvents="box-none"
@@ -427,8 +427,8 @@ const styles = StyleSheet.create({
   slot: {
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     alignItems: 'center',
   },
   card: {
@@ -439,8 +439,8 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 54,
     paddingVertical: 11,
-    paddingLeft: 17,
-    paddingRight: 9,
+    paddingStart: 17,
+    paddingEnd: 9,
     ...rounded(RADIUS.lg),
     borderWidth: StyleSheet.hairlineWidth,
     // Keeps anything the card holds inside its own corners.

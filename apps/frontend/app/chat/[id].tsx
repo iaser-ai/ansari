@@ -910,7 +910,7 @@ export default function ChatScreen() {
                       // of the whole block — safe area, keyboard padding
                       // and a grown field included — rather than on a
                       // number that was true of one state of it.
-                      right: desktop ? 18 : gutter,
+                      end: desktop ? 18 : gutter,
                       bottom: (composerBlock || 92) + 10,
                       backgroundColor: colors.card,
                       borderColor: colors.border,
@@ -981,7 +981,7 @@ export default function ChatScreen() {
             <View
               style={[
                 styles.chrome,
-                { top: insets.top + CHROME_TOP, left: gutter, right: gutter },
+                { top: insets.top + CHROME_TOP, start: gutter, end: gutter },
               ]}
               pointerEvents="box-none"
             >
@@ -1051,8 +1051,8 @@ const styles = StyleSheet.create({
   // on both screens.
   chrome: {
     position: 'absolute',
-    left: 18,
-    right: 18,
+    start: 18,
+    end: 18,
     zIndex: 20,
     flexDirection: 'row',
     justifyContent: 'space-between',

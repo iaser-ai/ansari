@@ -17,6 +17,7 @@ import { useColors } from '@/hooks/useColors';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { fonts } from '@/constants/colors';
+import { textEnd } from '@/constants/text-align';
 import {
   barContentTop,
   headerBarHeight,
@@ -360,8 +361,8 @@ export default function AboutScreen() {
               // The back disc stands on the page's own gutter, so it and
               // the first line of the column below share an edge.
               !desktop && {
-                left: phoneGutter(width),
-                right: phoneGutter(width),
+                start: phoneGutter(width),
+                end: phoneGutter(width),
               },
             ]}
             pointerEvents="box-none"
@@ -398,8 +399,8 @@ const styles = StyleSheet.create({
   header: {
     position: 'absolute',
     zIndex: 20,
-    left: 16,
-    right: 16,
+    start: 16,
+    end: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -480,8 +481,8 @@ const styles = StyleSheet.create({
   },
   entryYear: {
     width: 42,
-    marginRight: 14,
-    textAlign: 'right',
+    marginEnd: 14,
+    textAlign: textEnd,
     fontSize: 13.5,
     fontFamily: fonts.displayMedium,
   },

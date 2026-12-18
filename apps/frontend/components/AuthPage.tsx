@@ -92,7 +92,7 @@ export function AuthPage({
           <View
             style={[
               styles.header,
-              { top: insets.top + 6, left: phoneGutter(width), right: phoneGutter(width) },
+              { top: insets.top + 6, start: phoneGutter(width), end: phoneGutter(width) },
             ]}
             pointerEvents="box-none"
           >

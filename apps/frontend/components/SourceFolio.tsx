@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
+import { textEnd } from '@/constants/text-align';
 import { openExternalLink } from '@/lib/link';
 import { PressableScale } from '@/components/PressableScale';
 import { toSuperscript } from '@/components/CitationChip';
@@ -236,7 +237,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 52,
     fontFamily: fonts.arabic,
-    textAlign: 'right',
+    textAlign: textEnd,
     writingDirection: 'rtl',
   },
   // The translation reads in the answer's own voice, because that is

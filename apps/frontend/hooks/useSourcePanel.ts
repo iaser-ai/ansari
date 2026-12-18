@@ -67,8 +67,10 @@ export function useSourcePanelProgress(): SharedValue<number> {
 
 /** How far the page holds its content clear of the panel. */
 export function useSourcePanelInset() {
+  // CSS's logical names, which native takes too: on the web an animated
+  // style skips react-native-web's renaming of `paddingEnd` / `end`.
   return useAnimatedStyle(() => ({
-    paddingRight: SOURCE_PANEL_WIDTH * progress.get(),
+    paddingInlineEnd: SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 
@@ -78,7 +80,7 @@ export function useSourcePanelInset() {
  */
 export function useSourcePanelEdge(base: number) {
   return useAnimatedStyle(() => ({
-    right: base + SOURCE_PANEL_WIDTH * progress.get(),
+    insetInlineEnd: base + SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 

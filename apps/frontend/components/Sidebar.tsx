@@ -544,7 +544,7 @@ export function Sidebar({
           // along its border, a cut-out panel casts a line. A solid
           // sheet is the opposite case — it needs the rule, because a
           // highlight on an opaque edge is invisible.
-          borderRightColor: drawer ? colors.border : colors.glassRim,
+          borderEndColor: drawer ? colors.border : colors.glassRim,
         },
         style,
       ]}
@@ -1123,10 +1123,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
+    start: 0,
     width: SIDEBAR_WIDTH,
     zIndex: 30,
-    borderRightWidth: StyleSheet.hairlineWidth,
+    borderEndWidth: StyleSheet.hairlineWidth,
   },
   // The clip, and everything the rail lays out, one box in from the
   // glass. Wide content keeps its full-width measure at every width the
@@ -1161,7 +1161,7 @@ const styles = StyleSheet.create({
   railToggle: {
     position: 'absolute',
     top: TOGGLE_TOP,
-    right: RAIL_PAD,
+    end: RAIL_PAD,
   },
   expandField: {
     cursor: 'pointer',
@@ -1189,7 +1189,7 @@ const styles = StyleSheet.create({
     // what the glyph leaves over; the hairline correction that used to
     // sit here would now push the plus off centre by the width it was
     // put there to take back.
-    paddingLeft: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
+    paddingStart: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
     ...rounded(RADIUS.sm),
     overflow: 'hidden',
     cursor: 'pointer',
@@ -1224,12 +1224,12 @@ const styles = StyleSheet.create({
   },
   searchNarrow: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: 0,
   },
   searchWide: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
   },
@@ -1278,8 +1278,8 @@ const styles = StyleSheet.create({
     // Even padding: no gutter is held back for the hover control, so a
     // title measures and truncates against the whole row and keeps that
     // measure whether or not the button is showing.
-    paddingLeft: 8,
-    paddingRight: 8,
+    paddingStart: 8,
+    paddingEnd: 8,
     ...rounded(RADIUS.sm),
     cursor: 'pointer',
   },
@@ -1295,7 +1295,7 @@ const styles = StyleSheet.create({
   },
   rowAction: {
     position: 'absolute',
-    right: 4,
+    end: 4,
     width: 24,
     height: 24,
     alignItems: 'center',
