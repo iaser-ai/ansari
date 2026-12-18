@@ -47,9 +47,16 @@ Back controls use `chevron-left` (`AuthPage`, `LegalPage`, About). `I18nManager`
 pin each answer's text direction by its own script: `rtl` when more than 60% of its letters are
 Arabic script. They do this through `dir` on the web, `writingDirection` on iOS, and a leading
 U+200E/U+200F mark on Android. Scripture lifting, Amiri runs and the scripture box are described
-in arch.md, "Scripture in prose and text direction (issue #228)". This pins text, not layout. An
-answer's bullets, list numbers, quote rule and pill row are laid out by the interface's
-direction.
+in arch.md, "Scripture in prose and text direction (issue #228)". `AnswerProse` also hand-flips
+part of an answer's layout by the answer's own direction, with physical styles:
+
+- the quote rule: `quote` / `quoteRtl`, `borderLeftColor` / `borderRightColor`;
+- the list marker: `listMarkerRtl`, with `row-reverse`, swapped margins and `textAlign: 'left'`.
+
+The rest of an answer's layout (pill rows, footnotes, the scripture box's internals) takes the
+platform's default direction, which is LTR today. Because `pinDirection` already sets `dir` on
+the web, a logical style inside an answer would resolve by the answer's direction on the web but
+by the interface's direction on native.
 
 **Type.** The faces are Literata (display and prose), Inter (body/utility) and Amiri (Arabic
 scripture). The native faces are bundled and gated by `useAppFonts`; the web faces are declared in
@@ -113,8 +120,11 @@ or writes a language there today.
   two.
 - **Logical direction everywhere.** Every physical left/right style becomes a logical start/end
   one, or `textAlign` becomes start-relative. The exception is a short allowlist of sites that
-  are physical on purpose, each with a comment saying why: decorative glints, the ambient pan,
-  and the answer's own direction pins.
+  are physical on purpose, each with a comment saying why: decorative glints and the ambient pan.
+  **Answer-internal styles are not converted in stage 1.** They are converted in stage 2, together
+  with the answer's layout-direction pin (below), because on the web a logical style inside an
+  answer already resolves by the answer's `dir`. Converting them alone would change Arabic answers
+  in the English interface.
 - **English looks and behaves exactly as before**, on all three platforms.
 
 ### Stage 2: Arabic (the first right-to-left language)
@@ -122,7 +132,9 @@ or writes a language there today.
 - **Choosing a language.** A "Language" control is reachable from the sidebar (rail on desktop,
   drawer on phones), by guests and signed-out readers alike. It lists each offered language by
   its own name (English, العربية, اردو, தமிழ், Türkçe, Bosanski, Bahasa Indonesia, Français). The
-  sheet's title reuses legacy `common.selectLanguage`.
+  sheet's title reuses legacy `common.selectLanguage`. While English is the only offered language
+  (e.g. stage 2 shipped before the Arabic review clears), the control is hidden in production
+  builds and shown under the development flag.
 - **The language in force at start** is the first of these that holds:
   1. the choice saved on this device;
   2. a legacy `ac-language` value on this device, mapped (`tur`→`tr`, `tml`→`ta`, others as is)
@@ -131,11 +143,12 @@ or writes a language there today.
      subtag (`ar-EG`→`ar`; Android's legacy `in`→`id`);
   4. English.
 
-  A stored value that is not an offered code is ignored.
+  A stored value that is not an offered code is ignored for this start but **kept**, not
+  overwritten, so the language returns once it is offered.
 - **Saved on the device.** The key is `ansari-language`, holding one of the codes below, in
   AsyncStorage (localStorage on the web).
 - **Saved with the account.** When the session is a non-guest account, the choice is also saved
-  in `/v2/preferences` under `language`. The rules:
+  in `/api/v2/preferences` under `language`. The rules:
   - **A choice made while signed in** writes the device first, then `PUT {language: <code>}`. If
     the PUT fails, the device keeps the choice and a local `ansari-language-pending` flag is set.
     The next start with a session retries the PUT, and clears the flag on success.
@@ -144,6 +157,9 @@ or writes a language there today.
     - server has an offered `language` that differs from the device's: it is adopted on the
       device (see the native reload rule for when it takes effect);
     - server has no `language`: the device's choice is PUT, so the account learns it;
+    - server has a `language` that is not an offered code (unknown, legacy-style or not yet
+      offered): it is ignored and left in place. It is not overwritten until the reader makes a
+      choice on this device;
     - the read fails: the device's choice stands, silently.
   - **Two devices that disagree** converge on the last successful write. That is the server's
     last-write-wins; the client adds no stronger guarantee.
@@ -151,7 +167,9 @@ or writes a language there today.
     in place.
 - **Web.** `<html lang>` and `<html dir>` follow the interface language. A saved right-to-left
   choice is applied before first paint by a small inline script in `public/index.html` that reads
-  the saved key, so an Arabic reader never sees a left-to-right flash. Switching language on the
+  the saved key, so an Arabic reader never sees a left-to-right flash. The script accepts only a
+  value from a literal list of codes inside it, and does nothing for anything else (localStorage
+  is untrusted, #264). Switching language on the
   web is live: no reload, the layout mirrors in place.
 - **Native.** Layout mirrors through the platform (`I18nManager`, with RTL support declared in
   the app config), not by hand.
@@ -167,12 +185,15 @@ or writes a language there today.
       reloaded without the reader's say.
   - **If the reload fails** (e.g. a dev build without an update runtime): the choice is saved, and
     the app tells the reader it applies on next launch.
+  - **If the device save fails before a direction-changing reload,** the switch is refused and the
+    reader is told. Reloading would come back in the old language with the new direction. A
+    same-direction switch whose save fails still applies for the session.
   - **The language is resolved before the first render**, behind the existing splash/font gate.
     Text and direction never disagree on screen. The one exception is a deferred account change,
     which keeps both the old text and the old direction until relaunch.
 - **What must be flipped explicitly.** A transform or gesture is not mirrored by the platform, so
   each of these follows the interface direction in code:
-  - the sidebar drawer enters from the end side;
+  - the sidebar drawer enters from the start side (left in LTR, as today);
   - the edge swipe opens it from the start edge;
   - the chat back swipe moves toward the end;
   - `SwipeToReveal` uncovers its action at the end;
@@ -182,9 +203,12 @@ or writes a language there today.
   Decorative motion is not flipped (the brass glint, the ambient pan, the mark animations).
 - **Answers keep their own direction, in layout as well as text.** An answer's container pins its
   layout direction to `answerDirection`. On native, that is the `direction` style. On the web, it
-  is the `dir` already set. So an English answer inside the Arabic interface keeps its bullets,
-  numbers, quote rule and scripture pill row left-to-right, and an Arabic answer in the English
-  interface stays right-to-left. Code blocks stay LTR. The interface language never changes how
+  is the `dir` already set. The pin **replaces** `AnswerProse`'s hand flips (`quoteRtl`,
+  `listMarkerRtl` and its `row-reverse`, the rule-colour ternary), and answer-internal styles
+  become logical in the same change. Keeping both would flip an RTL answer twice. So an English
+  answer inside the Arabic interface keeps its bullets, numbers, quote rule and scripture pill row
+  left-to-right, and an Arabic answer in the English interface stays right-to-left, looking
+  exactly as it does today. Code blocks stay LTR. The interface language never changes how
   an answer is parsed, lifted or set (#228).
 - **User-written text keeps its own direction.** The asked question, thread titles in the
   sidebar, and the composer and search fields follow the text's own script (first strong
@@ -196,9 +220,10 @@ or writes a language there today.
   with `lang="en"` in every interface language. The page's bar title and back control follow the
   interface language, translated and mirrored.
 - **Interface type for Arabic.** When the interface language is Arabic, the body/utility and
-  display roles resolve to a bundled Arabic interface face (see Open Questions 1). The faces load
-  only when the language is active; on the web they are declared only when needed. Amiri remains
-  the scripture face, unchanged.
+  display roles resolve to a bundled Arabic interface face (see Open Questions 1). On native, the
+  faces ship in the binary for everyone and are registered only when their language is active.
+  On the web, they are fetched only when their language is active. Amiri remains the scripture
+  face, unchanged.
 - **The Google button.** On the web, Google's rendered button gets the interface language through
   its `locale` option. The button label is in scope; its behaviour is not. Apple's web script URL
   stays as it is (see Open Questions 6). The native Apple and Google buttons are the app's own
@@ -220,12 +245,25 @@ Every non-English catalogue entry records where it came from: `legacy` (a review
 as `<namespace>.<key>`) or `draft` (no reviewed translation exists). Drafts are written as part of
 this work so that the language is complete, and they are listed for review.
 
-**A language is offered only when it has no `draft` entries left.** "Offered" covers two things:
-the language is shown in the selector, and the device language can auto-select it. A test
+**A language is first offered only when it has no `draft` entries left.** "Offered" covers two
+things: the language is shown in the selector, and the device language can auto-select it. Each
+language's offered state is a recorded fact in the catalogue, not derived at run time. A test
 enforces the rule, and the reviewer clears entries by marking them `reviewed`. A development flag
 shows every language, so drafts can be verified on device before review. English is always
 offered. Appendix A lists the drafts known at spec time. Any string the plan's inventory adds
 joins the list under the same rule, so nothing reaches readers unreviewed.
+
+**Reused entries are reviewed too.** Appendix B's tables, A and B alike, are part of the review.
+"Same words" was judged on the English side, and a legacy translation is not always faithful to
+its own English. For example, Arabic `login.title` says "Sign in", not "Welcome back". The
+provenance check proves an entry was copied faithfully, not that it means the right thing. Until
+the review confirms them, reused entries count as drafts for the offering rule.
+
+**After a language is offered**, a later change that adds an English string does not withdraw the
+language. A key that is missing or `draft` in an offered language falls back to English for that
+key alone. A test requires every such key to be listed in the language's review list. Readers
+never lose their language because of an unrelated PR, and the English fallback is visible and
+listed, not silent.
 
 ### Out of scope
 
@@ -233,6 +271,9 @@ joins the list under the same rule, so nothing reaches readers unreviewed.
 - Translating server-supplied text other than better-auth codes: the safety card, the history
   warning, grades and source titles.
 - Arabic surah names in pills (Open Questions 5).
+- Account-preference sync stays in scope: the issue names it ("when signed in, in
+  `/v2/preferences`"). Reviewers suggested cutting it to a follow-up; that is the architect's
+  call, and the sync rules above are written so they can be removed as one unit.
 - Nastaliq for Urdu (Open Questions 1).
 - A "follow the device" item in the selector.
 - Localized digits. Western digits are used in every language (Open Questions 7).
@@ -258,27 +299,34 @@ joins the list under the same rule, so nothing reaches readers unreviewed.
   The screens are home, chat, the sidebar/drawer, the sources panel, the sign-in sheet, About,
   Terms, delete account and the reset pages. All existing tests pass unchanged, apart from
   imports.
-- [ ] **Catalogue parity.** Every offered language has every English key. A test fails on a
-  missing key in an offered language, and on a `draft` entry in an offered language.
+- [ ] **Answers look the same in the English interface after stage 2.** This is the answer pin and
+  the logical conversion of answer-internal styles. An Arabic answer (quote and list included)
+  and an English answer with a scripture box match their before images on web, iOS and Android.
+- [ ] **Catalogue parity.** A test fails if a language is first marked offered while it has a
+  missing key or a `draft` entry (reused entries included until reviewed). After that, a
+  missing or `draft` key in an offered language must appear in the language's review list; it
+  falls back to English for that key only.
 - [ ] **Provenance is correct.** Each `legacy` entry's value equals the cited legacy key's value,
   pinned by a generation check that reads the legacy JSON. It is read only: no test runs against
   `legacy/*` itself, and the check runs inside apps/frontend's own suite.
 - [ ] **Arabic on the web.** `<html lang="ar" dir="rtl">` is set with no LTR flash on reload,
   shown by a screenshot taken at first paint. The layout is mirrored. Drawer, sources panel,
   swipe and chevrons are flipped. An English answer stays LTR, an Arabic answer RTL, and Terms
-  and Privacy bodies stay LTR English. Verified on the iOS Simulator (Safari) with idb and on
-  desktop Chrome.
+  and Privacy bodies stay LTR English. No text is clipped or truncated at phone width on the
+  screens of the English set; reused legacy strings are often longer than the new English.
+  Verified on the iOS Simulator (Safari) with idb and on desktop Chrome.
 - [ ] **Arabic on native.** On an iOS build and an Android build:
   - choosing Arabic asks, reloads, and comes back mirrored in Arabic;
   - choosing English reverses it;
   - Cancel changes nothing;
   - a switch during a streaming answer is refused with the legacy alert;
   - the edge swipe, drawer, back swipe and row swipe work mirrored;
-  - answers keep their own direction.
+  - answers keep their own direction;
+  - VoiceOver (iOS) and TalkBack (Android) read the Arabic interface with an Arabic voice.
 - [ ] **Persistence:**
   - the choice survives a restart on every platform;
   - a legacy `ac-language=tur` becomes `tr` on first start;
-  - a non-guest choice appears in `GET /v2/preferences` as `language`;
+  - a non-guest choice appears in `GET /api/v2/preferences` as `language`;
   - signing in on a second device adopts it, under the deferred-reload rule on native;
   - a failed PUT is retried at next start, and the device wins over the stale server value.
 - [ ] **Language detection.** A device set to `tr-TR`, `ta-IN`, `ar-SA` or `in-ID` auto-selects
@@ -319,7 +367,7 @@ joins the list under the same rule, so nothing reaches readers unreviewed.
   and a native Android build. Headless Chrome alone is not enough.
 - **Legacy:** no checks, tests or scans on `legacy/*`; reading it is fine. The legacy JSON is read
   once, to generate entries, and is not imported at runtime.
-- **No apps/api change.** `/v2/preferences` already accepts the key.
+- **No apps/api change.** `/api/v2/preferences` already accepts the key.
 
 ## Assumptions
 
@@ -422,12 +470,23 @@ plan follows unless the owner says otherwise at spec approval.
 6. **Apple's web script locale.** Its URL names `en_US`, which sets the language of Apple's popup.
    Changing the URL touches the sign-in path whose origins arch.md marks unconfirmed.
    Recommendation: leave it; follow-up.
+7. **Screen-reader language.** An Arabic interface read by an English voice fails the feature's
+   own audience. Recommendation: `lang` on `<html>` on the web, and the interface language as
+   `accessibilityLanguage` on each screen's root on iOS. Android follows the app locale once
+   `I18nManager` and the app's locale are set. Verified with VoiceOver and TalkBack (Success
+   Criteria). Per-text language for answers is a follow-up.
+8. **Search case-folding.** The sidebar search folds case with `toLocaleLowerCase()` and no
+   locale, so it follows the host. Recommendation: make it locale-invariant (`toLowerCase()`).
+   That is what an English host does today, so nothing changes in English. With a Turkish
+   interface, a Turkish fold would stop "Islam" matching "islam".
+9. **Native binary size.** Every native install carries every interface face. Recommendation:
+   report the measured IPA/APK delta in the PR, and drop the display weight if it exceeds about
+   1.5 MB.
 
 **Nice-to-know:**
 
-7. Arabic-Indic digits in the Arabic and Urdu interfaces (recommend Western now, as legacy did).
-8. A "follow the device language" entry in the selector.
-9. VoiceOver `accessibilityLanguage` per text on iOS.
+10. Arabic-Indic digits in the Arabic and Urdu interfaces (recommend Western now, as legacy did).
+11. A "follow the device language" entry in the selector.
 
 ## Test Scenarios
 
@@ -442,7 +501,7 @@ plan follows unless the owner says otherwise at spec approval.
 4. iOS, Arabic chosen: confirm, reload, mirrored. Cancel: unchanged. During a streaming answer:
    the alert is shown and nothing changes.
 5. Android, same as 4, plus the hardware back gesture and the edge swipe from the right edge.
-6. Signed in, choose French: `PUT /v2/preferences {language:"fr"}`. A second device signs in and
+6. Signed in, choose French: `PUT /api/v2/preferences {language:"fr"}`. A second device signs in and
    adopts French at once (same direction).
 7. Signed in on native, the account says `ar` and the device says `en`: the app saves `ar`,
    applies it at next launch, and does not reload mid-session.
@@ -462,13 +521,15 @@ plan follows unless the owner says otherwise at spec approval.
 **Non-functional:**
 
 15. English before/after screenshots, identical (stage 1).
-16. Language font faces are absent from the web bundle while English is active.
+16. While English is active on the web, no language-specific font is fetched or registered (the
+    network log has no request for it).
 17. Each scan test flags its planted bad line, passes its near-miss, and reports its hit counts.
 18. Tamil long strings: no clipped buttons or headers at phone width (stage 3).
 
 **Error conditions:**
 
-19. Storage write fails: the choice applies for the session.
+19. Storage write fails: a same-direction choice applies for the session, and a
+    direction-changing choice on native is refused with a note.
 20. Storage read fails: device detection is used.
 21. Preferences read times out: the device's choice stands.
 22. Unknown stored code: ignored.
@@ -485,7 +546,9 @@ plan follows unless the owner says otherwise at spec approval.
 | Unreviewed translations reach readers | Low | High | Offered-only-when-no-drafts test |
 | Hermes lacks `Intl.PluralRules` | Low | Medium | Polyfill, verified on device |
 | A direction-switch reload loses unsent composer text | Medium | Low | The confirmation dialog says the app restarts. Streaming is refused |
-| Interface faces bloat the bundle and native binary | Medium | Low | Load per active language. Report the size delta in the PR |
+| Interface faces enlarge the native binary | High | Low | Measured delta in the PR; drop the display weight above about 1.5 MB (Open Questions 9). On the web, fetched only when active |
+| A reused legacy translation means something else (Arabic `login.title` = "Sign in") | Medium | Medium | Reused entries are reviewed too, and count as drafts until confirmed |
+| Answer styles flipped twice (hand flips kept beside the pin) | Medium | High | The pin replaces the hand flips in one change. Answer before/after images in the English interface |
 | LTR flash on web for RTL readers | Medium | Medium | Inline pre-paint script. First-paint screenshot |
 | Large single PR across three stages | High | Medium | Stages are independently shippable. The architect may ask for a PR per stage |
 
@@ -655,14 +718,19 @@ Date:" stays with the English body.
 - Language · Ansari will restart to switch to {language}. · Restart · Applies the next time you
   open Ansari.
 
+**All languages:** Welcome back (the sign-in title). Legacy `login.title` is "Welcome Back" in
+English, but its Arabic and Urdu values say "Sign in" / "Log in", the same as `common.login`, so
+it is not reused.
+
 **Urdu only, from the legacy gap:** `login.forgotYourPassword`, `forgotMessage` and
 `forgotSuccessMessage` are cited in Appendix B but missing in Urdu. They are drafts for Urdu only.
 
 ## Appendix B: Reused legacy translations
 
 The English text is the new app's; the translation is the cited legacy key's. **A** means the
-same words up to case or punctuation. **B** means the same meaning, different words; the reviewer
-confirms each B as part of Appendix A's review, and any B they reject becomes a draft.
+same words up to case or punctuation. **B** means the same meaning, different words. The reviewer
+confirms both tables, A and B, with each language's translation in front of them. Any entry they
+reject becomes a draft. "Same words" is judged on the English side only.
 
 **A (same words):**
 
@@ -677,7 +745,6 @@ confirms each B as part of Appendix A's review, and any B they reject becomes a 
 | Yes, delete my account | `common.deleteAccountConfirm` |
 | Log in | `common.login` |
 | Log out | `common.logout` |
-| Welcome back | `login.title` |
 | Email | `login.email` |
 | Password | `login.password` |
 | Back | `login.back` |
