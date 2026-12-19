@@ -7,6 +7,17 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 // areas, the rail's animated inset and the Expo-native modules are
 // stood in for; what is under test is what the page sets and where its
 // links go.
+// react-native-web checks each style when StyleSheet.create runs, at
+// import, and reports a rejected one with console.error.
+const importErrors = vi.hoisted(() => {
+  const calls: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    calls.push(args);
+    original(...args);
+  };
+  return calls;
+});
 const push = vi.fn();
 vi.mock('expo-router', () => ({
   router: {
@@ -116,6 +127,13 @@ describe('LegalPage (issue #241)', () => {
     expect(screen.getByTestId('legal-back-to-ask').textContent).toContain(
       'Ask Ansari a question',
     );
+  });
+
+  it('declares no style react-native-web rejects (its `direction` error, #499)', () => {
+    const invalid = importErrors.filter((args) =>
+      String(args[0]).startsWith('Invalid style'),
+    );
+    expect(invalid).toEqual([]);
   });
 
   it('keeps the legal text English and left to right in an Arabic interface, the way back in Arabic (#499)', async () => {

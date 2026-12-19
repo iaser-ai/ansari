@@ -294,9 +294,10 @@ export function LegalPage({
 }
 
 const styles = StyleSheet.create({
-  legalBody: {
-    direction: 'ltr',
-  },
+  // Native only: Yoga's layout direction. react-native-web rejects
+  // `direction` in a style (a console error in development, then drops it);
+  // on the web the `dir` attribute does this.
+  legalBody: Platform.OS === 'web' ? {} : { direction: 'ltr' },
   flex: {
     flex: 1,
   },
