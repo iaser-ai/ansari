@@ -1,7 +1,7 @@
 /**
  * Elapsed-time text, conversation expiry and the stale-message check. Python tests only touch
- * `get_retention_time_seconds`; everything else is compared with what Python returned on a frozen clock
- * (`tests/fixtures/pythonOracle.ts`).
+ * `get_retention_time_seconds`; everything else is compared with what the Python service returned on a frozen clock
+ * (`tests/fixtures/expectedOutputs.ts`).
  */
 import { describe, expect, it } from 'vitest';
 import { formatTimeDelta, isMessageTooOld } from '../src/utils/time';
@@ -9,7 +9,7 @@ import {
   FIXED_NOW_UNIX,
   MESSAGE_AGE_CASES,
   TIME_DELTA_CASES,
-} from './fixtures/pythonOracle';
+} from './fixtures/expectedOutputs';
 
 const NOW = new Date(FIXED_NOW_UNIX * 1000);
 const THRESHOLD = 86400;

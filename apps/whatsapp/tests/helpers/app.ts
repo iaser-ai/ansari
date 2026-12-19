@@ -17,7 +17,7 @@ import type { AnsariClient } from '../../src/services/ansariClient';
 import { AnsariClientMock } from '../../src/services/ansariClient';
 import { AuthClientMock, type AuthClient } from '../../src/services/authClient';
 import { MetaApiServiceMock, type MetaApiService } from '../../src/services/metaApiService';
-import { FIXED_NOW_UNIX } from '../fixtures/pythonOracle';
+import { FIXED_NOW_UNIX } from '../fixtures/expectedOutputs';
 import { capturingLogger } from './network';
 
 /**

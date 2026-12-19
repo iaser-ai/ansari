@@ -14,7 +14,7 @@
  * The Python tests built a manager and reached into its private methods; here the manager is driven through its two public
  * steps (`triage` and `dispatch`), which is also what the HTTP layer will do.
  *
- * Expected notice texts come from `tests/fixtures/pythonOracle.ts`, which ran the Python manager.
+ * Expected notice texts come from `tests/fixtures/expectedOutputs.ts`, recorded from the Python manager before it was deleted.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -46,7 +46,7 @@ import { runWithRequestId } from '../src/logger';
 import { AnsariClientMock, CHAT_RETENTION_PREFERENCE, type AnsariClient } from '../src/services/ansariClient';
 import { AuthClientMock, type AuthClient } from '../src/services/authClient';
 import { MetaApiServiceMock, type MetaApiService } from '../src/services/metaApiService';
-import { FIXED_NOW_UNIX, RATE_LIMITED_NOTICE_CASES, UNSUPPORTED_NOTICE_CASES } from './fixtures/pythonOracle';
+import { FIXED_NOW_UNIX, RATE_LIMITED_NOTICE_CASES, UNSUPPORTED_NOTICE_CASES } from './fixtures/expectedOutputs';
 import { capturingLogger } from './helpers/network';
 
 const BSUID = 'US.13491208655302741918';
