@@ -89,3 +89,10 @@ eval 150 passed; frontend lint/typecheck + 1536 passed; packages lint/typecheck.
 - Under the full parallel auth run, one other file now and then fails on this machine, on develop as on the branch:
   limits.test.ts (sign-up 404 in beforeAll) once on the branch, frontend-client.test.ts (28 tests) once on develop.
   Both pass on a rerun.
+
+## Merged develop (PIR 515 retired legacy/whatsapp)
+
+No conflict; develop's lockfile had not moved, `pnpm install --frozen-lockfile` clean. Re-ran on the merged head:
+whatsapp lint/typecheck/build/test (25 files, 860 passed), api test:coverage (132 files, 2198 passed). Open alerts
+re-fetched: 89 (the two dnspython alerts closed with legacy/whatsapp/uv.lock). Matcher: 89/89 match develop's lockfile,
+68 no longer match the branch's, 21 remain (listed above).
