@@ -3,20 +3,19 @@ import { Platform } from 'react-native';
 import Head from 'expo-router/head';
 import { TERMS } from '@/constants/legal';
 import { LegalPage } from '@/components/LegalPage';
+import { useT } from '@/lib/i18n';
 
 export default function TermsScreen() {
+  const t = useT();
   return (
     <>
       {Platform.OS === 'web' && (
         <Head>
-          <title>Terms of Service · Ansari</title>
-          <meta
-            name="description"
-            content="The terms on which Ansari, an AI assistant for learning about Islam, is offered."
-          />
+          <title>{t('about:termsPageTitle')}</title>
+          <meta name="description" content={t('about:termsDescription')} />
         </Head>
       )}
-      <LegalPage doc={TERMS} barTitle="Terms" />
+      <LegalPage doc={TERMS} barTitle={t('terms')} />
     </>
   );
 }

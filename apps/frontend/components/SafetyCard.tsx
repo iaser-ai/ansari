@@ -2,6 +2,7 @@ import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import type { SafetySignal } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
@@ -12,6 +13,7 @@ import { RADIUS, rounded } from '@/constants/radius';
  */
 export function SafetyCard({ safety }: { safety: SafetySignal }) {
   const colors = useColors();
+  const t = useT();
   return (
     <View
       style={[
@@ -29,7 +31,7 @@ export function SafetyCard({ safety }: { safety: SafetySignal }) {
           <Feather name="heart" size={14} color={colors.accentForeground} />
         </View>
         <Text style={[styles.title, { color: colors.secondaryForeground }]}>
-          You are not alone
+          {t('answer:safetyTitle')}
         </Text>
       </View>
       <Text style={[styles.message, { color: colors.secondaryForeground }]}>

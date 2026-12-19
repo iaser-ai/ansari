@@ -4,7 +4,7 @@ import lkHadithLineMap from '@/data/lkHadithLineMap.json'
  * Hadith citations in assistant answers carry an LK id (e.g. `LK id 2_38_5_5524`, format
  * collection_chapter_section_hadith) referencing the LK-Hadith-Corpus. These helpers turn LK ids
  * into links to the exact CSV row on GitHub, resolved through src/data/lkHadithLineMap.json
- * (regenerate with `npm run generate:lk-map` — see scripts/generateLkHadithLineMap.mjs).
+ * (regenerate with `node scripts/generateLkHadithLineMap.mjs` — see that script).
  *
  * A link is only ever produced on an exact map hit; an LK id we cannot resolve with certainty is
  * left as plain text rather than linked to a guessed location.

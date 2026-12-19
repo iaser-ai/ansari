@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { GUEST_FIRST_NAME, GUEST_LAST_NAME } from '@/lib/auth/guest';
+import { StorageUnavailableError } from '@/lib/auth/errors';
 
 /**
  * Persistent storage for the session's credentials (tokens, and the device's
@@ -54,7 +55,7 @@ async function setItem(key: string, value: string): Promise<void> {
     // Let quota/security errors — and a missing localStorage — propagate so the
     // caller (saveSession / saveGuestCredentials) surfaces them.
     if (!globalThis.localStorage) {
-      throw new Error('Local storage is unavailable; the session cannot be saved.');
+      throw new StorageUnavailableError();
     }
     globalThis.localStorage.setItem(key, value);
     return;

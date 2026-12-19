@@ -1,5 +1,6 @@
 import type { Citation } from '@/lib/api';
 import { footnoteLabel } from '@/lib/footnote-groups';
+import { t } from '@/lib/i18n';
 
 /**
  * An answer as text that travels: what Copy, Share and the hold menu hand
@@ -19,5 +20,5 @@ export function answerWithSources(content: string, citations: Citation[]): strin
       const { detail } = footnoteLabel(citation);
       return `[${citation.marker}] ${citation.reference}${detail ? ` · ${detail}` : ''}`;
     });
-  return `${content.trimEnd()}\n\nSources:\n${lines.join('\n')}`;
+  return `${content.trimEnd()}\n\n${t('answer:copiedSourcesHeading')}\n${lines.join('\n')}`;
 }

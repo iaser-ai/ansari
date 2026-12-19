@@ -1,0 +1,334 @@
+# spir-499 thread: apps/frontend in eight languages, with right-to-left (#499)
+
+## 2026-12-18: spec and plan
+
+- **Spec** approved by the owner at bcc8533e, recorded at 34d6ff2d.
+  - Legacy translations count as reviewed (owner).
+  - Account sync is cut to a follow-up (architect); the language is saved on the device only.
+- **Plan** approved by the owner at 7523d4c7, recorded at d94b1919.
+  - 9 phases. Stage 1 (phases 1–4) is its own PR, opened and merged before phase 5.
+- **Owner's word on how checks run:**
+  - iOS Simulator + idb runs go to the Mac Tower's ansari architect, brokered by our architect. When a
+    phase needs one, I send the architect exactly what to run and on which commit.
+  - Check builds come from `eas-build.yml` on the **development or preview profile only**, never
+    production. Build spend is accepted.
+  - **The stage 1 PR I merge myself**, once the architect relays the owner's merge word and
+    `codev check pr` reports CLEAR on its head. This replaces the plan's "I do not merge it".
+- **Owner's note (to me directly): reviewers review translations in staging before production.**
+  Proposed to the architect as an amendment for phase 5:
+  - the all-languages flag becomes the staging switch (staging web service, EAS preview);
+  - a build guard refuses the flag in production (`check-web-env.mjs` for web, `app.config.ts` for
+    the EAS production environment);
+  - the review files ask reviewers to confirm the table B mappings too.
+- **Environment:** `/tmp` is at quota and drops command output. Scratch and `TMPDIR` live in
+  `~/.cache/spir-499-scratch`. afx and porch need Node 22 on PATH (mise).
+- **Reviews:** Gemini's lane is skipped every round (agy CLI not installed); codex and claude ran.
+
+## Phase 1: i18n runtime and typed English catalogue
+
+- **Architect on the staging amendment (09:40):**
+  - Code may honour `EXPO_PUBLIC_I18N_ALL_LANGUAGES` on staging web and EAS preview, but **I set
+    it nowhere**. Railway dashboard config is main's and the owner's; the PR says what to set and
+    where.
+  - The production build guard: yes, negative-tested.
+  - Table B stays a non-blocking "mapping to confirm".
+  - The amendment is written into the plan file when phase 5 starts.
+- **Runtime.** i18next 27.2.14, react-i18next 18.0.3 and @formatjs/intl-pluralrules 7.2.1. Init is
+  synchronous (`initAsync: false`) and every catalogue is a static import.
+- **Typed keys.** i18next 27 already types interpolation from literal resources
+  (`strictInterpolationChecks`, default on), so `scripts/gen-i18n-types.mjs` only has to emit
+  literal types. No wrapper of my own was needed.
+  - Mutation check on `lib/i18n/types.test-d.ts`: removing each of the four `@ts-expect-error`
+    lines one at a time made `tsc` fail with TS2345, TS2345, TS2345 and TS2769. Restoring them
+    made `tsc` clean.
+- **`useT()` takes every namespace** (`useTranslation(NAMESPACES)`). With no argument, the hook's
+  `t` only accepts the default namespace's keys.
+- **The polyfill test lives in a file of its own** (`plural-polyfill.test.ts`, which deletes
+  `Intl.PluralRules` in `vi.hoisted`). Node caches the polyfill module once it is evaluated.
+  Mutation: commenting out the polyfill import made both of its tests fail; restoring it made them
+  pass.
+- **`isolate()` only wraps when directions differ**, or when the interface is RTL. In English, LTR
+  text is returned unchanged, so `DeleteAccountScreen.test.tsx`'s exact "Signed in as Amina
+  Yusuf." still passes unedited.
+- **Adjacent fix in `turbo.json`: the `gen:types` task now covers the i18n type file.**
+  - Its inputs were only `src/global.css` and `package.json`, and its only output was
+    `uniwind-types.d.ts`.
+  - Added the catalogue and the generator as inputs, and `lib/i18n/resources.gen.d.ts` as an
+    output.
+  - Proved both: a deleted output came back on a cache hit, and an edited string was a cache miss.
+- **Prettier.** The 12 existing files I touched were already failing `prettier --check` before my
+  edits (checked against their unedited versions). I left their formatting alone and formatted
+  only my new files. CI doesn't run `format:check`.
+- **Sites converted.** The shared chrome words are Back, Menu, Close, Cancel, Try again, Log
+  in/out, Sign up, Copy, Share and Delete, wherever they stood alone, plus "Signed in as {name}."
+  in `account`. AuthSheet's "Log in"/"Create account" ternaries are left for phase 3, with the
+  rest of the card.
+- **Checks:** full frontend vitest 1155/1155 (93 files), then 9 i18n tests after the split;
+  `tsc` clean; eslint has no new warnings; `turbo run build typecheck` for ansari-frontend passed
+  from a deleted generated file.
+- **Architect (10:01), the phase 5 switch, final.** Fail closed, with no
+  `EXPO_PUBLIC_I18N_ALL_LANGUAGES`:
+  - native shows drafts only when `__DEV__`, or when `Updates.channel` is `development` or
+    `preview`; an empty or unknown channel shows none;
+  - web shows drafts only on the staging API host or a localhost dev server;
+  - the staging host is one named constant beside `PRODUCTION_API_HOSTS`;
+  - at phase 5 this is written into the plan and into the spec's "development flag" wording.
+
+## Phase 2: English catalogue, reading and chat surfaces
+
+- **Namespaces.** `home`, `chat`, `answer`, `sidebar` and `topics` are new. `common` gained About,
+  Terms, Privacy, Clear search and Dismiss notice. The whole of `Sidebar.tsx` is converted,
+  including its account callout and colophon (`© {{year}} AH · Ansari`).
+- **Composite strings are one entry each.**
+  - The message sheet has separate Answer and Question entries.
+  - The footnote toggle has one plural entry per group kind (`viewMoreQuran`, …).
+  - The sources panel's label and announcement are plurals.
+  - The thinking line's spoken status is one entry per state, joined by a catalogue separator.
+- **Isolation.** `isolateText` wraps the question (not-delivered card, retry label), thread
+  titles (`Delete {{title}}`, page titles), every `{{reference}}`, the panel excerpt, and the
+  grade inside the grade summary.
+- **Lib labels are read when drawn, not at import.**
+  - `suggestedTopics()` is now a function, and its query key carries the language.
+  - `SOURCE_CATALOGUE` labels are functions; footnote group headings come from `groupLabel(kind)`.
+- **Translated at map time, so stale after a language change until refetch.** That covers
+  `chat:untitled` in `mappers.ts`, and the Qur'an reference and grade summary built in
+  `document-citations.ts`. To handle it:
+  - the two parsers that take that text apart (`footnoteLabel`'s Qur'an prefix and
+    `titleWithoutGrades`) accept both English and the language in force;
+  - a test registers a second language and proves it, with a mutation check on each path (both
+    caught);
+  - **phase 5 should invalidate the thread queries when the language changes.**
+- **Left as is, on purpose.**
+  - `chat-trace.ts`'s `'the sources'` is an internal key and is never drawn.
+  - `sample-citations.ts` is answer content.
+  - The tafsir/mawsuah work titles are names of works.
+- **English kept byte-identical, oddities included.** The toggle label still says "View 3 more
+  Other sources sources". It is an accessibility label only, and the Arabic drafts need not copy
+  it.
+- **Test edits beyond imports, which could not be avoided.**
+  - Three source scans read literal text that now lives in the catalogue:
+    - `page-metadata.test.ts` now also reads the catalogue's titles (with an em-dash check on
+      them);
+    - `SidebarLegalLinks.test.ts` finds links by key;
+    - `SidebarDeleteAccount.test.ts` plants its near-miss on the key. Its branch splitter used to
+      end at the first `)}`, which now falls inside `{t('…')}`; it ends at the ternary's own line
+      now.
+  - `FootnoteToggle` lost its unused `label` prop, and its test lost that prop line.
+  - The message sheet's test ids are fixed strings, no longer derived from the (translatable)
+    label.
+  - No behavioural assertion changed.
+- **Checks.** `tsc` is clean, and frontend vitest passes 1167/1167 in 94 files. The new
+  `lib/i18n/reading-surfaces.test.ts` covers the plurals, isolation in "Delete {title}", and the
+  second-language parsers. ESLint shows no new warnings: every warning on the touched files is
+  also there at HEAD.
+- **Screenshots: before (`d94b1919`) and after, for every acceptance scene.**
+  - Images: [`phase-2/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-2) (evidence branch, see below), 19 scenes, desktop 1440×900 and phone
+    390×844.
+  - Method (as in bugfix-497):
+    - two `expo export -p web` builds against staging's API and auth;
+    - each served in place of `staging.askansari.ai`'s files by CDP `Fetch` interception, in
+      headless Chromium (`--ozone-platform=headless`), with reduced motion;
+    - one real guest question ("What is the meaning of Surah Al-Fatihah?"), which gave 8 sources
+      and a scripture box, and one share of that thread;
+    - "not delivered" made by failing the follow-up's POST in the browser.
+  - Pixel diff (`magick compare -metric AE`): 9 of 19 pairs are identical, and the rest differ by
+    1–70 pixels:
+    - the search field's blinking caret;
+    - one antialiasing pixel in the colophon;
+    - kerning between “ and A in the not-delivered sentence. It is now one text node instead of
+      three, so the pair kerns.
+  - No text or layout changed.
+
+## Phase 3: accounts, pages, errors, the scan (2026-12-18)
+
+- **Moved to the catalogue.** New namespaces `auth` (sign-in sheet, forgot/reset, every auth
+  failure), `about` (About, its featured list and month names, the Terms/Privacy `<Head>`, "Ask
+  Ansari a question", "Email {{address}}"), `errors` (not-found, error fallback, link notices,
+  storage). `account` gained the delete page. About's linked paragraphs are `<Trans>` entries with
+  indexed tags (`<0>…</0>`); the rendered text and links are unchanged (screenshots).
+- **Auth copy keys.** `AuthError` gained `copy?: {key, params}`; `message` is unchanged.
+  - Fixed copy (the fallbacks, `TOO_MANY`, `UNAVAILABLE`, `UNREACHABLE`, `providerCopy`) always
+    carries a key.
+  - A server message carries a key only when BOTH its code and its exact English are in
+    `SERVER_COPY`. A reworded server message is shown as served, in English, never under a key
+    that says something else. That is stricter than the plan's code-only list, on purpose:
+    `USER_ALREADY_EXISTS` and `INVALID_TOKEN` each come with two different messages (apps/auth's
+    and better-auth's).
+  - `PASSWORD_TOO_WEAK` (apps/auth's zxcvbn suggestions) is built at run time, so it stays
+    English. It joins the phase 5 review list as a known English-only text.
+  - `AccountSessionEndedError`, `AccountDeleteNotSentError` and the new `StorageUnavailableError`
+    (was a bare `Error` in `store.ts`) carry fixed keys.
+  - Screens show `authErrorText(error, fallback)` (`lib/auth/error-text.ts`), whose map has one
+    literal `t('auth:…')` per key so `tsc` checks each.
+  - Pins: `lib/auth/copy-keys.test.ts` (33 cases, every key exercised) and apps/auth
+    `frontend-client.test.ts` (`servedCopy`: the client's message is the served one, word for
+    word, and the key is the listed one) for wrong password, taken email, short password (new
+    test), the reused and the invented reset token, and a banned email sign-in. Both
+    negative-tested: changing one `SERVER_COPY` message fails the apps/auth pin.
+- **The scan** (`tests/i18n-literals.{scan,allow,test}.ts`). Rules as the plan lists, plus: a
+  literal in a JSX expression child, and the sentence rule applies to ANY prose-shaped literal
+  (not only module constants). The worklist proved why: `{isRegister ? 'Create account' : 'Log
+  in'}`, `setError('…')` and a local `const title = …` were all invisible to the plan's rules.
+  - Last run: 158 files, 87,878 nodes, 142 hits exempted by 17 entries, 0 open. A stale
+    exemption fails.
+  - Negative-tested on planted sources (10 cases) and on the real tree: putting "Go to home
+    screen!" back into `+not-found.tsx` fails the scan.
+  - Plan exemptions with no hit today (`load-script.ts`, `guest.ts`, `surah-names.ts`,
+    `testID`, styles) are named in the allowlist header rather than as entries, since an unused
+    entry fails.
+- **Also translated, not in Appendix A** (they join the phase 5 review list): the seven featured
+  venues ("podcast", "essay", "conference talk" are interface words); the Terms and Privacy page
+  titles and descriptions; better-auth's and apps/auth's email-flow messages, one entry each
+  (Appendix A names them only as "the better-auth codes' English messages").
+- **Kept English:** "Effective Date:" (with the legal body), the work titles, the brand
+  "Ansari" as masthead and as a new thread's page title, the dev-only stack dump.
+- **Known staleness:** an error or provider note already on screen stays in the language it was
+  raised in until the next attempt. Not worth state plumbing; the language selector is never on
+  the same screen as these.
+- **Deviations.**
+  - `lib/page-metadata.test.ts` (a source scan) lists About's, Terms' and Privacy's catalogue
+    titles beside Home's and Chat's, as phase 2 did for those; no assertion changed.
+  - `InlineLink`'s `children` became optional (`<Trans>` supplies it).
+  - `APPLE_CHOICE_COPY` keeps its export and shape (its test reads it); its values are getters
+    over the catalogue.
+- **Checks.** `tsc` clean. Frontend vitest 1216/1216 in 96 files with `--maxWorkers=2` (porch's
+  setting). With default workers, `lib/worklets.test.ts`'s two source walks hit the 5 s timeout
+  once (6.1 s, 5.5 s) under load and pass alone; not touched by this change, noted here in case
+  it recurs. apps/auth `frontend-client.test.ts` 51/51. ESLint: no new warnings.
+- **Screenshots** [`phase-3/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-3) (evidence branch, see below), 50 before (`d94b1919`) | after
+  pairs, desktop and phone, same CDP method as phase 2 (driver scene `accounts`):
+  - About (every scroll position), Terms, Privacy, not-found, delete account (signed out; signed
+    in: start, confirm, and deleted, with a throwaway staging account deleted through the page),
+    forgot password (form, empty, sent), reset password (no token, form, too short, mismatch,
+    invalid token), the sign-in sheet (log in, empty, a real "Invalid email or password" from
+    staging, sign up, too short).
+  - Pixel diff: 31 of 50 identical; About and the legal pages differ by 1–80 px (scrollbar,
+    antialiasing); the rest differ only where the typed address differs between the two runs
+    (each run used its own addresses, because staging limits resets to 3 an hour per address,
+    which an earlier run hit).
+  - **Not shot:** the provider buttons and their notes (this build has no provider ids; covered
+    by `AuthSheet.providers.test.tsx` through the same `unavailableCopy`/copy keys), the delete
+    page's "session ended" and Apple-choice states, reset "password changed" (needs a real
+    emailed token), and the error fallback (no way to raise it in a production build). Their
+    English is pinned by tests instead: `DeleteAccountScreen.apple.test.tsx` reads
+    `APPLE_CHOICE_COPY`, and `ResetScreens.test.tsx` the reset states.
+
+## Phase 4: logical start/end styles; stage 1 check (2026-12-18)
+
+- **Converted** every physical site outside the answer: `app/` (about, index, chat), the
+  components in the plan's table, `constants/radius.ts` (`roundedTop` corners →
+  `borderTop{Start,End}Radius`) and the two hooks. `paddingLeft`→`paddingStart`, `left`→`start`,
+  `borderLeft*`→`borderStart*`, and so on. The three `textAlign: 'right'` sites use `textEnd` from
+  the new `constants/text-align.ts` (web `'start'`/`'end'`; native `'left'`/`'right'`, swapped
+  under `I18nManager.isRTL`, read once at load).
+- **A trap found on the way, and guarded.** Reanimated writes an animated style to the DOM through
+  `createReactDOMStyle` *without* react-native-web's `preprocess`, so `paddingStart`, `start` or
+  `borderTopStartRadius` in a `useAnimatedStyle` result become `element.style.paddingStart`: not a
+  CSS property, silently dropped (checked with RNW 0.21.4's own function). Animated styles
+  therefore use CSS's names: `paddingInlineStart`/`End`, `insetInlineStart`/`End` (sidebar inset
+  and edge, source-panel inset and edge) and `borderStartStartRadius`/`StartEndRadius` (the sheet's
+  pulled corners). Native Fabric takes them too and gives them precedence over `start`/`end`
+  (`YogaLayoutableShadowNode::applyAliasedProps`), so an animated value still wins over the static
+  one, as before.
+- **The scan** `apps/frontend/tests/physical-direction.{test,allow}.ts`, on the TypeScript AST:
+  - rule 1: physical keys (`(margin|padding|border)(Left|Right)*`, physical corner radii, `left`,
+    `right`) in any object literal, and `textAlign: 'left'|'right'`. Symmetric hit areas
+    (`hitSlop`/`pressRetentionOffset`/`.hitSlop()`/`…SLOP` with equal `left` and `right`) pass; a
+    one-sided one is flagged;
+  - rule 2 (`animated`, no exemptions): an RN-only logical name inside a `useAnimatedStyle`
+    function;
+  - the shipped app: 159 files, 87,976 nodes, 17 hits exempted by 3 of 3 exemptions, 0 open;
+  - negative tests on planted sources (planted `paddingLeft: 4` caught; `paddingStart`, comments,
+    type members and `'left'` as a value pass), and on the real tree: `paddingLeft: 17` planted in
+    `ToastStack.tsx` → 1 open hit; a line exemption's `physical-direction:` comment removed →
+    fails; `paddingStart` put back into `useSidebarInset` → the `animated` rule fails. All restored
+    green. Stale and missing-file exemptions fail.
+- **Deviations from the plan.**
+  - Exemptions: `BrassSendButton` (glint), `EdgeSwipe`'s one-sided `.hitSlop({ left: 0 })` (the RTL
+    stage flips drawer, swipe and strip together) and `AnswerProse` whole-file (phase 6).
+    `AnswerMessage`, `CitationChip` and `FootnoteGroup` have no hit (their only physical keys are
+    symmetric hit areas, or none), so no entry: an entry would be stale. `AmbientVideo`'s pan (a
+    transform), `AnsariMarkBrass` (SVG emboss) and `lib/script.ts` are outside the scan's reach;
+    each carries a `physical-direction:` comment. `constants/text-align.ts` needs no entry (no
+    `textAlign` key in it).
+  - `lib/auth/context.tsx`'s counted "site" was the word "left" in a comment: nothing to convert.
+- **Checks.** `tsc` clean; frontend vitest 1230/1230 in 97 files; ESLint no errors, no warnings in
+  the new files.
+- **Screenshots, web** [`phase-4/`](https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499/phase-4) (evidence branch, see below), 75 before (`d94b1919`, before
+  phase 1) | after (phase 4) pairs, desktop 1440×900 and phone 390×844, same CDP method:
+  the phases 2–3 set (home, drawer, sidebar, search, thread, sources, sources panel, not
+  delivered, share, About, Terms, Privacy, not found, reset/forgot, sign-in sheet, delete account)
+  plus phase 4's own: the collapsed desktop rail (chat and home), a hovered row with its action,
+  and the toast stack (desktop and phone, with clipboard permission granted so the toast shows).
+  Fresh staging guest thread `be92a316-21d0-4286-8fdd-5e1f8206b475`.
+  - Pixel diff (2 % fuzz): every pair 0–8 px except where the content differs between runs: the
+    typed addresses (auth, forgot: each run its own address), About desktop 0 (the sidebar list
+    caught loading in one run), and About scroll positions (≤80 px, antialiasing). The first
+    not-delivered pair was caught at different scroll offsets; re-shot: 8 px.
+  - The phase-4 scene's "open the sources panel with the rail collapsed" click did not open the
+    panel in either build; that pair is dropped. The panel's inset and edge are in
+    `sources-panel-desktop` (0.8 px).
+- **Still owed for stage 1:** the iOS Simulator (Safari + idb), native iOS and native Android
+  before | after images. They need the Mac; asked of the architect.
+
+## Stage 1 PR #502: integration review fixes (2026-12-18)
+
+The architect's integration review (PR comment at `6149eca`) asked for six fixes. All done; no
+phase 5 work started.
+
+1. **Fragment sentences.** AuthSheet's footer lines are one entry each with the action as a tag
+   (`auth:switchToLogIn`, `auth:switchToRegister`, `auth:orContinueAsGuest`; the five fragment
+   keys are gone). About's featured item: `about:featuredLabel` and `about:featuredVenueMonth`.
+   The catalogue scan gained a `fragment` rule: a template of only substitutions and punctuation
+   in a text position, or JSX values joined by a punctuation-only separator. Planted tests and
+   near-misses (`{' '}`, keys, testIDs); on the real tree it reports About's two old sites (lines
+   90, 130) and nothing in the fixed file. Spec Appendix B gained a rule for these joined entries.
+2. **Directory vs import table.** `lib/i18n/i18n.test.ts` compares `locales/en/*.json` with
+   `resources.en`, by name AND content; tested on a temp dir with a planted file and a mis-wired
+   namespace, and by planting a file in the real `locales/en` (fails; removed, green).
+3. **"Native takes too" was half wrong, and hid a real bug.** Reanimated 4.7.1 on native passes
+   every style update through `stylePropsBuilder` (`updateProps.native.ts`). Its `{ as:
+   'paddingLeft' }` entries borrow only the *processing*; the key is kept, so
+   `paddingInlineStart` reaches Fabric under its own name and Yoga resolves it by direction.
+   Pinned by `hooks/animated-logical.test.ts` against the real builder. The four hooks' styles
+   are applied on the web only (callers gate on `desktop` / `useSourcePanelPresentation`, both
+   web-only; native is phone-only); comments now say so. **But** RN's
+   `CascadedRectangleCorners::resolve` takes `topStart ? topStart : startStart`: the sheet's
+   static `borderTopStartRadius` (from `roundedTop`) would have pinned the corner under the
+   animated `borderStartStartRadius` on native, so the corner would not grow mid-drag.
+   `roundedTop` now uses `borderStart{Start,End}Radius`, and the physical-direction scan has a
+   `corner` rule (any `border{Top,Bottom}{Start,End}Radius`), negative-tested by reverting
+   `roundedTop`. Web pixels unchanged (sheet corners 0 px on phone).
+4. **English fixed (the one deliberate visible change in stage 1, accessibility labels only):**
+   "View N more Other sources sources" → "View N more other sources"; "Scholarly works sources"
+   → "scholarly works"; and the `_one` forms say "source"/"work". `answer:gradeMore` at 0 is
+   unreachable: `grades` is set only with two or more (`lib/document-citations.ts:233`).
+5. PR body: the two auth-file changes that are not string moves, and `SERVER_COPY`'s 5 of 11
+   rows pinned against the real service.
+6. **Web size:** the single web JS bundle grows from 3,863,685 to 4,058,532 bytes (+194,847,
+   +5.0 %), gzip 949,391 → 1,010,673 (+61,282, +6.5 %). The English catalogue is ~20 KB of that
+   raw; the rest is i18next, react-i18next and the plural rules data for the eight languages.
+
+Checks: `tsc` clean; frontend vitest 1237/1237 in 98 files; ESLint no errors. Re-shot About's
+featured line and the sign-in sheet (log in, sign up) before | after: same text, 0–41 px.
+
+## Screenshots moved off the merging branches (2026-12-18)
+
+The owner's concern: the 145 before | after JPEGs (9.2 MB) would have grown every clone by about a
+quarter, permanently, once merged (the repo merges with merge commits only, so deleting them in
+a later commit would still carry the blobs into develop's history). With the architect's approval:
+
+- **Evidence branch `review/499-stage1-web-screenshots`**, never merged, pinned at `d5c9617a`
+  (the head the integration reviews and the EAS after-build were done on). The images:
+  https://github.com/iaser-ai/ansari/tree/d5c9617aca3f524e2a48918c2dc3c90379b9450a/codev/reviews/assets/spir-499. A default clone still fetches that branch, so it is **to be deleted once the project's
+  final PR has merged**.
+- The 14 commits after `2de6acd9` were rewritten (`git filter-branch --index-filter 'git rm -r
+  --cached --ignore-unmatch codev/reviews/assets/spir-499' -- 2de6acd9..HEAD`). `git diff
+  d5c9617a 9bafddf7` is exactly the 145 image deletions; the `apps/` tree hash is identical;
+  no image object is reachable from the rewritten commits. Commits through `2de6acd9` (spec,
+  plan, gates, phase 1) kept their SHAs; porch's status records no SHAs. Phase commits named
+  earlier in this thread (`10bf56b0`, `29745974`, `18f105f7`, `d5c9617a` and porch's own) are
+  the pre-rewrite SHAs, reachable on the evidence branch.
+- **Standing rule from here on:** no screenshot or other image is committed to a branch that
+  merges. Evidence goes to scratch and to never-merged `review/499-…` branches, linked by pinned
+  commit.

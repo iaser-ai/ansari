@@ -53,6 +53,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
+import { isolateText, useT } from '@/lib/i18n';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -197,6 +198,7 @@ export function Sidebar({
   nativeID?: string;
 }) {
   const colors = useColors();
+  const t = useT();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
   // the reader just typed, carried on the route while the thread is
@@ -254,21 +256,23 @@ export function Sidebar({
         updatedAt: new Date().toISOString(),
       } as Conversation);
     }
-    const needle = query.trim().toLocaleLowerCase();
+    // Locale-invariant folding (#499): a Turkish interface must not stop
+    // "Islam" matching "islam". The same as the host's fold in English.
+    const needle = query.trim().toLowerCase();
     if (!needle) return all;
     return all.filter(
       (conversation) =>
-        conversation.title.toLocaleLowerCase().includes(needle) ||
-        conversation.preview.toLocaleLowerCase().includes(needle),
+        conversation.title.toLowerCase().includes(needle) ||
+        conversation.preview.toLowerCase().includes(needle),
     );
   }, [conversationsQuery.data, query, activeConversationId, activeTitle]);
 
   const confirmDelete = (conversation: Conversation) => {
     tapHaptic();
     confirmDestructive(
-      'Delete conversation?',
+      t('sidebar:deleteConfirm'),
       conversation.title,
-      'Delete',
+      t('delete'),
       () => deleteConversation.mutate({ conversationId: conversation.id }),
     );
   };
@@ -310,7 +314,7 @@ export function Sidebar({
     [session?.firstName, session?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || 'Signed in';
+      .join(' ') || t('sidebar:signedIn');
 
   // Dated the way the material it draws on is dated. Read once per
   // mount: the rail is not open across a turn of the year often enough
@@ -508,7 +512,7 @@ export function Sidebar({
         onFocus={() => summonToggle(true)}
         onBlur={() => summonToggle(false)}
         accessibilityRole="button"
-        accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        accessibilityLabel={collapsed ? t('sidebar:expand') : t('sidebar:collapse')}
         testID="sidebar-toggle"
         style={(state) => [
           styles.iconButtonStacked,
@@ -540,7 +544,7 @@ export function Sidebar({
           // along its border, a cut-out panel casts a line. A solid
           // sheet is the opposite case — it needs the rule, because a
           // highlight on an opaque edge is invisible.
-          borderRightColor: drawer ? colors.border : colors.glassRim,
+          borderEndColor: drawer ? colors.border : colors.glassRim,
         },
         style,
       ]}
@@ -550,7 +554,7 @@ export function Sidebar({
       // question history without reading the page first; it is named
       // because a landmark with no name is announced as "navigation"
       // and nothing else.
-      {...landmark('navigation', 'Your questions')}
+      {...landmark('navigation', t('sidebar:yourQuestions'))}
       // Over the page, the rail is the only thing on it: a screen
       // reader that could still reach the thread underneath would be
       // reading a page the finger cannot touch.
@@ -618,7 +622,7 @@ export function Sidebar({
             router.replace('/');
           }}
           accessibilityRole="button"
-          accessibilityLabel="Ask Ansari"
+          accessibilityLabel={t('sidebar:askAnsari')}
           testID="new-chat-button"
           style={(state) => [
             styles.newQuestion,
@@ -650,7 +654,7 @@ export function Sidebar({
               { color: colors.foreground },
             ]}
           >
-            Ask Ansari
+            {t('sidebar:askAnsari')}
           </Animated.Text>
         </PressableScale>
 
@@ -666,7 +670,7 @@ export function Sidebar({
               <PressableScale
                 onPress={() => setSidebarCollapsed(false)}
                 accessibilityRole="button"
-                accessibilityLabel="Search questions"
+                accessibilityLabel={t('sidebar:searchQuestions')}
                 testID="search-button"
                 style={(state) => [
                   styles.iconButtonStacked,
@@ -701,8 +705,8 @@ export function Sidebar({
                 size="compact"
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search"
-                accessibilityLabel="Search questions"
+                placeholder={t('sidebar:search')}
+                accessibilityLabel={t('sidebar:searchQuestions')}
                 onClear={() => setQuery('')}
                 style={styles.searchFieldReset}
               />
@@ -741,9 +745,7 @@ export function Sidebar({
                 <Text
                   style={[styles.emptyText, { color: colors.mutedForeground }]}
                 >
-                  {query.trim()
-                    ? 'Nothing matches that yet.'
-                    : 'Your questions will collect here.'}
+                  {query.trim() ? t('sidebar:noMatch') : t('sidebar:empty')}
                 </Text>
               </View>
             ) : (
@@ -883,7 +885,9 @@ export function Sidebar({
                       <PressableScale
                         onPress={() => confirmDelete(item)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete ${item.title}`}
+                        accessibilityLabel={t('sidebar:deleteThread', {
+                          title: isolateText(item.title),
+                        })}
                         testID={`conversation-actions-${item.id}`}
                         onFocus={() => setActionFocused(item.id)}
                         onBlur={() =>
@@ -929,8 +933,10 @@ export function Sidebar({
                         )
                       }
                       action={{
-                        label: 'Delete',
-                        accessibilityLabel: `Delete ${item.title}`,
+                        label: t('delete'),
+                        accessibilityLabel: t('sidebar:deleteThread', {
+                          title: isolateText(item.title),
+                        }),
                         onPress: () => {
                           setRevealed(null);
                           confirmDelete(item);
@@ -964,7 +970,7 @@ export function Sidebar({
                       { color: colors.mutedForeground },
                     ]}
                   >
-                    Your questions follow you across devices.
+                    {t('sidebar:syncNote')}
                   </Text>
 
                   <PressableScale
@@ -985,7 +991,7 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log out
+                      {t('logOut')}
                     </Text>
                   </PressableScale>
                   <PressableScale
@@ -1000,7 +1006,7 @@ export function Sidebar({
                     <Text
                       style={[styles.deleteText, { color: colors.mutedForeground }]}
                     >
-                      Delete account
+                      {t('sidebar:deleteAccount')}
                     </Text>
                   </PressableScale>
                 </>
@@ -1009,7 +1015,7 @@ export function Sidebar({
                   <Text
                     style={[styles.calloutTitle, { color: colors.foreground }]}
                   >
-                    Keep what you&apos;ve learned
+                    {t('sidebar:keepTitle')}
                   </Text>
                   <Text
                     style={[
@@ -1017,8 +1023,7 @@ export function Sidebar({
                       { color: colors.mutedForeground },
                     ]}
                   >
-                    Sign in and your questions stay with you, with their
-                    sources attached.
+                    {t('sidebar:keepBody')}
                   </Text>
 
                   <PressableScale
@@ -1042,7 +1047,7 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log in
+                      {t('logIn')}
                     </Text>
                   </PressableScale>
                 </>
@@ -1064,19 +1069,19 @@ export function Sidebar({
               <View style={styles.colophonRow}>
                 <View style={styles.colophonLinks}>
                   {footerLink(
-                    'About',
+                    t('about'),
                     () => router.push('/about'),
                     'about-button',
                   )}
                   {separator}
                   {footerLink(
-                    'Terms',
+                    t('terms'),
                     () => router.push('/terms'),
                     'terms-button',
                   )}
                   {separator}
                   {footerLink(
-                    'Privacy',
+                    t('privacy'),
                     () => router.push('/privacy'),
                     'privacy-button',
                   )}
@@ -1092,7 +1097,7 @@ export function Sidebar({
                     { color: withAlpha(colors.mutedForeground, 0.5) },
                   ]}
                 >
-                  © {year} AH · Ansari
+                  {t('sidebar:colophon', { year })}
                 </Text>
               </View>
             </View>
@@ -1118,10 +1123,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
+    start: 0,
     width: SIDEBAR_WIDTH,
     zIndex: 30,
-    borderRightWidth: StyleSheet.hairlineWidth,
+    borderEndWidth: StyleSheet.hairlineWidth,
   },
   // The clip, and everything the rail lays out, one box in from the
   // glass. Wide content keeps its full-width measure at every width the
@@ -1156,7 +1161,7 @@ const styles = StyleSheet.create({
   railToggle: {
     position: 'absolute',
     top: TOGGLE_TOP,
-    right: RAIL_PAD,
+    end: RAIL_PAD,
   },
   expandField: {
     cursor: 'pointer',
@@ -1184,7 +1189,7 @@ const styles = StyleSheet.create({
     // what the glyph leaves over; the hairline correction that used to
     // sit here would now push the plus off centre by the width it was
     // put there to take back.
-    paddingLeft: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
+    paddingStart: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
     ...rounded(RADIUS.sm),
     overflow: 'hidden',
     cursor: 'pointer',
@@ -1219,12 +1224,12 @@ const styles = StyleSheet.create({
   },
   searchNarrow: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: 0,
   },
   searchWide: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
   },
@@ -1273,8 +1278,8 @@ const styles = StyleSheet.create({
     // Even padding: no gutter is held back for the hover control, so a
     // title measures and truncates against the whole row and keeps that
     // measure whether or not the button is showing.
-    paddingLeft: 8,
-    paddingRight: 8,
+    paddingStart: 8,
+    paddingEnd: 8,
     ...rounded(RADIUS.sm),
     cursor: 'pointer',
   },
@@ -1290,7 +1295,7 @@ const styles = StyleSheet.create({
   },
   rowAction: {
     position: 'absolute',
-    right: 4,
+    end: 4,
     width: 24,
     height: 24,
     alignItems: 'center',

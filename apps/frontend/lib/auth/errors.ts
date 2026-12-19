@@ -2,9 +2,13 @@
  * The DELETE answered 401: this device's session was already dead. Either
  * the account is deleted (an earlier confirm committed and its response was
  * lost) or the session ended. The local session has been ended either way.
+ *
+ * `message` is the English text; `copy.key` names it in the catalogue (#499),
+ * and `lib/auth/copy-keys.test.ts` checks the two agree.
  */
 export class AccountSessionEndedError extends Error {
   readonly name = 'AccountSessionEndedError';
+  readonly copy = { key: 'account:errorSessionEnded' } as const;
   constructor() {
     super('Your session has ended.');
   }
@@ -17,7 +21,20 @@ export class AccountSessionEndedError extends Error {
  */
 export class AccountDeleteNotSentError extends Error {
   readonly name = 'AccountDeleteNotSentError';
+  readonly copy = { key: 'account:errorNotSent' } as const;
   constructor() {
     super("We couldn't reach Ansari, so nothing was deleted. Try again.");
+  }
+}
+
+/**
+ * The web has no `localStorage` (a locked-down browser), so a session
+ * cannot be saved. Raised by `lib/auth/store.ts`; the sign-in sheet shows it.
+ */
+export class StorageUnavailableError extends Error {
+  readonly name = 'StorageUnavailableError';
+  readonly copy = { key: 'errors:storageUnavailable' } as const;
+  constructor() {
+    super('Local storage is unavailable; the session cannot be saved.');
   }
 }

@@ -67,8 +67,10 @@ export function useSourcePanelProgress(): SharedValue<number> {
 
 /** How far the page holds its content clear of the panel. */
 export function useSourcePanelInset() {
+  // CSS's logical names, as in `useSidebarInset` (and for the same reason).
+  // The panel exists only on the web (`useSourcePanelPresentation`).
   return useAnimatedStyle(() => ({
-    paddingRight: SOURCE_PANEL_WIDTH * progress.get(),
+    paddingInlineEnd: SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 
@@ -78,7 +80,7 @@ export function useSourcePanelInset() {
  */
 export function useSourcePanelEdge(base: number) {
   return useAnimatedStyle(() => ({
-    right: base + SOURCE_PANEL_WIDTH * progress.get(),
+    insetInlineEnd: base + SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 
