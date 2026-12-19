@@ -96,3 +96,22 @@ No conflict; develop's lockfile had not moved, `pnpm install --frozen-lockfile` 
 whatsapp lint/typecheck/build/test (25 files, 860 passed), api test:coverage (132 files, 2198 passed). Open alerts
 re-fetched: 89 (the two dnspython alerts closed with legacy/whatsapp/uv.lock). Matcher: 89/89 match develop's lockfile,
 68 no longer match the branch's, 21 remain (listed above).
+
+## 2026-12-20: review round 1 (security, relaying main's comment on PR 520)
+
+- @hono/node-server 2.1.5 (SAGA's exact pin) is now overridden: `"@hono/node-server@<2.1.6": "2.1.11"`. Main
+  suggested the parent-scoped key `"@saga-a2ui/mcp>@hono/node-server"`; with it, apps/mcp's guard
+  `test/packaging.test.ts` "no workspace file overrides a SAGA package" fails, because it forbids any mention of
+  `@saga-a2ui` in pnpm-workspace.yaml. The version-range selector follows the existing `@xmldom/xmldom@^0.9.0` entry,
+  overrides no SAGA package, and matches exactly the vulnerable range; the only installed copy in that range was SAGA's.
+  Lockfile effect: 2.1.5's two entries removed, SAGA's mcp snapshot now points at 2.1.11, the override recorded;
+  nothing else moved; frozen install stable. apps/mcp lint/typecheck/test 158 pass (SAGA guards 33-39 included).
+- Reachability, for the record: in SAGA only `@saga-a2ui/mcp/src/server/node/listener.ts` imports @hono/node-server
+  (`getRequestListener`, no websocket), reached only through `@saga-a2ui/react-mcp-stack/server/node`, which apps/mcp
+  never imports. apps/mcp's own server is `createAdaptorServer({fetch: app.fetch})` (2.1.11, no websocket). Note: of
+  the two open alerts only GHSA-qv5m is websocket-specific; GHSA-jpvv (backslash as path separator) applies to any
+  server on that copy, so the override is the closure, not the websocket argument.
+- Alerts: 89/89 match develop's lockfile; 72 no longer match the branch; 17 remain.
+- next.config.ts: in 10.78.2 `@sentry/nextjs`'s root `withSentryConfig` is `deprecatedWithSentryConfig.js`, which
+  warns once and calls the same `config/withSentryConfig` the new import names. Same function, same options.
+- EPIPE test: issue #512, referenced in the PR, not fixed here.
