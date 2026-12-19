@@ -10,9 +10,19 @@
 # setting, update this file in the same PR. See the "Railway service
 # configuration" block in RELEASE.md.
 #
-# The staging `whatsapp` service currently runs the Python service
-# (legacy/whatsapp/railway.toml). Repointing it at this file's Dockerfile is the
-# staging redeploy step of the plan, done with the owner's go-ahead.
+# Which code each environment runs (verified against the dashboard on 2026-12-19):
+#   staging     this Dockerfile. Repointed on 2026-12-15, with #446's merge.
+#   production  this Dockerfile, since the cutover on 2026-12-19 (deployment
+#               87da8caa, pinned to main's 5df843bd). Before that it ran the
+#               Python service in legacy/whatsapp, which answered /whatsapp/v2;
+#               that service is deleted.
+#
+# Watch paths (verified against the dashboard on 2026-12-19): both environments
+# carry the six patterns below. Railway stores each pattern exactly as written,
+# leading slash included, so this file and the dashboard match character for
+# character. Staging listed only `/apps/whatsapp/**` until 2026-12-18, so a push
+# touching only `packages/**` or the lockfile was skipped and the service kept
+# running the old shared code, with no error.
 #
 # Production: this service must run with ENVIRONMENT=production, which is the only
 # environment that answers messages with no prefix. Order of the Meta steps: subscribe
@@ -21,27 +31,32 @@
 # user's plain message on the production number, and users get two answers.
 #
 # One listener on PORT. Railway sets PORT itself: do not set it as a service
-# variable. The public domain's target port is whatever Railway assigns.
+# variable. The public domain's target port is whatever Railway assigns (both
+# environments were assigned 8080, not the Dockerfile's EXPOSE 3200).
 #
-# The Meta callback URL changes with the service: this one answers
-# https://<domain>/whatsapp/v3 (the Python service answered /whatsapp/v2), so the
-# URL in the Meta app's webhook settings must be changed when the service is
-# repointed, and the handshake run again.
+# The Meta callback URL is https://<domain>/whatsapp/v3, in every environment.
+# Production's was changed from /whatsapp/v2 at the cutover on 2026-12-19.
 
 [build]
-builder = "dockerfile"
+# The dashboard reads RAILPACK (Railway's default), not `dockerfile` as the other
+# five railway.toml files spell it. The image is the same either way: a Dockerfile
+# path decides the build. Recorded as the dashboard has it, because this file is
+# the record. The spelling is Railway's schema enum (`RAILPACK`, `DOCKERFILE`, ...),
+# not the lowercase the other files use; those were not checked against their
+# dashboards.
+builder = "RAILPACK"
 dockerfilePath = "apps/whatsapp/Dockerfile"
 watchPatterns = [
-  "apps/whatsapp/**",
+  "/apps/whatsapp/**",
   # The shared config packages are COPYied into this image (see the Dockerfile),
   # so a packages-only change alters the built artifact. Without this pattern
   # the change ships nothing: no rebuild, no deploy, no error.
-  "packages/**",
-  "package.json",
-  "pnpm-lock.yaml",
-  "pnpm-workspace.yaml",
+  "/packages/**",
+  "/package.json",
+  "/pnpm-lock.yaml",
+  "/pnpm-workspace.yaml",
   # The image builds from the repo root, so this file decides what the build can see.
-  ".dockerignore",
+  "/.dockerignore",
 ]
 
 [deploy]

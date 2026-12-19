@@ -1,10 +1,10 @@
 /**
  * Text direction. Python has no test for it; the expected values are what the Python function returned
- * (`tests/fixtures/pythonOracle.ts`).
+ * (`tests/fixtures/expectedOutputs.ts`).
  */
 import { describe, expect, it } from 'vitest';
 import { getLanguageDirectionFromText } from '../src/utils/language';
-import { DIRECTION_CASES, EMPTY_TEXT } from './fixtures/pythonOracle';
+import { DIRECTION_CASES, EMPTY_TEXT } from './fixtures/expectedOutputs';
 
 describe('getLanguageDirectionFromText', () => {
   it.each(DIRECTION_CASES)('%j -> %s', (text, expected) => {
