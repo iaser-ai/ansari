@@ -39,7 +39,7 @@
 
 [build]
 # The dashboard reads RAILPACK (Railway's default), not `dockerfile` as the other
-# five railway.toml files spell it. The image is the same either way: a Dockerfile
+# four railway.toml files spell it. The image is the same either way: a Dockerfile
 # path decides the build. Recorded as the dashboard has it, because this file is
 # the record. The spelling is Railway's schema enum (`RAILPACK`, `DOCKERFILE`, ...),
 # not the lowercase the other files use; those were not checked against their
