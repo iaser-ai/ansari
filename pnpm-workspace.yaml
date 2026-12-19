@@ -53,9 +53,9 @@ overrides:
   "@a2ui/react@0.13.0>@a2ui/markdown-it": "0.2.1"
 
   # Security: @a2ui/markdown-it 0.2.1 (via the SAGA stack, apps/mcp) pins dompurify 3.4.11 exactly, which
-  # GHSA-cg2g-xh64-v4q7 and GHSA-mrv2-3pqr-j5jr affect (fixed in 3.4.17). Drop this once the adapter pins a
-  # patched dompurify.
-  "@a2ui/markdown-it>dompurify": "3.4.17"
+  # GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j affect (all fixed in
+  # 3.5.0). Drop this once the adapter pins a patched dompurify.
+  "@a2ui/markdown-it>dompurify": "3.5.0"
 
   # Security overrides for transitive Dependabot alerts.
   # next@15.5 declares optionalDependencies.sharp ^0.34.3 — GHSA-f88m-g3jw-g9cj, GHSA-wq5f-xc86-pv6w
