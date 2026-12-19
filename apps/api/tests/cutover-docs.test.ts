@@ -239,13 +239,18 @@ describe('the window runbook', () => {
     const block = step3.match(/```bash\n(web_flag\(\) \{[\s\S]*?)```/)?.[1];
     expect(block, 'the web_flag functions are in step 3').toBeDefined();
     // A stub curl stands in for the web domain: "/" serves an index naming one bundle, which holds BUNDLE.
-    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') =>
-      spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
+    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') => {
+      const result = spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
         env: { PATH: process.env.PATH ?? '', BUNDLE: bundle },
         encoding: 'utf8',
-        // A hung shell fails this form instead of blocking the file (#449).
         timeout: 20_000,
       });
+      // A timeout gives status null and empty stdout, which matches the expected
+      // [false, ''] of most forms, so a hung shell must fail here instead (#449).
+      expect(result.error, `${fn} on ${bundle} did not finish`).toBeUndefined();
+      expect(result.signal, `${fn} on ${bundle} was killed`).toBeNull();
+      return result;
+    };
     const forms: Array<[string, 'on' | 'off' | 'neither']> = [
       ['a,MAINTENANCE_MODE:()=>E("true")}', 'on'],
       ['a,MAINTENANCE_MODE:()=>E("True")}', 'on'],
