@@ -820,3 +820,32 @@ too). Pre-existing: unchanged since #262 apart from `paddingStart` and `t()`. Me
 own text can be drawn with a layout wrapped at a narrower measure pass. Fix: `alignSelf: 'stretch'`
 on the title (layout only; exact-width measures). Pinned by `components/AuthSheet.title.test.ts`.
 Frontend vitest 1535/1535 (122 files), tsc clean. The Türkçe "Link" in idb: rows identical in code.
+
+
+## Verify: the PR's head running (2026-12-19)
+
+Not `afx dev`: on the architect's word, the Mac Tower's device checks are the head running. What ran,
+and at which commit:
+- **`8053763c` (the head's app code):** the Android preview build (EAS `d22728e8`, APK 122,962,125
+  bytes) on the Android emulator: the sign-in sheet in English (a fresh launch, then 7 openings in one
+  session, with animations on and again with "Remove animations"), in Urdu and Arabic, and the
+  register face; the title whole every time, centred, the same size as before.
+  https://github.com/iaser-ai/ansari/pull/509#issuecomment-7860403533
+- **`9d4687b5` (the full last check):** the iOS Simulator app (`preview-simulator`), the Android app
+  (`preview`) and Simulator Safari (`expo export -p web`, against staging): disclaimers, the Urdu
+  drawer, field sides, footers, English type on both native builds, all eight languages listed;
+  everything passed except the Android sign-in title, which `8053763c` fixes.
+  https://github.com/iaser-ai/ansari/pull/509#issuecomment-7859620675
+- **`9d4687b5` and `8053763c` differ in app code by one style:** the sign-in title's
+  `alignSelf: 'stretch'` in `components/AuthSheet.tsx` (`git diff 9d4687b5 8053763c`: that line and
+  its comment, its pin test `components/AuthSheet.title.test.ts`, the review file and this thread).
+- No human verify is asked through porch: the owner's own use is the iPhone session, raised as a
+  task after the merge.
+- **The approved head is `5d3967ed`, one commit past `8053763c`:** the legal page's
+  `direction: 'ltr'` now applies on native only (`components/LegalPage.tsx`) and gains a test. The
+  owner saw react-native-web's dev console error, `Invalid style property of "direction"`, on the
+  Terms/Privacy page. On the web, react-native-web was already dropping that style (the `dir="ltr"`
+  attribute keeps the text left to right), and on native the style is the same object as before. So
+  nothing renders differently on any platform, and no build was run of `5d3967ed`. Checks there:
+  tsc clean; frontend 1536/1536 (122 files); the new test fails with the old style.
+- Owner approved PR #509 at `5d3967ed` (2026-12-19 20:44 UTC, relayed by the architect).
