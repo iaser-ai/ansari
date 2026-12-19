@@ -28,3 +28,6 @@
   whatsapp 859; eval 150; frontend 1239; repo-scans 17. porch advanced to pr.
 - Noticed: `.github/workflows/eas-update.yml` is manual-dispatch for apps/frontend only, so merging this
   publishes nothing for the legacy app.
+
+## PR #513, CMAP round 1
+- codex APPROVE, gemini APPROVE. Took gemini's two non-blocking notes: `--no-install` on npx and a 110 s `timeout` on execFileSync in the regression test. Rechecked: fails on develop's package.json, passes with the fix (legacy suite 15/15).

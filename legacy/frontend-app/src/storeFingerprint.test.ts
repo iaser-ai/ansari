@@ -19,10 +19,11 @@ const STORE_FINGERPRINTS = {
 const appRoot = join(__dirname, '..')
 
 function treeFingerprint(platform: keyof typeof STORE_FINGERPRINTS): string {
-  const out = execFileSync('npx', ['expo-updates', 'fingerprint:generate', '--platform', platform], {
+  const out = execFileSync('npx', ['--no-install', 'expo-updates', 'fingerprint:generate', '--platform', platform], {
     cwd: appRoot,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    timeout: 110_000,
   })
   const { hash } = JSON.parse(out) as { hash?: unknown }
   if (typeof hash !== 'string') throw new Error(`fingerprint:generate printed no hash for ${platform}`)
