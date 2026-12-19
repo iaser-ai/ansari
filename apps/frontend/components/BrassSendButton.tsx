@@ -20,6 +20,7 @@ import { useScheme } from '@/hooks/useScheme';
 import { withAlpha } from '@/lib/color';
 import { isHovered } from '@/lib/web';
 import { rounded } from '@/constants/radius';
+import { useT } from '@/lib/i18n';
 
 /**
  * Send: a quiet disc until there is a question, then brass.
@@ -81,6 +82,7 @@ export function BrassSendButton({
   shimmer?: boolean;
   testID?: string;
 }) {
+  const t = useT();
   const dark = useScheme() === 'dark';
   const palette = dark ? colors.dark : colors.light;
   const metal = dark ? brass.dark : brass.light;
@@ -139,7 +141,7 @@ export function BrassSendButton({
       hitSlop={TARGET_SLOP}
       accessibilityRole="button"
       accessibilityLabel={
-        sending ? 'Answer is being prepared' : 'Send question'
+        sending ? t('chat:sending') : t('chat:send')
       }
       accessibilityState={{ disabled: !canSend, busy: sending }}
       testID={testID}
@@ -291,6 +293,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -SIZE / 2,
     bottom: -SIZE / 2,
+    // physical-direction: the glint is light on metal, crossing the disc on
+    // one fixed diagonal; it does not mirror with the interface.
     left: SIZE / 2 - 9,
     width: 18,
   },

@@ -77,6 +77,7 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useT } from '@/lib/i18n';
 
 // The ask is a single move, so the thread must not arrive before the
 // paper has finished clearing. Conversation creation is usually faster
@@ -102,6 +103,7 @@ const PAN_X =
   Platform.OS === 'web' ? ({ touchAction: 'pan-x' } as object) : null;
 export default function HomeScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   // The home screen stays mounted beneath open conversations, so
   // "first prompt sent" state must not strand it: the ambient layer
@@ -152,8 +154,8 @@ export default function HomeScreen() {
   // width, which is what keeps the next one showing at the edge and the
   // shelf reading as something that continues.
   const shelfPad = {
-    paddingLeft: gutter,
-    paddingRight: gutter + 12,
+    paddingStart: gutter,
+    paddingEnd: gutter + 12,
   };
   const chipMax = { maxWidth: Math.min(260, screenWidth - gutter * 2 - 44) };
 
@@ -433,10 +435,10 @@ export default function HomeScreen() {
         // still in hand, so asking again is one tap rather than a modal
         // to clear and a composer to refill.
         const question = variables.data.title ?? '';
-        toast.error("Couldn't start that question", {
-          detail: 'Check your connection and ask again.',
+        toast.error(t('home:startFailed'), {
+          detail: t('home:startFailedDetail'),
           action: question
-            ? { label: 'Try again', onPress: () => ask(question) }
+            ? { label: t('tryAgain'), onPress: () => ask(question) }
             : undefined,
         });
       },
@@ -521,11 +523,8 @@ export default function HomeScreen() {
       <View style={styles.flex} {...screenLandmark}>
         {Platform.OS === 'web' && (
           <Head>
-            <title>Ansari · Ask about the Qur&apos;an and Sunnah</title>
-            <meta
-              name="description"
-              content="Ask Ansari about the Qur'an and Sunnah. Every answer cites its sources, so you can open the original text and verify."
-            />
+            <title>{t('home:pageTitle')}</title>
+            <meta name="description" content={t('home:pageDescription')} />
           </Head>
         )}
         {/* Desktop keeps its navigation in the rail, which stays put
@@ -544,14 +543,14 @@ export default function HomeScreen() {
               // The disc stands on the same line as the first word of an
               // answer, so it takes the page's gutter rather than a
               // margin of its own.
-              { top: insets.top + CHROME_TOP, left: gutter, right: gutter },
+              { top: insets.top + CHROME_TOP, start: gutter, end: gutter },
               heroFade,
             ]}
             pointerEvents={asking ? 'none' : 'box-none'}
           >
             <GlassCircleButton
               onPress={openSidebarDrawer}
-              accessibilityLabel="Menu"
+              accessibilityLabel={t('menu')}
               testID="menu-button"
             >
               <Feather name="menu" size={19} color={colors.foreground} />
@@ -654,7 +653,7 @@ export default function HomeScreen() {
                     { color: colors.greetingInk },
                   ]}
                 >
-                  Welcome, seeker of knowledge
+                  {t('home:greeting')}
                 </Text>
               </Animated.View>
             </Pressable>
@@ -745,7 +744,7 @@ export default function HomeScreen() {
                   // for the thread's, and the thread's asks for a
                   // follow-up: matching the words here means the route
                   // change doesn't rewrite them.
-                  placeholder={asking ? 'Ask a follow-up…' : undefined}
+                  placeholder={asking ? t('chat:askFollowUp') : undefined}
                   // The empty page's one live control: the brass catches
                   // the light once, after the greeting has settled, and
                   // never again.
@@ -778,7 +777,7 @@ export default function HomeScreen() {
                   <Text
                     style={[styles.footer, { color: colors.mutedForeground }]}
                   >
-                    Verify results with scholars.
+                    {t('home:verifyWithScholars')}
                   </Text>
                 </Animated.View>
               )}
@@ -837,7 +836,7 @@ export default function HomeScreen() {
             pointerEvents="none"
           >
             <Text style={[styles.footer, { color: colors.mutedForeground }]}>
-              Verify results with scholars.
+              {t('home:verifyWithScholars')}
             </Text>
           </Animated.View>
         )}
@@ -994,8 +993,8 @@ const styles = StyleSheet.create({
   },
   chrome: {
     position: 'absolute',
-    left: 18,
-    right: 18,
+    start: 18,
+    end: 18,
     zIndex: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1123,8 +1122,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingVertical: 7,
-    paddingLeft: 38,
-    paddingRight: 16,
+    paddingStart: 38,
+    paddingEnd: 16,
     cursor: 'pointer',
   },
   lineText: {
@@ -1140,7 +1139,7 @@ const styles = StyleSheet.create({
   // clear of the centered composition.
   footerDesktop: {
     position: 'absolute',
-    right: 0,
+    end: 0,
     bottom: 18,
     alignItems: 'center',
   },
@@ -1161,8 +1160,8 @@ const styles = StyleSheet.create({
   // so the card keeps its width and both edges at the hand-off.
   liftLayer: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     alignItems: 'center',
   },
   lift: {

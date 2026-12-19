@@ -187,11 +187,11 @@ const styles = StyleSheet.create({
   // Parked just past the right edge, travelling with the row.
   actionSlot: {
     position: 'absolute',
-    left: '100%',
+    start: '100%',
     top: 0,
     bottom: 0,
     width: ACTION_WIDTH,
-    paddingLeft: 6,
+    paddingStart: 6,
     paddingVertical: 1,
   },
   action: {

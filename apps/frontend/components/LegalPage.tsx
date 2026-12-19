@@ -15,6 +15,7 @@ import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { useScreenLandmark } from '@/hooks/useScreenLandmark';
 import { fonts } from '@/constants/colors';
+import { textEnd } from '@/constants/text-align';
 import {
   answerLeading,
   answerSize,
@@ -36,6 +37,7 @@ import {
   Para,
   Section,
 } from '@/components/ReadingPage';
+import { useT } from '@/lib/i18n';
 
 // The same single settle the About page makes — see `app/about.tsx`.
 const PAGE_ENTER = FadeIn.duration(DURATION.enter)
@@ -43,6 +45,7 @@ const PAGE_ENTER = FadeIn.duration(DURATION.enter)
   .reduceMotion(ReduceMotion.System);
 
 function Inline({ part }: { part: LegalInline }) {
+  const t = useT();
   if (typeof part === 'string') return <>{part}</>;
   if (part.kind === 'link') {
     return (
@@ -54,7 +57,7 @@ function Inline({ part }: { part: LegalInline }) {
   return (
     <InlineLink
       onPress={() => openEmail(part.address)}
-      label={`Email ${part.address}`}
+      label={t('about:emailAddress', { address: part.address })}
     >
       {part.address}
     </InlineLink>
@@ -163,6 +166,7 @@ export function LegalPage({
 }) {
   const colors = useColors();
   const screenLandmark = useScreenLandmark();
+  const t = useT();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -244,8 +248,8 @@ export function LegalPage({
               styles.header,
               {
                 top: chromeTop,
-                left: phoneGutter(width),
-                right: phoneGutter(width),
+                start: phoneGutter(width),
+                end: phoneGutter(width),
               },
             ]}
             pointerEvents="box-none"
@@ -254,7 +258,7 @@ export function LegalPage({
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
               <Feather
                 name="chevron-left"
@@ -339,8 +343,8 @@ const styles = StyleSheet.create({
   },
   listMarker: {
     minWidth: 17,
-    marginRight: 9,
-    textAlign: 'right',
+    marginEnd: 9,
+    textAlign: textEnd,
     fontFamily: fonts.prose,
   },
   listContent: {

@@ -1,0 +1,77 @@
+I'll verify the spec's claims against the actual codebase before judging.I read the spec from disk and verified its load-bearing claims against the tree (legacy catalogues, `AnswerProse.tsx`, `public/index.html`, `package.json`, the preferences route, RN 0.88 style types, AsyncStorage's web backend).
+
+## What holds up
+
+Verified accurate, and several of these are the kind of claim specs usually get wrong:
+
+- **Structure** — all eleven template headings, in template order, plus two appendices. No departure.
+- `@react-native-async-storage/async-storage@2.2.0` is already a dependency, and its web backend (`lib/module/AsyncStorage.js`) is plain `window.localStorage` with **no key prefix** — so the pre-paint inline script in `index.html` can read `ansari-language` directly. That claim is sound, and it's the kind that usually isn't.
+- `PUT /api/v2/preferences` **merges** (`for (const [key, value] of ...) setPreference(...)`, route.ts:60-62) rather than replacing the map, so `PUT {language}` cannot clobber other preference keys. The "no apps/api change" constraint holds.
+- RN 0.88 `TextStyle.textAlign` does accept `'start' | 'end'` (`types_DEPRECATED/.../StyleSheetTypes.d.ts:619-627`), so "textAlign becomes start-relative" is literally implementable, not just aspirational.
+- Legacy gaps are real: Urdu `login.json` has exactly the 6 missing keys named; French `common.json` has `promptPlaceholder: "Salam, Message Ansari..."`, `information`, `version` equal to English; `selectLanguage` and both `cantChangeLanguageWhileAnsariWritingAlert*` keys exist.
+- Appendix B's English-side mappings match the new app's actual copy ("Log in", "Log out", `AuthSheet.tsx:420` `'Welcome back'`).
+- Physical-direction count is the right order of magnitude (my crude grep: 39 line-start `left:`/`right:` + 28 physical padding/margin/border/radius, before inline objects and `textAlign`).
+- `expo-updates` is present, so `reloadAsync` exists; `index.html` confirms `web.output: "single"`.
+
+## Issues
+
+### 1. `AnswerProse` already hand-flips by answer direction — Current State says otherwise, and the plan will double-flip (blocking)
+
+Current State says "An answer's bullets, list numbers, quote rule and pill row are laid out by the interface's direction." That is **false for bullets and the quote rule today**:
+
+- `AnswerProse.tsx:615-616` — `rtl ? styles.quoteRtl : styles.quote` and `rtl ? {borderRightColor} : {borderLeftColor}`
+- `AnswerProse.tsx:1175-1184` — `quote: {borderLeftWidth, paddingLeft}` / `quoteRtl: {borderRightWidth, paddingRight}`
+- `AnswerProse.tsx:1164-1171` — `listMarkerRtl: {flexDirection: 'row-reverse', marginRight: 0, marginLeft: 9, textAlign: 'left'}`
+
+So part of the Stage 2 outcome already exists, keyed to the answer's own direction. Two consequences the spec does not address:
+
+- **Double flip.** If the answer container pins `direction: 'rtl'` (Stage 2) *and* these ternaries stay, an RTL answer flips twice and lands back LTR. The spec must say the existing `*Rtl` variants and `row-reverse` are **replaced by** the container pin. The allowlist line "the answer's own direction pins" is ambiguous between "keep the ternaries" and "pin the container", and keeping both is exactly the bug.
+- **Stage 1 verification hole.** `pinDirection` already sets `dir={direction}` on the web (`AnswerProse.tsx:183`). Converting answer-internal `paddingLeft`→`paddingStart` in Stage 1 therefore changes the rendering of **Arabic answers in the English interface** — which exist today — before any container pin is in place. The "no visible change in English" criterion screenshots English screens only, so it cannot catch this. Fix: add "an Arabic answer in the English interface, before/after" to the Stage 1 screenshot set (web + iOS + Android), or exempt answer-internal styles from Stage 1 and convert them together with the Stage 2 container pin.
+
+### 2. Appendix B class "A" reuse is unreviewed and at least one entry is demonstrably wrong (blocking)
+
+The provenance check as written ("each `legacy` entry's value equals the cited legacy key's value") verifies *copying*, not *meaning* — it is tautological for quality. Only class **B** entries get reviewer confirmation; class **A** ships unreviewed on the strength of "same words". But "same words" was judged from the English side, and the legacy *translations* are not always faithful to the legacy English:
+
+- `login.title` English is "Welcome Back", but `ar/login.json:2` is `"تسجيل الدخول"` ("Sign in") and `ur/login.json:2` is `"لاگ ان"` ("Log in").
+- `ar/common.json:57` `login` is also `"تسجيل الدخول"`.
+
+So the A-mapping "Welcome back | `login.title`" gives an Arabic sign-in sheet whose **title and primary button read identically**, where English reads "Welcome back" / "Log in". That violates the owner's requirement that nothing unreviewed reaches readers, via the one path the spec exempts from review. Fix: put the A table into the Appendix A review too (it's 19 rows), or require a back-translation spot-check per language for A entries, and demote `login.title` to draft.
+
+Related, same table: `common.authorizedFooterText` → "Verify results with scholars." The Arabic value is `"يمكن لأنصاري أن يرتكب أخطاء. يُنصح بالتشاور مع عالم إسلامي مؤهل."` — roughly three times the English's length, in a caption slot. The Arabic success criteria contain no clipping check (only Stage 3 Tamil gets one). Add "no clipped text at phone width" to the Arabic criteria, since B-class reuse systematically imports longer strings.
+
+### 3. One new English string de-offers all eight languages, silently (should be addressed)
+
+"A language is offered only when it has no `draft` entries left" + "a stored value that is not an offered code is ignored" means a future, unrelated PR that adds a single user-facing string instantly makes every non-English language unoffered — and every reader who chose Arabic silently reverts to English, losing their setting. The spec covers additions made *within this work* ("any string the plan's inventory adds joins the list") but not after it. Name the post-launch rule: either a bounded per-key English fallback for keys added after a language was offered (keeping the language offered), or a release gate that blocks merging a new English string until the drafts clear. Also: if a stored-but-now-unoffered code is ignored, say whether the stored value is *kept* (so the language returns when the drafts clear) or overwritten.
+
+### 4. Smaller gaps and nits
+
+- **Selector with one language.** Until the Arabic review lands, only English is offered. What does the "Language" control show — a one-item sheet, or is it hidden? Unspecified, and it is the likely shipped state of Stage 2. Say so explicitly, including that Stage 2 may ship with Arabic reachable only behind the dev flag.
+- **Pre-paint script hardening.** The inline script reads `localStorage` — which `lib/auth/store.ts:11-15` flags as a known XSS gap (#264) — and writes `lang`/`dir`. Require it to validate against a literal code list inside the script before use. Cheap, one line.
+- **Criterion 16 wording.** "Language font faces are absent from the web bundle while English is active" is not testable as written — a declared-but-unused `@font-face` is still in the static export, it just isn't fetched. Reword to "not fetched".
+- **Native binary bloat mitigation doesn't mitigate.** "Load per active language" fixes load time, not IPA/APK size: ar/ur/ta faces at four weights plus a display weight ship to every user. Budget the number and say whether it is acceptable.
+- **Search case-folding.** `Sidebar.tsx:257-262` uses `toLocaleLowerCase()` with no locale, so it follows the *host*, not the interface language. With Turkish offered, dotted/dotless I makes search behave inconsistently. State whether search folding is locale-invariant or follows the interface locale.
+- **`accessibilityLanguage` (Open Question 9)** is filed as nice-to-know, but an Arabic interface read aloud by an English VoiceOver voice is a broken experience for precisely this feature's audience. Worth promoting to "important" with a recommendation (set it on screen containers), even if the answer is "follow-up".
+
+## What could be cut
+
+**The account sync.** The pending flag, the PUT retry, the read-at-sign-in adoption, last-write-wins and the deferred-reload rule account for roughly a quarter of the Desired State and 8 of the 23 test scenarios. What a reader loses by cutting it: on a second device they pick their language once. Given that native direction changes from the account are deferred to next launch anyway — so the sync's benefit arrives a relaunch late — this is the clearest candidate for a follow-up, or for reduction to write-on-change plus read-at-sign-in with no pending flag. Worth the architect's explicit decision rather than carrying it by default.
+
+Everything else earns its place; the bidi isolation, the `ac-language` migration (the shared bundle id makes it genuinely valuable) and the dev flag are all small and load-bearing.
+
+This is a strong spec — unusually well-grounded in the actual tree, and the staging is right. The blocking items are small edits, not rework.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Well-grounded, well-staged spec with two verified defects: AnswerProse already hand-flips by answer direction (misstated Current State, double-flip risk, Stage 1 screenshots can't catch the regression), and Appendix B's unreviewed class-A reuse is demonstrably wrong for `login.title` in ar/ur.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- `AnswerProse.tsx:615-616,1164-1184` already flips quote rule and list markers by the answer's own direction; Current State says the interface lays them out. Stage 2's container pin would double-flip unless the spec says the existing `*Rtl`/`row-reverse` variants are replaced by it.
+- Stage 1's "no visible change" is verified in English only, but `pinDirection` already sets `dir` on the web, so converting answer-internal styles to logical changes Arabic answers in the English interface at Stage 1. Add an Arabic-answer before/after to the Stage 1 screenshot set, or defer answer-internal conversion to Stage 2.
+- Appendix B class A entries bypass reviewer confirmation, and `login.title` is `"تسجيل الدخول"`/`"لاگ ان"` ("Sign in"/"Log in") against new English "Welcome back" — identical to `common.login` in Arabic. The provenance check verifies copying, not meaning. Review the A table too, or demote the entry.
+- `common.authorizedFooterText` reuse imports an Arabic string ~3x the new English's length into a caption slot; the Arabic success criteria have no clipping check (only Stage 3 Tamil does).
+- "Offered only when no drafts" has no post-launch rule: one new English string in a later PR de-offers all eight languages and silently reverts every reader to English. Specify the fallback or the release gate, and whether an ignored stored code is kept or overwritten.
+- Unspecified: what the Language control shows when only English is offered — the likely shipped state of Stage 2.
+- Pre-paint inline script should validate the stored code against a literal list before writing `lang`/`dir` (localStorage is a known XSS gap per `lib/auth/store.ts:11-15`).
+- Consider cutting the `/v2/preferences` sync (pending flag, retry, adoption, LWW) to a follow-up — ~25% of the Desired State and 8 of 23 scenarios, for a benefit that native defers to next launch anyway.

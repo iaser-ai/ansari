@@ -53,19 +53,66 @@ export type AuthEndpoint =
   | 'reset-password';
 
 /**
+ * The catalogue key of an auth failure's text (#499). Named here as string
+ * literals: this module imports nothing from the app (see the top), and the
+ * screens that show it pass `key` to `t`, so `tsc` checks each one exists.
+ * `lib/auth/copy-keys.test.ts` checks that each key's English is the
+ * `message` the same error carries.
+ */
+export type AuthCopyKey =
+  | 'auth:banned'
+  | 'auth:providerEmailTaken'
+  | 'auth:providerRefused'
+  | 'auth:resetEmailFailed'
+  | 'auth:resetFailed'
+  | 'auth:serverEmailTaken'
+  | 'auth:serverInvalidEmail'
+  | 'auth:serverInvalidEmailOrPassword'
+  | 'auth:serverInvalidResetToken'
+  | 'auth:serverInvalidToken'
+  | 'auth:serverPasswordTooLong'
+  | 'auth:serverPasswordTooShort'
+  | 'auth:serverTokenExpired'
+  | 'auth:serverUserExists'
+  | 'auth:serverUserExistsUseAnother'
+  | 'auth:sessionEnded'
+  | 'auth:signInFailed'
+  | 'auth:signOutFailed'
+  | 'auth:signUpFailed'
+  | 'auth:tooMany'
+  | 'auth:unavailable'
+  | 'auth:unreachable';
+
+/** What a screen shows for an auth failure, in the interface's language. */
+export type AuthCopy = { key: AuthCopyKey; params?: { provider: string } };
+
+/**
  * A human-readable auth failure. `status` is the HTTP status, or 0 when no
  * usable response arrived (network failure, unexpected body); `endpoint`
  * says which call failed, so a caller can tell "this password no longer
  * verifies" (401 from sign-in) from everything transient.
+ *
+ * `message` is the English text, as it always was. `copy`, when set, names
+ * the same text in the catalogue; a screen shows `t(copy.key, copy.params)`
+ * and falls back to `message` when there is none (a server message this
+ * client does not know).
  */
 export class AuthError extends Error {
   readonly name = 'AuthError';
   readonly status: number;
   readonly endpoint: AuthEndpoint;
-  constructor(message: string, status: number, endpoint: AuthEndpoint, cause?: unknown) {
+  readonly copy?: AuthCopy;
+  constructor(
+    message: string,
+    status: number,
+    endpoint: AuthEndpoint,
+    cause?: unknown,
+    copy?: AuthCopy,
+  ) {
     super(message, cause === undefined ? undefined : { cause });
     this.status = status;
     this.endpoint = endpoint;
+    if (copy) this.copy = copy;
   }
 }
 
@@ -79,6 +126,58 @@ export const INVALID_RESET_TOKEN_MESSAGE = 'Invalid or expired reset token';
 const UNREACHABLE = "Couldn't reach Ansari. Check your connection and try again.";
 const UNAVAILABLE = 'Sign-in is unavailable right now. Please try again shortly.';
 const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
+
+/** Each fixed copy's English, by its catalogue key. */
+const FIXED = {
+  'auth:tooMany': TOO_MANY,
+  'auth:unavailable': UNAVAILABLE,
+  'auth:unreachable': UNREACHABLE,
+  'auth:signInFailed': 'Could not sign you in. Please try again.',
+  'auth:signUpFailed': 'Could not create your account. Please try again.',
+  'auth:sessionEnded': 'Your session has ended. Please sign in again.',
+  'auth:signOutFailed': 'Could not sign you out.',
+  'auth:resetEmailFailed': 'Could not send the reset email. Please try again.',
+  'auth:resetFailed': 'Could not reset your password. Please try again.',
+} as const satisfies Partial<Record<AuthCopyKey, string>>;
+
+type FixedKey = keyof typeof FIXED;
+
+/**
+ * The server messages a screen may show translated (#499): better-auth's
+ * email-flow codes and apps/auth's own. A message is translated only when
+ * BOTH its code and its exact English are listed: a server whose wording
+ * changes is shown as it speaks, in English, never under a key whose text
+ * says something else. apps/auth/tests/frontend-client.test.ts pins the
+ * ones apps/auth actually serves.
+ */
+export const SERVER_COPY: readonly { code: string; message: string; key: AuthCopyKey }[] = [
+  { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password', key: 'auth:serverInvalidEmailOrPassword' },
+  // apps/auth's one answer for a taken or reserved address (EMAIL_TAKEN_MESSAGE).
+  { code: 'USER_ALREADY_EXISTS', message: 'An account with this email already exists', key: 'auth:serverEmailTaken' },
+  { code: 'USER_ALREADY_EXISTS', message: 'User already exists.', key: 'auth:serverUserExists' },
+  {
+    code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+    message: 'User already exists. Use another email.',
+    key: 'auth:serverUserExistsUseAnother',
+  },
+  { code: 'PASSWORD_TOO_SHORT', message: 'Password too short', key: 'auth:serverPasswordTooShort' },
+  { code: 'PASSWORD_TOO_LONG', message: 'Password too long', key: 'auth:serverPasswordTooLong' },
+  { code: 'INVALID_EMAIL', message: 'Invalid email', key: 'auth:serverInvalidEmail' },
+  // apps/auth's INVALID_RESET_TOKEN_MESSAGE, under better-auth's code.
+  { code: 'INVALID_TOKEN', message: INVALID_RESET_TOKEN_MESSAGE, key: 'auth:serverInvalidResetToken' },
+  { code: 'INVALID_TOKEN', message: 'Invalid token', key: 'auth:serverInvalidToken' },
+  { code: 'TOKEN_EXPIRED', message: 'Token expired', key: 'auth:serverTokenExpired' },
+  // The admin plugin's default ban message, which apps/auth keeps.
+  {
+    code: 'BANNED_USER',
+    message: 'You have been banned from this application. Please contact support if you believe this is an error.',
+    key: 'auth:banned',
+  },
+];
+
+function fixedError(key: FixedKey, status: number, endpoint: AuthEndpoint, cause?: unknown): AuthError {
+  return new AuthError(FIXED[key], status, endpoint, cause, { key });
+}
 
 const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
 
@@ -113,19 +212,26 @@ function providerError(error: unknown, provider: ProviderName): AuthError {
   const endpoint: AuthEndpoint = 'sign-in-social';
   if (!(error instanceof ApiError)) {
     // No response, or a 200 of the wrong shape.
-    return new AuthError(providerCopy.unreachable, 0, endpoint, error);
+    return new AuthError(providerCopy.unreachable, 0, endpoint, error, { key: 'auth:unreachable' });
   }
   const { status } = error;
   const code = errorCode(error.data);
-  if (status === 429) return new AuthError(providerCopy.tooMany, status, endpoint);
-  if (status >= 500) return new AuthError(providerCopy.unreachable, status, endpoint);
+  if (status === 429) {
+    return new AuthError(providerCopy.tooMany, status, endpoint, undefined, { key: 'auth:tooMany' });
+  }
+  if (status >= 500) {
+    return new AuthError(providerCopy.unreachable, status, endpoint, undefined, { key: 'auth:unreachable' });
+  }
   if (status === 401 && code === 'OAUTH_LINK_ERROR') {
-    return new AuthError(providerCopy.emailTaken, status, endpoint);
+    return new AuthError(providerCopy.emailTaken, status, endpoint, undefined, { key: 'auth:providerEmailTaken' });
   }
   if (status === 403 && code === 'BANNED_USER') {
-    return new AuthError(providerCopy.banned, status, endpoint);
+    return new AuthError(providerCopy.banned, status, endpoint, undefined, { key: 'auth:banned' });
   }
-  return new AuthError(providerCopy.refused(provider), status, endpoint);
+  return new AuthError(providerCopy.refused(provider), status, endpoint, undefined, {
+    key: 'auth:providerRefused',
+    params: { provider: PROVIDER_LABEL[provider] },
+  });
 }
 
 /**
@@ -182,15 +288,19 @@ function serverMessage(data: unknown): string | undefined {
   return typeof message === 'string' && message.trim() ? message : undefined;
 }
 
-function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: string): AuthError {
+function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey): AuthError {
   if (error instanceof ApiError) {
-    if (error.status === 429) return new AuthError(TOO_MANY, 429, endpoint);
-    if (error.status >= 500) return new AuthError(UNAVAILABLE, error.status, endpoint);
-    return new AuthError(serverMessage(error.data) ?? fallback, error.status, endpoint);
+    if (error.status === 429) return fixedError('auth:tooMany', 429, endpoint);
+    if (error.status >= 500) return fixedError('auth:unavailable', error.status, endpoint);
+    const message = serverMessage(error.data);
+    if (message === undefined) return fixedError(fallback, error.status, endpoint);
+    const code = errorCode(error.data);
+    const known = SERVER_COPY.find((entry) => entry.code === code && entry.message === message);
+    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key });
   }
   // No response (fetch threw) or a body of the wrong shape (ZodError,
   // ResponseParseError): nothing the account did, so status 0.
-  return new AuthError(UNREACHABLE, 0, endpoint, error);
+  return fixedError('auth:unreachable', 0, endpoint, error);
 }
 
 export interface AuthApiOptions {
@@ -250,7 +360,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         return toSession(raw);
       } catch (error) {
-        throw toAuthError(error, 'sign-in', 'Could not sign you in. Please try again.');
+        throw toAuthError(error, 'sign-in', 'auth:signInFailed');
       }
     },
 
@@ -269,7 +379,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         return toSession(raw, input);
       } catch (error) {
-        throw toAuthError(error, 'sign-up', 'Could not create your account. Please try again.');
+        throw toAuthError(error, 'sign-up', 'auth:signUpFailed');
       }
     },
 
@@ -353,7 +463,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         return authTokenSchema.parse(raw).token;
       } catch (error) {
-        throw toAuthError(error, 'token', 'Your session has ended. Please sign in again.');
+        throw toAuthError(error, 'token', 'auth:sessionEnded');
       }
     },
 
@@ -366,7 +476,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         signOutSchema.parse(raw);
       } catch (error) {
-        throw toAuthError(error, 'sign-out', 'Could not sign you out.');
+        throw toAuthError(error, 'sign-out', 'auth:signOutFailed');
       }
     },
 
@@ -382,7 +492,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         throw toAuthError(
           error,
           'request-password-reset',
-          'Could not send the reset email. Please try again.',
+          'auth:resetEmailFailed',
         );
       }
     },
@@ -396,7 +506,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         authStatusSchema.parse(raw);
       } catch (error) {
-        throw toAuthError(error, 'reset-password', 'Could not reset your password. Please try again.');
+        throw toAuthError(error, 'reset-password', 'auth:resetFailed');
       }
     },
   };

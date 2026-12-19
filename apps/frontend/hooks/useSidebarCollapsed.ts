@@ -97,8 +97,15 @@ export function sidebarWidthAt(p: number) {
  * rail's edge rather than jumping once it has arrived.
  */
 export function useSidebarInset() {
+  // Written with CSS's logical names, not `paddingStart` / `start`: on the
+  // web Reanimated writes an animated style straight to the element, without
+  // react-native-web's renaming, and `paddingStart` is no CSS property. Only
+  // the web applies these two today (every caller gates them on `desktop`,
+  // which is web-only; native is phone-only). Were native to apply them,
+  // Reanimated passes the names through unchanged and Fabric resolves them
+  // by the layout direction: `hooks/animated-logical.test.ts`.
   return useAnimatedStyle(() => ({
-    paddingLeft: sidebarWidthAt(progress.get()),
+    paddingInlineStart: sidebarWidthAt(progress.get()),
   }));
 }
 
@@ -109,7 +116,7 @@ export function useSidebarInset() {
  */
 export function useSidebarEdge() {
   return useAnimatedStyle(() => ({
-    left: sidebarWidthAt(progress.get()),
+    insetInlineStart: sidebarWidthAt(progress.get()),
   }));
 }
 

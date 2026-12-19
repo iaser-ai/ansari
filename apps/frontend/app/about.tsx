@@ -17,6 +17,7 @@ import { useColors } from '@/hooks/useColors';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { fonts } from '@/constants/colors';
+import { textEnd } from '@/constants/text-align';
 import {
   barContentTop,
   headerBarHeight,
@@ -46,6 +47,7 @@ import {
   Section,
   SectionHeading,
 } from '@/components/ReadingPage';
+import { Trans, useT } from '@/lib/i18n';
 
 const FEEDBACK_EMAIL = 'feedback@ansari.chat';
 const DOCS_URL = 'https://docs.ansari.chat/';
@@ -79,13 +81,18 @@ function FeaturedEntry({
   desktop: boolean;
 }) {
   const colors = useColors();
+  const t = useT();
   const month = featuredMonth(item.date);
   return (
     <Pressable
       onPress={() => openExternalLink(item.href)}
       accessibilityRole="link"
-      accessibilityLabel={`${item.title}. ${item.venue}. ${month}.`}
-      accessibilityHint="Opens in a new tab"
+      accessibilityLabel={t('about:featuredLabel', {
+        title: item.title,
+        venue: item.venue,
+        month,
+      })}
+      accessibilityHint={t('about:opensInNewTab')}
       style={(state) => [
         styles.entry,
         !first && [styles.entryRuled, { borderTopColor: colors.border }],
@@ -124,7 +131,7 @@ function FeaturedEntry({
                 { color: withAlpha(colors.foreground, 0.72) },
               ]}
             >
-              {item.venue} · {month}
+              {t('about:featuredVenueMonth', { venue: item.venue, month })}
             </Text>
             <Text
               style={[
@@ -138,6 +145,22 @@ function FeaturedEntry({
         </>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * The feedback address as a link, for a paragraph's `<0>` tag: `Trans`
+ * gives it the address as its children.
+ */
+function FeedbackLink({ children }: { children?: React.ReactNode }) {
+  const t = useT();
+  return (
+    <InlineLink
+      onPress={() => openEmail(FEEDBACK_EMAIL)}
+      label={t('about:emailAddress', { address: FEEDBACK_EMAIL })}
+    >
+      {children}
+    </InlineLink>
   );
 }
 
@@ -158,6 +181,7 @@ function FeaturedEntry({
  */
 export default function AboutScreen() {
   const colors = useColors();
+  const t = useT();
   const screenLandmark = useScreenLandmark();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
@@ -177,11 +201,8 @@ export default function AboutScreen() {
     <>
       {Platform.OS === 'web' && (
         <Head>
-          <title>About Ansari · How it answers, and who builds it</title>
-          <meta
-            name="description"
-            content="Ansari is a free, open-source assistant that answers from the Qur'an and Sunnah and cites its sources. How it works, how it has been checked, who builds it, and what has been written about it."
-          />
+          <title>{t('about:pageTitle')}</title>
+          <meta name="description" content={t('about:pageDescription')} />
         </Head>
       )}
 
@@ -227,113 +248,72 @@ export default function AboutScreen() {
                   { color: withAlpha(colors.foreground, 0.78) },
                 ]}
               >
-                An assistant for understanding Islam and practising it better.
-                It answers from the Qur&apos;an and the Sunnah, and shows you
-                what it drew on.
+                {t('about:lead')}
               </Text>
             </View>
 
-            <Section title="What Ansari is" desktop={desktop}>
+            {/* Each paragraph is one catalogue entry; its links are the
+                entry's indexed tags (`<0>…</0>`), so a translation can move
+                them within its own sentence. */}
+            <Section title={t('about:sectionWhat')} desktop={desktop}>
               <Para desktop={desktop} first>
-                Ansari answers questions about Islam. Ask it about a verse, a
-                hadith, a du&apos;a for a particular moment, or a point of fiqh,
-                and it replies from the Qur&apos;an and the Sunnah and cites
-                what it used, so you can open the original text and read it
-                yourself. The name means &ldquo;helper&rdquo; in Arabic.
+                {t('about:whatIs')}
               </Para>
             </Section>
 
-            <Section title="How it answers" desktop={desktop}>
+            <Section title={t('about:sectionHowAnswers')} desktop={desktop}>
               <Para desktop={desktop} first>
-                It is not a general chatbot with an Islamic manner. Before
-                Ansari writes anything it searches the Qur&apos;an and the
-                hadith collections and answers out of what it finds, which is
-                what keeps it from inventing a verse or a narration. It stays on
-                Islamic topics rather than ranging wherever a question leads.
+                {t('about:howAnswersNotChatbot')}
               </Para>
+              <Para desktop={desktop}>{t('about:howAnswersNotScholar')}</Para>
+            </Section>
+
+            <Section title={t('about:sectionChecked')} desktop={desktop}>
+              <Para desktop={desktop} first>
+                {t('about:checkedBenchmarks')}
+              </Para>
+              <Para desktop={desktop}>{t('about:checkedByHand')}</Para>
               <Para desktop={desktop}>
-                It is also not a scholar, and is not meant to stand in for one.
-                Read an answer as a pointer to the sources beneath it, and take
-                anything consequential to someone qualified to rule on it.
+                <Trans
+                  t={t}
+                  i18nKey="about:checkedCanBeWrong"
+                  values={{ email: FEEDBACK_EMAIL }}
+                  components={[<FeedbackLink key="email" />]}
+                />
               </Para>
             </Section>
 
-            <Section title="How it has been checked" desktop={desktop}>
+            <Section title={t('about:sectionWho')} desktop={desktop}>
               <Para desktop={desktop} first>
-                BATIK, a hundred-question test of Islamic knowledge drawn from
-                the first 2,500 questions readers actually asked, is the
-                standing measure, and Ansari now answers all of it correctly. It
-                has sat the final exams of two Darul Qasim courses, on the
-                Qur&apos;an and on theology, with no access to the course
-                materials, and scored around eighty per cent on each. Before one
-                Ramadan a panel rated thirty-four answers across fiqh,
-                spirituality, Qur&apos;an and sira at 4.4 out of 5, and found
-                nothing fabricated among them.
-              </Para>
-              <Para desktop={desktop}>
-                More than 2,500 real conversations have been read by hand. Nine
-                answers were uncertain enough to send to scholars, who judged
-                eight of them correct; the one it got wrong was a knotty
-                question of inheritance.
-              </Para>
-              <Para desktop={desktop}>
-                So Ansari can be wrong, and it is better to assume it might be.
-                If an answer looks off, tell it you want to flag the answer and
-                a person will read the conversation. You can also write to{' '}
-                <InlineLink
-                  onPress={() => openEmail(FEEDBACK_EMAIL)}
-                  label={`Email ${FEEDBACK_EMAIL}`}
-                >
-                  {FEEDBACK_EMAIL}
-                </InlineLink>
-                .
+                <Trans
+                  t={t}
+                  i18nKey="about:builds"
+                  components={[
+                    <InlineLink key="backend" onPress={() => openExternalLink(BACKEND_URL)} />,
+                    <InlineLink key="frontend" onPress={() => openExternalLink(FRONTEND_URL)} />,
+                    <InlineLink key="project" onPress={() => openExternalLink(PROJECT_URL)} />,
+                  ]}
+                />
               </Para>
             </Section>
 
-            <Section title="Who builds it" desktop={desktop}>
+            <Section title={t('about:sectionCosts')} desktop={desktop}>
               <Para desktop={desktop} first>
-                Waleed Kadous is Ansari&apos;s primary author. EndeavorPal
-                builds the web and mobile apps. All of it is open source: the{' '}
-                <InlineLink onPress={() => openExternalLink(BACKEND_URL)}>
-                  backend
-                </InlineLink>{' '}
-                and the{' '}
-                <InlineLink onPress={() => openExternalLink(FRONTEND_URL)}>
-                  frontend
-                </InlineLink>{' '}
-                are public, along with the rest of the{' '}
-                <InlineLink onPress={() => openExternalLink(PROJECT_URL)}>
-                  Ansari Project
-                </InlineLink>
-                .
+                {t('about:costs')}
               </Para>
             </Section>
 
-            <Section title="What it costs" desktop={desktop}>
+            <Section title={t('about:sectionTouch')} desktop={desktop}>
               <Para desktop={desktop} first>
-                Nothing, and there is nothing to sign up for. Serving an answer
-                is not free: each exchange costs a few cents of model time. That
-                cost is carried by the people who build Ansari rather than by
-                the person asking.
-              </Para>
-            </Section>
-
-            <Section title="Getting in touch" desktop={desktop}>
-              <Para desktop={desktop} first>
-                Corrections, mistakes and suggestions go to{' '}
-                <InlineLink
-                  onPress={() => openEmail(FEEDBACK_EMAIL)}
-                  label={`Email ${FEEDBACK_EMAIL}`}
-                >
-                  {FEEDBACK_EMAIL}
-                </InlineLink>
-                , which is read daily. The long version of all of this,
-                including everything Ansari can do and the full results behind
-                the testing, is at{' '}
-                <InlineLink onPress={() => openExternalLink(DOCS_URL)}>
-                  docs.ansari.chat
-                </InlineLink>
-                .
+                <Trans
+                  t={t}
+                  i18nKey="about:touch"
+                  values={{ email: FEEDBACK_EMAIL }}
+                  components={[
+                    <FeedbackLink key="email" />,
+                    <InlineLink key="docs" onPress={() => openExternalLink(DOCS_URL)} />,
+                  ]}
+                />
               </Para>
             </Section>
 
@@ -341,7 +321,7 @@ export default function AboutScreen() {
 
             <View>
               <SectionHeading desktop={desktop}>
-                Recently featured
+                {t('about:recentlyFeatured')}
               </SectionHeading>
               <Text
                 style={[
@@ -349,8 +329,7 @@ export default function AboutScreen() {
                   { color: withAlpha(colors.foreground, 0.72) },
                 ]}
               >
-                Podcasts, talks, papers and writing about Ansari and the
-                questions it raises.
+                {t('about:featuredNote')}
               </Text>
               <View style={styles.entries}>
                 {FEATURED.map((item, i) => (
@@ -386,8 +365,8 @@ export default function AboutScreen() {
               // The back disc stands on the page's own gutter, so it and
               // the first line of the column below share an edge.
               !desktop && {
-                left: phoneGutter(width),
-                right: phoneGutter(width),
+                start: phoneGutter(width),
+                end: phoneGutter(width),
               },
             ]}
             pointerEvents="box-none"
@@ -396,7 +375,7 @@ export default function AboutScreen() {
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
               <Feather
                 name="chevron-left"
@@ -408,7 +387,7 @@ export default function AboutScreen() {
               style={[styles.headerTitle, { color: colors.strongForeground }]}
               numberOfLines={1}
             >
-              About
+              {t('about')}
             </Text>
           </View>
         </>
@@ -424,8 +403,8 @@ const styles = StyleSheet.create({
   header: {
     position: 'absolute',
     zIndex: 20,
-    left: 16,
-    right: 16,
+    start: 16,
+    end: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -506,8 +485,8 @@ const styles = StyleSheet.create({
   },
   entryYear: {
     width: 42,
-    marginRight: 14,
-    textAlign: 'right',
+    marginEnd: 14,
+    textAlign: textEnd,
     fontSize: 13.5,
     fontFamily: fonts.displayMedium,
   },
