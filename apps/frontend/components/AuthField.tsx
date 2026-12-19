@@ -5,6 +5,8 @@ import { fonts } from '@/constants/colors';
 import { RADIUS, rounded } from '@/constants/radius';
 import { touchBrowser } from '@/lib/web';
 import { selfInkedFocusId } from '@/lib/semantics';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { pinFieldDirection } from '@/lib/pin-direction';
 
 /**
  * One field, in the app's recessed-bed style: `inputFill` under a
@@ -25,6 +27,9 @@ export function Field({
   const colors = useColors();
   const fieldKey = useId();
   const [focused, setFocused] = useState(false);
+  // Empty, the placeholder (interface text) sits on the interface's side;
+  // typed, the words take their own (`pinFieldDirection`).
+  const fieldPin = pinFieldDirection(value, useInterfaceDirection());
   return (
     <View
       style={[
@@ -44,6 +49,7 @@ export function Field({
         selectionColor={colors.caret}
         nativeID={selfInkedFocusId(fieldKey)}
         accessibilityLabel={label}
+        {...fieldPin.props}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[
@@ -55,6 +61,7 @@ export function Field({
             fontSize: touchBrowser ? 16 : 15.5,
             color: colors.foreground,
           },
+          fieldPin.style,
         ]}
         {...input}
       />

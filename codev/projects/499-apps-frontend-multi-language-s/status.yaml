@@ -1,7 +1,7 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: i18n runtime and typed English catalogue
@@ -17,20 +17,20 @@ plan_phases:
     status: complete
   - id: phase_5
     title: 'Language choice: detection, saved choice, offering gate, selector'
-    status: in_progress
+    status: complete
   - id: phase_6
     title: Answers pin their own layout direction
-    status: pending
+    status: complete
   - id: phase_7
     title: Right-to-left interface and the Arabic catalogue
-    status: pending
+    status: complete
   - id: phase_8
     title: Arabic interface typeface
-    status: pending
+    status: complete
   - id: phase_9
     title: Urdu, Tamil, Turkish, Bosnian, Indonesian and French
-    status: pending
-current_plan_phase: phase_5
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -44,14 +44,17 @@ gates:
     approved_at: '2026-12-18T09:40:15.900Z'
   pr:
     status: pending
+    requested_at: '2026-12-18T23:30:35.367Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    pr: 509
   verify-approval:
     status: pending
 iteration: 1
-build_complete: false
+build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-18T12:09:30.280Z'
+updated_at: '2026-12-18T23:30:35.391Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -64,8 +67,29 @@ context_refreshes:
     acknowledged_at: '2026-12-18T11:28:27.179Z'
   - boundary: plan-phase:phase_5
     offered_at: '2026-12-18T12:09:02.009Z'
+    acknowledged_at: '2026-12-18T18:59:57.724Z'
+  - boundary: plan-phase:phase_6
+    offered_at: '2026-12-18T19:37:15.217Z'
+    acknowledged_at: '2026-12-18T19:38:03.668Z'
+  - boundary: plan-phase:phase_7
+    offered_at: '2026-12-18T19:56:36.843Z'
+    acknowledged_at: '2026-12-18T19:57:22.142Z'
+  - boundary: plan-phase:phase_8
+    offered_at: '2026-12-18T20:49:50.713Z'
+    acknowledged_at: '2026-12-18T20:53:05.862Z'
+  - boundary: plan-phase:phase_9
+    offered_at: '2026-12-18T21:56:05.644Z'
+    acknowledged_at: '2026-12-18T21:57:37.685Z'
+  - boundary: enter:review
+    offered_at: '2026-12-18T23:10:58.856Z'
+    acknowledged_at: '2026-12-18T23:11:48.237Z'
 pr_history:
   - phase: implement
     pr_number: 502
     branch: builder/spir-499-stage1
     created_at: '2026-12-18T12:09:30.248Z'
+  - phase: review
+    pr_number: 509
+    branch: builder/spir-499
+    created_at: '2026-12-18T23:15:31.376Z'
+pr_ready_for_human: true

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -17,6 +18,7 @@ import { fonts } from '@/constants/colors';
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '@/constants/layout';
 import { coinTurnAt, DURATION, EASE_OUT } from '@/constants/motion';
 import { hijriYear } from '@/lib/hijri';
+import { useColophonStack } from '@/lib/colophon-layout';
 import {
   narrowInkAt,
   setSidebarCollapsed,
@@ -34,6 +36,8 @@ import { landmark } from '@/lib/semantics';
 import { railSectionLabel } from '@/lib/rail-search';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
+import { directionOf, languageRowShown, selectableLanguages } from '@/lib/i18n/languages';
+import { openLanguageSheet } from '@/lib/languageSheet';
 import { SearchField } from '@/components/SearchField';
 import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
@@ -53,7 +57,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
-import { isolateText, useT } from '@/lib/i18n';
+import { isolateText, useLanguage, useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import type { Direction } from '@/lib/i18n/flip';
+import { pinTextDirection, runsAgainst } from '@/lib/pin-direction';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -199,6 +206,8 @@ export function Sidebar({
 }) {
   const colors = useColors();
   const t = useT();
+  const direction = useInterfaceDirection();
+  const language = useLanguage();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
   // the reader just typed, carried on the route while the thread is
@@ -297,6 +306,17 @@ export function Sidebar({
     // screen. `logout()` clears the query cache, so nothing stale survives.
     router.replace('/');
     await logout();
+  };
+
+  // The language sheet opens once the drawer has started closing, as the
+  // sign-in sheet does, so two overlays never animate at once (#499).
+  const openLanguage = () => {
+    if (onNavigate) {
+      onNavigate();
+      setTimeout(openLanguageSheet, DURATION.exit);
+    } else {
+      openLanguageSheet();
+    }
   };
 
   // Account deletion is a page of its own (#306): the same address the
@@ -471,30 +491,44 @@ export function Sidebar({
   // page, and drawing them as controls would give the rail's quietest
   // corner more weight than the one thing in it worth pressing. They
   // brighten to full ink under the cursor, which is all a link owes.
-  const footerLink = (label: string, onPress: () => void, testID: string) => (
-    <PressableScale
-      onPress={() => {
-        onNavigate?.();
-        onPress();
-      }}
-      accessibilityRole="button"
-      testID={testID}
-      style={(state) => [
-        styles.footerLink,
-        { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
-      ]}
-    >
-      <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
-        {label}
-      </Text>
-    </PressableScale>
+  const footerLink = (
+    label: string,
+    onPress: () => void,
+    testID: string,
+    onLayout: (event: LayoutChangeEvent) => void,
+  ) => (
+    <View onLayout={onLayout}>
+      <PressableScale
+        onPress={() => {
+          onNavigate?.();
+          onPress();
+        }}
+        accessibilityRole="button"
+        testID={testID}
+        style={(state) => [
+          styles.footerLink,
+          { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
+        ]}
+      >
+        <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+          {label}
+        </Text>
+      </PressableScale>
+    </View>
   );
 
-  const separator = (
-    <Text style={[styles.footerLinkText, { color: colors.mutedForeground }]}>
-      ·
-    </Text>
-  );
+  // One line when it fits, else one link per line with no separators
+  // (`lib/colophon-layout.ts`): never a dot at a line's end or a lone link.
+  const colophon = useColophonStack(3, COLOPHON_GAP);
+  const separator = (onLayout?: (event: LayoutChangeEvent) => void) =>
+    colophon.stacked ? null : (
+      <Text
+        onLayout={onLayout}
+        style={[styles.footerLinkText, { color: colors.mutedForeground }]}
+      >
+        ·
+      </Text>
+    );
 
   // Pinned to the trailing edge at the head of the rail, so it keeps the
   // same inset from the border whatever width the rail is and rides that
@@ -788,6 +822,16 @@ export function Sidebar({
                   // makes.
                   const gestures = drawer && Platform.OS !== 'web';
                   const swipedOpen = revealed === item.id;
+                  // A title is the reader's own question: it reads in
+                  // its own script's direction, not the interface's.
+                  const titlePin = pinTextDirection(item.title);
+                  // A title in the other script starts at the interface's
+                  // end, under the actions button, so it holds that side
+                  // clear and keeps its whole first word (#499 stage 2,
+                  // finding 1). The text runs in its own direction; the
+                  // row (the button's side, the gutter) follows the
+                  // interface.
+                  const titleAgainst = runsAgainst(item.title, direction);
                   const row = (
                     // The row and its actions button are siblings, not nested:
                     // a button inside a button is invalid HTML, and RNW renders
@@ -855,12 +899,17 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            titleFade,
-                            armed ? titleFadeArmed : titleFadeAtRest,
+                            titleAgainst
+                              ? styles.rowTitleClear
+                              : [
+                                  TITLE_FADE[direction],
+                                  armed ? titleFadeArmed : titleFadeAtRest,
+                                ],
                           ]}
                         >
                           <Text
                             numberOfLines={1}
+                            {...titlePin.props}
                             style={[
                               styles.rowText,
                               {
@@ -871,8 +920,10 @@ export function Sidebar({
                                   ? fonts.bodyMedium
                                   : fonts.body,
                               },
+                              titlePin.style,
                             ]}
                           >
+                            {titlePin.mark}
                             {item.title}
                           </Text>
                         </View>
@@ -1054,6 +1105,37 @@ export function Sidebar({
               )}
             </View>
 
+            {/* The interface language: shown only when there is a choice
+                to make, or in a build that shows drafts (#499). The
+                language in force is named in its own words beside it. */}
+            {languageRowShown() ? (
+              <PressableScale
+                onPress={openLanguage}
+                accessibilityRole="button"
+                accessibilityLabel={t('language')}
+                testID="sidebar-language"
+                style={(state) => [
+                  styles.languageRow,
+                  { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
+                ]}
+              >
+                <Feather name="globe" size={14} color={colors.mutedForeground} />
+                <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+                  {t('language')}
+                </Text>
+                {/* The endonym in its own direction and, for a screen reader, its own voice, as the sheet's rows. */}
+                <Text
+                  accessibilityLanguage={language}
+                  style={[
+                    styles.footerLinkText,
+                    { color: colors.mutedForeground, writingDirection: directionOf(language) },
+                  ]}
+                >
+                  {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
+                </Text>
+              </PressableScale>
+            ) : null}
+
             {/* The rail's colophon, sharing its line with the toggle: the
                 foot of a page carries the imprint and the small print,
                 and one row of it is worth more than three stacked
@@ -1067,23 +1149,30 @@ export function Sidebar({
                 not move, and this simply starts where it ends. */}
             <View style={[styles.colophon, { borderTopColor: colors.border }]}>
               <View style={styles.colophonRow}>
-                <View style={styles.colophonLinks}>
+                <View
+                  onLayout={colophon.onRow}
+                  style={colophon.stacked ? styles.colophonLinksStacked : styles.colophonLinks}
+                  testID={colophon.stacked ? 'colophon-links-stacked' : 'colophon-links'}
+                >
                   {footerLink(
                     t('about'),
                     () => router.push('/about'),
                     'about-button',
+                    colophon.onLink(0),
                   )}
-                  {separator}
+                  {separator(colophon.onSeparator)}
                   {footerLink(
                     t('terms'),
                     () => router.push('/terms'),
                     'terms-button',
+                    colophon.onLink(1),
                   )}
-                  {separator}
+                  {separator()}
                   {footerLink(
                     t('privacy'),
                     () => router.push('/privacy'),
                     'privacy-button',
+                    colophon.onLink(2),
                   )}
                 </View>
                 {/* The imprint is the quietest thing the rail says: half the
@@ -1114,6 +1203,9 @@ export function Sidebar({
     </Animated.View>
   );
 }
+
+/** The gap between the colophon's links and separators. */
+const COLOPHON_GAP = 5;
 
 const styles = StyleSheet.create({
   // Absolute rather than a flex sibling: the ask measures its own stage
@@ -1289,6 +1381,13 @@ const styles = StyleSheet.create({
   rowTitle: {
     alignSelf: 'stretch',
   },
+  // A title in the other script than the interface's ends where the
+  // button sits, so it stops short of it instead of fading under it: the
+  // button (24 wide, 4 in from the row's edge) and a 4px gap, less the
+  // row's own 8px end padding.
+  rowTitleClear: {
+    paddingEnd: 24,
+  },
   rowText: {
     fontSize: 13,
     lineHeight: 18,
@@ -1327,10 +1426,27 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     paddingHorizontal: 6,
   },
+  languageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    // The callout's and the colophon's inset, so the three share one edge.
+    paddingHorizontal: 6,
+    marginBottom: 4,
+    cursor: 'pointer',
+  },
   colophonLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    columnGap: COLOPHON_GAP,
+  },
+  // Longer in some languages than the rail is wide (Arabic, Urdu, Tamil,
+  // #499): one link per line, each at its own width.
+  colophonLinksStacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   footerLink: {
     paddingVertical: 3,
@@ -1392,29 +1508,42 @@ const styles = StyleSheet.create({
 const FADE_CLEAR = 20;
 const FADE_LENGTH = 38;
 
-const TITLE_MASK = `linear-gradient(to right, #000 calc(100% - ${
-  FADE_CLEAR + FADE_LENGTH
-}px), transparent calc(100% - ${FADE_CLEAR}px))`;
+/**
+ * The mask runs from the start edge to the end edge, where the actions
+ * button lands (#499): toward the right in LTR, toward the left in RTL,
+ * and anchored at the start, so the part sized past the row (at rest)
+ * hangs off the end. CSS gradients and mask positions are physical, so
+ * both are chosen by the interface direction.
+ */
+const titleMask = (toward: 'right' | 'left') =>
+  `linear-gradient(to ${toward}, #000 calc(100% - ${
+    FADE_CLEAR + FADE_LENGTH
+  }px), transparent calc(100% - ${FADE_CLEAR}px))`;
 
 const titleFadeArmed =
   Platform.OS === 'web'
     ? ({ maskSize: '100% 100%' } as unknown as ViewStyle)
     : null;
 
-const titleFade =
+const fadeFor = (dir: Direction) =>
   Platform.OS === 'web'
     ? ({
-        maskImage: TITLE_MASK,
+        // physical-direction: a CSS mask is physical; the side is chosen by direction.
+        maskImage: titleMask(dir === 'rtl' ? 'left' : 'right'),
+        maskPosition: dir === 'rtl' ? '100% 0' : '0 0',
         maskRepeat: 'no-repeat',
         // A gradient swapped for another gradient jumps; a length
         // interpolates. So the mask never changes — it is simply sized
         // wider than the row at rest, which parks its fade off the
-        // right edge, and slides back in as the button arrives.
+        // end edge, and slides back in as the button arrives.
         transitionProperty: '-webkit-mask-size, mask-size',
         transitionDuration: '160ms',
         transitionTimingFunction: 'ease-out',
       } as unknown as ViewStyle)
     : null;
+
+/** The fade for each direction, built once. */
+export const TITLE_FADE = { ltr: fadeFor('ltr'), rtl: fadeFor('rtl') } as const;
 
 const titleFadeAtRest =
   Platform.OS === 'web'

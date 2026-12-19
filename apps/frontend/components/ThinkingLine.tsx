@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { AnsariMarkPulse } from '@/components/AnsariMarkPulse';
 import { useColors } from '@/hooks/useColors';
-import { t as translate, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
@@ -69,7 +69,7 @@ export function ThinkingLine({
       style={styles.row}
       accessible
       accessibilityRole="text"
-      accessibilityLabel={describe(sources)}
+      accessibilityLabel={describe(sources, t)}
       accessibilityLiveRegion="polite"
     >
       {/* Sized to the line of type it stands in, not to an icon slot:
@@ -147,19 +147,19 @@ function SourceWord({
 }
 
 /** What a screen reader hears in place of the opacity steps. */
-function describe(sources: SourceProgress[]): string {
+function describe(sources: SourceProgress[], t: ReturnType<typeof useT>): string {
   const said = (source: SourceProgress): string => {
     switch (source.state) {
       case 'idle':
-        return translate('answer:sourceIdle', { source: source.label });
+        return t('answer:sourceIdle', { source: source.label });
       case 'searching':
-        return translate('answer:sourceSearching', { source: source.label });
+        return t('answer:sourceSearching', { source: source.label });
       case 'done':
-        return translate('answer:sourceDone', { source: source.label });
+        return t('answer:sourceDone', { source: source.label });
     }
   };
-  return translate('answer:searchingSources', {
-    list: sources.map(said).join(translate('answer:searchListSeparator')),
+  return t('answer:searchingSources', {
+    list: sources.map(said).join(t('answer:searchListSeparator')),
   });
 }
 

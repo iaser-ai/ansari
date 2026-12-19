@@ -45,6 +45,12 @@
       "expo-video",
       "expo-secure-store",
       [
+        "expo-localization",
+        {
+          "supportsRTL": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

@@ -1,0 +1,21 @@
+{
+  "askAnsari": "Ansari'ye sorun",
+  "closeMenu": "Menüyü kapat",
+  "collapse": "Kenar çubuğunu daralt",
+  "colophon": "© {{year}} Hicri · Ansari",
+  "deleteAccount": "Hesabı Sil",
+  "deleteConfirm": "Konuyu silmek istiyor musunuz?",
+  "deleteThread": "Sil: {{title}}",
+  "empty": "Sorularınız burada toplanacak.",
+  "expand": "Kenar çubuğunu genişlet",
+  "keepBody": "Giriş yapın, sorularınız kaynaklarıyla birlikte sizinle kalsın.",
+  "keepTitle": "Öğrendiklerinizi saklayın",
+  "noMatch": "Henüz eşleşen bir şey yok.",
+  "questions": "Sorular",
+  "search": "Ara",
+  "searchQuestions": "Sorularda ara",
+  "searchResults": "Arama sonuçları",
+  "signedIn": "Giriş yapıldı",
+  "syncNote": "Sorularınız tüm cihazlarınızda sizinle.",
+  "yourQuestions": "Sorularınız"
+}

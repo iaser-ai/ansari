@@ -45,7 +45,7 @@ instruction). Under porch it works like this:
 **What the merged PR ships to readers:** stage 1's catalogue and styles (no visible change), and
 the machinery for every language. **No new language is offered**, because `offered.json` stays
 `{"en": {}}` until the owner's reviewer clears a language's drafts. That clearing is a later
-commit, per language. The development flag shows all eight for verification.
+commit, per language. The draft switch (phase 5) shows all eight for verification.
 
 Verified facts this plan relies on:
 
@@ -426,8 +426,8 @@ deploy.
 
 The app resolves its language at start, saves the reader's choice on the device, and offers
 only languages whose drafts are cleared. This phase is still left-to-right only: no non-English
-language is offered yet, so production looks the same, and the selector is reachable under the
-development flag.
+language is offered yet, so production looks the same, and the selector is reachable where the
+draft switch shows drafts.
 
 #### Files to Create / Modify
 
@@ -441,10 +441,12 @@ development flag.
   - `isOffered(code)`, read from `locales/offered.json`.
 - `apps/frontend/locales/offered.json` (new). One schema, used by the runtime, the pre-paint
   script's pin (phase 7) and the catalogue test: an object keyed by language code. English is
-  `"en": {}`. A language is added only by the commit that offers it, as `"<code>": {"baseline":
-  [<every English key at that commit, sorted>]}`. The baseline is the set that had to be
-  complete and non-draft when the language was first offered. A key outside it is a later
-  addition, and may fall back to English if it is listed for review. The file starts as
+  `"en": {}`. A language is added only by the commit that offers it, as `"<code>": {"pending":
+  []}`. **Amended at PR #509's review:** the first design recorded a `baseline` (the English keys
+  at the offering commit), and a thin baseline would have let drafts through by omission.
+  `pending` instead NAMES the keys an offered language may hold as a draft or lack (keys that
+  arrive later, added by `scripts/i18n-sync.mjs`), in the language's own plural forms; a pending
+  key must be listed for review, and leaves the list once reviewed. The file starts as
   `{"en": {}}` and is edited only when a language's review clears.
 - `apps/frontend/locales/<lang>/_provenance.json` (new per language, from phase 7): each key
   maps to `{"source":"legacy","ref":"<ns>.<key>","value":"<legacy value as copied>"}`,
@@ -464,10 +466,23 @@ development flag.
   the title `common.selectLanguage`. A same-direction choice applies at once and is saved.
   Direction changes arrive in phase 7.
 - `apps/frontend/components/Sidebar.tsx`: a "Language" row in the footer, rendered only when more
-  than one language is offered, or when `EXPO_PUBLIC_I18N_ALL_LANGUAGES=1` (the development flag).
-- No `turbo.json` change: `globalEnv` already declares `EXPO_PUBLIC_*`, which covers
-  `EXPO_PUBLIC_I18N_ALL_LANGUAGES` in strict mode and in the cache key. Nothing needs it on
-  `scripts/check-web-env.mjs`'s required list.
+  than one language is offered, or where the draft switch shows drafts.
+- **The draft switch** (agreed with the architect at phase 5, replacing the planned
+  `EXPO_PUBLIC_I18N_ALL_LANGUAGES`; fail closed, no variable to set):
+  - `lib/i18n/drafts-rule.ts` (pure): native shows drafts only when `__DEV__`, or when
+    `Updates.channel` is `development` or `preview`; an empty, missing or unknown channel shows
+    none. Web shows drafts only in a bundle whose API host is the staging host, or on a page served
+    from localhost;
+  - the staging host is one named constant, `STAGING_API_HOST`, beside `PRODUCTION_API_HOSTS` in
+    `scripts/check-web-env.mjs`; the app's copy is the host of `DEFAULT_API_URL`, pinned equal by
+    `drafts-rule.test.ts`;
+  - `lib/i18n/drafts.ts` / `drafts.web.ts` read it at boot (`expo-updates` by `import()`; a failure
+    shows none);
+  - showing drafts lists every language with a catalogue in the selector and lets a saved choice
+    select one; the device's language still selects only an offered language;
+  - `drafts-rule.test.ts` negative-tests production, an unknown host, an empty and a missing
+    channel, and look-alike hosts.
+- No `turbo.json` change and no new environment variable.
 - `apps/frontend/scripts/import-legacy-locales.mjs` (new; run by hand, never by CI or tests):
   - reads `legacy/frontend-app/src/i18n/locales/<legacyCode>/*.json`;
   - for each key in a mapping table (`scripts/legacy-map.json`: spec Appendix B's A and B rows,
@@ -487,9 +502,9 @@ development flag.
   This is what the reviewer receives.
 - `apps/frontend/tests/i18n-catalogue.test.ts` (new) checks that:
   - every catalogue file parses;
-  - for every offered language, every key in its `baseline` is present and not `draft`;
-  - every English key outside the baseline that is missing or `draft` in that language appears
-    in `locales/review/<lang>.md`;
+  - for every offered language, every key of the language (its own plural forms included) is
+    present and not `draft`, unless `pending` names it (amended at PR #509's review, above);
+  - every pending key is really missing or a draft, and appears in `locales/review/<lang>.md`;
   - `offered.json` parses to the one schema, and no language is offered unless it is in
     `languages.ts`;
   - every provenance entry names an existing key, and every `legacy` entry's value equals its
@@ -517,7 +532,7 @@ development flag.
 - [ ] `i18n-catalogue.test.ts` is negative-tested: a fixture language with a draft key that is
   marked offered fails, a placeholder mismatch fails, and an offered language with a missing key
   not in its review list fails.
-- [ ] The production build shows no Language row; with the flag, it shows English only.
+- [ ] The production build shows no Language row; where the draft switch shows drafts, it shows English only.
 - [ ] The release note says this phase adds a native module (`expo-localization`): from here on,
   shipping needs a store build. Following the #466/#428 lessons, `tests/native-lazy-imports.test.ts`
   and `bundle-providers.test.ts` still pass.
@@ -586,7 +601,7 @@ jsdom component tests as above. Manual: the image set above.
 
 The interface mirrors right-to-left on the web and on native, with the reload rules and the
 explicit flips, and carries a complete Arabic catalogue. Arabic is offered to readers only when
-its review clears; until then, the development flag shows it.
+its review clears; until then, the draft switch (phase 5) shows it.
 
 #### Files to Create / Modify
 
@@ -670,6 +685,32 @@ its review clears; until then, the development flag shows it.
   fallback, if VoiceOver ignores it, is the app-level locale: set the `AppleLanguages` user
   default to the interface language during the native reload, so the whole app's accessibility
   language follows.
+
+**Carried into phase 7 (found in phases 5–6, or agreed with the architect, 2026-12-18/19):**
+
+- **Android `supportsRtl`.** `expo-localization`'s plugin with `supportsRTL: false` also writes
+  `android:supportsRtl="false"` into the manifest (`withExpoLocalization.js`,
+  `setAndroidSupportsRtl`). A small local config plugin, ordered after it, sets it back to
+  `"true"`; the prebuild pin above checks the result.
+- **The web's locale context.** react-native-web compiles logical styles (`marginStart`, …) to
+  physical sides from its own locale context, which only an element carrying `dir` or `lang`
+  opens. So the RTL interface on the web sets `dir` and `lang` on an app-root RNW element, not
+  only on `<html>`, or the phase 4 styles would not flip.
+- **`cantChangeLanguage*`.** The two English keys arrive in `common` here, with their rows in
+  `scripts/legacy-map.json` (table A).
+- **`APPLE_CHOICE_COPY`.** Its getters become a plain function when the file is touched.
+- **The iOS Simulator build profile** (main's five conditions): its own commit, build wiring
+  only; a NEW `preview-simulator` profile (extends `preview`, `ios.simulator: true`), no change
+  to an existing profile, channel or `runtimeVersion`; `eas-build.yml` maps it to the `preview`
+  Environment, never production, and the profile choices gain only that value; a pin test and
+  RELEASE.md's profile table change in the same commit; the PR says it adds iOS cloud builds.
+- **The iPhone.** Besides the Simulator runs (brokered to the Mac Tower by the architect, with
+  exact commands and commit), one session on the owner's own iPhone: VoiceOver in Arabic, the
+  restart on a direction switch, and the feel. The architect gets the build ids and a short
+  screen list.
+- **Security's three wordings** ("Invalid email or password", the reset "If an account exists
+  for …", `auth:providerEmailTaken`) go past the security architect before Arabic is offered.
+  Arabic stays unoffered in this PR, so this gates the offering commit, not this phase.
 
 #### Deliverables
 
@@ -880,7 +921,7 @@ Catalogue test and unit tests as above; manual checks per platform as above.
 **After phase 9, the owner's review.** `locales/review/*.md` (spec Appendix A as completed) goes
 to the reviewer. A language moves into `offered.json` only in a later commit that marks its
 drafts `reviewed`, made on the reviewer's corrections. Until then, production offers English only
-and the development flag shows every language.
+and the draft switch (phase 5) shows every language.
 
 ## Risks and Mitigation
 

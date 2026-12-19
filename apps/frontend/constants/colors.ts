@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 
 /**
  * Ansari brand tokens — "sunlit paper" by day, "the same page at night"
@@ -569,7 +569,7 @@ export const brass = {
  * shipping a fourth typeface to set two lines of it would cost more
  * bytes than the whole prose family.
  */
-export const fonts = {
+const LATIN_FONTS = {
   /*
    * One serif, at every size.
    *
@@ -604,5 +604,47 @@ export const fonts = {
   bodySemiBold: 'Inter_600SemiBold',
   bodyBold: 'Inter_700Bold',
 } as const;
+
+/**
+ * The interface roles in a right-to-left interface on native (#499):
+ * Arabic and Urdu share these. A native font file is one face per family
+ * name, so the Latin faces cannot carry Arabic glyphs by an alias the way
+ * the web's `unicode-range` rules do (`hooks/useAppFonts.web.ts`); instead
+ * the roles themselves resolve to Noto, whose files also carry the 52
+ * Latin letters and the digits, so Latin inside the Arabic interface is
+ * set in Noto's own Latin, never a system substitute. Noto Naskh has no
+ * italic, so the display italic is its upright medium.
+ *
+ * Only the interface roles change: answers (`prose*`), `arabic` and
+ * `mono` are set the same in every language.
+ */
+const ARABIC_INTERFACE_ROLES = {
+  display: 'NotoNaskhArabic_600SemiBold',
+  displayMedium: 'NotoNaskhArabic_500Medium',
+  displayItalic: 'NotoNaskhArabic_500Medium',
+  body: 'NotoSansArabic_400Regular',
+  bodyMedium: 'NotoSansArabic_500Medium',
+  bodySemiBold: 'NotoSansArabic_600SemiBold',
+  bodyBold: 'NotoSansArabic_700Bold',
+} as const;
+
+export type FontRoles = { readonly [K in keyof typeof LATIN_FONTS]: string };
+
+/** The role map for an interface of this direction, on native. The web always takes the Latin map. */
+export function fontsFor(rtl: boolean): FontRoles {
+  return rtl ? { ...LATIN_FONTS, ...ARABIC_INTERFACE_ROLES } : LATIN_FONTS;
+}
+
+/**
+ * Chosen once, at module load. On native the layout direction changes
+ * only across a reload, and after the cold-start reconciliation
+ * (`lib/i18n/direction.ts`) it equals the interface's, so the map is
+ * constant for the run. This is tied to the restart rule: a language of
+ * the other direction is applied only by restarting (`chooseLanguage`), and
+ * that restart is also what swaps this map. A switch that changed direction
+ * without one would keep the old faces. The web keeps one map; its Arabic
+ * faces are scoped by `unicode-range` instead.
+ */
+export const fonts: FontRoles = fontsFor(Platform.OS !== 'web' && I18nManager.isRTL === true);
 
 export default colors;

@@ -1,0 +1,1111 @@
+{
+  "about:askQuestion": {
+    "source": "draft"
+  },
+  "about:builds": {
+    "source": "draft"
+  },
+  "about:checkedBenchmarks": {
+    "source": "draft"
+  },
+  "about:checkedByHand": {
+    "source": "draft"
+  },
+  "about:checkedCanBeWrong": {
+    "source": "draft"
+  },
+  "about:costs": {
+    "source": "draft"
+  },
+  "about:emailAddress": {
+    "source": "draft"
+  },
+  "about:featuredBeliefDescription": {
+    "source": "draft"
+  },
+  "about:featuredBeliefVenue": {
+    "source": "draft"
+  },
+  "about:featuredEmpiresDescription": {
+    "source": "draft"
+  },
+  "about:featuredEmpiresVenue": {
+    "source": "draft"
+  },
+  "about:featuredFaithDescription": {
+    "source": "draft"
+  },
+  "about:featuredFaithVenue": {
+    "source": "draft"
+  },
+  "about:featuredImanDescription": {
+    "source": "draft"
+  },
+  "about:featuredImanVenue": {
+    "source": "draft"
+  },
+  "about:featuredLabel": {
+    "source": "draft"
+  },
+  "about:featuredLessonsDescription": {
+    "source": "draft"
+  },
+  "about:featuredLessonsVenue": {
+    "source": "draft"
+  },
+  "about:featuredNote": {
+    "source": "draft"
+  },
+  "about:featuredPaperDescription": {
+    "source": "draft"
+  },
+  "about:featuredPaperVenue": {
+    "source": "draft"
+  },
+  "about:featuredProductiveDescription": {
+    "source": "draft"
+  },
+  "about:featuredProductiveVenue": {
+    "source": "draft"
+  },
+  "about:featuredVenueMonth": {
+    "source": "draft"
+  },
+  "about:howAnswersNotChatbot": {
+    "source": "draft"
+  },
+  "about:howAnswersNotScholar": {
+    "source": "draft"
+  },
+  "about:lead": {
+    "source": "draft"
+  },
+  "about:month01": {
+    "source": "draft"
+  },
+  "about:month02": {
+    "source": "draft"
+  },
+  "about:month03": {
+    "source": "draft"
+  },
+  "about:month04": {
+    "source": "draft"
+  },
+  "about:month05": {
+    "source": "draft"
+  },
+  "about:month06": {
+    "source": "draft"
+  },
+  "about:month07": {
+    "source": "draft"
+  },
+  "about:month08": {
+    "source": "draft"
+  },
+  "about:month09": {
+    "source": "draft"
+  },
+  "about:month10": {
+    "source": "draft"
+  },
+  "about:month11": {
+    "source": "draft"
+  },
+  "about:month12": {
+    "source": "draft"
+  },
+  "about:monthYear": {
+    "source": "draft"
+  },
+  "about:opensInNewTab": {
+    "source": "draft"
+  },
+  "about:pageDescription": {
+    "source": "draft"
+  },
+  "about:pageTitle": {
+    "source": "draft"
+  },
+  "about:privacyDescription": {
+    "source": "draft"
+  },
+  "about:privacyPageTitle": {
+    "source": "draft"
+  },
+  "about:recentlyFeatured": {
+    "source": "draft"
+  },
+  "about:sectionChecked": {
+    "source": "draft"
+  },
+  "about:sectionCosts": {
+    "source": "draft"
+  },
+  "about:sectionHowAnswers": {
+    "source": "draft"
+  },
+  "about:sectionTouch": {
+    "source": "draft"
+  },
+  "about:sectionWhat": {
+    "source": "draft"
+  },
+  "about:sectionWho": {
+    "source": "draft"
+  },
+  "about:termsDescription": {
+    "source": "draft"
+  },
+  "about:termsPageTitle": {
+    "source": "draft"
+  },
+  "about:touch": {
+    "source": "draft"
+  },
+  "about:whatIs": {
+    "source": "draft"
+  },
+  "account:appleMismatchNoRetry": {
+    "source": "draft"
+  },
+  "account:appleMismatchRetry": {
+    "source": "draft"
+  },
+  "account:appleRateLimitedNoRetry": {
+    "source": "draft"
+  },
+  "account:appleRateLimitedRetry": {
+    "source": "draft"
+  },
+  "account:appleUnavailableNoRetry": {
+    "source": "draft"
+  },
+  "account:appleUnavailableRetry": {
+    "source": "draft"
+  },
+  "account:areYouSure": {
+    "source": "draft"
+  },
+  "account:backToAnsari": {
+    "source": "draft"
+  },
+  "account:confirmDelete": {
+    "source": "legacy",
+    "ref": "common.deleteAccountConfirm",
+    "value": "نعم، احذف حسابي"
+  },
+  "account:deleteMyAccount": {
+    "source": "draft"
+  },
+  "account:deletePageTitle": {
+    "source": "draft"
+  },
+  "account:deleteTitle": {
+    "source": "draft"
+  },
+  "account:deleteWithoutApple": {
+    "source": "draft"
+  },
+  "account:deletedBody": {
+    "source": "draft"
+  },
+  "account:deletedPageTitle": {
+    "source": "draft"
+  },
+  "account:deletedTitle": {
+    "source": "draft"
+  },
+  "account:endedBody": {
+    "source": "draft"
+  },
+  "account:endedPageTitle": {
+    "source": "draft"
+  },
+  "account:endedTitle": {
+    "source": "draft"
+  },
+  "account:errorNotSent": {
+    "source": "draft"
+  },
+  "account:errorSessionEnded": {
+    "source": "draft"
+  },
+  "account:notConfirmed": {
+    "source": "draft"
+  },
+  "account:signInToDelete": {
+    "source": "draft"
+  },
+  "account:signedInAs": {
+    "source": "draft"
+  },
+  "account:whatIsDeleted": {
+    "source": "draft"
+  },
+  "account:yourAccount": {
+    "source": "draft"
+  },
+  "answer:actionsAnswer": {
+    "source": "draft"
+  },
+  "answer:actionsQuestion": {
+    "source": "draft"
+  },
+  "answer:answerAndSourcesCopied": {
+    "source": "draft"
+  },
+  "answer:answerCopied": {
+    "source": "draft"
+  },
+  "answer:closeSources": {
+    "source": "draft"
+  },
+  "answer:copiedSourcesHeading": {
+    "source": "draft"
+  },
+  "answer:copyAnswer": {
+    "source": "draft"
+  },
+  "answer:copyAnswerWithSources": {
+    "source": "draft"
+  },
+  "answer:copyFailedAnswer": {
+    "source": "draft"
+  },
+  "answer:copyFailedQuestion": {
+    "source": "draft"
+  },
+  "answer:footnotePill": {
+    "source": "draft"
+  },
+  "answer:gradeMore_few": {
+    "source": "draft"
+  },
+  "answer:gradeMore_many": {
+    "source": "draft"
+  },
+  "answer:gradeMore_one": {
+    "source": "draft"
+  },
+  "answer:gradeMore_other": {
+    "source": "draft"
+  },
+  "answer:gradeMore_two": {
+    "source": "draft"
+  },
+  "answer:gradeMore_zero": {
+    "source": "draft"
+  },
+  "answer:gradeSummary": {
+    "source": "draft"
+  },
+  "answer:grades": {
+    "source": "draft"
+  },
+  "answer:holdToSelect": {
+    "source": "draft"
+  },
+  "answer:kindFiqh": {
+    "source": "draft"
+  },
+  "answer:kindHadith": {
+    "source": "draft"
+  },
+  "answer:kindOther": {
+    "source": "draft"
+  },
+  "answer:kindQuran": {
+    "source": "draft"
+  },
+  "answer:kindScholarly": {
+    "source": "draft"
+  },
+  "answer:kindScholarlyPlural": {
+    "source": "draft"
+  },
+  "answer:kindTafsir": {
+    "source": "draft"
+  },
+  "answer:opensInBrowser": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_few": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_many": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_one": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_other": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_two": {
+    "source": "draft"
+  },
+  "answer:panelAnnounce_zero": {
+    "source": "draft"
+  },
+  "answer:panelLabel_few": {
+    "source": "draft"
+  },
+  "answer:panelLabel_many": {
+    "source": "draft"
+  },
+  "answer:panelLabel_one": {
+    "source": "draft"
+  },
+  "answer:panelLabel_other": {
+    "source": "draft"
+  },
+  "answer:panelLabel_two": {
+    "source": "draft"
+  },
+  "answer:panelLabel_zero": {
+    "source": "draft"
+  },
+  "answer:pressToSelect": {
+    "source": "draft"
+  },
+  "answer:questionCopied": {
+    "source": "draft"
+  },
+  "answer:quotedExcerpt": {
+    "source": "draft"
+  },
+  "answer:quranReference": {
+    "source": "draft"
+  },
+  "answer:quranTitle": {
+    "source": "draft"
+  },
+  "answer:readFullSource": {
+    "source": "draft"
+  },
+  "answer:readFullSourceFor": {
+    "source": "draft"
+  },
+  "answer:safetyTitle": {
+    "source": "draft"
+  },
+  "answer:searchListSeparator": {
+    "source": "draft"
+  },
+  "answer:searching": {
+    "source": "draft"
+  },
+  "answer:searchingSources": {
+    "source": "draft"
+  },
+  "answer:selectText": {
+    "source": "legacy",
+    "ref": "common.selectText",
+    "value": "تحديد النص"
+  },
+  "answer:selectToCopy": {
+    "source": "draft"
+  },
+  "answer:selectToShare": {
+    "source": "draft"
+  },
+  "answer:selectableAnswer": {
+    "source": "draft"
+  },
+  "answer:selectableQuestion": {
+    "source": "draft"
+  },
+  "answer:shareAnswer": {
+    "source": "draft"
+  },
+  "answer:shareAnswerWithSources": {
+    "source": "draft"
+  },
+  "answer:shareUnavailable": {
+    "source": "draft"
+  },
+  "answer:sheetTitleAnswer": {
+    "source": "draft"
+  },
+  "answer:sheetTitleQuestion": {
+    "source": "draft"
+  },
+  "answer:showFewerHadith": {
+    "source": "draft"
+  },
+  "answer:showFewerOther": {
+    "source": "draft"
+  },
+  "answer:showFewerQuran": {
+    "source": "draft"
+  },
+  "answer:showFewerScholarly": {
+    "source": "draft"
+  },
+  "answer:showLess": {
+    "source": "draft"
+  },
+  "answer:sourceChip": {
+    "source": "draft"
+  },
+  "answer:sourceDone": {
+    "source": "draft"
+  },
+  "answer:sourceIdle": {
+    "source": "draft"
+  },
+  "answer:sourceNumber": {
+    "source": "draft"
+  },
+  "answer:sourcePill": {
+    "source": "draft"
+  },
+  "answer:sourceSearching": {
+    "source": "draft"
+  },
+  "answer:sources": {
+    "source": "draft"
+  },
+  "answer:sourcesHeading": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_few": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_many": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_one": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_other": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_two": {
+    "source": "draft"
+  },
+  "answer:viewMoreHadith_zero": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_few": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_many": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_one": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_other": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_two": {
+    "source": "draft"
+  },
+  "answer:viewMoreOther_zero": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_few": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_many": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_one": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_other": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_two": {
+    "source": "draft"
+  },
+  "answer:viewMoreQuran_zero": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_few": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_many": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_one": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_other": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_two": {
+    "source": "draft"
+  },
+  "answer:viewMoreScholarly_zero": {
+    "source": "draft"
+  },
+  "answer:viewMore_few": {
+    "source": "draft"
+  },
+  "answer:viewMore_many": {
+    "source": "draft"
+  },
+  "answer:viewMore_one": {
+    "source": "draft"
+  },
+  "answer:viewMore_other": {
+    "source": "draft"
+  },
+  "answer:viewMore_two": {
+    "source": "draft"
+  },
+  "answer:viewMore_zero": {
+    "source": "draft"
+  },
+  "auth:backToSignIn": {
+    "source": "draft"
+  },
+  "auth:banned": {
+    "source": "draft"
+  },
+  "auth:choosePasswordPageTitle": {
+    "source": "draft"
+  },
+  "auth:choosePasswordTitle": {
+    "source": "draft"
+  },
+  "auth:confirmNewPassword": {
+    "source": "legacy",
+    "ref": "register.confirmPassword",
+    "value": "تأكيد كلمة المرور"
+  },
+  "auth:continueWith": {
+    "source": "draft"
+  },
+  "auth:createAccount": {
+    "source": "draft"
+  },
+  "auth:email": {
+    "source": "legacy",
+    "ref": "login.email",
+    "value": "البريد الإلكتروني"
+  },
+  "auth:enterEmailAndPassword": {
+    "source": "draft"
+  },
+  "auth:enterSignUpEmail": {
+    "source": "draft"
+  },
+  "auth:firstName": {
+    "source": "legacy",
+    "ref": "register.firstName",
+    "value": "الاسم الأول"
+  },
+  "auth:forgotPassword": {
+    "source": "legacy",
+    "ref": "login.forgetPassword",
+    "value": "هل نسيت كلمة المرور؟"
+  },
+  "auth:forgotSubtitle": {
+    "source": "legacy",
+    "ref": "login.forgotMessage",
+    "value": "فقط أخبرنا بعنوان بريدك الإلكتروني وسنرسل لك رابط إعادة تعيين كلمة المرور الذي سيتيح لك اختيار واحدة جديدة."
+  },
+  "auth:guestFailed": {
+    "source": "draft"
+  },
+  "auth:lastName": {
+    "source": "legacy",
+    "ref": "register.lastName",
+    "value": "الاسم الأخير"
+  },
+  "auth:loginSubtitle": {
+    "source": "draft"
+  },
+  "auth:loginTitle": {
+    "source": "draft"
+  },
+  "auth:newPassword": {
+    "source": "draft"
+  },
+  "auth:orContinueAsGuest": {
+    "source": "draft",
+    "note": "joined from login.guestLogin: write the joining words"
+  },
+  "auth:orContinueWithEmail": {
+    "source": "draft"
+  },
+  "auth:password": {
+    "source": "legacy",
+    "ref": "login.password",
+    "value": "كلمة المرور"
+  },
+  "auth:passwordAdvice": {
+    "source": "draft"
+  },
+  "auth:passwordChanged": {
+    "source": "legacy",
+    "ref": "register.passwordResetSuccess",
+    "value": "تمت إعادة تعيين كلمة المرور بنجاح"
+  },
+  "auth:passwordChangedBody": {
+    "source": "draft"
+  },
+  "auth:passwordChangedPageTitle": {
+    "source": "draft"
+  },
+  "auth:passwordLength": {
+    "source": "legacy",
+    "ref": "login.passwordLength",
+    "value": "يجب أن تكون كلمة المرور على الأقل 8 أحرف."
+  },
+  "auth:passwordWithMinimum": {
+    "source": "draft"
+  },
+  "auth:passwordsDoNotMatch": {
+    "source": "legacy",
+    "ref": "register.confirmPasswordMatch",
+    "value": "يجب أن تتطابق كلمات المرور."
+  },
+  "auth:providerEmailTaken": {
+    "source": "draft"
+  },
+  "auth:providerRefused": {
+    "source": "draft"
+  },
+  "auth:providerUnavailable": {
+    "source": "draft"
+  },
+  "auth:registerSubtitle": {
+    "source": "draft"
+  },
+  "auth:registerTitle": {
+    "source": "draft"
+  },
+  "auth:resetEmailFailed": {
+    "source": "draft"
+  },
+  "auth:resetFailed": {
+    "source": "draft"
+  },
+  "auth:resetLinkExpiredBody": {
+    "source": "draft"
+  },
+  "auth:resetLinkExpiredPageTitle": {
+    "source": "draft"
+  },
+  "auth:resetLinkExpiredTitle": {
+    "source": "draft"
+  },
+  "auth:resetLinkMissingBody": {
+    "source": "draft"
+  },
+  "auth:resetLinkMissingTitle": {
+    "source": "draft"
+  },
+  "auth:resetPageTitle": {
+    "source": "draft"
+  },
+  "auth:resetRequestSent": {
+    "source": "draft"
+  },
+  "auth:resetTitle": {
+    "source": "legacy",
+    "ref": "login.forgotYourPassword",
+    "value": "نسيت كلمة المرور"
+  },
+  "auth:resetTooMany": {
+    "source": "draft"
+  },
+  "auth:resetUnreachable": {
+    "source": "draft"
+  },
+  "auth:sendNewLink": {
+    "source": "draft"
+  },
+  "auth:sendResetLink": {
+    "source": "draft"
+  },
+  "auth:serverEmailTaken": {
+    "source": "draft"
+  },
+  "auth:serverInvalidEmail": {
+    "source": "draft"
+  },
+  "auth:serverInvalidEmailOrPassword": {
+    "source": "draft"
+  },
+  "auth:serverInvalidResetToken": {
+    "source": "draft"
+  },
+  "auth:serverInvalidToken": {
+    "source": "draft"
+  },
+  "auth:serverPasswordTooLong": {
+    "source": "draft"
+  },
+  "auth:serverPasswordTooShort": {
+    "source": "draft"
+  },
+  "auth:serverTokenExpired": {
+    "source": "draft"
+  },
+  "auth:serverUserExists": {
+    "source": "draft"
+  },
+  "auth:serverUserExistsUseAnother": {
+    "source": "draft"
+  },
+  "auth:sessionEnded": {
+    "source": "draft"
+  },
+  "auth:setNewPassword": {
+    "source": "draft"
+  },
+  "auth:signInFailed": {
+    "source": "draft"
+  },
+  "auth:signOutFailed": {
+    "source": "draft"
+  },
+  "auth:signUpFailed": {
+    "source": "draft"
+  },
+  "auth:switchToLogIn": {
+    "source": "draft",
+    "note": "joined from register.alreadyHaveAccount + common.login: write the joining words"
+  },
+  "auth:switchToRegister": {
+    "source": "draft"
+  },
+  "auth:tooMany": {
+    "source": "draft"
+  },
+  "auth:unavailable": {
+    "source": "draft"
+  },
+  "auth:unexpectedError": {
+    "source": "legacy",
+    "ref": "login.unexpectedError",
+    "value": "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى في وقت لاحق."
+  },
+  "auth:unreachable": {
+    "source": "draft"
+  },
+  "chat:answered": {
+    "source": "draft"
+  },
+  "chat:askAnsari": {
+    "source": "draft"
+  },
+  "chat:askFollowUp": {
+    "source": "draft"
+  },
+  "chat:continueInAnsari": {
+    "source": "draft"
+  },
+  "chat:jumpToLatest": {
+    "source": "draft"
+  },
+  "chat:latest": {
+    "source": "draft"
+  },
+  "chat:loadFailed": {
+    "source": "draft"
+  },
+  "chat:loadRetry": {
+    "source": "draft"
+  },
+  "chat:notDelivered": {
+    "source": "draft"
+  },
+  "chat:notDeliveredTitle": {
+    "source": "draft"
+  },
+  "chat:pageTitle": {
+    "source": "draft"
+  },
+  "chat:questionHint": {
+    "source": "draft"
+  },
+  "chat:questionLabel": {
+    "source": "draft"
+  },
+  "chat:retry": {
+    "source": "draft"
+  },
+  "chat:retryQuestion": {
+    "source": "draft"
+  },
+  "chat:send": {
+    "source": "draft"
+  },
+  "chat:sending": {
+    "source": "draft"
+  },
+  "chat:shareLoadFailed": {
+    "source": "draft"
+  },
+  "chat:shareLoadRetry": {
+    "source": "draft"
+  },
+  "chat:shareNotFound": {
+    "source": "draft"
+  },
+  "chat:sharePageTitle": {
+    "source": "draft"
+  },
+  "chat:untitled": {
+    "source": "draft"
+  },
+  "chat:working": {
+    "source": "draft"
+  },
+  "common:about": {
+    "source": "draft"
+  },
+  "common:appliesNextLaunch": {
+    "source": "draft"
+  },
+  "common:back": {
+    "source": "legacy",
+    "ref": "login.back",
+    "value": "رجوع"
+  },
+  "common:cancel": {
+    "source": "legacy",
+    "ref": "common.cancel",
+    "value": "إلغاء"
+  },
+  "common:cantChangeLanguageWhileAnsariWritingAlertMessage": {
+    "source": "legacy",
+    "ref": "common.cantChangeLanguageWhileAnsariWritingAlertMessage",
+    "value": "لا يمكنك تغيير اللغة قبل الحصول على رد أنصاري على رسالتك الأخيرة"
+  },
+  "common:cantChangeLanguageWhileAnsariWritingAlertTitle": {
+    "source": "legacy",
+    "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle",
+    "value": "لا يمكن تغيير اللغة"
+  },
+  "common:clearSearch": {
+    "source": "draft"
+  },
+  "common:close": {
+    "source": "legacy",
+    "ref": "common.close",
+    "value": "إغلاق"
+  },
+  "common:copy": {
+    "source": "legacy",
+    "ref": "common.copy",
+    "value": "نسخ"
+  },
+  "common:delete": {
+    "source": "legacy",
+    "ref": "common.delete",
+    "value": "حذف"
+  },
+  "common:dismissNotice": {
+    "source": "draft"
+  },
+  "common:language": {
+    "source": "draft"
+  },
+  "common:languageNotSaved": {
+    "source": "draft"
+  },
+  "common:logIn": {
+    "source": "legacy",
+    "ref": "common.login",
+    "value": "تسجيل الدخول"
+  },
+  "common:logOut": {
+    "source": "legacy",
+    "ref": "common.logout",
+    "value": "تسجيل الخروج"
+  },
+  "common:menu": {
+    "source": "draft"
+  },
+  "common:ok": {
+    "source": "draft"
+  },
+  "common:privacy": {
+    "source": "legacy",
+    "ref": "common.privacyPolicy",
+    "value": "سياسة الخصوصية"
+  },
+  "common:restart": {
+    "source": "draft"
+  },
+  "common:restartToSwitch": {
+    "source": "draft"
+  },
+  "common:selectLanguage": {
+    "source": "legacy",
+    "ref": "common.selectLanguage",
+    "value": "اختر لغة"
+  },
+  "common:share": {
+    "source": "draft"
+  },
+  "common:signUp": {
+    "source": "legacy",
+    "ref": "common.register",
+    "value": "تسجيل"
+  },
+  "common:terms": {
+    "source": "legacy",
+    "ref": "common.termOfUse",
+    "value": "شروط الاستخدام"
+  },
+  "common:tryAgain": {
+    "source": "draft"
+  },
+  "errors:closeErrorDetails": {
+    "source": "draft"
+  },
+  "errors:errorDetails": {
+    "source": "draft"
+  },
+  "errors:goHome": {
+    "source": "draft"
+  },
+  "errors:linkNotOpened": {
+    "source": "draft"
+  },
+  "errors:noMailApp": {
+    "source": "draft"
+  },
+  "errors:notFound": {
+    "source": "draft"
+  },
+  "errors:notFoundTitle": {
+    "source": "draft"
+  },
+  "errors:reloadToContinue": {
+    "source": "draft"
+  },
+  "errors:somethingWentWrong": {
+    "source": "draft"
+  },
+  "errors:storageUnavailable": {
+    "source": "draft"
+  },
+  "errors:tryAgain": {
+    "source": "draft"
+  },
+  "errors:viewErrorDetails": {
+    "source": "draft"
+  },
+  "home:greeting": {
+    "source": "draft"
+  },
+  "home:pageDescription": {
+    "source": "draft"
+  },
+  "home:pageTitle": {
+    "source": "draft"
+  },
+  "home:startFailed": {
+    "source": "draft"
+  },
+  "home:startFailedDetail": {
+    "source": "draft"
+  },
+  "home:verifyWithScholars": {
+    "source": "legacy",
+    "ref": "common.authorizedFooterText",
+    "value": "يمكن لأنصاري أن يرتكب أخطاء. يُنصح بالتشاور مع عالم إسلامي مؤهل."
+  },
+  "sidebar:askAnsari": {
+    "source": "draft"
+  },
+  "sidebar:closeMenu": {
+    "source": "draft"
+  },
+  "sidebar:collapse": {
+    "source": "draft"
+  },
+  "sidebar:colophon": {
+    "source": "draft"
+  },
+  "sidebar:deleteAccount": {
+    "source": "legacy",
+    "ref": "common.deleteAccount",
+    "value": "حذف الحساب"
+  },
+  "sidebar:deleteConfirm": {
+    "source": "legacy",
+    "ref": "common.deleteThread",
+    "value": "هل تريد حذف الموضوع؟"
+  },
+  "sidebar:deleteThread": {
+    "source": "draft"
+  },
+  "sidebar:empty": {
+    "source": "draft"
+  },
+  "sidebar:expand": {
+    "source": "draft"
+  },
+  "sidebar:keepBody": {
+    "source": "draft"
+  },
+  "sidebar:keepTitle": {
+    "source": "draft"
+  },
+  "sidebar:noMatch": {
+    "source": "draft"
+  },
+  "sidebar:questions": {
+    "source": "draft"
+  },
+  "sidebar:search": {
+    "source": "draft"
+  },
+  "sidebar:searchQuestions": {
+    "source": "draft"
+  },
+  "sidebar:searchResults": {
+    "source": "draft"
+  },
+  "sidebar:signedIn": {
+    "source": "draft"
+  },
+  "sidebar:syncNote": {
+    "source": "draft"
+  },
+  "sidebar:yourQuestions": {
+    "source": "draft"
+  },
+  "topics:everydayLife": {
+    "source": "draft"
+  },
+  "topics:faithStep": {
+    "source": "draft"
+  },
+  "topics:fatihah": {
+    "source": "draft"
+  },
+  "topics:investingCrypto": {
+    "source": "draft"
+  },
+  "topics:kindnessToParents": {
+    "source": "draft"
+  },
+  "topics:memorising": {
+    "source": "draft"
+  },
+  "topics:quran": {
+    "source": "draft"
+  },
+  "topics:toGetYouStarted": {
+    "source": "draft"
+  },
+  "topics:wudu": {
+    "source": "draft"
+  },
+  "topics:zakat": {
+    "source": "draft"
+  }
+}

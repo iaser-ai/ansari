@@ -746,6 +746,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.display,
     textAlign: 'center',
     marginTop: 2,
+    // The column's full width, not the text's own (#509, the Mac's last
+    // check: on Android the title drew "Welcome" of "Welcome back" in
+    // full-width bounds, or nothing). With prepared text layout, Android
+    // draws the layout prepared when the text was MEASURED, and picks among
+    // a node's measured layouts by size alone
+    // (`ParagraphShadowNode::findUsableLayout`). A title sized to its own
+    // text is measured with an at-most width, so a layout wrapped at a
+    // narrower pass can be drawn into the final frame. Stretched, every
+    // measure is at the column's exact width, a layout's width is the
+    // width it was prepared at, and the centred text looks the same.
+    alignSelf: 'stretch',
   },
   subtitle: {
     fontSize: 13.5,

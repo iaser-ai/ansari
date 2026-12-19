@@ -48,6 +48,9 @@ import {
   SectionHeading,
 } from '@/components/ReadingPage';
 import { Trans, useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { backChevron } from '@/lib/i18n/flip';
+import { pinTextDirection } from '@/lib/pin-direction';
 
 const FEEDBACK_EMAIL = 'feedback@ansari.chat';
 const DOCS_URL = 'https://docs.ansari.chat/';
@@ -83,6 +86,7 @@ function FeaturedEntry({
   const colors = useColors();
   const t = useT();
   const month = featuredMonth(item.date);
+  const titlePin = pinTextDirection(item.title);
   return (
     <Pressable
       onPress={() => openExternalLink(item.href)}
@@ -113,7 +117,11 @@ function FeaturedEntry({
             {featuredYear(item.date)}
           </Text>
           <View style={styles.entryBody}>
+            {/* A piece's own title, as published: it reads and aligns by
+                its own script, not the interface's (#499 stage 2,
+                finding 6). */}
             <Text
+              {...titlePin.props}
               style={[
                 desktop ? styles.entryTitleDesktop : styles.entryTitle,
                 {
@@ -121,8 +129,10 @@ function FeaturedEntry({
                   textDecorationLine: isHovered(state) ? 'underline' : 'none',
                   textDecorationColor: withAlpha(colors.foreground, 0.4),
                 },
+                titlePin.style,
               ]}
             >
+              {titlePin.mark}
               {item.title}
             </Text>
             <Text
@@ -182,6 +192,7 @@ function FeedbackLink({ children }: { children?: React.ReactNode }) {
 export default function AboutScreen() {
   const colors = useColors();
   const t = useT();
+  const direction = useInterfaceDirection();
   const screenLandmark = useScreenLandmark();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
@@ -378,7 +389,7 @@ export default function AboutScreen() {
               accessibilityLabel={t('back')}
             >
               <Feather
-                name="chevron-left"
+                name={backChevron(direction)}
                 size={20}
                 color={colors.foreground}
               />

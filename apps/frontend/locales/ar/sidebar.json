@@ -1,0 +1,21 @@
+{
+  "askAnsari": "اسأل أنصاري",
+  "closeMenu": "إغلاق القائمة",
+  "collapse": "طيّ الشريط الجانبي",
+  "colophon": "© {{year}} هـ · أنصاري",
+  "deleteAccount": "حذف الحساب",
+  "deleteConfirm": "هل تريد حذف الموضوع؟",
+  "deleteThread": "حذف {{title}}",
+  "empty": "ستجتمع أسئلتك هنا.",
+  "expand": "توسيع الشريط الجانبي",
+  "keepBody": "سجّل الدخول وستبقى أسئلتك معك، ومصادرها مرفقة بها.",
+  "keepTitle": "احتفظ بما تعلّمته",
+  "noMatch": "لا شيء يطابق ذلك بعد.",
+  "questions": "الأسئلة",
+  "search": "بحث",
+  "searchQuestions": "البحث في الأسئلة",
+  "searchResults": "نتائج البحث",
+  "signedIn": "مسجّل الدخول",
+  "syncNote": "أسئلتك تتبعك على كل أجهزتك.",
+  "yourQuestions": "أسئلتك"
+}

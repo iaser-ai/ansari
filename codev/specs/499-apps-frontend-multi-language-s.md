@@ -135,7 +135,7 @@ or writes a language there today.
   its own name (English, العربية, اردو, தமிழ், Türkçe, Bosanski, Bahasa Indonesia, Français). The
   sheet's title reuses legacy `common.selectLanguage`. While English is the only offered language
   (e.g. stage 2 shipped before the Arabic review clears), the control is hidden in production
-  builds and shown under the development flag.
+  builds and shown where the draft switch shows drafts.
 - **The language in force at start** is the first of these that holds:
   1. the choice saved on this device;
   2. a legacy `ac-language` value on this device, mapped (`tur`→`tr`, `tml`→`ta`, others as is)
@@ -229,8 +229,13 @@ this work so that the language is complete, and they are listed for review.
 **A language is first offered only when it has no `draft` entries left.** "Offered" covers two
 things: the language is shown in the selector, and the device language can auto-select it. Each
 language's offered state is a recorded fact in the catalogue, not derived at run time. A test
-enforces the rule, and the reviewer clears entries by marking them `reviewed`. A development flag
-shows every language, so drafts can be verified on device before review. English is always
+enforces the rule, and the reviewer clears entries by marking them `reviewed`. A draft switch
+shows every language, so drafts can be verified on device before review. It fails closed and
+has no variable to set (agreed with the architect at phase 5): on native, drafts show only in a
+development bundle (`__DEV__`) or on the `development` or `preview` update channel, and an empty
+or unknown channel shows none; on the web, only in a bundle built against the staging API host
+(one named constant beside `PRODUCTION_API_HOSTS`) or on a localhost dev server. A device's
+language still selects only an offered language. English is always
 offered. Appendix A lists the drafts known at spec time. Any string the plan's inventory adds
 joins the list under the same rule, so nothing reaches readers unreviewed.
 
@@ -357,7 +362,7 @@ listed, not silent.
 ## Assumptions
 
 - The owner, or a translator they choose, reviews the Appendix A drafts. Until then those
-  languages stay unoffered (development flag only).
+  languages stay unoffered (shown only where the draft switch shows drafts).
 - Hermes on the shipped React Native (0.88) provides the `Intl` features i18next needs for
   plurals. If `Intl.PluralRules` is missing, a polyfill is added and that is verified on device.
 - react-native-web 0.21 maps logical style properties to CSS logical properties, so `dir` on

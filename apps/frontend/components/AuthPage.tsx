@@ -24,6 +24,8 @@ import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { HeaderBar } from '@/components/HeaderBar';
 import { useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { backChevron } from '@/lib/i18n/flip';
 
 /**
  * A page that holds one short account form — the two halves of a password
@@ -46,6 +48,7 @@ export function AuthPage({
 }) {
   const colors = useColors();
   const t = useT();
+  const direction = useInterfaceDirection();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -102,7 +105,7 @@ export function AuthPage({
               testID="back-button"
               accessibilityLabel={t('back')}
             >
-              <Feather name="chevron-left" size={20} color={colors.foreground} />
+              <Feather name={backChevron(direction)} size={20} color={colors.foreground} />
             </GlassCircleButton>
           </View>
         </>

@@ -25,6 +25,12 @@ import { fileURLToPath } from 'node:url';
 /** Both domains of the production `backend` service (docs/cutover/deploy-guide.md). */
 export const PRODUCTION_API_HOSTS = ['api.askansari.ai', 'api-35.ansari.chat'];
 export const PRODUCTION_AUTH_HOST = 'auth.askansari.ai';
+/**
+ * The staging API's host. A web bundle built against it shows languages
+ * whose translations are still drafts (#499, `lib/i18n/drafts-rule.ts`,
+ * whose own constant a test keeps equal to this one).
+ */
+export const STAGING_API_HOST = 'api-staging.askansari.ai';
 
 const REQUIRED = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_AUTH_URL'];
 

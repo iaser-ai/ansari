@@ -15,6 +15,12 @@
       "channel": "preview",
       "distribution": "internal"
     },
+    "preview-simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true
+      }
+    },
     "production-internal": {
       "environment": "production",
       "channel": "production",

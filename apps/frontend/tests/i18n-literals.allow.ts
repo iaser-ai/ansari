@@ -52,6 +52,12 @@ export const EXEMPTIONS: readonly Exemption[] = [
   },
   { file: "lib/api/decode.ts", reason: "Developer-only log lines." },
   {
+    file: "lib/i18n/languages.ts",
+    text: "Bahasa Indonesia",
+    reason:
+      "A language's name for itself, which the selector shows the same in every interface language. The one-word endonyms are not sentence-shaped and need no entry.",
+  },
+  {
     file: "lib/api/share.ts",
     reason: "Developer-only Error messages and log lines; the share page shows its own copy.",
   },

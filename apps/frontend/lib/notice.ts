@@ -18,7 +18,9 @@ export function showNotice(title: string, message: string) {
     window.alert(`${title}\n\n${message}`);
     return;
   }
-  Alert.alert(title, message);
+  // Never the system's default button: it reads "OK" in the phone's
+  // language, not the interface's (#499).
+  Alert.alert(title, message, [{ text: t('ok') }]);
 }
 
 export function confirmDestructive(
@@ -37,4 +39,26 @@ export function confirmDestructive(
     { text: t('cancel'), style: 'cancel' },
     { text: actionLabel, style: 'destructive', onPress: onConfirm },
   ]);
+}
+
+/**
+ * A decision with a non-destructive action (#499: the restart to switch
+ * language). Resolves true when the reader takes the action, false on
+ * Cancel or dismissal.
+ */
+export function confirmAction(title: string, message: string, actionLabel: string): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+  }
+  return new Promise((resolve) => {
+    Alert.alert(
+      title,
+      message,
+      [
+        { text: t('cancel'), style: 'cancel', onPress: () => resolve(false) },
+        { text: actionLabel, onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
 }

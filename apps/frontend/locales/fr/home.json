@@ -1,0 +1,8 @@
+{
+  "greeting": "Bienvenue, chercheur de savoir",
+  "pageDescription": "Interrogez Ansari sur le Coran et la Sunna. Chaque réponse cite ses sources, pour que vous puissiez ouvrir le texte original et vérifier.",
+  "pageTitle": "Ansari · Questions sur le Coran et la Sunna",
+  "startFailed": "Impossible de lancer cette question",
+  "startFailedDetail": "Vérifiez votre connexion et posez à nouveau votre question.",
+  "verifyWithScholars": "ANSARI peut commettre des erreurs. Envisagez de consulter un savant islamique qualifié."
+}

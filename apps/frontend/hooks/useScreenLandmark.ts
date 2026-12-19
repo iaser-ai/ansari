@@ -2,6 +2,7 @@ import { useIsFocused } from 'expo-router';
 import { Platform } from 'react-native';
 
 import { landmark } from '@/lib/semantics';
+import { useLanguage } from '@/lib/i18n';
 
 /**
  * The props a screen's own content puts on its outermost box, so that
@@ -20,11 +21,21 @@ import { landmark } from '@/lib/semantics';
  * position: it is what the navigator itself means by "the page you are
  * on", and it flips at the moment the route changes rather than at the
  * end of an animation.
+ *
+ * The focused screen also names its language for VoiceOver (#499):
+ * `accessibilityLanguage` on iOS, so Arabic is read with an Arabic voice.
+ * The web has `<html lang>`; Android's TalkBack has no such prop.
  */
 export function useScreenLandmark() {
   const focused = useIsFocused();
 
-  if (focused) return landmark('main');
+  const language = useLanguage();
+
+  if (focused) {
+    return Platform.OS === 'ios'
+      ? { ...landmark('main'), accessibilityLanguage: language }
+      : landmark('main');
+  }
 
   // Behind the current page. On a phone the platform's own navigator
   // already takes the screen underneath out of the accessibility tree;
