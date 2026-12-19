@@ -60,9 +60,10 @@ overrides:
   # Security: the SAGA stack's MCP package (apps/mcp) pins @hono/node-server 2.1.5 exactly, which
   # GHSA-jpvv-r467-5p4w and GHSA-qv5m-9pm6-hqp3 affect (fixed in 2.1.6). Only its Node listener imports it, and
   # apps/mcp serves through its own @hono/node-server, so this keeps the vulnerable copy out of the install. Scoped
-  # by version, not by parent: apps/mcp's packaging test keeps SAGA package names out of this file. Drop this once
-  # the SAGA stack pins a patched @hono/node-server.
-  "@hono/node-server@<2.1.6": "2.1.11"
+  # by version, not by parent (apps/mcp's packaging test keeps SAGA package names out of this file), and to the
+  # advisories' own range, >=2.0.0 <2.1.6, so no 0.x or 1.x copy is ever forced across a major. Drop this once the
+  # SAGA stack pins a patched @hono/node-server.
+  "@hono/node-server@>=2.0.0 <2.1.6": "2.1.11"
 
   # Security overrides for transitive Dependabot alerts.
   # next@15.5 declares optionalDependencies.sharp ^0.34.3 — GHSA-f88m-g3jw-g9cj, GHSA-wq5f-xc86-pv6w
