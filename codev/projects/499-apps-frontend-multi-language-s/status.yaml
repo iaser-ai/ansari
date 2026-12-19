@@ -1,7 +1,7 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: review
+phase: verify
 plan_phases:
   - id: phase_1
     title: i18n runtime and typed English catalogue
@@ -51,11 +51,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-19T20:44:14.995Z'
+updated_at: '2026-12-19T20:44:17.774Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
