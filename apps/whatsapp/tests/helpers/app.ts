@@ -98,6 +98,8 @@ export function sign(body: string | Buffer, secret = APP_SECRET): string {
 
 export interface TestApp {
   url: string;
+  /** The listening server, for a test that must watch a request on the server side. */
+  server: Server;
   env: Env;
   background: BackgroundTasks;
   log: ReturnType<typeof capturingLogger>;
@@ -156,6 +158,7 @@ export async function startApp(
 
   return {
     url,
+    server,
     env,
     background,
     log,

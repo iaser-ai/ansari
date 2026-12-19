@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import { API_CORS_HEADERS } from "./lib/cors-headers";
 
 const nextConfig: NextConfig = {
