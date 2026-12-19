@@ -1304,6 +1304,10 @@ describe('review round 1 of PR #422: the rollback after the 2026-11-21 window', 
       expect(rollback, part).toContain(part);
     }
     expect(rollback).toContain('legacy/whatsapp/src/ansari_whatsapp/services/auth_client_real.py');
+    // The Python service was deleted at the 2026-12-19 cutover; the runbook says so and names the
+    // TypeScript files that now carry the same exchange-then-401 behaviour.
+    expect(rollback).toContain('**Since 2026-12-19 the paths above are historical:**');
+    expect(rollback).toContain('apps/whatsapp/src/services/authClient.ts');
     expect(rollback).toContain('27531c8f:apps/api/src/app/api/v2/mcp-complete/route.ts');
     // (The claims were read from 27531c8f by hand; the api CI job's checkout is shallow, so no git lookup here.)
     expect(runbook).toMatch(/\*\*Since 2026-11-21, after the window: the drop deletes the production service keys\.\*\*/);

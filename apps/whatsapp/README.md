@@ -1,6 +1,7 @@
 # apps/whatsapp
 
-The WhatsApp service: a TypeScript port of [`legacy/whatsapp`](../../legacy/whatsapp/) (issue #358). A user writes to
+The WhatsApp service (issue #358): a TypeScript port of the Python service that used to live in `legacy/whatsapp`, which
+was deleted at the production cutover on 2026-12-19. A user writes to
 Ansari's WhatsApp number, Meta posts the message to this service, and the service signs the user in with `apps/auth`, asks
 `apps/api` for the answer, and sends it back through Meta.
 
@@ -38,7 +39,7 @@ documents every variable. With `ENVIRONMENT=development` the three `MOCK_*` swit
 ### The Meta subscription script
 
 `pnpm whatsapp meta:subscriptions` (`scripts/checkMetaSubscriptions.ts`) is the port of the Python
-`check_meta_subscriptions.py`. Run it by hand when messages to the business number stop arriving: it shows which Meta apps
+`check_meta_subscriptions.py` (deleted with `legacy/whatsapp`). Run it by hand when messages to the business number stop arriving: it shows which Meta apps
 are subscribed to the Messaging account, the token's own app and expiry, and the phone numbers, and can subscribe or
 unsubscribe the token's app (each change asks for `yes` first). It reads `META_ACCESS_TOKEN_FROM_SYS_USER` and
 `META_MESSAGING_ACCOUNT_ID` from `.env` (or asks; the token is typed hidden) and never prints the token. Options 1 to 4 and 7
@@ -88,10 +89,14 @@ Steps 3 to 5 start with `!s `, because staging ignores messages without it.
 | `POST /whatsapp/v3` | every message and delivery receipt, checked against `X-Hub-Signature-256` |
 | `GET /sentry-debug` | fails on purpose to prove errors reach Sentry; not served in production |
 
-The routes are `/whatsapp/v3` where the Python service used `/whatsapp/v2`: Meta's callback URL has to be changed when the
-service is switched over.
+The routes are `/whatsapp/v3` where the Python service used `/whatsapp/v2`. Meta's callback URL was changed to `/v3` at
+the production cutover on 2026-12-19; every environment now answers `/v3`.
 
 ## Where things are
+
+The source files carry `Python counterpart:` header comments naming the file each one was ported from. Those paths
+(`legacy/whatsapp/src/ansari_whatsapp/...`) no longer exist: the Python service was deleted at the 2026-12-19 cutover. The
+comments are kept as provenance — they explain why the code is shaped as it is — not as live references.
 
 | Path | What |
 |---|---|
@@ -119,3 +124,6 @@ settings. Railway reads its settings from the dashboard, not that file; keep the
 The port keeps the Python behaviour except where a header comment in the code says otherwise. The main differences are the
 route version above, a stricter reading of
 true/false settings (`true`, `false`, `True`, `False`, `1`, `0` only), and no trace sampling in Sentry.
+
+The Python service is gone (`legacy/whatsapp`, deleted 2026-12-19), so these notes are history: they explain why the code
+looks as it does, not a service that still runs.
