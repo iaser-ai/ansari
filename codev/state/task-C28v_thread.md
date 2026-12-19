@@ -20,7 +20,9 @@ diff that does it. Supersedes Dependabot PRs 486 (@sentry/nextjs) and 455 (@hono
   dependencies, and pnpm resolves an auto-installed peer from versions already in the graph. Dropping the 8.2.1 entries
   made pnpm pick vite 6.4.6 (the version apps/mcp declares) for every vitest in the repo, and drift webpack's peer from
   esbuild to lightningcss: rejected. Fix: the lockfile's 19 `vite@8.2.1` references renamed to 8.2.6 with 8.2.6's
-  integrity and its two widened peer ranges (esbuild `^0.27.0 || ^0.28.0`, @vitejs/devtools `^0.4.0 || ^0.5.0`); its
+  integrity and its two widened peer ranges (esbuild `^0.27.0 || ^0.28.0`, @vitejs/devtools `^0.4.0 || ^0.5.0`) [CORRECTED
+  in review round 2: the esbuild peer in the final lockfile is `^0.28.1`, which pnpm itself wrote at the next
+  re-resolution because pnpm applies the workspace override `esbuild: ^0.28.1` to peer ranges; see round 2]; its
   dependencies (rolldown ~1.2.18, postcss ^8.5.26, ...) are all satisfied by entries already locked. `pnpm install
   --frozen-lockfile` accepts it and a full non-frozen `pnpm install` leaves the file byte-identical. 8.2.5 was never
   published to npm (8.2.4 then 8.2.6), so 8.2.6 is the first release >= the advisory's 8.2.5.
@@ -115,3 +117,26 @@ re-fetched: 89 (the two dnspython alerts closed with legacy/whatsapp/uv.lock). M
 - next.config.ts: in 10.78.2 `@sentry/nextjs`'s root `withSentryConfig` is `deprecatedWithSentryConfig.js`, which
   warns once and calls the same `config/withSentryConfig` the new import names. Same function, same options.
 - EPIPE test: issue #512, referenced in the PR, not fixed here.
+
+## 2026-12-20: review round 2 (security: two reviewers plus its own read; no blocker)
+
+1. Override key scoped to the advisories' range: `"@hono/node-server@>=2.0.0 <2.1.6": "2.1.11"`, comment says so.
+   Lockfile: only the override key line changes. apps/mcp lint/typecheck/test 158 pass.
+2. vite 8.2.6's esbuild peer. The reviewer's reading was right about my thread: the line says `^0.28.1`, not the
+   published `^0.27.0 || ^0.28.0`. My edit had written the published range (lock.step2); pnpm rewrote it to `^0.28.1`
+   at the next re-resolution (step3, the body-parser/qs drop). Cause: pnpm applies the workspace's `esbuild: ^0.28.1`
+   override to peer ranges. develop's own lockfile shows the same for vite 8.2.1 (registry `^0.27.0 || ^0.28.0`,
+   lockfile `^0.28.1`). Proof, pnpm 10.33.0, brand-new store and metadata cache, `pnpm install --lockfile-only` of
+   vite 8.2.6 in a probe: with the override, the `packages:` entry is IDENTICAL to the branch's (43 lines); without it,
+   the only difference is `esbuild: ^0.27.0 || ^0.28.0`. So `^0.28.1` is the faithful entry for this workspace, and it
+   stays. Clean-store proof: `git archive HEAD` (e0cb5f85) installed with `--no-frozen-lockfile`, fresh `--store-dir`
+   and `--cache-dir`: pnpm-lock.yaml byte-identical. Control: the same with the peer hand-set to the published range is
+   ALSO byte-identical, so a non-frozen install does not re-derive an entry the manifests already satisfy, and the
+   byte-identical check alone cannot settle a field like this one; the fresh-resolution probe does.
+3. README and HTML explainer: the @hono/node-server override beside dompurify, in all three places.
+4. Tests: the fixed 300 ms wait is gone. The wait ends when the server has read the whole request and every stream it
+   was piped into (the decoder) has closed, or at the first uncaught exception (zlib decodes on its thread pool, so the
+   request's 'end' alone could precede the decoder's error). The hook is a `prependOnceListener('request')` wrapping
+   `req.pipe`, adds no 'error' listener, and the test asserts the body was piped into at least one stream. Helpers
+   expose their `server`. Runs: develop's lockfile (express 5.2.1 / body-parser 2.3.0): auth 2 failed, whatsapp 1
+   failed, each `Z_DATA_ERROR`, in 15-19 ms; branch: auth 2 passed, whatsapp 1 passed.
