@@ -141,6 +141,35 @@ config, so it passes either way (the database handle is created lazily, #260).
 You can still target one package directly — `pnpm api lint`, `pnpm frontend web`,
 `pnpm api db:migrate` — which is the right thing for scripts Turbo does not model.
 
+### Windows
+
+The suite runs on Windows as it does on Linux, with no machine-wide Git setting to
+change. The root `.gitattributes` pins every text file to LF in the working tree
+(`* text=auto eol=lf`), so a `core.autocrlf=true` checkout still gives the suites
+the bytes they hash and match.
+
+If you cloned before that file existed, the checked-in files stay CRLF and the
+contract and documentation tests fail on line endings alone (#449). `git status`
+shows nothing wrong, because the index is already LF; `git ls-files --eol` shows
+`w/crlf` on the affected files. To repair, commit or `git stash -u` your work
+first, then re-check out once:
+
+```bash
+git rm --cached -r . && git reset --hard
+```
+
+That discards uncommitted changes to tracked files, so the commit or stash is not
+optional. Cloning afresh works too. `git add --renormalize .` does not: it leaves
+the working tree CRLF and stages your local edits.
+
+The CORS suite boots a real Next dev server on a temporary copy of `apps/api`.
+The copy is made beside the app, not in `%TEMP%`, because Next cannot load its
+own client entry points from a copy on another drive (#449).
+
+Verified on Windows for `apps/api` and `apps/repo-scans`. `apps/auth` also spawns
+bash in its tests (`tests/cutover/copy.test.ts`, which uses the Unix-only
+`script`), and has not been checked on Windows.
+
 ## Pull requests
 
 - **Branch from `develop` and target `develop`** — not `main`. `main` is

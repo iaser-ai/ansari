@@ -239,11 +239,18 @@ describe('the window runbook', () => {
     const block = step3.match(/```bash\n(web_flag\(\) \{[\s\S]*?)```/)?.[1];
     expect(block, 'the web_flag functions are in step 3').toBeDefined();
     // A stub curl stands in for the web domain: "/" serves an index naming one bundle, which holds BUNDLE.
-    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') =>
-      spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
+    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') => {
+      const result = spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
         env: { PATH: process.env.PATH ?? '', BUNDLE: bundle },
         encoding: 'utf8',
+        timeout: 20_000,
       });
+      // A timeout gives status null and empty stdout, which matches the expected
+      // [false, ''] of most forms, so a hung shell must fail here instead (#449).
+      expect(result.error, `${fn} on ${bundle} did not finish`).toBeUndefined();
+      expect(result.signal, `${fn} on ${bundle} was killed`).toBeNull();
+      return result;
+    };
     const forms: Array<[string, 'on' | 'off' | 'neither']> = [
       ['a,MAINTENANCE_MODE:()=>E("true")}', 'on'],
       ['a,MAINTENANCE_MODE:()=>E("True")}', 'on'],
@@ -307,7 +314,9 @@ describe('the window runbook', () => {
     for (const rel of [RUNBOOK, ROLLBACK, GUIDE]) {
       expect(read(rel), rel).not.toMatch(/returns? only `backend` and(?:\s+the)?\s+web(?:\s+service)?|return `backend` and the web service to the deployments/);
     }
-  });
+    // 22 forms, each a bash spawn: a cold MSYS bash on Windows is slow, and the
+    // suite-wide 30 s is a coin flip under a full parallel run (#449).
+  }, 120_000);
 
   it('step 13 turns legacy web\'s flag off in production, with a failed-rebuild case; 12a is skipped in production (owner, 2026-11-21)', () => {
     const step13 = steps[stepOf(/^\d+\. Web back$/) - 1] as string;

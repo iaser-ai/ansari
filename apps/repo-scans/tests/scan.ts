@@ -10,12 +10,15 @@ export const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 const SOURCE_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
 
+/** A repo-relative path with `/` separators, whatever the platform's separator is. */
+export const repoPath = (...segments: string[]): string => path.join(...segments).split(path.sep).join('/');
+
 /** Every source file under `dir` (repo-relative), skipping build output and dependencies. Its twin is in apps/api/tests/source-scan/scan.ts: change both. */
 export function sourceFiles(dir: string): string[] {
   const abs = path.join(REPO_ROOT, dir);
   return readdirSync(abs).flatMap((name) => {
     if (name === 'node_modules' || name === 'dist' || name.startsWith('.next')) return [];
-    const rel = path.join(dir, name);
+    const rel = repoPath(dir, name);
     if (statSync(path.join(REPO_ROOT, rel)).isDirectory()) return sourceFiles(rel);
     return SOURCE_FILE.test(name) ? [rel] : [];
   });
@@ -55,9 +58,9 @@ export function railwayEnvHits(source: string): string[] {
 export function railwayScanDirs(): string[] {
   const dirs = (parent: string) =>
     readdirSync(path.join(REPO_ROOT, parent))
-      .map((name) => path.join(parent, name))
+      .map((name) => repoPath(parent, name))
       .filter((rel) => statSync(path.join(REPO_ROOT, rel)).isDirectory());
-  const apps = dirs('apps').flatMap((app) => [path.join(app, 'src'), path.join(app, 'lib')]);
+  const apps = dirs('apps').flatMap((app) => [repoPath(app, 'src'), repoPath(app, 'lib')]);
   return [...apps, ...dirs('packages')].filter((rel) => existsSync(path.join(REPO_ROOT, rel)));
 }
 
