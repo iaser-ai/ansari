@@ -31,3 +31,6 @@
 
 ## PR #513, CMAP round 1
 - codex APPROVE, gemini APPROVE. Took gemini's two non-blocking notes: `--no-install` on npx and a 110 s `timeout` on execFileSync in the regression test. Rechecked: fails on develop's package.json, passes with the fix (legacy suite 15/15).
+
+## pr gate approved
+- Owner approved the pr gate (relayed by architect main, 01:34 UTC) on PR #513 at 1e0890ef; recorded with porch approve. Merge waits for porch's merge task and `codev check pr 513` CLEAR, with CI api and auth green on Linux (the evidence for the auth suite, #512).
