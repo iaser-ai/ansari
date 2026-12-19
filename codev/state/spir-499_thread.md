@@ -810,3 +810,13 @@ was stopped; the correct re-run is recorded below when it ends.
   `service-verify.test.ts` environment-label cases); ansari-api 1984/2204, 215 failures that are NOT
   load: `Environment validation failed: ENVIRONMENT` in `getPool`, with several api test files writing
   `process.env.ENVIRONMENT` directly. This branch touches none of those apps; CI green at `9d4687b5`.
+
+## Last device check at 9d4687b5 (2026-12-19)
+
+All passed except the Android sign-in title (clipped to "Welcome" on reopening, blank once; English
+too). Pre-existing: unchanged since #262 apart from `paddingStart` and `t()`. Mechanism from RN
+0.88's source: prepared text layout draws the layout made at measure time, and
+`ParagraphShadowNode::findUsableLayout` matches cached layouts by size only, so a title sized to its
+own text can be drawn with a layout wrapped at a narrower measure pass. Fix: `alignSelf: 'stretch'`
+on the title (layout only; exact-width measures). Pinned by `components/AuthSheet.title.test.ts`.
+Frontend vitest 1535/1535 (122 files), tsc clean. The Türkçe "Link" in idb: rows identical in code.

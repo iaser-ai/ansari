@@ -258,6 +258,27 @@ commit, because it changes what every English build ships; `tests/font-imports.t
 every role of both font maps, and every face named in app code, to be registered, and every
 registered face to be used. The last device run looks at English type on both platforms.
 
+### Last device check at `9d4687b5` (Mac Tower)
+
+All passed (disclaimers, the Safari Urdu drawer, field sides, footers, English type on both native
+builds, all eight languages listed; APK 122,962,101 bytes, 4,798,461 smaller than at `fec0983f`),
+except the **Android sign-in title**, clipped to "Welcome" on reopening (6 of 6) or blank once, in
+English too. **Not from #499:** the title, its `key={shown}` + `entering={FACE_ENTER}`, its column
+(`alignItems: 'center'`) and its style are unchanged since `430db88e` (#262), apart from
+`paddingLeft` → `paddingStart` and the literal → `t()`. **Mechanism, from React Native's source:**
+with prepared text layout (the node reads as `android.view.View`, which `PreparedLayoutTextView`
+is), Android draws the layout prepared when the text was measured, and
+`ParagraphShadowNode::findUsableLayout` chooses among a node's measured layouts by size alone, never
+by the width a layout was prepared at. A title sized to its own text is measured with at-most widths,
+so a layout wrapped at a narrower pass can be drawn into the final frame: full bounds, "Welcome"
+painted, "back" on an unseen second line; a blank when not even one word fits. The exact Yoga pass
+that measures it narrower was not identified (no Android toolchain here). **Fix, layout only:** the
+title is `alignSelf: 'stretch'` (centred by `textAlign`), so every measure is at the column's exact
+width and a layout's measured width is the width it was prepared at. Pinned by
+`components/AuthSheet.title.test.ts`; the device must confirm. The Türkçe row read as a Link by idb:
+all eight rows are the same `Choice` component with the same role (`radio`) and props apart from
+code, name and direction, so the difference is in how iOS reports that element, not in the app.
+
 ### Stage 1 PR #502 integration review (architect)
 
 Six fixes asked, all **Addressed** (thread, "Stage 1 PR #502"): fragment sentences, the
