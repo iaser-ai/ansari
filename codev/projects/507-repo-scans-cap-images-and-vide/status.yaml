@@ -7,13 +7,19 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-19T21:25:28.466Z'
+    reviewers: >-
+      0 of 3 reviewers ran; gemini skipped: no review on file; codex skipped: no review on file; claude skipped: no
+      review on file
+    pr: 519
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-19T21:06:10.139Z'
-updated_at: '2026-12-19T21:25:24.601Z'
+updated_at: '2026-12-19T21:25:28.490Z'
 pr_history:
   - phase: pr
     pr_number: 519
     branch: builder/air-507
     created_at: '2026-12-19T21:25:24.572Z'
+pr_ready_for_human: true
