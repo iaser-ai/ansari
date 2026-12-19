@@ -29,7 +29,8 @@ describe("react-native-web's locale direction", () => {
       }
     }
     vi.stubGlobal('Intl', { ...Intl, Locale: NastaliqLocale });
-    const { getLocaleDirection } = await import('react-native-web/dist/modules/useLocale');
+    // @ts-expect-error react-native-web ships no types for its internal modules; this one is read as is.
+    const { getLocaleDirection } = (await import('react-native-web/dist/modules/useLocale')) as { getLocaleDirection: (locale: string) => string };
     expect(getLocaleDirection('ar')).toBe('rtl');
     expect(getLocaleDirection('ur')).toBe('ltr');
   });
