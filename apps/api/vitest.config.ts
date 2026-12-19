@@ -5,7 +5,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['**/*.test.ts', '**/*.test.tsx'],
-    exclude: ['node_modules', '.next'],
+    // The bare 'node_modules' matches only the top level, so a leftover CORS
+    // copy (tests/cors/next-server.ts, #449) would collect its linked dependencies.
+    exclude: ['node_modules', '.next', '.next-cors-*/**'],
     // #479: fails a test in which a wrapped handler answered a 5xx without the
     // reporting helper. It loads lib/report/unreported.ts only (see the file).
     setupFiles: ['./tests/setup/unreported-guard.ts'],
