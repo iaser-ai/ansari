@@ -790,3 +790,17 @@ tested (no tests in the quiet window; tsc and vitest owed at "resume"):
   every font role (both maps) and every face named in app code to be registered, and every
   registered face to be used. The single commit `5ba95dcb` was replaced by these two
   (force-with-lease; nothing else had landed on the branch).
+
+## The last builds (2026-12-19)
+
+On the architect's "dispatch" (CI green on all 8 jobs at `9d4687b5`), at `9d4687b5`:
+- iOS `preview-simulator`: GitHub run 50426952547 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28bf7-ba74-7b76-bf78-5f3e527e03cd
+- Android `preview`: GitHub run 50426962914 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28bf7-dd6c-70d8-b9ee-0b85ebbfac02
+- iOS `preview` (device build, the owner's iPhone): GitHub run 50426972531 → https://expo.dev/accounts/ansari-project/projects/ansari-chat/workflows/01a28bf7-91b2-7697-80a5-de2bd12ff272
+
+Local checks at `9d4687b5`: `tsc` clean; frontend vitest 1533/1533 (121 files); monorepo build green.
+A first monorepo test run stopped at `apps/whatsapp` `metaApiService.test.ts` "sends the whole of an
+answer that splits into more than ten messages" (5.42 s against the 5 s limit, load ~15 on 4 cores;
+0.94 s alone, 3/3 passes); this branch does not touch apps/whatsapp. My first re-run was invoked
+wrongly (turbo directly, without the root script's `--filter=!ansari-mcp` and `--maxWorkers=4`) and
+was stopped; the correct re-run is recorded below when it ends.
