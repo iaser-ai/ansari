@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "WhatsApp service for the Ansari monorepo: a TypeScript port of legacy/whatsapp (issue #358).",
+  "description": "WhatsApp service for the Ansari monorepo (issue #358): the TypeScript port that replaced legacy/whatsapp at the 2026-12-19 cutover.",
   "main": "src/index.ts",
   "engines": {
     "node": ">=22.18.0"
