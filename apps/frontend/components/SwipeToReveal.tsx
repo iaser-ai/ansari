@@ -13,6 +13,8 @@ import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
 import { ROW_REVEAL, SPRING, rubberband } from '@/constants/motion';
 import { tickHaptic } from '@/lib/haptics';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { towardEnd } from '@/lib/i18n/flip';
 import { PressableScale } from '@/components/PressableScale';
 import { RADIUS, rounded } from '@/constants/radius';
 
@@ -23,7 +25,7 @@ const ACTION_WIDTH = 84;
  * A row that slides aside to show what can be done to it.
  *
  * The action travels *with* the row rather than being uncovered from
- * underneath: it is parked just past the right edge and the pair move
+ * underneath: it is parked just past the end edge and the pair move
  * together, which is why nothing here needs an opaque backing to hide
  * behind. The rail is frosted glass over the page, and a row painted
  * solid to mask a button beneath it would show as a bar of paint.
@@ -55,10 +57,16 @@ export function SwipeToReveal({
   children: React.ReactNode;
 }) {
   const colors = useColors();
-  /** How far the row has been carried, in points. Negative is leftwards. */
+  /**
+   * How far the row has been carried toward the start, in points: negative
+   * is toward the start (leftwards in LTR, rightwards in RTL, #499). The
+   * gesture's translation is physical, so it is read through `toEnd`, and
+   * the transform drawn through it again.
+   */
   const x = useSharedValue(0);
   /** Where the row was when the finger landed, so a re-grab continues. */
   const grabbedAt = useSharedValue(0);
+  const toEnd = towardEnd(useInterfaceDirection());
   /** The last resting place this row was sent to, open or closed. */
   const settled = useRef(false);
 
@@ -102,7 +110,7 @@ export function SwipeToReveal({
           grabbedAt.set(x.get());
         })
         .onUpdate((event) => {
-          const next = grabbedAt.get() + event.translationX;
+          const next = grabbedAt.get() + toEnd * event.translationX;
           // Free between home and the action's width; resisting at
           // both ends, because a row has nothing further to show.
           x.set(
@@ -117,22 +125,25 @@ export function SwipeToReveal({
           const opened =
             success &&
             (-x.get() > ACTION_WIDTH * ROW_REVEAL.travel ||
-              -event.velocityX > ROW_REVEAL.flick);
+              -toEnd * event.velocityX > ROW_REVEAL.flick);
           x.set(
             withSpring(opened ? -ACTION_WIDTH : 0, {
               ...spring,
-              velocity: event.velocityX,
+              velocity: toEnd * event.velocityX,
             }),
           );
           scheduleOnRN(commit, opened);
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled],
+    [enabled, toEnd],
   );
 
-  const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.get() }],
-  }));
+  const rowStyle = useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: toEnd * x.get() }],
+    }),
+    [toEnd],
+  );
 
   if (!enabled) return <>{children}</>;
 
@@ -184,7 +195,7 @@ const styles = StyleSheet.create({
   clip: {
     overflow: 'hidden',
   },
-  // Parked just past the right edge, travelling with the row.
+  // Parked just past the end edge, travelling with the row.
   actionSlot: {
     position: 'absolute',
     start: '100%',

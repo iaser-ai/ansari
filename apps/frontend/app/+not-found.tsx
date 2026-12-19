@@ -1,16 +1,21 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
-import { useT } from '@/lib/i18n';
+import { useLanguage, useT } from '@/lib/i18n';
 
 export default function NotFoundScreen() {
   const colors = useColors();
   const t = useT();
+  const language = useLanguage();
 
   return (
     <>
       <Stack.Screen options={{ title: t('errors:notFoundTitle') }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        // VoiceOver reads the screen in the interface language (#499).
+        accessibilityLanguage={language}
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <Text style={[styles.title, { color: colors.foreground }]}>
           {t('errors:notFound')}
         </Text>

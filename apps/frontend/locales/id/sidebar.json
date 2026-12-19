@@ -1,0 +1,21 @@
+{
+  "askAnsari": "Tanya Ansari",
+  "closeMenu": "Tutup menu",
+  "collapse": "Ciutkan bilah samping",
+  "colophon": "© {{year}} H · Ansari",
+  "deleteAccount": "Hapus Akun",
+  "deleteConfirm": "Hapus utas?",
+  "deleteThread": "Hapus {{title}}",
+  "empty": "Pertanyaan Anda akan terkumpul di sini.",
+  "expand": "Bentangkan bilah samping",
+  "keepBody": "Masuklah, dan pertanyaan Anda akan tetap tersimpan, lengkap dengan sumbernya.",
+  "keepTitle": "Simpan apa yang telah Anda pelajari",
+  "noMatch": "Belum ada yang cocok.",
+  "questions": "Pertanyaan",
+  "search": "Cari",
+  "searchQuestions": "Cari pertanyaan",
+  "searchResults": "Hasil pencarian",
+  "signedIn": "Sudah masuk",
+  "syncNote": "Pertanyaan Anda mengikuti Anda di semua perangkat.",
+  "yourQuestions": "Pertanyaan Anda"
+}

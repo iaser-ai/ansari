@@ -14,7 +14,8 @@
  * Each carries the same comment at the place. Symmetric hit areas
  * (`hitSlop={{ left: 4, right: 4, … }}`) are not directional and not
  * flagged, so `AnswerMessage`, `CitationChip` and `FootnoteGroup` need no
- * entry yet.
+ * entry. An answer has none either: its layout is logical, run in the
+ * answer's own direction (`AnswerProse` pins its root).
  */
 export type Exemption = {
   file: string;
@@ -22,10 +23,13 @@ export type Exemption = {
   reason: string;
 };
 
-const PHASE_6 =
-  "phase 6 converts the answer: its direction follows the answer's script, not the interface";
-
 export const EXEMPTIONS: Exemption[] = [
+  {
+    file: "lib/pin-direction.ts",
+    text: 'textAlign: "right"',
+    reason:
+      "native only: React Native swaps left and right under RTL, so this is the interface's end, where a text in the other script starts",
+  },
   {
     file: "components/BrassSendButton.tsx",
     text: "left: SIZE / 2 - 9",
@@ -34,7 +38,11 @@ export const EXEMPTIONS: Exemption[] = [
   {
     file: "components/EdgeSwipe.tsx",
     text: "left: 0",
-    reason: "the right-to-left stage flips the drawer, its swipe and this strip together",
+    reason: "a gesture's hit slop takes physical sides: the start edge's side, chosen by direction (`startSide`)",
   },
-  { file: "components/AnswerProse.tsx", reason: PHASE_6 },
+  {
+    file: "components/EdgeSwipe.tsx",
+    text: "right: 0",
+    reason: "a gesture's hit slop takes physical sides: the start edge's side, chosen by direction (`startSide`)",
+  },
 ];

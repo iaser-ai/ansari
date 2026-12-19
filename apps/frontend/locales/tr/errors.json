@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "Hata ayrıntılarını kapat",
+  "errorDetails": "Hata Ayrıntıları",
+  "goHome": "Ana ekrana git!",
+  "linkNotOpened": "Bağlantı açılamadı",
+  "noMailApp": "Kurulu bir e-posta uygulaması yok",
+  "notFound": "Bu ekran mevcut değil.",
+  "notFoundTitle": "Hata!",
+  "reloadToContinue": "Devam etmek için lütfen uygulamayı yeniden yükleyin.",
+  "somethingWentWrong": "Bir şeyler ters gitti",
+  "storageUnavailable": "Yerel depolama kullanılamıyor; oturum kaydedilemiyor.",
+  "tryAgain": "Tekrar Dene",
+  "viewErrorDetails": "Hata ayrıntılarını görüntüle"
+}

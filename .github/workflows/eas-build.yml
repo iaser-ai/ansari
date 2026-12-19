@@ -10,8 +10,8 @@ name: EAS Build
 # Never add `set -x`, env dumps or debug output to this job.
 # EXPO_TOKEN is a repository-level secret, the same in every GitHub Environment.
 # The job still names an Environment, mapped from the profile: development ->
-# development, preview -> preview, production-internal and production ->
-# production. None of them is protected, so no run waits for an approval.
+# development, preview and preview-simulator -> preview, production-internal
+# and production -> production. None of them is protected, so no run waits for an approval.
 
 on:
   workflow_dispatch:
@@ -33,6 +33,7 @@ on:
         options:
           - development
           - preview
+          - preview-simulator
           - production-internal
           - production
 
@@ -55,7 +56,7 @@ jobs:
   dispatch:
     name: dispatch EAS build (${{ inputs.platform }}, ${{ inputs.profile }})
     runs-on: ubuntu-latest
-    environment: ${{ inputs.profile == 'development' && 'development' || inputs.profile == 'preview' && 'preview' || 'production' }}
+    environment: ${{ inputs.profile == 'development' && 'development' || (inputs.profile == 'preview' || inputs.profile == 'preview-simulator') && 'preview' || 'production' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

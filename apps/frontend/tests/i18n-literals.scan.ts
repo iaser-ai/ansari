@@ -11,7 +11,10 @@
  *   way out);
  * - `notice`: the text arguments of the real notice APIs: `toast(...)` and
  *   `toast.<kind>(...)` (the message, `detail` and `action.label`),
- *   `showNotice`, `confirmDestructive` and `announce`;
+ *   `showNotice`, `confirmDestructive`, `confirmAction`, `announce`, and
+ *   `Alert.alert` (title, message and each button's `text`); an
+ *   `Alert.alert` with no buttons array is a hit of its own, since the
+ *   system then draws an English "OK";
  * - `error`: a literal message (the first argument) given to a user-facing
  *   error class, by `new <Class>(...)` or by `super(...)` inside that class;
  * - `sentence`: any other string or template literal shaped like prose:
@@ -195,6 +198,24 @@ function objectLiterals(node: ts.Node | undefined, keys: string[][]): Literal[] 
   return out;
 }
 
+/** `Alert.alert(...)`: React Native's system dialog. */
+function isAlertCall(call: ts.CallExpression): boolean {
+  const callee = call.expression;
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isIdentifier(callee.expression) &&
+    callee.expression.text === "Alert" &&
+    callee.name.text === "alert"
+  );
+}
+
+/**
+ * An `Alert.alert` with no buttons array: the system draws its own "OK",
+ * in English whatever the interface language (#499, stage 2 finding 4).
+ * Every alert passes its buttons, each labelled through `t()`.
+ */
+export const DEFAULT_ALERT_BUTTON = "Alert.alert without buttons: the system's English OK";
+
 /** The notice APIs' text arguments, or undefined when the call is not one. */
 function noticeLiterals(call: ts.CallExpression): Literal[] | undefined {
   const callee = call.expression;
@@ -207,9 +228,18 @@ function noticeLiterals(call: ts.CallExpression): Literal[] | undefined {
   if (isToast) {
     return [...literalsOf(args[0]), ...objectLiterals(args[1], [["detail"], ["action", "label"]])];
   }
+  if (isAlertCall(call)) {
+    const buttons = args[2];
+    const labels =
+      buttons && ts.isArrayLiteralExpression(buttons)
+        ? buttons.elements.flatMap((b) => objectLiterals(b, [["text"]]))
+        : [];
+    return [...args.slice(0, 2).flatMap((a) => literalsOf(a)), ...labels];
+  }
   if (!ts.isIdentifier(callee)) return undefined;
   if (callee.text === "showNotice") return args.slice(0, 2).flatMap((a) => literalsOf(a));
-  if (callee.text === "confirmDestructive") return args.slice(0, 3).flatMap((a) => literalsOf(a));
+  if (callee.text === "confirmDestructive" || callee.text === "confirmAction")
+    return args.slice(0, 3).flatMap((a) => literalsOf(a));
   if (callee.text === "announce") return literalsOf(args[0]);
   return undefined;
 }
@@ -302,6 +332,12 @@ export function scanSource(file: string, source: string): ScanResult {
     } else if (ts.isCallExpression(node)) {
       const literals = noticeLiterals(node);
       if (literals) report("notice", literals);
+      if (
+        isAlertCall(node) &&
+        !(node.arguments[2] && ts.isArrayLiteralExpression(node.arguments[2]))
+      ) {
+        hits.push({ file, line: lineOf(node), rule: "notice", text: DEFAULT_ALERT_BUTTON });
+      }
       if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
         const cls = enclosingClassName(node);
         if (cls && USER_FACING_ERRORS.has(cls)) report("error", literalsOf(node.arguments[0]));

@@ -6,6 +6,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
 import { useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { towardEnd } from '@/lib/i18n/flip';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import {
   closeSidebarDrawer,
@@ -45,6 +47,8 @@ export function SidebarDrawer() {
   const drawn = useSidebarDrawerDrawn();
   const progress = useSidebarDrawerProgress();
   const overlayID = useOverlayFocus(open, closeSidebarDrawer);
+  // The start side: off the left in LTR, off the right in RTL (#499).
+  const toEnd = towardEnd(useInterfaceDirection());
 
   // Android's back gesture puts away whatever is over the page before
   // it leaves the page — a drawer that ignored it would send the reader
@@ -66,13 +70,17 @@ export function SidebarDrawer() {
   // The rail travels its own width, so it is fully off the screen at
   // rest rather than peeking. Handed to the rail itself rather than
   // applied to a wrapper around it — see the `style` prop on `Sidebar`.
-  const panelStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: interpolate(progress.get(), [0, 1], [-SIDEBAR_WIDTH, 0]),
-      },
-    ],
-  }));
+  // A transform is physical, so the start side is flipped here.
+  const panelStyle = useAnimatedStyle(
+    () => ({
+      transform: [
+        {
+          translateX: interpolate(progress.get(), [0, 1], [-toEnd * SIDEBAR_WIDTH, 0]),
+        },
+      ],
+    }),
+    [toEnd],
+  );
 
   if (!drawn) return null;
 

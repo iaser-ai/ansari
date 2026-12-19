@@ -39,6 +39,9 @@ const ALLOWED: Record<string, string[]> = {
   ],
   // The error screen shows the error's details in a development build only.
   'components/ErrorFallback.tsx': ['__DEV__'],
+  // A development bundle lists the interface languages whose translations
+  // are still drafts (#499): which languages the selector offers, nothing else.
+  'lib/i18n/drafts.ts': ['__DEV__'],
 };
 
 /**
@@ -107,7 +110,7 @@ describe('no test switch in the shipped app', () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
-    expect(allowed).toBe(2 + 4 + 2 + 2);
+    expect(allowed).toBe(2 + 4 + 2 + 2 + 1);
   });
 });
 

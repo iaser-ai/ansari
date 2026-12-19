@@ -19,6 +19,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { i18n, useLanguage } from '@/lib/i18n';
 import { generateNonce } from '../crypto';
 import { nonceClaim } from './jwt';
 import { loadScript } from './load-script';
@@ -79,6 +80,8 @@ function GoogleWebButton({
       text: 'continue_with',
       shape: 'pill',
       logo_alignment: 'center',
+      // Google's own words on its button, in the interface language (#499).
+      locale: i18n.language,
       ...(hostWidth > 0 ? { width: Math.min(GIS_MAX_WIDTH, Math.floor(hostWidth)) } : {}),
     });
   };
@@ -147,7 +150,9 @@ function GoogleWebButton({
     // `draw` reads refs only, so the client id alone re-initialises.
   }, [clientId]);
 
-  // A theme or width change redraws the button, with the same initialisation.
+  // A theme, width or language change redraws the button, with the same
+  // initialisation (the web switches language live, with the sheet open).
+  const language = useLanguage();
   useEffect(() => {
     const id = ready.current;
     if (!id) return;
@@ -156,7 +161,7 @@ function GoogleWebButton({
     } catch {
       handlers.current.onUnavailable();
     }
-  }, [dark, width]);
+  }, [dark, width, language]);
 
   return (
     <View

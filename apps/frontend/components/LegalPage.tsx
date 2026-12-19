@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -38,6 +39,8 @@ import {
   Section,
 } from '@/components/ReadingPage';
 import { useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { backChevron } from '@/lib/i18n/flip';
 
 // The same single settle the About page makes — see `app/about.tsx`.
 const PAGE_ENTER = FadeIn.duration(DURATION.enter)
@@ -167,6 +170,7 @@ export function LegalPage({
   const colors = useColors();
   const screenLandmark = useScreenLandmark();
   const t = useT();
+  const direction = useInterfaceDirection();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -196,41 +200,51 @@ export function LegalPage({
           scrollIndicatorInsets={{ top: desktop ? 0 : barHeight }}
         >
           <Animated.View entering={PAGE_ENTER}>
-            <View style={styles.masthead}>
-              <Text
-                {...heading(1)}
-                style={[
-                  desktop ? styles.titleDesktop : styles.title,
-                  { color: colors.strongForeground },
-                ]}
-              >
-                {doc.title}
-              </Text>
-              <Text
-                style={[
-                  styles.effective,
-                  { color: withAlpha(colors.foreground, 0.72) },
-                ]}
-              >
-                Effective Date: {doc.effectiveDate}
-              </Text>
-            </View>
-
-            <Blocks blocks={doc.preamble} desktop={desktop} />
-
-            {doc.sections.map((section) => (
-              <Section
-                key={section.heading}
-                title={section.heading}
-                desktop={desktop}
-              >
-                <Blocks blocks={section.blocks} desktop={desktop} />
-              </Section>
-            ))}
-
+            {/* The verbatim legal text is English only, in every interface
+                language, and reads left to right even in a right-to-left
+                one (#499). The bar, the back control and the way back to
+                Ansari follow the interface. */}
             <View
-              style={[styles.closingRule, { backgroundColor: colors.border }]}
-            />
+              testID="legal-body"
+              {...(Platform.OS === 'web' ? { dir: 'ltr', lang: 'en' } : null)}
+              style={styles.legalBody}
+            >
+              <View style={styles.masthead}>
+                <Text
+                  {...heading(1)}
+                  style={[
+                    desktop ? styles.titleDesktop : styles.title,
+                    { color: colors.strongForeground },
+                  ]}
+                >
+                  {doc.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.effective,
+                    { color: withAlpha(colors.foreground, 0.72) },
+                  ]}
+                >
+                  Effective Date: {doc.effectiveDate}
+                </Text>
+              </View>
+
+              <Blocks blocks={doc.preamble} desktop={desktop} />
+
+              {doc.sections.map((section) => (
+                <Section
+                  key={section.heading}
+                  title={section.heading}
+                  desktop={desktop}
+                >
+                  <Blocks blocks={section.blocks} desktop={desktop} />
+                </Section>
+              ))}
+
+              <View
+                style={[styles.closingRule, { backgroundColor: colors.border }]}
+              />
+            </View>
 
             <AskAnsariButton onPress={goBack} testID="legal-back-to-ask" />
           </Animated.View>
@@ -261,7 +275,7 @@ export function LegalPage({
               accessibilityLabel={t('back')}
             >
               <Feather
-                name="chevron-left"
+                name={backChevron(direction)}
                 size={20}
                 color={colors.foreground}
               />
@@ -280,6 +294,10 @@ export function LegalPage({
 }
 
 const styles = StyleSheet.create({
+  // Native only: Yoga's layout direction. react-native-web rejects
+  // `direction` in a style (a console error in development, then drops it);
+  // on the web the `dir` attribute does this.
+  legalBody: Platform.OS === 'web' ? {} : { direction: 'ltr' },
   flex: {
     flex: 1,
   },

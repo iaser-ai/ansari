@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "Zatvori detalje greške",
+  "errorDetails": "Detalji greške",
+  "goHome": "Idi na početni ekran!",
+  "linkNotOpened": "Link nije bilo moguće otvoriti",
+  "noMailApp": "Nije postavljena nijedna aplikacija za e-poštu",
+  "notFound": "Ovaj ekran ne postoji.",
+  "notFoundTitle": "Ups!",
+  "reloadToContinue": "Ponovo učitajte aplikaciju da biste nastavili.",
+  "somethingWentWrong": "Nešto je pošlo po zlu",
+  "storageUnavailable": "Lokalna pohrana nije dostupna; sesija se ne može sačuvati.",
+  "tryAgain": "Pokušaj ponovo",
+  "viewErrorDetails": "Prikaži detalje greške"
+}

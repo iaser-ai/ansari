@@ -16,7 +16,13 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '..');
 const SHIPPED = ['app', 'components', 'constants', 'hooks', 'lib', 'src', 'vendor', 'index.ts'];
-export const NATIVE_PACKAGES = ['expo-apple-authentication', 'expo-crypto', 'react-native-nitro-google-signin', 'react-native-nitro-modules'];
+export const NATIVE_PACKAGES = [
+  'expo-apple-authentication',
+  'expo-crypto',
+  'expo-localization',
+  'react-native-nitro-google-signin',
+  'react-native-nitro-modules',
+];
 
 const quoted = (pkg: string) => `['"]${pkg.replace(/[-/]/g, '\\$&')}['"]`;
 
@@ -55,16 +61,18 @@ describe('native sign-in modules are loaded lazily', () => {
     for (const path of shippedFiles()) {
       const source = readFileSync(path, 'utf8');
       for (const hit of eagerLoads(source)) hits.push(`${relative(ROOT, path)}: ${hit}`);
-      lazy += (source.match(/await import\(\s*['"](expo-apple-authentication|expo-crypto|react-native-nitro-google-signin)['"]\s*\)/g) ?? []).length;
+      lazy += (source.match(/await import\(\s*['"](expo-apple-authentication|expo-crypto|expo-localization|react-native-nitro-google-signin)['"]\s*\)/g) ?? []).length;
     }
     expect(hits).toEqual([]);
-    // Not vacuous: Apple, crypto and Google are each loaded with import().
-    expect(lazy).toBe(3);
+    // Not vacuous: Apple, crypto, Google and the device's locales (#499)
+    // are each loaded with import().
+    expect(lazy).toBe(4);
   });
 
   it.each([
     ["import * as Apple from 'expo-apple-authentication';"],
     ["import { getRandomValues } from 'expo-crypto';"],
+    ["import { getLocales } from 'expo-localization';"],
     ["import 'react-native-nitro-google-signin';"],
     ["export { GoogleOneTapSignIn } from 'react-native-nitro-google-signin';"],
     ["const g = require('react-native-nitro-google-signin');"],

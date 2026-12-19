@@ -160,16 +160,30 @@ export function AnswerMessage({
           <View
             style={[styles.footnoteRule, { backgroundColor: colors.border }]}
           />
-          <Text
-            style={[styles.footnoteTitle, { color: colors.strongForeground }]}
+          {/* Three texts in a row, never a count nested inside the title:
+              in the Arabic interface Android drew "المصادر ·" with no
+              number (#499 stage 2, finding 3), the digit run being a
+              nested span after a right-to-left word in one paragraph.
+              A row mirrors by itself, and no text mixes directions. */}
+          <View
+            style={styles.footnoteTitleRow}
+            accessible
             accessibilityRole="header"
+            accessibilityLabel={t('answer:sourcesHeading', {
+              count: message.citations.length,
+            })}
           >
-            {t('answer:sources')}
-            <Text style={{ color: colors.mutedForeground }}>
-              {' · '}
+            <Text style={[styles.footnoteTitle, { color: colors.strongForeground }]}>
+              {t('answer:sources')}
+            </Text>
+            <Text style={[styles.footnoteTitle, { color: colors.mutedForeground }]}>·</Text>
+            <Text
+              style={[styles.footnoteTitle, { color: colors.mutedForeground }]}
+              testID="sources-count"
+            >
               {message.citations.length}
             </Text>
-          </Text>
+          </View>
           {/* Grouped by kind, pills side by side, each group folded past
               three rows: twenty sources one to a line made the foot of
               the page longer than the answer (#194). */}
@@ -286,6 +300,11 @@ const styles = StyleSheet.create({
   },
   // The block's own title, in the display face the folio's reference
   // is set in, so it reads as the heading of an apparatus.
+  footnoteTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    columnGap: 5,
+  },
   footnoteTitle: {
     fontSize: 15,
     fontFamily: fonts.display,
