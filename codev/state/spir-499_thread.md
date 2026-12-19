@@ -804,3 +804,9 @@ answer that splits into more than ten messages" (5.42 s against the 5 s limit, l
 0.94 s alone, 3/3 passes); this branch does not touch apps/whatsapp. My first re-run was invoked
 wrongly (turbo directly, without the root script's `--filter=!ansari-mcp` and `--maxWorkers=4`) and
 was stopped; the correct re-run is recorded below when it ends.
+- **Sequential re-run of the five failing packages** (`--concurrency=1`, load 1.6 at start,
+  19m52s): repo-scans 22/22 and frontend 1533/1533 green (their failures were load); `@ansari/auth`
+  479/480 and ansari-auth 1018/1022 (30 s timeouts on 100-request loops, the #508 kind, plus two
+  `service-verify.test.ts` environment-label cases); ansari-api 1984/2204, 215 failures that are NOT
+  load: `Environment validation failed: ENVIRONMENT` in `getPool`, with several api test files writing
+  `process.env.ENVIRONMENT` directly. This branch touches none of those apps; CI green at `9d4687b5`.
