@@ -37,7 +37,8 @@ export async function startNextServer(): Promise<NextTestServer> {
     for (const entry of COPIED) {
       cpSync(path.join(APP_DIR, entry), path.join(dir, entry), { recursive: true });
     }
-    symlinkSync(path.join(APP_DIR, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+    // A junction needs no Developer Mode or elevation on Windows; the target is absolute.
+    symlinkSync(path.join(APP_DIR, 'node_modules'), path.join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 
     const app = next({ dev: true, dir, quiet: true });
     const handle = app.getRequestHandler();

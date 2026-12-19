@@ -93,8 +93,9 @@ beforeAll(async () => {
   server = await startNextServer();
   // Warm the dev server before the first test (#449): the first request pays
   // for compiling /instrumentation and /middleware, which under a full parallel
-  // run on Windows can outlast a test's own budget. The hook has 120 s.
-  await fetch(server.url + '/api/health').then((res) => res.arrayBuffer());
+  // run on Windows can outlast a test's own budget. A server that never answers
+  // fails at 60 s, well inside the hook's 120 s.
+  await fetch(server.url + '/api/health', { signal: AbortSignal.timeout(60_000) }).then((res) => res.arrayBuffer());
 }, 120_000);
 
 afterAll(async () => {
