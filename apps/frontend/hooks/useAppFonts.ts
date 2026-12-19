@@ -1,23 +1,20 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from '@expo-google-fonts/inter';
-import {
-  Literata_300Light,
-  Literata_300Light_Italic,
-  Literata_400Regular,
-  Literata_500Medium,
-  Literata_500Medium_Italic,
-  Literata_600SemiBold,
-} from '@expo-google-fonts/literata';
-import { Amiri_400Regular } from '@expo-google-fonts/amiri';
-// The Arabic interface faces, each from its own folder, never from the
-// package's index: the index `require`s every weight the family has, and
-// Metro bundles every file a module requires, used or not (#509 review:
-// the two indexes put 13 TTFs, 2.5 MB, into the APK for the 6 faces used).
+// Each face from its own folder, never from a package's index: the index
+// `require`s every weight the family has, and Metro bundles every file a
+// module requires, used or not (#509 review: the two Arabic packages put
+// 13 TTFs, 2.5 MB, into the APK for the 6 faces used).
+// `tests/font-imports.test.ts` keeps it so.
+import { useFonts } from '@expo-google-fonts/inter/useFonts';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Literata_300Light } from '@expo-google-fonts/literata/300Light';
+import { Literata_300Light_Italic } from '@expo-google-fonts/literata/300Light_Italic';
+import { Literata_400Regular } from '@expo-google-fonts/literata/400Regular';
+import { Literata_500Medium } from '@expo-google-fonts/literata/500Medium';
+import { Literata_500Medium_Italic } from '@expo-google-fonts/literata/500Medium_Italic';
+import { Literata_600SemiBold } from '@expo-google-fonts/literata/600SemiBold';
+import { Amiri_400Regular } from '@expo-google-fonts/amiri/400Regular';
 import { NotoSansArabic_400Regular } from '@expo-google-fonts/noto-sans-arabic/400Regular';
 import { NotoSansArabic_500Medium } from '@expo-google-fonts/noto-sans-arabic/500Medium';
 import { NotoSansArabic_600SemiBold } from '@expo-google-fonts/noto-sans-arabic/600SemiBold';

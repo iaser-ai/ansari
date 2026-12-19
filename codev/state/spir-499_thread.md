@@ -762,3 +762,31 @@ consultation (Codex REQUEST_CHANGES, Claude COMMENT, Gemini skipped) all address
 - Checks: `tsc` clean; frontend vitest 1521/1521 (118 files).
 - **Still owed:** the Mac's final run at `fec0983f`; the IPA/APK delta (needs the EAS build
   pages; no EAS login here).
+
+## Mac final run at fec0983f: round 2 (2026-12-19, written in a machine-quiet window)
+
+Disposition is the architect's comment on PR #509; details in the review file. Edited, NOT yet
+tested (no tests in the quiet window; tsc and vitest owed at "resume"):
+- 1 footer stacked in fr/tr/bs/id: the rule working. HarfBuzz widths (Inter Medium 12 px): en 140,
+  tr 274, id 284, bs 284, fr 363 px against a 226 px row.
+- 2 disclaimer: measured height instead of a fixed one-line 15.
+- 3 Safari Urdu drawer left: root View passed `lang` with `dir`; RNW takes direction from `lang`
+  via `Intl.Locale(lang).maximize().script`, and `Aran` (Nastaliq) is not on its RTL list. Root
+  now `dir` only; `tests/web-root-locale.test.ts`.
+- 4 Android Urdu title blank: cause NOT found (glyphs present in both faces, same component and
+  draft handling as Arabic). Diagnostic proposed for the next Android build.
+- 5 field sides: `pinFieldDirection` gives Android a physical `textAlign` (RN → Gravity LEFT/RIGHT;
+  Android forces password fields LTR); applied to AuthField and SearchField;
+  `tests/field-direction.test.ts`.
+- 7 restart at 1200/1209: the stream is compared with markers stripped; persisted answer adds them
+  back. Tests at 1200 and 1208 of the streamed text.
+- Sizes: the 13 new TTFs (2,548,904 B) are both Arabic packages' every weight, pulled in by their
+  index; 6 are used (1,177,236 B). Every face now imported from its own folder; same fix drops
+  ~8.6 MB of unused Inter/Literata/Amiri weights (pre-existing). `tests/font-imports.test.ts`.
+  Display weight stays.
+- **Split on the architect's word (00:24):** the round is two commits. The first has the fixes and
+  the Arabic faces; the second, on its own because it changes what every English build ships, has
+  Inter/Literata/Amiri one face per import plus `tests/font-imports.test.ts`, which also requires
+  every font role (both maps) and every face named in app code to be registered, and every
+  registered face to be used. The single commit `5ba95dcb` was replaced by these two
+  (force-with-lease; nothing else had landed on the branch).

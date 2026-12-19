@@ -55,9 +55,11 @@ shown only on development, preview and staging builds.
   iOS and Android in the Mac runs ("7 · المصادر", "8 · المصادر").
 - [x] **Bidi isolation** (phase 2). `isolateText` in "Delete {{title}}" and the other sentences
   that embed a value; `reading-surfaces.test.ts` asserts the isolates.
-- [ ] **Stage 3** (phase 9): catalogues complete for all six, web-checked (ta, ur, tr, bs, id, fr
-  at 390 px; Urdu mirrored with the Arabic faces; Tamil face fetched). **Native per-language
-  screens are pending**: they are on the Mac's run of the final build pair at `fec0983f`.
+- [ ] **Stage 3** (phase 9): catalogues complete for all six; the Mac's run at `fec0983f` passed
+  Urdu restart, mirroring, gestures and refusal, Tamil on all three platforms, and the four Latin
+  languages' drawers and shelves. **Open:** the Android Urdu sign-in title (cause not found, a
+  diagnostic proposed), and a device check of this round's fixes (disclaimer, Safari Urdu drawer,
+  field sides).
 - [x] **Owner-facing review** (phases 5, 7, 9). `locales/review/<lang>.md` for all seven
   languages; no language with drafts is offered (`offered.json` is `{"en": {}}`), and the drafts
   rule fails closed in production builds.
@@ -212,6 +214,50 @@ All **Addressed**:
    `navigator.language` as `device.web.ts` does (test); the restart-rule sentence in `direction.ts`
    and the font-map comment in `constants/colors.ts`.
 
+### Final device run at `fec0983f` (Mac Tower; architect's disposition on PR #509)
+
+1. **French/Turkish (and Bosnian/Indonesian) footer stacked** → **Rebutted: the rule working.**
+   Shaped with HarfBuzz in the rail's face (Inter Medium, 12 px, two `·`, four 5 px gaps): English
+   140 px; Turkish 274, Indonesian 284, Bosnian 284, French 363, against a 226 px row at 390 px.
+   None fits, so each stacks; the screen list's expectation was wrong.
+2. **Home disclaimer cut off in five languages** → **Addressed.** Its wrapper animated a fixed
+   one-line height (15); the text is now laid out in an absolute, full-width measure box and the
+   wrapper animates its measured height. Audit of other one-line texts: the clamped translated
+   ones (About and legal bar titles) end in an ellipsis and fit in all eight (Mac A3 passed).
+3. **Web Urdu drawer at the left (Safari)** → **Addressed.** No code keys on `'ar'`. The root View
+   passed `lang` with `dir`, and react-native-web's locale context takes direction from `lang`,
+   guessing from `Intl.Locale(lang).maximize().script`; a Nastaliq script code (`Aran`) is not on
+   its list. The root now carries `dir` alone (`tests/web-root-locale.test.ts`, which reproduces
+   the trap with a Nastaliq-maximizing `Intl.Locale`). Not yet seen in Safari after the fix.
+4. **Android Urdu sign-in sheet without a title** → **Open: cause not found.** Ruled out: glyph
+   coverage (HarfBuzz shapes "خوش آمدید" with no `.notdef` in Noto Naskh Arabic 600 and Noto Sans
+   Arabic), the catalogue (same draft handling as Arabic, which shows its title on Android), and
+   the component (shared with Arabic). No Android toolchain here. Proposed: a diagnostic on the
+   next Android build (the title in the body face, and its laid-out size).
+5. **Urdu placeholders on the wrong side** → **Addressed.** `pinFieldDirection` now gives Android a
+   physical `textAlign` too (React Native maps it to `Gravity.LEFT/RIGHT`; Android makes a password
+   field left to right otherwise), and the sign-in fields and the search field take it as the
+   composer does. `tests/field-direction.test.ts` holds every `TextInput` to it.
+6. **Urdu restart dialog stacks its buttons on iOS** → **N/A** (the system's alert).
+7. **Restart allowed at 1200 of 1209 characters** → **Examined.** The rule compares the revealed
+   text with the STREAMED text, which has its `[N]` markers stripped; the persisted answer brings
+   them back at the hand-off. So an answer whose streamed text is all on screen still grows by a
+   few characters, and a switch then cuts nothing. Tests: busy at 1200/1209 and 1208/1209 of the
+   streamed text; idle when it is all revealed although the raw answer is longer. To confirm on the
+   device: whether that answer had citation markers.
+
+**Sizes.** The APK grew by 1,493,760 bytes from stage 1 to `fec0983f`. Its fonts grew by exactly
+the two Arabic packages' 13 TTFs, 2,548,904 bytes uncompressed (Noto Sans Arabic's 9 weights and
+Noto Naskh Arabic's 4), of which the app uses 6 (1,177,236 bytes). Importing one face at a time
+drops the other 7 (1,371,668 bytes). The rest of the growth is the JS bundle (catalogues and code).
+**The display weight stays**: with the Arabic faces at 1,177,236 bytes uncompressed, the faces are
+under the spec's 1.5 MB line. The same index import was already shipping every Inter, Literata and
+Amiri weight (11,924,080 bytes for 11 faces of 3,312,984), so the fix also takes about 8.6 MB of
+unused TTFs out of every build; the measured APK delta needs the next build. That part is its own
+commit, because it changes what every English build ships; `tests/font-imports.test.ts` requires
+every role of both font maps, and every face named in app code, to be registered, and every
+registered face to be used. The last device run looks at English type on both platforms.
+
 ### Stage 1 PR #502 integration review (architect)
 
 Six fixes asked, all **Addressed** (thread, "Stage 1 PR #502"): fragment sentences, the
@@ -282,7 +328,7 @@ body, and the web bundle size.
 ## Lessons Learned Updates
 
 - Routed: cold — `codev/resources/lessons-learned.md`, new section "Interface languages and
-  right-to-left — frontend (issue #499)", eleven lessons, each tagged with its source and whether it
+  right-to-left — frontend (issue #499)", thirteen lessons, each tagged with its source and whether it
   came from something that went wrong or right:
   - [From 499] Read the platform's source before encoding what it does with left/right; pin it.
     Applies when: any style depends on the platform's direction handling. Came from: went wrong
@@ -299,6 +345,10 @@ body, and the web bundle size.
     found on device.
   - [From 499] Width-check drafts at phone size before review. Came from: went right.
   - [From 499] A literal scan's rules come from a real worklist. Came from: went right.
+  - [From 499] A font package's index ships every weight; import one face at a time. Came from:
+    went wrong (found from the APK's file count).
+  - [From 499] react-native-web takes direction from `lang` over `dir`; give a root `dir` alone.
+    Came from: went wrong (Safari only).
   - [From 499] A gate that trusts a hand-written list passes by omission: name the exceptions,
     check the target's own key space, enforce at the reader. Came from: caught at integration
     review (PR #509).
