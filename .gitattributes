@@ -4,12 +4,15 @@
 # CRLF checkout fails them on Windows while CI, on Linux, passes (#449).
 * text=auto eol=lf
 
-# Binary: never converted, never diffed as text.
+# Binary files, listed by extension so they are never converted or diffed as
+# text. text=auto would detect most of them anyway; the list states the intent.
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.gif binary
 *.ico binary
 *.woff2 binary
-*.pdf binary
-*.zip binary
+*.ttf binary
+*.mp4 binary
+*.webm binary
+*.gz binary
