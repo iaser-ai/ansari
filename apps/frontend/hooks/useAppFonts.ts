@@ -14,13 +14,16 @@ import {
   Literata_600SemiBold,
 } from '@expo-google-fonts/literata';
 import { Amiri_400Regular } from '@expo-google-fonts/amiri';
-import {
-  NotoSansArabic_400Regular,
-  NotoSansArabic_500Medium,
-  NotoSansArabic_600SemiBold,
-  NotoSansArabic_700Bold,
-} from '@expo-google-fonts/noto-sans-arabic';
-import { NotoNaskhArabic_500Medium, NotoNaskhArabic_600SemiBold } from '@expo-google-fonts/noto-naskh-arabic';
+// The Arabic interface faces, each from its own folder, never from the
+// package's index: the index `require`s every weight the family has, and
+// Metro bundles every file a module requires, used or not (#509 review:
+// the two indexes put 13 TTFs, 2.5 MB, into the APK for the 6 faces used).
+import { NotoSansArabic_400Regular } from '@expo-google-fonts/noto-sans-arabic/400Regular';
+import { NotoSansArabic_500Medium } from '@expo-google-fonts/noto-sans-arabic/500Medium';
+import { NotoSansArabic_600SemiBold } from '@expo-google-fonts/noto-sans-arabic/600SemiBold';
+import { NotoSansArabic_700Bold } from '@expo-google-fonts/noto-sans-arabic/700Bold';
+import { NotoNaskhArabic_500Medium } from '@expo-google-fonts/noto-naskh-arabic/500Medium';
+import { NotoNaskhArabic_600SemiBold } from '@expo-google-fonts/noto-naskh-arabic/600SemiBold';
 import { I18nManager } from 'react-native';
 
 /**

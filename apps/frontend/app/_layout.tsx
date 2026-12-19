@@ -326,12 +326,17 @@ export default function RootLayout() {
   // direction never disagree on screen (#499). Quick everywhere: storage,
   // the device's locales and, on native, the update channel.
   const languageReady = useLanguageBoot(queryClient);
-  // The web's app root carries the interface's `dir` and `lang`: react-native-web
+  // The web's app root carries the interface's `dir`: react-native-web
   // resolves logical styles (`marginStart`, …) from the nearest element that
-  // has them, not from `<html>` (#499). Native mirrors through I18nManager.
+  // has one, not from `<html>` (#499). Native mirrors through I18nManager.
+  // `dir` ONLY, never `lang` (#509 review): given `lang`, react-native-web
+  // ignores `dir` and guesses the direction from the language's script
+  // (`Intl.Locale(lang).maximize().script` against a fixed list), and a
+  // browser that maximizes Urdu to Nastaliq (`Aran`, not on the list) laid
+  // the Urdu interface out left to right. `<html lang>` names the language
+  // (`direction.web.ts`). `tests/web-root-locale.test.ts` keeps it so.
   const language = useLanguage();
-  const rootLocale =
-    Platform.OS === 'web' ? { dir: directionOf(language), lang: language } : null;
+  const rootLocale = Platform.OS === 'web' ? { dir: directionOf(language) } : null;
   const ready = fontsReady && languageReady;
 
   useEffect(() => {

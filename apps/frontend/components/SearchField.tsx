@@ -8,6 +8,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { pinFieldDirection } from '@/lib/pin-direction';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useT } from '@/lib/i18n';
@@ -58,6 +60,9 @@ export function SearchField({
   const [focused, setFocused] = useState(false);
   const compact = size === 'compact';
   const height = compact ? 32 : Platform.OS === 'web' ? 40 : 36;
+  // Empty, the placeholder sits on the interface's side; typed, the words
+  // take their own (`pinFieldDirection`, as every field).
+  const fieldPin = pinFieldDirection(value, useInterfaceDirection());
 
   return (
     <View style={[compact ? styles.compactWrap : styles.wrap, style]}>
@@ -103,6 +108,7 @@ export function SearchField({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           testID={testID}
+          {...fieldPin.props}
           style={[
             styles.input,
             {
@@ -117,6 +123,7 @@ export function SearchField({
               fontSize: touchBrowser ? 16 : compact ? 12.5 : 14.5,
               color: colors.foreground,
             },
+            fieldPin.style,
           ]}
         />
         {onClear && value.length > 0 && (

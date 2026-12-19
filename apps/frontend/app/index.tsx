@@ -231,6 +231,8 @@ export default function HomeScreen() {
   // How far the home screen has cleared itself for the ask (0 → 1).
   // Driven below, but declared here so the footer can ride it too.
   const heroGone = useSharedValue(0);
+  // The disclaimer's natural height: 15 (one line) until it is measured.
+  const footerHeight = useSharedValue(15);
   const footerCollapse = useAnimatedStyle(() => {
     // The disclaimer steps aside for the keyboard and, once a question
     // is on its way, clears with the rest of the empty-screen furniture.
@@ -239,11 +241,14 @@ export default function HomeScreen() {
     // would drop the composer by that much at the hand-off.
     // The keyboard term is native's alone, for the same reason the
     // emblem's is: on the web the shell has already made the room.
+    // Its height is MEASURED (#509 review): one line in English, two in
+    // several languages at phone width, and a fixed one-line height cut
+    // the rest off.
     const keyboard = nativeKeyboard ? kb.get() : 0;
     const away = Math.max(keyboard, heroGone.get());
     return {
       opacity: (1 - keyboard) * (1 - heroGone.get()),
-      height: 15 * (1 - away),
+      height: footerHeight.get() * (1 - away),
       marginTop: -12 * away,
     };
   });
@@ -771,11 +776,19 @@ export default function HomeScreen() {
 
               {!desktop && (
                 <Animated.View style={[styles.footerWrap, footerCollapse]}>
-                  <Text
-                    style={[styles.footer, { color: colors.mutedForeground }]}
+                  {/* Laid out at its own height, whatever the wrapper's
+                      (absolute, full width), so it wraps and is measured. */}
+                  <View
+                    style={styles.footerMeasure}
+                    onLayout={(e) => footerHeight.set(e.nativeEvent.layout.height)}
                   >
-                    {t('home:verifyWithScholars')}
-                  </Text>
+                    <Text
+                      testID="home-disclaimer"
+                      style={[styles.footer, { color: colors.mutedForeground }]}
+                    >
+                      {t('home:verifyWithScholars')}
+                    </Text>
+                  </View>
                 </Animated.View>
               )}
             </Animated.View>
@@ -1131,6 +1144,13 @@ const styles = StyleSheet.create({
   },
   footerWrap: {
     overflow: 'hidden',
+  },
+  footerMeasure: {
+    position: 'absolute',
+    top: 0,
+    start: 0,
+    end: 0,
+    paddingHorizontal: 8,
   },
   // Desktop pins the disclaimer to the paper's very bottom edge,
   // clear of the centered composition.

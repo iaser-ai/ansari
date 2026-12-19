@@ -25,3 +25,25 @@ describe('answerBusy', () => {
     expect(answerBusy(false, '', '')).toBe(false);
   });
 });
+
+describe('the Mac run at fec0983f: restart allowed with 1200 of 1209 characters (#509, finding 7)', () => {
+  const streamed = 'x'.repeat(1209);
+
+  it('all but the last few characters revealed, the request settled: still busy', () => {
+    expect(answerBusy(false, streamed, streamed.slice(0, 1200))).toBe(true);
+    expect(answerBusy(false, streamed, streamed.slice(0, 1208))).toBe(true);
+  });
+
+  it('the streamed text all revealed: idle, though the persisted answer is longer by its citation markers', async () => {
+    // The stream is shown with its [N] markers stripped (no documents yet);
+    // the persisted answer brings the resolved ones back as chips at the
+    // hand-off. So an answer whose streamed text is all on the page can
+    // grow by a few characters afterwards, and the switch is not cutting it.
+    const { stripStreamingCitations } = await import('@/lib/citations');
+    const raw = 'Patience is praised [1]. Gratitude too [2]. And prayer [3].';
+    const shown = stripStreamingCitations(raw);
+    expect(shown).not.toContain('[');
+    expect(shown.length).toBeLessThan(raw.length);
+    expect(answerBusy(false, shown, shown)).toBe(false);
+  });
+});

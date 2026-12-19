@@ -69,24 +69,30 @@ export function runsAgainst(text: string, interfaceDirection: Direction): boolea
   return firstStrongDirection(text) !== interfaceDirection;
 }
 
-/** iOS aligns a text field physically (no RTL swap reaches a TextInput). */
-// physical-direction: iOS takes a TextInput's alignment as the screen's side.
+/** iOS and Android align a text field physically (no RTL swap reaches a TextInput). */
+// physical-direction: iOS and Android take a TextInput's alignment as the screen's side.
 const FIELD_SIDE = { ltr: "left", rtl: "right" } as const;
 
 /**
- * The composer's direction (#499 stage 2, finding 2): empty, it follows
- * the interface, because what shows is the placeholder, interface text;
- * with words typed, it follows their own script, like a question.
+ * Every text field's direction (#499 stage 2, finding 2; every field
+ * since PR #509's device run): empty, it follows the interface, because
+ * what shows is the placeholder, interface text; with words typed, it
+ * follows their own script, like a question. Used by the composer, the
+ * sign-in fields (`AuthField`) and the search field.
  *
  * The web is told by `dir` (react-native-web's default `dir="auto"` reads
  * an empty field as left-to-right). iOS is told by `writingDirection` and
  * a physical `textAlign`: React Native passes the layout direction into a
  * TextInput's measuring but not into its text attributes, so its natural
- * alignment is always the left. Android's EditText already starts from
- * the layout's side and reads a typed paragraph by its first strong
- * character, so it is left as it is. Typed words take that same rule
- * (`firstStrongDirection`) on every platform, so the question reads in the
- * composer as it will once asked.
+ * alignment is always the left. Android is told by the physical
+ * `textAlign` alone: `ReactTextInputManager.setTextAlign` maps `'left'` /
+ * `'right'` to `Gravity.LEFT` / `RIGHT`, which TextView keeps physical.
+ * Left to itself, an EditText aligns by its own text direction, and
+ * Android makes a password field's left to right whatever the layout, so
+ * the Urdu sheet had its e-mail placeholder at the right and its password
+ * placeholder at the left. Typed words take one rule (`firstStrongDirection`)
+ * on every platform, so a question reads in the composer as it will once
+ * asked.
  */
 export function pinFieldDirection(
   text: string,
@@ -97,5 +103,5 @@ export function pinFieldDirection(
   if (Platform.OS === "ios") {
     return { props: {}, style: { writingDirection: direction, textAlign: FIELD_SIDE[direction] } };
   }
-  return { props: {}, style: null };
+  return { props: {}, style: { textAlign: FIELD_SIDE[direction] } };
 }

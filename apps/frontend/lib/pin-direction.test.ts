@@ -138,9 +138,12 @@ describe("pinFieldDirection: the composer (#499 stage 2, finding 2)", () => {
     });
   });
 
-  it("leaves Android's EditText to its own rules", () => {
+  it("tells Android's EditText its physical side too: a password field is otherwise left to right whatever the layout (#509 device run)", () => {
     os.value = "android";
-    expect(pinFieldDirection("", "rtl")).toEqual({ props: {}, style: null });
+    expect(pinFieldDirection("", "rtl")).toEqual({ props: {}, style: { textAlign: "right" } });
+    expect(pinFieldDirection("", "ltr")).toEqual({ props: {}, style: { textAlign: "left" } });
+    expect(pinFieldDirection("secret123", "rtl").style).toEqual({ textAlign: "left" });
+    expect(pinFieldDirection(ARABIC_QUESTION, "ltr").style).toEqual({ textAlign: "right" });
   });
 });
 
