@@ -277,6 +277,10 @@ In all three its auto-deploy stays off until the security architect says otherwi
   `27531c8f` has no `legacy/whatsapp` and no WhatsApp reference under `apps/api/src` or
   `apps/api/lib` (`git grep -i whatsapp 27531c8f -- apps/api/src apps/api/lib` prints nothing), so
   nothing here says how to restore it.
+  **Since 2026-12-19 the paths above are historical:** `legacy/whatsapp` was deleted at the
+  production cutover to `apps/whatsapp` (#358), and the same exchange-then-401 sequence now runs
+  from `apps/whatsapp/src/services/authClient.ts` and `ansariClient.ts`. A rollback therefore
+  leaves the TypeScript service in place, answering no one, exactly as described.
 - **(b) MCP keeps being served, unauthenticated.** The legacy `/api/v2/mcp-complete`
   (`27531c8f:apps/api/src/app/api/v2/mcp-complete/route.ts`) never reads the `Authorization`
   header: it rate-limits per IP and reads only the optional `X-Ansari-Client` attribution header

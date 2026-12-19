@@ -134,9 +134,9 @@ describe('RELEASE.md consistency', () => {
       backend: 'apps/api/railway.toml',
       frontend: 'apps/frontend/railway.toml',
       auth: 'apps/auth/railway.toml',
-      whatsapp: 'legacy/whatsapp/railway.toml',
-      // The TypeScript port (#358). It has its own name until cutover, because both services exist side by side until then.
-      'whatsapp-ts': 'apps/whatsapp/railway.toml',
+      // The TypeScript service (#358). It took the `whatsapp` dashboard service at the
+      // production cutover on 2026-12-19; the Python service and its toml are gone.
+      whatsapp: 'apps/whatsapp/railway.toml',
       mcp: 'apps/mcp/railway.toml',
     };
 

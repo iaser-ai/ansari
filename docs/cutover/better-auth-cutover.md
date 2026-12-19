@@ -535,7 +535,8 @@ all is a failure); the users-and-accounts count prints `0`; the JWKS probe print
   what serves production WhatsApp today. `origin/main` has no `legacy/whatsapp` and no WhatsApp
   reference under `apps/api/src` or `apps/api/lib` (`git grep -i whatsapp origin/main -- apps/api/src apps/api/lib`
   prints nothing; the same pattern on `origin/main` matches the `ansari-3-announce.md` files under
-  `legacy/`, so it can match).
+  `legacy/`, so it can match). **Since 2026-12-19 this is settled:** production WhatsApp is
+  `apps/whatsapp` (the TypeScript service, #358), and `legacy/whatsapp` is deleted.
 - **`backend` keeps its legacy variables** `JWT_SECRET`, `ACCESS_TOKEN_EXPIRY_HOURS`,
   `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`, `RESEND_API_KEY` and `FRONTEND_URL` until the
   contract PR: the legacy code serves until step 10, and the rollback redeploys it. It does not

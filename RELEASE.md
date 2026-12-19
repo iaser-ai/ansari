@@ -38,9 +38,12 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | backend | `apps/api/Dockerfile` |
 > | frontend (web) | `apps/frontend/Dockerfile.web` |
 > | auth | `apps/auth/Dockerfile` |
-> | whatsapp | `legacy/whatsapp/Dockerfile` |
+> | whatsapp | `apps/whatsapp/Dockerfile` |
 > | mcp | `apps/mcp/Dockerfile` |
-> | whatsapp-ts | `apps/whatsapp/Dockerfile` |
+>
+> **`whatsapp` runs the TypeScript service in both environments** (verified 2026-12-19): staging was repointed on
+> 2026-12-15 with #446's merge, production on 2026-12-19. The Python service in `legacy/whatsapp` is deleted, and the
+> `whatsapp-ts` row that recorded the port before cutover is retired.
 >
 > **Watch paths** — set these per service, or Railway rebuilds *every* service on every push
 > (any commit touches the root lockfile):
@@ -49,8 +52,7 @@ migration runbook were both proven in real releases on 2026-08-02.
 > backend:   apps/api/**       packages/**  package.json  pnpm-lock.yaml  pnpm-workspace.yaml
 > frontend:  apps/frontend/**  packages/**  package.json  pnpm-lock.yaml  pnpm-workspace.yaml
 > auth:      apps/auth/**      packages/**  package.json  pnpm-lock.yaml  pnpm-workspace.yaml
-> whatsapp:  legacy/whatsapp/**  .dockerignore
-> whatsapp-ts: apps/whatsapp/** packages/** package.json pnpm-lock.yaml pnpm-workspace.yaml .dockerignore
+> whatsapp:  /apps/whatsapp/**  /packages/**  /package.json  /pnpm-lock.yaml  /pnpm-workspace.yaml  /.dockerignore
 > mcp:       apps/mcp/**       packages/**  package.json  pnpm-lock.yaml  pnpm-workspace.yaml  .dockerignore
 > ```
 >
@@ -60,23 +62,22 @@ migration runbook were both proven in real releases on 2026-08-02.
 > drifts from the repo. **mcp watches it defensively:** its build stage copies `packages/` and installs from it, but
 > its only workspace dependency is a devDependency (`@ansari/eslint-config`) and its final image is `dist` plus
 > `package.json`, so today a packages-only change does not alter the shipped image. The pattern stays so that a future
-> runtime dependency cannot ship silently. **whatsapp is the exception:** it is a Python service outside the pnpm workspace, so its image contains nothing from
-> `packages/`, the root lockfile or `package.json`; watching them would only rebuild it for changes it does not ship.
-> **whatsapp-ts** (`apps/whatsapp`, the TypeScript port, #358) sits inside the pnpm workspace and copies `packages/`, so it watches
-> the same shared paths as backend. Its record is named `whatsapp-ts` only until cutover, when it takes the `whatsapp` dashboard service.
-> **This dashboard service has not been created yet.** The Dockerfile exposes port 3200; the service variable `PORT=3200` must be set when it is created.
+> runtime dependency cannot ship silently. **whatsapp** (`apps/whatsapp`, the TypeScript service, #358) sits inside the
+> pnpm workspace and copies `packages/`, so it watches the same shared paths as backend.
+> The Dockerfile exposes port 3200, but Railway
+> assigns `PORT` itself and both environments were given 8080, so do not set `PORT` as a service variable.
 > whatsapp and mcp add `.dockerignore`: their images build from the repo root, so that file decides what the build can see.
 >
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
-> healthcheck `/`, whatsapp healthcheck `/`, whatsapp-ts healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
+> healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
 > answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries.
 >
 >
-> **whatsapp service (spec 321, interim Python import; lives in `legacy/` because `apps/*` is reserved for the
-> TypeScript port)** — one listener on `PORT` (8001 by default; the public domain's target port must match).
-> Build: repo-root context, `legacy/whatsapp/Dockerfile`. Health check `/`. The Meta callback URL is
-> `https://<domain>/whatsapp/v2`, one Meta app per environment. Environment surface (full list in
-> `legacy/whatsapp/.env.example`):
+> **whatsapp service (spec 321, the TypeScript service in `apps/whatsapp`; #358)** — one listener on `PORT`
+> (3200 by default; the public domain's target port must match, and both environments were assigned 8080).
+> Build: repo-root context, `apps/whatsapp/Dockerfile`. Health check `/`. The Meta callback URL is
+> `https://<domain>/whatsapp/v3`, one Meta app per environment. Environment surface (full list in
+> `apps/whatsapp/.env.example`):
 > `ENVIRONMENT` (required: `development`, `staging` or `production`; the same name apps/api and apps/auth use), `BACKEND_SERVER_URL` (apps/api),
 > `AUTH_SERVER_URL` and `AUTH_WHATSAPP_API_KEY` (apps/auth, issue #329),
 > `META_BUSINESS_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN_FROM_SYS_USER`, `META_ANSARI_APP_SECRET` and
@@ -84,7 +85,7 @@ migration runbook were both proven in real releases on 2026-08-02.
 > `SENTRY_DSN`, `WA_MAINTENANCE_MODE`, `WHATSAPP_CHAT_RETENTION_HOURS`, `LOGGING_LEVEL` (unset = `INFO`).
 > **Prefix routing (issue #363):** one WhatsApp number can feed production, staging and a developer's machine. A message with no prefix is production's, `!s ` is staging's and `!d ` is development's; each environment ignores the others' and drops its own prefix before asking apps/api. On staging, testers must start every message with `!s `.
 > **Order of the Meta steps:** subscribe the production WhatsApp account to the staging (or development) app only once the prefix code is running there. In the other order, staging answers every real user's plain message on the production number, and users get two answers.
-> **`ENVIRONMENT=production` on the production service:** Sentry events are tagged `production` with 0.2 sample rates, and `/sentry-debug` is not mounted.
+> **`ENVIRONMENT=production` on the production service:** Sentry events are tagged `production`, and `/sentry-debug` is not mounted. The TypeScript service reports errors only: it does not sample traces or profiles (the Python service did, at 0.2).
 >
 > The service refuses to start if a secret above is missing, or if any `MOCK_*` switch is set outside
 > `ENVIRONMENT=development`.
