@@ -28,6 +28,8 @@ export type Service = {
   db: Db;
   auth: Auth;
   publicUrl: string;
+  /** The listening server, for a test that must watch a request on the server side. */
+  server: Server;
   /** Every reset email the service handed to its mailer, in order. */
   mail: EmailMessage[];
   close: () => Promise<void>;
@@ -101,6 +103,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     db,
     auth,
     publicUrl: urlOf(publicServer),
+    server: publicServer,
     mail,
     async close() {
       await new Promise((r) => publicServer.close(r));
