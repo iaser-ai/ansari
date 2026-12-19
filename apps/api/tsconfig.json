@@ -28,6 +28,10 @@
     "tests/**",
     "vitest.config.ts",
     ".builders/**",
-    "experiments/**"
+    "experiments/**",
+    // The CORS suite's temporary copy of the app (#449): removed after the run,
+    // but a killed run can leave one behind, and its copied src/lib must not be
+    // typechecked as if it were the app.
+    ".next-cors-*/**"
   ]
 }

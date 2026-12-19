@@ -243,6 +243,8 @@ describe('the window runbook', () => {
       spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
         env: { PATH: process.env.PATH ?? '', BUNDLE: bundle },
         encoding: 'utf8',
+        // A hung shell fails this form instead of blocking the file (#449).
+        timeout: 20_000,
       });
     const forms: Array<[string, 'on' | 'off' | 'neither']> = [
       ['a,MAINTENANCE_MODE:()=>E("true")}', 'on'],
@@ -307,7 +309,9 @@ describe('the window runbook', () => {
     for (const rel of [RUNBOOK, ROLLBACK, GUIDE]) {
       expect(read(rel), rel).not.toMatch(/returns? only `backend` and(?:\s+the)?\s+web(?:\s+service)?|return `backend` and the web service to the deployments/);
     }
-  });
+    // 22 forms, each a bash spawn: a cold MSYS bash on Windows is slow, and the
+    // suite-wide 30 s is a coin flip under a full parallel run (#449).
+  }, 120_000);
 
   it('step 13 turns legacy web\'s flag off in production, with a failed-rebuild case; 12a is skipped in production (owner, 2026-11-21)', () => {
     const step13 = steps[stepOf(/^\d+\. Web back$/) - 1] as string;

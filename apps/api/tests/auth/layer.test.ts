@@ -767,7 +767,7 @@ describe('every switched route requires a verified JWT', () => {
             body: method === 'GET' ? undefined : '{}',
           });
           const response = await handler(request, context);
-          const name = `${method} ${path.relative(SRC, file)}`;
+          const name = `${method} ${path.relative(SRC, file).split(path.sep).join('/')}`;
           if (PUBLIC.has(name)) {
             expect(response.status, `${name} is public`).not.toBe(401);
             continue;
