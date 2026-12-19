@@ -1,7 +1,7 @@
 id: '499'
 title: apps-frontend-multi-language-s
 protocol: spir
-phase: verify
+phase: verified
 plan_phases:
   - id: phase_1
     title: i18n runtime and typed English catalogue
@@ -55,7 +55,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-18T08:21:58.946Z'
-updated_at: '2026-12-19T20:44:17.774Z'
+updated_at: '2026-12-19T20:44:32.873Z'
 context_refreshes:
   - boundary: plan-phase:phase_2
     offered_at: '2026-12-18T10:10:10.230Z'
@@ -94,3 +94,5 @@ pr_history:
     branch: builder/spir-499
     created_at: '2026-12-18T23:15:31.376Z'
 pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested
