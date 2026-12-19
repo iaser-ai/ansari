@@ -14,3 +14,17 @@
   change the fingerprint. Verified: fails with develop's package.json (shows 62c27b13… / 0480e2e2…), passes with the fix.
 - Surprise worth knowing: the test file itself doesn't affect the fingerprint (JS sources aren't hashed).
 - The suite now runs with `npx jest` (no `test` script, by design). Nothing in CI runs legacy/frontend-app tests.
+
+## Fix phase: porch's tests check (architect rulings a, then b)
+- The root `npm test` failed on env (the known shared-.env.ci problem). Ruling (a): a worktree-only, untracked
+  `.codev/config.local.json` runs each app under its own .env.ci, serially, every suite in full.
+- That run passed api and failed 2 apps/auth tests: a 30s timeout under load (passes alone) and
+  `social-sign-in.test.ts` "a body over the bound … 1 MB" failing deterministically on this Mac with
+  `write EPIPE` (Linux CI passes it; apps/ identical to develop). Ruling (b): every leg in full, no stopping at
+  auth; the two named tests run in a separate non-gating step; any other failure still fails the check.
+  Proved loud with a throwaway failing auth test (gating run exited 1). Filed the EPIPE as #512.
+- Final run: api 2199 passed/5 skipped; server-errors 20; @ansari/auth 480; ansari-auth 1020 passed/2 skipped
+  (the two named); non-gating: timeout test passed on rerun (load ~8.8/14 cores), EPIPE test failed;
+  whatsapp 859; eval 150; frontend 1239; repo-scans 17. porch advanced to pr.
+- Noticed: `.github/workflows/eas-update.yml` is manual-dispatch for apps/frontend only, so merging this
+  publishes nothing for the legacy app.
