@@ -9,8 +9,10 @@
  *   triage()  ->  sign in (apps/auth)  ->  typing indicator  ->  read the user's chat expiry (apps/api)
  *             ->  complete the answer (apps/api)  ->  send each message in order (Meta)
  *
- * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted or
- * split here. `/expiry` sends a list the user picks the chat expiry from; the pick arrives as a list reply and is saved.
+ * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted here.
+ * The Meta client (`services/metaApiService.ts`) still applies WhatsApp's length limit and the ten-message cap, through
+ * `prepareWhatsAppMessages` in `utils/whatsappMessageSplitter.ts`. `/expiry` sends a list the user picks the chat expiry
+ * from; the pick arrives as a list reply and is saved.
  *
  * Every refusal along the way is told to the user in plain words, and the ones an operator must act on are also reported
  * (see `ErrorReporter`). The notice texts are copied from Python word for word,

@@ -41,3 +41,5 @@ This review records the changes made for PR #446 review feedback. The spec defin
 - API: `pnpm run lint` passed with 0 errors and 5 existing warnings; `pnpm run typecheck` passed; `pnpm run build` passed.
 - WhatsApp service: `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build` passed.
 - CI has not yet run against this uncommitted review revision. The PostgreSQL concurrency test's first CI result is therefore pending.
+
+> **Since then (2026-12-20, issue #490).** CI has run on PR #446 and every job passed: `api (lint, typecheck, test, build)`, `auth (lint, typecheck, test, build)`, `whatsapp service (lint, typecheck, test, build)`, `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)`, `frontend (lint, typecheck)` and `gitleaks (secret scan)`. The PostgreSQL concurrency test's first CI result is therefore green, not pending. The paragraph above is kept as the record of what was true when this review was written.
