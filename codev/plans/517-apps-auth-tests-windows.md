@@ -154,11 +154,19 @@ coverage.
 The single place that knows about platforms. Exports:
 
 - `isWindows` — `process.platform === 'win32'`.
-- `bashPath()` — resolution order: `ANSARI_TEST_BASH` env override → `.codev/config.json`
-  `windows.gitBashPath` → `C:\Program Files\Git\bin\bash.exe` → `bash` on `PATH`. On POSIX it
-  returns `'bash'`. **Refuses a WSL bash**: if the resolved path is under `WindowsApps`, or
-  `uname -r` contains `microsoft`, throw with a message naming the fix. This is the guard that
-  stops the suite silently running under WSL on a stock machine.
+- `bashPath()` — on POSIX it returns `'bash'`. On win32, resolution order:
+  1. `ANSARI_TEST_BASH` env override (explicit, per-run);
+  2. `.codev/config.json` `windows.gitBashPath` (per-machine override — **optional**, the file is
+     gitignored and a fresh clone does not have it);
+  3. `C:\Program Files\Git\bin\bash.exe` (Git for Windows' default install location — this is what
+     makes the suite work on a fresh clone with **no setup at all**);
+  4. nothing found → **throw**, naming both fixes (`ANSARI_TEST_BASH`, or install Git for Windows).
+
+  **Never falls back to bare `bash` on `PATH`.** On a stock Windows machine that resolves to
+  `WindowsApps\bash.exe`, which is WSL and cannot see `C:\` paths at all — the failure it produces
+  is baffling rather than informative. If a resolved bash is WSL (path under `WindowsApps`, or
+  `uname -r` contains `microsoft`), throw with the same message. So the config file is a
+  convenience, never a requirement, and the only hard failure is "no usable bash exists".
 - `toPosixPath(p)` — `p.split(path.sep).join('/')` on win32, identity elsewhere. Used for
   paths handed to bash, and for the `turbo.json` comparison.
 - `posixPathEnv(prefix)` — joins with `path.delimiter` (`;` on Windows, `:` elsewhere) and
@@ -251,7 +259,12 @@ Plan records exactly what was run.
 - **Risk: skipping 6 tests hides a real regression.** Mitigation: the skip is per-platform and
   visible in the test name and in `CONTRIBUTING.md`; the same assertions still run on Linux CI.
 - **Risk: `bashPath()` picks the wrong bash on a machine with several.** Mitigation: explicit
-  order, an env override, and a hard refusal for WSL rather than a silent wrong answer.
+  order, an env override, Git's default install path as the no-setup fallback, and a hard refusal for
+  WSL rather than a silent wrong answer. The `.codev/config.json` entry is an override, not a
+  requirement — a fresh clone with Git for Windows installed works with no configuration.
+- **Alternative: require `.codev/config.json` to name bash.** Rejected — that file is gitignored, so it
+  would make the suite fail on every fresh clone until the contributor discovered and wrote it. Git's
+  default install path covers the normal case; the config file only helps unusual installs.
 - **Alternative: add `node-pty`.** Rejected — a native module, per-Node rebuild, needs a
   compiler on Windows, to test a shell script's tty detection.
 - **Alternative: skip the whole `copy.test.ts` on win32.** Rejected — 58 of its 66 tests pass
@@ -275,6 +288,9 @@ Every step below is a command I will run in the implement phase and paste into t
 6. **Prove the WSL guard fires**: run with `ANSARI_TEST_BASH` pointed at
    `WindowsApps\bash.exe` and confirm the helper throws with the named fix, rather than the
    suite failing obscurely.
+7. **Prove no config is needed**: run the suite with `.codev/config.json` temporarily moved aside
+   and confirm `bashPath()` still resolves Git's default install path and the cutover tests pass. This
+   is the check that the config file is a convenience, not a requirement.
 7. **Linux path**: cannot be run here. The PR states that the `body.ts` change is verified by
    CI's `auth` job only, and labels it as such.
 8. **Flakes**: run the full suite twice more; if `limits`/`account` fail, rerun those files
