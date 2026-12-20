@@ -93,30 +93,52 @@ So deleting the auth user and the app row removes everything, by cascade, with n
 
 A WhatsApp user and everything they own is deleted automatically once they have been silent long enough, and the deletion is complete, idempotent, observable, and documented.
 
-1. **One rule, one number.** A WhatsApp user is **stale** when they have sent no message for `WHATSAPP_USER_RETENTION_DAYS` (default **30**). Activity is measured from the newest stored message, not from a thread timestamp that a failed turn might not have bumped. A user with no thread at all (the exchange succeeded but the chat call never did) is measured from their app row's creation.
+1. **A WhatsApp user is identified by evidence it cannot forge.** The sweep must never be able to name a real web account. Two independent conditions must both hold on the app-database row:
+   - **(a) The address is the derived WhatsApp address.** `users.email` must equal `whatsapp-<users.id>@noreply.askansari.ai` exactly — the same string `whatsappAddress(id)` builds in `packages/auth/src/reserved.ts`. This is unforgeable: `isReservedAddress` refuses the `@noreply.askansari.ai` domain at public registration, so no person and no client can create a row with such an address. Only the token exchange and the service-user script write one, and only the exchange writes a `whatsapp-` one.
+   - **(b) `users.registered_via = 'whatsapp'`.** This is the value `WHATSAPP_REGISTERED_VIA` sets at creation. It is **not** sufficient on its own: `registered_via` is copied from the `X-Ansari-Client` header at `POST /api/v2/users/register`, so a web user registering with `X-Ansari-Client: whatsapp` would carry it (§Current State). It is a corroborating column, never the marker.
+   - **Excluded unconditionally:** any row with `system_key IS NOT NULL` (the `ai-skill` and `client:<id>` accounts), any row whose address is a `service-…@noreply.askansari.ai` service address, and any row whose `id` matches no `whatsapp` account row in the auth database. The auth-side `whatsapp` account row is the authoritative marker; conditions (a) and (b) are the *app-side* pre-filter that decides which ids the sweep even asks `apps/auth` about.
+2. **One rule, one number.** A WhatsApp user is **stale** when their newest stored message is older than `WHATSAPP_USER_RETENTION_DAYS` (default **30**). The clock is the newest row in `messages` for the user's thread **of any role** — not the user's own inbound rows, and not `threads.updated_at`, which a failed turn deliberately does not bump (`persistOrphanToolCalls`). The fallback chain, in order, is:
+   1. `max(messages.created_at)` over the user's threads;
+   2. if they have a thread with no messages, that thread's `created_at`;
+   3. if they have no thread at all (the exchange succeeded but the chat call never did), the app row's `created_at`.
+
+   A user is judged by the first rung that exists. No rung ever falls back to "now", which would make an unknown user immortal.
 2. **A stale thread is a stale user.** A WhatsApp user has at most one thread: `apps/api` replaces it on the next message after the expiry window, and a WhatsApp user has no credential so they cannot use any other client. There is therefore no separate "old threads" problem for WhatsApp — deleting the user deletes the thread. (Unbounded thread history for *web* users is #400's problem, not this one.)
 3. **The whole identity goes.** Deleting a stale user removes the auth user (which frees the BSUID), the app row, and — by cascade — the thread, its messages, its tool-call records, its shares, its feedback and the user's preferences. A tombstone is written so the id can never be resurrected.
-4. **A returning user is never locked out.** The auth-side delete frees the BSUID, so the person's next message creates a fresh user with a fresh thread. They lose their `/expiry` choice and start from the default; that is the accepted cost of not keeping an identity nobody uses.
-5. **It runs on a schedule, with no operator action.** A daily run deletes what is stale, is bounded per run, and is idempotent: a run that fails halfway is completed by the next one. A failure alerts; a success logs counts only — never a BSUID, a user id, or message text.
-6. **It is safe to run.** A dry-run mode is the default until explicitly enabled, the target environment is logged, and a per-run cap bounds the blast radius of a mistake.
-7. **The policy is written down.** The privacy policy's retention section states the WhatsApp window, and `arch.md` records the rule and the mechanism.
-8. **A BSUID rotation is recognised, not answered.** `apps/whatsapp` stops treating Meta's `system` message as user content: it never replies to it, and it uses the rotation as the earliest possible signal that the old identity is dead (deleting it at once, or at minimum not waiting for the inactivity window).
+4. **A returning user is never locked out.** The BSUID is freed by the auth-side delete, so the person's next message creates a fresh user with a fresh thread. They lose their `/expiry` choice and start from the default; that is the accepted cost of not keeping an identity nobody uses.
+5. **A banned user is never swept.** A ban is a moderation decision that outlives inactivity: a banned WhatsApp user is stale by definition (they cannot send anything), so the default inactivity rule would silently erase permanent bans and let the same BSUID return clean. The sweep therefore **skips any user whose auth record is banned**, permanently or until `ban_expires`, and logs the count of skipped banned users so the population is still visible. Lifting a ban is `apps/auth/scripts/ban-user.ts`'s job, and once a ban expires the ordinary window applies from the user's last activity. `apps/auth`'s delete endpoint enforces this too (it refuses a banned user), so the rule cannot be lost by a caller.
+6. **It runs on a schedule, with no operator action.** A daily run deletes what is stale, is bounded per run, and is idempotent: a run that fails halfway is completed by the next one. A failure alerts; a success logs counts only — never a BSUID, a user id, or message text.
+7. **It is safe to run.** A dry run is the default until explicitly enabled, the target environment is named in every log line and alert from `process.env.ENVIRONMENT` (never a `RAILWAY_*` variable — see Constraints), and a per-run cap bounds the blast radius of a mistake.
+8. **It is ordered so failure is benign.** The order is **auth first, then app**, and every intermediate state is safe:
+   - *Auth deleted, app row still present.* The BSUID is free, so a returning user gets a **new** auth user. Their next message reaches `resolveUser` with an id that still has an app row, so it is served normally — the person is never locked out. The next run deletes the orphan app row and writes its tombstone.
+   - *App row deleted and tombstoned, auth delete still pending.* The next request carrying that `sub`, or the next run, finishes the auth half — the same pending-tombstone machinery `DELETE /v2/users/me` already uses.
+   - *Auth endpoint down.* No app row is touched. The run reports the failure and the next run retries.
+9. **The policy is written down, including backups.** The privacy policy's retention section states the WhatsApp window, and `arch.md` records the rule, the mechanism and the tombstone interaction.
+10. **A BSUID rotation is recognised and never answered.** `apps/whatsapp` stops routing Meta's `system` message into user content: it never replies to it, and it treats the rotation as the earliest possible signal that the old identity is dead. The immediate-deletion half is deliberately **out of scope for this spec** (see Open Questions).
+
+   **Scope of the `system` change: parse, never answer.** Today a `system` message has no dedicated handling: `parseWebhook` falls through to `messageType = 'errors'`, `triage` returns `'unsupported'`, and `dispatch` replies "Sorry, I can't process this media type yet" to the BSUID — a message Meta's reference says never to answer. Because `dispatch` handles it *before* `#signInThen`, no auth user and no app row is created today (verified), so the only defect is the reply. This spec fixes exactly that: a `system` message is classified, returns a new `'system'` triage action, and is answered to **Meta with 200 and to the user with nothing**. It is not persisted anywhere and does not trigger a lookup.
+
+   **Why immediate deletion is not in scope.** Deleting the old identity the moment the rotation arrives would need a delete-by-BSUID path reachable from `apps/whatsapp`, which has no database access and no way to write a tombstone; routing it through `apps/api` would either add a third WhatsApp-naming route there (breaking the source-scan invariant's spirit) or require a new service key and a new privileged path — a second deletion mechanism alongside the sweep, built for a case the sweep already covers within one window. The rotation is recorded in the log (ids only) so the volume is measurable; if it turns out to be large, immediate deletion becomes its own spec.
+
+   What `system` messages **must not** do, and will be tested against: create a user, write a row, or reply to the person.
 
 ## Success Criteria
 
 The issue's "Done when" bullets become these. Each is testable.
 
-- [ ] **The rule is stated and implemented.** A WhatsApp user is stale when their newest message is older than `WHATSAPP_USER_RETENTION_DAYS` (default 30); a user with no thread is stale when their app row is older than the same window. The value is one configuration entry, documented in the env surface.
+- [ ] **The marker is unforgeable.** The sweep candidate set is: `users.email = 'whatsapp-' || users.id || '@noreply.askansari.ai'` **and** `users.registered_via = 'whatsapp'` **and** `users.system_key IS NULL`, intersected with the ids that have a `whatsapp` account row in the auth database. A row with `registered_via = 'whatsapp'` but a web address (the `X-Ansari-Client` spoof) is **not** a candidate, and neither is any `service-` address or `system_key` row.
+- [ ] **The rule is stated and implemented.** A WhatsApp user is stale when the newest `messages.created_at` on their thread is older than `WHATSAPP_USER_RETENTION_DAYS` (default 30), falling back to the thread's `created_at`, then the app row's `created_at`. The value is one configuration entry, documented in the env surface.
 - [ ] **A stale user is deleted whole.** After a run, the auth user, its `whatsapp` account row (the BSUID), its sessions, the app row, the thread, its messages, its tool-call records, its shares, its feedback and its preferences are all gone, and a tombstone exists for the app-row id.
 - [ ] **A fresh user is untouched.** A user whose newest message is inside the window keeps every row, including their `/expiry` preference.
+- [ ] **A banned user is untouched.** A stale user whose auth record is banned (permanently, or until a future `ban_expires`) is skipped by the sweep and refused by the auth-side delete; the run reports the skipped count and deletes nothing for them.
 - [ ] **A returning user gets a new identity.** After a stale user is deleted, a message from the same BSUID creates a new auth user, a new app row and a new thread, and is answered normally.
 - [ ] **The run is idempotent.** Running it twice in a row deletes nothing the second time and reports zero.
-- [ ] **A half-finished run heals.** If the auth-side delete fails for a user, the run reports it, the user is refused in the meantime, and the next run completes the delete.
+- [ ] **A half-finished run heals, in the stated order.** The order is auth-then-app. After an auth delete succeeds and before the app row is removed, a message from the same BSUID is **served normally against the surviving app row** (the person is never locked out) and the next run removes the orphan and writes its tombstone. If the auth delete fails, no app row is touched, the failure is reported, and the next run retries.
 - [ ] **It runs automatically.** A scheduled run exists in production and staging, with no operator action, and its outcome is visible (counts on success, an alert on failure).
-- [ ] **It is safe by default.** A dry run deletes nothing and reports what it would delete; a per-run cap is enforced; the target environment is logged.
+- [ ] **It is safe by default.** A dry run deletes nothing and reports what it would delete; a per-run cap is enforced; `process.env.ENVIRONMENT` is named in every log line and alert.
 - [ ] **Nothing personal is logged.** Logs and alerts carry counts, ids and statuses only — never a BSUID, a phone number, or message text.
-- [ ] **The policy is documented.** The privacy policy's retention section names the WhatsApp window, and `arch.md` records the rule, the mechanism and the tombstone interaction.
-- [ ] **A `system` message is never answered.** A Meta `system` message (BSUID or phone-number change) produces no reply to the user, and the old identity is deleted at once rather than waiting out the window.
+- [ ] **The policy is documented, backups included.** The privacy policy's retention section names the WhatsApp window; `arch.md` records the rule, the mechanism and the tombstone interaction; and the spec states the backups position (Constraints).
+- [ ] **A `system` message is never answered.** A Meta `system` message (BSUID or phone-number change) is classified as `system`, answered to Meta with 200, replies to the person with **nothing**, creates no auth user, and writes no row. It is not deleted immediately (out of scope, see Open Questions).
 
 ## Constraints
 
@@ -125,37 +147,46 @@ The issue's "Done when" bullets become these. Each is testable.
 - **The tombstone invariant.** A tombstoned id never has an app row; every app-row delete writes its tombstone in the same transaction.
 - **`apps/api` carries WhatsApp code only in two sanctioned files** (`lib/ai/prompts/facilitator-whatsapp.ts` and `src/app/api/v2/chat/complete/route.ts`), enforced by a source scan over `apps/api/src/` and `apps/api/lib/`. A cleanup job that names WhatsApp must live outside those directories (the scan does not cover `apps/api/scripts/`) or be added to the allow-list with a spec justification.
 - **`apps/whatsapp` has no database access.** It talks to `apps/auth` and `apps/api` over HTTP only, so it cannot delete rows itself.
+- **No code reads a `RAILWAY_*` variable (scan 6).** `apps/repo-scans` enforces this across every app's `src/` and `lib/`, every package, and **the api and auth scripts** — so the cleanup script is in scope. The target environment is therefore named from `process.env.ENVIRONMENT` (the same variable `apps/api`'s Sentry setup uses), never from `RAILWAY_ENVIRONMENT`. The cleanup script must add no `RAILWAY_*` read; scan 6 is a deliverable check, not an afterthought.
 - **Railway deploy config is the dashboard, not `apps/*/railway.toml`.** A new scheduled service is a dashboard change, recorded in the toml and `RELEASE.md` in the same PR.
 - **Railway cron runs a service's start command on a schedule and expects it to exit.** A cron service cannot be the existing `next start` process; it needs its own start command. Railway also runs the start command once at creation, before any schedule fires.
 - **No repository secrets in CI.** A GitHub Actions schedule is not an option: the workflows deliberately use no repository secrets, and the production database URL is one.
+- **Backups: deleted rows may survive in a provider snapshot; this spec does not claim otherwise.** Neither database has point-in-time recovery, a retention-window setting, or a per-row purge mechanism reachable from this codebase; both are Railway-provisioned Postgres. The position is therefore stated, not implemented: deletion is immediate and irreversible **in the live databases**, the tombstone is the durable evidence of it, and any residual provider snapshot is outside our control and bounded only by Railway's own backup policy. This satisfies GDPR Art. 5(1)(e)'s "without undue delay" for the live system and is a **known gap** against SDAIA's stricter "backups are not destruction" reading. Closing it means either disabling provider snapshots for these databases or adding a nightly restore-and-purge job — both operator decisions, recorded in `RELEASE.md`, and out of scope here.
 - **The frozen API contract.** No change to thread GET, share GET, or the mobile contract.
 - **Deleting rows changes the admin dashboard's counts.** Users, threads and messages per day will drop as stale users are removed.
 
 ## Assumptions
 
 - A WhatsApp user has at most one thread at a time, because `apps/api` replaces it on the next message after the expiry window and a WhatsApp user has no credential to use another client. (Verified in `apps/api/lib/db/threads.ts`.)
-- `threads.updated_at` is bumped by every stored message, but a failed turn may write only a `tool_call_orphans` row and deliberately not bump it. Activity is therefore measured from `messages.created_at`, with the app row's `created_at` as the fallback for a user with no thread.
+- `threads.updated_at` is bumped by every stored message, but a failed turn may write only a `tool_call_orphans` row and deliberately not bump it. Activity is therefore measured from `messages.created_at` (any role), then the thread's `created_at`, then the app row's `created_at` — never from `threads.updated_at` and never from "now".
+- **The derived address is unforgeable.** `isReservedAddress` refuses the `@noreply.askansari.ai` domain at public registration, so a row with a `whatsapp-<id>@noreply.askansari.ai` address can only have been written by the token exchange (or by the service-user script, which writes a `service-` prefix instead). Verified in `packages/auth/src/reserved.ts`.
+- **`registered_via` is not trustworthy on its own.** It is copied from `X-Ansari-Client` at `POST /api/v2/users/register` (verified: `apps/api/src/app/api/v2/users/register/route.ts` uses `getClientId(request)`), so it corroborates but never identifies.
+- **A `system` message reaches no user-creating path today.** `parseWebhook` maps an unmatched declared type to `'errors'`, `triage` returns `'unsupported'`, and `dispatch` handles that case *before* `#signInThen`, so no auth user and no app row is created. The defect is only the reply the person receives. Verified in `apps/whatsapp/src/webhook/parseWebhook.ts` and `apps/whatsapp/src/conversationManager.ts`.
 - Meta's `system` message is the only signal of a BSUID rotation, and it arrives on the existing `messages` subscription with no extra subscription.
 - The 30-day default is a product decision the owner can change; the mechanism must not hard-code it.
 - Deleting a user's `/expiry` preference is acceptable: the default applies on their return, and they can set it again.
 - The auth database's `session` rows for a deleted user are removed by cascade; no separate session sweep is needed for correctness (a sweep for *expired* sessions of live users is a separate, optional concern).
+- Bans are rare, so skipping banned users leaves the deletable population materially unchanged.
 
 ## Solution Approaches
 
 ### Approach 1: Scheduled sweep, decision in `apps/api`, deletion through a new `apps/auth` service endpoint
 
-A daily job (a Railway cron service) runs a script in `apps/api` — the only service that can see activity. It selects stale WhatsApp users from the app database, and for each one: deletes the auth user through a new service-key-authenticated endpoint at `apps/auth`, then deletes the app row and writes its tombstone in one transaction, then marks the tombstone's auth half done. The endpoint is a small, reusable primitive: delete one user by id, refuse system and service accounts, idempotent (204 for already-gone), ids-only logging.
+A daily job (a Railway cron service) runs a script in `apps/api` — the only service that can see activity. It selects candidates from the app database by the unforgeable marker (derived `whatsapp-` address **and** `registered_via = 'whatsapp'` **and** `system_key IS NULL`), judges staleness by the fallback chain, **skips banned users**, and for each remaining stale id: deletes the auth user through a new service-key-authenticated endpoint at `apps/auth` (**as re-verified by that endpoint**), then deletes the app row and writes its tombstone in one transaction, then marks the tombstone's auth half done. The order is auth-then-app, and it is stated once, here and in Desired State item 8.
 
-- **Pros.** The decision lives where the data is. One new endpoint, one new script, one new Railway service. Reuses the existing tombstone and pending-delete machinery. The endpoint is also what a future admin "delete this user" action needs. The script sits outside the source scan's scope, so it can name WhatsApp without weakening the invariant.
-- **Cons.** A new Railway service to configure in the dashboard. A new service key to issue and rotate. The auth-side delete is a new privileged path that must be reviewed carefully (it can delete any user by id).
-- **Risk/complexity.** Medium. The privileged endpoint is the main risk; it is bounded by refusing system/service accounts, by a dedicated permission set that no other key can satisfy, and by ids-only auditing.
+The endpoint is a small, reusable primitive: delete one user by id, refuse system and service accounts, refuse an id with no `whatsapp` account row, refuse a banned user, idempotent (204 for already-gone), ids-only logging. Its refusals re-derive the same conditions the sweep applied, so a caller that gets the marker wrong cannot delete a web account.
+
+- **Pros.** The decision lives where the data is. One new endpoint, one new script, one new Railway service. Reuses the existing tombstone and pending-delete machinery. The endpoint is also what a future admin "delete this user" action needs. The script sits outside the source scan's scope, so it can name WhatsApp without weakening the invariant; and the endpoint's own refusals do not need to name WhatsApp at all (they check `provider`/`account` rows and the derived address), so the invariant is not weakened there either.
+- **Cons.** A new Railway service to configure in the dashboard. A new service key to issue and rotate. The auth-side delete is a new privileged path that must be reviewed carefully (it can delete any user by id — though not any user that lacks a `whatsapp` row).
+- **Risk/complexity.** Medium. The privileged endpoint is the main risk; it is bounded by its stacked refusals (system/service accounts, a missing `whatsapp` row, bans), by a dedicated permission set that no other key can satisfy, and by ids-only auditing.
 
 ### Approach 2: Scheduled sweep, decision in `apps/auth`, deletion local
 
 `apps/auth` runs the schedule. It asks `apps/api` for a list of stale user ids through a new service-key endpoint, deletes each auth user locally, then tells `apps/api` to delete the app rows and write tombstones.
 
 - **Pros.** The auth delete is local (no new privileged endpoint at `apps/auth`). The credential that can delete auth users never leaves `apps/auth`.
-- **Cons.** Two new endpoints instead of one, and the *decision* (the complex part) moves to the service that cannot see the data. `apps/api` must expose a list of user ids to a caller, which is a new disclosure surface. The two halves are more tightly coupled: a partial failure leaves the list stale.
+- **Cons.** Two new endpoints instead of one, and the *decision* (the complex part) moves to the service that cannot see the data — `apps/api` must expose a list of candidate ids before any of the staleness reasoning above can be applied, so the disclosure is of ids, not just counts. The two halves are also more tightly coupled: a partial failure leaves the list stale.
+- **Correction to an earlier draft.** This approach's rejection does *not* rest on `apps/auth` lacking a privileged-delete concept: `apps/auth` already holds the service-key registry with per-service permissions, so the asymmetry between the two approaches is only *where the reason lives*. Approach 1 is preferred on that narrower ground.
 - **Risk/complexity.** Medium-high. More moving parts, and the decision is in the wrong place.
 
 ### Approach 3: Sweep on write (piggyback on the next message)
@@ -199,13 +230,14 @@ The BSUID-rotation piece is small and belongs in the same spec: `apps/whatsapp` 
 1. **Is 30 days the right default?** The spec recommends 30 (Meta's own content clock, and generous against a thread whose purpose ends in 24 h). 7 is defensible; 90 is the outer bound. The owner should confirm the number, because it is a product and privacy statement, not a technical one.
 2. **Should the first production run be a dry run?** Recommended: yes, with the counts reviewed before the first real run. Confirm.
 3. **Does the admin dashboard need to keep its historical counts?** Deleting users drops the user/thread/message counts. Accepting "active counts" is simplest; snapshotting a daily aggregate before deleting is a follow-up if the numbers matter.
-4. **Should the tombstone table be pruned?** Tombstones hold an id and two timestamps, no personal data, and are only needed while a JWT for that id could still arrive (≤15 min) or a first-use insert could race. Pruning them after, say, 30 days is safe but optional.
+4. ~~Should the tombstone table be pruned?~~ **Withdrawn — it contradicted the compliance argument.** An earlier draft proposed pruning tombstones after ~30 days, on the ground that they are only needed while a JWT for that id could still arrive (≤15 min). That reasoning covers the *functional* need and misses the *evidentiary* one: the tombstone is the only durable proof that a deletion happened, and PDPL/SDAIA treat a retention policy with no deletion evidence as no policy. Pruning it would delete the very artefact this spec cites as its compliance story. **Tombstones are kept indefinitely.** They hold an id and two timestamps, no personal data, and the correct follow-up (if the table ever grows enough to matter) is to aggregate them into a counted deletion log, never to drop the rows.
 
 **Nice-to-know (optimization)**
 
 5. **Should a returning user keep their `/expiry` preference?** Today they lose it. Keeping it would mean not deleting the preference, which means keeping a row keyed by a user id that no longer exists — a schema change. Not worth it.
 6. **Should expired sessions of *live* users be swept?** They accumulate (30-day lifetime, refreshed daily) but are not personal data beyond the user id. A separate, optional sweep.
 7. **Should the rotation *link* identities instead of deleting the old one?** That is the identity-joining feature (#475 territory), not retention.
+8. **Should a rotation trigger immediate deletion of the old identity?** Out of scope here (see Desired State item 10). The sweep already covers the orphan within one window; the rotation's volume is logged so this can be decided on evidence. If it is, it needs its own spec: a delete-by-BSUID path reachable from `apps/whatsapp`, which has no database access and cannot write a tombstone.
 
 ## Test Scenarios
 
@@ -214,38 +246,56 @@ The BSUID-rotation piece is small and belongs in the same spec: `apps/whatsapp` 
 - A user whose newest message is 31 days old is stale; one whose newest message is 29 days old is not.
 - A user with no thread whose app row is 31 days old is stale; at 29 days, not.
 - A user with a thread whose newest message is old but whose app row is new (a re-created identity) is judged by the message, not the row.
+- **A thread with zero messages falls back to the thread's `created_at`**, not to "now" and not to the app row: a 31-day-old empty thread belongs to a stale user, a 1-day-old one does not.
+- **An assistant-only thread is judged by the assistant rows.** A user whose only stored row is a 31-day-old assistant message is stale — "newest message of any role", not "newest inbound message".
 - The window is read from configuration; changing it changes the verdict with no code change.
+
+**The candidate set (the marker cannot be forged)**
+
+- A row with `registered_via = 'whatsapp'` but a real web address (the `X-Ansari-Client: whatsapp` spoof) is **not** a candidate, even when stale.
+- A real WhatsApp row (derived `whatsapp-<id>@noreply.askansari.ai` address **and** `registered_via = 'whatsapp'`) is a candidate.
+- A row with `system_key` set (`ai-skill`, `client:<id>`) is never a candidate, whatever its address.
+- A `service-…@noreply.askansari.ai` row is never a candidate.
+- A candidate whose id has **no** `whatsapp` account row in the auth database is refused by the auth-side endpoint and left alone (the app row is not deleted on the strength of a guess).
 
 **The deletion set**
 
 - Deleting a stale user removes the auth user, its `whatsapp` account row, its sessions, the app row, the thread, its messages, its `tool_call_orphans`, its `shares`, its `feedback` and its `preferences` — asserted row by row on a real database (pglite), not by mocks.
 - A tombstone exists for the deleted app-row id, with `auth_deleted_at` set.
 - A fresh user's rows are all still there, including the `/expiry` preference.
-- A user with a thread but no messages (impossible by construction, but asserted) is handled without error.
+- A user with a thread but no messages is handled by the fallback chain above (not by an error path).
+
+**Bans**
+
+- A permanently banned stale user is skipped by the sweep and refused by the auth-side delete; every row survives; the run reports one skipped-ban.
+- A stale user whose ban has **expired** is swept normally.
+- A banned user's ban is not silently cleared by a run.
 
 **The return path**
 
 - After a stale user is deleted, a message from the same BSUID creates a new auth user, a new app row and a new thread, and is answered.
-- A JWT minted for the deleted user before the delete is refused (the session is gone).
+- A JWT minted for the deleted user before the delete is refused by `apps/auth` once the session is gone. **Note the honest boundary:** between the auth delete and the app-row delete the app row still exists, so an in-flight 15-minute JWT that `apps/api` validates locally would still resolve a user row for a few seconds. This is harmless (the id is being discarded, no new data is written for it, and the next run removes it), and the criterion above is deliberately scoped to `apps/auth`'s answer rather than to "the user is refused everywhere the instant the auth row goes".
 
 **Failure and idempotence**
 
-- An `apps/auth` outage during a run leaves the tombstone pending, reports the failure, and the next run completes the delete.
+- An `apps/auth` outage during a run deletes **no** app rows, reports the failure, and the next run retries from the top.
+- **Auth-first crash window:** a run interrupted after the auth delete but before the app-row delete leaves an orphan app row; a message from that BSUID in the meantime is **served normally** (the BSUID is free, so a new auth user is created and the surviving app row serves it), and the next run removes the orphan and writes its tombstone.
 - A second run immediately after a successful one deletes nothing and reports zero.
-- A run interrupted after the auth delete but before the app-row delete leaves an orphan app row that the next run removes (and the person's next message still works, because the BSUID was freed).
 - A per-run cap is enforced: with more stale users than the cap, one run deletes the cap and the next run continues.
 
 **Safety**
 
 - A dry run deletes nothing and reports the same counts a real run would.
-- The script refuses to run without the explicit enable flag, and logs the target environment.
+- The script refuses to run without the explicit enable flag, and names `process.env.ENVIRONMENT` in every log line and alert.
+- Scan 6 still passes: no `RAILWAY_*` read is added anywhere, including the new script (asserted by the existing repo scan, which covers the api and auth scripts).
 - Logs and alerts contain no BSUID, no phone number and no message text (asserted on captured output).
 
 **The `system` message**
 
-- A `user_changed_user_id` payload produces no reply to the user and no 4xx to Meta.
+- A `user_changed_user_id` payload is triaged as `system`: Meta gets 200, the person gets **no** reply, no auth user is created and no row is written.
 - A `user_changed_number` payload is handled the same way.
-- The old BSUID's identity is deleted (or, if the rotation is deferred, is left to the inactivity sweep) and the new BSUID's first message creates a new user.
+- The regression this fixes is pinned: today the same payload replies "Sorry, I can't process this media type yet" (`tests/fixtures/expectedOutputs.ts`), and the fixture flips to "no reply".
+- An ordinary unsupported type (a video note, a poll) still gets its existing "can't process this media type" notice — the `system` change must not silence real unsupported-media replies.
 
 **The source scan**
 
@@ -255,14 +305,19 @@ The BSUID-rotation piece is small and belongs in the same spec: `apps/whatsapp` 
 
 | Risk | Probability | Impact | Mitigation |
 |---|---|---|---|
-| A bug deletes active users | Low | High | Dry run by default; per-run cap; activity measured from stored messages, not a timestamp a failed turn might skip; the first production run is a reviewed dry run |
-| The privileged delete endpoint is abused | Low | High | A dedicated service key with its own permission set (no other key can satisfy it); refuses system and service accounts; idempotent; ids-only audit log; the same review bar as the exchange |
-| A returning user is locked out | Low | Medium | The auth-side delete frees the BSUID; the app-row delete and tombstone happen after it; a pending tombstone is retried by the next run |
-| The auth delete fails and the user is refused until the next run | Medium | Low | Bounded by the daily schedule; reported; the user's next message after the retry creates a fresh identity |
-| The cron service is misconfigured (wrong database) | Low | High | Explicit enable flag; the target environment is logged; a dry run is the default; the service is created with the flag off |
+| A bug deletes active users | Low | High | Dry run by default; per-run cap; the candidate set requires a **derived, unforgeable** address (`whatsapp-<id>@noreply.askansari.ai`) *and* `registered_via`, so a web account cannot be named; activity measured from stored messages, not a timestamp a failed turn might skip; the first production run is a reviewed dry run |
+| A web user is swept because it sent `X-Ansari-Client: whatsapp` | **Closed by design** | High | `registered_via` is treated as corroboration only; the derived address is the marker, and `isReservedAddress` makes it unforgeable at registration |
+| The privileged delete endpoint is abused | Low | High | A dedicated service key with its own permission set (no other key can satisfy it); refuses system and service accounts; refuses a `whatsapp`-less id and a banned user; idempotent; ids-only audit log; the same review bar as the exchange |
+| A ban is silently erased by a sweep | **Closed by design** | High | The sweep skips banned users and the auth-side delete refuses them; lifting a ban stays `apps/auth/scripts/ban-user.ts`'s job; skipped counts are logged |
+| A returning user is locked out | Low | Medium | The order is auth-first: the BSUID is freed before the app row goes, so the returning user is served against the surviving row; the pending tombstone is finished by the next run |
+| The auth delete fails and no cleanup happens that run | Medium | Low | No app row is touched on an auth failure (one ordering, stated once); bounded by the daily schedule; reported |
+| The cron service is misconfigured (wrong database) | Low | High | Explicit enable flag; `process.env.ENVIRONMENT` in every log line and alert; a dry run is the default; the service is created with the flag off |
 | Admin dashboard counts drop | Certain | Low | Accepted and documented; a daily aggregate snapshot is a follow-up if the numbers matter |
 | The source scan fails on a WhatsApp-naming line | Medium | Low | The job lives outside the scanned directories; if it must move inside, the allow-list entry cites this spec |
-| A BSUID rotation is missed (no `system` handling) | Certain today | Low | The inactivity sweep catches the orphan anyway; handling `system` messages makes it immediate |
+| Scan 6 fails on a `RAILWAY_*` read | Medium | Low | The environment comes from `process.env.ENVIRONMENT`; the existing repo scan covers the api and auth scripts, so a mistake fails loudly |
+| Deleted rows survive in a provider snapshot | Certain | Medium | **Known, accepted gap.** Stated in Constraints: no per-row purge exists, the tombstone is the durable evidence, and closing it is an operator decision (disable snapshots or add a restore-and-purge job) recorded in `RELEASE.md` |
+| A BSUID rotation is answered with "can't process" | **Certain today** | Low | The `system` triage action: 200 to Meta, silence to the person, no row written |
+| Rotation orphaning is more common than expected | Medium | Low | Rotations are logged (ids only) so the volume is measurable; immediate deletion is a follow-up spec if the volume justifies it |
 | The retention window is set too aggressively | Low | Medium | One configuration value, documented; the owner confirms the default before the first real run |
 
 ## References
