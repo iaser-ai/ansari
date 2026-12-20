@@ -1,0 +1,14 @@
+id: '448'
+title: apps-whatsapp-make-expiry-and-fresh-chat-guidance-discoverable
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-20T05:56:27.252Z'
+updated_at: '2026-12-20T05:56:27.258Z'
