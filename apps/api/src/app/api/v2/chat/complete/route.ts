@@ -30,9 +30,10 @@ import { toolCallsOrNull } from '@/db/schema/messages';
  * The block notice on this route (issue #448). The shared notice says "start a new conversation", which is not something a
  * WhatsApp user can do: the ways to start one are `/expiry` with "New session each message", or waiting out the chat expiry.
  * The WhatsApp service sends `/expiry` as a list, so the notice names the command rather than the choice. It lives here, not in
- * `history-limit.ts`, because spec 329 keeps WhatsApp-specific text out of apps/api's shared code (see the source scan).
+ * `history-limit.ts`, because spec 329 keeps WhatsApp-specific text out of apps/api's shared code (see the source scan), and it
+ * is not exported because a Next.js route file may export only its handlers.
  */
-export const HISTORY_BLOCK_MESSAGE_WHATSAPP =
+const HISTORY_BLOCK_MESSAGE_WHATSAPP =
   'This conversation has become too long for Ansari to continue. Send /expiry and choose "New session each message", or wait for the conversation to expire, then ask your question again.';
 
 const chatCompleteSchema = z.object({

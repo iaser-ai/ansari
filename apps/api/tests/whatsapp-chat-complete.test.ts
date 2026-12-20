@@ -61,6 +61,13 @@ import {
   HISTORY_WARNING_MESSAGE,
 } from '../lib/facilitator/history-limit';
 
+/**
+ * The WhatsApp block notice (issue #448). It is not exported from the route, because a Next.js route file may export only its
+ * handlers, so the test pins the wording here. The route's own copy is the one served.
+ */
+const HISTORY_BLOCK_MESSAGE_WHATSAPP =
+  'This conversation has become too long for Ansari to continue. Send /expiry and choose "New session each message", or wait for the conversation to expire, then ask your question again.';
+
 const USER = { id: 'user-1', email: 'u@example.com' };
 const THREAD = { id: 'thread-1', userId: USER.id, source: 'whatsapp', updatedAt: new Date() };
 
