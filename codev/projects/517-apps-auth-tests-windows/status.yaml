@@ -1,0 +1,18 @@
+id: '517'
+title: apps-auth-tests-windows
+protocol: pir
+phase: plan
+plan_phases: []
+current_plan_phase: null
+gates:
+  plan-approval:
+    status: pending
+  dev-approval:
+    status: pending
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-20T05:45:20.786Z'
+updated_at: '2026-12-20T05:45:20.788Z'
