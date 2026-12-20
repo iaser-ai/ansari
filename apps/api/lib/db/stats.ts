@@ -118,6 +118,26 @@ export async function getUsersPerDay(days: number) {
   return fillDateRange(days, data, { count: 0 });
 }
 
+/**
+ * Zero-fill a per-day series whose value is a map of counts keyed by an open
+ * set of names (issue #361). Every date carries every key seen anywhere in the
+ * window, so a chart's series set is stable across days instead of appearing
+ * and disappearing with the data.
+ */
+export function fillDateRangeByKey(
+  days: number,
+  data: { date: string; counts: Record<string, number> }[],
+): { date: string; sources: Record<string, number> }[] {
+  const keys = new Set<string>();
+  for (const entry of data) for (const key of Object.keys(entry.counts)) keys.add(key);
+  const zeroed = Object.fromEntries([...keys].map((key) => [key, 0]));
+
+  return fillDateRange(days, data, { counts: {} }).map(({ date, counts }) => ({
+    date,
+    sources: { ...zeroed, ...counts },
+  }));
+}
+
 export async function getThreadsPerDay(days: number) {
   const startDate = new Date();
   startDate.setUTCDate(startDate.getUTCDate() - days + 1);
@@ -136,19 +156,26 @@ export async function getThreadsPerDay(days: number) {
     .groupBy(dateExpr, threads.source)
     .orderBy(dateExpr);
 
-  // Pivot: group by date, split by source
-  const dateMap = new Map<string, { date: string; web: number; legacy: number }>();
+  // Pivot by date, keeping EVERY source. The previous version named only two
+  // channels and silently discarded anything else, so threads from a third
+  // channel were queried and then dropped (issue #361). An open map means a new
+  // channel needs no change here — and no channel name appears in this file,
+  // which keeps apps/api source-agnostic (spec 329, source-scan).
+  const dateMap = new Map<string, Record<string, number>>();
   for (const row of rows) {
     const dateStr = toDateString(row.date);
-    const entry = dateMap.get(dateStr) || { date: dateStr, web: 0, legacy: 0 };
-    const source = row.source as 'web' | 'legacy';
-    if (source === 'web' || source === 'legacy') {
-      entry[source] = row.count;
-    }
-    dateMap.set(dateStr, entry);
+    const counts = dateMap.get(dateStr) ?? {};
+    // A NULL source is a row written before the column had a default; it is
+    // still traffic, so it is counted under its own key rather than dropped.
+    const key = row.source ?? 'unknown';
+    counts[key] = (counts[key] ?? 0) + row.count;
+    dateMap.set(dateStr, counts);
   }
 
-  return fillDateRange(days, Array.from(dateMap.values()), { web: 0, legacy: 0 });
+  return fillDateRangeByKey(
+    days,
+    Array.from(dateMap, ([date, counts]) => ({ date, counts })),
+  );
 }
 
 export async function getMessagesPerDay(days: number) {

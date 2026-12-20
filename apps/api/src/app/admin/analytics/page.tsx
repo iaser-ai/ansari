@@ -17,7 +17,7 @@ interface StatsData {
   };
   time_series: {
     users_per_day: { date: string; count: number }[];
-    threads_per_day: { date: string; web: number; legacy: number }[];
+    threads_per_day: { date: string; sources: Record<string, number> }[];
     messages_per_day: { date: string; user: number; assistant: number }[];
   };
   recent_messages: {
