@@ -11,13 +11,14 @@ gates:
     approved_at: '2026-12-20T05:45:50.110Z'
   dev-approval:
     status: pending
+    requested_at: '2026-12-20T06:08:19.130Z'
   pr:
     status: pending
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-20T05:21:55.958Z'
-updated_at: '2026-12-20T06:04:22.260Z'
+updated_at: '2026-12-20T06:08:19.133Z'
 pr_history:
   - phase: implement
     pr_number: 1
