@@ -22,6 +22,8 @@ import {
   chatRetentionHours,
   ConversationManager,
   expiryRowId,
+  INTRO_SENT_PREFERENCE,
+  INTRODUCTION,
   MAINTENANCE_NOTICE,
   parseExpiryChoice,
   rateLimitedNotice,
@@ -98,11 +100,19 @@ function setup(
     clock?: { now: Date };
     typingIntervalMs?: number;
     typingMaxMs?: number;
+    /** Whether the user has already been introduced. Defaults to true, so the introduction is not in every test's replies. */
+    introduced?: boolean;
   } = {},
 ) {
   const log = capturingLogger();
   const clock = options.clock ?? { now: NOW };
-  const ansariClient = options.ansariClient ?? new AnsariClientMock({ logger: log.logger });
+  const base = options.ansariClient ?? new AnsariClientMock({ logger: log.logger });
+  const ansariClient =
+    options.introduced === false
+      ? base
+      : wrappedAnsari(base, {
+          getPreferences: async (token) => ({ ...(await base.getPreferences(token)), [INTRO_SENT_PREFERENCE]: 'true' }),
+        });
   const authClient = options.authClient ?? new AuthClientMock();
   const metaApi = options.metaApi ?? new MetaApiServiceMock({ logger: log.logger, delayMs: 0 });
   const reports: Array<{ error: unknown; report: ErrorReport }> = [];
@@ -1059,6 +1069,90 @@ describe('/expiry: the chat expiry list', () => {
     expect(t.replies()).toEqual([]);
     expect(t.reportedAs()).toEqual([]);
     expect(t.log.text()).toContain('using the configured default');
+  });
+});
+
+describe('the introduction and /help (issue #448)', () => {
+  it('sends the introduction once, on the first message, before the answer', async () => {
+    const t = setup({ introduced: false });
+    expect(await t.handle(textMessage({}, 'What is patience?'))).toBe('text');
+    expect(t.replies()).toHaveLength(2);
+    expect(t.replies()[0]).toBe(INTRODUCTION);
+    expect(t.replies()[1]).toContain('mock AI assistant');
+  });
+
+  it('records that the introduction was sent, so the next message does not repeat it', async () => {
+    const inner = new AnsariClientMock({ logger: capturingLogger().logger });
+    const t = setup({ introduced: false, authClient: authAnswering(async () => 'tok'), ansariClient: inner });
+    await t.handle(textMessage({}, 'first'));
+    await t.handle(textMessage({}, 'second'));
+    expect(t.replies().filter((part) => part === INTRODUCTION)).toHaveLength(1);
+    expect((await inner.getPreferences('tok'))[INTRO_SENT_PREFERENCE]).toBe('true');
+  });
+
+  it('sends nothing extra when the user has already been introduced', async () => {
+    const t = setup();
+    await t.handle(textMessage({}, 'What is patience?'));
+    expect(t.replies()).toHaveLength(1);
+    expect(t.replies()[0]).not.toBe(INTRODUCTION);
+  });
+
+  it('skips the introduction when the preferences cannot be read, and still answers', async () => {
+    const t = setup({
+      introduced: false,
+      ansariClient: wrappedAnsari(new AnsariClientMock({ logger: capturingLogger().logger }), {
+        getPreferences: async () => {
+          throw new PreferencesError('apps/api is down');
+        },
+      }),
+    });
+    await t.handle(textMessage({}, 'What is patience?'));
+    expect(t.replies()).toHaveLength(1);
+    expect(t.replies()[0]).toContain('mock AI assistant');
+    expect(t.reportedAs()).toEqual([]);
+  });
+
+  it('retries the introduction on the next message when sending it failed', async () => {
+    let failNext = true;
+    const inner = new AnsariClientMock({ logger: capturingLogger().logger });
+    const metaApi = new MetaApiServiceMock({ logger: capturingLogger().logger, delayMs: 0 });
+    const sendMessage = metaApi.sendMessage.bind(metaApi);
+    metaApi.sendMessage = async (recipient, parts) => {
+      if (failNext && parts[0] === INTRODUCTION) {
+        failNext = false;
+        throw new MetaApiError('Meta is down');
+      }
+      await sendMessage(recipient, parts);
+    };
+    const t = setup({ introduced: false, authClient: authAnswering(async () => 'tok'), ansariClient: inner, metaApi });
+    await t.handle(textMessage({}, 'first'));
+    await t.handle(textMessage({}, 'second'));
+    expect(t.replies().filter((part) => part === INTRODUCTION)).toHaveLength(1);
+    expect((await inner.getPreferences('tok'))[INTRO_SENT_PREFERENCE]).toBe('true');
+  });
+
+  it('answers /help with the introduction, even after it was sent once', async () => {
+    const t = setup();
+    expect(await t.handle(textMessage({}, '/help'))).toBe('help_command');
+    expect(t.replies()).toEqual([INTRODUCTION]);
+  });
+
+  it('is recognised after the staging prefix, in any case and with spaces around it', () => {
+    const t = setup({ config: { ENVIRONMENT: 'staging' } });
+    expect(t.manager.triage(textMessage({}, '!s  /Help '))).toBe('help_command');
+  });
+
+  it('is not a command inside a longer message, and needs the staging prefix on staging', () => {
+    const t = setup({ config: { ENVIRONMENT: 'staging' } });
+    expect(t.manager.triage(textMessage({}, '!s /help please'))).toBe('text');
+    expect(t.manager.triage(textMessage({}, '/help'))).toBe('dev_filter');
+  });
+
+  it('names both commands and where the answers come from', () => {
+    expect(INTRODUCTION).toContain('/expiry');
+    expect(INTRODUCTION).toContain('/help');
+    expect(INTRODUCTION).toContain('Kalimat');
+    expect(INTRODUCTION).toContain('Usul');
   });
 });
 

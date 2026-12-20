@@ -55,8 +55,8 @@ vi.mock('@/lib/attribution', () => ({
 import * as Sentry from '@sentry/nextjs';
 import { resetReportFloor } from '@/lib/report';
 import { POST } from '../src/app/api/v2/chat/complete/route';
+import { HISTORY_BLOCK_MESSAGE_WHATSAPP } from '../src/app/api/v2/chat/complete/route';
 import {
-  HISTORY_BLOCK_MESSAGE,
   HISTORY_MESSAGE_TOO_LONG_MESSAGE,
   HISTORY_WARNING_MESSAGE,
 } from '../lib/facilitator/history-limit';
@@ -603,7 +603,7 @@ describe('POST /api/v2/chat/complete', () => {
 
       const response = await POST(makeRequest({ message: 'test' }));
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ messages: [HISTORY_BLOCK_MESSAGE] });
+      expect(await response.json()).toEqual({ messages: [HISTORY_BLOCK_MESSAGE_WHATSAPP] });
       expect(mockRunFacilitator).not.toHaveBeenCalled();
     });
 
@@ -615,10 +615,15 @@ describe('POST /api/v2/chat/complete', () => {
         expect.objectContaining({
           threadId: THREAD.id,
           role: 'assistant',
-          content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE }],
+          content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE_WHATSAPP }],
         }),
         USER.id,
       );
+    });
+
+    it('names /expiry in the block notice, since a WhatsApp user cannot "start a new conversation"', () => {
+      expect(HISTORY_BLOCK_MESSAGE_WHATSAPP).toContain('/expiry');
+      expect(HISTORY_BLOCK_MESSAGE_WHATSAPP).toContain('New session each message');
     });
 
     it('refuses one oversized message: the notice is the answer, nothing stored, no model call', async () => {

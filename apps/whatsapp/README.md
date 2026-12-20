@@ -102,18 +102,31 @@ comments are kept as provenance — they explain why the code is shaped as it is
 |---|---|
 | `src/index.ts` | starts everything, handles SIGTERM |
 | `src/app.ts` | the routes |
-| `src/conversationManager.ts` | what happens to a message: sign in, chat expiry, answer, `/expiry` list, notices |
+| `src/conversationManager.ts` | what happens to a message: sign in, the introduction, chat expiry, answer, `/expiry` list, `/help`, notices |
 | `src/services/` | the three outside services (`apps/auth`, `apps/api`, Meta), each with a real and a mock client |
 | `src/webhook/` | reading Meta's payload, the signature check, Meta's reply body |
 | `src/config.ts` | every environment variable, validated |
 | `tests/` | Vitest; no test touches the network |
 
-## Chat expiry (/expiry)
+## Chat expiry (/expiry) and the introduction (/help)
 
 A user's conversation is kept until it has been silent for the chosen time, then a new one starts. A user sends /expiry and
 picks from a list of 0, 1, 2, 3, 6, 12 or 24 hours (0 means a new session for every message). The choice is saved in apps/api's
 preferences table under whatsapp.chat_retention_hours. Until the user chooses, WHATSAPP_CHAT_RETENTION_HOURS (default 3)
 applies. The list rows name the environment, so staging's list is answered by staging only.
+
+`/help` sends the introduction: what Ansari is, where it answers from (the Qur'an and the hadith collections through
+Kalimat, tafsir and the Mawsuah through Usul), and the two commands. The same introduction is sent once on a user's first
+message, recorded by the `whatsapp.intro_sent` preference, so a new user finds the commands without knowing them.
+
+Both commands are plain text, matched after any environment prefix, ignoring case and surrounding spaces, and only when the
+whole message is the command. **Meta's `/` command popup is not relied on** (issue #448): it is documented for the mobile
+clients only, is absent on WhatsApp Web and Desktop, and can be missing on a phone even when the command is registered on the
+number. The `expiry` command stays registered on the production number for the clients that do show it; discovery is the
+service's job.
+
+The history-block notice is the one WhatsApp-specific text in apps/api: it names `/expiry` with "New session each message",
+because "start a new conversation" is not something a WhatsApp user can do (#490 point 3).
 ## Deploy
 
 `Dockerfile` builds from the repo root (`docker build -f apps/whatsapp/Dockerfile .`) and `railway.toml` records the Railway
