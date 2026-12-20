@@ -105,6 +105,8 @@ The repo is a pnpm workspace of `apps/*` and `packages/*`, driven by Turborepo. 
 
 **Health endpoint.** `/api/health` returns `service: 'ansari-backend'` — a pinned public contract (spec 3), unrelated to the `apps/api` directory name. It performs a live DB ping with a 2s cap, so a cold process can legitimately 503 on its first request.
 
+**Running the suites on Windows (#517).** `apps/api`, `apps/auth` and `apps/repo-scans` are verified on Windows. `apps/auth`'s cutover tests (`tests/cutover/copy.test.ts`) run the real scripts in `apps/auth/scripts/cutover` through **Git Bash**, resolved by `tests/helpers/posix.ts` from `ANSARI_TEST_BASH`, then `.codev/config.json`'s `windows.gitBashPath`, then `C:\Program Files\Git\bin\bash.exe`. It never falls back to a bare `bash`: on a stock Windows PATH that is `WindowsApps\bash.exe`, which is WSL and cannot see `C:\` paths, so a WSL bash is refused with a message naming the fix. The helper also spells paths for bash (`toPosixPath`), builds its `PATH` with the platform delimiter, and supplies `HOME` from `USERPROFILE` (an empty `HOME` costs ~6 s per bash spawn). Seven cases that need a real terminal are skipped on Windows because Git for Windows ships no `script`; the refusal branch they share runs everywhere. A bash spawn costs ~0.6 s on Windows against ~0.01 s on Linux, so the spawn-heavy and bcrypt-heavy tests carry their own timeouts.
+
 ## Error reporting (apps/api)
 
 Since #479 `apps/api` writes to `console` and sends to Sentry from one module, `apps/api/lib/report/`. Nothing else in `src/` or `lib/` calls `console.*`, `Sentry.capture*` or `Sentry.addBreadcrumb` (`Sentry.setTag`/`setUser`/`withScope` put context on the scope and stay where they are).
