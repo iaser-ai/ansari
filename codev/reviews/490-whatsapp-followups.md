@@ -98,10 +98,30 @@ Run on this Windows machine. The API suite needs `apps/api/.env.ci` loaded, beca
 | `apps/api`: `pnpm typecheck` | clean |
 | `apps/api`: `pnpm build` | succeeded |
 
-**Not run:** the full monorepo `pnpm test` (it cannot pass on native Windows — autocrlf breaks
-fixture-reading tests and some API tests use POSIX paths; see `.codev/config.json`), the
-PostgreSQL-only integration tests (no `POSTGRES_TEST_URL` locally), and CI on this branch. The
-`whatsapp service` and `api` CI jobs are the real gate for those.
+**Not run:** the PostgreSQL-only integration tests (no `POSTGRES_TEST_URL` locally) and CI on this
+branch. The `whatsapp service` and `api` CI jobs are the real gate for those.
+
+**The full monorepo suite, measured rather than assumed.** An earlier draft of this review said the
+whole suite "cannot pass on native Windows". That was stale — it repeated a comment in
+`.codev/config.json` written before the Windows work landed. Measured on this machine on
+2026-12-20:
+
+| Package | Result |
+|---|---|
+| `apps/api` | **2199 passed, 5 skipped** (132 files) — the whole suite, not a subset |
+| `apps/whatsapp` | **847 passed** |
+| `@ansari/auth` | **480 passed** |
+| `@ansari/server-errors` | **20 passed** |
+| `apps/repo-scans` | **22 passed** |
+| `apps/eval` | 2 failed — `spawnSync …node_modules\.bin\tsx ENOENT` |
+| `apps/auth` | 11 failed — shell scripts, symlinks, one `ECONNRESET` |
+| `apps/frontend` | 15 failed — path separators in the scans, symlinks, `npx` |
+
+Every remaining failure is one of the causes already catalogued in **issue #491** (path separators,
+symlinks refused in temp dirs, a program looked up by name, shell scripts run from tests, one
+connection reset). None is in a file this change touches, and none is caused by it. The line-ending
+cause is gone: the root `.gitattributes` (#492) checks every text file out as LF, and the `apps/api`
+suite (#496) now passes in full.
 
 **Not verified:** nothing here is visual or timing-sensitive, so no device or manual check applies.
 The splitter's effect is fully asserted by unit tests.
