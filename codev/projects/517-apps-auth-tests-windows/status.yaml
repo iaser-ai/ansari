@@ -1,7 +1,7 @@
 id: '517'
 title: apps-auth-tests-windows
 protocol: pir
-phase: plan
+phase: implement
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,4 +17,4 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-20T05:45:20.786Z'
-updated_at: '2026-12-20T06:01:29.559Z'
+updated_at: '2026-12-20T06:01:39.722Z'
