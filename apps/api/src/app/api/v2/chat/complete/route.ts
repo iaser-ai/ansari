@@ -57,8 +57,15 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
 
     const { user } = authResult;
 
-    // Parse request body
-    const body = await request.json();
+    // Parse request body. A body that is not JSON is the caller's mistake, not a
+    // server fault: answer 4xx and report nothing (issue #490). Left unguarded,
+    // the throw fell to the outer catch and answered 500.
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return createErrorResponse('The request body is not valid JSON.', 400);
+    }
     const parseResult = chatCompleteSchema.safeParse(body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message);

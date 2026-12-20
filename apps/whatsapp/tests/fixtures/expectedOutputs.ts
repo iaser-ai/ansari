@@ -11,9 +11,6 @@
 // (issue #490): the helper was ported for completeness and never called by the service, so its
 // cases had no consumer either.
 
-/** [input, what the Python service produced]. Mutable tuples, because Vitest's it.each does not accept readonly ones. */
-type Cases = Array<[input: string, expected: string]>;
-
 export const FIXED_NOW_UNIX = 1794312000;
 
 export interface ParserCase {

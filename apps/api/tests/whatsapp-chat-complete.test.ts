@@ -101,6 +101,22 @@ describe('POST /api/v2/chat/complete', () => {
   });
 
   describe('request validation', () => {
+    it('returns 400, not 500, when the body is not JSON', async () => {
+      const request = new NextRequest('http://localhost/api/v2/chat/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: 'this is not json',
+      });
+
+      const response = await POST(request);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'The request body is not valid JSON.' });
+      // A malformed body is the caller's mistake: nothing is reported, and no
+      // thread is touched.
+      expect(console.error).not.toHaveBeenCalled();
+      expect(mockGetOrCreateThread).not.toHaveBeenCalled();
+    });
+
     it('returns 422 when message is missing', async () => {
       const response = await POST(makeRequest({}));
       expect(response.status).toBe(422);
