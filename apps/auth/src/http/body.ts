@@ -79,8 +79,10 @@ export const UNREAD_DRAIN_MS = 1_000;
  * upload is never held open. Registered first, it covers every answer.
  *
  * This is the only close a refused body needs. A `Connection: close` header
- * plus an immediate destroy resets the connection on Windows before the client
- * reads the answer it was just sent (#517), so do not add one back.
+ * plus an immediate destroy races the answer: the client can lose the response
+ * it was just sent (seen as ECONNRESET on Windows, where the destroy is
+ * synchronous with `finish`; Linux happened to win the race). Do not add one
+ * back.
  */
 export function destroyUnreadOnFinish(req: Request, res: Response): void {
   res.on('finish', () => {

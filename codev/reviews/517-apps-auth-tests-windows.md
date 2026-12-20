@@ -55,7 +55,9 @@ All run on Windows 11, Node 22.23.3, pnpm 10.33.0, 16 logical cores.
 | `.codev/config.json` moved aside | ✓ still resolves `C:\Program Files\Git\bin\bash.exe` |
 
 **Not verified here:** the Linux path. The `body.ts` deletion is platform-neutral and CI's
-`auth` job is its check; this PR does not claim a local Linux run.
+`auth` job is its check; this PR does not claim a local Linux run. Note that the deleted code
+was *passing* on Linux, so CI green is evidence the deletion did not regress Linux — it is not
+evidence that the race was absent there.
 
 ## Architecture Updates
 
@@ -74,10 +76,12 @@ No hot-tier change: no module boundary, auth rule, or deploy invariant moved.
   user PATH and cannot see `C:\` paths at all. Any test that spawns bash must resolve an
   explicit path and refuse a WSL one; a bare name works only on machines where a Git/MSYS bash
   happens to come first.
-- **A `Connection: close` answer with an unread request body is reset on Windows.** The client
-  loses the response it was just sent (`ECONNRESET`), so a test asserting the body fails while
-  the server behaved correctly. Drain-then-destroy keeps the answer and still closes an endless
-  upload.
+- **Destroying a socket while the response is still in flight is a race, not a platform rule.**
+  `Connection: close` + `req.destroy()` on `'finish'` lost the answer on Windows every time and
+  passed on Linux — but the race exists on both; Windows loses it reliably because the destroy
+  is synchronous with `finish`. A "works on Linux, fails on Windows" transport symptom is a
+  latent bug Linux happened to win, not a Windows quirk to branch around. The fix (delete the
+  second mechanism, keep drain-then-destroy) is correct on every platform.
 - **Process spawn cost is a platform constant, not a detail.** A bash spawn is ~0.6 s on
   Windows against ~0.01 s on Linux, so a loop of 44 spawns is 26 s — inside vitest's 30 s
   default on a quiet machine and outside it under load. Size the timeout for the work.
@@ -89,8 +93,10 @@ decision.
 
 - **`body.ts` is the only production change.** It deletes a helper rather than fixing it. The
   argument: `destroyUnreadOnFinish` is registered first on both routes and already drains
-  64 KB / 1 s then destroys, so the second mechanism was redundant *and* was what broke the
-  answer on Windows. Please confirm you agree the socket still closes after a refused body —
+  64 KB / 1 s then destroys, so the second mechanism was redundant *and* was what lost the
+  answer. **This is not a Windows-only bug** — it is a race that Windows loses reliably and
+  Linux happened to win, so the deletion is the correct fix on both platforms, not a branch
+  around Windows. Please confirm you agree the socket still closes after a refused body —
   `endlessTo` in `social-sign-in.test.ts` asserts `closed: true` and passes.
 - **The 7 skips.** They are the only cases that need a real terminal. I chose skip over adding
   `node-pty` (a native module, per-Node rebuild, needs a compiler on Windows) to test a shell
