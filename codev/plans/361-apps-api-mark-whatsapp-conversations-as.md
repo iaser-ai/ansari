@@ -67,8 +67,13 @@ UPDATE "tool_call_orphans" SET "source" = 'whatsapp'
 UPDATE "threads" SET "client" = 'askansari-whatsapp'
  WHERE "source" = 'whatsapp' AND "client" IS NULL;
 
--- threads the old backend created but the new route chatted into (owner decision:
--- treat a legacy-sourced thread carrying the WhatsApp client as WhatsApp).
+-- CONDITIONAL (owner decision, 2026-12-20): include this statement ONLY if the
+-- pre-check below finds rows. If it finds none, the statement is dead weight and
+-- is dropped from the file.
+--   SELECT count(*) FROM "threads" t
+--    WHERE t."source" = 'legacy'
+--      AND EXISTS (SELECT 1 FROM "messages" m
+--                   WHERE m."thread_id" = t."id" AND m."client" = 'askansari-whatsapp');
 UPDATE "threads" t SET "source" = 'whatsapp', "client" = 'askansari-whatsapp'
  WHERE t."source" = 'legacy'
    AND EXISTS (SELECT 1 FROM "messages" m
@@ -100,16 +105,18 @@ change at the route.
 
 ### 3. Stats: a generic source pivot
 
-`getThreadsPerDay` and `getMessagesPerDay` (`apps/api/lib/db/stats.ts`) return a
-`Record<string, number>` of sources per day instead of named `web`/`legacy` columns:
+`getThreadsPerDay` (`apps/api/lib/db/stats.ts`) returns a `Record<string, number>` of
+sources per day instead of named `web`/`legacy` columns:
 
 - `threads_per_day`: `{ date: string; sources: Record<string, number> }[]`
-- `messages_per_day`: `{ date: string; user: number; assistant: number; sources: Record<string, number> }[]`
-  — the role axis is unchanged so the existing chart keeps working; the channel axis is
-  added beside it.
 
 Every date carries every source seen anywhere in the window, zero-filled, so the chart's
 key set is stable across days.
+
+**`getMessagesPerDay` is NOT changed** (owner decision, 2026-12-20). It keeps its
+`{ date, user, assistant }` shape: threads-per-day already answers "usage per channel",
+and a second view of the same thing is not worth the extra surface. If message volume per
+channel is wanted later, it is a follow-up.
 
 **Why generic rather than an explicit `whatsapp` column** (the option the owner asked to
 have justified): `apps/api/tests/source-scan/scan.ts:187` fails the build on any line
@@ -124,8 +131,8 @@ intact: apps/api stays source-agnostic.
 ### 4. Admin dashboard
 
 `apps/api/src/app/admin/analytics/charts.tsx` renders one `<Area>` per source key, derived
-from the data (union of keys across entries) rather than hardcoded, and a second
-"Messages Per Day by Channel" chart. `page.tsx`'s `StatsData` interface follows.
+from the data (union of keys across entries) rather than hardcoded. The messages-per-day
+chart is unchanged. `page.tsx`'s `StatsData` interface follows.
 
 ## Files to Change
 
@@ -138,17 +145,16 @@ from the data (union of keys across entries) rather than hardcoded, and a second
 - `apps/api/lib/db/threads.ts:165-193` — `client` argument, insert, self-heal, no
   `updatedAt` bump.
 - `apps/api/lib/db/threads.ts:199-210` — pass `message.client ?? null`.
-- `apps/api/lib/db/stats.ts:118-175` — generic source pivot for both series; a small
-  zero-fill helper beside `fillDateRange`.
-- `apps/api/src/app/admin/analytics/charts.tsx` — data-derived source series; new
-  messages-by-channel chart.
+- `apps/api/lib/db/stats.ts:118-160` — generic source pivot for `getThreadsPerDay`; a
+  small zero-fill helper beside `fillDateRange`. `getMessagesPerDay` is untouched.
+- `apps/api/src/app/admin/analytics/charts.tsx` — data-derived source series.
 - `apps/api/src/app/admin/analytics/page.tsx:20-22` — `StatsData` types.
 - `apps/api/tests/migration/migration-schema-parity.test.ts:49` — `DEPLOYED_THROUGH`.
 - `apps/api/tests/migration/whatsapp-backfill.test.ts` — new; see Test Plan.
 - `apps/api/tests/thread-lifecycle.integration.test.ts` — client on create, self-heal,
   no overwrite.
-- `apps/api/tests/admin-stats-queries.test.ts:372-440` — new shapes.
-- `apps/api/tests/admin-stats-endpoint.test.ts:74` — mock shapes.
+- `apps/api/tests/admin-stats-queries.test.ts:372-408` — new `getThreadsPerDay` shape.
+- `apps/api/tests/admin-stats-endpoint.test.ts:74` — mock shape.
 - `codev/resources/arch.md` — the stats/attribution note (see Architecture Updates).
 - `codev/resources/lessons-learned.md` — see Lessons Learned Updates.
 
@@ -173,7 +179,11 @@ from the data (union of keys across entries) rather than hardcoded, and a second
 - **Alternative: backfill `threads.source` from its messages for every thread.** Rejected:
   a web thread can legitimately contain a message with a WhatsApp client id only if the
   header was spoofed, and rewriting `source` on that basis would corrupt real web data.
-  The `legacy` case is the one exception, and it is guarded by `EXISTS`.
+  The `legacy` case is the one exception, and it is guarded by `EXISTS` — and included
+  only if the pre-check finds rows.
+- **Alternative: split `messages_per_day` by channel too.** Rejected (owner decision,
+  2026-12-20): threads-per-day already answers "usage per channel"; a second view of the
+  same thing is not worth the extra surface.
 
 ## Test Plan
 
@@ -187,13 +197,13 @@ from the data (union of keys across entries) rather than hardcoded, and a second
 - **Thread lifecycle** (`thread-lifecycle.integration.test.ts`): a new thread stores the
   message's client; a reused thread with a NULL client is healed; a reused thread with a
   non-null client is not overwritten; `updatedAt` is unchanged by the heal.
-- **Stats** (`admin-stats-queries.test.ts`): the pivot keeps every source, zero-fills each
-  date with the full key set, and `messages_per_day` carries both axes.
+- **Stats** (`admin-stats-queries.test.ts`): the pivot keeps every source and zero-fills
+  each date with the full key set.
 - **Endpoint** (`admin-stats-endpoint.test.ts`): the response shape.
 - **Source scan** (`source-scan.test.ts`): must stay green — no `whatsapp` in
   `stats.ts`, `charts.tsx` or `page.tsx`.
 - **Manual:** `pnpm api dev`, sign in as an admin at `/admin/analytics`, confirm the
-  channel chart shows a WhatsApp series and the messages-by-channel chart renders.
+  channel chart shows a WhatsApp series.
 - **Commands:** `pnpm --filter ansari-api test`, `pnpm --filter ansari-api typecheck`,
   `pnpm --filter ansari-api lint`.
 
