@@ -26,6 +26,81 @@ function expectSendable(parts: string[]): void {
   }
 }
 
+describe('where a long message is cut', () => {
+  /** One message of `text`, split, with the cut points shown as the text of each part. */
+  const split = (text: string) => prepareWhatsAppMessages([text]).parts;
+
+  it('prefers a paragraph break over a later space', () => {
+    // A paragraph break at 2,402 and spaces all the way to the limit: the old
+    // merged list always took the last space, so the break never won (issue #490).
+    const text = `${'A'.repeat(2_400)}\n\n${'word '.repeat(400).trimEnd()}`;
+    const parts = split(text);
+
+    expect(parts).toHaveLength(2);
+    // The break itself stays on the first part; the point is that the cut is at
+    // 2,402 and not at the last space before 4,096.
+    expect(parts[0]!.trimEnd()).toBe('A'.repeat(2_400));
+    expect(parts[1]!.startsWith('word')).toBe(true);
+  });
+
+  it('prefers a sentence end over a later space', () => {
+    // A sentence end at 2,500, then spaces to the limit, and no paragraph break.
+    const text = `${'A'.repeat(2_498)}. ${'word '.repeat(400).trimEnd()}`;
+    const parts = split(text);
+
+    expect(parts).toHaveLength(2);
+    expect(parts[0]!.trimEnd()).toBe(`${'A'.repeat(2_498)}.`);
+    expect(parts[1]!.startsWith('word')).toBe(true);
+  });
+
+  it('falls back to whitespace when there is no paragraph or sentence boundary past half', () => {
+    const text = 'word '.repeat(1_200).trimEnd();
+    const parts = split(text);
+
+    expectSendable(parts);
+    expect(wordsOf(parts)).toEqual(wordsOf([text]));
+    // Every part ends at a word boundary, never mid-word.
+    for (const part of parts) expect(part.trimEnd().endsWith('word')).toBe(true);
+  });
+
+  it('cuts at the limit when no boundary lies past half', () => {
+    // One unbroken run: no whitespace, no sentence end, no paragraph break.
+    const text = 'x'.repeat(WHATSAPP_MAX_MESSAGE_LENGTH * 2);
+    const parts = split(text);
+
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toHaveLength(WHATSAPP_MAX_MESSAGE_LENGTH);
+    expect(parts[1]).toHaveLength(WHATSAPP_MAX_MESSAGE_LENGTH);
+  });
+
+  it('loses no text and breaks no character when the answer is Arabic', () => {
+    // Arabic words, with a full stop (U+06D4) and a question mark (U+061F) as sentence ends.
+    const sentence = 'هذا نص عربي طويل للاختبار. ';
+    const text = sentence.repeat(300).trimEnd();
+    const parts = split(text);
+
+    expectSendable(parts);
+    expect(parts.join('')).toBe(text);
+    // No part starts or ends with half of a surrogate pair.
+    for (const part of parts) {
+      expect(part).not.toMatch(/^[\uDC00-\uDFFF]/);
+      expect(part).not.toMatch(/[\uD800-\uDBFF]$/);
+    }
+  });
+
+  it('loses no text and breaks no emoji when the answer is full of them', () => {
+    const text = '🙂 word '.repeat(1_200).trimEnd();
+    const parts = split(text);
+
+    expectSendable(parts);
+    expect(parts.join('')).toBe(text);
+    for (const part of parts) {
+      expect(part).not.toMatch(/^[\uDC00-\uDFFF]/);
+      expect(part).not.toMatch(/[\uD800-\uDBFF]$/);
+    }
+  });
+});
+
 describe('within the cap', () => {
   it('keeps the messages as they are, dropping blank ones', () => {
     expect(prepareWhatsAppMessages(['one', ' \n', 'two'])).toEqual({ parts: ['one', 'two'] });

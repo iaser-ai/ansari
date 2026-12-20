@@ -12,22 +12,32 @@ export const OMITTED_PART_NOTICE =
 /** How many of the messages after the notice are kept: the end of an answer holds its sources. */
 const MESSAGES_KEPT_AFTER_NOTICE = 4;
 
+/**
+ * Where to cut `text`, which is at most one message long.
+ *
+ * The tiers are tried in order and the first that has a boundary at or past half the limit wins, taking the LATEST
+ * such boundary: a paragraph break, then a sentence end, then any whitespace. The tiers must be separate lists, not one
+ * merged list: every paragraph break and every sentence end is also a whitespace match, so a merged list always answers
+ * with the last space and the two better tiers never win (issue #490). With no boundary past half, the cut is the limit.
+ */
 function boundaryBeforeLimit(text: string): number {
   const asCodePoints = (index: number) => [...text.slice(0, index)].length;
-  const boundaries: number[] = [];
-
-  for (const match of text.matchAll(/\n\n+/g)) {
-    boundaries.push(asCodePoints(match.index! + match[0].length));
-  }
-  for (const match of text.matchAll(/[.!?؟。！？][ \t]+/g)) {
-    boundaries.push(asCodePoints(match.index! + match[0].length));
-  }
-  for (const match of text.matchAll(/\s+/g)) {
-    boundaries.push(asCodePoints(match.index! + match[0].length));
-  }
-
   const limit = [...text].length;
-  return boundaries.filter((boundary) => boundary >= limit / 2).sort((a, b) => b - a)[0] ?? limit;
+  const pastHalf = (boundaries: number[]) => boundaries.filter((boundary) => boundary >= limit / 2);
+
+  const tiers: RegExp[] = [
+    /\n\n+/g, // a paragraph break
+    /[.!?؟。！？][ \t]+/g, // the end of a sentence
+    /\s+/g, // any whitespace
+  ];
+
+  for (const pattern of tiers) {
+    const boundaries = [...text.matchAll(pattern)].map((match) => asCodePoints(match.index! + match[0].length));
+    const candidates = pastHalf(boundaries);
+    if (candidates.length > 0) return Math.max(...candidates);
+  }
+
+  return limit;
 }
 
 function splitMessage(text: string): string[] {
