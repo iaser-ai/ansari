@@ -202,21 +202,12 @@ Each export gets a short comment saying *why* it exists, not what it does.
 
 ### `apps/auth/src/http/body.ts:73-78`
 
-`closeAfterUnreadBody` loses the `Connection: close` header and the `req.destroy()`:
-
-```ts
-export function closeAfterUnreadBody(req: Request, res: Response): void {
-  if (req.readableEnded) return;
-  res.set('Connection', 'close');
-  res.on('finish', () => req.destroy());
-}
-```
-
-becomes a no-op that documents why, or is deleted with its call site. **Preferred: delete it**
-and its import/call at `social-sign-in.ts:228`, because `destroyUnreadOnFinish` already
-guarantees the socket is closed after the answer (drain 64 KB / 1 s, then destroy) and is
-registered first on the route. Deleting removes the second, conflicting mechanism instead of
-leaving a function that does nothing.
+**Decided (owner): delete `closeAfterUnreadBody`** and its import/call at
+`social-sign-in.ts:228`. `destroyUnreadOnFinish` already guarantees the socket is closed after
+the answer (drain 64 KB / 1 s, then destroy) and is registered first on the route, so the
+second mechanism is redundant *and* is what breaks the answer on Windows. Deleting removes it
+rather than leaving a function that does nothing and invites someone to restore the header.
+Linux is unaffected: the header was never what closed the socket there either.
 
 The doc comment on `destroyUnreadOnFinish` gains one sentence: on Windows a `Connection: close`
 answer with an unread body is reset before the client reads it, so the drain-then-destroy is
@@ -291,9 +282,9 @@ Every step below is a command I will run in the implement phase and paste into t
 7. **Prove no config is needed**: run the suite with `.codev/config.json` temporarily moved aside
    and confirm `bashPath()` still resolves Git's default install path and the cutover tests pass. This
    is the check that the config file is a convenience, not a requirement.
-7. **Linux path**: cannot be run here. The PR states that the `body.ts` change is verified by
+8. **Linux path**: cannot be run here. The PR states that the `body.ts` change is verified by
    CI's `auth` job only, and labels it as such.
-8. **Flakes**: run the full suite twice more; if `limits`/`account` fail, rerun those files
+9. **Flakes**: run the full suite twice more; if `limits`/`account` fail, rerun those files
    alone and record the result as pre-existing (with the timings above as evidence).
 
 ## Out of Scope
