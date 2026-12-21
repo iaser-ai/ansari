@@ -28,3 +28,11 @@
 - Seen, not changed (architect has it, for the auth lane): in Arabic, Google's own button keeps its English label and
   sets its G against it. At 390 light the G touches the "e"; at 1280 dark the G's white disc covers part of the "e".
   Seen with a dummy client id, so it needs a look on staging with the real one.
+
+### iOS check (Release build of this branch, iPhone 17 Simulator, iOS 27.2, dummy ids)
+- Light and dark: Apple above Google. Apple by day white with a black rim, at night white. Google unchanged.
+- VoiceOver itself was not run; the native test pins the tree order, which it reads.
+
+## 2026-12-22: PR
+- Screenshots are on the never-merged branch `review/526-sign-in-sheet` and in a PR comment, none on this branch.
+- No CMAP: small, fully specified UI change.
