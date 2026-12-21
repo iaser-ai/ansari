@@ -227,6 +227,8 @@ describe('route inventory (spec 329)', () => {
     ['DELETE', '/api/account', 401],
     ['POST', '/api/whatsapp/session', 401],
     ['GET', '/api/whatsapp/session', 404],
+    ['POST', '/api/whatsapp/remap', 401],
+    ['GET', '/api/whatsapp/remap', 404],
     ['GET', '/not-a-route', 404],
   ])('%s %s → %i', async (method, path, status) => {
     expect((await send(service.publicUrl, path, { method })).status).toBe(status);

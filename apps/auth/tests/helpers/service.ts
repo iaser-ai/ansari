@@ -43,6 +43,8 @@ export type ServiceOptions = {
   mailer?: Mailer;
   /** The WhatsApp exchange's alerts and clock. */
   exchange?: ExchangeOptions;
+  /** The BSUID remap's alerts and clock (spec 359). */
+  remap?: AppOptions['remap'];
   /** The verify route's alerts (per served service) and clock. */
   verify?: VerifyOptions;
   /** Google and Apple (#466): the key fetch, clock and log writers. */
@@ -92,6 +94,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
   const appOptions = {
     production: options.production ?? false,
     exchange: options.exchange,
+    remap: options.remap,
     verify: options.verify,
     social: options.social,
     account: options.account,

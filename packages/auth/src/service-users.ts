@@ -60,7 +60,9 @@ export const SERVICE_REGISTERED_VIA = 'service';
  */
 export const SERVICES = {
   whatsapp: {
-    permissions: { whatsapp: ['mint'] },
+    // `mint` is the token exchange (spec 329); `remap` is the BSUID rotation route (spec 359). Both are the same caller
+    // and the same key, so they share one entry: no new service, no new key to issue, no new scanning pattern.
+    permissions: { whatsapp: ['mint', 'remap'] },
     prefix: 'ansari_wa_',
     bounds: WHATSAPP_KEY_BOUNDS,
     clientId: null,

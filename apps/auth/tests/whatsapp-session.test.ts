@@ -252,6 +252,16 @@ describe('key refusals: one byte-identical 401, no rows', () => {
     expect(await rowCounts()).toEqual(before);
   });
 
+  // Spec 359: the registry entry now holds `['mint', 'remap']`, and `verifyApiKey` requires every requested action. The
+  // exchange names `['mint']` literally, so a key issued before the remap route existed still exchanges. This is the
+  // regression the derivation trap would have caused: every live key refused at the exchange after a deploy.
+  it('a key holding both actions exchanges, and so does one holding only mint', async () => {
+    for (const permissions of [{ whatsapp: ['mint'] }, { whatsapp: ['mint', 'remap'] }]) {
+      const res = await exchange(newBsuid(), undefined, { bearer: await createKey({ permissions }) });
+      expect(res.status, JSON.stringify(permissions)).toBe(200);
+    }
+  });
+
   it('USAGE_EXCEEDED and RATE_LIMITED each raised one alert in the window, however many refusals', () => {
     const refused = alertsOf('key-refused');
     expect(refused.map((a) => a.kind === 'key-refused' && a.code).sort()).toEqual(['RATE_LIMITED', 'USAGE_EXCEEDED']);
