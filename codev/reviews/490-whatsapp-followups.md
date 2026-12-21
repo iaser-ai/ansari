@@ -5,7 +5,8 @@ Issue: [#490](https://github.com/iaser-ai/ansari/issues/490) · Protocol: PIR ·
 ## Summary
 
 Eight of the nine points from the fourth review of #446 are closed. Point 3 (the block notice) is
-deliberately deferred to a follow-up chat, because it is a product decision that overlaps #448.
+deliberately deferred by the owner (2026-12-21) until #448 and its PR are merged, because the notice
+it adds names `/expiry` and #448 may still change what `/expiry` does.
 
 Three findings changed the work, all verified against `develop @ 0ae5db39` before any edit:
 
@@ -143,7 +144,12 @@ subsets of C* — is what makes it worth keeping.
 
 ## Deferred — point 3
 
-Not in this pass. The agreed design is recorded in the plan so the follow-up chat starts from it:
+**Decision (owner, 2026-12-21): postponed until #448 and its PR are merged.** Point 3's whole
+purpose is telling a WhatsApp user how to start again, and the only answer it can give is
+`/expiry`. If #448 changes what `/expiry` does, a notice written now would name the wrong thing, so
+it ships after #448 rather than alongside it and then needs amending.
+
+Not in this pass. The agreed design is recorded here so the follow-up starts from it:
 WhatsApp gets its own notice naming `/expiry` → "New session each message"; a blocked turn stores
 the notice but not the question and does not bump `updatedAt`; the size check moves before the
 write, inside the existing per-user transaction. It overlaps #448 and the wording must be settled
