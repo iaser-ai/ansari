@@ -99,8 +99,17 @@ Run on this Windows machine. The API suite needs `apps/api/.env.ci` loaded, beca
 | `apps/api`: `pnpm typecheck` | clean |
 | `apps/api`: `pnpm build` | succeeded |
 
-**Not run:** the PostgreSQL-only integration tests (no `POSTGRES_TEST_URL` locally) and CI on this
-branch. The `whatsapp service` and `api` CI jobs are the real gate for those.
+**Not run:** the PostgreSQL-only integration tests (no `POSTGRES_TEST_URL` locally).
+
+**CI on PR #523:** all seven jobs green — `api (lint, typecheck, test, build)`,
+`auth (lint, typecheck, test, build)`, `whatsapp service (lint, typecheck, test, build)`,
+`eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)`, `frontend (lint, typecheck)`,
+`gitleaks (secret scan)`.
+
+**Consultation:** `.codev/config.json` names `claude` as the only reviewer. It is installed but not
+logged in (`authMethod: none`), so it produced no verdict. Recorded as unavailable in
+`codev/projects/490-whatsapp-followups/490-review-iter1-claude.txt` rather than invented. The
+review above is the agent's own.
 
 **The full monorepo suite, measured rather than assumed.** An earlier draft of this review said the
 whole suite "cannot pass on native Windows". That was stale — it repeated a comment in
