@@ -7,6 +7,7 @@ never deployed, in no image.
 |---|---|---|
 | `tests/railway-env.test.ts` (scan 6, #314, #377) | every app's `src/` and `lib/`, every package, the api and auth scripts and config files | no code reads a `RAILWAY_*` variable |
 | `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks outside `legacy/` | the removed leaderboard secret's variable is named nowhere current |
+| `tests/codev-media.test.ts` (scan 8, #507) | the size of every file git tracks under `codev/` | no image or video (`png` `jpg` `jpeg` `gif` `webp` `mp4` `mov` `webm`) over 300 KiB, and 2 MiB at most in all; evidence screenshots go on a never-merged branch, linked from the PR |
 
 The scan numbers continue those of `apps/api/tests/source-scan/`, where scans 1 to 5
 (and these two, until issue #458) live. A scan belongs **there** when it reads apps/api
@@ -27,7 +28,7 @@ directory no input glob named (#458). Here `test` is declared `cache: false` in
 pnpm --filter ansari-repo-scans test
 ```
 
-The root `pnpm test` runs it too. CI runs it in the `repo scans` job. Scan 7 asks git
+The root `pnpm test` runs it too. CI runs it in the `repo scans` job. Scans 7 and 8 ask git
 for the tracked files, so it needs a checkout, not an exported tarball.
 
 ## Adding a scan

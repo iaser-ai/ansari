@@ -207,7 +207,8 @@ jobs:
 
   # Repo-wide source scans (issue #458: apps/repo-scans). Rules over the whole
   # tracked tree, or over every app and package: no RAILWAY_* read in code, the
-  # removed leaderboard variable named nowhere current. No other job reaches
+  # removed leaderboard variable named nowhere current, no image or video under
+  # codev/ over 300 KiB or over 2 MiB in all (#507). No other job reaches
   # the package, since nothing depends on it. Its `test` task is `cache: false`
   # (apps/repo-scans/turbo.json), so it always runs against the tree as it is.
   # The suite needs no env and no secrets; it asks git for the tracked files,

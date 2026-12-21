@@ -167,3 +167,61 @@ export function removedVariableHits(
   }
   return { hits, used, scanned };
 }
+
+// ── Scan 8: images and videos under codev/ stay small (#507) ──
+
+/**
+ * The repository merges with merge commits only, so a binary that reaches
+ * `develop` stays in its history even after it is deleted. Evidence
+ * screenshots belong on a side branch that is never merged, linked from the PR.
+ */
+export const MEDIA_SCAN_DIR = 'codev/';
+export const MEDIA_EXTENSION = /\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i;
+export const MEDIA_FILE_CAP_BYTES = 300 * 1024;
+export const MEDIA_TOTAL_CAP_BYTES = 2 * 1024 * 1024;
+
+/** Whether scan 8 counts this tracked path: an image or video under `codev/`, extension in any case. */
+export const isCodevMedia = (file: string): boolean => file.startsWith(MEDIA_SCAN_DIR) && MEDIA_EXTENSION.test(file);
+
+const kib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
+
+export type MediaScan = {
+  /** The media files counted, largest first. */
+  media: { path: string; bytes: number }[];
+  total: number;
+  /** Each media file over the per-file cap, largest first. */
+  oversized: { path: string; bytes: number }[];
+  overBudget: boolean;
+  /** Empty when the tree passes; otherwise what is wrong, the files named, and what to do instead. */
+  failure: string;
+};
+
+/** Scan 8 over a list of tracked files with their sizes in bytes. Files outside `codev/` or not media are ignored. */
+export function codevMediaScan(files: readonly { path: string; bytes: number }[]): MediaScan {
+  const media = files.filter((file) => isCodevMedia(file.path)).sort((a, b) => b.bytes - a.bytes || a.path.localeCompare(b.path));
+  const total = media.reduce((sum, file) => sum + file.bytes, 0);
+  const oversized = media.filter((file) => file.bytes > MEDIA_FILE_CAP_BYTES);
+  const overBudget = total > MEDIA_TOTAL_CAP_BYTES;
+  const problems: string[] = [];
+  if (oversized.length > 0) {
+    problems.push(
+      `${oversized.length} image/video file(s) under codev/ exceed the ${kib(MEDIA_FILE_CAP_BYTES)} per-file cap:`,
+      ...oversized.map((file) => `  ${file.path} (${kib(file.bytes)})`)
+    );
+  }
+  if (overBudget) {
+    problems.push(
+      `images and videos under codev/ total ${kib(total)}, over the ${kib(MEDIA_TOTAL_CAP_BYTES)} budget; all ${media.length}, largest first:`,
+      ...media.map((file) => `  ${file.path} (${kib(file.bytes)})`)
+    );
+  }
+  const failure =
+    problems.length === 0
+      ? ''
+      : [
+          ...problems,
+          'Merged binaries stay in the history of develop for good, even after deletion.',
+          'Keep evidence screenshots on a separate branch that is never merged, and link them from the PR.',
+        ].join('\n');
+  return { media, total, oversized, overBudget, failure };
+}
