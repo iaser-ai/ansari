@@ -1,9 +1,21 @@
 id: '359'
 title: whatsapp-bsuid-remap
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: Parser recognises a system message
+    status: in_progress
+  - id: phase_2
+    title: apps/auth remaps a BSUID
+    status: pending
+  - id: phase_3
+    title: apps/whatsapp applies a rotation notice
+    status: pending
+  - id: phase_4
+    title: Release procedure and documentation
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -17,11 +29,13 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 started_at: '2026-12-21T09:15:42.440Z'
-updated_at: '2026-12-21T09:40:44.518Z'
+updated_at: '2026-12-21T09:40:51.828Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-21T09:23:29.548Z'
     acknowledged_at: '2026-12-21T09:24:04.381Z'
+  - boundary: enter:implement
+    at: '2026-12-21T09:40:51.826Z'
