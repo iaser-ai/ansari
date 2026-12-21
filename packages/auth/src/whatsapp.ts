@@ -135,6 +135,10 @@ export type RemapOutcome =
  * A collision on `unique(provider_id, account_id)` means the new BSUID already has a user. That is the accepted orphan
  * case: nothing is changed, and the caller logs it. It is caught here rather than left to the caller so that no path can
  * turn it into a 500, which would make Meta redeliver the notice for up to 7 days.
+ *
+ * `fromBsuid === toBsuid` reports `remapped`: Postgres does not raise on an update that writes a row's existing value, so
+ * the row matches and nothing changes. Harmless (the outcome is still 200 and the user is still reachable), and it keeps
+ * the counter honest about "the notice was applied" rather than adding a fourth outcome for a notice Meta does not send.
  */
 export async function remapWhatsappUser(
   db: Db,

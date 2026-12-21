@@ -292,13 +292,20 @@ describe('transport', () => {
 });
 
 describe('an outage', () => {
-  it('answers 500, never an outcome, when the database is gone', async () => {
+  it('answers 500, never an outcome, when the database is gone, and logs no BSUID', async () => {
     const down = await startRemapService();
     await down.client.close();
+    logged.length = 0;
+    const from = newBsuid();
+    const to = newBsuid();
     try {
-      const res = await post({ from_bsuid: newBsuid(), to_bsuid: newBsuid() }, { on: down });
+      const res = await post({ from_bsuid: from, to_bsuid: to }, { on: down });
       expect(res.status).toBe(500);
       expect(res.text).toBe(JSON.stringify({ message: 'Internal error' }));
+      // The one path where a driver error could carry the statement's parameters: the report logs `{name, code}` only.
+      const text = JSON.stringify(logged);
+      expect(text).not.toContain(from);
+      expect(text).not.toContain(to);
     } finally {
       await down.close().catch(() => {});
     }

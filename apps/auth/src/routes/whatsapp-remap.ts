@@ -28,7 +28,7 @@ import express, { Router, type NextFunction, type Request, type Response } from 
 
 import { limits, whatsapp, type Environment } from '@ansari/auth';
 
-import { createExchangeAlerts, type ExchangeAlerts } from '../alerts';
+import { createExchangeAlerts, sendRemapAlert, type ExchangeAlerts } from '../alerts';
 import type { ServiceDeps } from '../app';
 import type { ReportServerError } from '../server-errors';
 import { BSUID, createServiceKeyAuth } from './service-key-auth';
@@ -46,7 +46,8 @@ const WHATSAPP_REMAP = 'whatsapp-remap';
 export type RemapOptions = {
   /**
    * The route's own alerts, so a pre-rotation 401 here never counts toward the
-   * exchange's `unauthorized-volume` alert. Defaults to a fresh instance.
+   * exchange's `unauthorized-volume` alert. Defaults to a fresh instance under
+   * the remap's own Sentry label (`whatsapp-remap-*`), not the exchange's.
    */
   alerts?: ExchangeAlerts;
   /** The clock for the relation-check cache; tests advance it. */
@@ -82,7 +83,7 @@ export function whatsappRemapRouter(
   environment: Environment,
   reportServerError: ReportServerError
 ): Router {
-  const alerts = options.alerts ?? createExchangeAlerts();
+  const alerts = options.alerts ?? createExchangeAlerts({ send: sendRemapAlert });
   const router = Router();
 
   const authenticate = createServiceKeyAuth(
