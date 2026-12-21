@@ -39,3 +39,8 @@
 - Architect's review of #527, three additions: by day Apple's fill differs from the Log in button's (web and iOS);
   Google's web button is told `dark`; arch.md says the order is decided in `AuthSheet.tsx`. Mutations (white
   `primary`, `dark` always false) are caught. The arch.md clause is the diff's one step outside apps/frontend; it was asked for.
+- CI green on eecfe751, all 7 jobs (api and auth included). The human approved the pr gate (relayed by the architect,
+  2026-12-21 22:23 UTC). Last entry: the merge follows, on the head porch names, once `codev check pr 527` is CLEAR.
+- Left for others: Google's own button in Arabic (auth lane, staging with the real client id). VoiceOver not run on a device.
+- For a later issue: in `next dev`, a missing apps/api variable logs only `Error: middleware`, never its name, because
+  the reporting wrapper scrubs the message (production's boot check does name it).
