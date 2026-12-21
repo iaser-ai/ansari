@@ -1,5 +1,5 @@
 id: '359'
-title: whatsapp-retention
+title: whatsapp-bsuid-remap
 protocol: spir
 phase: specify
 plan_phases: []
@@ -14,7 +14,7 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
-started_at: '2026-12-20T04:48:21.930Z'
-updated_at: '2026-12-20T05:28:53.400Z'
+started_at: '2026-12-21T09:15:42.440Z'
+updated_at: '2026-12-21T09:15:42.442Z'
