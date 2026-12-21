@@ -204,7 +204,14 @@ export function parseMetaPayload(
   // `from_user_id` and no `contacts`, so it is classified BEFORE the required-field checks below, which would
   // otherwise throw on it. Meta's reference says it must never be answered.
   if (message.type === 'system') {
-    if (!has(message, 'system')) throw missingKey('system', message, value, logger);
+    if (!has(message, 'system')) {
+      logger?.error(`Missing key 'system' in messages[0]; redacted webhook value: ${redactForLogging(value)}`);
+      // No `replyTo`, unlike `missingKey`: a system message is Meta's own notice and must never be answered, even when
+      // it is malformed. `missingKey` would find a `from_user_id` or a contact and let production send a notice.
+      throw new UnexpectedMetaPayloadError(
+        `Missing key 'system' in messages[0]; keys present: ${pythonList(Object.keys(message).sort())}`,
+      );
+    }
     const system = message.system;
     if (!isRecord(system)) throw invalidPayload(`messages[0].system is not an object:\n${redactForLogging(value)}`, logger);
     logger?.info('Received a system message');
@@ -218,9 +225,8 @@ export function parseMetaPayload(
 
   // `from_user_id` (the BSUID) is always present and is the only identity used.
   // `from` (the phone number) may be missing, and is read only when replies go to the phone (test numbers).
-  const messageId = typeof message.id === 'string' ? message.id : null;
-
   if (!has(message, 'from_user_id')) throw missingKey('from_user_id', message, value, logger);
+  const messageId = typeof message.id === 'string' ? message.id : null;
   const bsuid = message.from_user_id;
   if (typeof bsuid !== 'string' || bsuid === '') {
     throw new UnexpectedMetaPayloadError(

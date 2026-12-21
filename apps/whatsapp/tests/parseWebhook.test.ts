@@ -137,6 +137,23 @@ describe('a system message (spec 359)', () => {
     expect(() => parseMetaPayload(body, config(false))).toThrow(UnexpectedMetaPayloadError);
   });
 
+  // A malformed system message must never be answered, so its error carries no `replyTo` even when the payload happens to
+  // hold an identifier. `missingKey` would find one and let production send the unexpected-format notice to the person.
+  it('carries no replyTo when a malformed system message holds an identifier', () => {
+    const body = wrap({
+      metadata: meta,
+      contacts: [{ user_id: 'US.FROM.CONTACT' }],
+      messages: [{ from: PHONE, from_user_id: BSUID, id: 'wamid.SYS', timestamp: '1', type: 'system' }],
+    });
+    try {
+      parseMetaPayload(body, config(true));
+      expect.unreachable('a system message with no system key must throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(UnexpectedMetaPayloadError);
+      expect((error as UnexpectedMetaPayloadError).replyTo).toBeUndefined();
+    }
+  });
+
   it('is still an error when the system key is not an object', () => {
     const body = wrap({ metadata: meta, messages: [{ from: PHONE, id: 'wamid.SYS', timestamp: '1', type: 'system', system: 'x' }] });
     expect(() => parseMetaPayload(body, config(false))).toThrow(InvalidMetaPayloadError);
