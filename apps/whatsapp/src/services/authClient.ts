@@ -30,6 +30,16 @@ import { describeNetworkError, discardBody, trimTrailingSlashes, type FetchLike 
  */
 export const SESSION_PATH = '/api/whatsapp/session';
 
+/**
+ * The BSUID remap (spec 359): `POST /api/whatsapp/remap` with the same service key and `{from_bsuid, to_bsuid}`
+ * answers `{outcome}` — `remapped`, `orphaned` or `no-user` — always 200. A 401 means this key does not carry
+ * `whatsapp: remap` yet (it is rotated after apps/auth deploys); a 500 is an outage. Neither is an outcome.
+ */
+export const REMAP_PATH = '/api/whatsapp/remap';
+
+/** What a remap did, as apps/auth reports it. */
+export type RemapOutcome = 'remapped' | 'orphaned' | 'no-user';
+
 /** The token lives 15 minutes; reuse it for a bit less so a cached one never expires mid-request. */
 export const TOKEN_CACHE_SECONDS = 14 * 60;
 export const TOKEN_CACHE_MAX_ENTRIES = 10_000;
@@ -50,6 +60,14 @@ export interface AuthClient {
   getToken(bsuid: string): Promise<string>;
   /** Drop this user's cached token, e.g. after apps/api refused it. */
   forget(bsuid: string): void;
+  /**
+   * Tell apps/auth that Meta changed this person's BSUID, so the account row moves and the person keeps their thread,
+   * messages and `/expiry` preference (spec 359).
+   *
+   * @throws {AuthTokenError} or one of its subclasses: a 401 (this key does not carry `whatsapp: remap` yet), a 500 or a
+   * network fault. None of them is an outcome, and none may fail the webhook: Meta was already answered.
+   */
+  remap(fromBsuid: string, toBsuid: string): Promise<RemapOutcome>;
 }
 
 export interface AuthClientOptions {
@@ -74,6 +92,7 @@ function parseWholeNumber(text: string | null): number | undefined {
 /** Calls apps/auth over HTTP, authenticated with `AUTH_WHATSAPP_API_KEY`. */
 export class AuthClientReal implements AuthClient {
   readonly #url: string;
+  readonly #remapUrl: string;
   readonly #apiKey: Secret;
   readonly #logger: Logger;
   readonly #fetch: FetchLike;
@@ -85,7 +104,9 @@ export class AuthClientReal implements AuthClient {
   #cooldown = new Map<string, number>();
 
   constructor(options: AuthClientOptions) {
-    this.#url = `${trimTrailingSlashes(options.baseUrl)}${SESSION_PATH}`;
+    const base = trimTrailingSlashes(options.baseUrl);
+    this.#url = `${base}${SESSION_PATH}`;
+    this.#remapUrl = `${base}${REMAP_PATH}`;
     this.#apiKey = options.apiKey;
     this.#logger = options.logger;
     this.#fetch = options.fetch ?? fetch;
@@ -112,6 +133,53 @@ export class AuthClientReal implements AuthClient {
 
   forget(bsuid: string): void {
     this.#cache.delete(bsuid);
+  }
+
+  async remap(fromBsuid: string, toBsuid: string): Promise<RemapOutcome> {
+    let response: Response;
+    try {
+      response = await this.#fetch(this.#remapUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.#apiKey.reveal()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from_bsuid: fromBsuid, to_bsuid: toBsuid }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      this.#logger.error(`Network error during the BSUID remap: ${describeNetworkError(error)}`);
+      throw new AuthTokenError('Network error during the BSUID remap', { cause: error });
+    }
+
+    const status = response.status;
+    if (status !== 200) await discardBody(response);
+
+    if (status === 401) {
+      // Not a fault in this service: the key predates the remap route and needs rotating (spec 359's release step).
+      this.#logger.error("apps/auth refused the remap (HTTP 401): this key does not carry whatsapp: remap yet");
+      throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
+    }
+    if (status === 400) {
+      this.#logger.error('apps/auth refused the remap as malformed (HTTP 400): a bug in this service');
+      throw new AuthBadRequestError('BSUID remap failed: HTTP 400');
+    }
+    if (status !== 200) {
+      this.#logger.error(`apps/auth failed the BSUID remap: HTTP ${status}`);
+      throw new AuthTokenError(`BSUID remap failed: HTTP ${status}`);
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      this.#logger.error('apps/auth returned a non-JSON remap response');
+      throw new AuthTokenError('Invalid remap response', { cause: error });
+    }
+    const outcome = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as { outcome?: unknown }).outcome : undefined;
+    if (outcome !== 'remapped' && outcome !== 'orphaned' && outcome !== 'no-user') {
+      this.#logger.error('apps/auth remap response had no known outcome');
+      throw new AuthTokenError('Remap response had no known outcome');
+    }
+    return outcome;
   }
 
   #remember(bsuid: string, token: string): void {
@@ -219,4 +287,10 @@ export class AuthClientMock implements AuthClient {
   }
 
   forget(): void {}
+
+  /** No network and no store: a mocked remap always reports that it moved the account. */
+  async remap(fromBsuid: string, toBsuid: string): Promise<RemapOutcome> {
+    if (!fromBsuid || !toBsuid) throw new AuthTokenError('Missing BSUID');
+    return 'remapped';
+  }
 }

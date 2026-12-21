@@ -96,8 +96,8 @@ export function buildApp({
     | 'ENVIRONMENT'
     | 'ORIGINS'
   >;
-  /** Just the three methods the routes call. */
-  manager: Pick<ConversationManager, 'triage' | 'dispatch' | 'notify'>;
+  /** Just the methods the routes call. */
+  manager: Pick<ConversationManager, 'triage' | 'dispatch' | 'notify' | 'handleSystem'>;
   background: BackgroundTasks;
   logger: Logger;
   /** Where unexpected faults are reported; nothing is reported when left out. */
@@ -268,10 +268,11 @@ export function buildApp({
       return;
     }
     // Meta's own notice about a user (spec 359). It is never answered to the person, and it creates no user, no app row
-    // and no session. Nothing is done with it yet: the remap arrives in a later phase.
+    // and no session. A rotation notice moves the person's account to their new BSUID, so they keep their conversation.
     if (parsed.kind === 'system') {
-      logger.info('Ignoring system message (Meta notice about a user)');
-      answerMeta(res, { message: 'System message processed (ignored)', errorCode: 'SYSTEM_MESSAGE' });
+      logger.info('Handling a system message (Meta notice about a user)');
+      answerMeta(res, { message: 'System message processed', errorCode: 'SYSTEM_MESSAGE' });
+      background.run(() => manager.handleSystem(parsed));
       return;
     }
 

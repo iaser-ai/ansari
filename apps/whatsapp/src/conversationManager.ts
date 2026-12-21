@@ -278,10 +278,56 @@ class TypingIndicator {
 export class ConversationManager {
   readonly #options: ConversationManagerOptions;
   readonly #now: () => Date;
+  /**
+   * How many rotation notices this process has applied and how many it could not (spec 359). Process-lifetime, not
+   * persisted: the point is to make the orphan rate readable from the logs, so the decision to accept it can be revisited
+   * on evidence rather than assumption. A restart resets them, which is why every outcome logs the running totals.
+   */
+  #remapped = 0;
+  #orphaned = 0;
 
   constructor(options: ConversationManagerOptions) {
     this.#options = options;
     this.#now = options.now ?? (() => new Date());
+  }
+
+  /** The rotation counters, for a test or an operator reading them out of process. */
+  get remapCounts(): { remapped: number; orphaned: number } {
+    return { remapped: this.#remapped, orphaned: this.#orphaned };
+  }
+
+  /**
+   * Act on Meta's notice that a person's BSUID changed (spec 359): move their account to the new one, so they keep their
+   * thread, messages and `/expiry` preference.
+   *
+   * Never throws and never replies to the person. Meta was already answered 200 before this runs, so a failure here costs
+   * a log line, not a redelivery. A notice missing either BSUID is unmappable and nothing is called.
+   */
+  async handleSystem(message: Extract<ParsedWebhook, { kind: 'system' }>): Promise<void> {
+    const { logger } = this.#options;
+    const { newBsuid, previousBsuid } = message;
+
+    if (!newBsuid || !previousBsuid) {
+      logger.warn(
+        `A BSUID rotation notice is unmappable (new id present: ${newBsuid !== null}, previous id present: ${previousBsuid !== null}); ` +
+          `remapped=${this.#remapped} orphaned=${this.#orphaned}`,
+      );
+      return;
+    }
+
+    try {
+      const outcome = await this.#options.authClient.remap(previousBsuid, newBsuid);
+      if (outcome === 'remapped') this.#remapped += 1;
+      if (outcome === 'orphaned') this.#orphaned += 1;
+      logger.info(`BSUID rotation notice handled: ${outcome}; remapped=${this.#remapped} orphaned=${this.#orphaned}`);
+    } catch (error) {
+      // A 401 (the key predates the remap route), a 500 or a network fault. Logged, never counted: it is not an outcome,
+      // and counting it would make the orphan rate unreadable.
+      logger.error(
+        `The BSUID remap failed (${error instanceof Error ? error.name : 'unknown'}); the person keeps their old account ` +
+          `until it is retried by hand; remapped=${this.#remapped} orphaned=${this.#orphaned}`,
+      );
+    }
   }
 
   /**

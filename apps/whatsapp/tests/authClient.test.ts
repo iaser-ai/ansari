@@ -18,6 +18,7 @@ import {
   AuthClientMock,
   AuthClientReal,
   DEFAULT_RETRY_AFTER_SECONDS,
+  REMAP_PATH,
   SESSION_PATH,
   TOKEN_CACHE_SECONDS,
 } from '../src/services/authClient';
@@ -296,6 +297,73 @@ describe('answers that are not a token', () => {
   });
 });
 
+describe('the BSUID remap (spec 359)', () => {
+  it('posts both BSUIDs to the remap path with the service key, and returns the outcome', async () => {
+    const { client, calls } = setup(() => jsonResponse(200, { outcome: 'remapped' }));
+
+    expect(await client.remap(OTHER, BSUID)).toBe('remapped');
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(`http://auth.test${REMAP_PATH}`);
+    expect(calls[0]!.method).toBe('POST');
+    expect(calls[0]!.headers.authorization).toBe('Bearer the-service-key');
+    expect(calls[0]!.json).toEqual({ from_bsuid: OTHER, to_bsuid: BSUID });
+  });
+
+  it.each(['remapped', 'orphaned', 'no-user'] as const)('returns the %s outcome as apps/auth reports it', async (outcome) => {
+    const { client } = setup(() => jsonResponse(200, { outcome }));
+    expect(await client.remap(OTHER, BSUID)).toBe(outcome);
+  });
+
+  it('never follows a redirect, so the key is not sent anywhere else', async () => {
+    const { client } = setup(() => new Response(null, { status: 302, headers: { Location: 'http://evil.test/' } }));
+    expect(await thrown(client.remap(OTHER, BSUID))).toBeInstanceOf(AuthTokenError);
+  });
+
+  it('gives the request a deadline', async () => {
+    const { client, calls } = setup(() => jsonResponse(200, { outcome: 'remapped' }));
+    await client.remap(OTHER, BSUID);
+    expect(calls[0]!.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  // A 401 is the pre-rotation state: the key predates the remap route. It is a key refusal, not an outcome.
+  it('raises AuthKeyRejectedError for a 401, so the caller can tell a key that needs rotating', async () => {
+    const { client } = setup(() => jsonResponse(401, { message: 'Unauthorized' }));
+    expect(await thrown(client.remap(OTHER, BSUID))).toBeInstanceOf(AuthKeyRejectedError);
+  });
+
+  it('raises AuthBadRequestError for a 400, which is a bug here', async () => {
+    const { client } = setup(() => jsonResponse(400, { message: 'Invalid request' }));
+    expect(await thrown(client.remap(OTHER, BSUID))).toBeInstanceOf(AuthBadRequestError);
+  });
+
+  it('raises AuthTokenError for a 500 and for a network fault', async () => {
+    const down = setup(() => jsonResponse(500, { message: 'Internal error' }));
+    expect(await thrown(down.client.remap(OTHER, BSUID))).toBeInstanceOf(AuthTokenError);
+
+    const offline = setup(() => {
+      throw new Error('ECONNREFUSED');
+    });
+    expect(await thrown(offline.client.remap(OTHER, BSUID))).toBeInstanceOf(AuthTokenError);
+  });
+
+  it('refuses a 200 whose body carries no known outcome', async () => {
+    for (const body of [{}, { outcome: 'maybe' }, { outcome: 42 }, null, 'remapped']) {
+      const { client } = setup(() => jsonResponse(200, body));
+      expect(await thrown(client.remap(OTHER, BSUID)), JSON.stringify(body)).toBeInstanceOf(AuthTokenError);
+    }
+  });
+
+  it('never logs the service key or either BSUID', async () => {
+    const { client, log } = setup(() => jsonResponse(200, { outcome: 'remapped' }));
+    await client.remap(OTHER, BSUID);
+    const text = log.text();
+    expect(text).not.toContain('the-service-key');
+    expect(text).not.toContain(BSUID);
+    expect(text).not.toContain(OTHER);
+  });
+});
+
 describe('AuthClientMock', () => {
   const log = capturingLogger();
   void log;
@@ -319,5 +387,9 @@ describe('AuthClientMock', () => {
 
   it('keeps forget() harmless', () => {
     expect(() => new AuthClientMock().forget()).not.toThrow();
+  });
+
+  it('reports a remap as applied, with no network and no store', async () => {
+    expect(await new AuthClientMock().remap(OTHER, BSUID)).toBe('remapped');
   });
 });

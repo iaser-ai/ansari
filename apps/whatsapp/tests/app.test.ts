@@ -51,6 +51,31 @@ function handshake(t: TestApp, query: Record<string, string>) {
   return fetch(`${t.url}${WEBHOOK_PATH}?${new URLSearchParams(query)}`);
 }
 
+/**
+ * A rotation notice as Meta documents it (spec 359): no `from_user_id`, no `contacts`, and `from` only when the user has
+ * no username. `previous` is omitted when Meta has no value for it.
+ */
+function systemPayload(previous: string | null, next: string | null) {
+  const system: Record<string, unknown> = { type: 'user_changed_number' };
+  if (next !== null) system.user_id = next;
+  if (previous !== null) system.previous_user_id = previous;
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              metadata: { phone_number_id: PHONE_NUMBER_ID },
+              messages: [{ from: PHONE, id: 'wamid.SYS', timestamp: String(FIXED_NOW_UNIX), type: 'system', system }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 describe('health', () => {
   it('answers GET / with ok', async () => {
@@ -305,6 +330,7 @@ describe('answering Meta before the work is done', () => {
         return new AuthClientMock().getToken(BSUID);
       },
       forget: () => {},
+      remap: async () => 'remapped' as const,
     };
     const t = await started({ authClient: slowAuth });
 
@@ -402,6 +428,7 @@ describe('a message', () => {
           throw new AuthTokenError('apps/auth is down');
         },
         forget: () => {},
+        remap: async () => 'remapped' as const,
       },
     });
     const response = await t.post(webhookPayload());
@@ -463,66 +490,58 @@ describe('what is not a message', () => {
           return 'x';
         },
         forget: () => {},
+        remap: async () => 'remapped' as const,
       },
     });
-    const body = {
-      object: 'whatsapp_business_account',
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                metadata: { phone_number_id: PHONE_NUMBER_ID },
-                messages: [
-                  {
-                    from: PHONE,
-                    id: 'wamid.SYS',
-                    timestamp: String(FIXED_NOW_UNIX),
-                    type: 'system',
-                    system: { type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' },
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const response = await t.post(body);
+    const response = await t.post(systemPayload('US.OLD', 'US.NEW'));
     expect(response.status).toBe(200);
-    expect(response.json).toMatchObject({ success: true, message: 'System message processed (ignored)', error_code: 'SYSTEM_MESSAGE' });
+    expect(response.json).toMatchObject({ success: true, message: 'System message processed', error_code: 'SYSTEM_MESSAGE' });
     await t.settle();
     expect(t.replies()).toEqual([]);
     expect(exchanges).toBe(0);
     expect(t.reports).toEqual([]);
-    expect(t.background.pending).toBe(0);
+  });
+
+  it('applies a rotation notice through the auth client, and answers Meta before doing it', async () => {
+    const calls: Array<[string, string]> = [];
+    const t = await started({
+      authClient: {
+        getToken: async () => 'x',
+        forget: () => {},
+        remap: async (from, to) => {
+          calls.push([from, to]);
+          return 'remapped';
+        },
+      },
+    });
+    const response = await t.post(systemPayload('US.OLD', 'US.NEW'));
+    expect(response.status).toBe(200);
+    await t.settle();
+    expect(calls).toEqual([['US.OLD', 'US.NEW']]);
+    expect(t.replies()).toEqual([]);
+    expect(t.reports).toEqual([]);
+  });
+
+  it('still answers 200 when the remap fails, so Meta does not redeliver', async () => {
+    const t = await started({
+      authClient: {
+        getToken: async () => 'x',
+        forget: () => {},
+        remap: async () => {
+          throw new AuthTokenError('apps/auth is down');
+        },
+      },
+    });
+    const response = await t.post(systemPayload('US.OLD', 'US.NEW'));
+    expect(response.status).toBe(200);
+    await t.settle();
+    expect(t.replies()).toEqual([]);
+    expect(t.log.text()).toContain('AuthTokenError');
   });
 
   it('never puts a system message\'s BSUIDs in the logs', async () => {
     const t = await started();
-    await t.post({
-      object: 'whatsapp_business_account',
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                metadata: { phone_number_id: PHONE_NUMBER_ID },
-                messages: [
-                  {
-                    from: PHONE,
-                    id: 'wamid.SYS',
-                    timestamp: String(FIXED_NOW_UNIX),
-                    type: 'system',
-                    system: { type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' },
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    });
+    await t.post(systemPayload('US.OLD', 'US.NEW'));
     await t.settle();
     const text = t.log.text();
     expect(text).not.toContain('US.NEW');
@@ -541,6 +560,7 @@ describe('what Meta is told for each kind of message (ALWAYS_RETURN_OK_TO_META o
           return 'x';
         },
         forget: () => {},
+        remap: async () => 'remapped' as const,
       },
     });
     const response = await t.post(webhookPayload());

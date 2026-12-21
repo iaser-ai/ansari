@@ -151,8 +151,12 @@ function wrappedAnsari(inner: AnsariClient, overrides: Partial<AnsariClient>): A
 }
 
 /** The mock auth client, with the token exchange replaced. */
-function authAnswering(getToken: (bsuid: string) => Promise<string>, forget: (bsuid: string) => void = () => {}): AuthClient {
-  return { getToken, forget };
+function authAnswering(
+  getToken: (bsuid: string) => Promise<string>,
+  forget: (bsuid: string) => void = () => {},
+  remap: AuthClient['remap'] = async () => 'remapped',
+): AuthClient {
+  return { getToken, forget, remap };
 }
 
 describe('triage: what happens to a message', () => {
@@ -1156,6 +1160,132 @@ describe('a list reply: saving the chat expiry', () => {
       messageBody: { type: 'button_reply', button_reply: { id: 'x', title: 'y' } },
     });
     expect(t.manager.triage(button)).toBe('unsupported');
+  });
+});
+
+describe('a BSUID rotation notice (spec 359)', () => {
+  const OLD = 'US.11111111111111111111';
+  const NEW = 'US.22222222222222222222';
+
+  /** A system message as the parser hands it over. */
+  const notice = (overrides: Partial<{ newBsuid: string | null; previousBsuid: string | null }> = {}) => ({
+    kind: 'system' as const,
+    newBsuid: NEW,
+    previousBsuid: OLD,
+    systemType: 'user_changed_number',
+    ...overrides,
+  });
+
+  /** An auth client whose remap is scripted, recording every call. */
+  function remapScripted(answer: () => Promise<'remapped' | 'orphaned' | 'no-user'>) {
+    const calls: Array<[string, string]> = [];
+    const client = authAnswering(async () => 'token', () => {}, async (from, to) => {
+      calls.push([from, to]);
+      return answer();
+    });
+    return { client, calls };
+  }
+
+  it('calls the remap once with the old and new BSUID, and counts it', async () => {
+    const { client, calls } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(calls).toEqual([[OLD, NEW]]);
+    expect(t.manager.remapCounts).toEqual({ remapped: 1, orphaned: 0 });
+    expect(t.log.text()).toContain('remapped');
+  });
+
+  it('counts an orphan and logs the running totals', async () => {
+    const { client } = remapScripted(async () => 'orphaned');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 1 });
+    const text = t.log.text();
+    expect(text).toContain('orphaned');
+    expect(text).toContain('remapped=0');
+    expect(text).toContain('orphaned=1');
+  });
+
+  it('counts neither for no-user, which is a duplicate delivery or a user we never created', async () => {
+    const { client } = remapScripted(async () => 'no-user');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    expect(t.log.text()).toContain('no-user');
+  });
+
+  it('accumulates across notices, so the rate is readable from the logs', async () => {
+    const answers = ['remapped', 'remapped', 'orphaned', 'no-user'] as const;
+    let i = 0;
+    const { client } = remapScripted(async () => answers[i++]!);
+    const t = setup({ authClient: client });
+
+    for (let n = 0; n < answers.length; n += 1) await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 2, orphaned: 1 });
+    expect(t.log.text()).toContain('remapped=2 orphaned=1');
+  });
+
+  it.each([
+    ['previous_user_id absent', { previousBsuid: null }],
+    ['user_id absent', { newBsuid: null }],
+    ['both absent', { newBsuid: null, previousBsuid: null }],
+  ])('calls nothing and logs unmappable when %s', async (_name, overrides) => {
+    const { client, calls } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice(overrides));
+
+    expect(calls).toEqual([]);
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    expect(t.log.text()).toContain('unmappable');
+  });
+
+  it('never throws when the remap fails, and counts neither', async () => {
+    const t = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
+      }),
+    });
+
+    await expect(t.manager.handleSystem(notice())).resolves.toBeUndefined();
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    const text = t.log.text();
+    expect(text).toContain('AuthKeyRejectedError');
+    expect(text).toContain('remapped=0 orphaned=0');
+  });
+
+  it('never replies to the person and never signs anyone in', async () => {
+    let exchanges = 0;
+    const t = setup({
+      authClient: authAnswering(async () => {
+        exchanges += 1;
+        return 'token';
+      }),
+    });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.replies()).toEqual([]);
+    expect(exchanges).toBe(0);
+  });
+
+  it('never logs either BSUID', async () => {
+    const { client } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    const text = t.log.text();
+    expect(text).not.toContain(OLD);
+    expect(text).not.toContain(NEW);
   });
 });
 
