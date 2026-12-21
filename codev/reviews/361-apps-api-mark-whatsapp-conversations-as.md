@@ -89,8 +89,24 @@ symptom.
 Not routed to `lessons-critical.md`: it is a spec-narrow recipe, not a rule that changes a
 decision on every task.
 
+**Process lesson, fixed in the skill rather than the docs.** The first PR for this work was
+opened in the fork (`OdyAsh/ansari#1`) instead of against upstream. The cause was an
+inference, not a missing instruction: `gh api repos/iaser-ai/ansari --jq .permissions`
+returns `push: false`, and that was read as "upstream is closed to me" — but `push` governs
+pushing, not PR creation, and a cross-fork PR needs no push permission on the target. The
+`ansari-ash-codev` skill already said PRs target `develop` on upstream; it now also states
+the `--repo <upstream> --head <fork-owner>:<branch>` form and names this exact wrong
+inference, so the next agent does not repeat it. Recorded here rather than in
+`lessons-critical.md` because it is specific to this repo's fork/upstream setup, which is
+what that skill is for.
+
 ## Things to Look At During PR Review
 
+- **PR number note.** `codev/projects/361-*/status.yaml` lists two `pr_history` entries: `#1`
+  and `#524`. `#1` was opened in the fork (`OdyAsh/ansari`) by mistake and is **closed,
+  never merged**; `#524` is the real PR against `iaser-ai/ansari:develop`. Porch has no
+  command to remove a `pr_history` entry, so the stale one stays as a visible record. The
+  cause is fixed in `.github/skills/ansari-ash-codev/SKILL.md` (see Lessons Learned).
 - **The `legacy` statement is absent, deliberately.** The plan made it conditional on a
   pre-check. On the development database that check returned **0** for both "legacy threads
   with a WhatsApp-client message" and "any `source='legacy'` thread at all", so the
