@@ -9,3 +9,22 @@
 - Owner ruling app-1 (issue comment): by day the Apple button is white with a black outline, mark and label.
   Night is unchanged. No wording, catalogue, `lib/auth/providers` or `offeredProviders` change.
 - arch.md, the runbook and self-hosting.md state neither the old order nor the old look; nothing to fix there.
+- Each new assertion was mutation-checked (order forced both ways, white rim by day, the old black button): all caught.
+
+### The local `tests` check is scoped to the frontend (architect's instruction)
+- Root `npm test` fails here in ansari-api (`Environment validation failed`): the shell has no CI dummy env, and this
+  session may not read `.env*` files. The architect ruled: an uncommitted `.codev/config.local.json` in this worktree runs
+  `pnpm --filter ansari-frontend test`; CI on the PR is the evidence for apps/api and apps/auth.
+- Hidden from git status by an uncommitted `.codev/.gitignore` holding `*` (it ignores itself too).
+- Proof that it is loud, one assertion in AuthSheet.native.test.tsx broken on purpose:
+  `Test Files  1 failed | 121 passed (122)`, `Tests  1 failed | 1539 passed (1540)`, `RESULT: CHECKS FAILED`.
+- Restored: porch prints `Check "tests" overridden: pnpm --filter ansari-frontend test` and `RESULT: ALL CHECKS PASSED`.
+  Porch prints no count on a pass; the same command run directly gives `Test Files  122 passed (122)`,
+  `Tests  1540 passed (1540)`.
+
+### Web check (headless Chrome, https://localhost, exported build, dummy ids, Google's real script)
+- 390 light and dark, 1280 light and dark, Arabic at 390 light and 1280 dark. Google above Apple in all; Tab goes
+  Google, Apple, email, password. Apple by day: white fill, black rim and ink. At night: all white, black ink.
+- Seen, not changed (architect has it, for the auth lane): in Arabic, Google's own button keeps its English label and
+  sets its G against it. At 390 light the G touches the "e"; at 1280 dark the G's white disc covers part of the "e".
+  Seen with a dummy client id, so it needs a look on staging with the real one.
