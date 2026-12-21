@@ -12,8 +12,12 @@ The order is chosen so each step is readable and revertible on its own, and so
 that nothing a person sees can move unnoticed:
 
 1. Teach the parser that a `system` message is a `system` message. Today it
-   throws before any handler sees it, and the throw is answered with a notice
-   to the person. This phase removes that reply and nothing else.
+   throws before any handler sees it. The user-visible deltas are small and
+   worth stating exactly: Meta gets 200 instead of 400, and no
+   `unexpected_meta_payload` event reaches Sentry. No reply is sent today
+   either (a system payload carries no `from_user_id` and no `contacts`, so
+   `error.replyTo` is `undefined` and the production notice is skipped), so
+   this phase removes no reply — it removes an error.
 2. Build the remap in `apps/auth`, with no caller yet. It is the only place
    that may write the auth database.
 3. Wire `apps/whatsapp` to it, and count the outcomes.
@@ -102,14 +106,20 @@ from a user.
 - `apps/whatsapp/src/app.ts` — a branch for `kind: 'system'`, beside
   `other_number` and `status`, answering Meta 200 and starting no background
   work in this phase.
-- `apps/whatsapp/tests/fixtures/expectedOutputs.ts` — remove the `system` row
-  from `UNSUPPORTED_NOTICE_CASES` (it is no longer an unsupported type) and add
-  `PARSER_CASES` entries for a system payload.
-- `apps/whatsapp/tests/parseWebhook.test.ts` — the new cases.
+- `apps/whatsapp/tests/parseWebhook.test.ts` — the new cases, hand-written in
+  this file's own block.
 - `apps/whatsapp/tests/app.test.ts` — a system payload answers 200, sends
-  nothing, and creates nothing.
-- `apps/whatsapp/tests/conversationManager.test.ts` — the `system` type no
-  longer appears in the unsupported-notice iteration.
+  nothing, creates nothing, and reports nothing.
+- `apps/whatsapp/tests/conversationManager.test.ts` — filter `system` out of
+  the `UNSUPPORTED_NOTICE_CASES` iteration.
+
+**Not touched: `apps/whatsapp/tests/fixtures/expectedOutputs.ts`.** Its header
+says it is a record of what the Python service actually produced, edited by
+hand with a stated reason. The `system` row in `UNSUPPORTED_NOTICE_CASES` is a
+true record of Python's behaviour, and `PARSER_CASES` is consumed by a test
+named "agrees with Python". A new TypeScript-only behaviour belongs in the
+hand-written tests, not in that file. The `system` row is filtered at the
+iteration instead, with a comment saying why.
 
 #### Deliverables
 
@@ -133,8 +143,10 @@ from a user.
 - [ ] A system payload answers 200 and sends no message to anyone.
 - [ ] A system payload creates no auth user, no app row and no session — the
       test asserts the auth client was never called.
+- [ ] A system payload reports nothing: `t.reports` is empty, so no
+      `unexpected_meta_payload` event reaches Sentry.
 - [ ] A video note still receives its existing notice (the regression guard for
-      the fixture change).
+      the filtered fixture row).
 - [ ] `pnpm --filter ansari-whatsapp test` and the repo build pass.
 
 #### Test Plan
@@ -142,9 +154,9 @@ from a user.
 Unit: `parseMetaPayload` over a system payload as Meta documents it, one with
 `previous_user_id` absent, one with `system.user_id` absent, and one whose
 declared type is `system` but whose `system` key is missing (still an error).
-Integration: `startApp` posts each and asserts status, replies and that the
-auth client saw no call. Regression: the existing `UNSUPPORTED_NOTICE_CASES`
-iteration still passes for every remaining type.
+Integration: `startApp` posts each and asserts status, replies, `reports` and
+that the auth client saw no call. Regression: the existing
+`UNSUPPORTED_NOTICE_CASES` iteration still passes for every remaining type.
 
 ---
 
@@ -163,15 +175,27 @@ statement, and answers every outcome with 200. No caller yet.
 - `packages/auth/src/service-users.ts` — `whatsapp: { permissions: { whatsapp: ['mint', 'remap'] } }`.
 - `apps/auth/src/routes/whatsapp.ts` — pin `REQUIRED_PERMISSIONS` to the
   literal `{ whatsapp: ['mint'] }` so the exchange does not start requiring
-  `remap`.
+  `remap`; export `authenticate` and `BSUID` for the sibling route.
 - `apps/auth/src/routes/whatsapp-remap.ts` — the new route.
 - `apps/auth/src/app.ts` — mount it beside the exchange.
 - `apps/auth/tests/public-face.test.ts` — the route inventory.
 - `apps/auth/tests/whatsapp-remap.test.ts` — the route's tests.
-- `apps/auth/tests/whatsapp-session.test.ts` — the key it creates now carries
-  both actions; add the mint-only regression case.
+- `apps/auth/tests/whatsapp-session.test.ts` — add the both-actions case.
 - `apps/auth/tests/service-keys.test.ts` — the created key's permissions.
 - `packages/auth/tests/whatsapp.test.ts` — the decision's tests.
+
+**Shared code, not duplicated.** `authenticate` and the `BSUID` regex move out
+of `routes/whatsapp.ts` into a module both routes import (a new
+`apps/auth/src/routes/service-key-auth.ts`, or an export from
+`routes/whatsapp.ts` — the implementer picks, but the two routes must not carry
+two copies of a key check). The remap route gets its own `alerts` instance with
+its own thresholds, so a pre-rotation 401 there does not fire the exchange's
+`unauthorized-volume` alert.
+
+**`whatsapp-session.test.ts` is already the mint-only case.** Its `WHATSAPP`
+constant is the literal `{ whatsapp: ['mint'] }`, so the regression the plan
+needs is already covered there; what is missing is the opposite — a key holding
+both actions still exchanging. Add that one case.
 
 #### Deliverables
 
@@ -209,13 +233,23 @@ statement, and answers every outcome with 200. No caller yet.
 
 #### Test Plan
 
-Unit (`packages/auth/tests/whatsapp.test.ts`, pglite): the four outcomes, the
-ban surviving a remap, and a failure injected between the read and the write
-leaving the row intact. Route (`apps/auth/tests/whatsapp-remap.test.ts`, over
-HTTP through `startService`): the key refusals, the body bounds, the 200 for
-every outcome, the route inventory entry, and a leak scan over every response
-and log line for the BSUIDs. Regression: the exchange still serves a mint-only
-key.
+Unit (`packages/auth/tests/whatsapp.test.ts`, pglite): the four outcomes and
+the ban surviving a remap. Two more, restated because the single-`UPDATE`
+shape makes the spec's original wording unwritable:
+
+- **The orphaned path's follow-up `SELECT` fails** → the row is unchanged and
+  the outcome is `orphaned` with `userId: null`. (There is no statement to
+  inject a failure *between*; the only second statement is that read.)
+- **No delete path exists** → a source assertion over the remap function's
+  text, in the style of `apps/api/tests/source-scan/`, refusing `.delete(` and
+  `DELETE FROM account`. A Drizzle spy would pass on a delete the spy does not
+  see; a code-review-only check is not a test.
+
+Route (`apps/auth/tests/whatsapp-remap.test.ts`, over HTTP through
+`startService`): the key refusals, the body bounds, the 200 for every outcome,
+the route inventory entry, and a leak scan over every response and log line for
+the BSUIDs. Regression: the exchange still serves a mint-only key, and now also
+a both-actions key.
 
 ---
 
@@ -235,7 +269,9 @@ phase where the person keeps their conversation.
 - `apps/whatsapp/src/conversationManager.ts` — `handleSystem`, and the two
   counters.
 - `apps/whatsapp/src/app.ts` — the `system` branch now starts
-  `manager.handleSystem` in the background.
+  `manager.handleSystem` in the background, and `buildApp`'s
+  `manager: Pick<ConversationManager, 'triage' | 'dispatch' | 'notify'>` gains
+  `'handleSystem'`.
 - `apps/whatsapp/tests/authClient.test.ts` — the new call's statuses.
 - `apps/whatsapp/tests/conversationManager.test.ts` — the outcomes.
 - `apps/whatsapp/tests/app.test.ts` — end to end through the mock.
@@ -299,6 +335,12 @@ new surface where the architecture is described.
       WhatsApp key so it carries `remap`, then update
       `AUTH_WHATSAPP_API_KEY` and redeploy `apps/whatsapp`. It states what a
       missed step looks like (remaps answer 401, logged, nothing else breaks).
+- [ ] The runbook gains one sentence on the benign `ineligible: 'accounts'`
+      alert: a remap landing mid-exchange can produce it, it is not
+      corruption, and the person's next message exchanges normally.
+- [ ] The runbook notes that remap calls spend the same key budget as the
+      exchange (`WHATSAPP_KEY_BOUNDS`), so at rotation volumes the remap can in
+      principle be refused by the exchange's own limit.
 - [ ] `arch.md` records the remap route, the `remap` action, the one-statement
       rule and the accepted orphan rate, in the exchange section and the
       WhatsApp service section.
@@ -330,6 +372,8 @@ flags it names exist.
 | A unique violation escapes as a 500 | Low | Medium | It is caught with the existing `isUniqueViolation` helper and answered 200; a test asserts the 200 |
 | Branching on `system.type` breaks after Meta's August 2026 reassignment | Medium | Medium | Both types are handled identically; the value is carried and never branched on |
 | The orphan rate is far higher than assumed | Low | Medium | `orphaned` is counted on every outcome; the decision is revisited on evidence |
+| A remap commits between `resolveOrCreateWhatsappUser` and the lock in a concurrent exchange, so `decideUnderLock` sees `only.accountId !== bsuid` and answers `ineligible: 'accounts'` — a 500 plus an `ineligible-user` alert for a benign state | Low | Low | Accepted and documented: the window is milliseconds, the person's next message exchanges normally, and phase 4 adds a sentence to the runbook so an operator does not go looking for corruption. This work is the first thing in the system that can mutate `account_id` under a live exchange |
+| The remap route's 401s fire the exchange's `unauthorized-volume` alert before the key is rotated | Medium | Low | The remap route gets its own alerts instance with its own thresholds, so the two never share a tally |
 
 ## Documentation Updates
 
