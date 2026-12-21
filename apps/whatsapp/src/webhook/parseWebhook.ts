@@ -200,10 +200,6 @@ export function parseMetaPayload(
     throw invalidPayload(`messages[0] is not an object:\n${redactForLogging(value)}`, logger);
   }
 
-  // `from_user_id` (the BSUID) is always present and is the only identity used.
-  // `from` (the phone number) may be missing, and is read only when replies go to the phone (test numbers).
-  const messageId = typeof message.id === 'string' ? message.id : null;
-
   // A system message is Meta's own notice about a user, not a message from one (spec 359). It carries no
   // `from_user_id` and no `contacts`, so it is classified BEFORE the required-field checks below, which would
   // otherwise throw on it. Meta's reference says it must never be answered.
@@ -219,6 +215,10 @@ export function parseMetaPayload(
       systemType: nonEmptyString(system.type),
     };
   }
+
+  // `from_user_id` (the BSUID) is always present and is the only identity used.
+  // `from` (the phone number) may be missing, and is read only when replies go to the phone (test numbers).
+  const messageId = typeof message.id === 'string' ? message.id : null;
 
   if (!has(message, 'from_user_id')) throw missingKey('from_user_id', message, value, logger);
   const bsuid = message.from_user_id;

@@ -99,6 +99,16 @@ describe('a system message (spec 359)', () => {
     expect(parsed).toEqual({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: 'US.OLD', systemType: 'user_changed_number' });
   });
 
+  // The shape that reached `triage` before this change: it carries `from_user_id`, so the old parser accepted it and
+  // `triage` answered "Sorry, I can't process systems yet." This is the apology the spec removes, pinned here.
+  it('classifies a notice that also carries from_user_id, which used to reach triage as unsupported', () => {
+    const parsed = parseMetaPayload(
+      systemMessage({ type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' }, { from_user_id: BSUID }),
+      config(false),
+    );
+    expect(parsed).toEqual({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: 'US.OLD', systemType: 'user_changed_number' });
+  });
+
   it('carries the other rotation type identically, without branching on it', () => {
     const parsed = parseMetaPayload(
       systemMessage({ type: 'user_changed_user_id', user_id: 'US.NEW', previous_user_id: 'US.OLD' }),
