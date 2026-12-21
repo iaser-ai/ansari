@@ -91,8 +91,9 @@ function submitFailureCopy(error: unknown): string {
  * The platform's own sign-in button, in the platform's own dress — not
  * two copies of one generic button with different words on them.
  *
- * Apple (Human Interface Guidelines): a solid pill, black by day and
- * white at night, with the mark and label in the opposite colour.
+ * Apple (Human Interface Guidelines): a white pill with a black mark and
+ * label, outlined in black by day (so it does not read as the solid
+ * Log in button below it; owner, #526) and plain white at night.
  * Google (sign-in branding guidelines): the light button is white with
  * a `#747775` outline and `#1F1F1F` label; the dark one is `#131314`
  * with a `#8E918F` outline and `#E3E3E3` label; the "G" stays in full
@@ -115,7 +116,7 @@ function ProviderButton({
     provider === 'Apple'
       ? dark
         ? { fill: '#FFFFFF', rim: '#FFFFFF', ink: '#000000' }
-        : { fill: '#000000', rim: '#000000', ink: '#FFFFFF' }
+        : { fill: '#FFFFFF', rim: '#000000', ink: '#000000' }
       : dark
         ? { fill: '#131314', rim: '#8E918F', ink: '#E3E3E3' }
         : { fill: '#FFFFFF', rim: '#747775', ink: '#1F1F1F' };
@@ -194,9 +195,9 @@ function KeyboardFoot() {
  * links all raise this one card. "Log in" ↔ "Sign up" turns the card to
  * its other face in place — the fields keep what was typed in them.
  *
- * Apple and Google lead, Apple first (Apple's own rule, and common
- * practice wherever both are offered), above a rule that hands the rest
- * of the card to email (#466, spec section 5):
+ * Apple and Google lead, above a rule that hands the rest of the card to
+ * email (#466, spec section 5). Apple is first in the iOS app; everywhere
+ * else, a browser on an iPhone included, Google is (owner, #526):
  *
  * - A button renders only when its provider is configured for this
  *   platform (`offeredProviders`); with none, the rule goes too.
@@ -450,6 +451,60 @@ export function AuthSheet() {
     </View>
   );
 
+  const appleButton = offered.apple && (
+    <ProviderButton
+      provider="Apple"
+      onPress={() => void startProvider('apple')}
+      disabled={locked}
+      busy={busy === 'apple'}
+    />
+  );
+
+  // Google's button, with the web's busy mark kept under it.
+  const googleButton = (
+    <>
+      {offered.google &&
+        (googleSignIn.kind === 'rendered' ? (
+          googleWebUnavailable ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              aria-live="polite"
+              style={[styles.note, { color: colors.mutedForeground }]}
+              testID="auth-google-unavailable"
+            >
+              {unavailableCopy('google')}
+            </Text>
+          ) : (
+            <googleSignIn.Button
+              key={epoch}
+              clientId={ids.googleWebClientId ?? ''}
+              dark={dark}
+              disabled={locked}
+              onCredential={
+                open
+                  ? (idToken) => onGoogleCredential(idToken, epoch)
+                  : dropCredential
+              }
+              onUnavailable={() => setGoogleWebUnavailable(true)}
+            />
+          )
+        ) : (
+          <ProviderButton
+            provider="Google"
+            onPress={() => void startProvider('google')}
+            disabled={locked}
+            busy={busy === 'google'}
+          />
+        ))}
+      {busy === 'google' && googleSignIn.kind === 'rendered' && (
+        <ActivityIndicator
+          color={colors.mutedForeground}
+          testID="auth-google-busy"
+        />
+      )}
+    </>
+  );
+
   return (
     <Sheet
       open={open}
@@ -471,52 +526,16 @@ export function AuthSheet() {
         {(offered.apple || offered.google) && (
           <>
             <View style={styles.providers}>
-              {offered.apple && (
-                <ProviderButton
-                  provider="Apple"
-                  onPress={() => void startProvider('apple')}
-                  disabled={locked}
-                  busy={busy === 'apple'}
-                />
-              )}
-              {offered.google &&
-                (googleSignIn.kind === 'rendered' ? (
-                  googleWebUnavailable ? (
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      aria-live="polite"
-                      style={[styles.note, { color: colors.mutedForeground }]}
-                      testID="auth-google-unavailable"
-                    >
-                      {unavailableCopy('google')}
-                    </Text>
-                  ) : (
-                    <googleSignIn.Button
-                      key={epoch}
-                      clientId={ids.googleWebClientId ?? ''}
-                      dark={dark}
-                      disabled={locked}
-                      onCredential={
-                        open
-                          ? (idToken) => onGoogleCredential(idToken, epoch)
-                          : dropCredential
-                      }
-                      onUnavailable={() => setGoogleWebUnavailable(true)}
-                    />
-                  )
-                ) : (
-                  <ProviderButton
-                    provider="Google"
-                    onPress={() => void startProvider('google')}
-                    disabled={locked}
-                    busy={busy === 'google'}
-                  />
-                ))}
-              {busy === 'google' && googleSignIn.kind === 'rendered' && (
-                <ActivityIndicator
-                  color={colors.mutedForeground}
-                  testID="auth-google-busy"
-                />
+              {Platform.OS === 'ios' ? (
+                <>
+                  {appleButton}
+                  {googleButton}
+                </>
+              ) : (
+                <>
+                  {googleButton}
+                  {appleButton}
+                </>
               )}
               {providerNote && (
                 <Text
