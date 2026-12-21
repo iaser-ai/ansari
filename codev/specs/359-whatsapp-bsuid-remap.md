@@ -129,8 +129,8 @@ The remap is an identity correction. It should not be gated by, or able to fail 
 
 **Important (shapes design)**
 
-1. **Is the accepted orphan rate acceptable?** Some users will be permanently orphaned: the notice can arrive after they have already messaged under the new BSUID, `previous_user_id` can be omitted, and Meta drops undelivered webhooks after 7 days. Nothing cleans these up. The owner has accepted this, on the grounds that the repo has no retention policy for any user type and adding one for this case alone is out of proportion. The counters exist so the rate is measurable rather than assumed.
-2. **Where does the permission live?** The existing `whatsapp` service entry in `packages/auth/src/service-users.ts` is `{ whatsapp: ['mint'] }`. Adding `'remap'` reuses the same caller and key, so no new service, no new key to issue, no new secret-scanning pattern. The alternative — a separate service entry — is more ceremony for the same caller.
+1. **Is the accepted orphan rate acceptable?** Some users will be permanently orphaned: the notice can arrive after they have already messaged under the new BSUID, `previous_user_id` can be omitted, and Meta drops undelivered webhooks after 7 days. Nothing cleans these up. The owner has accepted this, on the grounds that the repo has no retention policy for any user type and adding one for this case alone is out of proportion. The counters exist so the rate is measurable rather than assumed. **Decided: accepted.**
+2. **Where does the permission live?** The existing `whatsapp` service entry in `packages/auth/src/service-users.ts` is `{ whatsapp: ['mint'] }`. Adding `'remap'` reuses the same caller and key, so no new service, no new key to issue, no new secret-scanning pattern. The alternative — a separate service entry — is more ceremony for the same caller. **Decided: `whatsapp: ['mint', 'remap']` on the existing service entry.**
 
 **Nice-to-know (optimization)**
 
