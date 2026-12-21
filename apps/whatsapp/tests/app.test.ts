@@ -522,6 +522,34 @@ describe('what is not a message', () => {
     expect(t.reports).toEqual([]);
   });
 
+  // The plan's acceptance criterion: Meta is answered BEFORE the remap runs, so a slow apps/auth cannot make Meta resend
+  // the notice. A stalled remap proves the ordering; asserting the call happened after `settle()` would not.
+  it('answers Meta while the remap is still stalled', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let remapStarted = false;
+    const t = await started({
+      authClient: {
+        getToken: async () => 'x',
+        forget: () => {},
+        remap: async () => {
+          remapStarted = true;
+          await gate;
+          return 'remapped';
+        },
+      },
+    });
+
+    const response = await t.post(systemPayload('US.OLD', 'US.NEW'));
+    expect(response.status).toBe(200);
+    // The reply is already in hand while the remap has not finished.
+    expect(t.background.pending).toBe(1);
+    release();
+    await t.settle();
+    expect(remapStarted).toBe(true);
+    expect(t.background.pending).toBe(0);
+  });
+
   it('still answers 200 when the remap fails, so Meta does not redeliver', async () => {
     const t = await started({
       authClient: {
