@@ -30,6 +30,20 @@ export type ParsedWebhook =
   | { kind: 'other_number' }
   /** A delivery receipt (sent, delivered, read), not a user message; ignore. */
   | { kind: 'status' }
+  /**
+   * Meta's own notice about a user, not a message from one (spec 359). It carries no `from_user_id` and no `contacts`,
+   * and Meta's reference says it must never be answered. `user_changed_number` and `user_changed_user_id` are the two
+   * rotation notices: the person's BSUID changed, and `previousBsuid` is the one we knew them by.
+   */
+  | {
+      kind: 'system';
+      /** `system.user_id`: the BSUID the person has now, or `null` when Meta sent none. */
+      newBsuid: string | null;
+      /** `system.previous_user_id`: the BSUID we knew them by, or `null` when Meta omitted it. */
+      previousBsuid: string | null;
+      /** `system.type`, carried but never branched on: Meta reassigned its meaning in August 2026. */
+      systemType: string | null;
+    }
   /** A message from a user. */
   | {
       kind: 'message';
@@ -74,6 +88,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 function has(obj: object, key: string): boolean {
   return Object.hasOwn(obj, key);
+}
+
+/** The value when it is a non-empty string, else `null`. Meta omits a field it has no value for. */
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
 }
 
 function invalidPayload(message: string, logger?: Pick<Logger, 'error'>): InvalidMetaPayloadError {
@@ -184,6 +203,22 @@ export function parseMetaPayload(
   // `from_user_id` (the BSUID) is always present and is the only identity used.
   // `from` (the phone number) may be missing, and is read only when replies go to the phone (test numbers).
   const messageId = typeof message.id === 'string' ? message.id : null;
+
+  // A system message is Meta's own notice about a user, not a message from one (spec 359). It carries no
+  // `from_user_id` and no `contacts`, so it is classified BEFORE the required-field checks below, which would
+  // otherwise throw on it. Meta's reference says it must never be answered.
+  if (message.type === 'system') {
+    if (!has(message, 'system')) throw missingKey('system', message, value, logger);
+    const system = message.system;
+    if (!isRecord(system)) throw invalidPayload(`messages[0].system is not an object:\n${redactForLogging(value)}`, logger);
+    logger?.info('Received a system message');
+    return {
+      kind: 'system',
+      newBsuid: nonEmptyString(system.user_id),
+      previousBsuid: nonEmptyString(system.previous_user_id),
+      systemType: nonEmptyString(system.type),
+    };
+  }
 
   if (!has(message, 'from_user_id')) throw missingKey('from_user_id', message, value, logger);
   const bsuid = message.from_user_id;

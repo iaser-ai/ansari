@@ -371,11 +371,17 @@ describe('dispatch: the non-text actions', () => {
     expect(t.replies()).toEqual([]);
   });
 
-  it.each(UNSUPPORTED_NOTICE_CASES.filter(([type]) => type !== ''))('tells the user about a "%s" message as Python did', async (type, python) => {
-    const t = setup();
-    await t.manager.dispatch(textMessage({ messageType: type }), 'unsupported');
-    expect(t.replies()).toEqual(python);
-  });
+  // `system` is filtered out: the fixture records what Python did with it, but since spec 359 the parser classifies a
+  // system message before `triage` ever sees it, so it can no longer reach `unsupported`. The row stays in the fixture
+  // because that file is a record of Python's behaviour, not a description of this service.
+  it.each(UNSUPPORTED_NOTICE_CASES.filter(([type]) => type !== '' && type !== 'system'))(
+    'tells the user about a "%s" message as Python did',
+    async (type, python) => {
+      const t = setup();
+      await t.manager.dispatch(textMessage({ messageType: type }), 'unsupported');
+      expect(t.replies()).toEqual(python);
+    },
+  );
 
   it('sends nothing for a message with an empty type, as Python did', async () => {
     const t = setup();

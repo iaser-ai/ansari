@@ -267,6 +267,13 @@ export function buildApp({
       answerMeta(res, { message: 'Status message processed (ignored)', errorCode: 'STATUS_MESSAGE' });
       return;
     }
+    // Meta's own notice about a user (spec 359). It is never answered to the person, and it creates no user, no app row
+    // and no session. Nothing is done with it yet: the remap arrives in a later phase.
+    if (parsed.kind === 'system') {
+      logger.info('Ignoring system message (Meta notice about a user)');
+      answerMeta(res, { message: 'System message processed (ignored)', errorCode: 'SYSTEM_MESSAGE' });
+      return;
+    }
 
     // ---- 4. What should be done with the message? Answer Meta first, do it afterwards ----
     const action = manager.triage(parsed);

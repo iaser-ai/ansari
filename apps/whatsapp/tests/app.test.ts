@@ -451,6 +451,83 @@ describe('what is not a message', () => {
     expect(t.replies()).toEqual([]);
     expect(t.background.pending).toBe(0);
   });
+
+  // Spec 359: Meta's own notice about a user. It carries no `from_user_id` and no `contacts`, so before this it threw in
+  // the parser and was answered 400 with an `unexpected_meta_payload` report.
+  it('acknowledges a system message, sends nothing, signs nobody in and reports nothing', async () => {
+    let exchanges = 0;
+    const t = await started({
+      authClient: {
+        getToken: async () => {
+          exchanges += 1;
+          return 'x';
+        },
+        forget: () => {},
+      },
+    });
+    const body = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                metadata: { phone_number_id: PHONE_NUMBER_ID },
+                messages: [
+                  {
+                    from: PHONE,
+                    id: 'wamid.SYS',
+                    timestamp: String(FIXED_NOW_UNIX),
+                    type: 'system',
+                    system: { type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const response = await t.post(body);
+    expect(response.status).toBe(200);
+    expect(response.json).toMatchObject({ success: true, message: 'System message processed (ignored)', error_code: 'SYSTEM_MESSAGE' });
+    await t.settle();
+    expect(t.replies()).toEqual([]);
+    expect(exchanges).toBe(0);
+    expect(t.reports).toEqual([]);
+    expect(t.background.pending).toBe(0);
+  });
+
+  it('never puts a system message\'s BSUIDs in the logs', async () => {
+    const t = await started();
+    await t.post({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                metadata: { phone_number_id: PHONE_NUMBER_ID },
+                messages: [
+                  {
+                    from: PHONE,
+                    id: 'wamid.SYS',
+                    timestamp: String(FIXED_NOW_UNIX),
+                    type: 'system',
+                    system: { type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    await t.settle();
+    const text = t.log.text();
+    expect(text).not.toContain('US.NEW');
+    expect(text).not.toContain('US.OLD');
+  });
 });
 
 describe('what Meta is told for each kind of message (ALWAYS_RETURN_OK_TO_META off)', () => {
