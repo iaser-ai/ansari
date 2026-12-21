@@ -1,0 +1,24 @@
+id: '526'
+title: apps-frontend-sign-in-sheet-sh
+protocol: air
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-21T22:10:20.651Z'
+    reviewers: '0 of 2 reviewers ran; codex skipped: no review on file; gemini skipped: no review on file'
+    pr: 527
+    approved_at: '2026-12-21T22:24:17.595Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-21T21:56:57.902Z'
+updated_at: '2026-12-21T22:24:22.661Z'
+pr_history:
+  - phase: pr
+    pr_number: 527
+    branch: builder/air-526
+    created_at: '2026-12-21T22:10:17.948Z'
+pr_ready_for_human: false

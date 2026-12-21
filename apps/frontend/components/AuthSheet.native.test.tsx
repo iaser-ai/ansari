@@ -50,7 +50,16 @@ vi.mock('@/components/PressableScale', async () => {
   return { PressableScale: Pressable };
 });
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
-vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
+const appleMark = vi.hoisted(() => ({ color: null as null | string }));
+vi.mock('@/components/BrandMarks', () => ({
+  AppleMark: ({ color }: { color: string }) => {
+    appleMark.color = color;
+    return null;
+  },
+  GoogleMark: () => null,
+}));
+const scheme = vi.hoisted(() => ({ value: 'light' as 'light' | 'dark' }));
+vi.mock('@/hooks/useScheme', () => ({ useScheme: () => scheme.value }));
 // By default the sheet is gone the moment it closes. With `leaving` set it
 // stays mounted after closing, as the real `Sheet` does through its exit
 // animation, until `exit()` (its `onExited`).
@@ -103,7 +112,20 @@ const start = vi.fn(async () => ({ kind: 'token', token: 'native.google', nonce:
 
 beforeEach(() => {
   google.googleSignIn = { kind: 'promise', start };
+  scheme.value = 'light';
+  appleMark.color = null;
 });
+
+/** The Apple button's fill, outline and label colours, as drawn. */
+function appleLook() {
+  const button = screen.getByTestId('auth-apple');
+  const label = screen.getByText('Continue with Apple');
+  const { backgroundColor, borderTopColor } = getComputedStyle(button);
+  return { fill: backgroundColor, rim: borderTopColor, ink: getComputedStyle(label).color };
+}
+
+const WHITE = 'rgb(255, 255, 255)';
+const BLACK = 'rgb(0, 0, 0)';
 
 afterEach(() => {
   act(() => closeAuthSheet());
@@ -143,6 +165,30 @@ describe('iOS', () => {
     configure(ALL);
     raise();
     expect(shown()).toEqual({ apple: true, google: true, gis: false });
+    // Apple leads in the iOS app only (#526).
+    expect(
+      screen.getByTestId('auth-apple').compareDocumentPosition(screen.getByTestId('auth-google')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['light', { fill: WHITE, rim: BLACK, ink: BLACK }],
+    ['dark', { fill: WHITE, rim: WHITE, ink: BLACK }],
+  ] as const)('the Apple button in the %s theme: white, outlined in black by day only (#526)', (theme, look) => {
+    scheme.value = theme;
+    configure(ALL);
+    raise();
+    expect(appleLook()).toEqual(look);
+    expect(appleMark.color).toBe('#000000');
+  });
+
+  it('by day the Apple button does not share the Log in button’s fill (#526)', () => {
+    configure(ALL);
+    raise();
+    const fill = (id: string) => getComputedStyle(screen.getByTestId(id)).backgroundColor;
+    expect(fill('auth-submit')).toMatch(/^rgb\(/);
+    expect(fill('auth-apple')).not.toBe(fill('auth-submit'));
   });
 
   it('Guideline 4.8: without EXPO_PUBLIC_APPLE_SIGN_IN=true, no Google either', () => {

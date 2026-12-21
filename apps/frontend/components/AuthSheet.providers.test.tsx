@@ -37,7 +37,16 @@ vi.mock('@/components/PressableScale', async () => {
   return { PressableScale: Pressable };
 });
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
-vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
+const appleMark = vi.hoisted(() => ({ color: null as null | string }));
+vi.mock('@/components/BrandMarks', () => ({
+  AppleMark: ({ color }: { color: string }) => {
+    appleMark.color = color;
+    return null;
+  },
+  GoogleMark: () => null,
+}));
+const scheme = vi.hoisted(() => ({ value: 'light' as 'light' | 'dark' }));
+vi.mock('@/hooks/useScheme', () => ({ useScheme: () => scheme.value }));
 // By default the sheet is gone the moment it closes. With `leaving` set it
 // stays mounted after closing, as the real `Sheet` does through its exit
 // animation, until `exit()` (its `onExited`).
@@ -155,7 +164,20 @@ beforeEach(() => {
   gis.props = null;
   gisMounts.count = 0;
   sheet.leaving = false;
+  scheme.value = 'light';
+  appleMark.color = null;
 });
+
+/** The Apple button's fill, outline and label colours, as drawn. */
+function appleLook() {
+  const button = screen.getByTestId('auth-apple');
+  const label = screen.getByText('Continue with Apple');
+  const { backgroundColor, borderTopColor } = getComputedStyle(button);
+  return { fill: backgroundColor, rim: borderTopColor, ink: getComputedStyle(label).color };
+}
+
+const WHITE = 'rgb(255, 255, 255)';
+const BLACK = 'rgb(0, 0, 0)';
 
 afterEach(() => {
   act(() => closeAuthSheet());
@@ -165,18 +187,39 @@ afterEach(() => {
 });
 
 describe('which buttons render on the web', () => {
-  it('both configured: Apple first, then Google’s own rendered button, then the rule and email', () => {
+  it('both configured: Google’s own rendered button first, then Apple, then the rule and email (#526)', () => {
     configure();
     raise();
     const appleButton = screen.getByTestId('auth-apple');
     const gisButton = screen.getByTestId('gis-button');
     const email = screen.getByTestId('email-input');
     const follows = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(appleButton.compareDocumentPosition(gisButton) & follows).toBeTruthy();
-    expect(gisButton.compareDocumentPosition(email) & follows).toBeTruthy();
+    expect(gisButton.compareDocumentPosition(appleButton) & follows).toBeTruthy();
+    expect(appleButton.compareDocumentPosition(email) & follows).toBeTruthy();
     expect(screen.queryByTestId('auth-google')).toBeNull();
     expect(screen.getByText('or continue with email')).toBeTruthy();
     expect(gis.props?.clientId).toBe('web.apps.googleusercontent.com');
+  });
+
+  it.each([
+    ['light', { fill: WHITE, rim: BLACK, ink: BLACK }],
+    ['dark', { fill: WHITE, rim: WHITE, ink: BLACK }],
+  ] as const)('the Apple button in the %s theme: white, outlined in black by day only (#526)', (theme, look) => {
+    scheme.value = theme;
+    configure();
+    raise();
+    expect(appleLook()).toEqual(look);
+    expect(appleMark.color).toBe('#000000');
+    // Google's own button is told the theme too.
+    expect(gis.props?.dark).toBe(theme === 'dark');
+  });
+
+  it('by day the Apple button does not share the Log in button’s fill (#526)', () => {
+    configure();
+    raise();
+    const fill = (id: string) => getComputedStyle(screen.getByTestId(id)).backgroundColor;
+    expect(fill('auth-submit')).toMatch(/^rgb\(/);
+    expect(fill('auth-apple')).not.toBe(fill('auth-submit'));
   });
 
   it('Apple only', () => {
@@ -329,7 +372,11 @@ describe('Google on the web (callback-shaped)', () => {
     raise();
     expect(screen.queryByTestId('auth-google-busy')).toBeNull();
     act(() => gis.props?.onCredential({ token: 'google.token', nonce: 'g'.repeat(64) }));
-    expect(screen.getByTestId('auth-google-busy')).toBeTruthy();
+    // The busy mark sits with Google's button, above Apple's (#526).
+    const busyMark = screen.getByTestId('auth-google-busy');
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(screen.getByTestId('gis-button').compareDocumentPosition(busyMark) & follows).toBeTruthy();
+    expect(busyMark.compareDocumentPosition(screen.getByTestId('auth-apple')) & follows).toBeTruthy();
     for (const control of otherControls()) expect(isDisabled(control)).toBe(true);
     expect(isDisabled(screen.getByTestId('auth-apple'))).toBe(true);
     expect(auth.submitProviderToken).toHaveBeenCalledWith('google', {
@@ -354,10 +401,15 @@ describe('Google on the web (callback-shaped)', () => {
     raise();
     act(() => gis.props?.onUnavailable());
     expect(screen.queryByTestId('gis-button')).toBeNull();
-    expect(screen.getByTestId('auth-google-unavailable').textContent).toBe(
+    const unavailable = screen.getByTestId('auth-google-unavailable');
+    expect(unavailable.textContent).toBe(
       "Sign in with Google isn't available right now. Use your email below.",
     );
-    expect(screen.getByTestId('auth-apple')).toBeTruthy();
+    // The note stands where the button stood: above Apple's (#526).
+    expect(
+      unavailable.compareDocumentPosition(screen.getByTestId('auth-apple')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('the card opens clean again: the unavailable copy does not outlive the card', () => {
