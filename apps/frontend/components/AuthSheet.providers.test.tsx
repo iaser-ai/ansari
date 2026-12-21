@@ -210,6 +210,16 @@ describe('which buttons render on the web', () => {
     raise();
     expect(appleLook()).toEqual(look);
     expect(appleMark.color).toBe('#000000');
+    // Google's own button is told the theme too.
+    expect(gis.props?.dark).toBe(theme === 'dark');
+  });
+
+  it('by day the Apple button does not share the Log in button’s fill (#526)', () => {
+    configure();
+    raise();
+    const fill = (id: string) => getComputedStyle(screen.getByTestId(id)).backgroundColor;
+    expect(fill('auth-submit')).toMatch(/^rgb\(/);
+    expect(fill('auth-apple')).not.toBe(fill('auth-submit'));
   });
 
   it('Apple only', () => {

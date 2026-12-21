@@ -36,3 +36,6 @@
 ## 2026-12-22: PR
 - Screenshots are on the never-merged branch `review/526-sign-in-sheet` and in a PR comment, none on this branch.
 - No CMAP: small, fully specified UI change.
+- Architect's review of #527, three additions: by day Apple's fill differs from the Log in button's (web and iOS);
+  Google's web button is told `dark`; arch.md says the order is decided in `AuthSheet.tsx`. Mutations (white
+  `primary`, `dark` always false) are caught. The arch.md clause is the diff's one step outside apps/frontend; it was asked for.
