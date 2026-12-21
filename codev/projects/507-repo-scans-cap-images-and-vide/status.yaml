@@ -1,7 +1,7 @@
 id: '507'
 title: repo-scans-cap-images-and-vide
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,7 +17,7 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-19T21:06:10.139Z'
-updated_at: '2026-12-21T22:03:40.181Z'
+updated_at: '2026-12-21T22:03:45.793Z'
 pr_history:
   - phase: pr
     pr_number: 519
