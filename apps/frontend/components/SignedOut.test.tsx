@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { useSyncExternalStore } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -166,7 +166,7 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
-import { dropQuestion, takeMovedQuestion } from '@/lib/askGate';
+import { dropQuestion, openedFor, takeMovedQuestion } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { getToasts, removeToast } from '@/lib/toast';
@@ -228,9 +228,11 @@ async function server(url: string, init: RequestInit = {}): Promise<Response> {
 
 let auth!: ReturnType<typeof useAuth>;
 let sheet: ReturnType<typeof useAuthSheet> = null;
+let queries!: QueryClient;
 function Probe() {
   auth = useAuth();
   sheet = useAuthSheet();
+  queries = useQueryClient();
   return null;
 }
 
@@ -320,6 +322,8 @@ describe('the address of a conversation, signed out', () => {
     expect(screen.getByTestId('thread-signed-out').textContent).toBe('Log in to see this conversationLog in');
     expect(text()).not.toContain('What is zakat?');
     expect(field().readOnly).toBe(true);
+    // Nothing to follow up on.
+    expect(field().placeholder).toBe('');
     fireEvent.click(screen.getByTestId('thread-log-in'));
     expect(sheet).toBe('login');
   });
@@ -685,6 +689,138 @@ describe('a question asked at home', () => {
     expect(created()).toEqual([]);
     expect(field().value).toBe(ZAKAT);
     expect(sending()).toBe(false);
+  });
+});
+
+describe('the question in a conversation\u2019s address', () => {
+  const SEND = `POST /api/v2/threads/${ID}/chat`;
+  const READ = `GET /api/v2/threads/${ID}`;
+  const sent = () => calls.filter((call) => call.route === SEND);
+  const thread = (messages: object[]) => async () => json({ thread_id: ID, thread_name: 'Alms', messages });
+  /** The still empty conversation is read again, and has changed. */
+  const readAgain = async (name: string) => {
+    replies[READ] = async () => json({ thread_id: ID, thread_name: name, messages: [] });
+    const before = calls.filter((call) => call.route === READ).length;
+    await act(async () => void queries.invalidateQueries());
+    await pass();
+    expect(calls.filter((call) => call.route === READ).length).toBeGreaterThan(before);
+  };
+  /** The thread screen alone, at an address with a question in it. */
+  const open = async (messages: object[] = []) => {
+    signedInGuest();
+    replies[READ] = thread(messages);
+    await show(<Thread />, `/chat/${ID}`, { id: ID, q: ZAKAT });
+  };
+  const agree = () => agreed.add(`Bearer ${jwtOf('guest')}`);
+  /** Whether the question was on the page the first time the thread was. */
+  let drawnAtFirst: boolean | null = null;
+  function LatestThread() {
+    React.useLayoutEffect(() => {
+      drawnAtFirst ??= leaving();
+    });
+    return <Thread />;
+  }
+
+  /** A guest at home, whose question has just been let through and given a conversation. */
+  const fromHome = async (conversation = ID, question = ZAKAT) => {
+    signedInGuest();
+    replies[READ] = thread([]);
+    function Screens() {
+      const { path } = useSyncExternalStore(route.subscribe, route.get);
+      return path === '/' ? null : <LatestThread />;
+    }
+    await show(<Screens />);
+    drawnAtFirst = null;
+    calls = [];
+    openedFor(conversation, question);
+  };
+  const visit = async () => {
+    act(() => route.go({ pathname: '/chat/[id]', params: { id: ID, q: ZAKAT } }));
+    for (let turn = 0; turn < 3; turn += 1) await pass();
+  };
+
+  it('let through by home: drawn in the first frame and sent once, with no second check', async () => {
+    await fromHome();
+    await visit();
+    expect(drawnAtFirst).toBe(true);
+    // This guest has not agreed: a second check would show the card.
+    expect(card()).toBeNull();
+    expect(sent()).toHaveLength(1);
+    expect(routes().filter((name) => name === STATUS)).toEqual([]);
+  });
+
+  it('opened by hand, by a guest who has not agreed: nothing drawn, the card, and sent once after "I agree"', async () => {
+    await open();
+    expect(card()).not.toBeNull();
+    expect(sent()).toEqual([]);
+    expect(leaving()).toBe(false);
+    await readAgain('Zakat');
+    expect(sending()).toBe(true);
+    await click('terms-agree');
+    expect(card()).toBeNull();
+    expect(sent()).toHaveLength(1);
+    expect(JSON.stringify(sent()[0]!.body)).toContain(ZAKAT);
+    expect(leaving()).toBe(true);
+    expect(field().value).toBe('');
+  });
+
+  it('opened by hand, then "Not now": in the composer, not drawn, and not sent again by itself', async () => {
+    await open();
+    await click('terms-not-now');
+    expect(field().value).toBe(ZAKAT);
+    expect(leaving()).toBe(false);
+    await readAgain('Zakat');
+    expect(card()).toBeNull();
+    expect(sent()).toEqual([]);
+  });
+
+  it('opened by hand, by a guest who has agreed: sent once, with no card', async () => {
+    agree();
+    await open();
+    await pass();
+    expect(card()).toBeNull();
+    expect(sent()).toHaveLength(1);
+    expect(leaving()).toBe(true);
+  });
+
+  it.each([
+    ['another conversation', ID.replace('0b', '1c'), ZAKAT],
+    ['another question', ID, 'And on gold?'],
+  ])('a mark left for %s does not let it through', async (_label, conversation, question) => {
+    await fromHome(conversation, question);
+    await visit();
+    expect(drawnAtFirst).toBe(false);
+    expect(card()).not.toBeNull();
+    expect(sent()).toEqual([]);
+  });
+
+  it('a mark left by an account that has gone does not let it through', async () => {
+    await fromHome();
+    await act(async () => void (await auth.login('amina@example.com', 'Pass-word1!')));
+    await pass();
+    await visit();
+    expect(drawnAtFirst).toBe(false);
+    expect(sent()).toEqual([]);
+  });
+
+  it('a mark counts once: the same address opened again is asked about', async () => {
+    await fromHome();
+    replies[SEND] = async () => json({ detail: 'down' }, 503);
+    await visit();
+    expect(sent()).toHaveLength(1);
+    act(() => route.go('/'));
+    await visit();
+    expect(card()).not.toBeNull();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('a reload once the question has landed: drawn, offered again, and not sent', async () => {
+    agree();
+    await open([{ id: 'm1', role: 'user', content: ZAKAT }]);
+    await pass(5_000);
+    expect(sent()).toEqual([]);
+    expect(leaving()).toBe(true);
+    expect(screen.getAllByRole('button').some((node) => node.getAttribute('aria-label')?.includes(ZAKAT))).toBe(true);
   });
 });
 

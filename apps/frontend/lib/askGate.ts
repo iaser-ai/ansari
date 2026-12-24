@@ -309,6 +309,30 @@ export function letThrough(w: Waiting | null = waiting) {
   if (w) finish(w, 'send');
 }
 
+/** The conversation home has just made for a question it let through. */
+let opened: { conversation: string; question: string; account: string } | null = null;
+
+/** Home made this conversation for a question that went through the gate there. */
+export function openedFor(conversation: string, question: string) {
+  const account = held()?.account ?? null;
+  opened = account === null ? null : { conversation, question, account };
+}
+
+/**
+ * Whether the question in a conversation's address was let through by home, in
+ * this visit. An address can be opened by hand, so the question alone says nothing.
+ */
+export const wasOpenedFor = (conversation: string, question: string | undefined): boolean =>
+  opened !== null &&
+  opened.conversation === conversation &&
+  opened.question === question &&
+  isHeld(opened.account);
+
+/** The conversation is on screen. Its mark counts once, and no other is touched. */
+export function takeOpened(conversation: string) {
+  if (opened?.conversation === conversation) opened = null;
+}
+
 /** Hands the home screen a question brought from a conversation, once. */
 export function takeMovedQuestion(): string | null {
   const text = moved;

@@ -55,7 +55,7 @@ import {
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
 import { setAskExit } from '@/lib/askExit';
-import { mayAsk, takeMovedQuestion, type Verdict } from '@/lib/askGate';
+import { mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
 import { shelfCollapse, shelfHeight } from '@/lib/shelf-collapse';
@@ -421,11 +421,12 @@ export default function HomeScreen() {
         queryClient.invalidateQueries({
           queryKey: getListConversationsQueryKey(),
         });
-        const push = () =>
-          router.push({
-            pathname: '/chat/[id]',
-            params: { id: conversation.id, q: variables.data.title ?? '' },
-          });
+        const question = variables.data.title ?? '';
+        const push = () => {
+          // It has been through the gate, so the thread sends it at once.
+          openedFor(conversation.id, question);
+          router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
+        };
         const seen = Date.now() - askedAt.current;
         if (seen >= MIN_EXIT_MS) push();
         else setTimeout(push, MIN_EXIT_MS - seen);

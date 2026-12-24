@@ -89,7 +89,7 @@ import { reconcileThread } from '@/lib/chat-reconcile';
 import { answerWait } from '@/lib/chat-wait';
 import { useAuth } from '@/lib/auth/context';
 import { jwtSub } from '@/lib/auth/jwt-sub';
-import { mayAsk, useFollowUpLeaving, type Verdict } from '@/lib/askGate';
+import { mayAsk, takeOpened, useFollowUpLeaving, wasOpenedFor, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { openAuthSheet } from '@/lib/authSheet';
 import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
@@ -213,7 +213,14 @@ export default function ChatScreen() {
   const signedOut = session === null || leavingNow || leaving;
   const { id, q: carried } = useLocalSearchParams<{ id: string; q?: string }>();
   const conversationId = id ?? '';
-  const q = signedOut ? undefined : carried;
+  // The question in the address opens the thread when home let it through, or
+  // when the thread already holds messages. An address opened by hand has it asked
+  // about first (#484), and until then nothing is drawn of it.
+  const [opening, setOpening] = useState<'yes' | 'no' | 'undecided'>(() =>
+    wasOpenedFor(conversationId, carried) ? 'yes' : 'undecided',
+  );
+  useEffect(() => takeOpened(conversationId), [conversationId]);
+  const q = !signedOut && opening === 'yes' ? carried : undefined;
   // Which answer's sources are being shown, and which of its marks the
   // reader came in on. A source is never shown alone: the apparatus
   // belongs to the answer, so the request carries the whole ordered
@@ -350,6 +357,9 @@ export default function ChatScreen() {
   // for a guest only, only while it is being signed in again, and then only until
   // its own read answers. Anyone else's session never sees it.
   const account = session && jwtSub(session.accessToken);
+  if (opening === 'undecided' && !signedOut && conversationQuery.data) {
+    setOpening(conversationQuery.data.messages.length > 0 ? 'yes' : 'no');
+  }
   const [drawnFor, setDrawnFor] = useState<Drawn | null>(null);
   if (session?.isGuest && account && conversationQuery.data && conversationQuery.data !== drawnFor?.conversation) {
     setDrawnFor({ account, conversationId, conversation: conversationQuery.data });
@@ -470,9 +480,13 @@ export default function ChatScreen() {
   const [restored, setRestored] = useState<Settled | null>(null);
   const latestSend = useRef(send);
   latestSend.current = send;
-  const ask = (content: string): Verdict | Promise<Verdict> => {
-    const conclude = (verdict: Verdict): Verdict =>
-      verdict === 'send' && !latestSend.current(content) ? 'keep' : verdict;
+  const ask = (content: string, opens = false): Verdict | Promise<Verdict> => {
+    const conclude = (verdict: Verdict): Verdict => {
+      if (verdict !== 'send') return verdict;
+      if (!latestSend.current(content, opens)) return 'keep';
+      if (opens) setOpening('yes');
+      return 'send';
+    };
     const verdict = mayAsk({ text: content, followUp: true }, { readStoredSession, resumeGuest });
     if (typeof verdict === 'string') return conclude(verdict);
     setChecking(true);
@@ -481,26 +495,29 @@ export default function ChatScreen() {
       return conclude(answer);
     });
   };
-  const askAgain = async (question: string) => {
+  const askAgain = async (question: string, opens = false) => {
     if (checking) return;
-    const verdict = await ask(question);
+    const verdict = await ask(question, opens);
     setRestored({ question, sent: verdict === 'send' });
   };
 
-  // Auto-send the question passed from the home screen, exactly once,
-  // and only if the conversation is still empty.
+  // Send the question in the address, exactly once, and only if the conversation
+  // is still empty: at once when home let it through, else through the gate.
+  // Marked before that wait, so a refetch meanwhile does not begin a second one.
   useEffect(() => {
     if (
       !autoSent.current &&
-      q &&
+      carried &&
+      !signedOut &&
       conversationQuery.data &&
       conversationQuery.data.messages.length === 0
     ) {
       autoSent.current = true;
-      send(q, true);
+      if (q) send(q, true);
+      else void askAgain(carried, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, conversationQuery.data]);
+  }, [carried, signedOut, conversationQuery.data]);
 
   // Arriving from the home screen the question is already in hand, so it
   // goes on the paper at once — no spinner standing in for it. The pure
@@ -817,7 +834,11 @@ export default function ChatScreen() {
                   </View>
                 </Placeholder>
               ) : signedOut && !stillDrawn ? (
-                <View style={[styles.center, { paddingHorizontal: gutter }]} testID="thread-signed-out">
+                <View
+                  // The gutter is the phone's: on a wide window it is most of the page.
+                  style={[styles.center, !desktop && { paddingHorizontal: gutter }]}
+                  testID="thread-signed-out"
+                >
                   <Text
                     style={[styles.errorText, styles.signedOutText, { color: colors.mutedForeground }]}
                   >
@@ -1070,10 +1091,11 @@ export default function ChatScreen() {
               }
             >
               <ChatInput
-                onSend={ask}
+                onSend={(content) => ask(content)}
                 sending={checking || sendMessage.isPending}
                 restored={restored}
-                placeholder={t('chat:askFollowUp')}
+                // Nothing to follow up on while the conversation needs its account.
+                placeholder={signedOut && !showLoadingScreen && !stillDrawn ? '' : t('chat:askFollowUp')}
                 // Disabled until the detail query resolves: `send()` needs
                 // loaded data to capture the reconciler baseline and bails
                 // without it.
