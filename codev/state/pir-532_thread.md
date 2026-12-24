@@ -23,3 +23,8 @@
 
 - "Run the dropped guest once more" had a gap: a second login that started during the rerun and failed left no session. Now whichever attempt ends last starts the automatic guest if nothing is held. It stays bounded, because a guest that itself fails starts no other.
 - The auth context work goes in its own commits, for a separate security review.
+
+## 2026-12-24, split
+
+- The auth context work (newest attempt wins, one save-and-apply step, automatic guest, posting limit and abort) moved to #535, for its own security review. The reasoning is in this thread and in earlier versions of the plan. This change stays in the button and the sheet.
+- Kept here, because the lock needs it: a late email or guest failure from a closed card must not unlock a reopened one, and late Apple results are matched to their own attempt.
