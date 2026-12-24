@@ -363,6 +363,94 @@ describe('the address of a conversation, signed out', () => {
     expect(field().value).toBe('And on gold?');
     expect(field().readOnly).toBe(true);
   });
+
+  describe('a session that dies while the conversation is on the page', () => {
+    const ASKED = 'What is zakat?';
+    const READ = `GET /api/v2/threads/${ID}`;
+    const drawn = () => text().includes(ASKED);
+    const thread = async () =>
+      json({ thread_id: ID, thread_name: 'Alms', messages: [{ id: 'm1', role: 'user', content: ASKED }] });
+    let signIn!: (reply: Response) => void;
+
+    async function dies(isGuest: boolean) {
+      storeGuest();
+      localStorage.setItem('ansari.accessToken', jwtOf('guest'));
+      localStorage.setItem('ansari.sessionToken', 'old');
+      localStorage.setItem('ansari.userName', JSON.stringify({ isGuest }));
+      replies[READ] = thread;
+      await open();
+      expect(drawn()).toBe(true);
+      const gate = new Promise<Response>((resolve) => (signIn = resolve));
+      replies[SIGN_IN] = () => gate;
+      let first = true;
+      replies[TOKEN] = async () => {
+        if (!first) return json({ token: jwtOf('guest') });
+        first = false;
+        return json({ message: 'no session' }, 401);
+      };
+      const { handleUnauthorized } = await import('@/lib/api/auth-bridge');
+      await act(async () => void (await handleUnauthorized()));
+      await pass();
+    }
+
+    it('a guest: it stays drawn while the guest is signed back in to, and until it is read again', async () => {
+      await dies(true);
+      expect(auth).toMatchObject({ status: 'signedOut', resuming: true });
+      expect(drawn()).toBe(true);
+      expect(field().readOnly).toBe(true);
+
+      let read!: () => void;
+      const gate = new Promise<void>((resolve) => (read = resolve));
+      replies[READ] = () => gate.then(thread);
+      signIn(json({ token: 'new', user: { id: 'guest' } }));
+      await pass();
+      await pass();
+      expect(auth).toMatchObject({ status: 'signedIn', resuming: false });
+      expect(drawn()).toBe(true);
+      expect(field().readOnly).toBe(true);
+      read();
+      await pass();
+      expect(drawn()).toBe(true);
+      expect(field().readOnly).toBe(false);
+    });
+
+    it('a guest that cannot be signed back in to: it goes', async () => {
+      await dies(true);
+      signIn(json({ message: 'down' }, 503));
+      await pass();
+      expect(drawn()).toBe(false);
+      expect(screen.queryByTestId('thread-signed-out')).not.toBeNull();
+    });
+
+    it('another conversation opened meanwhile does not show it', async () => {
+      await dies(true);
+      const other = ID.replace('0b', '1c');
+      act(() => route.go({ pathname: '/chat/[id]', params: { id: other } }));
+      await pass();
+      expect(auth.resuming).toBe(true);
+      expect(drawn()).toBe(false);
+    });
+
+    it('someone else signs in meanwhile: they never see it', async () => {
+      await dies(true);
+      replies[READ] = () => new Promise(() => {});
+      replies[TOKEN] = async () => json({ token: jwtOf('amina') });
+      replies[SIGN_IN] = async () => json({ token: 'amina', user: { id: 'amina' } });
+      await act(async () => void (await auth.login('amina@example.com', 'Pass-word1!')));
+      await pass();
+      expect(auth).toMatchObject({ status: 'signedIn', isGuest: false });
+      expect(drawn()).toBe(false);
+    });
+
+    it('a real account: it goes at once, also while a stored guest is being signed in', async () => {
+      await dies(false);
+      expect(drawn()).toBe(false);
+      act(() => void auth.resumeGuest());
+      await pass();
+      expect(auth.resuming).toBe(true);
+      expect(drawn()).toBe(false);
+    });
+  });
 });
 
 // The drawer: the same rail, always at its full width.

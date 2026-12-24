@@ -80,11 +80,13 @@ import {
   getListConversationsQueryKey,
   useGetConversation,
   useSendMessage,
+  type ConversationDetail,
   type Message,
 } from '@/lib/api';
 import { reconcileThread } from '@/lib/chat-reconcile';
 import { answerWait } from '@/lib/chat-wait';
 import { useAuth } from '@/lib/auth/context';
+import { jwtSub } from '@/lib/auth/jwt-sub';
 import { mayAsk, useFollowUpLeaving, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { openAuthSheet } from '@/lib/authSheet';
@@ -181,6 +183,13 @@ function SendFailure({
       </PressableScale>
     </View>
   );
+}
+
+/** What a guest's conversation last showed, and whose it was. */
+interface Drawn {
+  account: string;
+  conversationId: string;
+  conversation: ConversationDetail;
 }
 
 export default function ChatScreen() {
@@ -331,6 +340,23 @@ export default function ChatScreen() {
     },
   });
 
+  // A guest whose session dies in the middle of a conversation is signed back
+  // in to (`reviveGuest` in lib/auth/context.tsx), which empties the cache. What
+  // was on the page stays there meanwhile, instead of blanking and coming back:
+  // for a guest only, only while it is being signed in again, and then only until
+  // its own read answers. Anyone else's session never sees it.
+  const account = session && jwtSub(session.accessToken);
+  const [drawnFor, setDrawnFor] = useState<Drawn | null>(null);
+  if (session?.isGuest && account && conversationQuery.data && conversationQuery.data !== drawnFor?.conversation) {
+    setDrawnFor({ account, conversationId, conversation: conversationQuery.data });
+  }
+  const stillDrawn =
+    drawnFor?.conversationId === conversationId &&
+    (session ? account === drawnFor.account && conversationQuery.isLoading : resuming) &&
+    !leavingNow &&
+    !leaving;
+  const conversation = conversationQuery.data ?? (stillDrawn ? drawnFor.conversation : undefined);
+
   const sendMessage = useSendMessage({
     mutation: {
       onSuccess: () => {
@@ -474,7 +500,7 @@ export default function ChatScreen() {
   // the carried-in question (ECHO_ID), the synthetic in-progress answer
   // bubble while text streams, and the landed-answer detection that drives
   // the `done` hand-off.
-  const serverMessages = conversationQuery.data?.messages;
+  const serverMessages = conversation?.messages;
   const { messages, landedAnswer, landedFollowUp } = useMemo(
     () =>
       reconcileThread({
@@ -620,7 +646,9 @@ export default function ChatScreen() {
 
   // A full-screen spinner is only honest when there is genuinely
   // nothing to show; with a question in hand there always is.
-  const showLoadingScreen = signedOut ? resuming || leavingNow || leaving : conversationQuery.isLoading && !q;
+  const showLoadingScreen =
+    !stillDrawn &&
+    (signedOut ? resuming || leavingNow || leaving : conversationQuery.isLoading && !q);
 
   // Arriving from the ask, the question and the waiting line are
   // already on screen — the home screen drew them, in these positions,
@@ -636,7 +664,7 @@ export default function ChatScreen() {
 
   // What this thread is called, wherever its name is shown: the rail on
   // desktop, the frosted bar on a phone, the browser tab on both.
-  const threadTitle = conversationQuery.data?.title || q || '';
+  const threadTitle = conversation?.title || q || '';
   const jumpToLatest = () => {
     follow.follow();
     listRef.current?.scrollToEnd({ animated: true });
@@ -780,7 +808,7 @@ export default function ChatScreen() {
                     ))}
                   </View>
                 </Placeholder>
-              ) : signedOut ? (
+              ) : signedOut && !stillDrawn ? (
                 <View style={[styles.center, { paddingHorizontal: gutter }]} testID="thread-signed-out">
                   <Text
                     style={[styles.errorText, styles.signedOutText, { color: colors.mutedForeground }]}
@@ -988,7 +1016,7 @@ export default function ChatScreen() {
             </View>
             {showJumpToLatest &&
               !showLoadingScreen &&
-              !signedOut &&
+              (!signedOut || stillDrawn) &&
               !conversationQuery.isError && (
                 <PressableScale
                   onPress={jumpToLatest}
