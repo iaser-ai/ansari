@@ -140,8 +140,9 @@
     "KALEMAT_API_KEY",
     "USUL_API_TOKEN",
     "USUL_BASE_URL",
-    // FRONTEND_URL, MARKETMAKER_URL and RESEND_API_KEY below are apps/auth's
-    // since spec 300 (packages/auth env). Neither schema has an admin list any
+    // MARKETMAKER_URL and RESEND_API_KEY below are apps/auth's since spec 300
+    // (packages/auth env). FRONTEND_URL is in both Zod schemas: apps/auth's
+    // reset links, and apps/api's share links (#319). Neither schema has an admin list any
     // more (owner amendment 2026-10-17).
     // /v2/mcp-complete key rollout mode (#314), in apps/api's Zod schema:
     // `log-only` (verify, record, serve anyway) or `enforce`; absent = enforce,

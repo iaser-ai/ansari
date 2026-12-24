@@ -56,6 +56,7 @@ before, and check that `backend` is healthy afterwards. Production values are sh
   | `AUTH_JWT_AUDIENCE` | `ansari-api` (the same as on `auth`) |
   | `AUTH_LAYER_ORIGIN` | `https://api.askansari.ai` (the same as on `auth`) |
   | `ENVIRONMENT` | `production` (`staging` in staging; #314, also the Sentry environment) |
+  | `FRONTEND_URL` | the web origin, `http(s)` with no path, the same as on `auth` (#319: share links are built from it; required, so the API does not boot without it) |
 
   Also on `backend`: `MAINTENANCE_MODE=false`, and **confirm `MCP_COMPLETE_KEY_MODE=log-only`**.
   It is already set in production (owner's statement, 2026-11-21, not verified from the repo).
@@ -64,9 +65,10 @@ before, and check that `backend` is healthy afterwards. Production values are sh
   the agent skill served (they send no key, #409; absent means `enforce`, which refuses them with
   401). **If it is absent or `enforce`, do not start.** WhatsApp is out of this window (owner's
   decision, 2026-11-21; #336). **Keep** `JWT_SECRET`,
-  `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`, `RESEND_API_KEY` and
-  `FRONTEND_URL`. The new code ignores them, but the legacy code that serves until step 8 and
+  `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS` and `RESEND_API_KEY`.
+  The new code ignores them, but the legacy code that serves until step 8 and
   that a rollback redeploys needs them. They are removed in the contract PR, not now.
+  `FRONTEND_URL` stays for good: the legacy code needs it too, and the new code requires it (#319).
 - **`auth`: set**
 
   | Variable | Value |

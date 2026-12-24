@@ -538,8 +538,8 @@ all is a failure); the users-and-accounts count prints `0`; the JWKS probe print
   `legacy/`, so it can match). **Since 2026-12-19 this is settled:** production WhatsApp is
   `apps/whatsapp` (the TypeScript service, #358), and `legacy/whatsapp` is deleted.
 - **`backend` keeps its legacy variables** `JWT_SECRET`, `ACCESS_TOKEN_EXPIRY_HOURS`,
-  `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`, `RESEND_API_KEY` and `FRONTEND_URL` until the
-  contract PR: the legacy code serves until step 10, and the rollback redeploys it. It does not
+  `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS` and `RESEND_API_KEY` until the
+  contract PR, and `FRONTEND_URL` for good (since #319 the new code requires it too, for share links): the legacy code serves until step 10, and the rollback redeploys it. It does not
   boot without `JWT_SECRET`, and its admin access and reset emails need the others.
 - `CORS_ORIGIN` on `auth` lists the **real web origins** (`packages/auth/src/env.ts` requires
   it). No CI check can see this. In this release no production web client calls `auth`

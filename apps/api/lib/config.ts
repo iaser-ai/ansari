@@ -8,6 +8,20 @@ const AUTH_SERVICE_VARS = [
   'AUTH_LAYER_ORIGIN',
 ] as const;
 
+/** An http(s) origin and nothing more: no path, query, fragment or credentials. A bare trailing slash passes. */
+function isWebOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    url.search === '' &&
+    url.hash === ''
+  );
+}
+
 /** The service-wide per-IP cap when `API_IP_RATE_LIMIT_PER_MINUTE` is unset: twice an `api` key's initial window. */
 export const DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE = 600;
 
@@ -29,6 +43,15 @@ export const envSchema = z.object({
   // apps/api's own origin, sent as `Origin` on the layer's calls to apps/auth
   // (which trusts it for CSRF only, never for CORS). Same value as apps/auth's.
   AUTH_LAYER_ORIGIN: z.string().url('AUTH_LAYER_ORIGIN must be a valid URL').optional(),
+
+  // The web app's public origin, which links handed to people are built from
+  // (#319: `share_url`). The same value as apps/auth's FRONTEND_URL. Optional
+  // here so development and tests run without it; required in production by the
+  // refinement below, and checked again by `config.webOrigin`.
+  FRONTEND_URL: z
+    .string()
+    .refine(isWebOrigin, 'FRONTEND_URL must be an http(s) origin with no path')
+    .optional(),
 
   // AI - Facilitator (Gemini)
   // Either Vertex AI (preferred) or the public Gemini API must be configured.
@@ -170,7 +193,7 @@ export const envSchema = z.object({
   const environment = environmentIssue(env.NODE_ENV, env.ENVIRONMENT);
   if (environment) ctx.addIssue({ code: 'custom', path: ['ENVIRONMENT'], message: environment });
   if (env.NODE_ENV === 'production') {
-    for (const name of AUTH_SERVICE_VARS) {
+    for (const name of [...AUTH_SERVICE_VARS, 'FRONTEND_URL'] as const) {
       if (!env[name]) {
         ctx.addIssue({
           code: 'custom',
@@ -254,6 +277,16 @@ export const config = {
       jwtAudience: env.AUTH_JWT_AUDIENCE as string,
       layerOrigin: new URL(env.AUTH_LAYER_ORIGIN as string).origin,
     };
+  },
+
+  /**
+   * The web app's origin, never with a trailing slash (#319). Throws, naming
+   * the variable, when it is unset.
+   */
+  get webOrigin(): string {
+    const url = getEnv().FRONTEND_URL;
+    if (!url) throw new Error('The web app is not configured: set FRONTEND_URL.');
+    return new URL(url).origin;
   },
 
   get gemini() {

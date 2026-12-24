@@ -936,6 +936,12 @@ describe('the deployment guide names every variable the new code requires', () =
     expect(runbook.slice(runbook.indexOf('## 1. '), runbook.indexOf('## 2. '))).toContain(`\`${name}`);
   });
 
+  it('backend gets FRONTEND_URL, and neither document says the contract PR removes it (#319)', () => {
+    expect(backend).toContain('| `FRONTEND_URL` |');
+    expect(backend).toContain('`FRONTEND_URL` stays for good');
+    expect(runbook).toContain('`FRONTEND_URL` for good');
+  });
+
   it('auth gets every required variable of its env schema', () => {
     for (const name of authVars) expect(auth, name).toContain(`| \`${name}\` |`);
   });
