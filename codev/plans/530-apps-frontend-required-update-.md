@@ -33,6 +33,10 @@ the minimum is not above the latest, `update_available` is also true, so the ord
 stands, because an API being worked on is likely to stop answering, and clearing on failure would drop
 people into a broken app. Nothing is stored, so a restart with a failing check opens the app normally.
 
+If the API then stops answering altogether, the maintenance screen stays for the rest of that session. So
+it has a visible **"Try again"** button that runs the check at once, showing that it is busy meanwhile.
+If that check fails too, the screen stays.
+
 ### What is shown
 
 Order: maintenance, then required update, then the notice (the released app also puts maintenance
@@ -40,7 +44,7 @@ first).
 
 | Answer | Shown |
 |---|---|
-| `maintenance_mode` | Maintenance screen. Asks again every 30 s while the app is in the foreground, and on each return to it; clears on the first answer with the flag off |
+| `maintenance_mode` | Maintenance screen. Asks again every 30 s while the app is in the foreground, on each return to it, and at once on "Try again"; clears on the first answer with the flag off |
 | `force_update_required` | Blocking screen with one button, to the store |
 | `update_available` | A card at the top of the app with "Update" and "Later" |
 
@@ -57,16 +61,32 @@ presented above any `zIndex`, and one opened later would also land above a cover
 a gate renders *either* the app *or* the screen. With the app unmounted there is no sheet, terms card
 or toast left to be on top.
 
-- **The gate** goes inside `RouteAuthProvider`, in `app/_layout.tsx`, around its `{children}`. Everything
-  484 adds to the root (its `UnderCover`, its `TermsStepHost` at `zIndex: 500`) and the toasts at 1000
-  are below that point, so they unmount too. Nothing of 484's is imported. `AuthProvider` stays mounted,
-  so the session and a refresh in flight are untouched.
+- **The gate** is one self-contained component that takes `children`. It goes in `RootLayout`, directly
+  inside the auth provider and around everything else in it: `<AppCheckGate>`, the existing children,
+  `</AppCheckGate>`, plus the import. 484's `UnderCover`, its `TermsStepHost` (`zIndex: 500`) and the
+  toasts (1000) are all inside that provider, so they unmount too. Nothing of 484's is imported. The auth
+  provider stays mounted, so the session and a refresh in flight are untouched.
 - **The notice** must stay *under* the terms card, so it cannot be a toast (1000). It is its own card
   inside `AppFrame`, at `zIndex: 26`: over the page (at most 25), under the open rail (29-30). 484 wraps
   `AppFrame` in its `UnderCover`, so its card covers the notice and hides it from screen readers.
-- **The edit to `app/_layout.tsx`** is two imports, the gate around `{children}` in `RouteAuthProvider`,
-  and one line in `AppFrame`. 484's draft edits neither function, only the imports and the body of
-  `RootLayout`. I touch none of the other files on the brief's list.
+- **A small conflict with 484 in `RootLayout` is expected.** 484 is reworking the same block: its current
+  work replaces `RouteAuthProvider` with `AuthProvider` there. The gate's lines fit either version.
+  Whoever merges second resolves it and re-runs both layout tests (484's and
+  `components/AppCheckGate.layout.test.ts`). The other line of mine is the notice in `AppFrame`. I touch
+  none of the other files on the brief's list.
+
+**Nothing is sent from an app that was unmounted.** The rule: when a blocking screen takes over, that is
+announced exactly once, before the app unmounts. `lib/app-check/state.ts` exposes it as
+`onAppBlocked(listener)`. It fires once per change from app to blocking screen: not on each poll, and not
+when maintenance turns into a required update. It fires again only if the app came back in between.
+Nothing listens to it today. 484 will hold a waiting question in a module store that outlives the
+unmount, so the second to merge adds one line there, hanging 484's `dropQuestion` on it.
+
+**The app shows first, then may be replaced.** Because the check never delays the first screen, a person
+who is to be blocked sees the app briefly. An answer can take effect for at most 5 seconds after its
+check starts, the timeout; the same holds on a return from the background. If that check fails, the app
+stays up until a later check succeeds. Nothing typed or waiting to be sent in that window is carried over
+to after the screen. A question that had already reached the server is not recalled.
 
 **Cost:** a draft in the composer is lost when a blocking screen appears, and an answer being streamed
 leaves the screen. Clearing maintenance may also return the reader to the home screen instead of the
@@ -135,19 +155,22 @@ New, in `apps/frontend`:
 
 Changed, in `apps/frontend`:
 
-- `app/_layout.tsx`: the few lines above
+- `app/_layout.tsx`: the gate in `RootLayout`, the notice in `AppFrame`, and their imports
 - `package.json`: `expo-application` `~58.1.2`, the version Expo SDK 58 names. `expo-constants` does not
   serve: its Android build number is deprecated in favour of this package. The released app uses it too
 - `tests/native-lazy-imports.test.ts`: add `expo-application`; the lazy-load count goes from 4 to 5
-- `locales/en/common.json`, then `common.json` and `_provenance.json` in the other seven languages and
-  `locales/review/*.md`, through `scripts/i18n-sync.mjs`. New strings are translated and marked `draft`,
-  starting from the released app's wording where it has one (its maintenance text is English only)
+- `locales/en/common.json` by hand, then the other seven languages. `scripts/i18n-sync.mjs` adds the new
+  keys to each `common.json` and marks them `draft` in `_provenance.json`. I replace its English
+  placeholders with translations, still `draft`, starting from the released app's wording where it has one
+  (its maintenance text is English only). Then `scripts/i18n-review.mjs <lang>` regenerates each review
+  sheet, `locales/review/<lang>.md`; none is edited by hand. "Try again" already exists
+  (`common:tryAgain`)
 - `README.md`: the check, the build number rule, and how to raise the minimum
 
-Outside `apps/frontend`, **for approval with this plan**:
+Outside `apps/frontend`:
 
-- `pnpm-lock.yaml`: the new dependency
-- `RELEASE.md`, "Native builds and updates": two or three lines saying to raise a minimum only after the
+- `pnpm-lock.yaml`: the new dependency (agreed by the app architect)
+- `RELEASE.md`, "Native builds and updates" (**waiting for the main architect's yes**): two or three lines saying to raise a minimum only after the
   build is live in that store, and to check it is not above that build. Without this an operator can lock
   everyone out with nothing to update to
 - `codev/resources/arch.md` in the review phase
@@ -165,7 +188,8 @@ release is.
   covers the configuration; the first `production-internal` build should be checked once against it.
 - **Risk: load.** One small request per foreground, two a minute per phone during maintenance. The API's
   per-IP cap defaults to 600 a minute; a 429 is a failed check and is ignored.
-- **Risk: 484 lands first or second.** Whoever is second re-runs both sets of layout tests. I will test
+- **Risk: 484 lands first or second.** Handled as above: a small conflict, both layout tests re-run, and
+  one line for the waiting question. I will test
   the gate against a stand-in cover at `zIndex: 500` and an open `Sheet`.
 - **Alternative: cover the app with a `Modal` or iOS `FullWindowOverlay`.** Keeps the draft and the
   place, but a sheet presented later goes above it. Rejected: it cannot guarantee the brief's point 2.
@@ -184,8 +208,9 @@ release is.
 | Network error, 5 s timeout (stalled headers, stalled body), 400, 429, 500, malformed JSON, missing or non-boolean field, no build number: each shows nothing | `lib/app-check/check.test.ts` |
 | Order of the three answers; version answers ignored on `development`, `preview`, empty and unreadable channels, maintenance still obeyed | `lib/app-check/check.test.ts` |
 | `eas.json`: `production` and `production-internal` carry the channel; the others do not | `lib/app-check/channels.test.ts` |
-| Asks at start and on background to active, not on inactive to active; polls only during maintenance and only in the foreground; clears by itself; a failed poll keeps the screen; a late old answer is dropped; web asks nothing | `hooks/useAppCheck.test.tsx` |
+| Asks at start and on background to active, not on inactive to active; polls only during maintenance and only in the foreground; clears by itself; a failed poll keeps the screen; a late old answer is dropped; "Try again" asks at once; web asks nothing | `hooks/useAppCheck.test.tsx` |
 | Maintenance and required update unmount the app, an open `Sheet` and a `zIndex: 500` cover; a pending or failed check leaves the app up | `components/AppCheckGate.test.tsx` |
+| `onAppBlocked` fires once per takeover, before the app unmounts; not on polls or a change of blocking screen; again after the app returned; never on a failed check | `components/AppCheckGate.test.tsx` |
 | Notice can be dismissed, stays dismissed for that start, and sits below 500 | `components/UpdateNotice.test.tsx` |
 | Store link per platform, and the fallback | `lib/app-check/store-link.test.ts` |
 | Gate placement in the root layout, read from source | `components/AppCheckGate.layout.test.ts` |
@@ -203,7 +228,7 @@ runs (or a small stand-in server if the API will not start without its database)
 On an iOS Simulator of my own, then the shared Android emulator once you have booked it for me:
 
 1. No flags: the app opens normally.
-2. Maintenance on: the screen appears; turn it off and it clears untouched within 30 s.
+2. Maintenance on: the screen appears; turn it off and it clears untouched within 30 s, and at once with "Try again".
 3. Minimum above the build: blocked; Android's back button leaves the app; the store link opens.
 4. Same, with a sheet open when the answer arrives: the sheet goes and the screen stands.
 5. Latest above the build: the notice, dismissed, stays away after background and foreground.
@@ -220,4 +245,4 @@ the owner to check at `dev-approval`.
 1. The blocking screens replace the app, at the cost of an unsent draft.
 2. A failed check keeps a screen that is already up, instead of clearing it.
 3. The update notice returns once per app start.
-4. The `RELEASE.md` lines, and who runs the two EAS commands.
+4. Someone signed in to EAS runs the two commands above, before the first store release.
