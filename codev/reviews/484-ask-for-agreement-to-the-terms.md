@@ -172,6 +172,8 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 - **The first test of the first-request race was itself flaky.** It raced new accounts until the email failure had happened five times in 500. How often it happens depends on the machine: 186 of 500 in the first measurement, but only three or four of 500 on a quiet machine, where the test then failed with the fix in place. Rerunning it for the PR review showed this. The replacement forces the failure: the email is held under another id until the insert has failed on it, and that row then becomes the account's own.
 - **The replacement was seen to fail without the fix.** With the three new lines of `resolve-user.ts` removed, the forced test failed in all three runs. With them back it passed in every run. The first version had also been seen to fail without them.
 
+- **CI's `api` job failed with every test passing.** Both new Postgres test files dropped their database `WITH (FORCE)` right after `pool.end()`, which returns before its connections have closed. On a slow runner Postgres then killed those connections, and each was an uncaught error. A plain `DROP DATABASE` waits up to five seconds for them. It did not show in 15 local runs; with the close delayed on purpose, `FORCE` gave the same error on all four connections and the plain drop gave none.
+
 ### What Would Be Done Differently
 
 - Repeat a race test on a quiet machine before trusting it, and force the interleaving rather than count on chance.
@@ -208,6 +210,9 @@ All are in a new section of `lessons-learned.md`, "Agreement to the terms (issue
   - Came from: something that went wrong
 - Routed: cold — phone automation — [From 484] An empty accessibility tree may be a system prompt, and a failed `uiautomator` dump leaves the old file.
   - Applies when: driving a phone from a script; does not apply when: testing by hand.
+  - Came from: something that went wrong
+- Routed: cold — test databases — [From 484] `pool.end()` in `pg` returns before its connections have closed.
+  - Applies when: a test makes and drops its own database; does not apply when: it uses a shared one.
   - Came from: something that went wrong
 - Routed: cold — race tests — [From 484] A race test that waits for chance is a flaky test.
   - Applies when: the interleaving has no lock to hold; does not apply when: a held transaction already orders it.

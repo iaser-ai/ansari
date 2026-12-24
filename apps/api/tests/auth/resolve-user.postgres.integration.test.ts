@@ -106,7 +106,9 @@ describe.skipIf(!POSTGRES_TEST_URL)('first use with concurrent PostgreSQL connec
     h.db = null;
     if (pool) await pool.end();
     if (server) {
-      await server.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      // `end()` returns before its connections have closed. A plain DROP waits
+      // for them; FORCE would kill them, which is an uncaught error here.
+      await server.query(`DROP DATABASE IF EXISTS ${database}`);
       await server.end();
     }
   });
