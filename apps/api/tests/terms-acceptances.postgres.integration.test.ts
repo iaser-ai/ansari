@@ -22,6 +22,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@/db/schema';
 import { recordAcceptance } from '@/lib/db/terms-acceptances';
 import { insertAppUserRow } from '@/lib/db/users';
+import { CURRENT_TERMS } from '@/lib/terms/version';
+import { POST } from '../src/app/api/v2/terms/acceptance/route';
+import { newKey, setApiEnv, signToken, startJwksServer } from './auth/helpers';
+import { jsonRequest } from './failure-answers/harness';
 
 const POSTGRES_TEST_URL = process.env.POSTGRES_TEST_URL;
 const DRIZZLE_DIR = fileURLToPath(new URL('../drizzle/', import.meta.url));
@@ -161,6 +165,34 @@ describe.skipIf(!POSTGRES_TEST_URL)('terms acceptances with concurrent PostgreSQ
 
     expect(await acceptance).toBeNull();
     expect(await rows(userId)).toEqual([]);
+  });
+
+  it('the deletion commits first, through the POST route: 401, not 500, and no row', async () => {
+    const key = await newKey();
+    const jwks = await startJwksServer([key]);
+    try {
+      setApiEnv(jwks.url);
+      const userId = await createUser();
+      const jwt = await signToken({ key, sub: userId });
+      const deletion = await holdOpen((client) => client.query('DELETE FROM users WHERE id = $1', [userId]));
+      const answer = POST(
+        jsonRequest(
+          '/api/v2/terms/acceptance',
+          'POST',
+          { version: CURRENT_TERMS.version },
+          { Authorization: `Bearer ${jwt}` }
+        )
+      );
+      // Blocked on the insert: the route has already found the account.
+      await untilOneIsBlocked().finally(() => deletion.finish('COMMIT'));
+
+      const response = await answer;
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ detail: 'Token not found or expired' });
+      expect(await rows(userId)).toEqual([]);
+    } finally {
+      await jwks.stop();
+    }
   });
 
   it('the acceptance commits first: it succeeds, and the deletion then removes the row', async () => {

@@ -65,3 +65,12 @@
   fail it. It imports from two other apps, so `repo-scans`' cached typecheck now hashes those two files.
 - `RELEASE.md` has the method for generating before the contract PR, and a section for this release.
 - For later: #468 also edits `constants/legal.ts`, so a merge of `develop` is expected there.
+
+## Phase 2, 2026-12-24
+
+- `GET` and `POST /api/v2/terms/acceptance` are in, with their two failure texts and places.
+- The route tests use the real `apps/auth`, real JWTs and the migrated schema. The database failure is
+  made by renaming the table away, which is what code deployed before its migration would meet.
+- The deletion-first race also runs through the POST handler on a real Postgres: 401, not 500, no row.
+- Only the route and its helper name the table. The frozen contract suite passes unedited.
+- Fixed in passing: `apps/api/README.md` listed the preferences route as `GET/POST`; it is `GET/PUT`.

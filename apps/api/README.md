@@ -21,7 +21,8 @@ Responses stream over SSE, threads and messages persist to Postgres, and the sea
 | Auth & users | `POST /api/v2/users/register`, `login`, `logout`, `refresh_token`, `GET /api/v2/users/me`, password reset (`request_password_reset`, `reset_password`) |
 | Chat | `POST /api/v2/threads` (create), `POST /api/v2/threads/{id}` (send message, SSE stream), `POST /api/v2/chat/complete` (non-streaming for WhatsApp), thread naming, sharing |
 | Sources | `GET /api/v2/threads/{id}/documents` (owner-scoped, derived from stored tool records), `GET /api/v2/share/{id}/documents` (public, from the share snapshot): citable sources per answer, joined to the matching GET's `messages` by `message_index` |
-| Feedback & prefs | `POST /api/v2/feedback`, `GET/POST /api/v2/preferences` |
+| Feedback & prefs | `POST /api/v2/feedback`, `GET/PUT /api/v2/preferences` |
+| Terms | `GET /api/v2/terms/acceptance` (has the caller agreed to the current terms), `POST` with `{ "version": "<the version shown>" }` (record it; `409` if the terms have changed since). Recorded, not enforced: no other route reads it |
 | App support | `GET /api/v2/app-check` (version/maintenance gate) |
 | OpenAI-compat | `POST /api/v1/chat/completions` (for API clients such as evaluation harnesses; requires an `api` service key as `Authorization: Bearer <key>`, one per client, verified at apps/auth on every request, see `docs/self-hosting.md`) |
 | MCP-style | `POST /api/v2/mcp-complete` (stateless completion for AI-skill integrations; requires an `ansari-mcp` service key as `Authorization: Bearer <key>`, verified at apps/auth, see `docs/self-hosting.md`) |
