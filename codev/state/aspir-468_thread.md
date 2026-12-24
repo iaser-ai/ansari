@@ -22,3 +22,8 @@
 - Stopped before code: the exact Dockerfile and workflow lines are with the architect.
 - Plan review done; one revision. The best catch: the `maps` stage did not declare the DSN, so an upload could have been skipped in silence. It is declared now, and the script fails if the two stages disagree.
 - The architects lifted the stop. The phones are issue #534. The image build on `review/468-image` is agreed, on terms.
+
+## Implement
+
+- Phase 1, the allowlist: done. The repo scans caught two things my scoped runs did not cover (a platform variable's name in a test, an English sentence in a list). `apps/repo-scans` is now part of my scoped runs.
+- Phase 2, web reporting: the byte-level tests found two leaks that `beforeSend` cannot stop. (1) In Chrome a stack starts with the message, and the SDK parses a message line that looks like a frame, so text could leave as a function name. The message is cut off first. (2) When the SDK's own pipeline throws, it sends that error without calling `beforeSend`. The transport now drops any event the scrub did not produce. Each has a control test that shows the leak without the guard.

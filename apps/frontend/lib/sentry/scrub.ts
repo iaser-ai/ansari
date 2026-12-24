@@ -1,4 +1,4 @@
-import { matching, read, safeName, safeValue } from './fields';
+import { causes, matching, read, safeName, safeValue } from './fields';
 import { ROUTES } from './route';
 
 /**
@@ -18,7 +18,7 @@ type Fields = Record<string, unknown>;
 export type ScrubPlatform = 'web' | 'native';
 
 /** The SDK follows at most this many errors through `cause`. */
-const MAX_EXCEPTIONS = 5;
+export const MAX_EXCEPTIONS = 5;
 const MAX_FRAMES = 100;
 const MAX_IMAGES = 1000;
 
@@ -112,21 +112,11 @@ function mechanism(input: unknown): Fields | undefined {
   return only({ type, handled: flag(read(input, 'handled')), meta });
 }
 
-/** The error that was thrown, then its causes. */
-function chain(error: unknown): unknown[] {
-  const errors: unknown[] = [];
-  for (let next = error; next !== undefined && next !== null && errors.length < MAX_EXCEPTIONS; next = read(next, 'cause')) {
-    if (errors.includes(next)) break;
-    errors.push(next);
-  }
-  return errors;
-}
-
 function exceptions(event: unknown, hint: unknown, platform: ScrubPlatform): Fields[] {
   const values = list(read(read(event, 'exception'), 'values')).slice(-MAX_EXCEPTIONS);
   // The SDK copies neither `code` nor `status`, so they come from the errors
   // themselves. It lists the causes first and the thrown error last.
-  const errors = chain(read(hint, 'originalException'));
+  const errors = causes(read(hint, 'originalException'), MAX_EXCEPTIONS);
   return values.map((input, index) => {
     const type = safeName(read(input, 'type'));
     const error = errors[values.length - 1 - index];

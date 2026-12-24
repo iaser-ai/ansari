@@ -1,4 +1,4 @@
-import { read, safeName, safeValue } from './fields';
+import { framesOf, read, safeName, safeValue } from './fields';
 
 /** The same failure is reported once in this long. */
 export const REPEAT_WINDOW_MS = 60_000;
@@ -13,14 +13,10 @@ const PLACE = /:\d+:\d+\)?$/;
  * memory only, never sent.
  */
 export function failureKey(error: unknown): string {
-  const stack = read(error, 'stack');
-  const message = read(error, 'message');
-  // The message comes first in V8 and Hermes and may itself look like a place.
-  const text = typeof stack === 'string' ? stack : '';
-  const at = typeof message === 'string' && message ? text.indexOf(message) : -1;
-  const frames = at >= 0 ? text.slice(at + (message as string).length) : text;
-  const top = frames.split('\n').find((line) => PLACE.test(line)) ?? '';
-  return [safeName(read(error, 'name')), safeValue(error) ?? '', top.trim()].join('|');
+  const top = framesOf(error)
+    .split('\n')
+    .find((line) => PLACE.test(line));
+  return [safeName(read(error, 'name')), safeValue(error) ?? '', top?.trim() ?? ''].join('|');
 }
 
 /**

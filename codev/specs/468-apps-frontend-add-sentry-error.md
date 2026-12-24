@@ -61,6 +61,7 @@ The rule is an **allowlist**: the outgoing event is rebuilt from the fields belo
 Rules within it:
 
 1. **No message is ever sent.** An exception's value is its code, or empty. Engines quote content in messages: a `JSON.parse` failure quotes the text it was parsing. The event's own message, transaction name and fingerprint are left out too.
+   Chrome and Hermes also put the message at the start of the stack, where a line of it can look like a frame and be parsed as one; the message is cut off before the stack is parsed.
 2. **A code must be on a narrow shape**: a whole number from 100 to 599 (an HTTP status); `^[A-Z][A-Z0-9_]{1,39}$`; an entry of a short fixed list for libraries with other shapes; or `React #<number>` for a minified React error, whose own text can carry page text. Anything else is left out. This app has a `code` property holding Apple's authorization code, so a wider shape would leak it.
 3. **A type name must be known**: a fixed list (`UnhandledRejection`, signal and Mach exception names, and similar), or letters and digits, at most 64, ending in `Error` or `Exception`. Otherwise it is `Error`.
 4. **No page address (web).** A frame's or image's file is kept only when it is one of the app's own bundle files, without query or fragment. Any other address becomes `<page>`; an error in an inline script would otherwise name `/share/<id>` or `/auth/apple?code=…`. Frames and images go through the same mapping, so they still match each other.
@@ -69,7 +70,7 @@ Rules within it:
 7. **No breadcrumbs, user, installation id, request, extra data or component stack.** Breadcrumbs are off at the source, and the allowlist also leaves them out.
 8. **Nothing is sent if the scrub fails**, in JavaScript or in native code: the event is dropped.
 
-**Around the event.** An envelope holds one item, of type `event`. No attachment, session, transaction, client report or other item type is sent. Its headers hold only the event id, send time, SDK name and version, and a trace context limited to a random trace id, the release, the environment and the public key of the DSN.
+**Around the event.** An envelope holds one item, of type `event`. No attachment, session, transaction, client report or other item type is sent. Its headers hold only the event id, the send time, and the SDK's name, version and the setting that tells Sentry not to infer an IP address. This is enforced where the envelope is sent, not only in `beforeSend`: the SDK sends an error of its own pipeline without calling `beforeSend`, and adds to an event after it.
 
 Sentry necessarily sees the connecting IP address and the browser's own `User-Agent` header, as any server does, and derives the browser's name and version from the second. The SDK is told not to infer one, and the project setting that prevents storing it is on the owner's list.
 

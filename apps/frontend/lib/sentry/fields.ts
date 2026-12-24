@@ -59,3 +59,37 @@ export function safeValue(error: unknown): string | undefined {
   const react = typeof message === 'string' ? /^Minified React error #(\d{1,4});/.exec(message) : null;
   return react ? `React #${react[1]}` : undefined;
 }
+
+/** The first line of a stack in Safari and Firefox, which leave the message out: `run@https://…`. */
+const STARTS_WITH_FRAME = /^[^\s@]*@(?:[a-z][a-z-]*:\/\/|\[native code\]|\n|$)/;
+
+/**
+ * The frames of an error's stack, without its message. Chrome and Hermes put
+ * the message first, over as many lines as it has, and a line of it can look
+ * like a frame (`at What is zakat (x:1:2)`); a stack parser would then report
+ * that text as a function. A stack whose start is not understood, for one
+ * because the message was changed later, gives no frames.
+ */
+export function framesOf(error: unknown): string {
+  const stack = read(error, 'stack');
+  if (typeof stack !== 'string') return '';
+  if (STARTS_WITH_FRAME.test(stack)) return stack;
+  const message = read(error, 'message');
+  const firstLine = stack.split('\n', 1)[0];
+  if (typeof message !== 'string' || message === '') {
+    return /^[\w$.]*:? ?$/.test(firstLine) ? stack.slice(firstLine.length) : '';
+  }
+  // `TypeError: ` or a class's name may stand before the message, on its line.
+  const at = stack.indexOf(message);
+  return at >= 0 && at <= firstLine.length ? stack.slice(at + message.length) : '';
+}
+
+/** The error that was thrown, then its causes, at most `limit` of them. */
+export function causes(error: unknown, limit: number): unknown[] {
+  const errors: unknown[] = [];
+  for (let next = error; next !== undefined && next !== null && errors.length < limit; next = read(next, 'cause')) {
+    if (errors.includes(next)) break;
+    errors.push(next);
+  }
+  return errors;
+}
