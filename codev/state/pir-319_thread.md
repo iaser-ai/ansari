@@ -18,3 +18,7 @@
 - The share sheet's pending work lives in `lib/shareSheet.ts`, not in components, so one `closeShareSheet()` from anywhere also cancels a queued open or a queued share. That is what the terms card (#484) needs to call.
 - Mutation-checked the closing guards. One survived because the stand-in sheet stopped drawing at once, unlike the real one; the stand-in now draws while it leaves.
 - Real runs on the local pglite stack: Chrome (17 checks), Mobile Safari and the native app in the iOS Simulator, with link creation slowed to 10 s. The native run used an existing simulator build's native shell with this branch's JavaScript; no native dependency changed. Desktop Safari was not run: its automation is off on this Mac.
+- Full `porch check` passes (build and tests). Do not run `next dev` in this worktree at the same time: the build check rewrites `.next` underneath it and the dev server starts answering 400.
+- All seven draft languages checked at 320 px in Chrome: nothing cut off, Arabic and Urdu mirror, the address stays left to right.
+- When #484 has merged: add `closeShareSheet()` beside `closeMessageActions()` in the terms card, with a test, and rerun `scripts/i18n-review.mjs`.
+- Android: debug build made; the run waits for the shared emulator.
