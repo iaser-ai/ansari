@@ -52,6 +52,7 @@ import { t as translate, Trans, useT } from '@/lib/i18n';
 import { openEmail } from '@/lib/link';
 import { isTermsStepFreePath } from '@/lib/public-paths';
 import { heading } from '@/lib/semantics';
+import { closeShareSheet } from '@/lib/shareSheet';
 import { setTermsCovered } from '@/lib/termsCover';
 import { toast } from '@/lib/toast';
 
@@ -265,6 +266,9 @@ function Layer({ shown: wanted, ...card }: CardProps & { shown: boolean }) {
   useLayoutEffect(() => {
     if (!shown) return;
     setTermsCovered(true);
+    // A share sheet on its way out has the system's own panel waiting behind
+    // it (#319), which would open over the card.
+    closeShareSheet();
     return () => setTermsCovered(false);
   }, [shown]);
 

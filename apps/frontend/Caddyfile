@@ -18,6 +18,11 @@
 		respond `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Ansari</title></head><body><script>window.close()</script></body></html>` 200
 	}
 
+	# A shared conversation (#319) is public to whoever holds its link, not a
+	# search result. The header rather than robots.txt, which would also stop a
+	# chat app from fetching the page to preview it.
+	header /share/* X-Robots-Tag "noindex"
+
 	handle {
 		root * /usr/share/caddy
 		encode gzip

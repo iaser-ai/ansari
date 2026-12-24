@@ -96,6 +96,7 @@ import { TERMS } from '@/constants/legal';
 import { dropQuestion, mayAsk, takeMovedQuestion, type Question } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
+import { hostShareSheet, leaveShareSheet, openShareSheet, shareSheetExited } from '@/lib/shareSheet';
 import { getToasts, removeToast } from '@/lib/toast';
 import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
@@ -530,6 +531,27 @@ describe('the app behind it', () => {
     expect(document.activeElement).toBe(last);
     press('Tab');
     expect(document.activeElement).toBe(first);
+  });
+
+  it('a system panel waiting behind the share sheet does not open over the card', async () => {
+    const target = { kind: 'answer' as const, text: 'Alms.', threadId: 't1' };
+    const unhost = hostShareSheet('t1');
+    const panel = vi.fn();
+    const leave = () => {
+      openShareSheet(target);
+      leaveShareSheet(panel);
+    };
+    await start();
+    leave();
+    shareSheetExited();
+    expect(panel).toHaveBeenCalledTimes(1);
+
+    leave();
+    await click('ask');
+    expect(at('terms-card')).not.toBeNull();
+    shareSheetExited();
+    expect(panel).toHaveBeenCalledTimes(1);
+    unhost();
   });
 });
 

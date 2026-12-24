@@ -23,6 +23,7 @@ const AUTH_ENV = {
   AUTH_JWT_ISSUER: 'https://auth.askansari.ai',
   AUTH_JWT_AUDIENCE: 'ansari-api-boot-check-value',
   AUTH_LAYER_ORIGIN: 'https://api.askansari.ai',
+  FRONTEND_URL: 'https://askansari.ai',
 };
 const SERVER = { NODE_ENV: 'production', NEXT_RUNTIME: 'nodejs', ENVIRONMENT: 'production' } as const;
 
@@ -60,6 +61,16 @@ describe('validateEnvAtBoot', () => {
     } catch (err) {
       expect(String(err)).not.toContain(AUTH_ENV.AUTH_JWT_AUDIENCE);
     }
+  });
+
+  it.each([
+    ['unset', undefined, /FRONTEND_URL is required in production/],
+    ['given a path', 'https://askansari.ai/share', /FRONTEND_URL must be an http\(s\) origin/],
+  ])('a production boot with FRONTEND_URL %s throws, naming it (#319)', (_label, value, message) => {
+    process.env = { ...process.env, ...BASE_ENV, ...AUTH_ENV, ...SERVER };
+    if (value === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = value;
+    expect(() => validateEnvAtBoot()).toThrow(message);
   });
 
   it('a complete production env boots', () => {
