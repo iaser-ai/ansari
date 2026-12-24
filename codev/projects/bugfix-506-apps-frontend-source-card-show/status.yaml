@@ -1,7 +1,7 @@
 id: bugfix-506
 title: apps-frontend-source-card-show
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-24T05:09:11.099Z'
-updated_at: '2026-12-24T06:17:17.232Z'
-phase_since: '2026-12-24T05:23:10.388Z'
+updated_at: '2026-12-24T06:17:20.479Z'
+phase_since: '2026-12-24T06:17:20.479Z'
 pr_history:
   - phase: pr
     pr_number: 533
