@@ -31,6 +31,8 @@ const COMMIT = '0123456789abcdef0123456789abcdef01234567';
 const JS = '_expo/static/js/web';
 /** The agreed limit, compressed. */
 const MAX_SDK_BYTES = 220_000;
+/** Dependencies of the SDK that must not be in the site: they record or measure the page (metro.config.js). */
+const LEFT_OUT = /(?:^|[\\/])(?:@sentry[\\/](?:replay|replay-canvas|feedback)|web-vitals[\\/]dist)[\\/]/;
 const TIMEOUT_MS = 20_000;
 /** Long enough for a second, unwanted event to arrive. */
 const SETTLE_MS = 2_500;
@@ -356,6 +358,12 @@ function readEnvelope(body) {
   return { event, thrown: event.exception.values.at(-1), unexpected };
 }
 
+/** The files a bundle file was made from, as its map names them. */
+function sourcesOf(dist, name) {
+  const map = JSON.parse(readFileSync(join(dist, JS, `${name}.map`), 'utf8'));
+  return (map.sections ? map.sections.map((section) => section.map) : [map]).flatMap(({ sources }) => sources);
+}
+
 /** The original place of a frame, through the map of its own bundle file. */
 function original(dist, frame) {
   const map = JSON.parse(readFileSync(join(dist, `${new URL(frame.filename).pathname}.map`), 'utf8'));
@@ -416,6 +424,10 @@ async function main() {
     console.log('\nThe export');
     check('the DSN is in the build that has one, and in no other', built.source.includes(dsn) && !silent.source.includes(dsn));
     check('the SDK is not in the entry file', !built.source.includes('sentry.javascript'));
+    const sources = [built.entry, built.sdk].flatMap((name) => sourcesOf(dist, name));
+    check("the maps name the SDK's own files", sources.some((file) => /@sentry[\\/]browser[\\/]/.test(file)));
+    const recording = sources.filter((file) => LEFT_OUT.test(file));
+    check('no file of replay, feedback or web-vitals is in the bundle', recording.length === 0, recording.join(', '));
     const compressed = (name) => gzipSync(readFileSync(join(dist, JS, name))).length;
     const sdkBytes = compressed(built.sdk);
     check(`the SDK's file is at most ${MAX_SDK_BYTES} bytes, compressed`, sdkBytes <= MAX_SDK_BYTES, `${sdkBytes}`);
