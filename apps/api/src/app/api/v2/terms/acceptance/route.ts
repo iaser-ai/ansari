@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { getClientId } from '@/lib/attribution';
-import { requireUser } from '@/lib/auth/require-user';
+import { ACCOUNT_GONE_DETAIL, requireUser } from '@/lib/auth/require-user';
 import { getAcceptance, recordAcceptance } from '@/lib/db/terms-acceptances';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
@@ -79,7 +79,7 @@ export const POST = withReporting(PLACES.termsAcceptancePost, async function POS
     });
     if (!acceptedAt) {
       // The account was deleted while this ran: the answer requireUser gives one already gone.
-      return createErrorResponse('Token not found or expired', 401);
+      return createErrorResponse(ACCOUNT_GONE_DETAIL, 401);
     }
     return acceptanceAnswer(acceptedAt);
   } catch (error) {
