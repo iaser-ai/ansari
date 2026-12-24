@@ -5,9 +5,8 @@ then phones).
 
 **Seven choices belonged to the owner**, D1 to D7 under *Open Questions*. The owner decided them on
 2026-12-24 (ruling main-12): every recommendation was accepted except D3, where guests **are** asked.
-The rest of this spec follows the decisions, and
-marks where one shapes the text (for example "(D2)"). Asking guests raises five points that the plan
-settles for the owner; they are listed under D3.
+The rest of this spec follows the decisions, and marks where one shapes the text (for example "(D2)").
+Asking guests raises five points that the plan settles for the owner; they are listed under D3.
 
 ## Problem Statement
 

@@ -29,3 +29,17 @@
   too (D3); the other six went as recommended. The spec is updated wherever D3 shaped it. Five guest
   points go to the plan. `lib/auth/context.tsx` is not edited without telling the architect, because
   #535 changes how sessions and the guest start there.
+
+## Plan, 2026-12-24
+
+- Five phases: record and version, routes, app logic, card, platform check.
+- **Migration surprise.** `RELEASE.md` freezes app migrations until the contract PR, because the last
+  drizzle snapshot still holds the legacy columns. Tried in a scratch copy: a plain generate stops on a
+  rename prompt about `tokens`. Generating with the pre-cutover schema files put back temporarily
+  gives only the new table, and the contract PR still sees exactly its four drops. This needs the
+  architect's agreement.
+- The migration is `0013`, because #524 already uses `0012`.
+- The cover is a plain view, not a `Modal`, so the sign-in sheet can open above it on iOS.
+- Found while planning: the transport reads the token when it sends, so a 401 retry after an account
+  switch could record agreement for the wrong account. The plan aborts it and tests it.
+- No Android SDK on this machine; an Android build is asked for early.
