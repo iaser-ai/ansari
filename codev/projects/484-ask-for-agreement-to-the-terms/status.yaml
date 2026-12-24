@@ -1,9 +1,24 @@
 id: '484'
 title: ask-for-agreement-to-the-terms
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phase_1
+    title: The acceptance record and the terms version
+    status: in_progress
+  - id: phase_2
+    title: The two acceptance routes
+    status: pending
+  - id: phase_3
+    title: The app's agreement logic
+    status: pending
+  - id: phase_4
+    title: The agreement card over the app
+    status: pending
+  - id: phase_5
+    title: Platform check and docs
+    status: pending
+current_plan_phase: phase_1
 gates:
   spec-approval:
     status: approved
@@ -20,13 +35,15 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T06:15:49.359Z'
-phase_since: '2026-12-24T05:48:52.475Z'
+updated_at: '2026-12-24T06:15:49.696Z'
+phase_since: '2026-12-24T06:15:49.696Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
     acknowledged_at: '2026-12-24T05:49:37.628Z'
+  - boundary: enter:implement
+    offered_at: '2026-12-24T06:15:49.614Z'
