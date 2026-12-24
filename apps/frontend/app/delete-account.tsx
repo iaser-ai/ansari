@@ -66,12 +66,11 @@ export const APPLE_CHOICE_COPY: Record<ChoiceReason, { readonly retry: string; r
  * - signed in to a real account: what is deleted, then an explicit second
  *   step (no `confirm()` dialog: it is unreliable in the web shell);
  * - a guest, or nobody: a prompt to sign in to the account to delete. A
- *   guest has nothing of its own to delete and is re-provisioned anyway.
+ *   guest has no account of its own to delete.
  *
- * It is a public page (`isPublicPath`): a visitor with nothing stored (a
- * store reviewer, a mailed link) is not given a guest by opening it, so
- * while the session is still `loading` with nothing restored, the page
- * shows the sign-in prompt.
+ * It is a public page (`isPublicPath`), and often opened with nothing stored
+ * (a store reviewer, a mailed link), so while the session is still `loading`
+ * with nothing restored, the page shows the sign-in prompt.
  *
  * Deleting calls apps/api (`DELETE /api/v2/users/me`, with the JWT), which
  * removes the account at apps/auth too. When the account has an Apple identity
@@ -79,9 +78,9 @@ export const APPLE_CHOICE_COPY: Record<ChoiceReason, { readonly retry: string; r
  * person first confirms with Apple once more, and apps/auth disconnects Ansari
  * from that Apple ID before the unchanged delete (#466, S10). Every answer
  * has a rule (`lib/auth/delete-with-apple.ts`). The choices this page offers
- * when it stops short are to try again or to delete without disconnecting. On success the device returns to its
- * guest; this page keeps saying the account is gone rather than turning into
- * the sign-in prompt the guest would otherwise see.
+ * when it stops short are to try again or to delete without disconnecting. On success the device is signed
+ * out; this page keeps saying the account is gone rather than turning into the
+ * sign-in prompt.
  */
 export default function DeleteAccountScreen() {
   const colors = useColors();

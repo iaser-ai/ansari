@@ -92,8 +92,7 @@ describe('/delete-account for a visitor with no account of their own', () => {
   it.each([
     ['a guest', { status: 'signedIn', isGuest: true, session: { firstName: 'Welcome', lastName: 'Guest' } }],
     ['nobody (signed out)', { status: 'signedOut', isGuest: false, session: null }],
-    // A public page: a visitor with nothing stored is held at `loading`
-    // (no guest is provisioned for them) and must still get the prompt.
+    // A public page: it shows before the device's storage has been read.
     ['a fresh visitor (loading, nothing restored)', { status: 'loading', isGuest: false, session: null }],
   ] as const)('%s is asked to sign in, and offered no delete', async (_label, state) => {
     signedInAs(state as AuthState);

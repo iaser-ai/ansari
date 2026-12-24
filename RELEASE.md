@@ -683,8 +683,9 @@ production web image never does.
 ## The terms agreement release (#484)
 
 One additive migration of the **app database**, then `backend`, then the frontend. No new env var,
-no key to issue, no change to the auth database. The new app asks each account, guests included, to
-agree to the terms, and `backend` records it in `terms_acceptances`.
+no key to issue, no change to the auth database. The new app asks everyone to agree to the
+terms: a signed-in account at once, a visitor or a guest when they send a question. `backend` records it
+in `terms_acceptances`. Opening the app no longer makes a guest account; the first question does.
 
 **The migration goes on first, in each environment.** Staging deploys on every merge to
 `develop`, so apply it to staging **before the PR merges**, and to production before the promotion

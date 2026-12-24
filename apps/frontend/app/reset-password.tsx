@@ -26,7 +26,7 @@ type Outcome = 'form' | 'done' | 'invalid' | 'missing';
  * the web directly and on native through the `ansarichat` scheme. The path
  * and the `token` query are fixed by apps/auth's email and by the released
  * app, which link here; neither may change. It is a public page
- * (`isPublicPath`): opening it never provisions a guest.
+ * (`isPublicPath`): nobody has to be signed in.
  *
  * The token is a credential and never sits in a URL once the app has it
  * (`lib/auth/reset-token.ts`): on the web the app entry moves it into memory

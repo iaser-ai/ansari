@@ -44,38 +44,43 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   (`credentials: 'omit'` on every request); the JWT is attached only to
   `apps/api` requests. A 401 from `apps/api` mints a new JWT from the session
   (single-flight); only a 401 from `/token` signs the device out.
-- **Accountless by default, via an auto-provisioned guest.** `apps/api` has
-  no true-anonymous path — every thread call needs a bearer token — so on
-  first launch (nothing stored) `AuthProvider` silently registers a throwaway
-  guest account and caches its credentials; after logging out of a real
-  account it drops straight back to that guest. A stored guest is replaced
-  only when apps/auth refuses its credentials (401); a rate limit, an outage
-  or no network keeps it and surfaces an error. The reader never sees an auth
-  screen unless they choose to: "Log in" in the sidebar / the desktop account
-  corner raises the sign-in sheet as an optional upgrade, and a real account's name + "Log
-  out" then shows in the rail colophon. (Every fresh browser/device mints one
-  persistent staging account; see `lib/auth/guest.ts`.)
-- **The agreement step (#484).** Each account, guests included, is asked once
-  to agree to the current terms: `components/TermsStep.tsx` covers the app
-  with one card, and `apps/api` keeps the record. "I agree" sends the version
-  this build carries (`TERMS.effectiveDate`), so a build with older terms is
-  never asked to agree to newer ones. The step fails open: if the status cannot
-  be read, or two tries to record fail, the app opens and the next check asks
-  again. The card does not cover `/terms`, `/privacy`, shared conversations or
-  the password-reset and account-deletion pages (`lib/public-paths.ts`). While it is up,
-  the app stays mounted but out of reach (`components/UnderCover.tsx`), so a
-  typed question is kept, and no `Sheet` presents unless it is marked
-  `aboveCover` (only the sign-in sheet is).
+- **No account until a question is asked (#484).** Opening the app makes no
+  account and, with nothing stored, no request that needs one. Signed out is a
+  state it can stay in: after a log-out, a deletion or an ended session too.
+  `apps/api` has no anonymous path, so the first question brings the agreement
+  card, and "I agree" makes the device's guest. That is the only place that
+  signs one up. The guest's credentials stay on the device. It is signed back in
+  to in the background at launch, and when a question is asked with nobody signed
+  in; that is a sign-in only. They are forgotten only when `apps/auth` refuses
+  them (401); an outage or no network keeps them. A guest never replaces someone
+  who has signed in, or started to. "Log in" in the rail or the desktop account
+  corner opens the sign-in sheet; a real account's name and "Log out" then show
+  there. See `lib/auth/context.tsx`.
+- **The agreement step (#484).** Everyone is asked once to agree to the current
+  terms, and `apps/api` keeps the record. A signed-in account is asked at once
+  and cannot dismiss the card. A visitor or a guest is asked when they send a
+  question, and can choose "Not now". `components/TermsStep.tsx` covers the app
+  with one card; `lib/askGate.ts` holds the question meanwhile, and every way of
+  asking goes through its `mayAsk`. A question goes only from the account its
+  wait ended with; otherwise it stays in the composer. "I agree" sends the
+  version this build carries (`TERMS.effectiveDate`), so a build with older terms
+  is never asked to agree to newer ones. The step fails open: if the status
+  cannot be read, or two tries to record fail, the question goes and the next one
+  asks again. The card does not cover `/terms`, `/privacy`, shared conversations
+  or the password-reset and account-deletion pages (`lib/public-paths.ts`). While
+  it is up, the app stays mounted but out of reach (`components/UnderCover.tsx`),
+  and no `Sheet` presents unless it is marked `aboveCover` (only the sign-in
+  sheet is).
 - Chat streams incrementally: `app/chat/[id].tsx` drives
   `lib/chat-reconcile.ts` / `lib/chat-trace.ts` — a synthetic in-progress
   bubble renders `text` deltas and a live retrieval trace, then hands off to
   the persisted message on `done` with no flicker.
 
-The walk to verify: open a fresh browser (auto-guest, no auth screen) → agree
-to the terms → ask a question → the answer streams in → open a past thread from the sidebar →
-register from "Log in" → agree again, as the new account → the guest's questions are replaced by the new
-account's → log out → back to the guest → log back in → the account's thread
-is there.
+The walk to verify: open a fresh browser (no card, no auth screen, no request) → ask a
+question → the card → "Not now" and the question is still there → send it again and agree →
+the answer streams in → open it from the sidebar → sign up from "Log in" → the card again, for the
+new account → the guest's questions are replaced by the new account's → log out → signed out, no card →
+ask: it goes from the device's guest, with no card → log back in → the account's thread is there.
 
 ## Development
 
@@ -205,14 +210,17 @@ still pass — they don't depend on anything this port changed.
 ## Auth & token storage
 
 `lib/auth/` (secure token store, session context with refresh-on-401, guest
-login) is mounted by `app/_layout.tsx`'s `<AuthProvider>`. On startup with no
-stored session it auto-provisions a guest (see "Current state" above); the
-sign-in sheet (`components/AuthSheet.tsx`) is an optional upgrade
-to a real account. Tokens are held in `expo-secure-store` on native and
-`localStorage` on web; a 401 mid-request triggers one single-flight refresh,
-and a failed refresh drops back to the device's guest identity. The guest's
-email + password persist across logout (`store.ts`) so a device keeps one
-guest account rather than minting a new staging user each time. See
+sign-up and sign-in) is mounted by `app/_layout.tsx`'s `<AuthProvider>`. Launch waits
+for the device's storage and never for the network. With no stored session the
+app is signed out, and a stored guest is signed back in to in the background (see
+"Current state" above); the sign-in sheet (`components/AuthSheet.tsx`) is how a
+real account comes in. Tokens are held in `expo-secure-store` on native and
+`localStorage` on web; a 401 mid-request triggers one single-flight refresh. If
+that finds the session dead, a guest is signed back in to, once, and its
+conversation stays on the page meanwhile; a real account is signed out. Every
+save and clear of the session goes through one queue, so a guest that arrives
+late never overwrites a log-in. The guest's email + password persist across
+log-out (`store.ts`), so a device keeps one guest account. See
 `lib/auth/context.tsx` and its tests.
 
 ## Source + SHA
@@ -307,7 +315,8 @@ apps/frontend/
   hooks/                     fonts, keyboard, color scheme, sidebar/source-panel state
   lib/                       design helpers (ambientNight, hijri, haptics, toast, ...)
   lib/api/                   the apps/api adapter (imported from screens as @/lib/api)
-  lib/auth/                  token store, session context, auth API, guest login
+  lib/auth/                  token store, session context, auth API, guest accounts
+  lib/askGate.ts             the one question that waits for an account and its agreement
   lib/chat-reconcile.ts,     the PIR #65 streaming reconciler, wired into
   lib/chat-trace.ts          app/chat/[id].tsx
   lib/document-citations.ts  apps/api /threads/{id}/documents (spec 168) → Citation[], resolving the model's [N] markers

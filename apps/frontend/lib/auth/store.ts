@@ -187,7 +187,7 @@ export async function loadGuestCredentials(): Promise<GuestCredentials | null> {
       return { email: parsed.email, password: parsed.password };
     }
   } catch {
-    // corrupt blob → treat as absent so a fresh guest is minted
+    // corrupt blob → treat as absent: the next "I agree" makes a new guest
   }
   return null;
 }

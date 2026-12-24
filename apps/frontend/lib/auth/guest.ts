@@ -1,8 +1,8 @@
 import type { RegisterInput } from './api';
 
 /**
- * Guest sessions: register a throwaway account with random credentials, matching
- * the main app's "Continue as guest" behaviour, e.g.
+ * Guest accounts: the throwaway account a visitor is given when they agree to the
+ * terms to ask their first question (#484), with random credentials, e.g.
  *   { email: "guest_12nWBkHpsf@ansari.chat", password: "…", first_name: "Welcome",
  *     last_name: "Guest", register_to_mail_list: false }
  *
@@ -11,9 +11,9 @@ import type { RegisterInput } from './api';
  * strength check (score ≥ 3) with room to spare — length ≥ 12 plus one each of
  * lower/upper/digit/symbol, and never one of the patterns the check penalises.
  *
- * NOTE ON PERSISTENCE: each registration creates a REAL, PERSISTENT staging
- * account. To avoid minting a new one on every tap, the credentials are stored
- * on-device and reused (see `store.ts` + `context.ts` `loginAsGuest`).
+ * NOTE ON PERSISTENCE: each registration creates a REAL, PERSISTENT account. A
+ * device keeps one: its credentials are stored there and used again (see
+ * `store.ts`, and `loginAsGuest` and `resumeGuest` in `context.tsx`).
  *
  * Randomness uses `crypto.getRandomValues` when present (web, and native with a
  * polyfill) and falls back to `Math.random` — adequate for a disposable guest
