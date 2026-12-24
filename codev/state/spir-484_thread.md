@@ -21,3 +21,7 @@
   would make that split in `apps/frontend/constants/legal.ts` itself. The terms version stays
   `2026-10-06`. The version check here reads the terms' own date (`TERMS.effectiveDate`), never the
   shared `EFFECTIVE_DATE` constant, so it holds before and after the split.
+- UX direction from the user, 2026-12-24, with the spec at its gate: a short centred card (title, one
+  sentence linking the terms and the Privacy Policy, "I agree", log out, contact line) instead of
+  the full terms on the step. The spec's step, D7 and criteria are revised to it. The sentence also
+  covers being 18 or older and the Privacy Policy; the row still stores the terms version only.

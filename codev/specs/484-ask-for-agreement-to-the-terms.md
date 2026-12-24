@@ -41,8 +41,8 @@ bound by terms they were never shown.
 ## Desired State
 
 **For a person.** After signing in to the new app by any route, or opening it already signed in,
-someone who has not agreed to the current terms sees one full-screen step: the terms, an "I agree"
-button, and a way to log out. Agreeing removes the step, and that account is not asked again, on any
+someone who has not agreed to the current terms sees one step that covers the app: a short card with
+a sentence linking to the terms and the Privacy Policy, an "I agree" button, and a way to log out. Agreeing removes the step, and that account is not asked again, on any
 device, until the terms version changes. Guests are not asked (D3).
 
 **For Ansari.** One row per account per version says which terms version was agreed to, when, and
@@ -140,13 +140,19 @@ across a version change is asked at its next load.
 the terms this build of the app carries.
 
 **What it is.** An opaque, full-screen layer over the whole app, including any drawer, menu or sheet
-that was open, with:
+that was open. On it is a single card in the middle, following the pattern the user gave on 2026-12-24. From top to bottom:
 
-- a title and one line of introduction (D7);
-- the full terms, from the same source as the terms page, scrolling, in English and left to right in
-  every interface language;
-- "I agree" and "Log out", always visible, with no need to scroll to the end first;
-- a quieter "Delete account" link (D4).
+1. a short title;
+2. one sentence saying that by tapping "I agree" the person confirms they are 18 or older and have
+   read and agree to the Terms of Service and the Privacy Policy, both names being links;
+3. "I agree", the one filled button, the full width of the card;
+4. "Log out", as plain text below it;
+5. a small footer: "Questions? Email feedback@askansari.ai", the address being a link, and a quiet
+   "Delete account" link (D4).
+
+The card uses Ansari's own colours, type and button shapes, in light and dark. The full terms are not
+on the card: the links open the app's own `/terms` and `/privacy` pages. Nothing checks that a person
+opened them. The wording is in D7.
 
 It cannot be dismissed: no close control, and Escape, the Android back button, a swipe and a tap
 outside do nothing. Keyboard and screen-reader focus stay inside it. Labels follow the interface
@@ -156,8 +162,7 @@ language and direction.
 question typed before signing in is still there afterwards. Between signing in and the answer, the
 app is briefly usable. That is accepted, because the server enforces nothing.
 
-**Where it is not shown.** On `/terms` and `/privacy`, so the terms' own link to the Privacy Policy
-can be followed; and on the public pages (a shared thread, forgotten and reset password,
+**Where it is not shown.** On `/terms` and `/privacy`, so the card's links can be read; and on the public pages (a shared thread, forgotten and reset password,
 `/delete-account`). It returns when the person moves to any other screen.
 
 **What the controls do.**
@@ -188,13 +193,17 @@ is tried again when the app returns to the front or starts. A 401 follows the ex
 refresh-or-sign-out path.
 
 **When versions differ.** If the server's version is not the one this build carries, the step is not
-shown. The person would otherwise be recorded as agreeing to text they did not see. An installed
+shown. The person would otherwise be recorded as agreeing to text the app did not offer them. An installed
 phone app asks once it has been updated; a web page asks after its next load.
 
 ### What this does and does not guarantee
 
-- A row means this account pressed "I agree" in a client that said it was showing that version. A
-  caller with a valid JWT can also post directly.
+- A row means this account pressed "I agree" in a client that said it carried that version of the
+  terms. It does not show that the person opened them. A caller with a valid JWT can also post
+  directly.
+- The sentence also covers being 18 or older, which the terms already require, and the Privacy
+  Policy. The row stores the terms version only. A change to the Privacy Policy alone asks nobody
+  again; which policy was in force at `accepted_at` is known from the repository's history.
 - The new app does not knowingly let a signed-in person continue without agreeing. It is not a
   barrier: an unreadable status opens the app, and the API refuses nobody.
 - **The server does not enforce agreement.** Before it could, all of these would have to be true:
@@ -239,7 +248,9 @@ App:
 - [ ] Escape, Android back, swipe and outside taps do not dismiss it, and keyboard focus cannot reach
       the app behind it.
 - [ ] A question typed before signing in is still in the composer after agreeing.
-- [ ] The Privacy Policy and account deletion can be reached from the step without agreeing, and the
+- [ ] The card shows its parts in the order above. Its links open the terms, the Privacy Policy and an
+      email to feedback@askansari.ai.
+- [ ] The terms, the Privacy Policy and account deletion can be reached from the step without agreeing, and the
       step returns afterwards on any other screen.
 - [ ] A failed acceptance keeps the step, shows an error and can be retried. A second failure closes
       it, and the next check asks again. A request that never answers ends at 10 seconds.
@@ -318,6 +329,12 @@ The `preferences` table already exists.
 - **Against:** it is overwritten in place, so history is lost, and any client can write any value
   through the preferences route. It is not a record.
 
+### Approach 5: The same step with the full terms on it
+
+- **For:** the text is in front of the person when they agree.
+- **Against:** a long legal page to pass on every first sign-in, most of all on a phone. The first
+  draft of this spec had it; the user chose the short card with links instead.
+
 ## Open Questions
 
 ### Critical: the owner's decisions, needed at spec approval
@@ -336,7 +353,7 @@ Approach 2, at the costs listed there.
 
 **D3. Are guests asked?** (Not in the issue's list; found while writing this.)
 Recommendation: **no.** The issue asks for the step after signing up or signing in. Asking guests
-would put the full terms in front of every first-time visitor before their first question. The
+would put the card in front of every first-time visitor before their first question. The
 consequence is that guest use stays unrecorded. A guest who later makes an account is asked then.
 One more consequence: the app also recognises a guest by the name "Welcome Guest", so a real account
 with exactly that name would not be asked. Accepting D3 accepts that.
@@ -349,8 +366,8 @@ could delete the account, and Apple requires apps with accounts to offer deletio
 **D5. May the app say which version it displayed, as a check only?** (Adjusts the issue's wording
 that the server ignores any version a client sends.)
 Recommendation: **yes.** The server still records only its own version and time. The check covers
-one case: the terms change while someone has the old text open, and their tap would be recorded as
-agreement to text they never saw. If the answer is no, POST takes no body, the 409 and 422 go away,
+one case: the terms change while someone has the card open, and their tap would be recorded as
+agreement to text the app never offered them. If the answer is no, POST takes no body, the 409 and 422 go away,
 and that short window remains.
 
 **D6. First version string, and a passive line on the sign-up form?**
@@ -358,20 +375,19 @@ Recommendation: **`2026-10-06`**, the effective date readers see on the terms, a
 line.** The step already covers every way in, and a line would claim an agreement that nothing
 records.
 
-**D7. The wording.** Recommendation:
+**D7. The wording.** The layout follows the pattern the user gave on 2026-12-24. Recommended text:
 
 | Place | Text |
 |---|---|
-| Title | Before you continue |
-| Introduction | Please read and agree to the Terms of Service. |
+| Title | One quick thing |
+| Sentence | By tapping "I agree", you confirm you are 18 or older and that you have read and agree to the Ansari [Terms of Service] and [Privacy Policy]. |
 | Main button | I agree |
-| Second button | Log out (the existing label) |
-| Link | Delete account |
+| Second button | Log out (the app's existing label) |
+| Footer | Questions? Email [feedback@askansari.ai] · [Delete account] |
 | Error, first failure | We could not record your agreement. Please try again. |
 | Notice, second failure | We could not record your agreement. We will ask you again later. |
 
-The same wording works for a first agreement and for a later version. The terms keep their own title
-and effective date below it.
+Square brackets mark links. The same wording works for a first agreement and for a later version.
 
 ### Important
 
@@ -405,13 +421,14 @@ Functional, app:
 11. Log out from the step, then sign in as a different account that has agreed.
 12. Status and acceptance answers arriving late, after an account switch and after a token refresh.
 13. Status unreadable, then readable when the app returns to the front.
-14. From the step to the Privacy Policy and back; to account deletion, cancelled and completed.
+14. From the card to the terms and back, and to the Privacy Policy and back; to account deletion, cancelled and completed.
 15. Server version newer or older than the build's.
 
 Non-functional:
 
 16. Keyboard-only and screen-reader use of the step on web; VoiceOver and TalkBack on phones.
-17. The smallest supported phone, with large text: both buttons stay reachable and the terms scroll.
+17. The smallest supported phone, with large text and the longest translation: the card scrolls if it
+    must, and every control stays reachable.
 18. The frozen contract suite and the existing sign-in, deletion and language suites stay green.
 
 ## Risks and Mitigation
