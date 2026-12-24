@@ -1,7 +1,7 @@
 id: '484'
 title: ask-for-agreement-to-the-terms
 protocol: spir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,9 +17,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T05:48:52.317Z'
-phase_since: '2026-12-24T05:07:25.033Z'
+updated_at: '2026-12-24T05:48:52.475Z'
+phase_since: '2026-12-24T05:48:52.475Z'
+context_refreshes:
+  - boundary: enter:plan
+    offered_at: '2026-12-24T05:48:52.429Z'
