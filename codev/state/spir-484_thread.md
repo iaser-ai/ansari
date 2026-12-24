@@ -251,3 +251,7 @@ widest reach: on the web every push rebuilt the screen underneath, and on Androi
 For whoever repeats this: an iOS driver whose companion outlives a simulator's restart throws taps away without an error, so restart it.
 On Android `uiautomator` cannot read a screen with the shadow video on it; switch animations off, and also try once with them on. And
 look at the pictures: two of my checks said PASS having compared nothing.
+
+**Blank pages on Android with "Remove animations" on (#505).** Measured on the emulator with a debug build, About and Privacy in turn.
+With `useEntrance`: none blank of 12 warm opens and none of 6 after a cold start. With the hook bypassed: 5 of 6 warm opens blank. In the
+cold starts the page was the first thing opened from home; a link that starts the app was not tried.
