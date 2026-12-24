@@ -1,0 +1,98 @@
+import { useSyncExternalStore } from 'react';
+import { askAppCheck, type Verdict } from '@/lib/app-check/check';
+
+/**
+ * What the last answered check said (#530). A module store, like the
+ * toasts': the gate and the notice stand in different parts of the tree.
+ *
+ * Only an answer changes it. A failed check leaves everything as it is, so
+ * it never puts a screen up, and it never takes one down either: an API
+ * being worked on is likely to stop answering. Nothing is saved, so a fresh
+ * start always begins with the app.
+ */
+
+export type Blocking = 'maintenance' | 'update-required';
+
+export type AppCheckState = {
+  /** The screen that stands in place of the app, or null for the app. */
+  blocking: Blocking | null;
+  /** Whether to offer an update that is not required. */
+  offerUpdate: boolean;
+};
+
+const START: AppCheckState = { blocking: null, offerUpdate: false };
+
+let state = START;
+let running: AbortController | null = null;
+/** For this start of the app: an offer declined is not made again. */
+let declined = false;
+const listeners = new Set<() => void>();
+const blockedListeners = new Set<() => void>();
+
+function publish(next: AppCheckState) {
+  if (next.blocking === state.blocking && next.offerUpdate === state.offerUpdate) return;
+  state = next;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export const getAppCheckState = () => state;
+
+export function useAppCheckState(): AppCheckState {
+  return useSyncExternalStore(subscribe, getAppCheckState, getAppCheckState);
+}
+
+/**
+ * Called once each time a blocking screen takes the app's place, BEFORE the
+ * app unmounts: the moment to drop anything held outside the tree that would
+ * otherwise still be sent. Not called on later checks, nor when one blocking
+ * screen gives way to another.
+ */
+export function onAppBlocked(listener: () => void): () => void {
+  blockedListeners.add(listener);
+  return () => {
+    blockedListeners.delete(listener);
+  };
+}
+
+function apply(verdict: Verdict) {
+  const blocking = verdict === 'maintenance' || verdict === 'update-required' ? verdict : null;
+  const next = { blocking, offerUpdate: verdict === 'update-available' && !declined };
+  try {
+    if (blocking && !state.blocking) for (const listener of blockedListeners) listener();
+  } finally {
+    // Whatever a listener does, the screen goes up.
+    publish(next);
+  }
+}
+
+/** Ask now. A check still running is given up, so an older answer never lands on a newer one. */
+export async function runAppCheck(): Promise<void> {
+  running?.abort();
+  const own = new AbortController();
+  running = own;
+  const verdict = await askAppCheck(own.signal);
+  if (running !== own) return;
+  running = null;
+  if (verdict) apply(verdict);
+}
+
+export function declineUpdate() {
+  declined = true;
+  publish({ ...state, offerUpdate: false });
+}
+
+/** Back to a fresh start. Used in tests. */
+export function resetAppCheck() {
+  running?.abort();
+  running = null;
+  declined = false;
+  blockedListeners.clear();
+  publish(START);
+}
