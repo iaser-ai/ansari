@@ -122,6 +122,24 @@ npx eas-cli build:version:get --platform android --profile production
 and check that neither is below the build live in App Store Connect and Play Console, and that the
 production API's two minimums are not above the next build. Only the conclusion needs to come back here.
 
+### The server side (no change to it)
+
+- **Database down:** the route still answers. It reads three values from the environment; neither it, the
+  middleware nor their imports open a database connection. So a running API with a dead database can
+  still say `maintenance_mode: true`.
+- **Turning the flag on needs a new deployment**, because the variables are read when the process starts,
+  and a deployment must pass `/api/health`, which answers 503 while the database is unreachable. So
+  maintenance has to be turned on *before* the database goes down. Turned on afterwards, the deployment
+  fails its health check and phones never hear of it. That is how the API works today; this goes in the
+  `RELEASE.md` lines.
+- **API down altogether:** every check fails. Nobody is newly blocked, and a maintenance screen already up
+  stays, with "Try again".
+- **Per-IP cap:** the check has no bearer, so it counts in the `anon` bucket: 600 a minute per IP by
+  default (`API_IP_RATE_LIMIT_PER_MINUTE`), per API instance, shared with every other bearer-less call
+  from that address. A phone showing maintenance uses 2 a minute, so about 300 phones behind one address
+  would fill it. Over it, the 429 is a failed check: the screen stays and clears on a later try. It
+  cannot block anyone, only delay the clearing.
+
 ### Development and preview builds
 
 `force_update_required` and `update_available` are acted on **only when the binary's EAS update channel
@@ -170,7 +188,7 @@ Changed, in `apps/frontend`:
 Outside `apps/frontend`:
 
 - `pnpm-lock.yaml`: the new dependency (agreed by the app architect)
-- `RELEASE.md`, "Native builds and updates" (**waiting for the main architect's yes**): two or three lines saying to raise a minimum only after the
+- `RELEASE.md`, "Native builds and updates" (agreed by the main architect): two or three lines saying to raise a minimum only after the
   build is live in that store, and to check it is not above that build. Without this an operator can lock
   everyone out with nothing to update to
 - `codev/resources/arch.md` in the review phase
@@ -186,8 +204,7 @@ release is.
   prevention.
 - **Risk: the channel is missing from a store build**, so the minimum does nothing. The `eas.json` test
   covers the configuration; the first `production-internal` build should be checked once against it.
-- **Risk: load.** One small request per foreground, two a minute per phone during maintenance. The API's
-  per-IP cap defaults to 600 a minute; a 429 is a failed check and is ignored.
+- **Risk: load.** See "The server side" above.
 - **Risk: 484 lands first or second.** Handled as above: a small conflict, both layout tests re-run, and
   one line for the waiting question. I will test
   the gate against a stand-in cover at `zIndex: 500` and an open `Sheet`.
