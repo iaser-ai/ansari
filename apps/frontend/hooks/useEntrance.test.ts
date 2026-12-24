@@ -17,22 +17,49 @@ it('gives no entrance to a reader with animations off', () => {
   expect(result.current).toBeUndefined();
 });
 
-/** An `entering` given an entrance directly: a constant in capitals. */
-const DIRECT = /entering=\{[^}]*\b[A-Z]+_ENTER\b/;
+/** Each `entering` in a source that is given anything but `useEntrance`'s answer, or none. */
+function direct(source: string): string[] {
+  const fromHook = new Set([...source.matchAll(/const (\w+) = useEntrance\(/g)].map((match) => match[1]));
+  return [...source.matchAll(/\bentering=(?:\{([^{}]*)\})?/g)]
+    .filter(([, value]) => {
+      if (value === undefined) return true;
+      // What it can come to: either side of a choice, or the whole of it.
+      const branches = value.includes('?') ? value.slice(value.indexOf('?') + 1).split(':') : [value];
+      return !branches.every((branch) => branch.trim() === 'undefined' || fromHook.has(branch.trim()));
+    })
+    .map(([text]) => text.replace(/\s+/g, ' '));
+}
 
-it('no screen gives a view its entrance directly', () => {
-  expect('<Animated.View entering={PAGE_ENTER}>').toMatch(DIRECT);
-  expect('<Animated.View entering={animate ? WAIT_ENTER : undefined}').toMatch(DIRECT);
-  expect('<Animated.View entering={pageEnter}>').not.toMatch(DIRECT);
+it('the scan tells an entrance from the hook from any other', () => {
+  const hook = 'const pageEnter = useEntrance(PAGE_ENTER);\n';
+  expect(direct(`${hook}<A entering={pageEnter}>`)).toEqual([]);
+  expect(direct(`${hook}<A entering={\n fresh(key(item)) ? pageEnter : undefined\n}>`)).toEqual([]);
+  for (const planted of [
+    '<A entering={PAGE_ENTER}>',
+    '<A entering={FadeIn}>',
+    '<A entering={FadeIn.duration(200).delay(60)}>',
+    '<A entering={fresh ? PAGE_ENTER : undefined}>',
+    '<A entering={fresh ? undefined : PAGE_ENTER}>',
+    '<A entering={fresh ? pageEnter : FadeIn}>',
+    '<A entering={other}>',
+    '<A entering={{ from: 0 }}>',
+  ]) {
+    expect(direct(hook + planted), planted).toHaveLength(1);
+  }
+});
 
+it('every entrance in the app comes from the hook', () => {
   const root = resolve(__dirname, '..');
-  const files = ['app', 'components'].flatMap((folder) =>
+  const found = ['app', 'components', 'hooks', 'lib'].flatMap((folder) =>
     readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'))
-      .map((file) => join(folder, file)),
+      .map((file) => ({ file: join(folder, file), source: readFileSync(join(root, folder, file), 'utf8') })),
   );
-  expect(files.length).toBeGreaterThan(40);
-  // The sign-in sheet's two were seen to land on Android with animations off.
-  const direct = files.filter((file) => DIRECT.test(readFileSync(join(root, file), 'utf8')));
-  expect(direct).toEqual([join('components', 'AuthSheet.tsx')]);
+  expect(found.filter(({ source }) => /\bentering=/.test(source)).length).toBeGreaterThanOrEqual(6);
+  // Exceptions until #532, which changes that file, has landed: then through the hook too.
+  const sheet = join('components', 'AuthSheet.tsx');
+  expect(found.flatMap(({ file, source }) => direct(source).map((text) => `${file}: ${text}`))).toEqual([
+    `${sheet}: entering={FACE_ENTER}`,
+    `${sheet}: entering={FACE_ENTER}`,
+  ]);
 });
