@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React, { useEffect } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Modal, Platform, Text, View } from 'react-native';
+import type { Verdict } from '@/lib/app-check/check';
+
+/**
+ * The gate (#530): a blocking screen stands in place of the app, so nothing
+ * of the app (a sheet, a cover, a notice) can be on top of it. Only the
+ * request is mocked; the store, the hook and the screens are the real ones.
+ */
+const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
+vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
+const openStore = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/app-check/store-link', () => ({ openStore }));
+vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
+vi.mock('@/components/PressableScale', async () => {
+  const { Pressable } = await import('react-native');
+  return { PressableScale: Pressable };
+});
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+import { AppCheckGate } from './AppCheckGate';
+import { UpdateNotice } from './UpdateNotice';
+import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
+
+const unmounted = vi.fn();
+/** An app with everything that could stand in the way: a cover at 500, an open modal, a notice at 1000. */
+function App() {
+  useEffect(() => unmounted, []);
+  return (
+    <View testID="app">
+      <UpdateNotice />
+      <View testID="cover" style={{ position: 'absolute', zIndex: 500 }} />
+      <Modal visible>
+        <Text testID="sheet">sheet</Text>
+      </Modal>
+      <View testID="toast" style={{ position: 'absolute', zIndex: 1000 }} />
+    </View>
+  );
+}
+const PARTS = ['app', 'cover', 'sheet', 'toast'];
+const shown = () => PARTS.filter((id) => screen.queryByTestId(id));
+
+const start = async (verdict: Verdict | null) => {
+  ask.mockResolvedValue(verdict);
+  await act(async () => void render(<AppCheckGate><App /></AppCheckGate>));
+};
+const answer = (verdict: Verdict | null) => {
+  ask.mockResolvedValue(verdict);
+  return act(() => runAppCheck());
+};
+
+const webOS = Platform.OS;
+beforeEach(() => {
+  Platform.OS = 'ios';
+  ask.mockReset();
+  unmounted.mockClear();
+  openStore.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  resetAppCheck();
+  Platform.OS = webOS;
+});
+
+describe('the app stays up', () => {
+  it('while the first check has not answered', async () => {
+    ask.mockReturnValue(new Promise(() => {}));
+    await act(async () => void render(<AppCheckGate><App /></AppCheckGate>));
+    expect(shown()).toEqual(PARTS);
+  });
+
+  it.each([null, 'ok', 'update-available'] as const)('when the check says %s', async (verdict) => {
+    await start(verdict);
+    expect(shown()).toEqual(PARTS);
+    expect(unmounted).not.toHaveBeenCalled();
+  });
+});
+
+describe('a blocking screen', () => {
+  it.each(['maintenance', 'update-required'] as const)('%s takes the place of the app and all it had open', async (verdict) => {
+    await start('ok');
+    expect(shown()).toEqual(PARTS);
+    await answer(verdict);
+    expect(screen.getByTestId(`blocking-${verdict}`)).toBeTruthy();
+    expect(shown()).toEqual([]);
+    await answer('ok');
+    expect(shown()).toEqual(PARTS);
+    expect(screen.queryByTestId(`blocking-${verdict}`)).toBeNull();
+  });
+
+  it('for a required update has one way on, the store', async () => {
+    await start('update-required');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Update now'));
+    expect(openStore).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('blocking-update-required')).toBeTruthy();
+  });
+
+  it('for maintenance asks at once on "Try again", busy meanwhile, and stays when that fails', async () => {
+    await start('maintenance');
+    let finish: (verdict: Verdict | null) => void = () => {};
+    ask.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    fireEvent.click(screen.getByText('Try again'));
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Checking…')).toBeTruthy();
+    await act(async () => finish(null));
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    fireEvent.click(screen.getByText('Try again'));
+    await act(async () => finish('ok'));
+    expect(shown()).toEqual(PARTS);
+  });
+});
+
+describe('onAppBlocked', () => {
+  it('is called once per takeover, before the app unmounts', async () => {
+    const order: string[] = [];
+    unmounted.mockImplementation(() => void order.push('unmounted'));
+    onAppBlocked(() => order.push('blocked'));
+    await start('ok');
+    await answer(null);
+    expect(order).toEqual([]);
+
+    await answer('maintenance');
+    expect(order).toEqual(['blocked', 'unmounted']);
+    // Still blocked: a poll, a failed poll, the other screen.
+    await answer('maintenance');
+    await answer(null);
+    await answer('update-required');
+    expect(order).toHaveLength(2);
+
+    await answer('ok');
+    await answer('update-required');
+    expect(order).toEqual(['blocked', 'unmounted', 'blocked', 'unmounted']);
+    unmounted.mockReset();
+  });
+
+  it('a listener that throws does not keep the app up', async () => {
+    await start('ok');
+    onAppBlocked(() => {
+      throw new Error('listener');
+    });
+    ask.mockResolvedValue('maintenance');
+    await act(() => expect(runAppCheck()).rejects.toThrow('listener'));
+    expect(shown()).toEqual([]);
+  });
+});

@@ -5,6 +5,7 @@
   "cancel": "إلغاء",
   "cantChangeLanguageWhileAnsariWritingAlertMessage": "لا يمكنك تغيير اللغة قبل الحصول على رد أنصاري على رسالتك الأخيرة",
   "cantChangeLanguageWhileAnsariWritingAlertTitle": "لا يمكن تغيير اللغة",
+  "checkingAgain": "جارٍ التحقق…",
   "clearSearch": "مسح البحث",
   "close": "إغلاق",
   "copy": "نسخ",
@@ -14,6 +15,8 @@
   "languageNotSaved": "تعذّر حفظ اللغة على هذا الجهاز، لذا لم تتغيّر.",
   "logIn": "تسجيل الدخول",
   "logOut": "تسجيل الخروج",
+  "maintenanceBody": "نعمل على إعادة أنصاري إلى العمل. ستُغلق هذه الشاشة تلقائيًا عندما يصبح جاهزًا.",
+  "maintenanceTitle": "أنصاري قيد الصيانة",
   "menu": "القائمة",
   "ok": "حسنًا",
   "privacy": "سياسة الخصوصية",
@@ -23,5 +26,11 @@
   "share": "مشاركة",
   "signUp": "تسجيل",
   "terms": "شروط الاستخدام",
-  "tryAgain": "حاول مجددًا"
+  "tryAgain": "حاول مجددًا",
+  "updateAvailableBody": "يتوفر إصدار جديد من أنصاري مع ميزات وتحسينات جديدة.",
+  "updateAvailableTitle": "تحديث متاح",
+  "updateLater": "لاحقًا",
+  "updateNow": "التحديث الآن",
+  "updateRequiredBody": "مطلوب إصدار جديد لمواصلة استخدام أنصاري. يرجى التحديث الآن.",
+  "updateRequiredTitle": "تحديث مطلوب"
 }

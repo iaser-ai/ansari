@@ -833,6 +833,9 @@
     "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle",
     "value": "மொழியை மாற்ற முடியாது."
   },
+  "common:checkingAgain": {
+    "source": "draft"
+  },
   "common:clearSearch": {
     "source": "draft"
   },
@@ -870,6 +873,12 @@
     "ref": "common.logout",
     "value": "வெளியேறு"
   },
+  "common:maintenanceBody": {
+    "source": "draft"
+  },
+  "common:maintenanceTitle": {
+    "source": "draft"
+  },
   "common:menu": {
     "source": "draft"
   },
@@ -906,6 +915,24 @@
     "value": "பயன்பாட்டு காலம்"
   },
   "common:tryAgain": {
+    "source": "draft"
+  },
+  "common:updateAvailableBody": {
+    "source": "draft"
+  },
+  "common:updateAvailableTitle": {
+    "source": "draft"
+  },
+  "common:updateLater": {
+    "source": "draft"
+  },
+  "common:updateNow": {
+    "source": "draft"
+  },
+  "common:updateRequiredBody": {
+    "source": "draft"
+  },
+  "common:updateRequiredTitle": {
     "source": "draft"
   },
   "errors:closeErrorDetails": {

@@ -1,0 +1,124 @@
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AnsariWordmark } from '@/components/AnsariWordmark';
+import { PressableScale } from '@/components/PressableScale';
+import { fonts } from '@/constants/colors';
+import { RADIUS, rounded } from '@/constants/radius';
+import { useColors } from '@/hooks/useColors';
+import { runAppCheck, type Blocking } from '@/lib/app-check/state';
+import { openStore } from '@/lib/app-check/store-link';
+import { useT } from '@/lib/i18n';
+
+/**
+ * What stands in place of the app (#530): a required update, whose one way
+ * on is the store, or maintenance, which closes by itself and can be asked
+ * about at once. It brings its own status bar, since the app's is unmounted.
+ */
+export function BlockingScreen({ kind }: { kind: Blocking }) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const t = useT();
+  // Only for a check the reader asked for: the 30-second one is silent.
+  const [asking, setAsking] = useState(false);
+
+  const maintenance = kind === 'maintenance';
+  const title = maintenance ? t('maintenanceTitle') : t('updateRequiredTitle');
+  const body = maintenance ? t('maintenanceBody') : t('updateRequiredBody');
+  const label = maintenance ? (asking ? t('checkingAgain') : t('tryAgain')) : t('updateNow');
+
+  // It arrives without a tap, so a screen reader is told.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+  }, [title, body]);
+
+  const askAgain = async () => {
+    setAsking(true);
+    await runAppCheck();
+    setAsking(false);
+  };
+
+  return (
+    <View style={[styles.fill, { backgroundColor: colors.background }]} testID={`blocking-${kind}`}>
+      <StatusBar style="auto" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.page,
+          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        ]}
+      >
+        <AnsariWordmark height={72} color={colors.strongForeground} />
+        <View style={styles.copy}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.strongForeground }]}>
+            {title}
+          </Text>
+          <Text style={[styles.body, { color: colors.mutedForeground }]}>{body}</Text>
+        </View>
+        <PressableScale
+          onPress={() => void (maintenance ? askAgain() : openStore())}
+          disabled={asking}
+          accessibilityRole="button"
+          accessibilityState={{ busy: asking, disabled: asking }}
+          testID="blocking-action"
+          style={(state) => [
+            styles.button,
+            { backgroundColor: colors.primary, opacity: asking || state.pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>{label}</Text>
+        </PressableScale>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  page: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    gap: 28,
+  },
+  copy: {
+    alignItems: 'center',
+    gap: 10,
+    maxWidth: 400,
+  },
+  // Padding with an equal negative margin: room above the first line for
+  // what Arabic writes over an alef, which iOS would otherwise clip.
+  title: {
+    paddingTop: 8,
+    marginTop: -8,
+    fontSize: 24,
+    lineHeight: 32,
+    fontFamily: fonts.display,
+    textAlign: 'center',
+  },
+  body: {
+    paddingTop: 8,
+    marginTop: -8,
+    fontSize: 16,
+    lineHeight: 25,
+    fontFamily: fonts.body,
+    textAlign: 'center',
+  },
+  button: {
+    minHeight: 50,
+    minWidth: 200,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    ...rounded(RADIUS.md),
+  },
+  buttonText: {
+    fontSize: 15.5,
+    fontFamily: fonts.bodySemiBold,
+    textAlign: 'center',
+  },
+});
