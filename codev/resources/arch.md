@@ -122,7 +122,7 @@ Since #479 `apps/api` writes to `console` and sends to Sentry from one module, `
 
 ## Error reporting (apps/frontend)
 
-Web only since #468; iOS and Android are #534. Paths are relative to `apps/frontend/`. Off without `EXPO_PUBLIC_SENTRY_DSN`, with a malformed DSN or an unknown `EXPO_PUBLIC_ENVIRONMENT` (`lib/sentry/config.ts`), and in a development bundle.
+Web only since #468; iOS and Android are #534. All three report to the Sentry project `ansari-app` (owner, 2026-12-24); `ansari-frontend` in Sentry is the legacy app's, and in this repository the workspace package's name. Paths are relative to `apps/frontend/`. Off without `EXPO_PUBLIC_SENTRY_DSN`, with a malformed DSN or an unknown `EXPO_PUBLIC_ENVIRONMENT` (`lib/sentry/config.ts`), and in a development bundle.
 
 - **Two parts.** `lib/sentry/start.web.ts` is imported by `index.ts` after the reset token has left the address and before the router. It listens for `error` and `unhandledrejection`, and keeps each failure with its time, route pattern and mechanism (`web-reporter.ts`). The SDK is about 217 kB compressed next to an app of about 1,085 kB, so it is a separate file (`web-client.ts`, the only file that names `@sentry/*`, reached only by `import()`), loaded when the page is idle or at the first failure, and asked for again at the next failure if it did not load. `ErrorBoundary` reports through `report.ts`, which each platform's start registers with.
 - **The scrub** (`scrub.ts`, `fields.ts`) is an allowlist: the event is rebuilt from named fields. No message is ever sent; an exception's value is its code when that is on a narrow shape. A frame's file is one of the bundle's own or `<page>`. The route is a pattern from `route.ts`.

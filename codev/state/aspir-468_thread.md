@@ -7,7 +7,7 @@
 - Read the SDK's source instead of trusting the docs. The finding that shaped the design: `@sentry/react-native` removes `beforeSend` and `beforeBreadcrumb` before starting the native SDKs, so a JavaScript scrub never sees a native crash. Native crashes get their own scrub, in native code.
 - Expo SDK 58 wants `@sentry/react-native` `~8.28.0`; npm's `latest` is 8.41.0.
 - Web uses `@sentry/browser` alone, so the web part adds no native module and should not move the fingerprint.
-- Recommended project: reuse `ansari-frontend`, the old app's. Not checked by me that it exists; it is on the owner's list.
+- Recommended project (replaced on 2026-12-24, see Review): reuse `ansari-frontend`, the old app's. Not checked by me that it exists; it is on the owner's list.
 - No Android SDK on this Mac: the Android run needs an EAS `preview` build.
 - Review round: three reviewers asked for changes, and the architect and security architect sent notes. One revision answers all. Main changes: two PRs (web, then phones); a narrow shape for error codes and names, because this app has a `code` that holds Apple's authorization code; native paths cut to the last component; release-health sessions off in the native options, since they never pass `beforeSend`; the upload token in build stages of its own.
 - Railway does not support secret mounts in Dockerfile builds, so the token is a build argument.
@@ -36,3 +36,8 @@
   - The staging check uses three built-ins, one per kind of failure; the lines are in `RELEASE.md`. `history.pushState` gives a rejection, not an unhandled error as the plan assumed.
   - Fingerprints must be computed in a clean copy: a local `.env.local` changes them. There, both equal the merge base's.
   - Still open until someone has the values: W9, the check on staging.
+
+## Review (2026-12-24)
+
+- The owner decided that the new app has its own Sentry project, `ansari-app`, for all three platforms. `ansari-frontend` in Sentry stays with the legacy app. The same word is this app's pnpm package name, which does not change.
+- The lockfile had also dropped or moved peer suffixes of packages this work does not touch. It is the base's file plus the Sentry entries now, and a frozen install accepts it.

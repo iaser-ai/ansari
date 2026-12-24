@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import appJson from '@/app.json';
-import { reportingConfig, resolveConfig, webRelease } from './config';
+import { ENVIRONMENTS, reportingConfig, resolveConfig, webRelease } from './config';
 
 const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.us.sentry.io/42';
 const good = { dsn: DSN, environment: 'staging', commit: undefined, dev: false };
@@ -12,6 +12,11 @@ afterEach(() => {
 });
 
 describe('resolveConfig', () => {
+  it('knows exactly three environments, the same as the backend', () => {
+    expect(ENVIRONMENTS).toEqual(['development', 'staging', 'production']);
+    for (const environment of ENVIRONMENTS) expect(resolveConfig({ ...good, environment })?.environment).toBe(environment);
+  });
+
   it('gives the three labels', () => {
     expect(resolveConfig({ ...good, dsn: ` ${DSN}\n`, commit: '0123456789abcdef0123456789abcdef01234567' })).toEqual({
       dsn: DSN,

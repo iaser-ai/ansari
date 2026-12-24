@@ -26,7 +26,7 @@
 # fails without them. SENTRY_AUTH_TOKEN is the only secret here: an organization
 # token made for this service and used nowhere else. The build declares it in two
 # small stages, never in the one that installs packages or exports the site.
-#   EXPO_PUBLIC_SENTRY_DSN   the project's DSN (public: it ships in the bundle)
+#   EXPO_PUBLIC_SENTRY_DSN   the DSN of the Sentry project ansari-app (public: it ships in the bundle)
 #   EXPO_PUBLIC_ENVIRONMENT  production              (staging: staging)
 #   SENTRY_AUTH_TOKEN        secret; uploads the source maps
 #   EXPO_PUBLIC_RELEASE      optional: a reference to the platform's commit variable,

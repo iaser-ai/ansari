@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
-import type { ReportingConfig } from './config';
+import { ENVIRONMENTS, type ReportingConfig } from './config';
 import { reportCaught, setReporter } from './report';
 import { startWebReporting, type Capture } from './web-reporter';
 
@@ -107,6 +107,13 @@ describe('the three failures', () => {
     for (const event of events()) {
       expect(event).toMatchObject({ environment: 'staging', release: CONFIG.release, tags: { route: '/share/[id]' } });
     }
+  });
+
+  it.each(ENVIRONMENTS)('carry the environment %s', async (environment) => {
+    startWebReporting(window, { ...CONFIG, environment });
+    throwIt(failure('labelled'));
+    await arrived(1);
+    expect(events()[0].environment).toBe(environment);
   });
 
   it('an error with a cause keeps how it was caught, and the cause has none', async () => {

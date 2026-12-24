@@ -100,6 +100,11 @@ The architects agreed to the exact lines below on 2026-12-24, so the stop before
 
 **Outside `apps/frontend`, documentation and comments only**, in Part A: `docs/self-hosting.md`, `RELEASE.md`, `codev/resources/arch.md` and `lessons-learned.md`, and two comments that say `apps/frontend` has no environment variable (`packages/types/src/environment.ts`, `apps/api/sentry.server.config.ts`). `pnpm-lock.yaml` changes with the dependencies.
 
+### Changed after the plan was agreed (2026-12-24, by the owner)
+
+- The Sentry project is `ansari-app`, the new app's own. It replaces the legacy app's `ansari-frontend`, which this plan assumed. `ansari-frontend` in the commands above is the pnpm package and stays.
+- The privacy page gets its entry: the answer was *add*, with the owner's exact words.
+
 ### Decided by the architects
 
 1. The phones are issue #534, a porch project of its own.

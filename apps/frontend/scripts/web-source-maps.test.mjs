@@ -135,7 +135,7 @@ describe('upload', () => {
     expect(assembled.length).toBeGreaterThan(0);
     for (const { path, body } of assembled) {
       expect(path).toContain('/organizations/ansari-project-llc/');
-      expect(JSON.parse(body.toString()).projects).toEqual(['ansari-frontend']);
+      expect(JSON.parse(body.toString()).projects).toEqual(['ansari-app']);
     }
     expect(maps()).toEqual([]);
     expect(existsSync(join(dist, '.source-maps.json'))).toBe(false);

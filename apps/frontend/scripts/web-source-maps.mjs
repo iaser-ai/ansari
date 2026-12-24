@@ -21,9 +21,9 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Not secrets: the same names as in the legacy app's `app.json`. */
+/** Not secrets. The project is the new app's own; `ansari-frontend` in Sentry is the legacy app's. */
 const ORG = 'ansari-project-llc';
-const PROJECT = 'ansari-frontend';
+const PROJECT = 'ansari-app';
 const SENTRY = 'https://sentry.io/';
 
 /** Written by `prepare`, read and deleted by `upload`. */

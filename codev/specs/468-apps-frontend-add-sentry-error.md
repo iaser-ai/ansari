@@ -124,18 +124,13 @@ Only the image build uploads. `build:web` on its own, as in CI and local checks,
 
 ### One project, and which one
 
-**Reuse the existing project `ansari-frontend`, for all three platforms** (agreed by the architect and security).
+**The new app has its own project, `ansari-app`, for web, iOS and Android.** The organization stays `ansari-project-llc`.
+
+> **Changed on 2026-12-24, by the owner.** This replaces the earlier decision to reuse `ansari-frontend`, the legacy app's project. `ansari-frontend` stays with the legacy app only, so neither app's noise or alerts reach the other. The owner's step that looked for the legacy app's 3.x reports is dropped with it.
 
 One project rather than three: the platforms run the same code, so one fault is one issue; one DSN to provision; platform, release and environment already separate events in search and alerts.
 
-The existing project rather than a new one:
-
-- The new app is the next version of the same store app, with the same bundle id and EAS project. Continuity from 3.x to 4.x is wanted.
-- Old and new are told apart by release: `chat.ansari.app@3.…` for the old, `chat.ansari.app@4.…` and `ansari-web@…` for the new.
-- The EAS environments are shared, so `EXPO_PUBLIC_SENTRY_DSN` can have one value only. A new project would need a second variable name, or would silently redirect a later build of the old app.
-- The cost is alerts: existing rules fire for the new app too. That is the wish for real faults, and a rule can be limited by release.
-
-That the project exists and receives the released app's events rests on an earlier note; the owner checks it (below). A new project would change only the DSN and the slug.
+The EAS environments are shared with the legacy app, which reads the same `EXPO_PUBLIC_SENTRY_DSN`. Once that variable holds the DSN of `ansari-app`, a later build of the legacy app would report there too. This concerns the phone PR (#534) only.
 
 ### Over-the-air updates
 
@@ -147,9 +142,9 @@ That the project exists and receives the released app's events rests on an earli
 
 | # | Value | Where it comes from | Where it goes | For |
 |---|---|---|---|---|
-| 1 | An answer: does `ansari-frontend` show events from `chat.ansari.app@3.x`, and does its DSN match the one in the Expo environments? | Sentry → Projects; expo.dev → the project's environment variables | reply to the architect | web PR |
-| 2 | "Prevent Storing of IP Addresses" on, **before the DSN goes into any build** | Sentry → `ansari-frontend` → Settings → Security & Privacy | Sentry only | web PR |
-| 3 | `EXPO_PUBLIC_SENTRY_DSN` (public; ships in the app) | Sentry → `ansari-frontend` → Settings → Client Keys (DSN) | staging web service | web PR |
+| 1 | The project `ansari-app` | Sentry → Projects | Sentry only | web PR |
+| 2 | "Prevent Storing of IP Addresses" on, **before the DSN goes into any build** | Sentry → `ansari-app` → Settings → Security & Privacy | Sentry only | web PR |
+| 3 | `EXPO_PUBLIC_SENTRY_DSN` (public; ships in the app) | Sentry → `ansari-app` → Settings → Client Keys (DSN) | staging web service | web PR |
 | 4 | `EXPO_PUBLIC_ENVIRONMENT` = `staging` | fixed value | staging web service | web PR |
 | 5 | `EXPO_PUBLIC_RELEASE` = `${{RAILWAY_GIT_COMMIT_SHA}}` (optional: without it the release names no commit) | fixed value | staging web service | web PR |
 | 6 | `SENTRY_AUTH_TOKEN` (secret): a **new** organization token for the web service, used nowhere else | Sentry → Settings → Developer Settings → Organization Tokens | staging web service | web PR |
@@ -163,7 +158,7 @@ That the project exists and receives the released app's events rests on an earli
 - GitHub Actions needs nothing: CI builds without a DSN, and the EAS dispatchers only hand over.
 - **Order:** 9 must be in an EAS environment before the next update is published there after the phone PR merges, or that update job fails.
 - The stores' privacy declarations (Apple "Crash Data", Google "Crash logs", neither linked to a person) are the owner's to check before the store release.
-- Whether the privacy page gets an entry on crash reports is with the owner, before the web launch. No legal text changes until the architect relays the answer. If it is to add or reword, the web PR does it as its own step: the privacy page gets its own effective date, and the terms text and the terms date (2026-10-06, which #484 uses as the terms version) stay, held by a test.
+- The privacy page gets an entry on crash reports, in words the owner approved on 2026-12-24. The web PR adds it as its own commit: the privacy page gets its own effective date, and the terms text and the terms date (2026-10-06, which #484 uses as the terms version) stay, held by a test.
 
 ## Success Criteria
 
@@ -179,7 +174,7 @@ Criteria marked **(merge)** must hold before that PR merges. Those marked **(aft
 - [ ] W6 (merge). The image's build scripts, run for real, fail for: DSN with a missing or unknown environment; malformed DSN; DSN without a token; environment and API host that disagree; and an upload rejected by a local server. A test reads `Dockerfile.web` and holds the stages: the token is declared only in the checking and uploading stages, the install-and-export stage refuses to run with it, and the served files come from the stage that deleted the maps. No built file contains the token.
 - [ ] W7 (merge). The iOS and Android fingerprints are the same before and after the web PR.
 - [ ] W8 (merge). The exported map resolves a captured frame to the original file and line.
-- [ ] W9 (after). On staging, a deliberate error arrives in `ansari-frontend` with a readable stack trace. It is provoked from the browser's own console by making a built-in function fail while the shipped code calls it, so no trigger ships.
+- [ ] W9 (after). On staging, a deliberate error arrives in `ansari-app` with a readable stack trace. It is provoked from the browser's own console by making a built-in function fail while the shipped code calls it, so no trigger ships.
 
 **Phone PR**
 
@@ -231,7 +226,7 @@ Two small platform files start Sentry; the scrub, the limits and the configurati
 
 ### Native crashes: scrub on the phone, or by a rule in Sentry
 
-A server-side rule needs no native code, but the content would leave the phone first, and the rule would also blank the old app's messages in the shared project. **Scrub on the phone.** The cost is a small config plugin over an entry point the SDK marks experimental on Android; the pinned version and P3 guard it.
+A server-side rule needs no native code, but the content would leave the phone first. **Scrub on the phone.** The cost is a small config plugin over an entry point the SDK marks experimental on Android; the pinned version and P3 guard it.
 
 ### The upload token: build argument, or upload outside the image build
 
@@ -243,7 +238,7 @@ Uploading from CI would keep the token out of the host, but the image is built b
 
 **Important**
 
-- The owner's item 1 (the project) and the privacy page answer. Neither blocks code: only the DSN and the slug depend on the first, and the second is a separate step.
+- None. The project and the privacy page were both answered by the owner on 2026-12-24.
 
 **Nice to know**
 
@@ -282,7 +277,6 @@ Uploading from CI would keep the token out of the host, but the image is built b
 | Changing a shared EAS variable changes the old app's next build | Medium | Medium | Read before write: owner's item 7 before 8 |
 | The image cannot be built on this Mac (no Docker) | High | Medium | Scripts are run for real, the stages are held by a test, and the staging deployment is the first real build |
 | The first update after merge fails for lack of a token | Medium | Low | On the owner's list with its order |
-| The old app's noise in the shared project hides new faults | Medium | Medium | Releases separate them; alerts can be limited by release |
 | Source maps are served to the public | Low | Low | Deleted in the image build; W6 checks. The source is public anyway |
 | Android is not run before the phone PR merges | High | Medium | P3 checks the generated project; P6 is stated as open in the review |
 
