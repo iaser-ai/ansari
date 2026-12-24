@@ -62,3 +62,10 @@
 - A trap for the next person: a release build shows only the offered languages and silently falls back to English. A first
   native run "in seven languages" was English seven times; the button's label in the output gave it away. A build on the
   preview channel shows the drafts.
+
+## Review, 2026-12-24
+
+- The owner kept the label size after seeing the page, and approved the dev review.
+- `develop` merged in with no conflict. A trap: after a merge that adds interface text, `tsc` fails on the new keys until `pnpm run gen:types`
+  is run, because the key types are a generated, ignored file.
+- The review lists what is still owed: the real Google button and completed sign-ins on staging, and a real Apple cancel on a device.
