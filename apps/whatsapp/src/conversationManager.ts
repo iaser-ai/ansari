@@ -279,12 +279,19 @@ export class ConversationManager {
   readonly #options: ConversationManagerOptions;
   readonly #now: () => Date;
   /**
-   * How many rotation notices this process has applied and how many it could not (spec 359). Process-lifetime, not
-   * persisted: the point is to make the orphan rate readable from the logs, so the decision to accept it can be revisited
-   * on evidence rather than assumption. A restart resets them, which is why every outcome logs the running totals.
+   * How many rotation notices this process has applied, how many it could not, and how many it never got to try (spec
+   * 359). Process-lifetime, not persisted: the point is to make the orphan rate readable from the logs, so the decision to
+   * accept it can be revisited on evidence rather than assumption. A restart resets them, which is why every outcome logs
+   * the running totals.
+   *
+   * `failed` and `unmappable` are counted beside the two outcomes, not folded into them: a person whose remap failed or
+   * whose notice arrived incomplete also lost their history, so `remapped / (remapped + orphaned)` alone would overstate
+   * how well this works.
    */
   #remapped = 0;
   #orphaned = 0;
+  #failed = 0;
+  #unmappable = 0;
 
   constructor(options: ConversationManagerOptions) {
     this.#options = options;
@@ -292,8 +299,13 @@ export class ConversationManager {
   }
 
   /** The rotation counters, for a test or an operator reading them out of process. */
-  get remapCounts(): { remapped: number; orphaned: number } {
-    return { remapped: this.#remapped, orphaned: this.#orphaned };
+  get remapCounts(): { remapped: number; orphaned: number; failed: number; unmappable: number } {
+    return { remapped: this.#remapped, orphaned: this.#orphaned, failed: this.#failed, unmappable: this.#unmappable };
+  }
+
+  /** Every counter on one line, so a log line always carries the whole picture. */
+  #remapTotals(): string {
+    return `remapped=${this.#remapped} orphaned=${this.#orphaned} failed=${this.#failed} unmappable=${this.#unmappable}`;
   }
 
   /**
@@ -308,9 +320,10 @@ export class ConversationManager {
     const { newBsuid, previousBsuid } = message;
 
     if (!newBsuid || !previousBsuid) {
+      this.#unmappable += 1;
       logger.warn(
         `A BSUID rotation notice is unmappable (new id present: ${newBsuid !== null}, previous id present: ${previousBsuid !== null}); ` +
-          `remapped=${this.#remapped} orphaned=${this.#orphaned}`,
+          this.#remapTotals(),
       );
       return;
     }
@@ -319,14 +332,18 @@ export class ConversationManager {
       const outcome = await this.#options.authClient.remap(previousBsuid, newBsuid);
       if (outcome === 'remapped') this.#remapped += 1;
       if (outcome === 'orphaned') this.#orphaned += 1;
-      logger.info(`BSUID rotation notice handled: ${outcome}; remapped=${this.#remapped} orphaned=${this.#orphaned}`);
+      logger.info(`BSUID rotation notice handled: ${outcome}; ${this.#remapTotals()}`);
     } catch (error) {
-      // A 401 (the key predates the remap route), a 500 or a network fault. Logged, never counted: it is not an outcome,
-      // and counting it would make the orphan rate unreadable.
+      this.#failed += 1;
+      // The person's next message arrives under the new BSUID and creates a fresh account, so their old history is not
+      // recovered by waiting: this notice is not retried, and nothing here can retry it (no BSUID is logged).
       logger.error(
-        `The BSUID remap failed (${error instanceof Error ? error.name : 'unknown'}); the person keeps their old account ` +
-          `until it is retried by hand; remapped=${this.#remapped} orphaned=${this.#orphaned}`,
+        `The BSUID remap failed (${error instanceof Error ? error.name : 'unknown'}); it will not be retried, so that ` +
+          `person's earlier history stays unreachable; ${this.#remapTotals()}`,
       );
+      // A 401 is the expected pre-rotation state (the key predates the remap route), so it is logged and not reported.
+      // Everything else is a fault an operator must see: Meta already has its 200, so this is the only signal.
+      if (!(error instanceof AuthKeyRejectedError)) this.#report(error, 'whatsapp_remap_failure');
     }
   }
 

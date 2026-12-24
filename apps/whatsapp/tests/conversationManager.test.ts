@@ -1193,7 +1193,7 @@ describe('a BSUID rotation notice (spec 359)', () => {
     await t.manager.handleSystem(notice());
 
     expect(calls).toEqual([[OLD, NEW]]);
-    expect(t.manager.remapCounts).toEqual({ remapped: 1, orphaned: 0 });
+    expect(t.manager.remapCounts).toEqual({ remapped: 1, orphaned: 0, failed: 0, unmappable: 0 });
     expect(t.log.text()).toContain('remapped');
   });
 
@@ -1203,7 +1203,7 @@ describe('a BSUID rotation notice (spec 359)', () => {
 
     await t.manager.handleSystem(notice());
 
-    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 1 });
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 1, failed: 0, unmappable: 0 });
     const text = t.log.text();
     expect(text).toContain('orphaned');
     expect(text).toContain('remapped=0');
@@ -1216,7 +1216,7 @@ describe('a BSUID rotation notice (spec 359)', () => {
 
     await t.manager.handleSystem(notice());
 
-    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 0, unmappable: 0 });
     expect(t.log.text()).toContain('no-user');
   });
 
@@ -1228,8 +1228,8 @@ describe('a BSUID rotation notice (spec 359)', () => {
 
     for (let n = 0; n < answers.length; n += 1) await t.manager.handleSystem(notice());
 
-    expect(t.manager.remapCounts).toEqual({ remapped: 2, orphaned: 1 });
-    expect(t.log.text()).toContain('remapped=2 orphaned=1');
+    expect(t.manager.remapCounts).toEqual({ remapped: 2, orphaned: 1, failed: 0, unmappable: 0 });
+    expect(t.log.text()).toContain('remapped=2 orphaned=1 failed=0 unmappable=0');
   });
 
   it.each([
@@ -1243,11 +1243,11 @@ describe('a BSUID rotation notice (spec 359)', () => {
     await t.manager.handleSystem(notice(overrides));
 
     expect(calls).toEqual([]);
-    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 0, unmappable: 1 });
     expect(t.log.text()).toContain('unmappable');
   });
 
-  it('never throws when the remap fails, and counts neither', async () => {
+  it('never throws when the remap fails, counts it as failed, and logs no BSUID', async () => {
     const t = setup({
       authClient: authAnswering(async () => 'token', () => {}, async () => {
         throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
@@ -1256,10 +1256,33 @@ describe('a BSUID rotation notice (spec 359)', () => {
 
     await expect(t.manager.handleSystem(notice())).resolves.toBeUndefined();
 
-    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0 });
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 1, unmappable: 0 });
     const text = t.log.text();
     expect(text).toContain('AuthKeyRejectedError');
-    expect(text).toContain('remapped=0 orphaned=0');
+    expect(text).toContain('failed=1');
+    // The error path is the one where a message could quote the request, so it is scanned too.
+    expect(text).not.toContain(OLD);
+    expect(text).not.toContain(NEW);
+  });
+
+  // A 401 is the expected pre-rotation state, so it is logged and not reported. Everything else is a fault an operator
+  // must see: Meta already has its 200, so the report is the only signal that this person's history was stranded.
+  it('reports a remap failure to the operator, except the expected pre-rotation 401', async () => {
+    const t = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthTokenError('apps/auth is down');
+      }),
+    });
+    await t.manager.handleSystem(notice());
+    expect(t.reportedAs()).toEqual(['whatsapp_remap_failure']);
+
+    const preRotation = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
+      }),
+    });
+    await preRotation.manager.handleSystem(notice());
+    expect(preRotation.reportedAs()).toEqual([]);
   });
 
   it('never replies to the person and never signs anyone in', async () => {

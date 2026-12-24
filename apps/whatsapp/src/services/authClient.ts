@@ -154,8 +154,12 @@ export class AuthClientReal implements AuthClient {
     if (status !== 200) await discardBody(response);
 
     if (status === 401) {
-      // Not a fault in this service: the key predates the remap route and needs rotating (spec 359's release step).
-      this.#logger.error("apps/auth refused the remap (HTTP 401): this key does not carry whatsapp: remap yet");
+      // The expected pre-rotation state (the key predates the remap route), but a revoked, expired or out-of-budget key
+      // gets the same 401, so the message names the check rather than assuming the cause.
+      this.#logger.error(
+        'apps/auth refused the remap (HTTP 401): the key was refused. If the token exchange still works, rotate the key ' +
+          'to add whatsapp: remap (spec 359)',
+      );
       throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
     }
     if (status === 400) {
