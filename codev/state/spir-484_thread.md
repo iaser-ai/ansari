@@ -106,3 +106,48 @@
 - Twenty-one deliberate breakages were tried. Two were missed at first (no key, a sheet that presents for
   one render); each now has a test that fails on it.
 - So far this is proved in jsdom only. Real browsers and phones are phase 5.
+
+## Phase 5, 2026-12-24
+
+Everything ran on this Mac: `apps/auth` and `apps/api` on a local Postgres built from both journals, and the
+app from the Expo dev server or a debug build. Nothing touched staging. Real models were not called.
+
+What was run and seen:
+
+- **Web, desktop, Chrome.** New visitor, card, agree by keyboard, a typed question, sign up, card, agree,
+  reload, log out. A second browser signed in to the same account is not asked. Tab stays in the card;
+  Escape and outside clicks do nothing. The sign-in sheet opens above and returns focus to "Log in". A
+  question being typed when the card arrives is kept, and the composer gets focus back. Light and dark.
+- **Web, phone width.** An open language sheet leaves when the card arrives and does not come back. In
+  Safari on the iOS Simulator the card sits above the toolbar, and the page returns to full height when the
+  card arrives with the keyboard up.
+- **iOS Simulator, app** (iPhone 17e; iPhone SE for the small screen). The same walk; the sign-in sheet over
+  the card; an open sources sheet leaves for good; logging out without agreeing writes no row and the next
+  sign-in asks again. At the largest text size with the longest draft (Tamil) the card scrolls to its end.
+- **Arabic,** on the web and iOS: direction, layout and the mixed-direction email line are right.
+- **Android emulator, app.** The same walk; the back button never dismisses the card, and closes the sheet
+  above it first. With TalkBack on, focus lands on the card's heading. Stepping through by swipe could not
+  be driven from here; the accessibility tree holds the card alone, in reading order.
+- **Failures.** Status unreachable: the app opens. Failing after the card appears: error, then the notice,
+  then asked again. A request that never answers ends at ten seconds.
+- The database rows hold `askansari-web`, `askansari-ios` and `askansari-android`.
+
+**Not run before the merge:** VoiceOver, and a real iPhone. The owner decided (main-15) to try both on
+staging after the merge and before the release. Real Google and Apple sign-in are also for staging.
+
+Found and fixed, each invisible to jsdom:
+
+- **Two first requests of a new account** (older than this work, in `resolve-user.ts`). The step made every
+  new guest send two at once. The loser could fail on the unique email of the account's own new row and was
+  refused with a Sentry alert. On a real Postgres two inserts at once failed this way in about a third of
+  rounds. The row is now looked up by id first. The Postgres test races new accounts until the failure has
+  happened five times, and fails without the fix.
+- **A focus ring on arrival.** Focus went to the first link, so a new visitor saw a ring around "Terms of
+  Service". The card itself takes focus now (`land: 'box'` in `useOverlayFocus`). The first attempt moved the
+  ring to the card, because the app's own focus rule is `!important`; only a screenshot showed it.
+- **Arabic on iOS.** The first line was clipped, so "أمر" lost its hamza. The card's texts have headroom
+  now. Other headings with a tight line height probably have the same fault; passed on, not fixed here.
+- **A wrapped "I agree"** in long drafts was off centre and touched the button's edges.
+
+For whoever drives a phone from a script: an empty accessibility tree on iOS was the system's "Save
+Password?" prompt, and on Android `uiautomator` fails while anything animates and leaves the old dump behind.

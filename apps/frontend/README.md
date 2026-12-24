@@ -55,14 +55,25 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   corner raises the sign-in sheet as an optional upgrade, and a real account's name + "Log
   out" then shows in the rail colophon. (Every fresh browser/device mints one
   persistent staging account; see `lib/auth/guest.ts`.)
+- **The agreement step (#484).** Each account, guests included, is asked once
+  to agree to the current terms: `components/TermsStep.tsx` covers the app
+  with one card, and `apps/api` keeps the record. "I agree" sends the version
+  this build carries (`TERMS.effectiveDate`), so a build with older terms is
+  never asked to agree to newer ones. The step fails open: if the status cannot
+  be read, or two tries to record fail, the app opens and the next check asks
+  again. The card does not cover `/terms`, `/privacy`, shared conversations or
+  the password-reset and account-deletion pages (`lib/public-paths.ts`). While it is up,
+  the app stays mounted but out of reach (`components/UnderCover.tsx`), so a
+  typed question is kept, and no `Sheet` presents unless it is marked
+  `aboveCover` (only the sign-in sheet is).
 - Chat streams incrementally: `app/chat/[id].tsx` drives
   `lib/chat-reconcile.ts` / `lib/chat-trace.ts` — a synthetic in-progress
   bubble renders `text` deltas and a live retrieval trace, then hands off to
   the persisted message on `done` with no flicker.
 
-The walk to verify: open a fresh browser (auto-guest, no auth screen) → ask a
-question → the answer streams in → open a past thread from the sidebar →
-register from "Log in" → the guest's questions are replaced by the new
+The walk to verify: open a fresh browser (auto-guest, no auth screen) → agree
+to the terms → ask a question → the answer streams in → open a past thread from the sidebar →
+register from "Log in" → agree again, as the new account → the guest's questions are replaced by the new
 account's → log out → back to the guest → log back in → the account's thread
 is there.
 
