@@ -52,6 +52,8 @@ The new app now covers itself with a short card until the account, guest or sign
 
 - If the winner of the first-request race commits, the account is deleted, and only then the loser looks itself up, the loser raises a false alert. No code was added for this.
 - Log out can hang if `apps/auth` never answers, as it does today. That belongs to #535.
+- `client` in a row is what the caller's `X-Ansari-Client` header claims. It does not prove which app showed the terms.
+- Between a new session being applied and the old account's card unmounting there is an instant in which the card still belongs to the old account. Security accepted it; #535 is to make it exact.
 
 ## Consultation Feedback
 
@@ -98,6 +100,21 @@ Every round ran all three reviewers, with no `CONSULT_ERROR`. The implement phas
 - **Concern**: two scenarios without a test; `apiFetch` reaches every caller; `ROUTE_FILES`. → **Addressed**.
 - **Concern**: cut `terms-step-layout.test.ts` (optional). → **Rebutted**: it is cheap and holds the mount order.
 
+### Review Phase (Round 1)
+
+#### Gemini (APPROVE)
+- No concerns raised.
+
+#### Codex (APPROVE)
+- No concerns raised.
+
+#### Claude (APPROVE)
+- **Concern**: the migration must be on staging before the merge. → **Addressed**: stated in the PR and `RELEASE.md`.
+- **Concern** (optional): the effective date shared by the terms and the Privacy Policy has no note beside it. → **N/A**: #468 gives the policy its own date; scan 9 catches a change meanwhile.
+- **Concern** (minor): a new `exhaustive-deps` exception in `Sheet.tsx`, and a dense line in `TermsStep`. → **Rebutted**: the exception follows the file's existing ones, and the comment above the line explains it.
+
+The race test was replaced after these reviews ran.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -109,10 +126,12 @@ Every round ran all three reviewers, with no `CONSULT_ERROR`. The implement phas
 ### Challenges Encountered
 
 - **Four faults were invisible to jsdom** and appeared only in the platform walk: the first-request race, the focus ring, clipped Arabic on iOS, and a wrapped button label. All are fixed.
-- **The email-index failure cannot be forced by holding a lock**, and pglite has one connection. The test races new accounts on separate connections until the failure has happened five times. About a third of rounds with two inserts at once fail this way (186 of 500 measured). A second test holds an uncommitted row with the same email under another id, and that one is still refused with the alert.
+- **The first test of the first-request race was itself flaky.** It raced new accounts until the email failure had happened five times in 500. How often it happens depends on the machine: 186 of 500 in the first measurement, but only three or four of 500 on a quiet machine, where the test then failed with the fix in place. Rerunning it for the PR review showed this. The replacement forces the failure: the email is held under another id until the insert has failed on it, and that row then becomes the account's own.
+- **The replacement was seen to fail without the fix.** With the three new lines of `resolve-user.ts` removed, the forced test failed in all three runs. With them back it passed in every run. The first version had also been seen to fail without them.
 
 ### What Would Be Done Differently
 
+- Repeat a race test on a quiet machine before trusting it, and force the interleaving rather than count on chance.
 - Run the app in a real browser at the end of the card's phase, not one phase later. The focus ring would have shown at once.
 
 ### Methodology Improvements
@@ -146,6 +165,9 @@ All are in a new section of `lessons-learned.md`, "Agreement to the terms (issue
   - Came from: something that went wrong
 - Routed: cold — phone automation — [From 484] An empty accessibility tree may be a system prompt, and a failed `uiautomator` dump leaves the old file.
   - Applies when: driving a phone from a script; does not apply when: testing by hand.
+  - Came from: something that went wrong
+- Routed: cold — race tests — [From 484] A race test that waits for chance is a flaky test.
+  - Applies when: the interleaving has no lock to hold; does not apply when: a held transaction already orders it.
   - Came from: something that went wrong
 
 ## Flaky Tests

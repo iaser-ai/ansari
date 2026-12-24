@@ -7,7 +7,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // separate connections. `ON CONFLICT (id)` covers only the id, so the loser can
 // fail on the email of the winner's row, which is the account's own.
 
-const h = vi.hoisted(() => ({ db: null as unknown, alerts: [] as unknown[], violations: 0 }));
+const h = vi.hoisted(() => ({
+  db: null as unknown,
+  alerts: [] as unknown[],
+  violations: 0,
+  beforeNextLookup: null as (() => Promise<void>) | null,
+}));
 
 vi.mock('@/lib/db/index', () => ({
   get db() {
@@ -24,7 +29,8 @@ vi.mock('@sentry/nextjs', () => ({
   setUser: () => {},
 }));
 
-// The real check, counted: it shows that the insert did fail on a unique index.
+// The real functions. The check is counted, which shows that the insert did fail
+// on a unique index; a test can act between that failure and the lookup by id.
 vi.mock('@/lib/db/users', async (original) => {
   const real = await original<typeof import('@/lib/db/users')>();
   return {
@@ -33,6 +39,14 @@ vi.mock('@/lib/db/users', async (original) => {
       const violated = real.isUniqueViolation(err);
       if (violated) h.violations += 1;
       return violated;
+    },
+    findUserById: async (id: string) => {
+      const act = h.violations > 0 ? h.beforeNextLookup : null;
+      if (act) {
+        h.beforeNextLookup = null;
+        await act();
+      }
+      return real.findUserById(id);
     },
   };
 });
@@ -57,7 +71,7 @@ import { resolveUser } from '@/lib/auth/resolve-user';
 
 const POSTGRES_TEST_URL = process.env.POSTGRES_TEST_URL;
 const DRIZZLE_DIR = fileURLToPath(new URL('../../drizzle/', import.meta.url));
-const MOST_ACCOUNTS = 500;
+const ACCOUNTS = 50;
 
 // As in terms-acceptances.postgres.integration.test.ts: a skip in CI would hide
 // an untested race behind a green check.
@@ -100,40 +114,44 @@ describe.skipIf(!POSTGRES_TEST_URL)('first use with concurrent PostgreSQL connec
   beforeEach(() => {
     h.alerts = [];
     h.violations = 0;
+    h.beforeNextLookup = null;
   });
 
-  it('both requests are the user, with one row and no alert', async () => {
-    // The failure needs the winner's row to land after the loser's id check and
-    // before its insert, which no lock can hold open. So new accounts race
-    // until it has happened five times (about one race in three).
-    let accounts = 0;
-    while (h.violations < 5 && accounts < MOST_ACCOUNTS) {
-      accounts += 1;
+  it('two requests at once are both the user, with one row and no alert', async () => {
+    // Whether a loser fails on the email here is chance, and rare on a quiet
+    // machine. The next test forces that failure.
+    for (let account = 0; account < ACCOUNTS; account += 1) {
       const sub = randomUUID();
       const results = await Promise.all([resolveUser(sub, 'jwt'), resolveUser(sub, 'jwt')]);
       expect(results.map((r) => (r.kind === 'user' ? r.user.id : r.kind))).toEqual([sub, sub]);
     }
-    expect(h.violations).toBeGreaterThanOrEqual(5);
     expect(h.alerts).toEqual([]);
     const { rows } = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM users');
-    expect(rows[0].n).toBe(accounts);
+    expect(rows[0].n).toBe(ACCOUNTS);
+  });
+
+  it('a request that fails on the email of its own new row is the user, with no alert', async () => {
+    // No lock can hold the real race open: the winner's row must land between the
+    // loser's id check and its insert. So the email is held under another id until
+    // the insert has failed on it, and that row then becomes the account's own,
+    // which is what the loser finds after the real race.
+    const sub = randomUUID();
+    const holder = randomUUID();
+    h.beforeNextLookup = async () => {
+      await pool.query('UPDATE users SET id = $1 WHERE id = $2', [sub, holder]);
+    };
+    const result = await resolveWhileEmailIsHeldBy(holder, sub);
+
+    expect(h.violations).toBe(1);
+    expect(result.kind === 'user' ? result.user.id : result.kind).toBe(sub);
+    expect(h.beforeNextLookup).toBeNull();
+    expect(h.alerts).toEqual([]);
   });
 
   it('an email another account takes during the insert is refused, with the alert', async () => {
     const sub = randomUUID();
     const holder = randomUUID();
-    const other = await pool.connect();
-    let result;
-    try {
-      await other.query('BEGIN');
-      await other.query('INSERT INTO users (id, email) VALUES ($1, $2)', [holder, `${sub}@first-use.test`]);
-      // Not committed, so the email check passes and the insert waits on the index.
-      const pending = resolveUser(sub, 'jwt');
-      await untilOneIsBlocked().finally(() => other.query('COMMIT'));
-      result = await pending;
-    } finally {
-      other.release();
-    }
+    const result = await resolveWhileEmailIsHeldBy(holder, sub);
 
     expect(result).toEqual({ kind: 'refused' });
     expect(h.violations).toBe(1);
@@ -142,6 +160,21 @@ describe.skipIf(!POSTGRES_TEST_URL)('first use with concurrent PostgreSQL connec
     ]);
     expect((await pool.query('SELECT 1 FROM users WHERE id = $1', [sub])).rowCount).toBe(0);
   });
+
+  /** Resolve `sub` while an uncommitted row holds its email under another id. */
+  async function resolveWhileEmailIsHeldBy(holder: string, sub: string) {
+    const other = await pool.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('INSERT INTO users (id, email) VALUES ($1, $2)', [holder, `${sub}@first-use.test`]);
+      // Not committed, so the email check passes and the insert waits on the index.
+      const pending = resolveUser(sub, 'jwt');
+      await untilOneIsBlocked().finally(() => other.query('COMMIT'));
+      return await pending;
+    } finally {
+      other.release();
+    }
+  }
 
   async function untilOneIsBlocked(): Promise<void> {
     const deadline = Date.now() + 10_000;

@@ -159,3 +159,10 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
 - Lint and typecheck pass over the whole repository.
 - `arch-critical.md` now says a plain generate in `apps/api` is wrong until the contract PR.
 - Next: the PR's three reviews, then the `pr` gate. The table must be on staging before the merge.
+
+- PR reviews: Gemini, Codex and Claude approve. Security and the app architect found no blocker.
+- **Correction to the phase 5 entry.** The first-request race does not fail "in about a third of rounds" everywhere.
+  On a quiet machine it was three or four of 500, so the test that waited for five was flaky. It is replaced by one
+  that forces the failure on a real Postgres. Without the three lines of the fix it failed in all three runs; with them it
+  passed in every run.
+- `develop` is merged once #468's PR is in, on the architect's word.
