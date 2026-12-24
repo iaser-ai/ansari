@@ -49,6 +49,15 @@ describe('watchReturn', () => {
     expect(onEnd.mock.calls).toEqual([['returned']]);
   });
 
+  it('Safari on an iPhone: visible again but without focus until touched', () => {
+    focused = false;
+    show('hidden');
+    vi.advanceTimersByTime(10_000);
+    show('visible');
+    vi.advanceTimersByTime(RETURN_SETTLE_MS + 400);
+    expect(onEnd.mock.calls).toEqual([['returned']]);
+  });
+
   it('a phone that pauses timers before the first tick still knows the page was left', () => {
     show('hidden');
     vi.setSystemTime(Date.now() + 30_000);

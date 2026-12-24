@@ -5,7 +5,10 @@
  * was cancelled, closed or blocked. The window itself cannot be watched:
  * Chrome reports it `closed` while it is still on screen. What the page can
  * see is itself: it loses focus, or on a phone is hidden, while the person is
- * in Google's window, and gets that back when they return.
+ * in Google's window, and gets that back when they return. Once the page has
+ * been hidden, being visible again is enough: Safari on an iPhone does not
+ * report focus after a change of tab until the page is touched, and a first
+ * touch must not land on a locked sheet.
  *
  * - `returned`: the page was left and has been back for `RETURN_SETTLE_MS`.
  *   Google's window may still be open, which cannot be told apart.
@@ -31,6 +34,7 @@ export function watchReturn(onEnd: (end: WaitEnd) => void): () => void {
   const started = Date.now();
   let lastTick = started;
   let left = false;
+  let wasHidden = false;
   let backSince: number | null = null;
 
   const stop = () => {
@@ -46,7 +50,9 @@ export function watchReturn(onEnd: (end: WaitEnd) => void): () => void {
     if (now - lastTick >= SUSPENDED_MS) left = true;
     lastTick = now;
     if (now - started >= WAIT_LIMIT_MS) return end('limit');
-    if (document.visibilityState === 'hidden' || !document.hasFocus()) {
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) wasHidden = true;
+    if (hidden || (!wasHidden && !document.hasFocus())) {
       left = true;
       backSince = null;
       return;
