@@ -221,3 +221,33 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
 - About 80 rules were taken out one at a time. The first pass found eleven that no test held, two of them serious had they
   been wrong: the three-second wait ending under a card already up, and a dropped question answering for the next one.
 - "Not now" is a draft in the seven other languages, as "Log in to see this conversation" is.
+
+## Phase 8: the walk after Amendment 1, 2026-12-24
+
+Everything ran on this Mac, as in phase 5: `apps/auth` and `apps/api` on a local Postgres, the app from the Expo dev server or a debug
+build, from an empty device each time. Real models were not called; one check used a stubbed answer stream. `develop` was merged
+first (e1762e98, with #319), so what was seen is the merged app.
+
+What was run and seen:
+
+- **Web, Chrome, desktop and phone width.** Open and leave: no request, and the same row counts before and after in both databases.
+  Ask, agree: one guest, one row, one conversation with the question first. "Not now" and Escape; sign up and log in from the card; sign
+  up from the page; log out and ask again from the stored guest; the terms and back; a follow-up after "Log in" goes to the home composer;
+  a second tab. Failures: a limit, a fault, no answer (ends at ten seconds), storage that refuses, a recording that fails twice, a
+  refused guest, no network, `apps/auth` never answering. Arabic and dark. A guest whose session dies in a conversation.
+- **Safari on the iOS Simulator** (iPhone SE, a fresh one): the card fits above the toolbar, the keyboard goes when it comes and returns
+  with "Not now".
+- **iOS app** (iPhone 17e Simulator) **and Android app** (emulator): open and leave; "Not now", and Android's back button; the terms and
+  back; agree; sign up from the card with a suggestion waiting; log out; log in from the card; no answer or no network; a recording that
+  fails twice. One guest however often it was tried.
+- The rows hold `askansari-web`, `askansari-ios` and `askansari-android`.
+- No flash of the page before the card on the way back from the terms: both are drawn in the same frame.
+
+**Not run before the merge,** as ruled (main-15): VoiceOver, a real iPhone, real Google and Apple sign-in.
+
+Seven faults found and fixed, four of them older than this work. They are listed in the review document under "Phase 8". The two with the
+widest reach: on the web every push rebuilt the screen underneath, and on Android with "Remove animations" on, new messages were invisible.
+
+For whoever repeats this: an iOS driver whose companion outlives a simulator's restart throws taps away without an error, so restart it.
+On Android `uiautomator` cannot read a screen with the shadow video on it; switch animations off, and also try once with them on. And
+look at the pictures: two of my checks said PASS having compared nothing.

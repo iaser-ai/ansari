@@ -2,7 +2,9 @@
 
 ## Summary
 
-The new app now covers itself with a short card until the account, guest or signed in, has agreed to the current terms, and `apps/api` keeps one row per account and version. It was built in five phases, all commits in one PR. Agreement is recorded and not enforced: the old clients behave exactly as before. The table is not applied to any environment yet, and must be before the PR merges.
+The new app asks everyone to agree to the current terms, once, and `apps/api` keeps one row per account and version. A signed-in account is asked at once. A visitor or a guest is asked when they send a question, and the question waits. Opening the app no longer makes a guest account: "I agree" does. Agreement is recorded and not enforced: the old clients behave exactly as before.
+
+It was built in eight phases, all commits in one PR. Phases 1 to 5 built the record and a card that came up at once for everyone. The user then changed the scope while the PR was open (Amendment 1 of the spec), and phases 6 to 8 are that change. The table is not applied to any environment yet, and must be before the PR merges.
 
 ## Spec Compliance
 
@@ -21,16 +23,30 @@ The new app now covers itself with a short card until the account, guest or sign
 **App**
 
 - [x] The step appears after email sign-up, email sign-in, Google, Apple and a restored session, and not once agreed (Phase 4, `TermsStep.test.tsx`). Google and Apple are covered through the session start they share with email; no real provider sign-in was made.
-- [x] New, restored and returned-to guests; an account named "Welcome Guest"; shared and password-reset pages with no card and no guest made (Phase 4).
+- [x] Guests are asked when they send a question and not at launch; an account named "Welcome Guest"; shared and password-reset pages with no card and no guest made (Phases 4 and 7).
 - [x] It does not return after a restart or on a second device (Phases 4 and 5).
 - [x] The row holds the platform's client id, and no other `apps/api` request gains the header (Phases 3 and 5: rows seen for all three platforms).
 - [x] Log out without agreeing writes no row, and the next sign-in asks again (Phases 4 and 5).
-- [x] It cannot be dismissed, and focus cannot reach the app behind it (Phases 4 and 5).
+- [x] A signed-in account cannot dismiss it, and focus cannot reach the app behind it (Phases 4, 5 and 8).
 - [x] A typed question survives (Phases 4 and 5).
 - [x] The card's parts, order and links; the terms, the Privacy Policy and deletion reachable, with the card back afterwards (Phase 4).
 - [x] Failure, retry, second failure, and the 10 second limit (Phases 3 and 5).
 - [x] An expired JWT with a live session; an unreadable status, a 404 or another version; a late answer for a previous account (Phase 3).
 - [x] Seen running on web at both widths, iOS and Android, in light and dark, and in Arabic (Phase 5). iOS was the Simulator and Android the emulator.
+
+**Amendment 1** (the spec's added criteria; the plan's table names the test of each)
+
+- [x] Launch with nothing stored: no request and no card, with the network down or `apps/auth` never answering too. Open and leave: the same number of rows before and after in both databases, on web, iOS and Android (Phases 6 and 8).
+- [x] A visitor's first question: the card, then one guest, one acceptance row and one conversation, with the question first in it (Phases 7 and 8, rows read on all three platforms).
+- [x] Every way of asking goes through one gate, and each ending of a waiting question has its test (Phase 7, `askGate.test.ts`, `SignedOut.test.tsx`).
+- [x] "Not now", Escape and Android's back button keep the question and make nothing (Phases 7 and 8).
+- [x] Logging in or signing up makes no guest. A home question then goes from that account; a follow-up does not, and is in the home composer (Phases 7 and 8).
+- [x] Failures: a limit, a fault, no answer in ten seconds, storage that refuses, a recording that fails twice. Never a second guest, never the question twice (Phases 6 to 8).
+- [x] A guest never replaces anyone, whatever arrives late (Phase 6, `context.test.tsx`).
+- [x] A stored guest is resumed by sign-in only, reused after a log-out, and forgotten only when refused (Phases 6 and 8).
+- [x] A guest whose session dies keeps the conversation on the page (Phases 6 and 8).
+- [x] Two tabs (Phase 7; one guest seen in two real tabs in Phase 8).
+- [x] A signed-in account's card is unchanged (Phase 7, its tests unedited; Phase 8).
 
 **Not run before the merge**
 
@@ -47,6 +63,17 @@ The new app now covers itself with a short card until the account, guest or sign
 - **Phase 5** changed two files that were not on the plan's list, each agreed with the architect first:
   - **`apps/api/lib/auth/resolve-user.ts`.** This fault is older than #484. Two first requests of a new account race to insert its row, and the loser could fail on the unique *email* of the account's own new row. It was then refused with a false alert. It is fixed here because the step makes every new guest send two first requests at once. After a unique violation, the row is looked up by id, on the pool, after the transaction has ended. `ON CONFLICT` is not widened, which would hide a real conflict.
   - **`apps/frontend/hooks/useOverlayFocus.ts`.** A new option, `{ land: 'box' }`, puts focus on the card itself instead of its first link. The default is unchanged. Tab and Shift-Tab from a focused box now work for every overlay that focuses its box. `Sheet`, `SourcePanel` and `SidebarDrawer` do not change for this option, and no existing test was edited for it.
+
+- **Phase 6**: a log-in is put on screen inside its own step of the storage queue, so "saved but not yet on screen" cannot happen. A refresh saves only while its session is still the one held. `AuthError` carries the server's code, which the 409 rule needs.
+- **Phase 7**: one "I agree" has ten seconds for the guest and the recording together. After two failed recordings an account is asked again at its next question too, not only a guest. A status whose read failed is read again for the question. While "I agree" is answered the card's links do not respond either. Security and the app architect agreed to all four. `mayAsk` has a third answer, `failed`, for the notice.
+- **Phase 8** was planned as a check with little new code. The walk, and the merge of #319, found seven faults. All are fixed here, each with a test. Four are older than #484 (marked *old*):
+  - *Old, web.* Every push and every return rebuilt the screen underneath, so "Not now" after reading the terms lost the question. The screen's root was a `<main>` only while focused, and React rebuilds an element whose type changes (`hooks/useScreenLandmark.ts`). The app architect asked for seven further checks of what now keeps its state; all hold.
+  - *Web and phones.* A guest's conversation went blank while the guest was signed back in to. It stays drawn, for that same account only, and is forgotten once nobody is coming back (`app/chat/[id].tsx`).
+  - *Old, web.* The composer did not grow for text put into it, and never shrank (`ChatInput.tsx`).
+  - *Old, iOS.* The suggestions never came back after the keyboard had been up (`lib/shelf-collapse.ts`).
+  - *Web.* After the card, the composer had the caret and not its focus outline (`UnderCover.tsx`).
+  - *Old, Android with "Remove animations" on.* The menu button and every new message in a conversation were invisible (`hooks/useEntrance.ts`, and a scan that keeps every entrance going through it).
+  - *With #319.* A system share panel waiting behind the closing share sheet would have opened over the card.
 
 **Known and accepted**
 
@@ -169,7 +196,9 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 
 ### Challenges Encountered
 
-- **Four faults were invisible to jsdom** and appeared only in the platform walk: the first-request race, the focus ring, clipped Arabic on iOS, and a wrapped button label. All are fixed.
+- **The scope changed with the PR open.** The card at launch was approved and built as specified, and was wrong the first time the user opened the site. The cause was older than the card: the app had always made a guest at launch. No review of the text had asked what a visitor sees in the first second.
+- **Ten faults showed only in the platform walks,** with every unit test passing: in phase 5 the first-request race, the focus ring, clipped Arabic on iOS and a wrapped button label; in phase 8 the six listed above, besides the share panel. All are fixed.
+- **Two of my own browser checks passed without checking anything.** One compared two empty readings. Looking at the picture showed it.
 - **The first test of the first-request race was itself flaky.** It raced new accounts until the email failure had happened five times in 500. How often it happens depends on the machine: 186 of 500 in the first measurement, but only three or four of 500 on a quiet machine, where the test then failed with the fix in place. Rerunning it for the PR review showed this. The replacement forces the failure: the email is held under another id until the insert has failed on it, and that row then becomes the account's own.
 - **The replacement was seen to fail without the fix.** With the three new lines of `resolve-user.ts` removed, the forced test failed in all three runs. With them back it passed in every run. The first version had also been seen to fail without them.
 
@@ -179,6 +208,7 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 
 - Repeat a race test on a quiet machine before trusting it, and force the interleaving rather than count on chance.
 - Run the app in a real browser at the end of the card's phase, not one phase later. The focus ring would have shown at once.
+- Put a running first screen in front of the user before building the rest. One look settled what the spec's gates had not.
 
 ### Methodology Improvements
 
@@ -186,7 +216,7 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 
 ## Architecture Updates
 
-- Routed: cold — `arch.md`, frontend section — "The agreement step": the record, the version rule, the cover, and that agreement is recorded and not enforced.
+- Routed: cold — `arch.md`, frontend section — "The agreement step": the record, the version rule, the cover, that agreement is recorded and not enforced, who is asked when, and that no account is made before a question.
 - Routed: cold — `arch.md`, *Identity on `apps/api`* — the own-row lookup after a unique violation, and why the conflict clause is not widened.
 - Routed: hot — `arch-critical.md` — the schema-change fact now says a plain `drizzle-kit generate` in `apps/api` is wrong until the contract PR. The map's frontend line names the agreement step. Both are edits to existing lines, so nothing was demoted.
 
@@ -219,9 +249,22 @@ All are in a new section of `lessons-learned.md`, "Agreement to the terms (issue
   - Applies when: the interleaving has no lock to hold; does not apply when: a held transaction already orders it.
   - Came from: something that went wrong
 
+- Routed: cold — frontend screens — [From 484] A role that changes with focus rebuilds the screen on the web.
+  - Applies when: a prop decides which element react-native-web draws; does not apply when: only attributes change.
+  - Came from: something that went wrong
+- Routed: cold — frontend animation — [From 484] On native an animated style keeps the last value of a key that leaves it, and a collapsing box measures its content as collapsed.
+  - Applies when: animating a height that is also measured; does not apply when: the content is laid out absolutely.
+  - Came from: something that went wrong
+- Routed: cold — frontend animation — [From 484] Try each phone once with animations off.
+  - Applies when: a view has an entrance; does not apply when: the view is only animated after it is drawn.
+  - Came from: something that went wrong
+- Routed: cold — frontend focus — [From 484] React hears no focus event during its own commit.
+  - Applies when: giving focus back from an effect's cleanup; does not apply when: doing it from an event or a passive effect.
+  - Came from: something that went wrong
+
 ## Flaky Tests
 
-No flaky tests encountered.
+- `apps/auth/tests/client-ip.test.ts`, "a client-built x-real-ip list that no edge overwrote": failed once on 2026-12-24 with `fetch failed: other side closed` on the test's own local server, and passed eight times out of eight alone. This branch changes nothing in `apps/auth`. Left running; the architect knows.
 
 The Postgres integration tests skip on a machine without a test database and fail in CI without one. They were run here against a real Postgres.
 
@@ -237,6 +280,8 @@ The Postgres integration tests skip on a machine without a test database and fai
 
 **Elsewhere**
 
+- `AuthSheet`'s two entrances move to `useEntrance` with the merge after #532.
+- #530's gate, which unmounts the app, has to drop a waiting question. Whoever merges second adds that line.
 - Other headings with a tight line height probably clip Arabic on iOS too. Passed to the architect.
 - Log out has no time limit of its own (#535).
 - #524 takes a migration number and journal `idx` after this one.
