@@ -27,6 +27,8 @@ export type ShareTarget = {
 let target: ShareTarget | null = null;
 let queued: ShareTarget | null = null;
 let afterExit: (() => void) | null = null;
+/** The conversations on screen with a sheet to show, one entry per sheet. */
+const hosts = new Set<{ threadId: string }>();
 const listeners = new Set<() => void>();
 
 const subscribe = (listener: () => void) => {
@@ -44,9 +46,28 @@ function publish(next: ShareTarget | null) {
   for (const listener of listeners) listener();
 }
 
+/**
+ * A conversation's sheet is on screen. Call the result when it goes: it
+ * takes whatever was open or waiting with it.
+ */
+export function hostShareSheet(threadId: string): () => void {
+  const host = { threadId };
+  hosts.add(host);
+  return () => {
+    hosts.delete(host);
+    closeShareSheet();
+  };
+}
+
+/**
+ * Ignored when the conversation is no longer on screen. The hold menu
+ * outlives the screen it was raised from, and a request kept for a sheet
+ * that is gone would open on the next conversation to be shown.
+ */
 export function openShareSheet(next: ShareTarget) {
   queued = null;
   afterExit = null;
+  if (![...hosts].some((host) => host.threadId === next.threadId)) return;
   // A new object each time, so that a second Share of the same answer is
   // a new request and never finds the last one's link.
   publish({ ...next });
@@ -87,7 +108,8 @@ export function isShareOpen(request: ShareTarget): boolean {
   return target === request;
 }
 
-/** What the sheet is being asked to share, or nothing while it is put away. */
-export function useShareSheet(): ShareTarget | null {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+/** What this conversation's sheet is being asked to share, or nothing while it is put away. */
+export function useShareSheet(threadId: string): ShareTarget | null {
+  const asked = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return asked?.threadId === threadId ? asked : null;
 }

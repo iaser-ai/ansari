@@ -8,6 +8,9 @@ const AUTH_SERVICE_VARS = [
   'AUTH_LAYER_ORIGIN',
 ] as const;
 
+/** Optional elsewhere, required under NODE_ENV=production: a name added here must also be in the deploy docs (tests/cutover-docs.test.ts). */
+export const PRODUCTION_REQUIRED_VARS = [...AUTH_SERVICE_VARS, 'FRONTEND_URL'] as const;
+
 /** An http(s) origin and nothing more: no path, query, fragment or credentials. A bare trailing slash passes. */
 function isWebOrigin(value: string): boolean {
   if (!URL.canParse(value)) return false;
@@ -193,7 +196,7 @@ export const envSchema = z.object({
   const environment = environmentIssue(env.NODE_ENV, env.ENVIRONMENT);
   if (environment) ctx.addIssue({ code: 'custom', path: ['ENVIRONMENT'], message: environment });
   if (env.NODE_ENV === 'production') {
-    for (const name of [...AUTH_SERVICE_VARS, 'FRONTEND_URL'] as const) {
+    for (const name of PRODUCTION_REQUIRED_VARS) {
       if (!env[name]) {
         ctx.addIssue({
           code: 'custom',

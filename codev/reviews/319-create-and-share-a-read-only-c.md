@@ -11,46 +11,52 @@ Share on an answer now opens a small sheet with two choices: **Share this answer
 - The API now answers with a full link built from `FRONTEND_URL`. No route is removed. The legacy web app and the released mobile app read only `id` from this response, so they are not affected.
 - A slow create shows that it is working; a failed one says so and offers Try again. A link that is not a full address is treated as a failure, never copied or shared.
 - There is no way to withdraw a link yet. The sheet says that anyone with the link can read the conversation.
-- `/share/*` is served with `noindex`.
+- `/share/*` is served with `noindex`, by the new web app and by the legacy one (`legacy/frontend-web`), which serves production's links until the web switch (#305).
 - **Also fixed:** on iOS, Share in the hold menu never opened the system panel, because it was asked for while the menu's modal was still being removed. And closing the browser's share panel no longer shows "Sharing is unavailable".
 
 ## Files Changed
 
 - `apps/api/.env.example` (+4 / -0)
-- `apps/api/lib/config.ts` (+34 / -1)
+- `apps/api/eslint.config.mjs` (+4 / -0)
+- `apps/api/lib/config.ts` (+37 / -1)
 - `apps/api/scripts/probes/environment-boot-probe.ts` (+1 / -0)
 - `apps/api/src/app/api/v2/threads/[id]/share/route.ts` (+6 / -4)
 - `apps/api/tests/boot-check.test.ts` (+11 / -0)
 - `apps/api/tests/config.test.ts` (+41 / -0)
-- `apps/api/tests/cutover-docs.test.ts` (+6 / -0)
-- `apps/api/tests/thread-share.test.ts` (+178 / -0)
+- `apps/api/tests/cutover-docs.test.ts` (+8 / -5)
+- `apps/api/tests/eslint-env-guard.test.ts` (+1 / -0)
+- `apps/api/tests/thread-share.test.ts` (+130 / -0)
 - `apps/frontend/Caddyfile` (+5 / -0)
-- `apps/frontend/app/chat/[id].tsx` (+6 / -2)
+- `apps/frontend/app/chat/[id].tsx` (+7 / -2)
 - `apps/frontend/components/AnswerMessage.test.tsx` (+32 / -6)
 - `apps/frontend/components/AnswerMessage.tsx` (+15 / -4)
-- `apps/frontend/components/MessageActionSheet.tsx` (+32 / -12)
-- `apps/frontend/components/ShareSheet.test.tsx` (+391 / -0)
-- `apps/frontend/components/ShareSheet.tsx` (+352 / -0)
+- `apps/frontend/components/MessageActionSheet.tsx` (+34 / -13)
+- `apps/frontend/components/ShareSheet.test.tsx` (+442 / -0)
+- `apps/frontend/components/ShareSheet.tsx` (+356 / -0)
 - `apps/frontend/components/Sheet.dismiss.test.tsx` (+88 / -0)
 - `apps/frontend/components/Sheet.tsx` (+11 / -1)
 - `apps/frontend/lib/api/create-share.test.ts` (+45 / -0)
 - `apps/frontend/lib/api/create-share.ts` (+31 / -0)
 - `apps/frontend/lib/api/wire-schemas.ts` (+9 / -0)
+- `apps/frontend/lib/i18n/busy.ts` (+4 / -3)
 - `apps/frontend/lib/messageActions.ts` (+2 / -0)
 - `apps/frontend/lib/share-content.test.ts` (+67 / -0)
 - `apps/frontend/lib/share-content.ts` (+34 / -0)
-- `apps/frontend/lib/shareSheet.ts` (+93 / -0)
+- `apps/frontend/lib/shareSheet.ts` (+115 / -0)
 - `apps/frontend/tests/web-image.test.ts` (+9 / -0)
 - `docs/cutover/better-auth-cutover.md` (+2 / -2)
-- `docs/cutover/deploy-guide.md` (+4 / -2)
+- `docs/cutover/deploy-guide.md` (+5 / -3)
 - `docs/cutover/rollback.md` (+1 / -0)
 - `docs/self-hosting.md` (+6 / -0)
+- `legacy/frontend-web/Caddyfile` (+4 / -0)
 - `turbo.json` (+3 / -2)
 - `apps/frontend/locales/*`: 14 new strings in eight languages, the seven translations marked `draft`; review sheets regenerated with `scripts/i18n-review.mjs`
 - `codev/`: plan, review, thread, architecture and lessons notes
 
 ## Commits
 
+- `35694b25` [PIR #319] Review points: no dead share choice, sheet closes with its conversation, share test on the real migrations
+- `dc80bbc0` [PIR #319] Review + retrospective
 - `13ef82b3` [PIR #319] Thread: Android run
 - `6708b2e4` [PIR #319] Thread: checks and remaining steps
 - `fd2b388f` [PIR #319] Fix: on iOS, share only once the sheet's modal is gone (the hold menu's Share too)
@@ -79,7 +85,7 @@ Share on an answer now opens a small sheet with two choices: **Share this answer
 - A physical phone, iOS or Android.
 - A full iOS build of this branch: the Simulator ran an existing build's native shell with this branch's JavaScript. No native dependency changed.
 - Opening a link in Chrome on the Android emulator.
-- The `noindex` header on a running Caddy: check it on staging after the merge.
+- The `noindex` header on a running Caddy: check it on staging after the merge. The legacy web app's is checked on the running site after its next deploy; nothing here tests it.
 - The seven translations are drafts that no speaker has reviewed.
 
 ## Architecture Updates
@@ -99,10 +105,12 @@ Share on an answer now opens a small sheet with two choices: **Share this answer
 ## Things to Look At During PR Review
 
 - **`FRONTEND_URL` in `apps/api/lib/config.ts`.** Required in production mode, and refused if it has a path. Every production-mode deployment needs it before it takes this version; the deploy, cutover, rollback and self-hosting docs say so.
+- **`PRODUCTION_REQUIRED_VARS`** (same file) is now the one list of settings production needs; the deploy docs test reads it, and a lint rule stops `FRONTEND_URL` being read around `config`. The sign-in service still accepts looser values for the same name; that is a separate change.
 - **`components/Sheet.tsx`, `onDismissed`.** All sheets go through this file. The new prop is optional and only the hold menu and the share sheet use it.
 - **`lib/shareSheet.ts`.** Closing the sheet at any moment must leave nothing to run later, and `isShareOpen` guards what comes back after an await.
 - **Closing the sheet while a link is being created** drops the link on the reader's side only. The server may still have saved the snapshot, under an address nobody was given. With no way to withdraw a link yet, it stays until the conversation is deleted.
 - **The three reviews** (Gemini, Codex, Claude) all approved. Their small points are fixed here: a browser with no share panel is no longer offered "Share this answer", which could only fail there; the sheet closes if the screen moves to another conversation; the API's share test builds its tables from the real migrations, and no longer depends on two messages getting different clock readings (it could fail at random); and a wrong count in the deploy guide. Left for the terms card (#484): on a shared page, the hold menu's own Share is not cancelled by `closeShareSheet()`.
+- **A share asked for on a screen that has gone** (from the integration review): the hold menu lives above the chat screen, so its Share could be tapped after that screen had gone, and the sheet then opened on the next conversation. The store now ignores a request for a conversation that is not on screen, and each sheet shows only its own.
 - **PR #537** also changes `Sheet.tsx`. Whichever merges second keeps both sets of props.
 
 ## How to Test Locally

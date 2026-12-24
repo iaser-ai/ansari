@@ -128,7 +128,7 @@ afterEach(() => {
 
 describe('the choices', () => {
   it("offers the answer's words and a link to the conversation, and makes no link by itself", () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     expect(screen.getByTestId('share-text').textContent).toBe('Share this answer');
     expect(screen.getByTestId('share-link').textContent).toBe('Share conversation link');
@@ -136,13 +136,13 @@ describe('the choices', () => {
   });
 
   it('names a question as one', () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open({ ...ANSWER, kind: 'question' });
     expect(screen.getByTestId('share-text').textContent).toBe('Share this question');
   });
 
   it('will not make a link while an answer is being written, and says why', async () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     act(() => setAnswerStreaming(true));
     expect(screen.getByTestId('share-link').textContent).toContain('once Ansari has finished answering');
@@ -154,7 +154,7 @@ describe('the choices', () => {
   });
 
   it('on the web, shares the words from the tap itself', async () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     // Synchronously: a browser would refuse the panel later.
     act(() => void fireEvent.click(screen.getByTestId('share-text')));
@@ -164,7 +164,7 @@ describe('the choices', () => {
 
   it('on a phone, shares the words once the sheet has left', async () => {
     Platform.OS = 'ios';
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-text');
     expect(panel.shareContent).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ describe('the choices', () => {
 describe('the link', () => {
   it('shows the wait and who can read it, and offers nothing to pass on until it arrives', async () => {
     const link = pendingLink();
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     expect(createShareLink).toHaveBeenCalledWith('thread-1');
@@ -191,7 +191,7 @@ describe('the link', () => {
 
   it('two quick taps make one link', () => {
     pendingLink();
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     const row = screen.getByTestId('share-link');
     act(() => {
@@ -202,7 +202,7 @@ describe('the link', () => {
   });
 
   it('copies from the tap itself, then says so once the sheet has left', async () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     let copied = 0;
@@ -219,7 +219,7 @@ describe('the link', () => {
 
   it('a refused copy is said in the sheet, with the link still there to select', async () => {
     copyToClipboard.mockResolvedValue(false);
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     await tap('share-copy-link');
@@ -230,7 +230,7 @@ describe('the link', () => {
 
   it('on the web, putting the share panel away keeps the link; sharing it closes the sheet', async () => {
     panel.shareContent.mockResolvedValueOnce('dismissed');
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     await tap('share-send-link');
@@ -243,7 +243,7 @@ describe('the link', () => {
 
   it('on the web, a share panel that fails is said in the sheet', async () => {
     panel.shareContent.mockResolvedValue('failed');
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     await tap('share-send-link');
@@ -252,7 +252,7 @@ describe('the link', () => {
 
   it('on a phone, shares the link once the sheet has left', async () => {
     Platform.OS = 'ios';
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     await tap('share-send-link');
@@ -263,7 +263,7 @@ describe('the link', () => {
 
   it('a browser with no share panel is offered the link, and its copy alone', async () => {
     panel.canOpenSharePanel.mockReturnValue(false);
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     expect(shown('share-text')).toBe(false);
     await tap('share-link');
@@ -273,7 +273,7 @@ describe('the link', () => {
 
   it('a failure is said, offers no link, and can be tried again', async () => {
     const link = pendingLink();
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     await link.fail();
@@ -285,7 +285,7 @@ describe('the link', () => {
   });
 
   it('a second Share of the same answer starts from the choices, not from the last link', async () => {
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     open();
     await tap('share-link');
     act(() => closeShareSheet());
@@ -300,7 +300,7 @@ describe('from the hold menu', () => {
     act(() => openMessageActions({ kind: 'question', text: 'What is sabr?', threadId, onSelectText: () => {} }));
 
   it('raises the share sheet once the menu has left', async () => {
-    render(<><MessageActionSheet /><ShareSheet /></>);
+    render(<><MessageActionSheet /><ShareSheet threadId="thread-1" /></>);
     hold('thread-1');
     await tap('message-action-share');
     expect(shown('menu-sheet') || shown('share-sheet')).toBe(false);
@@ -309,7 +309,7 @@ describe('from the hold menu', () => {
   });
 
   it('without a conversation of its own, shares the words as before', async () => {
-    render(<><MessageActionSheet /><ShareSheet /></>);
+    render(<><MessageActionSheet /><ShareSheet threadId="thread-1" /></>);
     hold();
     await tap('message-action-share');
     expect(panel.shareContent).not.toHaveBeenCalled();
@@ -319,8 +319,50 @@ describe('from the hold menu', () => {
   });
 });
 
+describe('asked for on a screen that has gone', () => {
+  const screenOf = (threadId: string | null) => (
+    <><MessageActionSheet />{threadId && <ShareSheet key={threadId} threadId={threadId} />}</>
+  );
+  const hold = () => act(() => openMessageActions({ ...ANSWER, onSelectText: () => {} }));
+
+  it.each(['thread-1', 'thread-2'])('left between Share and the menu\'s exit: %s, opened next, shows no sheet', async (next) => {
+    const { rerender } = render(screenOf('thread-1'));
+    hold();
+    await tap('message-action-share');
+    rerender(screenOf(null));
+    await finishExit('menu');
+    rerender(screenOf(next));
+    expect(shown('share-sheet')).toBe(false);
+  });
+
+  it.each(['thread-1', 'thread-2'])('left while the menu is still up: %s, opened next, shows no sheet', async (next) => {
+    const { rerender } = render(screenOf('thread-1'));
+    hold();
+    rerender(screenOf(null));
+    await tap('message-action-share');
+    await finishExit('menu');
+    rerender(screenOf(next));
+    expect(shown('share-sheet')).toBe(false);
+  });
+
+  it('another conversation took its place while the menu was up: it is not offered the first one', async () => {
+    const { rerender } = render(screenOf('thread-1'));
+    hold();
+    rerender(screenOf('thread-2'));
+    await tap('message-action-share');
+    await finishExit('menu');
+    expect(shown('share-sheet')).toBe(false);
+  });
+
+  it('two conversations mounted at once: only the one asked shows a sheet', () => {
+    render(<><ShareSheet threadId="thread-2" /><ShareSheet threadId="thread-1" /></>);
+    open();
+    expect(screen.getAllByTestId('share-sheet')).toHaveLength(1);
+  });
+});
+
 describe('put away by the terms card (#484)', () => {
-  const both = <><MessageActionSheet /><ShareSheet /></>;
+  const both = <><MessageActionSheet /><ShareSheet threadId="thread-1" /></>;
   /** The next Share is a clean one: the choices, then a link of its own. */
   async function expectCleanStart() {
     vi.clearAllMocks();
@@ -383,18 +425,18 @@ describe('put away by the terms card (#484)', () => {
   });
 
   it('leaving the conversation drops the sheet with it', () => {
-    const { unmount } = render(<ShareSheet />);
+    const { unmount } = render(<ShareSheet threadId="thread-1" />);
     open();
     unmount();
-    render(<ShareSheet />);
+    render(<ShareSheet threadId="thread-1" />);
     expect(shown('share-sheet')).toBe(false);
   });
 
   it('another conversation on the same screen starts with no sheet', () => {
-    const { rerender } = render(<ShareSheet key="thread-1" />);
+    const { rerender } = render(<ShareSheet key="thread-1" threadId="thread-1" />);
     open();
     expect(shown('share-sheet')).toBe(true);
-    rerender(<ShareSheet key="thread-2" />);
+    rerender(<ShareSheet key="thread-2" threadId="thread-2" />);
     expect(shown('share-sheet')).toBe(false);
   });
 });

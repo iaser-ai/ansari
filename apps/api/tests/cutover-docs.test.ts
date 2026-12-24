@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
 import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
 import { clientSystemAccount } from '@/lib/auth/system-accounts';
-import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE } from '@/lib/config';
+import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, PRODUCTION_REQUIRED_VARS } from '@/lib/config';
 
 // The Better Auth cutover runbooks (spec 300, plan phase 12) are executed
 // mid-window by an operator who cannot stop to hunt for a file. Every repo
@@ -915,7 +915,6 @@ describe('the deployment guide names every variable the new code requires', () =
   const backend = section.slice(section.indexOf('**`backend`'), section.indexOf('**`auth`'));
   const auth = section.slice(section.indexOf('**`auth`'), section.indexOf('**The web service'));
 
-  const apiVars = [...(read('apps/api/lib/config.ts').match(/AUTH_SERVICE_VARS = \[([\s\S]*?)\]/)?.[1] ?? '').matchAll(/'([A-Z_]+)'/g)].map((m) => m[1] as string);
   // Every field of apps/auth's env schema that is not `.optional()`.
   const authSchema = read('packages/auth/src/env.ts');
   const fields = [...authSchema.matchAll(/^\s+([A-Z_]+): z/gm)];
@@ -924,20 +923,18 @@ describe('the deployment guide names every variable the new code requires', () =
     .map((m) => m[1] as string);
 
   it('reads the lists from the code', () => {
-    expect(apiVars).toEqual(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN']);
+    expect(PRODUCTION_REQUIRED_VARS).toEqual(expect.arrayContaining(['AUTH_URL', 'FRONTEND_URL']));
     expect(authVars).toContain('BETTER_AUTH_SECRET');
     expect(authVars).not.toContain('SENTRY_DSN');
     expect(authVars).not.toContain('MARKETMAKER_URL');
   });
 
-  it.each(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN'])('backend gets %s, in the guide and in runbook step 1', (name) => {
-    expect(apiVars).toContain(name);
+  it.each(PRODUCTION_REQUIRED_VARS)('backend gets %s, in the guide and in runbook step 1', (name) => {
     expect(backend).toContain(`| \`${name}\` |`);
     expect(runbook.slice(runbook.indexOf('## 1. '), runbook.indexOf('## 2. '))).toContain(`\`${name}`);
   });
 
-  it('backend gets FRONTEND_URL, and neither document says the contract PR removes it (#319)', () => {
-    expect(backend).toContain('| `FRONTEND_URL` |');
+  it('neither document says the contract PR removes FRONTEND_URL (#319)', () => {
     expect(backend).toContain('`FRONTEND_URL` stays for good');
     expect(runbook).toContain('`FRONTEND_URL` for good');
   });

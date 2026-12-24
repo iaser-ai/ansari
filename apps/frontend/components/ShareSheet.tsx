@@ -14,6 +14,7 @@ import { useAnswerStreaming } from '@/lib/i18n/busy';
 import { canOpenSharePanel, shareContent } from '@/lib/share-content';
 import {
   closeShareSheet,
+  hostShareSheet,
   isShareOpen,
   leaveShareSheet,
   shareSheetExited,
@@ -46,10 +47,10 @@ type LinkState = { target: ShareTarget } & (
  * Mounted by the chat screen, the only one whose conversation is the
  * reader's own to share.
  */
-export function ShareSheet() {
+export function ShareSheet({ threadId }: { threadId: string }) {
   const colors = useColors();
   const t = useT();
-  const target = useShareSheet();
+  const target = useShareSheet(threadId);
   const answering = useAnswerStreaming();
 
   // Held past the store clearing, so the sheet still has something to draw
@@ -65,7 +66,7 @@ export function ShareSheet() {
   const creating = useRef<ShareTarget | null>(null);
 
   // Leaving the conversation takes its sheet with it.
-  useEffect(() => closeShareSheet, []);
+  useEffect(() => hostShareSheet(threadId), [threadId]);
 
   if (!current) return null;
   const shown = link?.target === current ? link : null;

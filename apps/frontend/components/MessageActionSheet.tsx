@@ -33,10 +33,11 @@ import { useT } from '@/lib/i18n';
  * sheet per message would be a modal in every row for the sake of the
  * one being held.
  *
- * The actions run *after* the sheet has left rather than beneath it. A
+ * The actions run *after* the sheet has left rather than beneath it: a
  * notice raised while a modal is still on screen is a notice behind a
- * modal. Share waits for more than the exit: iOS drops a panel raised over
- * a modal it is still taking away, so it runs from `onDismissed`.
+ * modal. Copy and Select text wait out the length of the exit on a timer.
+ * Share waits for the modal itself to be gone (`onDismissed`), because iOS
+ * drops a panel raised over a modal it is still taking away.
  */
 export function MessageActionSheet() {
   const colors = useColors();
