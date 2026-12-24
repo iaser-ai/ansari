@@ -20,12 +20,21 @@ import {
 } from '@/lib/ai/prompts/facilitator-whatsapp';
 import {
   assessHistory,
-  HISTORY_BLOCK_MESSAGE,
   HISTORY_MESSAGE_TOO_LONG_MESSAGE,
   HISTORY_WARNING_MESSAGE,
   incomingMessageTooLong,
 } from '@/lib/facilitator/history-limit';
 import { toolCallsOrNull } from '@/db/schema/messages';
+
+/**
+ * The block notice on this route (issue #448). The shared notice says "start a new conversation", which is not something a
+ * WhatsApp user can do: the ways to start one are `/expiry` with "New session each message", or waiting out the chat expiry.
+ * The WhatsApp service sends `/expiry` as a list, so the notice names the command rather than the choice. It lives here, not in
+ * `history-limit.ts`, because spec 329 keeps WhatsApp-specific text out of apps/api's shared code (see the source scan), and it
+ * is not exported because a Next.js route file may export only its handlers.
+ */
+const HISTORY_BLOCK_MESSAGE_WHATSAPP =
+  'This conversation has become too long for Ansari to continue. Send /expiry and choose "New session each message", or wait for the conversation to expire, then ask your question again.';
 
 const chatCompleteSchema = z.object({
   message: z.string().min(1, 'Message is required'),
@@ -92,6 +101,8 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
 
     // Thread history limit (issue #400). A blocked thread gets the notice as its answer,
     // without a model call; the notice is stored, as the thread route stores its own.
+    // On WhatsApp the notice names `/expiry`, since "start a new conversation" is not
+    // something a WhatsApp user can do (issue #448).
     const history = assessHistory(messageHistory);
     if (history.verdict === 'block') {
       logLine('warn', '[chat-complete] thread history over block threshold', {
@@ -101,11 +112,11 @@ export const POST = withReporting(PLACES.chatCompletePost, async function POST(r
       await createMessageIfThreadExists({
         threadId,
         role: 'assistant',
-        content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE }],
+        content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE_WHATSAPP }],
         source: 'whatsapp',
         client,
       }, user.id);
-      return Response.json({ messages: [HISTORY_BLOCK_MESSAGE] });
+      return Response.json({ messages: [HISTORY_BLOCK_MESSAGE_WHATSAPP] });
     }
 
     // Run facilitator with WhatsApp-specific prompt

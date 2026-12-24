@@ -306,6 +306,16 @@ See `codev/reviews/400-thread-history-is-unbounded-lo.md` for the full context.
 - **A builder worktree's `.codev/config.json` is a symlink to the main checkout's file.** Editing "the worktree's copy" changes every builder's porch checks at once. A worktree-only override goes in `.codev/config.local.json`. Run `ls -l` on a config file before writing to it.
 - **porch's `tests` check runs each app with its own env file, serially.** Root `pnpm test` under one `.env.ci` cannot pass, because apps/auth reads its env while its tests are collected. The pglite suites also cross vitest's 30 s limit when the machine's load is several times its core count. Treat such a timeout as evidence about the machine: report it and rerun once when it is quiet, not until green.
 
+## WhatsApp commands and the introduction (issue #448)
+
+See `codev/reviews/448-whatsapp-expiry.md` for the full context.
+
+- **A Meta feature that is "configured" is not a feature that is "shown".** `GET /{phone_number_id}?fields=conversational_automation` returned the `expiry` command on the production number, and the `/` popup still did not appear on Android or on Web. Meta documents commands for the mobile clients only, a BSP states they are unsupported on WhatsApp Web, and a third-party guide names a cached business profile as the other cause. Read the configuration back before believing a report that it is missing, and never make a user-facing path depend on a client UI you cannot verify.
+- **A discovery path has to be something the service sends.** Meta removed the `request_welcome` webhook and welcome messages in March 2026, so there is no Meta-side hook for a first-contact introduction. The only reliable channel is a message the service sends itself, which also means the "sent once" record has to be ours (a preference), not Meta's.
+- **Write the "sent once" marker after the send, not before.** A marker written first loses the introduction for good when the send fails; written after, a failed send is retried on the next message. The same ordering decides whether a failed preference write repeats the message (it does, and that is the safe direction).
+- **Keep a client-specific notice out of shared code, even when it reads better there.** `HISTORY_BLOCK_MESSAGE_WHATSAPP` belongs beside the shared notice, but spec 329's source scan fails any WhatsApp-specific line in `apps/api/lib` outside a two-file allow-list. Widening the allow-list for a string is the wrong trade: the notice lives in the already-sanctioned route, and the scan keeps its narrow scope.
+- **Moving a call out of a retry wrapper silently removes the retry.** Reading the preferences before `#callApi` (to share one read between the introduction and the expiry) took that read out of the 401 re-exchange, and no test failed until the full suite ran. When a call moves, check which wrapper it left.
+
 ## Leaderboard service key (spec 441)
 
 See `codev/reviews/441-leaderboard-endpoint-api-v1-ch.md` for the full context.

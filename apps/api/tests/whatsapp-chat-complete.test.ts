@@ -55,11 +55,18 @@ vi.mock('@/lib/attribution', () => ({
 import * as Sentry from '@sentry/nextjs';
 import { resetReportFloor } from '@/lib/report';
 import { POST } from '../src/app/api/v2/chat/complete/route';
+import { HISTORY_BLOCK_MESSAGE_WHATSAPP } from '../src/app/api/v2/chat/complete/route';
 import {
-  HISTORY_BLOCK_MESSAGE,
   HISTORY_MESSAGE_TOO_LONG_MESSAGE,
   HISTORY_WARNING_MESSAGE,
 } from '../lib/facilitator/history-limit';
+
+/**
+ * The WhatsApp block notice (issue #448). It is not exported from the route, because a Next.js route file may export only its
+ * handlers, so the test pins the wording here. The route's own copy is the one served.
+ */
+const HISTORY_BLOCK_MESSAGE_WHATSAPP =
+  'This conversation has become too long for Ansari to continue. Send /expiry and choose "New session each message", or wait for the conversation to expire, then ask your question again.';
 
 const USER = { id: 'user-1', email: 'u@example.com' };
 const THREAD = { id: 'thread-1', userId: USER.id, source: 'whatsapp', updatedAt: new Date() };
@@ -603,7 +610,7 @@ describe('POST /api/v2/chat/complete', () => {
 
       const response = await POST(makeRequest({ message: 'test' }));
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ messages: [HISTORY_BLOCK_MESSAGE] });
+      expect(await response.json()).toEqual({ messages: [HISTORY_BLOCK_MESSAGE_WHATSAPP] });
       expect(mockRunFacilitator).not.toHaveBeenCalled();
     });
 
@@ -615,10 +622,15 @@ describe('POST /api/v2/chat/complete', () => {
         expect.objectContaining({
           threadId: THREAD.id,
           role: 'assistant',
-          content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE }],
+          content: [{ type: 'text', text: HISTORY_BLOCK_MESSAGE_WHATSAPP }],
         }),
         USER.id,
       );
+    });
+
+    it('names /expiry in the block notice, since a WhatsApp user cannot "start a new conversation"', () => {
+      expect(HISTORY_BLOCK_MESSAGE_WHATSAPP).toContain('/expiry');
+      expect(HISTORY_BLOCK_MESSAGE_WHATSAPP).toContain('New session each message');
     });
 
     it('refuses one oversized message: the notice is the answer, nothing stored, no model call', async () => {
