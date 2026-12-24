@@ -47,7 +47,7 @@ How it is done:
 - Where Google's label needs more room than there is, its scale drops until it fits. At 46 on a 320 px phone that makes Google's button about 45 px in Urdu and 43 px in Indonesian, beside 46 for the others.
 - The iOS and Android buttons are all ours, already match, and do not change.
 
-**Arabic (#531).** The library shows a placeholder until Google's iframe arrives, and with a dummy id the placeholder is all there is. It is English because we load the library without a language. Loading it with `?hl=<language>` made the placeholder Arabic, and at `medium` the logo stood clear of the label. The library is still loaded once per page, in the language of that moment; the final iframe follows a later language change, as today. The iframe itself needs a real client id to check.
+**Arabic (#531).** The library shows a placeholder until Google's iframe arrives, and with a dummy id the placeholder is all there is. It is English because we load the library without a language. Loading it with `?hl=<language>` made the placeholder Arabic, and at `medium` the logo stood clear of the label. The language comes only from our own list (`lib/i18n/languages.ts`) and is encoded; an unknown value adds no parameter. The origin and the rest of the address stay the same. The library is loaded once per page, in the language of that moment, and a language change never adds a second copy; the final iframe follows a later language change, as today. The iframe itself needs a real client id to check.
 
 ### 2. The lock
 
@@ -72,20 +72,26 @@ The 60 s is checked against the clock, so a phone that pauses timers in a hidden
 
 **Apple on the web** keeps its own signals and gains the same 60 s limit, for the case where Apple never answers. An Apple token that arrives after that release is used only if nothing else has started.
 
-**Posting a token** (either provider, web) gains the 60 s limit too, because the auth client sets none on that request. Here the release is final: the attempt is aborted, the sheet shows the existing "Couldn't reach Ansari" line, and a late answer is never used.
+**Posting a token** (either provider, on the web, iPhone and Android) gains a 60 s limit, because the auth client sets none on that request. Here the release is final: the attempt is aborted, the sheet shows the existing "Couldn't reach Ansari" line, and a late answer is never used. The sheet frees itself at the limit even if the request ignores the abort. Nothing on the phones argues against it. One effect to know: a phone pauses timers in the background, so an app away for longer than the limit frees the sheet soon after it returns, if no answer has come by then.
 
-The native system sheets, and the timing of email and guest sign-in, are unchanged.
+The native system sheets have no limit (confirmed by the security architect). Email and guest sign-in get none either; Close and the guard below cover them.
 
-### 3. A late session never replaces a newer one
+### 3. The newest attempt wins
 
-Today `submitProviderToken` saves and applies whatever arrives (`lib/auth/context.tsx`, `startSession`). Two changes there:
+Today every sign-in saves and applies whatever arrives (`lib/auth/context.tsx`, `startSession`). So a late answer can replace a newer session. Closing the sheet mid-attempt is enough to cause it, by any way of signing in.
 
-- **Abort.** It takes an `AbortSignal`, passed to both requests. The sheet aborts at 60 s.
-- **Guard.** Each sign-in a person starts (email, sign-up, guest, provider), and a sign-out, takes the next number. A provider attempt checks that it is not aborted and still has the latest number in two places: after the sign-in answer, before asking for the first `/token`; and after `/token`, just before saving. If either check fails, nothing is saved or applied.
+**The rule.** Email login, sign-up, the guest button, each provider and sign-out take the next number when they start. A sign-in is applied only if its number is still the latest. It checks after the sign-in answer, before the first `/token`, and again when it saves. With nothing else started, a session still lands after Close, as #466 decided. A provider attempt also checks that it was not aborted.
 
-I recommend both. Abort alone does not cover closing the sheet: #466 lets a posting that was under way finish and sign the person in, and someone who reopens the sheet and logs in by email could then be switched to the other account. That fault exists today, and the guard fixes it. With nothing else started, a session still lands after Close, as #466 decided. The automatic guest sign-in takes no number, so it cannot cancel a person's own attempt.
+**The automatic guest** takes no number. It is applied only if no numbered attempt or sign-out has started since it began, **and** no session is held. The second half matters when an email login starts first and finishes before the automatic guest does.
 
-An aborted attempt may leave a session on apps/auth that no device holds; it expires like any other. An email login still in flight when the sheet is closed can cause the same kind of switch. That is older and separate, and is not changed here.
+- *If it is dropped and no session is held,* it starts once more, so a person whose email login then fails is not left without any session. The device's stored guest is reused, not signed up again.
+- *If the guest button joins an automatic attempt in flight,* they still share one promise and one guest account. The shared attempt takes the button's number from that moment and follows the numbered rule. A later attempt or sign-out still beats it.
+
+**Saving and applying are one step.** All changes to the stored session go through a queue, one at a time: a sign-in, a refreshed JWT, a sign-out, and an ended or deleted account. The check is made inside the step, then the session is saved and applied before the next step starts. So storage and screen always hold the same session, and a losing session is never saved. If a save fails, nothing is applied and the queue goes on. An attempt that starts during another's save takes its turn after it, and ends up as the session. A sign-out clears only the session it was started for.
+
+**In the sheet,** a beaten attempt shows nothing. Email and guest results also get the check providers already have: one that belongs to a closed card no longer closes, or writes an error on, a card opened since. When the card closes after an ordinary successful sign-in does not change (#484).
+
+**The abort** is an addition: `submitProviderToken` takes an `AbortSignal`, passed to both requests. A beaten or aborted attempt may leave a session on apps/auth that no device holds; it expires like any other.
 
 ### 4. Answers to the security architect
 
@@ -93,9 +99,11 @@ An aborted attempt may leave a session on apps/auth that no device holds; it exp
 2. **Waiting is not posting.** A credential is accepted while `google-waiting`, or after a release when nothing else has started. It is dropped when another attempt (or a posting) is busy, when the epoch has moved on, or when its nonce claim is not the current one.
 3. **A window that never opened** is freed after 2 s. All signals, and what is seen after each, are in the table above.
 4. **Google's rendered button is what is clicked,** visible and scaled evenly. Nothing is laid over it.
-5. **The limit is 60 s** for each stage: waiting, then posting. No provider path on the web outlasts it. After the posting limit the attempt is aborted and can no longer apply a session (section 3). Each way out has a test, listed below. **For you to confirm:** native system sheets keep no limit, since the operating system always answers them.
+5. **The limit is 60 s** for each stage: waiting, then posting. No provider path on the web outlasts it, and posting has the same limit on the phones. After the posting limit the attempt is aborted and can no longer apply a session (section 3). Each way out has a test, listed below. Native system sheets have no limit, as confirmed.
 
 **Theme, width or language changes while Google's window is open:** the button is redrawn as today. That does not touch the nonce, the wait or the watcher, and in Google's code the link to the open window is made at the click, not at the draw. The redrawn button stays disabled until release.
+
+**Not proven until a real sign-in completes:** that a button redrawn, or made `inert`, while Google's window is open still delivers the credential. Reading Google's code says it does. It is checked on staging after the merge, and the PR will list it as owed.
 
 **When the sheet closes after a successful sign-in does not change (#484).** `closeAuthSheet()` still runs at the same point, right after `submitProviderToken` resolves.
 
@@ -103,11 +111,11 @@ An aborted attempt may leave a session on apps/auth that no device holds; it exp
 
 All in `apps/frontend`. No new interface text, so no catalogue changes. `app/_layout.tsx` is not touched.
 
-- `lib/auth/providers/google.web.tsx`: size, theme, scale and fit; `click_listener`; the watcher; library language; `inert` while disabled, which closes the keyboard gap.
+- `lib/auth/providers/google.web.tsx`: size, theme, scale and fit; `click_listener`; the watcher; library language, with a comment naming Google's JavaScript API reference (`locale`), which documents `hl`; `inert` on the button's own wrapper while disabled, which closes the keyboard gap. Close is outside it.
 - `lib/auth/providers/window-return.ts` (new) and `window-return.test.ts` (new): the rule in the table.
 - `lib/auth/providers/types.ts`: `onAttemptStart` and `onAttemptEnd(reason)` on `GoogleRenderedButtonProps`.
 - `components/AuthSheet.tsx`: `google-waiting`, the credential rule, the 60 s limits, Apple's web size, the shared height and maximum width, "Log in"'s web height, the abort.
-- `lib/auth/context.tsx`, `lib/auth/api.ts`: the abort signal and the guard.
+- `lib/auth/context.tsx`, `lib/auth/api.ts`: the abort signal, the numbers, the automatic guest's rule and the queue.
 - `lib/auth/providers/google.web.test.tsx`, `components/AuthSheet.providers.test.tsx`, `lib/auth/context.test.tsx`: tests.
 - `tests/bundle-providers.test.ts`: only if the library's address with a language affects it.
 - `codev/resources/arch.md`: the sign-in sheet and platform files paragraphs.
@@ -128,15 +136,20 @@ All in `apps/frontend`. No new interface text, so no catalogue changes. `app/_la
 | Every way the wait ends | `window-return.test.ts`, fake timers: focus back, hidden then visible, focus lost again inside the 1 s, never away, 60 s, paused timers, stopped on unmount |
 | The lock, both providers | `AuthSheet.providers.test.tsx`: locked from the click; freed on each reason with the right message; Close works; Google can be started again; Apple freed on cancel, unavailable and 60 s; posting freed at 60 s |
 | Nonce and late credentials (#466) | `google.web.test.tsx`: release and redraw leave one `initialize`. `AuthSheet.providers.test.tsx`: accepted while waiting and after release; dropped when busy, posting or closed. Existing tests stay. |
-| A late session never replaces a newer one | `context.test.tsx`: provider post released, email login succeeds, provider answer arrives, the email session stays. The same with the release between the sign-in answer and `/token`, with guest in place of email, and with Close in place of the limit. With nothing else started after Close, the session still lands. The automatic guest sign-in does not cancel an attempt. |
-| Keyboard | `google.web.test.tsx`: disabled means `inert` |
+| The newest attempt wins | `context.test.tsx`: provider post released, email login succeeds, provider answer arrives, the email session stays. The same for each earlier attempt (email, sign-up, guest button, Google, Apple) against a later one, and with the later one starting between the sign-in answer and `/token`. A sign-out beats a sign-in in flight. After Close with nothing else started, the session still lands. |
+| The automatic guest | `context.test.tsx`: dropped when a numbered attempt started since, or when a session is held; runs again when dropped with no session; joined by the button, it survives as the button's attempt, uses one guest account, and loses to a later one |
+| Saving and applying never interleave | `context.test.tsx`, with a slow save: two attempts that finish together, a sign-in against a sign-out, and against a refreshed JWT. Storage and screen agree each time. A failed save does not block the next one. |
+| Beaten attempts in the sheet | `AuthSheet.providers.test.tsx`: a late email or guest result neither closes nor marks a reopened card; posting is freed at 60 s on the web and on a phone |
+| The library's language | `google.web.test.tsx`: a known language is added, an unknown one is not, same origin and path; a language change and a reopened sheet leave one script |
+| Keyboard | `google.web.test.tsx`: disabled makes the button's wrapper `inert`. `AuthSheet.providers.test.tsx`: Close stays usable. |
 
 **In real browsers, by me:** Chrome and Safari on this Mac and Safari in the iOS Simulator, with cancelled, closed and blocked windows for both providers, using dummy ids. In the iOS app in the Simulator, as far as a build without real ids allows: starting and cancelling each provider. The review records what ran and what did not. If Safari's automation is off on this Mac, I will ask for it.
 
 **At dev-approval:** the running sheet, before and after, light and dark, desktop and phone width, all three buttons at 46 and at 50, and Arabic.
 
-**Needed from the owner, best before dev-approval:**
+**Needed from the owner, before dev-approval:**
 
-1. A development Google web client id that allows `http://localhost:8081`, placed in the untracked `apps/frontend/.env.local`. Without it only Google's placeholder can be shown, not the final button.
-2. The owner signed in to Google in that browser, with an account that has approved that client before. Only this can prove the personalised form is gone.
-3. A real Apple sign-in on an https address (staging), since the sheet does not offer Apple over http. Real sign-ins in the iOS app need the owner's accounts too.
+1. A new development Google web client id that allows `http://localhost:8081`, in the untracked `apps/frontend/.env.local`. None allows localhost today; the architect is asking. It will show the real button and let me time the gap between focus returning and the credential. Every server refuses its sign-ins, by design.
+2. The owner signed in to Google in that browser, with an account that has approved that client before. Only this can show that the personalised form is gone.
+
+**After the merge, on staging:** a completed Google sign-in, including one where the theme, width or language changed while Google's window was open; a real Apple sign-in, which needs https; and real sign-ins in the iOS app.

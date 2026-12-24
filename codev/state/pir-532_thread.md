@@ -12,3 +12,9 @@
 
 - "Log in" now shares the height too. Recommended 46 px, the tallest at which Google's label fits a 320 px phone in most languages (6 of 8); 50 px is shown beside it. This replaces the 44 above.
 - A provider sign-in could apply its session late, over a newer one. The plan adds an abort at the 60 s limit and a guard in the auth context. The guard also covers closing the sheet mid-attempt, where the fault exists today.
+
+## 2026-12-24, plan revised after the security architect's review
+
+- The guard now covers every way of signing in: the newest attempt started wins, and sign-out counts as one. Saving and applying a session become one queued step, so storage and screen cannot disagree.
+- Found while planning it: the automatic guest needs a second condition, that no session is held. Otherwise it could replace an email login that started before it. A dropped automatic guest runs again when nothing is held, so nobody is left without a session.
+- Not proven until a real sign-in on staging: that a button redrawn or made inert while Google's window is open still delivers the credential.
