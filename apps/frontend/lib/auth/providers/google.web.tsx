@@ -31,7 +31,7 @@ import { generateNonce } from '../crypto';
 import { nonceClaim } from './jwt';
 import { loadScript } from './load-script';
 import type { GoogleRenderedButtonProps, GoogleSignIn } from './types';
-import { gisScale, gisWidth, WEB_BUTTON_HEIGHT } from './web-button';
+import { GIS_MEDIUM_HEIGHT, gisScale, gisWidth } from './web-button';
 import { watchReturn } from './window-return';
 
 export const GIS_URL = 'https://accounts.google.com/gsi/client';
@@ -224,11 +224,15 @@ function GoogleWebButton({
     return () => observer.disconnect();
   }, []);
 
+  const scale = gisScale(width, drawnWidth);
+
   return (
     <View
       testID="auth-google-web"
       aria-disabled={disabled}
-      style={[styles.frame, disabled && { opacity: 0.6, pointerEvents: 'none' }]}
+      // As tall as the button looks, so the gap below it stays the sheet's own
+      // where a long label has made the button smaller.
+      style={[styles.frame, { height: GIS_MEDIUM_HEIGHT * scale }, disabled && { opacity: 0.6, pointerEvents: 'none' }]}
       onLayout={(event) => {
         const next = Math.floor(event.nativeEvent.layout.width);
         if (next > 0 && next !== width) setWidth(next);
@@ -250,7 +254,7 @@ function GoogleWebButton({
           flexShrink: 0,
           justifyContent: 'center',
           colorScheme: 'light',
-          transform: `scale(${gisScale(width, drawnWidth)})`,
+          transform: `scale(${scale})`,
         }}
       />
     </View>
@@ -261,7 +265,6 @@ export const googleSignIn: GoogleSignIn = { kind: 'rendered', Button: GoogleWebB
 
 const styles = StyleSheet.create({
   frame: {
-    height: WEB_BUTTON_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -482,3 +482,53 @@ describe('the native placeholder (google.ts)', () => {
     expect(gisScript()).toBeNull();
   });
 });
+
+describe('the space the button takes (#532)', () => {
+  // react-native-web makes one observer for every `onLayout` and keeps it, so
+  // the stand-in outlives each case.
+  const observers: { callback: ResizeObserverCallback; targets: Set<Element> }[] = [];
+  class StandInObserver {
+    private targets = new Set<Element>();
+    constructor(callback: ResizeObserverCallback) {
+      observers.push({ callback, targets: this.targets });
+    }
+    observe(target: Element) {
+      this.targets.add(target);
+    }
+    unobserve(target: Element) {
+      this.targets.delete(target);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+  }
+
+  it.each([
+    ['a label that fits: the shared height', 190, 46],
+    ['a label too long: as low as the button was made', 250, 32 * (278 / 250)],
+  ])('%s', async (_name, drawn, height) => {
+    vi.stubGlobal('ResizeObserver', StandInObserver);
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'auth-google-web' ? 278 : drawn;
+      });
+    try {
+      const { getByTestId } = mount();
+      await answerScript(true);
+      await act(async () => {
+        for (const { callback, targets } of observers)
+          callback(
+            [...targets].map((target) => ({ target }) as unknown as ResizeObserverEntry),
+            {} as ResizeObserver,
+          );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      // The widths were really read: Google was asked for this one.
+      expect(renders.at(-1)?.options.width).toBe(193);
+      expect(parseFloat(getByTestId('auth-google-web').style.height)).toBeCloseTo(height, 3);
+    } finally {
+      offsetWidth.mockRestore();
+    }
+  });
+});

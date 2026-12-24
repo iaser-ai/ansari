@@ -21,8 +21,14 @@ export const GIS_SCALE = WEB_BUTTON_HEIGHT / GIS_MEDIUM_HEIGHT;
 /** Past this width Google's button could not be as wide as the others. */
 export const WEB_BUTTONS_MAX_WIDTH = GIS_MAX_WIDTH * GIS_SCALE;
 
-/** Apple's guideline: the label is 43% of the button's height. */
-export const APPLE_WEB_LABEL_SIZE = Math.round(WEB_BUTTON_HEIGHT * 0.43 * 10) / 10;
+/**
+ * The label size Apple's button and the submit button share on the web.
+ * Apple's guideline sets it, 43% of the button's height:
+ * https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple
+ * Google's label is 14 px at `medium` and cannot be set; enlarged with its
+ * button it comes to 20.1.
+ */
+export const WEB_LABEL_SIZE = Math.round(WEB_BUTTON_HEIGHT * 0.43 * 10) / 10;
 
 /** The width to ask Google for, before scaling, to fill `available`. */
 export function gisWidth(available: number): number {

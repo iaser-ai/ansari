@@ -2,7 +2,7 @@
 // @vitest-environment-options {"url": "https://ansari.test/"}
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 /**
  * The sign-in card's provider buttons on an https web page (#466, spec
@@ -105,7 +105,7 @@ function FakeGisButton(props: GisProps) {
 
 import { AuthError } from '@/lib/auth/api';
 import { AuthSheet } from '@/components/AuthSheet';
-import { WEB_BUTTON_HEIGHT, WEB_BUTTONS_MAX_WIDTH } from '@/lib/auth/providers/web-button';
+import { WEB_BUTTON_HEIGHT, WEB_BUTTONS_MAX_WIDTH, WEB_LABEL_SIZE } from '@/lib/auth/providers/web-button';
 import { WAIT_LIMIT_MS } from '@/lib/auth/providers/window-return';
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 
@@ -225,6 +225,42 @@ describe('which buttons render on the web', () => {
     while (body && getComputedStyle(body).maxWidth !== `${WEB_BUTTONS_MAX_WIDTH}px`) body = body.parentElement;
     expect(body?.contains(screen.getByTestId('auth-apple'))).toBe(true);
     expect(body?.contains(screen.getByTestId('gis-button'))).toBe(true);
+  });
+
+  // What react-native-web's own class for a style declares; jsdom resolves
+  // neither `gap` nor a font size over the text's default.
+  const declared = (element: Element | null, name: 'gap' | 'fontSize') => {
+    const own = element && [...element.classList].find((entry) => entry.startsWith(`r-${name}-`));
+    if (!own) return null;
+    for (const sheet of Array.from(document.styleSheets))
+      for (const rule of Array.from(sheet.cssRules))
+        if (rule.cssText.includes(`.${own}`))
+          return /(?:gap|font-size):\s*([\d.]+px)/.exec(rule.cssText)?.[1] ?? null;
+    return null;
+  };
+
+  it('the gap between the provider buttons is the gap between the fields (#532)', () => {
+    configure();
+    raise();
+    // The nearest box that holds both and sets a gap.
+    const gap = (one: string, other: string) => {
+      let box: HTMLElement | null = screen.getByTestId(one);
+      while (box && !(box.contains(screen.getByTestId(other)) && declared(box, 'gap'))) box = box.parentElement;
+      return declared(box, 'gap');
+    };
+    expect(gap('email-input', 'password-input')).toMatch(/^[1-9]\d*px$/);
+    expect(gap('gis-button', 'auth-apple')).toBe(gap('email-input', 'password-input'));
+  });
+
+  it('Apple’s label and the submit label are one size on the web, on both faces (#532)', () => {
+    configure();
+    raise();
+    const size = (id: string) => declared(within(screen.getByTestId(id)).getByText(/./), 'fontSize');
+    expect(size('auth-apple')).toBe(`${WEB_LABEL_SIZE}px`);
+    expect(size('auth-submit')).toBe(`${WEB_LABEL_SIZE}px`);
+    fireEvent.click(screen.getByTestId('auth-switch'));
+    expect(screen.getByTestId('auth-submit').textContent).toBe('Create account');
+    expect(size('auth-submit')).toBe(`${WEB_LABEL_SIZE}px`);
   });
 
   it('by day the Apple button does not share the Log in button’s fill (#526)', () => {

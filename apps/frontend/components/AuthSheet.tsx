@@ -6,6 +6,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -34,10 +36,10 @@ import {
 import { prepareAppleSignIn, startAppleSignIn } from '@/lib/auth/providers/apple';
 import { googleSignIn } from '@/lib/auth/providers/google';
 import {
-  APPLE_WEB_LABEL_SIZE,
   labelScale,
   WEB_BUTTON_HEIGHT,
   WEB_BUTTONS_MAX_WIDTH,
+  WEB_LABEL_SIZE,
 } from '@/lib/auth/providers/web-button';
 import { WAIT_LIMIT_MS, type WaitEnd } from '@/lib/auth/providers/window-return';
 import type {
@@ -80,8 +82,10 @@ export const unavailableCopy = (provider: ProviderName) =>
 type Busy = null | 'email' | 'guest' | 'google-waiting' | ProviderName;
 
 const WEB = Platform.OS === 'web';
+/** Between the card's rows: Google's and Apple's buttons as much as the fields. */
+const ROW_GAP = 12;
 /** Apple's mark on the web, in the same proportion to its label as on a phone. */
-const APPLE_WEB_MARK_SIZE = Math.round((APPLE_WEB_LABEL_SIZE * 18) / 15.5);
+const APPLE_WEB_MARK_SIZE = Math.round((WEB_LABEL_SIZE * 18) / 15.5);
 
 /** The page's protocol on the web; Apple JS needs https. */
 function pageProtocol(): string | undefined {
@@ -100,6 +104,33 @@ function submitFailureCopy(error: unknown): string {
     if (error.status === 429) return translate('auth:tooMany');
   }
   return translate('auth:unreachable');
+}
+
+/**
+ * A button's content. On the web the labels are larger, and some languages' do
+ * not fit a narrow phone: there it stays on one line and is scaled to fit, as
+ * Google's button is.
+ */
+function ButtonContent({
+  style,
+  children,
+}: {
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const [room, setRoom] = useState(0);
+  const [needed, setNeeded] = useState(0);
+  if (!WEB) return <View style={style}>{children}</View>;
+  return (
+    <View style={styles.contentRoom} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      <View
+        style={[style, { flexShrink: 0, transform: [{ scale: labelScale(room, needed) }] }]}
+        onLayout={(event) => setNeeded(event.nativeEvent.layout.width)}
+      >
+        {children}
+      </View>
+    </View>
+  );
 }
 
 /**
@@ -136,11 +167,6 @@ function ProviderButton({
         ? { fill: '#131314', rim: '#8E918F', ink: '#E3E3E3' }
         : { fill: '#FFFFFF', rim: '#747775', ink: '#1F1F1F' };
   const label = t('auth:continueWith', { provider });
-  // On the web the label is larger, and some languages' does not fit a narrow
-  // phone. It stays on one line and is scaled to fit, as Google's button is.
-  const [room, setRoom] = useState(0);
-  const [needed, setNeeded] = useState(0);
-  const fit = labelScale(room, needed);
   return (
     <PressableScale
       onPress={onPress}
@@ -149,7 +175,6 @@ function ProviderButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled, busy }}
       testID={`auth-${provider.toLowerCase()}`}
-      onLayout={WEB ? (event) => setRoom(event.nativeEvent.layout.width) : undefined}
       style={(state) => [
         styles.provider,
         {
@@ -166,10 +191,7 @@ function ProviderButton({
         },
       ]}
     >
-      <View
-        style={[styles.providerContent, WEB && { flexShrink: 0, transform: [{ scale: fit }] }]}
-        onLayout={WEB ? (event) => setNeeded(event.nativeEvent.layout.width) : undefined}
-      >
+      <ButtonContent style={styles.providerContent}>
         <View style={styles.providerMark}>
           {busy ? (
             <ActivityIndicator size="small" color={look.ink} />
@@ -182,7 +204,7 @@ function ProviderButton({
         <Text numberOfLines={WEB ? 1 : undefined} style={[styles.providerText, { color: look.ink }]}>
           {label}
         </Text>
-      </View>
+      </ButtonContent>
     </PressableScale>
   );
 }
@@ -735,11 +757,14 @@ export function AuthSheet() {
           {busy === 'email' ? (
             <ActivityIndicator color={colors.primaryForeground} />
           ) : (
-            <Text
-              style={[styles.buttonText, { color: colors.primaryForeground }]}
-            >
-              {isRegister ? t('auth:createAccount') : t('logIn')}
-            </Text>
+            <ButtonContent>
+              <Text
+                numberOfLines={WEB ? 1 : undefined}
+                style={[styles.buttonText, { color: colors.primaryForeground }]}
+              >
+                {isRegister ? t('auth:createAccount') : t('logIn')}
+              </Text>
+            </ButtonContent>
           )}
         </PressableScale>
 
@@ -822,7 +847,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   body: {
-    gap: 12,
+    gap: ROW_GAP,
     paddingTop: 6,
     paddingBottom: 4,
     // Google's button has a widest size; the others keep to it (#532).
@@ -873,7 +898,12 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.pill),
   },
   providers: {
-    gap: 10,
+    gap: ROW_GAP,
+  },
+  contentRoom: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   provider: {
     minHeight: WEB ? WEB_BUTTON_HEIGHT : 50,
@@ -895,7 +925,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   providerText: {
-    fontSize: WEB ? APPLE_WEB_LABEL_SIZE : 15.5,
+    fontSize: WEB ? WEB_LABEL_SIZE : 15.5,
     fontFamily: fonts.bodyMedium,
   },
   note: {
@@ -948,7 +978,7 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.md),
   },
   buttonText: {
-    fontSize: 15.5,
+    fontSize: WEB ? WEB_LABEL_SIZE : 15.5,
     fontFamily: fonts.bodySemiBold,
   },
   footer: {
