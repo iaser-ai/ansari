@@ -212,6 +212,14 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 5. **The missing note in `constants/legal.ts` (Gemini lane).** → **Addressed**.
 6. **The list of sheets held to the cover rule left out `ShareSheet` (Gemini lane).** → **Addressed**: the sheets are found, not listed, and the scan is tried on planted tags.
 7. **Wording from before Amendment 1 (Gemini lane).** → **Addressed**.
+8. **A second wait for a status left the first one's timer running (Claude lane).** Not reachable today, but its end would have sent the question from an account whose status is not known. → **Addressed**.
+9. **An account's "I agree" could take twenty seconds (Claude lane).** A 409 and the read after it each had their own ten. → **Addressed**: `recordAgreement` is over in ten for both, for every card.
+10. **`askGate.test.ts` reset the store through a list of account names (Claude lane).** → **Addressed**: one test-only reset, used by all four suites.
+11. **Two comments (Claude lane):** that `openAuthSheet` does nothing while "I agree" is being answered, and why the status query is not keyed on the account. → **Addressed**.
+12. **`Token not found or expired` was written in three places (Claude lane).** → **Addressed**: one constant in `require-user.ts`.
+13. **`useEffectEvent` is new to this codebase (Claude lane).** → **Addressed**: named in `arch.md`.
+
+`lib/auth/context.tsx` importing `lib/askGate.ts` goes to #535, and a guard on `db:generate` until the contract PR to the architect.
 
 ## Lessons Learned
 
