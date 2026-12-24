@@ -197,7 +197,7 @@ These are build arguments of the web image (`Dockerfile.web`), so a change needs
 | `EXPO_PUBLIC_ENVIRONMENT` | Required with a DSN: `development`, `staging` or `production`. `production` goes with a production API host, and only with one |
 | `SENTRY_AUTH_TOKEN` | Required with a DSN, and a secret: uploads the source maps, without which the reports are unreadable. An organization token made for this service and used nowhere else; the host's build cache can keep a build argument |
 | `EXPO_PUBLIC_RELEASE` | Optional: the commit, for the release name `ansari-web@<version>+<commit>`. Point it at your platform's commit variable |
-| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-app`, in `scripts/web-source-maps.mjs`), and your upload is refused |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Read only by the image build, so they are not in `turbo.json`. Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-app`, in `scripts/web-source-maps.mjs`), and your upload is refused |
 
 With a DSN, the image build fails when a required value is missing or malformed, when the
 environment and the API host disagree, and when Sentry refuses the upload. The source maps are

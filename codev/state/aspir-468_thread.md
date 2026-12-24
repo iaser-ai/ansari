@@ -42,3 +42,6 @@
 - The owner decided that the new app has its own Sentry project, `ansari-app`, for all three platforms. `ansari-frontend` in Sentry stays with the legacy app. The same word is this app's pnpm package name, which does not change.
 - The lockfile had also dropped or moved peer suffixes of packages this work does not touch. It is the base's file plus the Sentry entries now, and a frozen install accepts it.
 - The owner approved the words of the privacy page's new entry on crash reports. The page has its own effective date now, 2026-12-24; the terms and their date, 2026-10-06, did not change, and a test holds both. Compared with the allowlist field by field: everything a web report holds is covered by the entry.
+- PR #536 is open as a draft. The secret scan matched the made-up tokens of the privacy tests; the security architect ruled them false positives and three lines pin them.
+- Security, the architect's review and Gemini all named the same gap: the transport sent the event as the SDK had left it. It sends a deep copy from the moment of the scrub now, with tests for a value added and a value changed at any depth.
+- Reviews: Gemini and Claude approve, Codex comments. One disagreement, whether causes lose their frames when failures are sent together, was settled by a test: they do not.

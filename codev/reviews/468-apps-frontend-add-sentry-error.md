@@ -34,6 +34,7 @@ Also done, by the owner's decisions of 2026-12-24: the new app has its own Sentr
 - **Phase 3:** the image guard does not print a malformed DSN, in case a secret was pasted there.
 - **Phase 4:** `metro.config.js` changed, which the plan did not list. It leaves session replay and the feedback widget out of the web bundle. Without that the SDK's file was 279 kB compressed, above the agreed 220 kB; it is 217 kB. The entry file grew by about 3.9 kB (limit 10 kB).
 - **Phase 4:** the plan's staging example, `history.pushState`, gives a rejection and not an unhandled error. `RELEASE.md` has three lines that were tried.
+- **Review:** the transport sends a copy of the event taken when the scrub returned it, and a failure while reporting starts is caught.
 - **Review:** the Sentry project changed from `ansari-frontend` to `ansari-app`. The lockfile was rebuilt as the base's file plus the Sentry entries, because the install had also re-resolved peers of packages this work does not touch.
 
 ## Consultation Feedback
@@ -81,9 +82,21 @@ No review ran per implementation phase; that is the protocol's default. The full
 - **Concern**: `sentry-cli` may not run on Alpine → **Addressed**: a static binary, and the image build ran it.
 - **Concern**: `playwright-core` would ship in the image build → **Addressed**: cut.
 
-### Review Phase
+### Review Phase (Round 1)
 
-The PR's reviews are recorded below once they have run.
+#### Gemini (APPROVE)
+- **Concern**: the transport sends the event as it is at send time, so a later SDK's change would go out → **Addressed**: a deep copy is taken when the scrub returns it. The security architect and the architect's integration review asked for the same.
+- **Concern**: "never throws" does not cover the setup → **Addressed**: caught, with a test.
+
+#### Codex (COMMENT)
+- **Concern**: the PR body and this review do not mention `.gitleaksignore` → **Addressed**: three lines pin the made-up tokens the privacy tests plant, ruled false positives by the security architect. No rule is widened.
+
+#### Claude (APPROVE)
+- **Concern**: two failures sent in one tick could lose the frames of their causes → **Rebutted**: the SDK reads them before the capture returns. A test holds it now.
+- **Concern**: `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` are not in `turbo.json` → **Addressed** in `docs/self-hosting.md`: only the image build reads them. `turbo.json` stays as agreed.
+- **Concern**: the version pin for #534 is not a follow-up → **Addressed**: listed below.
+- **Concern**: the image was built before two later changes → **N/A**: the PR body says so, and W9 is the proof.
+- **Concern**: the privacy words cover more than the web sends → **N/A**: they are the owner's, and cover the phones too.
 
 ## Lessons Learned
 
@@ -147,4 +160,5 @@ No flaky tests encountered.
 
 - **After the merge:** W9, the check on staging (`RELEASE.md`).
 - **#534:** iOS and Android. The EAS environments are shared with the legacy app, which reads the same DSN variable, so a later build of that app would report to `ansari-app`. The phones' allowlist also has the device's model and maker, which the privacy page's words cover only loosely.
+- **#534 also needs** a test that `@sentry/browser` stays on the version `@sentry/react-native` depends on, so there is one copy of the core.
 - `CONTRIBUTING.md` says the frontend has no test suite. That is out of date and older than this work.

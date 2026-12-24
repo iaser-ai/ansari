@@ -126,6 +126,17 @@ describe('the three failures', () => {
     expect(events()[0].environment).toBe(environment);
   });
 
+  it('failures sent together keep the frames of their causes', async () => {
+    startWebReporting(window, CONFIG);
+    throwIt(failure('outer one', 'TypeError', { cause: failure('inner one', 'RangeError') }));
+    throwIt(failure('outer two', 'TypeError', { cause: failure('inner two', 'RangeError') }));
+    await arrived(2);
+    for (const event of events()) {
+      const { values } = event.exception as { values: { stacktrace?: { frames: unknown[] } }[] };
+      expect(values.map((value) => value.stacktrace?.frames.length)).toEqual([1, 1]);
+    }
+  });
+
   it('an error with a cause keeps how it was caught, and the cause has none', async () => {
     startWebReporting(window, CONFIG);
     throwIt(failure('outer', 'TypeError', { cause: failure('inner', 'RangeError') }));
