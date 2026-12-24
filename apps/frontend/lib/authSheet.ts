@@ -42,7 +42,10 @@ export function holdAuthSheet(): () => void {
   };
 }
 
-/** Raise the sheet on the given face. */
+/**
+ * Raise the sheet on the given face. Whoever calls it: nothing happens while
+ * "I agree" is being answered, which takes up to ten seconds (`holdAuthSheet`).
+ */
 export function openAuthSheet(next: AuthMode) {
   if (holds.size > 0) return;
   publish(next);

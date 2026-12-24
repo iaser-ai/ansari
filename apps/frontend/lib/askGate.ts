@@ -124,6 +124,8 @@ function decide(w: Waiting, status: WireTermsAcceptance) {
 
 /** Waits for the status of the account the question now goes from. */
 function awaitStatus(w: Waiting) {
+  // One wait at a time: an earlier one's end would send it from this account unasked.
+  clearTimeout(w.timer);
   if (answered && answered.account === w.account) {
     phase = 'checking';
     decide(w, answered.status);
@@ -366,3 +368,16 @@ export const useFollowUpLeaving = () => useSyncExternalStore(subscribe, followUp
 /** Whether a question is on its way to the home composer. */
 const hasMoved = () => moved !== null;
 export const useMovedQuestion = () => useSyncExternalStore(subscribe, hasMoved, hasMoved);
+
+/** The store as it is when the app starts. For tests: a module keeps its state between them. */
+export function resetAskGateForTests() {
+  clearTimeout(waiting?.timer);
+  waiting?.releaseSheet?.();
+  waiting = null;
+  phase = 'idle';
+  path = '/';
+  moved = null;
+  answered = null;
+  opened = null;
+  publish();
+}

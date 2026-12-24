@@ -93,7 +93,7 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { TermsStepHost } from '@/components/TermsStep';
 import { UnderCover } from '@/components/UnderCover';
 import { TERMS } from '@/constants/legal';
-import { dropQuestion, mayAsk, takeMovedQuestion, type Question } from '@/lib/askGate';
+import { mayAsk, resetAskGateForTests, takeMovedQuestion, type Question } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
 import { hostShareSheet, leaveShareSheet, openShareSheet, shareSheetExited } from '@/lib/shareSheet';
@@ -274,9 +274,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => closeAuthSheet());
-  act(() => dropQuestion());
   cleanup();
-  takeMovedQuestion();
+  resetAskGateForTests();
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.restoreAllMocks();

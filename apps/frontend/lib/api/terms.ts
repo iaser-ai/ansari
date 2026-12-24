@@ -8,8 +8,8 @@ import { ApiError } from '@/vendor/api-client-react/custom-fetch';
  * Agreement to the terms (#484): `GET` and `POST /api/v2/terms/acceptance`,
  * for the signed-in account, guests included.
  *
- * Both take the caller's signal and give up after ten seconds. The transport
- * has no limit of its own.
+ * Both take the caller's signal and give up after ten seconds, and so does one
+ * "I agree" as a whole. The transport has no limit of its own.
  */
 
 const PATH = '/api/v2/terms/acceptance';
@@ -89,11 +89,23 @@ export const owesAgreement = (status: WireTermsAcceptance): boolean =>
 /**
  * One "I agree". `settled` when there is nothing more to ask: it is recorded, or
  * the server's terms are not the ones this build carries. `status` is the
- * server's own answer, when it gave one. Never rejects.
+ * server's own answer, when it gave one. Over in ten seconds, both requests
+ * together. Never rejects.
  */
-export async function recordAgreement(
-  signal: AbortSignal,
-): Promise<{ settled: boolean; status?: WireTermsAcceptance }> {
+export async function recordAgreement(signal: AbortSignal): Promise<Recorded> {
+  try {
+    return await limited(signal, tryToRecord);
+  } catch {
+    return { settled: false };
+  }
+}
+
+interface Recorded {
+  settled: boolean;
+  status?: WireTermsAcceptance;
+}
+
+async function tryToRecord(signal: AbortSignal): Promise<Recorded> {
   try {
     const status = await acceptTerms(TERMS.effectiveDate, signal);
     return status.accepted ? { settled: true, status } : { settled: false };

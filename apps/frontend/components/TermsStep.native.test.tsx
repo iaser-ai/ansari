@@ -79,7 +79,7 @@ vi.mock('@/hooks/useTermsStep', () => ({
 
 import { TERMS } from '@/constants/legal';
 import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
-import { dropQuestion, mayAsk } from '@/lib/askGate';
+import { mayAsk, resetAskGateForTests } from '@/lib/askGate';
 import { TermsStepHost } from '@/components/TermsStep';
 import { UnderCover } from '@/components/UnderCover';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
@@ -106,7 +106,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => closeAuthSheet());
-  act(() => dropQuestion());
+  act(() => resetAskGateForTests());
   cleanup();
   setAccessTokenGetter(null);
 });

@@ -166,7 +166,7 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
-import { dropQuestion, openedFor, takeMovedQuestion } from '@/lib/askGate';
+import { openedFor, resetAskGateForTests } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { getToasts, removeToast } from '@/lib/toast';
@@ -273,9 +273,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => closeAuthSheet());
-  act(() => dropQuestion());
   cleanup();
-  takeMovedQuestion();
+  resetAskGateForTests();
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.unstubAllGlobals();

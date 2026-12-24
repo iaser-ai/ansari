@@ -43,8 +43,9 @@ export function useTermsStep({
   forgetFailures: () => void;
 } {
   const queryClient = useQueryClient();
-  // Fresh for each mount, so no account reads another's answer and the
-  // session token is never in the cache.
+  // Fresh for each mount, so no account reads another's answer. Not the account
+  // itself: its session token must never be in the cache, and its id comes from a
+  // token that may be unreadable, which would give two accounts the same key.
   const [queryKey] = useState(() => ['terms-acceptance', ++mounts]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

@@ -73,9 +73,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   closeAuthSheet();
-  gate.dropQuestion();
-  gate.takeMovedQuestion();
-  for (const account of ['guest', 'amina', 'other']) gate.forgetStatus(account);
+  gate.resetAskGateForTests();
   await settle();
   vi.useRealTimers();
   vi.resetAllMocks();
@@ -396,6 +394,23 @@ describe('how a question on the card ends', () => {
     drop();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(end.verdict).toBe('keep');
+  });
+
+  it('a second wait for a status ends the first: one send, after its own three seconds', async () => {
+    const end = await visitorAsks();
+    const question = gate.beginAgreeing()!;
+    gate.agreeingFailed(question);
+    gate.logInFromCard();
+    becomes('amina');
+    await vi.advanceTimersByTimeAsync(2_000);
+    // Nothing in the app comes here today: the wait begins again for someone else.
+    question.signingIn = true;
+    becomes('other');
+    await vi.advanceTimersByTimeAsync(gate.STATUS_WAIT_MS - 1);
+    expect(end.verdict).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(end.verdict).toBe('send');
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('"Log in", the sheet closed without one, then a sign-in from elsewhere: not sent', async () => {

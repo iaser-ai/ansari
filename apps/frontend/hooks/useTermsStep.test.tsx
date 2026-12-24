@@ -444,6 +444,21 @@ describe('I agree', () => {
       expect(onGaveUp).toHaveBeenCalledTimes(1);
     });
 
+    it('a slow 409, then a read that never answers: over at ten seconds for both together', async () => {
+      const slow = held(json({ detail: 'The terms have changed' }, 409));
+      replies[POST] = [slow.reply];
+      replies[GET] = [json(NOT_AGREED), never];
+      await open();
+      await tap();
+      await pass(7_000);
+      slow.release();
+      await pass(2_900);
+      expect(sent(GET)).toHaveLength(2);
+      expect(step.busy).toBe(true);
+      await pass(100);
+      expect(step).toMatchObject({ needed: true, busy: false, failed: true });
+    });
+
     it('already agreed elsewhere: done', async () => {
       replies[GET] = [json(NOT_AGREED), json(AGREED)];
       await open();
