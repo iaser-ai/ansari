@@ -238,6 +238,7 @@ export function lookAgain() {
     return;
   }
   // The guest this card is making. `actAs` says when it is in place.
+  // Skipping here relies on `actAs` checking that the guest is still who is held: keep that check.
   if (phase === 'agreeing' && w.account === null) return;
   const account = held()?.account ?? null;
   if (!w.signingIn || account === null) {

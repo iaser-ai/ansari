@@ -53,6 +53,7 @@ The new app now covers itself with a short card until the account, guest or sign
 - If the winner of the first-request race commits, the account is deleted, and only then the loser looks itself up, the loser raises a false alert. No code was added for this.
 - Log out can hang if `apps/auth` never answers, as it does today. That belongs to #535.
 - `client` in a row is what the caller's `X-Ansari-Client` header claims. It does not prove which app showed the terms.
+- One "I agree" has one limit of 10 seconds for making the guest and recording the agreement. A slow sign-up uses up the recording's time, so that try counts as a failed recording, and after two the question goes unrecorded. If unrecorded agreements show up later, the recording gets its own few seconds.
 - Between a new session being applied and the old account's card unmounting there is an instant in which the card still belongs to the old account. Security accepted it; #535 is to make it exact.
 
 ## Consultation Feedback
