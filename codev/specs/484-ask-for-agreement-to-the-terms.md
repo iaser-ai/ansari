@@ -6,6 +6,7 @@ then phones).
 **Seven choices belong to the owner.** They are D1 to D7 under *Open Questions*, each with a
 recommendation. The rest of this spec is written as if every recommendation were accepted, and
 marks where a choice shapes the text (for example "(D2)"). A different answer changes those places.
+The owner's answers are written into this spec before planning starts.
 
 ## Problem Statement
 
@@ -47,7 +48,7 @@ device, until the terms version changes. Guests are not asked (D3).
 **For Ansari.** One row per account per version says which terms version was agreed to, when, and
 from which client.
 
-**For old clients.** Nothing changes: no route, answer or behaviour.
+**For old clients.** Nothing changes: every route they use answers and behaves as before.
 
 ### The record
 
@@ -60,11 +61,17 @@ A new app-database table, `terms_acceptances`, defined with the other tables in
 | `user_id` | uuid, not null, references `users.id`, delete cascades (D1) | the account |
 | `terms_version` | text, not null | the server's version at that moment |
 | `accepted_at` | timestamptz, not null | the server's time |
-| `client` | text, nullable | the `X-Ansari-Client` id, read with the existing `getClientId` rules: absent is null, malformed is `invalid` |
+| `client` | text, nullable | the client id, read by the existing `getClientId`: the `X-Ansari-Client` header, else `?src=`; neither is null, malformed is `invalid` |
 
 `(user_id, terms_version)` is unique. No code updates a row, and the only thing that deletes one is
 deletion of the account. This is a rule of the code, not a database permission. Existing accounts
 get no rows: nobody is recorded as having agreed before being asked.
+
+The new app sends `X-Ansari-Client` on the acceptance POST, and on no other `apps/api` request.
+Sending it everywhere would change the attribution already stored on threads and messages.
+
+There is no screen or admin route for reading the record. Someone with access to the app database
+reads it with SQL.
 
 ### The version
 
@@ -75,8 +82,13 @@ A person needs to agree when they have no row for the current version. Changing 
 everyone again. Setting it back to an earlier value counts that version's earlier rows again.
 
 Tests tie the three things that must move together: the constant equals the effective date the app
-shows, and the SHA-256 of `terms.md` equals the one recorded beside that version. Editing the terms
-without deciding on a version therefore fails a test.
+shows on the terms, and the SHA-256 of `terms.md` equals the one recorded beside that version.
+Editing the terms without deciding on a version therefore fails a test. The files are in different
+packages, so the test lives where the repo keeps its uncached, repo-wide checks (`apps/repo-scans`);
+elsewhere a cached pass could hide a change on one side.
+
+The Privacy Policy shares the same effective-date constant today. A change to that policy alone must
+not ask everyone to agree to unchanged terms, so whoever makes it first gives the policy its own date.
 
 ### The two routes
 
@@ -97,12 +109,14 @@ the same shape, `accepted: true`.
 - The recorded version and time are always the server's own.
 - The app sends the version it displayed as `{ "version": "2026-10-06" }`. It is a check, never a
   value to store (D5). If it is not the current version, the answer is 409
-  `{ "detail": "The terms have changed" }` and nothing is written. A missing or malformed body or
-  version is 422, and nothing is written.
+  `{ "detail": "The terms have changed" }` and nothing is written. A body that is missing, is not
+  JSON or has no `version` string is 422 `{ "detail": "Invalid terms version" }`, and nothing is
+  written.
 - Repeating it is harmless. A second tap, a retry after a lost answer, or two devices at once leave
   one row, and each gets the first acceptance's time. The unique constraint enforces this.
-- If the account is deleted while the request runs, no row remains, and the answer is the 401 a
-  deleted account gets.
+- If the account is deleted while the request runs (D1), no row remains once both have finished. If
+  the acceptance commits first, it answers 200 and the deletion then removes the row. If the deletion
+  commits first, the answer is the 401 a deleted account gets, not a 500.
 - Any other failure is a reported 500 in the usual `detail` shape, with nothing written.
 
 No other route reads the table. Any valid user JWT may call these two, including a guest's or an old
@@ -117,13 +131,16 @@ covers them; no new limit is added.
 - after every sign-in or sign-up: email, Google or Apple;
 - when the app returns to the front, if the last answer was not `accepted: true`.
 
+Both requests give up after 10 seconds. The app's transport has no timeout of its own.
+
 After `accepted: true` it does not ask again until the next start or sign-in. A web tab left open
 across a version change is asked at its next load.
 
 **When it is shown.** When the answer is `accepted: false` and `current_version` is the version of
 the terms this build of the app carries.
 
-**What it is.** An opaque, full-screen layer over the whole app, with:
+**What it is.** An opaque, full-screen layer over the whole app, including any drawer, menu or sheet
+that was open, with:
 
 - a title and one line of introduction (D7);
 - the full terms, from the same source as the terms page, scrolling, in English and left to right in
@@ -145,13 +162,25 @@ can be followed; and on the public pages (a shared thread, forgotten and reset p
 
 **What the controls do.**
 
-- *I agree*: busy until the answer. On success the step goes. On failure it stays, with an error and
-  the button ready again. On 409 the status is read again and the rules above apply.
-- *Log out*: the existing log-out. The device returns to its guest, and nothing is recorded.
+- *I agree*: busy until the answer or the timeout.
+  - Success: the step goes.
+  - Offline, timeout or 5xx: the step stays, with an error and the button ready again. If the next
+    try also fails, the step closes and the app says it will ask again. Someone who has pressed
+    "I agree" is not locked out by our failure. The next check asks again unless a try was recorded.
+  - 401: the existing refresh, then one retry. This covers a person who reads for longer than the
+    JWT's 15 minutes. If the session is dead, the app signs out as it does elsewhere and the step
+    goes.
+  - 409: the status is read again. If the server's version is no longer this build's, the step
+    closes with nothing recorded, and the person is asked once the app carries the new text. If the
+    version still matches, or the read fails, it counts as a failed try.
+  - Any other answer counts as a failed try.
+- *Log out*: the existing log-out, available even while "I agree" is busy. The device returns to its
+  guest. Logging out records nothing itself, but an "I agree" already sent may still be recorded.
 - *Delete account*: goes to `/delete-account`, which works as today.
 
 An answer that arrives after the account has changed (logged out, or signed in as someone else) is
-dropped. It neither shows nor clears a step for the new account.
+dropped. It neither shows nor clears a step for the new account. A routine token refresh is not a
+change of account.
 
 **When the status cannot be read** (offline, timeout, 5xx, or a 404 from an `apps/api` without the
 route), the step is not shown and the app works. The read follows the app's existing retry rules and
@@ -184,30 +213,37 @@ Server:
       `accepted: true`, and one row holds the server's version, the server's time and the client id.
 - [ ] A version other than the current one gets 409, a missing or malformed one 422, and neither
       writes a row.
-- [ ] Repeated and concurrent POSTs leave one row with the first time, shown on a real database
-      engine rather than mocks.
+- [ ] Repeated POSTs leave one row with the first time. Concurrent ones do too, shown with separate
+      connections to a real Postgres (the suites run with `POSTGRES_TEST_URL`).
 - [ ] Changing the constant makes the same user `accepted: false`; accepting adds a second row and
       leaves the first unchanged.
 - [ ] Both routes answer 401 without a valid JWT and touch only the caller's rows.
-- [ ] Deleting an account removes its rows, and a POST racing the deletion leaves none.
+- [ ] (D1) Deleting an account removes its rows. A POST racing the deletion leaves none in either
+      order, and answers 401, not 500, when the deletion commits first.
 - [ ] The frozen `/v2/users` contract suite passes unedited. No existing route reads the new table.
       Nothing under `legacy/` changes.
 - [ ] The migration comes from `drizzle-kit generate` and only adds the table, its foreign key and
       its unique constraint.
-- [ ] Tests fail if the terms text, its effective date and the version constant disagree.
+- [ ] A check fails if the terms text, its effective date and the version constant disagree,
+      whichever side changed, and it is never served from a cache.
 
 App:
 
 - [ ] The step appears for an account that has not agreed after email sign-up, email sign-in, Google,
       Apple, and a restored session. It does not appear for a guest or an account that has agreed.
 - [ ] Agreeing removes the step, and it does not return after a restart or on a second device.
-- [ ] Log out from the step returns to the guest and writes no row. Signing in again shows the step.
+- [ ] A row made from the app holds `askansari-web`, `askansari-ios` or `askansari-android` to match
+      the platform. No other `apps/api` request gains the header.
+- [ ] Log out from the step without agreeing returns to the guest and writes no row. Signing in again
+      shows the step.
 - [ ] Escape, Android back, swipe and outside taps do not dismiss it, and keyboard focus cannot reach
       the app behind it.
 - [ ] A question typed before signing in is still in the composer after agreeing.
 - [ ] The Privacy Policy and account deletion can be reached from the step without agreeing, and the
       step returns afterwards on any other screen.
-- [ ] A failed acceptance keeps the step, shows an error and can be retried.
+- [ ] A failed acceptance keeps the step, shows an error and can be retried. A second failure closes
+      it, and the next check asks again. A request that never answers ends at 10 seconds.
+- [ ] Agreeing with an expired JWT and a live session succeeds without an error.
 - [ ] An unreadable status, a 404, or a version this build does not carry shows no step.
 - [ ] A late answer for a previous account has no effect on the current one.
 - [ ] The step is checked running on web (desktop and phone width), iOS and Android, in light and
@@ -244,8 +280,6 @@ From the system:
   it first, its effective date and the version change with it.
 - Email verification (#483) is not needed here. If it arrives, its code screen comes before this
   step; neither depends on the other.
-- The app treats an account named exactly "Welcome Guest" as a guest, as it does today. Such an
-  account is not asked.
 
 ## Solution Approaches
 
@@ -304,6 +338,8 @@ Approach 2, at the costs listed there.
 Recommendation: **no.** The issue asks for the step after signing up or signing in. Asking guests
 would put the full terms in front of every first-time visitor before their first question. The
 consequence is that guest use stays unrecorded. A guest who later makes an account is asked then.
+One more consequence: the app also recognises a guest by the name "Welcome Guest", so a real account
+with exactly that name would not be asked. Accepting D3 accepts that.
 
 **D4. Does the step also offer account deletion?** (An addition to the issue's design.)
 Recommendation: **yes, as a quiet link.** The step covers the rail, which holds the only in-app way
@@ -326,14 +362,16 @@ records.
 
 | Place | Text |
 |---|---|
-| Title | Terms of Service |
-| Introduction | Please read and agree to these terms to continue using Ansari. |
+| Title | Before you continue |
+| Introduction | Please read and agree to the Terms of Service. |
 | Main button | I agree |
 | Second button | Log out (the existing label) |
 | Link | Delete account |
-| Error | We could not record your agreement. Please try again. |
+| Error, first failure | We could not record your agreement. Please try again. |
+| Notice, second failure | We could not record your agreement. We will ask you again later. |
 
-The same wording works for a first agreement and for a later version.
+The same wording works for a first agreement and for a later version. The terms keep their own title
+and effective date below it.
 
 ### Important
 
@@ -346,7 +384,8 @@ None open.
 
 ## Test Scenarios
 
-Functional, server (on an in-process Postgres built from the real migrations):
+Functional, server (on an in-process Postgres built from the real migrations, except the concurrent
+cases, which need separate connections to a real Postgres):
 
 1. Status before and after acceptance, and the stored row's contents, for each client id, an absent
    one and a malformed one.
@@ -361,9 +400,10 @@ Functional, server (on an in-process Postgres built from the real migrations):
 Functional, app:
 
 9. Each way of arriving, for an account that has and has not agreed; and a guest.
-10. Agree; agree with a failure then a retry; agree and get a 409; a double tap.
+10. Agree; one failure then success; two failures; no answer; an expired JWT; a dead session; a 409
+    with each outcome of the second read; a double tap; log out while busy.
 11. Log out from the step, then sign in as a different account that has agreed.
-12. Status answers late, after an account switch.
+12. Status and acceptance answers arriving late, after an account switch and after a token refresh.
 13. Status unreadable, then readable when the app returns to the front.
 14. From the step to the Privacy Policy and back; to account deletion, cancelled and completed.
 15. Server version newer or older than the build's.
@@ -380,7 +420,7 @@ Non-functional:
 |------|-------------|--------|------------|
 | The code deploys before its migration (as in #165) | Medium | Medium | Migration first, stated in the PR; the architect is told before `DEPLOYED_THROUGH` moves; the app opens when the status fails |
 | A version mismatch silently stops the step from appearing | Low | High | A test ties the app's text and date to the server constant; the pre-merge run shows the step appearing |
-| The step traps someone (outage, small screen, focus) | Low | High | Log out always works; restarting during an outage opens the app; tested on small screens and by keyboard |
+| The step traps someone (outage, small screen, focus) | Low | High | Log out always works; a second failed try closes the step; tested on small screens, mobile Safari and by keyboard |
 | Launch puts the step in front of every existing account at once | High | Low | Intended; one short request per start, and one insert per person |
 | Clash with other work on the sign-in shell | Medium | Medium | Files listed in the plan and agreed with the app architect before building |
 | Readers of the record assume it is enforced | Low | Medium | This spec and `arch.md` say it is recorded, not enforced |

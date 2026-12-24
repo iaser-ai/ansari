@@ -13,3 +13,7 @@
     check on the POST.
 - Recommended shape: the app stays mounted and covered. Unmounting would lose a typed question,
   because the composer's text lives in the component.
+- Review round: all three reviewers asked for changes, and all were taken bar two optional cuts. The
+  main ones: the app did not send its client id to `apps/api`; a failed "I agree" could trap someone
+  behind the step; and a cross-package version test could pass from a cache.
+- Next: `spec-approval`, where the owner answers D1 to D7.
