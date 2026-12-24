@@ -16,10 +16,10 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 
 ## Files Changed
 
-- `apps/frontend/components/AuthSheet.providers.test.tsx` (+373 / -3)
-- `apps/frontend/components/AuthSheet.tsx` (+164 / -39)
+- `apps/frontend/components/AuthSheet.providers.test.tsx` (+396 / -3)
+- `apps/frontend/components/AuthSheet.tsx` (+176 / -44)
 - `apps/frontend/lib/auth/providers/google.web.test.tsx` (+273 / -26)
-- `apps/frontend/lib/auth/providers/google.web.tsx` (+98 / -23)
+- `apps/frontend/lib/auth/providers/google.web.tsx` (+99 / -23)
 - `apps/frontend/lib/auth/providers/types.ts` (+9 / -1)
 - `apps/frontend/lib/auth/providers/web-button.test.ts` (+48 / -0)
 - `apps/frontend/lib/auth/providers/web-button.ts` (+55 / -0)
@@ -29,6 +29,8 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 
 ## Commits
 
+- `8ae94d58` [PIR #532] A provider start that threw would still free the sheet
+- `46db657d` [PIR #532] Integration review points in the docs
 - `ec66cdc2` [PIR #532] Integration review: a closed sheet's Google button cannot report a failure to the next; the width redraw keeps its test
 - `9314fef2` [PIR #532] Review points answered
 - `02d1440c` [PIR #532] A Google button that fails while waiting frees the sheet; a page hidden from the start counts as left
@@ -49,8 +51,8 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 ## Test Results
 
 - Build: ✓ pass. Tests: ✓ pass (`porch check`, before `develop` was merged in).
-- With `develop` merged in: all 1704 frontend tests pass, the type check is clean, and lint has no errors.
-- New tests cover each way a wait ends, the lock and its release for both providers, late results, the shared sizes and gap, and the library's language. Eighteen rules were removed one at a time; a test failed each time.
+- With `develop` merged in: all 1706 frontend tests pass, the type check is clean, and lint has no errors.
+- New tests cover each way a wait ends, the lock and its release for both providers, late results, the shared sizes and gap, and the library's language. Twenty rules were removed one at a time; a test failed each time.
 - Run for real, with dummy client ids:
   - **Desktop Chrome, both providers:** window closed, window blocked, trying again, Close while waiting. All free the sheet.
   - **Safari on iPhone** (Simulator), both providers: closing the provider's tab frees the sheet.
@@ -101,7 +103,7 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
   - Hardened: a page already hidden when the wait begins counts as left.
   - Left: when Google's window opens after more than 2 seconds, the "isn't available" line stays until the next attempt or a credential.
 
-- **The architect's integration review.** Three points, all done: a failure from a closed sheet's Google button is ignored, like its other reports; the test that a width change keeps the nonce is back; `arch.md` says that Google's whole button is smaller where its label does not fit.
+- **The architect's integration review.** Three points, all done: a failure from a closed sheet's Google button is ignored, like its other reports; the test that a width change keeps the nonce is back; `arch.md` says that Google's whole button is smaller where its label does not fit. Added at the architect's request: if a provider's start ever threw, which none should, the sheet is freed with the usual line.
 
 ## How to Test Locally
 
