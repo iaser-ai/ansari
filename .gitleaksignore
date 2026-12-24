@@ -35,3 +35,10 @@ d9504cceecbaba270979e1232a487c3cf375cd48:apps/api/tests/contract/legacy-users-co
 # failure texts table, `T.authUnavailable`), not a credential.
 7c8432b14ae959b40370cff6a57fbc782cd72c8a:apps/api/tests/failure-answers/answers.ts:generic-api-key:405
 7c8432b14ae959b40370cff6a57fbc782cd72c8a:apps/api/tests/failure-answers/answers.ts:generic-api-key:424
+
+# Spec 468 (#468), adjudicated by the security architect, 2026-12-24: false
+# positives. Made-up tokens that the privacy tests plant in errors and then
+# search for in the bytes sent; decoded, they hold only marker words.
+2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:10
+2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:12
+2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:13
