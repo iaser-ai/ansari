@@ -1,0 +1,19 @@
+id: '319'
+title: create-and-share-a-read-only-c
+protocol: pir
+phase: plan
+plan_phases: []
+current_plan_phase: null
+gates:
+  plan-approval:
+    status: pending
+  dev-approval:
+    status: pending
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-24T05:09:33.724Z'
+updated_at: '2026-12-24T05:09:33.828Z'
+phase_since: '2026-12-24T05:09:33.828Z'
