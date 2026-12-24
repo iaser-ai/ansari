@@ -28,3 +28,13 @@
 
 - The auth context work (newest attempt wins, one save-and-apply step, automatic guest, posting limit and abort) moved to #535, for its own security review. The reasoning is in this thread and in earlier versions of the plan. This change stays in the button and the sheet.
 - Kept here, because the lock needs it: a late email or guest failure from a closed card must not unlock a reopened one, and late Apple results are matched to their own attempt.
+
+## 2026-12-24, built
+
+- Google, Apple and "Log in" share one constant, `WEB_BUTTON_HEIGHT` (46), in `lib/auth/providers/web-button.ts`. Measured in Chrome in all eight languages at 320 px. At 46, Google's button is lower only in Urdu (44.7) and Indonesian (42.4).
+- Surprise 1: Apple's Bosnian label wrapped on a 320 px phone, once enlarged. It now stays on one line and shrinks to fit, like Google's.
+- Surprise 2: iPhone Safari does not report focus after a change of tab until the page is touched, so the sheet stayed locked on return. A page that was hidden now counts as back once it is visible. This differs from the plan, which wanted focus as well.
+- Google's button is white in both modes, so it no longer needs to know the theme, and a theme change no longer redraws it.
+- Checked with dummy ids, Google and Apple each. Desktop Chrome: window closed, window blocked. iPhone Safari in the Simulator: tab closed. Close was checked while waiting for Google, in Chrome.
+- Not checked: Safari on the Mac, which needs a setting only the owner can turn on; Google's final button, which needs a real client id.
+- Each of 11 guards was removed in turn; a test failed every time.
