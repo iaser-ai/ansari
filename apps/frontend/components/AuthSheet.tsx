@@ -471,11 +471,19 @@ export function AuthSheet() {
     if (reason === 'not-opened') setProviderNote(unavailableCopy('google'));
     setBusy(null);
   };
+  // Google's button gives way to a line of text, and the watcher that would
+  // have ended a wait goes with it (a redraw can fail while waiting).
+  const onGoogleUnavailable = () => {
+    setGoogleWebUnavailable(true);
+    if (busyRef.current === 'google-waiting') setBusy(null);
+  };
 
   // A credential is taken while waiting, or after that wait ended if nothing
-  // else is in flight. The button stays mounted while the card leaves,
-  // so a credential is taken only while the card is open, in the epoch the
-  // button was drawn for. Closing moves the epoch on, which remounts the
+  // else is in flight. Google does not say which click it answers: one from an
+  // earlier window is taken during a second wait too, as the person has just
+  // finished it and its nonce is current. The button stays mounted while the
+  // card leaves, so a credential is taken only while the card is open, in the
+  // epoch the button was drawn for. Closing moves the epoch on, which remounts the
   // button (`key`) then, while the card is still leaving: the old instance,
   // and any popup it opened, can no longer deliver.
   const onGoogleCredential = (idToken: ProviderIdToken, drawnIn: number) => {
@@ -586,7 +594,7 @@ export function AuthSheet() {
                   ? (idToken) => onGoogleCredential(idToken, epoch)
                   : dropCredential
               }
-              onUnavailable={() => setGoogleWebUnavailable(true)}
+              onUnavailable={onGoogleUnavailable}
             />
           )
         ) : (

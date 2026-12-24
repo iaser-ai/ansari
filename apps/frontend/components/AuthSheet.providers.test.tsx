@@ -185,6 +185,8 @@ afterEach(() => {
   act(() => closeAuthSheet());
   cleanup();
   vi.clearAllMocks();
+  // Clearing keeps an unused `…Once` answer, which would reach the next test.
+  apple.startAppleSignIn.mockReset();
   vi.unstubAllEnvs();
 });
 
@@ -361,6 +363,9 @@ describe('Apple (promise-shaped)', () => {
     raise();
     fireEvent.click(screen.getByTestId('auth-apple'));
     await waitFor(() => expect(note()).not.toBeNull());
+    // react-native-web enables the button again in an effect, just after the
+    // note is drawn: a click before that is lost.
+    await act(async () => {});
     const pending = deferred<unknown>();
     apple.startAppleSignIn.mockReturnValueOnce(pending.promise);
     fireEvent.click(screen.getByTestId('auth-apple'));
@@ -681,6 +686,41 @@ describe('waiting for a provider window on the web (#532)', () => {
       startGoogle();
       await act(async () => gis.props?.onCredential(credential));
       expect(auth.submitProviderToken).toHaveBeenCalledWith('google', credential);
+      expect(mode).toBeNull();
+    });
+
+    it('a button that fails while waiting (a redraw) gives way to its line and frees the card', () => {
+      raise();
+      startGoogle();
+      act(() => gis.props?.onUnavailable());
+      expect(screen.getByTestId('auth-google-unavailable').textContent).toBe(UNAVAILABLE_GOOGLE);
+      for (const control of otherControls()) expect(isDisabled(control)).toBe(false);
+      expect(isDisabled(screen.getByTestId('auth-apple'))).toBe(false);
+    });
+
+    it('a button that fails while its credential is posted does not free the card', async () => {
+      const posting = deferred<void>();
+      auth.submitProviderToken.mockReturnValueOnce(posting.promise);
+      raise();
+      startGoogle();
+      act(() => gis.props?.onCredential(credential));
+      act(() => gis.props?.onUnavailable());
+      for (const control of otherControls()) expect(isDisabled(control)).toBe(true);
+      await act(async () => posting.resolve());
+    });
+
+    it('a credential during a second wait is taken, whichever window it is from, and only once', async () => {
+      const posting = deferred<void>();
+      auth.submitProviderToken.mockReturnValueOnce(posting.promise);
+      raise();
+      startGoogle();
+      endGoogle('returned');
+      startGoogle();
+      act(() => gis.props?.onCredential(credential));
+      act(() => gis.props?.onCredential(credential));
+      expect(auth.submitProviderToken).toHaveBeenCalledTimes(1);
+      expectLocked();
+      await act(async () => posting.resolve());
       expect(mode).toBeNull();
     });
 

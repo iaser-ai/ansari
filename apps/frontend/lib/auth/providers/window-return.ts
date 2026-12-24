@@ -26,15 +26,19 @@ export const NEVER_LEFT_MS = 2000;
 export const WAIT_LIMIT_MS = 60_000;
 
 const TICK_MS = 200;
-/** A gap between ticks this long means the page was suspended, so it was left. */
+/**
+ * A gap between ticks this long means the page was suspended, so it was left.
+ * A very slow page can look the same: a blocked window then ends as `returned`,
+ * without its line of text, and the sheet is freed all the same.
+ */
 const SUSPENDED_MS = 1500;
 
 /** Watches from now; calls `onEnd` once. Returns a function that stops it. */
 export function watchReturn(onEnd: (end: WaitEnd) => void): () => void {
   const started = Date.now();
   let lastTick = started;
-  let left = false;
-  let wasHidden = false;
+  let wasHidden = document.visibilityState === 'hidden';
+  let left = wasHidden;
   let backSince: number | null = null;
 
   const stop = () => {
