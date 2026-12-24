@@ -821,6 +821,29 @@ describe('waiting for a provider window on the web (#532)', () => {
       expect(note()).toBeNull();
     });
 
+    it('a start that throws, which none should, frees the card with the note and stops the limit', async () => {
+      apple.startAppleSignIn.mockRejectedValueOnce(new Error('library text'));
+      raise();
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByTestId('auth-apple'));
+      expectLocked();
+      expect(vi.getTimerCount()).toBe(1);
+      await act(async () => {});
+      expectFree();
+      expect(note()).toBe("Sign in with Apple isn't available right now. Use your email below.");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(auth.submitProviderToken).not.toHaveBeenCalled();
+    });
+
+    it('a start that throws after the release does not unlock or mark a newer attempt', async () => {
+      raise();
+      const pending = await releasedApple();
+      startGoogle();
+      await act(async () => pending.reject(new Error('library text')));
+      expectLocked();
+      expect(note()).toBeNull();
+    });
+
     it('a token after the release is used if nothing else has started', async () => {
       raise();
       const pending = await releasedApple();

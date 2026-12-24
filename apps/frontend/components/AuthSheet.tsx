@@ -426,14 +426,21 @@ export function AuthSheet() {
         }, WAIT_LIMIT_MS)
       : undefined;
     let result: ProviderResult;
-    if (provider === 'apple') {
-      result = await startAppleSignIn(ids);
-    } else if (googleSignIn.kind === 'promise') {
-      result = await googleSignIn.start(ids);
-    } else {
+    try {
+      if (provider === 'apple') {
+        result = await startAppleSignIn(ids);
+      } else if (googleSignIn.kind === 'promise') {
+        result = await googleSignIn.start(ids);
+      } else {
+        result = { kind: 'unavailable' };
+      }
+    } catch {
+      // A provider's start never throws (`types.ts`). Should one, the card is
+      // freed as for any other failure, by the rules below.
       result = { kind: 'unavailable' };
+    } finally {
+      clearTimeout(limit);
     }
-    clearTimeout(limit);
     if (started !== generation.current) return;
     // Something else was started after the limit freed the card. Its lock is
     // not this result's to open, and a token is used only if nothing is in

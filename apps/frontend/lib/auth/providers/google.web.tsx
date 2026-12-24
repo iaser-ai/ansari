@@ -197,6 +197,7 @@ function GoogleWebButton({
     return () => {
       live = false;
       ready.current = null;
+      // Not reported: what unmounts the button (closing, `onUnavailable`) frees the card itself.
       endWait();
     };
     // `draw` reads refs only, so the client id alone re-initialises.
