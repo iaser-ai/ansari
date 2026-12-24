@@ -72,7 +72,10 @@ The file is named `0013_terms_acceptances`, because #524 uses `0012` today. The 
     {"id": "phase_2", "title": "The two acceptance routes"},
     {"id": "phase_3", "title": "The app's agreement logic"},
     {"id": "phase_4", "title": "The agreement card over the app"},
-    {"id": "phase_5", "title": "Platform check and docs"}
+    {"id": "phase_5", "title": "Platform check and docs"},
+    {"id": "phase_6", "title": "The app without an account"},
+    {"id": "phase_7", "title": "Ask, agree, send"},
+    {"id": "phase_8", "title": "Platform check and docs for Amendment 1"}
   ]
 }
 ```
@@ -481,7 +484,7 @@ written until the architect settles the order.
 |---|---|
 | `lib/auth/context.tsx` | The list below |
 | `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session |
-| `app/chat/[id].tsx` | With no session: the existing "could not load" state and no request |
+| `app/chat/[id].tsx` | With no session: no request, and "Log in" instead of the "could not load" state. After signing in the thread is read |
 | `components/AuthSheet.tsx` | "Continue as a guest" resumes a stored guest, or just closes the sheet |
 
 **Exactly what changes in `context.tsx`:**

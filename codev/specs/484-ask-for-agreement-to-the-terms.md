@@ -560,7 +560,7 @@ No request goes to `apps/api` or `apps/auth` until there is a session.
 | Language | Works. It is saved on the device and not in an account | Nothing |
 | A question being typed | Stays in the composer. It lives in memory only, as today, so a reload loses it | Nothing |
 | About, Terms, Privacy | Work | Nothing |
-| The address of a single thread | The screen's existing "could not load" state | Nothing |
+| The address of one of their own threads | That it needs an account, with "Log in". After signing in, the thread loads. The app architect decides the final form | Nothing |
 | Shared conversations, password reset, deletion page | As today | As today, without an account |
 
 ### A device that already has a guest
@@ -599,6 +599,8 @@ the rule that agreement is recorded and not enforced.
 - [ ] A failed creation, or a failed recording, can be retried and never makes a second guest or sends the question twice.
 - [ ] A device's stored guest is reused at launch and after a log-out, and its questions are still listed.
 - [ ] Log-out, deletion and a dead session on a device with no stored guest leave the app signed out and usable.
+- [ ] A signed-out person at the address of a thread is offered "Log in", and the thread loads after it if it is theirs.
+- [ ] When the guest cannot be made, the card tells a limit from a fault.
 - [ ] A signed-in account that has not agreed is still asked at once, and still cannot dismiss the card.
 
 These replace the criterion that a new guest sees the step on arrival.
