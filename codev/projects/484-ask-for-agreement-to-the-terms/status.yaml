@@ -1,0 +1,22 @@
+id: '484'
+title: ask-for-agreement-to-the-terms
+protocol: spir
+phase: specify
+plan_phases: []
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: pending
+  plan-approval:
+    status: pending
+  pr:
+    status: pending
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-24T05:07:24.975Z'
+updated_at: '2026-12-24T05:07:25.033Z'
+phase_since: '2026-12-24T05:07:25.033Z'
