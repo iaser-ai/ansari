@@ -13,3 +13,14 @@
 - Revised after the architect's review: a small conflict with #484 in `RootLayout` is expected; the
   takeover is announced once (`onAppBlocked`) so #484's waiting question can be dropped; "Try again" on
   the maintenance screen; the brief flash of the app at start is stated and accepted.
+
+## Implement (2026-12-24)
+
+- Built as planned. iOS Simulator, Release build on the `production` channel against the real route: all
+  three answers, a dead and a stalled API, an open sheet, Arabic, dark and the largest text pass. A
+  `preview` build is not blocked by the same minimum.
+- After a blocking screen clears, the reader is on the home screen, not where they were. The sign-in sheet
+  comes back if it was open, because its store outlives the tree.
+- Two finds at the largest text size: the hamza over a first-line alef was clipped, and the notice, which
+  cannot scroll, now stops growing at 2x.
+- Android: built, waiting for the shared emulator.
