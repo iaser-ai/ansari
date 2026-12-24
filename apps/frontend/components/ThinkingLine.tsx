@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { AnsariMarkPulse } from '@/components/AnsariMarkPulse';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
@@ -62,10 +63,11 @@ export function ThinkingLine({
   const colors = useColors();
   const t = useT();
   const sources = sourceProgress(trace);
+  const waitEnter = useEntrance(WAIT_ENTER);
   const ink = { color: colors.mutedForeground };
   return (
     <Animated.View
-      entering={animate ? WAIT_ENTER : undefined}
+      entering={animate ? waitEnter : undefined}
       style={styles.row}
       accessible
       accessibilityRole="text"
@@ -178,8 +180,9 @@ function describe(sources: SourceProgress[], t: ReturnType<typeof useT>): string
  * shut.
  */
 export function GeneratingMark() {
+  const waitEnter = useEntrance(WAIT_ENTER);
   return (
-    <Animated.View entering={WAIT_ENTER} style={styles.generating}>
+    <Animated.View entering={waitEnter} style={styles.generating}>
       <AnsariMarkPulse height={ANSARI_MARK_EMBLEM_HEIGHT} />
     </Animated.View>
   );

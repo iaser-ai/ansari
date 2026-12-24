@@ -28,6 +28,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { onShellResize, useKeyboardProgress } from '@/hooks/useKeyboard';
 import { keepFootInView } from '@/lib/keyboard';
@@ -290,6 +291,8 @@ export default function ChatScreen() {
     [],
   );
 
+  const chromeEnter = useEntrance(CHROME_ENTER);
+  const turnEnter = useEntrance(TURN_ENTER);
   const desktop = useDesktop();
   // The rail eats the left edge of the window; the thread insets by
   // exactly the same amount the ask does, so the hand-off does not
@@ -992,7 +995,7 @@ export default function ChatScreen() {
                     // new: it rises into place, once.
                     <Animated.View
                       entering={
-                        isNewContent(keyFor(item)) ? TURN_ENTER : undefined
+                        isNewContent(keyFor(item)) ? turnEnter : undefined
                       }
                     >
                       {item.role === 'user' ? (
@@ -1084,7 +1087,7 @@ export default function ChatScreen() {
           the thread's chrome fades onto bare paper instead of swapping
           one set of buttons for another mid-cut. */}
         <Animated.View
-          entering={CHROME_ENTER}
+          entering={chromeEnter}
           style={StyleSheet.absoluteFill}
           pointerEvents="box-none"
         >

@@ -28,6 +28,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useKeyboardProgress } from '@/hooks/useKeyboard';
 import { useSidebarEdge, useSidebarInset } from '@/hooks/useSidebarCollapsed';
@@ -317,6 +318,7 @@ export default function HomeScreen() {
   // rather than by a frozen screen. The paper and the composer never
   // move — only what is written on them changes.
   const reducedMotion = useReducedMotion();
+  const questionEnter = useEntrance(QUESTION_ENTER);
   const asking = pendingQuestion !== null;
   useEffect(() => {
     // Furniture leaving quicker than it comes back: nobody watches a
@@ -872,7 +874,7 @@ export default function HomeScreen() {
                 },
               ]}
             >
-              <Animated.View entering={QUESTION_ENTER}>
+              <Animated.View entering={questionEnter}>
                 <AskedQuestion text={pendingQuestion ?? ''} />
               </Animated.View>
               <ThinkingLine />
