@@ -11,11 +11,11 @@ plan_phases:
     status: complete
   - id: phase_3
     title: apps/whatsapp applies a rotation notice
-    status: in_progress
+    status: complete
   - id: phase_4
     title: Release procedure and documentation
-    status: pending
-current_plan_phase: phase_3
+    status: in_progress
+current_plan_phase: phase_4
 gates:
   spec-approval:
     status: approved
@@ -29,7 +29,7 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history:
   - iteration: 1
     plan_phase: phase_1
@@ -40,7 +40,7 @@ history:
         file: >-
           D:\CS\projects\ansari-projects\ansari-359-whatsapp-retention\codev\projects\359-whatsapp-bsuid-remap\359-phase_1-iter1-claude.txt
 started_at: '2026-12-21T09:15:42.440Z'
-updated_at: '2026-12-21T10:54:10.763Z'
+updated_at: '2026-12-24T06:10:48.003Z'
 context_refreshes:
   - boundary: enter:plan
     at: '2026-12-21T09:23:29.548Z'
@@ -54,3 +54,5 @@ context_refreshes:
   - boundary: plan-phase:phase_3
     at: '2026-12-21T10:45:42.207Z'
     acknowledged_at: '2026-12-21T10:45:51.687Z'
+  - boundary: plan-phase:phase_4
+    at: '2026-12-24T06:10:48.002Z'
