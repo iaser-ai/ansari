@@ -14,11 +14,11 @@ plan_phases:
     status: complete
   - id: phase_4
     title: The agreement card over the app
-    status: in_progress
+    status: complete
   - id: phase_5
     title: Platform check and docs
-    status: pending
-current_plan_phase: phase_4
+    status: in_progress
+current_plan_phase: phase_5
 gates:
   spec-approval:
     status: approved
@@ -35,12 +35,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T06:45:41.938Z'
-phase_since: '2026-12-24T06:38:05.251Z'
+updated_at: '2026-12-24T06:45:49.370Z'
+phase_since: '2026-12-24T06:45:49.370Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
@@ -57,3 +57,5 @@ context_refreshes:
   - boundary: plan-phase:phase_4
     offered_at: '2026-12-24T06:38:05.202Z'
     acknowledged_at: '2026-12-24T06:38:43.454Z'
+  - boundary: plan-phase:phase_5
+    offered_at: '2026-12-24T06:45:49.323Z'
