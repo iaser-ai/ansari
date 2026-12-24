@@ -72,3 +72,4 @@
 - Reviews: Gemini and Claude approved, Codex asked for changes. Its first point was a real fault: a failed redraw of Google's button while
   waiting left the sheet locked. Fixed. Its second is the plan's rule; the text had claimed more, and is corrected.
 - An existing provider test turned out to be flaky (a click just before react-native-web enables the button). Fixed in the test.
+- The architect's integration review: three small points, done (a closed sheet's Google button cannot report a failure to a reopened one; the width-change test is back; `arch.md` on the smaller Google button).
