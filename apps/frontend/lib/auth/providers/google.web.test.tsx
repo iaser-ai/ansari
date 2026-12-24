@@ -503,6 +503,17 @@ describe('the space the button takes (#532)', () => {
     }
   }
 
+  /** Tells every observer that its elements may have a new size. */
+  const measure = () =>
+    act(async () => {
+      for (const { callback, targets } of observers)
+        callback(
+          [...targets].map((target) => ({ target }) as unknown as ResizeObserverEntry),
+          {} as ResizeObserver,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
   it.each([
     ['a label that fits: the shared height', 190, 46],
     ['a label too long: as low as the button was made', 250, 32 * (278 / 250)],
@@ -516,17 +527,38 @@ describe('the space the button takes (#532)', () => {
     try {
       const { getByTestId } = mount();
       await answerScript(true);
-      await act(async () => {
-        for (const { callback, targets } of observers)
-          callback(
-            [...targets].map((target) => ({ target }) as unknown as ResizeObserverEntry),
-            {} as ResizeObserver,
-          );
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
+      await measure();
       // The widths were really read: Google was asked for this one.
       expect(renders.at(-1)?.options.width).toBe(193);
       expect(parseFloat(getByTestId('auth-google-web').style.height)).toBeCloseTo(height, 3);
+    } finally {
+      offsetWidth.mockRestore();
+    }
+  });
+
+  it('a width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {
+    vi.stubGlobal('ResizeObserver', StandInObserver);
+    let room = 278;
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'auth-google-web' ? room : 190;
+      });
+    try {
+      mount();
+      await answerScript(true);
+      await measure();
+      const before = renders.length;
+      const nonce = inits[0]?.nonce as string;
+      expect(renders.at(-1)?.options.width).toBe(193);
+      room = 362;
+      await measure();
+      expect(renders).toHaveLength(before + 1);
+      expect(renders.at(-1)?.options.width).toBe(251);
+      expect(inits).toHaveLength(1);
+      const token = credential(nonce, 'in-flight');
+      act(() => lastCallback()?.({ credential: token }));
+      expect(onCredential).toHaveBeenCalledWith({ token, nonce });
     } finally {
       offsetWidth.mockRestore();
     }

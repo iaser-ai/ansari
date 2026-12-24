@@ -473,7 +473,8 @@ export function AuthSheet() {
   };
   // Google's button gives way to a line of text, and the watcher that would
   // have ended a wait goes with it (a redraw can fail while waiting).
-  const onGoogleUnavailable = () => {
+  const onGoogleUnavailable = (drawnIn: number) => {
+    if (drawnIn !== generation.current) return;
     setGoogleWebUnavailable(true);
     if (busyRef.current === 'google-waiting') setBusy(null);
   };
@@ -594,7 +595,7 @@ export function AuthSheet() {
                   ? (idToken) => onGoogleCredential(idToken, epoch)
                   : dropCredential
               }
-              onUnavailable={onGoogleUnavailable}
+              onUnavailable={() => onGoogleUnavailable(epoch)}
             />
           )
         ) : (

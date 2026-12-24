@@ -794,6 +794,18 @@ describe('waiting for a provider window on the web (#532)', () => {
       act(() => old?.onAttemptEnd('returned'));
       expectLocked();
     });
+
+    it('a failure from a button of a closed card neither frees the reopened one nor takes its button', () => {
+      raise();
+      const old = gis.props;
+      act(() => closeAuthSheet());
+      act(() => openAuthSheet('login'));
+      startGoogle();
+      act(() => old?.onUnavailable());
+      expectLocked();
+      expect(screen.queryByTestId('auth-google-unavailable')).toBeNull();
+      expect(screen.getByTestId('gis-button')).toBeTruthy();
+    });
   });
 
   describe('Apple', () => {
