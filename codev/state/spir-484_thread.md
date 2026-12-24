@@ -49,3 +49,5 @@
   and the version scan imports the two constants.
 - Architect: migration method agreed; this PR merges before #524. App architect: file list agreed; while
   the app is covered, no other sheet presents.
+- Plan approved by the owner, 2026-12-24 06:15Z, with the five guest points as written. One addition from
+  the app architect: the card leaves the keyboard alone while the sign-in sheet is open.

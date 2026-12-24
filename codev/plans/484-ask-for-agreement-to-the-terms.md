@@ -303,7 +303,8 @@ The card, the cover, and everything that keeps the app behind it out of reach.
 - **Stacking.** The cover's `zIndex` is between the rail's (30) and the notices' (1000).
 - **Not dismissable.** `useOverlayFocus` traps Tab and swallows Escape, with a close action that does
   nothing. Android's back button is handled and ignored. There is no drag and no press outside. The
-  keyboard is put away when the card appears.
+  keyboard is put away when the card appears, unless the sign-in sheet is open: someone may be typing
+  their email there.
 - **With the sign-in sheet.** For as long as the sheet is open, Google's window included, nothing of
   the card's takes focus or a key: #532 frees the sheet when focus returns to the page.
   - The card's Android back handler is removed while the sheet is open.
@@ -342,7 +343,8 @@ The card, the cover, and everything that keeps the app behind it out of reach.
 - **Web:** Escape, outside presses, Tab and Shift-Tab; `inert` set and removed; the sheet opening
   above and closing, with focus back on "Log in"; focus back in the app after agreeing; no focus call
   from the card while the sheet is open, whether the card came before it or after.
-- **Native file:** Android back is consumed, and is left to the sheet while the sheet is open.
+- **Native file:** Android back is consumed, and is left to the sheet while the sheet is open; the
+  keyboard is put away when the card appears, and left alone while the sheet is open.
 - **`Sheet.cover.test.tsx`:** an open sheet closes through its `onClose` and stays closed after;
   one opened while covered never presents; the sign-in sheet does both freely.
 - **`terms-step-layout.test.ts`** reads `_layout.tsx` for the mount order and the key, and is proved on
