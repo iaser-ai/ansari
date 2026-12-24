@@ -2,6 +2,9 @@
 
 **Specification**: [codev/specs/484-ask-for-agreement-to-the-terms.md](../specs/484-ask-for-agreement-to-the-terms.md) (approved, ruling main-12)
 
+> **Amended on 2026-12-24: see *Amendment 1* at the end. Status: awaiting approval.** It replaces G2, G3 and the
+> statement that `lib/auth/context.tsx` is not edited.
+
 ## Executive Summary
 
 The spec's Approach 1: the app loads normally, asks `apps/api` whether the account has agreed, and
@@ -464,3 +467,58 @@ For the app architect. All paths are under `apps/frontend/`.
 Per environment, in this order: apply `0013_terms_acceptances.sql` as `RELEASE.md` describes (by a
 human), deploy `apps/api`, deploy `apps/frontend`. Then on staging: one real Google and one real Apple
 sign-in, each reaching the card and leaving one row.
+
+## Amendment 1: the work
+
+For Amendment 1 of the spec. Three more phases, in the same PR. Phases 1 and 2 stand as built.
+
+**Needs an answer first:** `lib/auth/context.tsx` must change, and #535 plans to change it too. No product code is
+written until the architect settles the order.
+
+### Phase 6: The app without an account
+
+| File (`apps/frontend/`) | Change |
+|---|---|
+| `lib/auth/context.tsx` | Startup, the held guest on public pages, and the signed-out effect call a new `resumeGuest()`. It signs in to the device's stored guest and does nothing when none is stored. Only `loginAsGuest()` creates one, and only "I agree" calls it |
+| `lib/auth/context.tsx`, continued | If `apps/auth` refuses the stored guest, `resumeGuest()` forgets it and leaves the device signed out, creating nothing |
+| `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session |
+| `app/chat/[id].tsx` | With no session: the existing "could not load" state and no request |
+| `components/AuthSheet.tsx` | "Continue as a guest" resumes a stored guest, or just closes the sheet |
+
+**What this does to #535.** Its rule "nobody is left without a session" becomes "a stored guest is resumed; otherwise
+the app stays signed out". The automatic guest can then no longer create an account, so its rules about dropped sign-ups
+apply only to "I agree". The four values the card reads, and the stable `sessionToken`, do not change.
+
+**Tests:** `context.test.tsx` cases that expect a guest to be created at launch, after a log-out, a deletion or a dead
+session change to the new rule. This is the one suite whose existing expectations change, because the behaviour does.
+
+### Phase 7: Ask, agree, send
+
+| File (`apps/frontend/`) | Change |
+|---|---|
+| `lib/askGate.ts` | new store: at most one pending question, and `mayAsk(question)`, which answers `send` or `keep` |
+| `app/index.tsx`, `app/chat/[id].tsx` | Every way of asking waits for `mayAsk` before its exit animation and its request. On `keep` the question goes back to the composer |
+| `components/TermsStep.tsx`, `hooks/useTermsStep.ts` | A signed-in account: as now. A guest or a visitor: only while a question is pending. "Not now" for these two only |
+| `locales/*/account.json`, `_provenance.json`, `review/*.md` | "Not now", if no existing string fits |
+
+- **Creating the guest changes the session, and today that remounts the card.** So "I agree" for a visitor runs in the
+  host, above the per-account key: create the guest, record, then answer `send`. The card stays up throughout.
+- **Never the wrong account.** If any other sign-in or a log-out happens meanwhile, the recording is aborted, as now.
+- **Order.** `applySession` clears the query cache, so the thread is created only after the guest's session is in place.
+- **One guest.** `loginAsGuest()` already stores the credentials before the token exchange, so a retry signs back in.
+
+### Phase 8: Platform check and docs
+
+The phase 5 walk again, from an empty device, on web at both widths, Safari on the iOS Simulator, the iOS app and the
+Android app: open and leave (no rows in either database); ask, agree; ask, "Not now"; ask, log in; ask, sign up; log out;
+each failure. New screenshots. `apps/frontend/README.md`, `arch.md`, the review and the PR body are rewritten to match.
+The Android emulator needs the architect's word first.
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| Clash with #535 in `context.tsx` | The order is settled before any code |
+| The question is lost or sent twice across a sign-in | One pending slot, taken once; tests for each path |
+| A screen assumes a session | Every `apiFetch` caller was listed: only the thread list runs before a person acts |
+| A sign-up limit is reached as someone agrees | The card shows an error and can be retried; the question is kept |

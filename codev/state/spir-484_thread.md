@@ -166,3 +166,12 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
   that forces the failure on a real Postgres. Without the three lines of the fix it failed in all three runs; with them it
   passed in every run.
 - `develop` is merged once #468's PR is in, on the architect's word.
+
+## Scope change, 2026-12-24
+
+- The user, directly: the card must not come as soon as the site opens, and a guest account must not be made until the
+  person asks a question or logs in. The PR does not merge without this.
+- The cause is older than the card: the app has always made a guest at launch, because `apps/api` has no anonymous path.
+  The card made it visible.
+- Amendment 1 is in the spec and the plan, awaiting approval. The server half stands. `lib/auth/context.tsx` has to
+  change, so the order with #535 is settled before any code.

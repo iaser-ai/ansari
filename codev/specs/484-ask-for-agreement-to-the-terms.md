@@ -8,6 +8,11 @@ then phones).
 The rest of this spec follows the decisions, and marks where one shapes the text (for example "(D2)").
 Asking guests raises five points that the plan settles for the owner; they are listed under D3.
 
+> **Amended on 2026-12-24 at the user's direction, while the PR was open: see *Amendment 1* at the end.**
+> A visitor now gets neither the card nor a guest account until they ask a question. Where the text below
+> says otherwise (D2, D3, *When it is checked*, *When it is shown*, *Before agreement*), the amendment rules.
+> **Status: awaiting approval.**
+
 ## Problem Statement
 
 Ansari has terms of service and no record that anyone agreed to them. The new app
@@ -470,3 +475,83 @@ Non-functional:
 - `codev/specs/466-google-and-apple-sign-in-end-t.md`
 - `codev/specs/499-apps-frontend-multi-language-s.md` (English legal text, string review)
 - `codev/resources/arch.md`, Authentication & Authorization
+
+## Amendment 1: no card and no guest until a question is asked
+
+**Status: awaiting approval.** The user's direction, 2026-12-24: the card must not appear as soon as the site
+opens, guest creation must wait until the person decides to log in or to ask a question, and the PR does not
+merge without this.
+
+### The problem
+
+As built, every new visitor gets the card before they have seen the app. The app also creates a guest account at
+every first launch, so someone who opens the site and leaves has an account in both databases.
+
+### What a person sees
+
+| Who | At launch | When they send a question |
+|---|---|---|
+| New visitor, nothing stored | The app, no account, no card | The card. "I agree" creates the guest, records the agreement, then sends the question |
+| Guest who has not agreed | The app, no card | The card, then the question is sent |
+| Guest who has agreed | The app | The question is sent |
+| Signed-in account that has not agreed | The card, as before | It has already been asked |
+| Signed-in account that has agreed | The app | The question is sent |
+
+- **Logging in or signing up creates no guest.** The card then comes once, if that account has not agreed.
+- **Only "I agree" creates a guest.** Launch, log-out, account deletion, a dead session, leaving a public page and
+  closing the sign-in sheet never do.
+- **A device that already has a guest keeps it.** Its stored guest is signed back into at launch and after a
+  log-out, as today, so its questions are still there. That creates nothing.
+- **"Send" means every way of asking:** the composer, a suggested question, "Try again", and a follow-up in a
+  thread.
+
+### The card for a visitor or a guest
+
+- "Log in" opens the sign-in sheet above the card. After signing in, that account's own check decides whether the
+  card stays. Once it is settled, the question is sent from that account.
+- **It can be closed (A1).** This card answers something the person did, so it has a "Not now" control. Escape
+  and Android's back button do the same. They return to where they were, with the question back in the composer
+  and nothing created, recorded or sent.
+- The card for a signed-in account is unchanged: it cannot be dismissed.
+
+### When something fails
+
+- **The guest cannot be created.** The card stays with an error and can be retried. A second failure closes it with
+  a notice, and the question goes back to the composer. Without an account there is nothing to send it from.
+- **The guest is created but the agreement is not recorded.** The retry uses the same guest and never creates a
+  second one. After a second failure the question is sent, and the next question asks again. As before, our failure
+  locks nobody out.
+- **A guest's status is not known yet when they send.** The app waits up to 3 seconds for it, then sends.
+- **The server's version is not the one this build carries.** A visitor's guest is created, nothing is recorded, and
+  the question is sent. This is the existing rule for differing versions.
+
+### Without an account
+
+The app opens with the greeting, suggestions, language, About, Terms and Privacy all working. The rail shows its empty
+list and offers "Log in". No request goes to `apps/api` until there is a session. An address of a single thread shows
+the screen's existing "could not load" state.
+
+### Unchanged
+
+The table, the migration, the routes, the version and its scan, the wording, the frozen contract, the old clients, and
+the rule that agreement is recorded and not enforced.
+
+### Added success criteria
+
+- [ ] Opening the app with nothing stored makes no request to `apps/auth` or `apps/api`, and shows no card.
+- [ ] Leaving without asking creates no account in either database.
+- [ ] A visitor's first question shows the card. "I agree" creates one guest, one acceptance row and one thread, in that order, and the typed question is the thread's first message.
+- [ ] Every way of asking goes through the same check.
+- [ ] Logging in or signing up, from the page or from the card, creates no guest. The pending question is then sent from that account.
+- [ ] "Not now", Escape and Android back restore the question and create nothing.
+- [ ] A failed creation, or a failed recording, can be retried and never makes a second guest or sends the question twice.
+- [ ] A device's stored guest is reused at launch and after a log-out, and its questions are still listed.
+- [ ] Log-out, deletion and a dead session on a device with no stored guest leave the app signed out and usable.
+- [ ] A signed-in account that has not agreed is still asked at once, and still cannot dismiss the card.
+
+These replace the criterion that a new guest sees the step on arrival.
+
+### Decision for the owner
+
+**A1. May a visitor or a guest close the card?** Recommendation: **yes, with "Not now".** They had the app before they
+pressed send, and nothing has been sent or stored. A card with no way back would trap them for asking a question.
