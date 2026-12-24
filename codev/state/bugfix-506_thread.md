@@ -20,3 +20,7 @@
 ## Review
 
 PR #533. Gemini, Codex and Claude all approve. Taken: a mark set tight against an opening straight quote no longer costs the space before the quote (Gemini), and an unused capture group is gone. Left, as nothing in the data has it: marks in titles, and a line break inside a mark (Claude).
+
+## Merge
+
+The owner approved the merge of PR #533 at `3f74d2e2`, with CI green on that head. Only this entry and porch's records follow it.
