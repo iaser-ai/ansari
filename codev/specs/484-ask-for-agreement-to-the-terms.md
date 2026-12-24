@@ -556,9 +556,12 @@ the card because there is no session, not because of an answer.
 4. **"Log in" on the card is the person's own change of account.** The question is sent from the account they signed in
    to there, once its own check is settled, and only if that account is still the one signed in. A sign-in that did not
    start from the card never sends it.
-5. **A question waits only as long as its card.** It is dropped from waiting on "Not now", on a log-out and when the card
+5. **The waiting question survives signing in from the card.** It is held in memory, and every way of signing in keeps
+   the page: email, Google and Apple, on phones and on the web, where both open a window of their own. Going to "Forgot
+   password" and back keeps it too. A reload loses it, as it loses any typed question.
+6. **A question waits only as long as its card.** It is dropped from waiting on "Not now", on a log-out and when the card
    closes for any other reason, so it can never go out later from another account.
-6. **Agreed is only what the server answers for that account.** The device keeps no record of its own.
+7. **Agreed is only what the server answers for that account.** The device keeps no record of its own.
 
 ### When something fails
 
@@ -580,15 +583,17 @@ the card because there is no session, not because of an answer.
 - **A sign-up whose answer never comes** may leave an account nobody can reach, as it may today.
 - **The conversation cannot be started.** The existing "Couldn't start that question" notice, with "Try again". The agreement
   is already recorded, so the card does not come back.
-- **A guest's status is not known yet when they send.** The app waits up to 3 seconds for it, then sends.
+- **A guest's status is not known yet when they send.** The app waits up to 3 seconds for it, then sends. Meanwhile the
+  composer shows its normal sending state with the question in it, and the page is not frozen.
 - **The server's version is not the one this build carries.** A visitor's guest is created, nothing is recorded, and
   the question is sent. This is the existing rule for differing versions.
 
 ### Without an account
 
 **Signed out is now a state the app can stay in.** No screen makes a call that needs an account while signed out: such a
-call would be refused and start the refresh and sign-out path again. Until a person acts, no request goes to `apps/api`
-or `apps/auth`, unless the device has a stored guest.
+call would be refused and start the refresh and sign-out path again. Until a person acts, the app makes no request that
+creates or needs an account, and none to `apps/auth`, unless the device has a stored guest. (A request that needs no
+account is allowed: #530 will ask `apps/api` at launch whether an update or maintenance applies.)
 
 | Part | Shows | Fetches |
 |---|---|---|
@@ -598,7 +603,7 @@ or `apps/auth`, unless the device has a stored guest.
 | Language | Works. It is saved on the device and not in an account | Nothing |
 | A question being typed | Stays in the composer. It lives in memory only, as today, so a reload loses it | Nothing |
 | About, Terms, Privacy | Work | Nothing |
-| The address of a conversation | Its own state and not a load error: "Log in to see this conversation", with "Log in". After signing in, it loads if it is theirs. The app architect has the final say on the form | Nothing |
+| The address of a conversation | The thread screen's existing layout for a state, saying the conversation needs its account, with "Log in" and the usual way home. After signing in: the conversation if it is theirs, else the state shown today for one that is not | Nothing |
 | Shared conversations, password reset, deletion page | As today | As today, without an account |
 
 ### A device that already has a guest
@@ -607,7 +612,8 @@ or `apps/auth`, unless the device has a stored guest.
   `localStorage` on the web. They are kept on log-out. This does not change, and nothing new is stored.
 - **At launch** the app waits only for the device's storage and never for the network. A saved session is restored with no
   request to `apps/auth`. If only the credentials are there, the app opens at once and signs in to that guest in the
-  background. Its history appears when that answers. The address of one of its threads shows loading until then.
+  background. Until that answers, the rail and the address of a conversation show loading, and not "empty" or "needs its
+  account", so nothing flashes at a returning guest.
 - **After a log-out or a deletion** the stored guest is not signed into until the person sends a question or opens the
   app again. The question then goes through that guest's own check, so it brings the card only if that guest has not agreed.
 - **If a guest's own session ends** (it expired), the app signs back in to that guest once, so a person in the middle of a
@@ -619,6 +625,13 @@ or `apps/auth`, unless the device has a stored guest.
   the person is a new visitor, who gets the card when they ask.
 - If `apps/auth` cannot be reached, the credentials are kept and the app opens signed out. Sending a question tries that
   guest again. If that fails too, the existing "Couldn't start that question" notice shows, with no card.
+
+### Two tabs on the web
+
+Tabs share the browser's storage and not each other's memory. Before showing a card or signing anyone up, a signed-out tab
+looks in storage again: a session saved by another tab is used, then a saved guest. So a visitor who agreed in one tab and
+asks in another is the same guest and is not asked again. Two tabs that press "I agree" at the same instant can still make
+two guests; that is accepted.
 
 ### Phones
 
@@ -635,7 +648,7 @@ the rule that agreement is recorded and not enforced.
 
 ### Added success criteria
 
-- [ ] Opening the app with nothing stored makes no request to `apps/auth` or `apps/api`, and shows no card.
+- [ ] Opening the app with nothing stored makes no request that creates or needs an account, and none to `apps/auth`, and shows no card.
 - [ ] Leaving without asking creates no account in either database.
 - [ ] A visitor's first question shows the card. "I agree" creates one guest, one acceptance row and one thread, in that order, and the typed question is the thread's first message.
 - [ ] Every way of asking goes through the same check.
@@ -652,12 +665,14 @@ the rule that agreement is recorded and not enforced.
 - [ ] A refused stored guest leaves the app signed out and makes no account.
 - [ ] Each screen that can be on show at launch makes no request that needs an account while signed out, with a test for each.
 - [ ] A device's stored guest is signed in to at launch, without the launch waiting for it, and its questions are listed.
+- [ ] A visitor agrees in one tab and then asks in another that was already open: one guest, no second card.
+- [ ] While a stored guest is being signed in, neither the rail nor a conversation's address shows its signed-out state.
 - [ ] After a log-out the device stays signed out. The next question uses the stored guest and makes no second one.
 - [ ] The app opens with the network down, and with `apps/auth` never answering.
 - [ ] The exit animation starts after the agreement, not before, for a typed and for a suggested question.
 - [ ] A guest whose own session ends in the middle of a conversation keeps the conversation.
 - [ ] Log-out, deletion and a dead session on a device with no stored guest leave the app signed out and usable.
-- [ ] A signed-out person at the address of a conversation is offered "Log in", and it loads after that if it is theirs.
+- [ ] A signed-out person at the address of a conversation is told it needs its account, with "Log in" and a way home, and it loads after signing in if it is theirs.
 - [ ] When the guest cannot be made, the card tells a limit from a fault.
 - [ ] A signed-in account that has not agreed is still asked at once, and still cannot dismiss the card.
 

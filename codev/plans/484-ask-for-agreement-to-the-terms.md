@@ -485,8 +485,8 @@ Security agreed, with the conditions below. Product code waits for the owner's a
 | File (`apps/frontend/`) | Change |
 |---|---|
 | `lib/auth/context.tsx` | The list below |
-| `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session |
-| `app/chat/[id].tsx` | With no session: no request, and its own state, "Log in to see this conversation". After signing in the thread is read. Chosen over going home, which would lose the address |
+| `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session. The empty text waits until `resuming` is over |
+| `app/chat/[id].tsx` | With no session: no request, and its own state in the existing layout: the conversation needs its account, "Log in", and the usual way home. Loading while `resuming` |
 | `components/AuthSheet.tsx` | "Continue as guest" goes (A2), with its strings if nothing else uses them |
 
 **Exactly what changes in `context.tsx`:**
@@ -511,11 +511,16 @@ Security agreed, with the conditions below. Product code waits for the owner's a
 **One join to get right:** if "I agree" arrives while a resume is in flight, it waits for that attempt and signs a guest up
 only if the answer was `none`. It never takes a resume's failure for its own.
 
+**The same join across tabs.** Memory in one tab can be older than the browser's storage. So `mayAsk`, before any card, and
+`loginAsGuest()`, just before a sign-up, read storage again: a stored session is applied, then stored credentials are
+resumed. Test: two providers over one storage, B agrees, A asks; one sign-up, one guest.
+
 **Checked: nothing else needs a token before a question.** `/api/health` needs none, and no screen calls it. The thread list
 is the only request made at launch.
 
 **What this does to #535.** Its rule "nobody is left without a session" becomes "signed out is a state, and a stored guest
-is resumed at launch or at a question". The automatic guest can then no longer create an account, so its rules about dropped sign-ups
+is resumed at launch or at a question". Its automatic path remains, as an automatic resume, and builds
+on the counter. It can no longer create an account, so its rules about dropped sign-ups
 apply only to "I agree". The four values the card reads, and the stable `sessionToken`, do not change.
 
 **Tests:** `context.test.tsx` cases that expect a guest to be created at launch, after a log-out, a deletion or a dead
