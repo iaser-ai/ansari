@@ -22,11 +22,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: false
+build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:09:03.037Z'
-updated_at: '2026-12-24T06:19:30.579Z'
+updated_at: '2026-12-24T06:19:33.924Z'
 phase_since: '2026-12-24T06:14:01.517Z'
 context_refreshes:
   - boundary: plan-phase:web_reporting
