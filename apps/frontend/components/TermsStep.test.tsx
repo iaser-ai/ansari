@@ -466,7 +466,11 @@ describe('the app behind it', () => {
 
     const first = link('Terms of Service');
     const last = at('terms-delete-account')!;
-    expect(document.activeElement).toBe(first);
+    // The card itself, named by its heading: no link is singled out on arrival.
+    const card = at('terms-card')!;
+    expect(document.activeElement).toBe(card);
+    expect(card.getAttribute('role')).toBe('dialog');
+    expect(document.getElementById(card.getAttribute('aria-labelledby')!)!.textContent).toBe('One quick thing');
     press('Tab', true);
     expect(document.activeElement).toBe(last);
     press('Tab');

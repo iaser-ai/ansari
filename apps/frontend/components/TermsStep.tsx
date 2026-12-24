@@ -73,7 +73,7 @@ function TermsStep() {
   // the sheet waits, and one already holding stays registered beneath it.
   const [holding, setHolding] = useState(false);
   if (holding !== (shown && (holding || !sheetOpen))) setHolding(!holding);
-  const overlayID = useOverlayFocus(holding, stay);
+  const overlayID = useOverlayFocus(holding, stay, { land: 'box' });
 
   // A sheet that was closing as the card took hold has pulled focus back into
   // itself, and drops it when it goes.
@@ -82,7 +82,7 @@ function TermsStep() {
     const timer = setTimeout(() => {
       const card = document.getElementById(overlayID);
       if (!card || card.contains(document.activeElement)) return;
-      card.querySelector<HTMLElement>('[tabindex="0"], button, a[href]')?.focus();
+      card.focus();
     }, SHEET_GONE_MS);
     return () => clearTimeout(timer);
   }, [overlayID, holding, sheetOpen]);
@@ -153,12 +153,16 @@ function Card({
         <View
           nativeID={overlayID}
           {...(Platform.OS === 'web'
-            ? { role: 'dialog', 'aria-modal': true, 'aria-label': title }
+            ? { role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${overlayID}-title` }
             : null)}
           style={[styles.card, { backgroundColor: colors.sheet, borderColor: colors.border }]}
           testID="terms-card"
         >
-          <Text {...heading(2)} style={[styles.title, { color: colors.strongForeground }]}>
+          <Text
+            {...heading(2)}
+            nativeID={overlayID && `${overlayID}-title`}
+            style={[styles.title, { color: colors.strongForeground }]}
+          >
             {title}
           </Text>
           <Text style={[styles.sentence, { color: colors.foreground }]} testID="terms-sentence">
