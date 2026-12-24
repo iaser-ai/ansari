@@ -100,8 +100,10 @@ export function useOverlayFocus(
         const box = container();
         if (!box) return;
         const first = focusables(box)[0];
-        if (land === 'box') box.style.outline = 'none';
-        else if (first) {
+        if (land === 'box') {
+          // The app's own `:focus-visible` ring (_layout.tsx) is `!important`.
+          box.style.setProperty('outline', 'none', 'important');
+        } else if (first) {
           first.focus();
           return;
         }

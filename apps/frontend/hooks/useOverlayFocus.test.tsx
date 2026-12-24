@@ -61,6 +61,8 @@ describe("landing on the box, with land: 'box'", () => {
     expect(focused()).toBe(box);
     expect(box.tabIndex).toBe(-1);
     expect(box.style.outline).toContain('none');
+    // The app's own ring is `!important`, and would win over a plain style.
+    expect(box.style.getPropertyPriority('outline')).toBe('important');
   });
 
   it('Tab goes from the box to the first control', () => {
