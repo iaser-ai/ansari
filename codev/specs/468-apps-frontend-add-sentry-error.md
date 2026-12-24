@@ -41,7 +41,9 @@ Decided by the architect. **The web PR** comes first: it blocks the web launch a
 
 Off, on every platform and **in the native start options as well as the JavaScript ones**: tracing, profiling, session replay, screenshots, view hierarchy, logs, metrics, failed-request capture, app-hang, ANR and watchdog reports, breadcrumbs, client reports, default personal data, and release-health sessions. Sessions matter most: they carry an installation id and never pass `beforeSend`.
 
-**On the web, before Sentry starts.** The browser runs the inline scripts in `public/index.html`, downloads and parses the bundle, and evaluates the module that takes a reset token out of the address with what it imports. Sentry starts next, before the router and every screen. So these are missed: an error in an inline script (each is wrapped in its own `try`), a bundle that fails to download or parse, an error in those first modules, and a browser with JavaScript off. Everything later is covered, a lazily loaded part that fails to download included, if nothing catches that rejection.
+**On the web, before Sentry starts.** The browser runs the inline scripts in `public/index.html`, downloads and parses the bundle, and evaluates the module that takes a reset token out of the address with what it imports. Next, before the router and every screen, a small part of ours starts listening for unhandled errors and rejections and keeps them in memory. So these are missed: an error in an inline script (each is wrapped in its own `try`), a bundle that fails to download or parse, an error in those first modules, a browser with JavaScript off, and an error the browser hides from the page (it gives no error object, so there is nothing to report).
+
+**The Sentry SDK itself is a separate file on the web.** Metro does not drop unused code, and the whole SDK is about 195 kB compressed next to an app of about 1,080 kB. It is therefore downloaded once the page is idle, or at the first failure if that comes sooner, and then sends what was kept. A failure is lost if the page closes, or if that file cannot be downloaded (offline, or a tab left open across a deployment before the page was ever idle). A failed download is tried again at the next failure.
 
 ### What an event may contain
 
@@ -54,7 +56,7 @@ The rule is an **allowlist**: the outgoing event is rebuilt from the fields belo
 - Thread (native crashes only): id, the crashed, current and main flags, and frames. Never its name.
 - `debug_meta` image: type, debug id, code id, code file, debug file, image address, size and virtual address, architecture.
 - Tags: `route` (web), the event origin, and the running update's id, channel and runtime version.
-- Contexts: device model, manufacturer, brand, family, architecture and simulator flag; OS name, version and build; browser name and version; app id, version and build; for native crashes the update's id, channel and runtime version.
+- Contexts: device model, manufacturer, brand, family, architecture and simulator flag; OS name, version and build; app id, version and build; for native crashes the update's id, channel and runtime version.
 
 Rules within it:
 
@@ -69,7 +71,7 @@ Rules within it:
 
 **Around the event.** An envelope holds one item, of type `event`. No attachment, session, transaction, client report or other item type is sent. Its headers hold only the event id, send time, SDK name and version, and a trace context limited to a random trace id, the release, the environment and the public key of the DSN.
 
-Sentry necessarily sees the connecting IP address, as any server does. The SDK is told not to infer one, and the project setting that prevents storing it is on the owner's list.
+Sentry necessarily sees the connecting IP address and the browser's own `User-Agent` header, as any server does, and derives the browser's name and version from the second. The SDK is told not to infer one, and the project setting that prevents storing it is on the owner's list.
 
 ### Where the scrub runs
 
@@ -91,7 +93,7 @@ One event per minute for the same failure (type, code and top frame), and at mos
 
 ### Source maps
 
-Maps match events by debug id, so matching does not depend on the release name.
+Maps match events by debug id, so matching does not depend on the release name. Expo writes a debug id into the exported file but not the code that puts it on an event, and `sentry-cli` then skips the file as already done: the upload succeeds and the stack traces stay unreadable. The web build therefore replaces Expo's id with one that events carry, and a test holds it.
 
 | Artifact | Uploaded | A failed upload |
 |---|---|---|
@@ -202,6 +204,7 @@ Criteria marked **(merge)** must hold before that PR merges. Those marked **(aft
   - `tests/apple-return-page.test.ts` fails on purpose as soon as a reporter is added, because `/auth/apple`'s query can carry an Apple authorization code. Its last assertion is **replaced by a stronger one**: no page address of any kind is in an event, shown for that address.
   - `tests/no-test-switch.test.ts` lists and counts every environment read in shipped code, and allows no test trigger. The new reads are added to both list and count.
   - `tests/web-image.test.ts` pins the image's build arguments exactly.
+- The native fingerprint hashes the `scripts` of `apps/frontend/package.json` and its `.gitignore`. The web PR changes neither (W7).
 - No production build and no published update as part of this work: `development`, `preview` and `preview-simulator` only.
 - No interface text is added. No binaries, secrets or private hostnames in commits.
 - The gates and the merge are the owner's.
@@ -259,12 +262,12 @@ Uploading from CI would keep the token out of the host, but the image is built b
 
 **Privacy**
 
-7. The marker tests read the serialized bytes: at a local collector for the browser and the Simulator, and at the native bridge for the phones' JavaScript in unit tests. The SDK's default integrations stay on in these tests. Each has a negative control with the scrub removed.
+7. The marker tests read the serialized bytes: at a local collector for the browser and the Simulator, and at the native bridge for the phones' JavaScript in unit tests. These tests run the shipped start code unchanged; none turns an integration off for the test. Each has a negative control with the scrub removed.
 8. Codes and names just inside and just outside each allowed shape.
 
 **Non-functional**
 
-9. The added size of the web bundle, compressed, is measured. Above 40 kB it goes to the architect before the PR is marked ready.
+9. The added size of the web app, compressed, is measured: what the first screen waits for (at most 10 kB) and the separate SDK file. Above that, or an SDK file above 220 kB, it goes to the architect before the PR is marked ready.
 10. The web export and the test suites pass with no Sentry variable set, as CI runs them.
 
 ## Risks and Mitigation

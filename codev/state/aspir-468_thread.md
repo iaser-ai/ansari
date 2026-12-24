@@ -13,3 +13,10 @@
 - Railway does not support secret mounts in Dockerfile builds, so the token is a build argument.
 - Checked in the Android SDK source: a C/C++ crash is replayed from the outbox as an event and does reach `beforeSend`; other item types there do not.
 - The privacy page is with the owner. No legal text changes until the answer.
+
+## Plan (2026-12-24)
+
+- Measured first. Two surprises. (1) Expo writes a debug id into the exported file but not the code that puts it on events, and `sentry-cli inject` then skips the file: uploads would succeed and traces stay unreadable. Removing Expo's id first fixes it. (2) The native fingerprint hashes `package.json` `scripts` and `.gitignore`, so the web PR must not touch either.
+- The whole browser SDK is about 195 kB compressed, because Metro does not drop unused code. So a small listener starts early and the SDK is a separate file loaded when idle.
+- The porch phases cover the web PR only, so that PR gets the gate and the merge task. Part B's route is the architect's decision.
+- Stopped before code: the exact Dockerfile and workflow lines are with the architect.
