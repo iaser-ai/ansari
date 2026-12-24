@@ -404,7 +404,15 @@ after the merge. Before it, phase 4 covers them through the same `startSession` 
 
 ## Every app file touched
 
-For the app architect. All paths are under `apps/frontend/`.
+For the app architect. All paths are under `apps/frontend/`. This list is for phases 3 to 5. Amendment 1 adds:
+
+- **New:** `lib/askGate.ts`, `lib/auth/jwt-sub.ts`.
+- **Changed:** `lib/auth/context.tsx`, `lib/auth/store.ts`, `lib/auth/error-text.ts`, `lib/auth/api.ts`, `lib/authSheet.ts`,
+  `lib/api/hooks.ts`, `app/index.tsx`, `app/chat/[id].tsx`, `components/ChatInput.tsx`, `components/Sidebar.tsx`, and again
+  `app/_layout.tsx`, `lib/public-paths.ts`, `components/AuthSheet.tsx`, `components/TermsStep.tsx`,
+  `hooks/useTermsStep.ts` and `locales/`; with their tests.
+
+Phases 3 to 5:
 
 - **New:** `components/TermsStep.tsx`, `components/UnderCover.tsx`, `hooks/useTermsStep.ts`,
   `lib/api/terms.ts`, `lib/termsCover.ts`, and the test files named in phases 3 and 4.
@@ -414,7 +422,7 @@ For the app architect. All paths are under `apps/frontend/`.
 - **Shared with other work:** `lib/api/wire-schemas.ts` is also added to by #319. The review lists are
   generated, so whoever merges second runs `scripts/i18n-review.mjs` again and never merges them by
   hand.
-- **Not changed:** `lib/auth/context.tsx`, `constants/legal.ts`, `terms.md`, `app/terms.tsx`,
+- **Not changed** (`lib/auth/context.tsx` was on this list until Amendment 1): `constants/legal.ts`, `terms.md`, `app/terms.tsx`,
   `app/privacy.tsx`, `app/delete-account.tsx`, `package.json`. There is no new dependency or native
   module, so the build's runtime version does not change.
 
@@ -474,151 +482,223 @@ sign-in, each reaching the card and leaving one row.
 
 ## Amendment 1: the work
 
-For Amendment 1 of the spec. Three more phases, in the same PR. Phases 1 and 2 stand as built.
+For Amendment 1 of the spec, approved with A1 ("Not now") and A2 (no "Continue as guest") both yes. Three more phases.
+Phases 1 and 2 stand as built.
 
-**Order, settled 2026-12-24:** this project edits `lib/auth/context.tsx` first, and #535 is redesigned on top of it.
-Security agreed, with the conditions below. The spec is approved, with A1 ("Not now") and A2 (no "Continue as guest") both
-yes. Product code waits for the owner's approval of this plan.
+- **One PR (ruling main-17).** PR 537 stays a draft until all three are done, and nothing is applied to staging before then.
+- **Order:** this project edits `lib/auth/context.tsx` first, and #535 is redesigned on top of it.
+- **Review:** session code makes the PR High tier: three reviewers, then security's own line-by-line read.
+- **Product code waits** for the owner's approval of this plan.
 
 **Sizes**, against the phases already built:
 
 | Phase | Size | What makes it that |
 |---|---|---|
-| 6. The app without an account | Large, the riskiest | Session code: 8 source files, mostly removals in `context.tsx`, and a rewritten test suite of about 1,000 lines. Security reads it line by line |
-| 7. Ask, agree, send | Large, like phases 3 and 4 together | One new store, 5 source files, two strings in eight catalogues, and a test for each ending of a question |
+| 6. The app without an account | Large, the riskiest | Session code: mostly removals in `context.tsx`, and a rewritten test suite of about 1,000 lines |
+| 7. Ask, agree, send | Large, like phases 3 and 4 together | One new store, the card for a visitor, the composer, two strings in eight catalogues, and a test for each ending of a question |
 | 8. Platform check and docs | Medium, like phase 5 | Little new code. Four platforms from an empty device, new screenshots, and what the walk finds |
 
-**For the launch:** the server half does not change, so its migration and routes can go ahead as they are. The app half cannot
-launch before all three phases, and #535 must follow it before the web switch (#305). So this lengthens the path to the
-switch by these phases, their reviews and the two owner gates (this plan and the PR).
-
-**Review:** the PR now holds session code, so it is High tier: three reviewers, then security's own read.
+**For the launch:** nothing of #484 goes out before all three are built and reviewed. #535 must follow it before the web switch
+(#305). So the path to the switch grows by these phases, their reviews and the two owner gates (this plan and the PR).
 
 ### Phase 6: The app without an account
 
 | File (`apps/frontend/`) | Change |
 |---|---|
 | `lib/auth/context.tsx` | The list below |
+| `lib/auth/jwt-sub.ts` | new: the `sub` of a JWT, or null when it cannot be read |
+| `lib/auth/store.ts`, `lib/auth/error-text.ts` | Any failed save gives the fixed storage message, never the platform's text. What is stored does not change |
+| `app/_layout.tsx`, `lib/public-paths.ts` | `deferGuest` goes, with the wrapper that computes it. `isPublicPath` stays: the rail and the card use it |
 | `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session. The empty text waits until `resuming` is over |
-| `app/chat/[id].tsx` | With no session: no request, and its own state in the existing layout: the conversation needs its account, "Log in", and the usual way home. Loading while `resuming` |
-| `components/AuthSheet.tsx` | "Continue as guest" goes (A2), with its strings if nothing else uses them |
+| `app/chat/[id].tsx` | Without a session, before anything else and before a question carried in the address: loading while `resuming`, then its own state in the existing layout ("Log in to see this conversation", "Log in", the usual way home). No request, no automatic send, and the composer is disabled with its text kept |
+| `app/index.tsx` | `ask()` makes the guest first when there is no session, so a visitor can ask between this commit and phase 7, which puts the card in front |
+| `components/AuthSheet.tsx`, `locales/*` | "Continue as guest" goes, with its strings in all eight catalogues; the review sheets are regenerated by `scripts/i18n-review.mjs`, never by hand |
+| `lib/auth/context.test.tsx` and the tests of the files above | The first is rewritten to the new rule, not patched. It is the one suite whose existing expectations change |
 
-**Exactly what changes in `context.tsx`:**
+**What changes in `context.tsx`:**
 
 | Today | Change |
 |---|---|
-| `loginAsGuest()` signs in to the stored guest, or creates one | Split. New `resumeGuest()`: a sign-in only, never a sign-up; answers `resumed`, `none` or `failed`. `loginAsGuest()` stays, called only by "I agree": resumes the stored guest, else signs one up; answers with the guest it put in place, or that it was dropped. Both go through `guestInFlight` |
+| `loginAsGuest()` signs in to the stored guest, or creates one | Split. New `resumeGuest()`: a sign-in only, never a sign-up; answers `resumed`, `none` or `failed`. `loginAsGuest()` stays: resumes the stored guest, else signs one up; answers with the guest it put in place, or that it was dropped. From phase 7 only "I agree" calls it |
 | A 401 on the stored guest falls through to sign-up in the same call | `resumeGuest()` calls the existing `clearGuestCredentials()` and answers `none`. Only `loginAsGuest()` goes on to a sign-up |
-| A guest's session is applied whenever it arrives | In both guest functions, applied only if no session is held and the counter has not moved since the function began. Otherwise dropped, credentials saved. `loginAsGuest()` also checks just before the sign-up is sent. Both end in the same mint, save and `applySession` as every other sign-in: `startSession` takes one optional check, run after the mint and again after the save, and there is no second copy of it. If the check fails after the save, storage is put back to the session the app holds, or cleared if it holds none, and is never left as the dropped one |
-| No order between attempts | One counter, `attempt`. `login`, `register`, `submitProviderToken` and `logout` add one when they start. The guest only reads it. This is not #535's queue: a late email, sign-up or provider answer replacing a newer session stays with #535 |
-| A failed save of the credentials after a sign-up loses them | The attempt ends with the storage error's own text on the card, and no session is started. The credentials stay in memory, and the next `loginAsGuest()` saves and uses the same ones |
+| A guest's session is applied whenever it arrives | Applied only under the guest's check (below). Otherwise dropped, credentials saved |
+| No order between attempts | One counter. `login`, `register`, `submitProviderToken` and `logout` add one when they start. The guest only reads it |
 | Startup stays `loading` through the guest's round trip | `loading` lasts only until storage is read. With no session the app is `signedOut`, and `resumeGuest()` then runs in the background if credentials are stored |
-| `deferGuest`, the held guest and the effect that runs when a public page is left | Removed, with their use in `_layout.tsx` and the comments in `lib/public-paths.ts`. `isPublicPath` stays: the rail and the card use it |
-| The "never stay tokenless" effect, on every sign-out | Removed. Only a dead session that was the guest's calls `resumeGuest()`, once for that session and never again on a second 401. The check then also compares the `sub` of the new token with the `sub` of the session that died, and applies only if they are the same. A real account's dead session stays signed out, and so does one that only looks like a guest ("Welcome Guest"). After `logout` and `deleteAccount` the app stays `signedOut` |
-| No sign that a background sign-in is running | `useAuth()` says so (`resuming`), so a conversation's address can show loading and `mayAsk` can wait |
-| `useAuth()` | Gains `resumeGuest` and `resuming`. `loginAsGuest`, `status`, `session`, `isGuest` and `logout` stay |
+| `deferGuest`, the held guest, and the effect that runs when a public page is left | Removed |
+| The "never stay tokenless" effect, on every sign-out | Removed. After `logout` and `deleteAccount` the app stays `signedOut` |
+| `saveSession` and `clearSession` are called directly | Through one queue (below) |
+| `useAuth()` | Gains `resumeGuest`, `resuming` and `readStoredSession`. `loginAsGuest`, `status`, `session`, `isGuest` and `logout` stay |
 
-**Changed by one line each:** `login`, `register`, `submitProviderToken` and `logout`, which bump the counter as they start.
-`refresh`
-records which session died, for the resume. `startSession` gains the optional check; without one it behaves as today.
-**Not touched:** `applySession`, `checkSession`, `deleteAccount`, `freshAccountToken`, the transport bridges, and what
-`lib/auth/store.ts` stores.
+**Not touched:** `applySession`, `checkSession`, `freshAccountToken`, and the transport bridges.
 
-**One join to get right:** if "I agree" arrives while a resume is in flight, it waits for that attempt and signs a guest up
-only if the answer was `none`. It never takes a resume's failure for its own.
+**The guest's check.** `startSession` takes one optional check, and without one behaves as today. There is no second copy of
+its mint, save and apply. The check passes only if no session is held, the counter has not moved since the guest function
+began, and its caller is still waiting (below). It runs before a sign-up is sent, after the mint, and after the save.
 
-**The same join across tabs.** Memory in one tab can be older than the browser's storage. So `mayAsk`, before any card, and
-`loginAsGuest()`, just before a sign-up, read storage again: a stored session is applied, then stored credentials are
-resumed. Test: two providers over one storage, B agrees, A asks; one sign-up, one guest.
+**Storage and screen agree.** Every save and clear of the session goes through one promise queue in `context.tsx`, one at a
+time. A guest's save, its check after the save and its undo are a single step of that queue. The undo puts storage back to
+the session the app holds, or clears it if it holds none. So a log-in's save always comes after the undo and can never be
+wiped by it. No network request runs inside a step. This is the smallest part of #535's queue; the order between other sign-ins, and a
+save that never settles, stay with #535.
+
+**The time limits.**
+
+- A tap waits 10 seconds in all, whatever it is waiting for: a stored guest's sign-in, a sign-up or the token. `resumeGuest()` has
+  the same limit. When it runs out, the caller is told of a fault and is no longer waiting. Whatever arrives later is not
+  put in place, so nobody is signed in behind their back.
+- The sign-up itself lives up to 30 seconds. A retry in that time waits for the same one. When it answers, the credentials
+  are saved if the device has none saved, and that is all it does by itself.
+- **One set of credentials for each visitor.** They are made once, kept in memory until they are saved, and used by every retry. A retry
+  signs in with them first, and signs up only if that is refused; a sign-up that answers 409, "already exists", signs in.
+  So a lost answer, a late one or a failed save never makes a second account, unless the page is reloaded in between.
+
+**A guest's session that dies.** `refresh` records which session died. If it was marked a guest, `resumeGuest()` runs once for it.
+Its check also compares the `sub` of the new token with that of the dead session, and an unreadable token counts as
+different: then the app stays signed out. This protects a real account named "Welcome Guest". If the resumed session dies
+within a minute, it is not resumed again, which bounds a loop. A real account's dead session stays signed out.
+
+**Joins.** If "I agree" arrives while a resume is in flight, it waits for it and signs up only if the answer was `none`. It never takes a
+resume's failure for its own.
+
+**Across tabs.** `readStoredSession()` reads storage again and, if no session is held, applies the one it finds. `mayAsk` calls it
+before any card, then `resumeGuest()`, and `loginAsGuest()` reads the credentials again just before a sign-up.
 
 **Checked: nothing else needs a token before a question.** `/api/health` needs none, and no screen calls it. The thread list
 is the only request made at launch.
 
-**What this does to #535.** Its rule "nobody is left without a session" becomes "signed out is a state, and a stored guest
-is resumed at launch or at a question". Its automatic path remains, as an automatic resume, and builds
-on the counter. It can no longer create an account, so its rules about dropped sign-ups
-apply only to "I agree". The four values the card reads, and the stable `sessionToken`, do not change.
+**What this does to #535.** Its rule "nobody is left without a session" becomes "signed out is a state, and a stored guest is
+resumed at launch or at a question". Its automatic path remains, as an automatic resume, and it builds on the counter and
+the queue. The values the card reads, and the stable `sessionToken`, do not change.
 
-**Tests:** `context.test.tsx` cases that expect a guest to be created at launch, after a log-out, a deletion or a dead
-session are rewritten to the new rule, not patched. This is the one suite whose existing expectations change, because the behaviour does.
-New cases, one per condition: **a slow guest sign-up, then an email log-in; a slow resume, then Google; a slow guest, then a
-log-out**; two taps; a tap during a resume; a log-in started after the tap and before the sign-up is sent (no sign-up goes out); a guest's
-session that dies, then dies again (one resume each, no loop); a real account's that dies (no guest); a dead session
-marked guest whose `sub` is not the stored guest's (no swap, signed out); a slow save, then a log-in (the log-in wins on screen
-and in storage); a sign-up answering
-after 10 and after 30 seconds; each other sign-in and a log-out starting during the
-sign-up, before and after its answer, and before the save; a failed credentials save, then a retry; a refused stored
-guest; and **one test per screen that can mount at launch** (home, thread, About, Terms, Privacy, shared thread, the
-password and deletion pages, the rail, the account corner), each signed out, asserting that no request needing a token
-is made.
+**Tests**, one per condition:
+
+- A slow guest sign-up, then an email log-in; a slow resume, then Google; a slow guest, then a log-out. Each also started
+  before the sign-up is sent, after its answer, and during the save.
+- A slow save, then a log-in, and a log-in whose own save is in flight during the undo: the log-in wins on screen and in storage.
+- Two taps; a tap during a resume; a sign-up answering after 10 and after 30 seconds; a lost answer, then a retry; a 409;
+  a failed credentials save, then a retry. One account each time.
+- A refused stored guest. A guest's session that dies, then dies again at once. A real account's that dies. A dead session marked
+  guest whose `sub` is not the stored guest's.
+- **One per screen that can be on show at launch** (home, thread, About, Terms, Privacy, shared thread, the password and
+  deletion pages, the rail, the account corner), each signed out, asserting that no request needing a token is made.
 
 **Acceptance criteria**
 
 - [ ] With nothing stored, launch makes no request that creates or needs an account, and none to `apps/auth`.
 - [ ] Launch waits for storage only; it completes with the network down and with `apps/auth` never answering.
-- [ ] No path but `loginAsGuest()` signs anyone up, and nothing calls it until phase 7.
-- [ ] Every new case above passes, and each fails when its rule is taken out.
-- [ ] Between this phase and the next a visitor cannot ask a question. That is accepted inside one PR.
+- [ ] No path but `loginAsGuest()` signs a guest up.
+- [ ] Every case above passes, and each rule's test fails when the rule is taken out.
 - [ ] Build and tests pass.
 
 ### Phase 7: Ask, agree, send
 
 | File (`apps/frontend/`) | Change |
 |---|---|
-| `lib/askGate.ts` | new store: at most one pending question, and `mayAsk(question)`, which answers `send` or `keep` |
-| `components/ChatInput.tsx`, `app/index.tsx`, `app/chat/[id].tsx` | Every way of asking waits for `mayAsk` before its exit animation and its request. On `keep` the question goes back to the composer |
-| `components/TermsStep.tsx`, `hooks/useTermsStep.ts` | A signed-in account: as now. A guest or a visitor: only while a question is pending. "Not now" for these two only |
-| `locales/*`, `_provenance.json`, `review/*.md` | The two new strings in the spec. If A2 is approved, "Continue as guest" leaves all eight catalogues. The review sheets are regenerated by `scripts/i18n-review.mjs`, never by hand |
-| `lib/auth/error-text.ts`, `lib/auth/store.ts` | Any failed save of the credentials gives the fixed storage message, never the platform's text |
+| `lib/askGate.ts` | new: the one waiting question and its states (below) |
+| `components/ChatInput.tsx` | `onSend` may answer `send` or `keep`. The field keeps its text and shows its sending state until then, and clears once, on `send`. A `restored` text is placed in the field |
+| `app/index.tsx`, `app/chat/[id].tsx` | Every way of asking goes through `mayAsk`. "Checking" (the composer's sending state) is separate from "asking" (the exit animation and the request), which starts only on `send` |
+| `components/TermsStep.tsx`, `hooks/useTermsStep.ts` | The card is told whom it is for, and the host owns a visitor's agreement (below) |
+| `lib/authSheet.ts` | `openAuthSheet` does nothing while "I agree" is in flight, wherever it is called from. It sits beside #532's lock, so security reads it |
+| `lib/auth/api.ts` | `AuthError` carries the wait from `X-Retry-After` on a 429 |
+| `locales/*` | The two new strings of the spec, with provenance and regenerated review sheets |
+| Tests of the files above | New cases, and those that expect a guest's card at launch are rewritten |
 
-- **While the app waits** for a stored guest (up to 10 s) or for a guest's status (up to 3 s), the composer shows its normal
-  sending state. If the stored guest cannot be signed in, the existing "Couldn't start that question" notice shows and the
-  question is kept.
-- **Creating the guest changes the session, and today that remounts the card.** So "I agree" for a visitor runs in the
-  host, above the per-account key: create the guest, record, then answer `send`. The card stays up throughout.
-- **Never the wrong account.** Each step of the card ends with an account: the guest that `loginAsGuest()` put in place, or
-  the one that "Log in" from the card signed in. The recording and the question each check, just before they go, that
-  the session held is still that account. If not, `mayAsk` answers `keep`. Tested for both.
-- **The pending question** ends as in the spec's table, one test per row. A second failed recording sends it, then clears it.
-  A follow-up is held with its conversation, so "Log in" to another account goes home with it instead of sending it.
-- **After a second failed recording** `closedOn` is reset by the next `mayAsk`, so the very next question asks again.
-- **How the app knows the account.** The app does not keep a user id, so the check is
-  the `sub` of the session's JWT, which a refresh does not change. A token that cannot be read counts as another
-  account: `keep`, not `send`. The abort in `lib/api/http.ts` stays as the backstop
-  inside a request.
-- **Card and sheet.** While "I agree" is in flight, "Log in" and "Not now" are disabled and `openAuthSheet` does nothing,
-  wherever it is called from. While the sheet is open it covers the card, and "I agree" also ignores a press then; tested
-  with the keyboard and with Android's back button. The buttons are marked disabled for assistive technology and ignore taps, but are not
-  natively `disabled`, which would drop keyboard focus.
-- **The wait after a limit** is 60 seconds, or `X-Retry-After` when it is shorter. `apps/auth` already exposes that header, and
-  `toAuthError` must carry it on. The wait outlives "Not now".
-- **Order.** `applySession` clears the query cache, so the thread is created only after the guest's session is in place.
-- **The composer clears itself on send today** (`components/ChatInput.tsx`). It clears only once the answer is `send`.
-- **One guest.** The credentials are stored before the token exchange, as today, so a retry signs back in.
+**Whom the card is for.** An explicit value, never `isGuest`, which is false for a visitor.
 
-**Tests:** one per row of the spec's waiting-question table; one per way of asking (composer, suggestion, "Try again",
-follow-up); each failure in the spec; the card and the sheet excluding each other; "Not now", Escape and Android back; a
-visitor's card opening from a real send in a mounted home screen.
+| | Account | Guest | Visitor |
+|---|---|---|---|
+| Shown | At once | When it asks | When they ask |
+| Second button | Log out | Log in | Log in |
+| "Not now", Escape, Android back | No; they do nothing | Yes | Yes |
+| "Delete account" | Yes | No | No |
+
+**The visitor's "I agree".** `TermsStepHost` owns it, above the per-account key: `loginAsGuest()`, record, answer `send`.
+
+- While it runs, the per-account step does not mount, so there is one card, one cover, one focus trap, and no status read that
+  could overtake the recording.
+- The number of failures and the error stay with the host, so a failed recording is retried on the same card.
+- When it ends, the per-account step mounts with the server's answer as its starting value and does not read again.
+
+**`askGate`'s states.** `idle` → `checking` → `card` → `agreeing` → `idle`. One question at a time: a second send is ignored while one
+waits. `mayAsk` does this, in order:
+
+1. A session is held and its agreement is known: answer `send` at once.
+2. A resume is in flight: wait for it, up to 10 seconds.
+3. No session: `readStoredSession()`, then `resumeGuest()`. If that fails, the existing "Couldn't start that question" notice, and `keep`.
+4. A session whose status is not known: wait up to 3 seconds, then `send`. A late "not accepted" counts for the next question.
+5. A guest that has not agreed, or nobody: the card. An account that has not agreed has its own card up, and the question waits for it.
+
+It leaves `card` as the spec's table says. How it knows:
+
+- **Not now:** the control, Escape, or Android's back button.
+- **"Log in" from the card** marks the question as waiting for a sign-in. The mark goes if the sheet closes without one. A
+  session that appears without the mark drops the question.
+- **Navigation:** any path other than the one it was asked from, `/terms` or `/privacy` drops it.
+- **A log-out** drops it. **A second failed recording** sends it, and the next `mayAsk` asks again.
+- **A follow-up, after "Log in" to another account:** the thread shows loading and reads nothing, the app goes home, and
+  the question is put in the home composer.
+
+**Putting a question back.** A typed one never left its field. A suggestion, "Try again" or a moved follow-up goes in through
+`restored`: into an empty field, or on a line of its own before what is already typed, so nothing typed is lost.
+
+**Never the wrong account.** Each step of the card ends with an account: the guest that `loginAsGuest()` put in place, or the
+one that "Log in" signed in. The recording and the question each check, just before they go, that the session held is
+still that account, by the `sub` of its token, which a refresh does not change. If not, or if the token cannot be read, the answer
+is `keep`. The abort in `lib/api/http.ts` stays as the backstop inside a request.
+
+**Card and sheet.** While "I agree" is in flight, "Log in" and "Not now" are disabled too. While the sheet is open it covers the
+card, and "I agree" ignores a press then. The buttons are marked disabled for assistive technology and ignore presses, but
+are not natively `disabled`, which would drop keyboard focus.
+
+**After a limit** the button waits 60 seconds, or less if the answer says so. The wait outlives "Not now".
+
+**Order.** `applySession` clears the query cache, so the thread is created only after the guest's session is in place.
+
+**Tests:** one per row of the spec's waiting-question table; one per way of asking; each failure in the spec; card and sheet
+excluding each other, by keyboard and Android back too; two providers over one storage (B agrees, A asks: one guest; B signs in
+to a real account that has not agreed, A asks: its card first); an account that changes before the recording and before the send.
 
 **Acceptance criteria**
 
-- [ ] Every *Added success criterion* of the spec that phase 6 does not cover has a passing test.
-- [ ] A signed-in account's card behaves exactly as before, and its existing tests pass unedited. The tests that expect a
-      guest's card at launch are rewritten.
+- [ ] **No cost for people who have agreed.** For an account or a guest whose agreement is known, `mayAsk` answers at once, with no
+      request and no added delay before the exit animation or the send: composer, suggestion and follow-up, with a test.
+- [ ] A signed-in account's card behaves exactly as before, and its existing tests pass unedited.
+- [ ] Only "I agree" calls `loginAsGuest()`, shown by a source scan proved on a planted line.
+- [ ] Every criterion mapped below has a passing test.
 - [ ] Build and tests pass, the catalogue scans included.
 
 ### Phase 8: Platform check and docs
 
 The phase 5 walk again, from an empty device, on web at both widths, Safari on the iOS Simulator, the iOS app and the
-Android app: open and leave (no rows in either database); ask, agree; ask, "Not now"; ask, log in; ask, sign up; log out;
-each failure. New screenshots. `apps/frontend/README.md`, `arch.md`, the review and the PR body are rewritten to match.
-The Android emulator needs the architect's word first.
+Android app: open and leave; ask, agree; ask, "Not now"; ask, log in; ask, sign up; log out; each failure. New screenshots.
+`apps/frontend/README.md`, `arch.md`, the review and the PR body are rewritten to match. The Android emulator needs the
+architect's word first. No try-out or screenshot is taken from a commit between phases 6 and 7.
 
 **Acceptance criteria**
 
 - [ ] Every walk is done and written in the thread, and each platform's rows hold its client id.
-- [ ] No page of the documentation still says that the app makes a guest at launch.
+- [ ] Open and leave: no new row in either database, counted before and after.
+- [ ] Neither the documentation nor any comment in the source still says that the app makes a guest at launch or falls back to one.
 - [ ] VoiceOver, a real iPhone and real Google and Apple sign-in stay for staging, as ruled (main-15).
+
+### Where the added criteria are proved
+
+| Added criterion of the spec | Phase | Proof |
+|---|---|---|
+| Launch: no request, no card; opens with the network down; each screen signed out | 6 | `context.test.tsx`, the per-screen tests |
+| Leaving without asking creates no account | 6, 8 | the same; rows counted in the walk |
+| Stored guest: signed in at launch, never a sign-up when refused, reused after a log-out; rail and thread loading meanwhile | 6 | `context.test.tsx`, the rail and thread tests |
+| A guest never replaces anyone; one account however often it is tapped; late and failed saves | 6 | `context.test.tsx` |
+| A guest's session that ends; log-out, deletion and dead sessions leave the app usable | 6 | `context.test.tsx`, the thread test |
+| A conversation's address, signed out | 6 | the thread test |
+| First question: one guest, one row, one thread, the question first in it | 7, 8 | `TermsStep.test.tsx` with a mounted home; rows in the walk |
+| Every way of asking; every ending of a waiting question | 7 | `askGate.test.ts`, the home and thread tests |
+| The exit animation starts after the agreement | 7 | the home test |
+| A question goes only from its own account; nothing after "Not now" or a log-out | 7 | `askGate.test.ts` |
+| Second failed recording; late status; a stored guest that agreed, still being signed in | 7 | `askGate.test.ts`, `useTermsStep.test.tsx` |
+| Card and sheet exclude each other; a limit told from a fault | 7 | `TermsStep.test.tsx` |
+| Two tabs, with a guest and with a real account | 7 | two providers over one storage |
+| A signed-in account's card is unchanged | 7 | its existing tests, unedited |
 
 ### Order with other work
 
@@ -626,13 +706,15 @@ The Android emulator needs the architect's word first.
 - **#319** (share links) will probably merge first. Then the `Sheet.tsx` conflict is mine, and so is its rule that the
   share sheet closes, and the system share panel does not open, over the card.
 - **#536** conflicts in five documents when `develop` is merged, as already agreed.
-- **#535** is rewritten on top once this spec is approved.
+- **#535** is rewritten on top.
 
 ### Risks
 
 | Risk | Mitigation |
 |---|---|
-| Clash with #535 in `context.tsx` | Settled: this first, #535 on top |
-| The question is lost or sent twice across a sign-in | One pending slot, taken once; tests for each path |
-| A screen assumes a session | Every `apiFetch` caller was listed: only the thread list runs before a person acts |
-| A sign-up limit is reached as someone agrees | The card shows an error and can be retried; the question is kept |
+| A guest's undo wipes a log-in from storage | One queue; the save, the check and the undo are one step; tested with a slow save |
+| Two cards at once as a visitor becomes a guest | The host owns the visitor's agreement and the per-account step does not mount meanwhile |
+| The question is lost or sent twice | One waiting question, answered once; a test for each ending |
+| A screen assumes a session | Every `apiFetch` caller was listed; one signed-out test per screen |
+| The sign-up ceiling is reached as someone agrees | The card says so and can be retried; the question is kept |
+| The branch is merged between phases 6 and 7 | The PR is a draft, and phase 6 leaves asking possible |

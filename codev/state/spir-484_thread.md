@@ -175,3 +175,7 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
   The card made it visible.
 - Amendment 1 is in the spec and the plan, awaiting approval. The server half stands. `lib/auth/context.tsx` has to
   change, so the order with #535 is settled before any code.
+- Amendment 1 went back through the gates. The spec is approved (main-18), with "Not now" and without "Continue as guest".
+  One PR for everything (main-17). The plan for phases 6 to 8 had its review round; all three reviewers asked for changes.
+- The most useful finds: the undo of a guest's save could have wiped a log-in from storage; a visitor's card would have
+  shown "Log out"; and using one set of credentials for each visitor means a lost answer never makes a second account.
