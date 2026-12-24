@@ -151,3 +151,11 @@ Found and fixed, each invisible to jsdom:
 
 For whoever drives a phone from a script: an empty accessibility tree on iOS was the system's "Save
 Password?" prompt, and on Android `uiautomator` fails while anything animates and leaves the old dump behind.
+
+## Review, 2026-12-24
+
+- The whole diff was read again and the review document written. The scratch generate was repeated: with the
+  real schema it still gives exactly the four contract drops.
+- Lint and typecheck pass over the whole repository.
+- `arch-critical.md` now says a plain generate in `apps/api` is wrong until the contract PR.
+- Next: the PR's three reviews, then the `pr` gate. The table must be on staging before the merge.

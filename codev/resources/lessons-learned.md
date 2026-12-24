@@ -370,3 +370,15 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **On Windows, check out LF before trusting a red suite.** `core.autocrlf=true` broke tests that compare bytes or hashes (37 failures became 19 with `core.autocrlf=false`, `core.eol=lf` in the worktree's own config). What still fails is a baseline of exact entries that only shrinks and never gains a test from a file the work touches; CI is the proof for those files.
 - **`pnpm install` re-resolves peers nobody touched.** After adding a workspace dependency, restore the lockfile, add only the importer entry, and prove it with `pnpm install --frozen-lockfile`.
 - **A secret scanner reads constant names.** A table of wording constants tripped `generic-api-key`. Have the finding adjudicated, then pin its fingerprints in `.gitleaksignore` in a group of their own.
+
+
+## Agreement to the terms (issue #484)
+
+See `codev/reviews/484-ask-for-agreement-to-the-terms.md` for the full context.
+
+- **[From 484] A retry carries the token of whoever is signed in when it is sent.** The transport reads the token at send time, so a 401 retry after a log-out would have recorded agreement for the next account. Abort on account change, and check the abort before the refresh and again before the retry. Applies when a request writes something for one account; not when the token is bound to the request. (went right)
+- **[From 484] `ON CONFLICT (id)` does not cover the row's other unique indexes.** Two first requests of one account insert the same id and the same email, and the loser can fail on the email. Look the row up by id, outside the failed transaction, before calling the value taken; widening the clause would hide a real conflict. pglite has one connection and cannot show it. Applies when concurrent inserts of the same row carry a second unique value; not when the id is the only unique column. (went wrong)
+- **[From 484] Try the migration generator in a scratch copy while planning.** A plain generate stopped on a rename prompt and would have touched legacy tables, because the last snapshot no longer matched the schema files. Applies when snapshot and schema may differ; not when they are known to match. (went right)
+- **[From 484] `inert` drops focus when set, and refuses it until removed.** Note where focus was before setting it, and remove it before anything gives focus back, which a React render is too late for. Applies when making a mounted app unreachable on the web; not when the content is unmounted. (went wrong)
+- **[From 484] iOS clips a text at its box, so a tight first line loses Arabic marks.** "أمر" lost its hamza. Add top padding and take it back with a negative margin. Applies to Arabic with a fixed line height on iOS; not when the line height is the font's own. (went wrong)
+- **[From 484] When a phone script sees nothing, suspect the system first.** An empty accessibility tree on iOS was the "Save Password?" prompt. On Android `uiautomator` fails while anything animates and leaves the old dump behind, so delete the file before each dump. Applies when driving a phone from a script; not by hand. (went wrong)

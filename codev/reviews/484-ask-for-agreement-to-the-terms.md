@@ -1,0 +1,171 @@
+# Review: Ask for agreement to the terms in the new app, and record it (#484)
+
+## Summary
+
+The new app now covers itself with a short card until the account, guest or signed in, has agreed to the current terms, and `apps/api` keeps one row per account and version. It was built in five phases, all commits in one PR. Agreement is recorded and not enforced: the old clients behave exactly as before. The table is not applied to any environment yet, and must be before the PR merges.
+
+## Spec Compliance
+
+**Server**
+
+- [x] Status, then one row with the server's version and time and the client id (Phase 2, `terms-acceptance-routes.test.ts`).
+- [x] Another version is 409, a missing or malformed one 422, and neither writes a row (Phase 2, same file).
+- [x] Repeated and concurrent POSTs leave one row with the first time (Phases 1 and 2, `terms-acceptances-db.test.ts`; on separate connections, `terms-acceptances.postgres.integration.test.ts`).
+- [x] A changed constant asks again and leaves the first row unchanged (Phases 1 and 2).
+- [x] 401 without a valid JWT; only the caller's own rows (Phase 2).
+- [x] Deleting an account removes its rows; both race orders leave none, and deletion first answers 401 (Phases 1 and 2, the Postgres test, through the POST handler too).
+- [x] The frozen `/v2/users` contract suite passes unedited, no other route reads the table, nothing under `legacy/` changes (Phase 2).
+- [x] The migration comes from `drizzle-kit generate` and only adds the table, its foreign key and its unique constraint (Phase 1). The scratch generate was repeated before the PR: with the real schema it still gives exactly the contract PR's four drops.
+- [x] The text, its date and the version cannot disagree, and the check is never cached (Phase 1, `apps/repo-scans/tests/terms-version.test.ts`).
+
+**App**
+
+- [x] The step appears after email sign-up, email sign-in, Google, Apple and a restored session, and not once agreed (Phase 4, `TermsStep.test.tsx`). Google and Apple are covered through the session start they share with email; no real provider sign-in was made.
+- [x] New, restored and returned-to guests; an account named "Welcome Guest"; shared and password-reset pages with no card and no guest made (Phase 4).
+- [x] It does not return after a restart or on a second device (Phases 4 and 5).
+- [x] The row holds the platform's client id, and no other `apps/api` request gains the header (Phases 3 and 5: rows seen for all three platforms).
+- [x] Log out without agreeing writes no row, and the next sign-in asks again (Phases 4 and 5).
+- [x] It cannot be dismissed, and focus cannot reach the app behind it (Phases 4 and 5).
+- [x] A typed question survives (Phases 4 and 5).
+- [x] The card's parts, order and links; the terms, the Privacy Policy and deletion reachable, with the card back afterwards (Phase 4).
+- [x] Failure, retry, second failure, and the 10 second limit (Phases 3 and 5).
+- [x] An expired JWT with a live session; an unreadable status, a 404 or another version; a late answer for a previous account (Phase 3).
+- [x] Seen running on web at both widths, iOS and Android, in light and dark, and in Arabic (Phase 5). iOS was the Simulator and Android the emulator.
+
+**Not run before the merge**
+
+- **VoiceOver, and a real iPhone.** The owner decided (main-15) that both are tried on staging after the merge and before the release.
+- **Real Google and Apple sign-in.** They need the deployed ids, so they are also for staging.
+- **Swiping through the card with TalkBack.** TalkBack was on and landed on the card's heading. The swipes could not be driven from a script. The accessibility tree holds only the card, in reading order.
+
+## Deviations from Plan
+
+- **Phase 1**: `repo-scans`' cached typecheck hashes the two files scan 9 imports; `ci.yml`'s comment names the scan; `apps/api`'s `CLAUDE.md` and `AGENTS.md` point `db:generate` at `RELEASE.md`.
+- **Phase 2**: `apps/api/README.md` listed the preferences route as `GET/POST`. It is `GET/PUT`, and now says so.
+- **Phase 3**: the hook takes `onGaveUp`, so the card can show the notice.
+- **Phase 4**: the per-account key is in `TermsStepHost` (`components/TermsStep.tsx`), not in `_layout.tsx`, so the account tests run the real one. On narrow windows the footer is two lines without the dot.
+- **Phase 5** changed two files that were not on the plan's list, each agreed with the architect first:
+  - **`apps/api/lib/auth/resolve-user.ts`.** This fault is older than #484. Two first requests of a new account race to insert its row, and the loser could fail on the unique *email* of the account's own new row. It was then refused with a false alert. It is fixed here because the step makes every new guest send two first requests at once. After a unique violation, the row is looked up by id, on the pool, after the transaction has ended. `ON CONFLICT` is not widened, which would hide a real conflict.
+  - **`apps/frontend/hooks/useOverlayFocus.ts`.** A new option, `{ land: 'box' }`, puts focus on the card itself instead of its first link. The default is unchanged. Tab and Shift-Tab from a focused box now work for every overlay that focuses its box. `Sheet`, `SourcePanel` and `SidebarDrawer` do not change for this option, and no existing test was edited for it.
+
+**Known and accepted**
+
+- If the winner of the first-request race commits, the account is deleted, and only then the loser looks itself up, the loser raises a false alert. No code was added for this.
+- Log out can hang if `apps/auth` never answers, as it does today. That belongs to #535.
+
+## Consultation Feedback
+
+Every round ran all three reviewers, with no `CONSULT_ERROR`. The implement phases have no consultation by default.
+
+### Specify Phase (Round 1)
+
+#### Gemini (REQUEST_CHANGES)
+- **Concern**: the app never sends `X-Ansari-Client` to `apps/api`. → **Addressed**: sent on the acceptance POST only.
+- **Concern**: the deletion race is not specified. → **Addressed**: both orders are stated.
+- **Concern**: timeout, 401 and 409 on POST are not specified. → **Addressed**.
+- **Concern**: 422 or 400, stacking, token refresh against account change, duplicate title. → **Addressed**.
+- **Concern**: the version test could pass from a cache. → **Addressed**: it is in `apps/repo-scans`.
+- **Concern**: Safari's viewport and right-to-left in a web modal. → **Addressed** in the plan: the cover is not a `Modal`.
+- **Concern**: cut the check on return to the front (optional). → **Rebutted**: it is how the step recovers from an outage without a restart.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: client attribution and the deletion race. → **Addressed**, as above.
+- **Concern**: `getClientId` also reads `?src=`; record D1 to D7 first; "old clients: no route" is wrong; "Welcome Guest" is an assumption. → **Addressed**.
+
+#### Claude (REQUEST_CHANGES)
+- **Concern**: a failed POST traps the person. → **Addressed**: a second failure closes the step.
+- **Concern**: client header, deletion race, cached version test. → **Addressed**, as above.
+- **Concern**: shared effective date, real Postgres for concurrency, no way to read the record except SQL. → **Addressed**: all stated.
+- **Concern**: the version check in D5 could be cut. → **Rebutted**: kept, and the owner accepted it.
+- **Concern**: native focus containment, and reusing the document body only. → **N/A**: the first was left to the plan; the second went away with the short card.
+
+### Plan Phase (Round 1)
+
+#### Gemini (COMMENT)
+- **Concern**: react-query refetches by default. → **Addressed**: switched off for this read, and tested.
+- **Concern**: the focus trap under the sign-in sheet, `inert` before focus returns, the body's own `try`, the abort checked before the refresh, host component and `zIndex`. → **Addressed**.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a refresh that hangs defeats the 10 second limit. → **Addressed**: each try is raced against the limit.
+- **Concern**: the order with #524 is incomplete. → **Addressed**: this PR first, then #524 renumbers.
+- **Concern**: Phase 5 weakens the Android criterion. → **Addressed**: only the owner could waive it. It was run.
+- **Concern**: is the limit per try or per read? → **Addressed**: per try.
+
+#### Claude (COMMENT)
+- **Concern**: leave `DEPLOYED_THROUGH` where it is. → **Rebutted**: moving it with the migration is this repository's practice, and the architect approved it.
+- **Concern**: the #524 collision is `idx` and the snapshot. → **Addressed** for `idx`. #524 has no snapshot.
+- **Concern**: scan 9 should read text, not import. → **Rebutted**: the date is given through another constant, so reading text would be fragile. The missing-file check, near miss and printed output were added.
+- **Concern**: two scenarios without a test; `apiFetch` reaches every caller; `ROUTE_FILES`. → **Addressed**.
+- **Concern**: cut `terms-step-layout.test.ts` (optional). → **Rebutted**: it is cheap and holds the mount order.
+
+## Lessons Learned
+
+### What Went Well
+
+- Trying `drizzle-kit generate` in a scratch copy during planning showed that a plain generate would have touched the legacy tables, before any file was written.
+- Reading the transport while planning found that a 401 retry could record agreement for the *next* account.
+- Breaking the code on purpose in phases 3 and 4 found two cases no test covered.
+
+### Challenges Encountered
+
+- **Four faults were invisible to jsdom** and appeared only in the platform walk: the first-request race, the focus ring, clipped Arabic on iOS, and a wrapped button label. All are fixed.
+- **The email-index failure cannot be forced by holding a lock**, and pglite has one connection. The test races new accounts on separate connections until the failure has happened five times. About a third of rounds with two inserts at once fail this way (186 of 500 measured). A second test holds an uncommitted row with the same email under another id, and that one is still refused with the alert.
+
+### What Would Be Done Differently
+
+- Run the app in a real browser at the end of the card's phase, not one phase later. The focus ring would have shown at once.
+
+### Methodology Improvements
+
+- None for the protocol.
+
+## Architecture Updates
+
+- Routed: cold — `arch.md`, frontend section — "The agreement step": the record, the version rule, the cover, and that agreement is recorded and not enforced.
+- Routed: cold — `arch.md`, *Identity on `apps/api`* — the own-row lookup after a unique violation, and why the conflict clause is not widened.
+- Routed: hot — `arch-critical.md` — the schema-change fact now says a plain `drizzle-kit generate` in `apps/api` is wrong until the contract PR. The map's frontend line names the agreement step. Both are edits to existing lines, so nothing was demoted.
+
+## Lessons Learned Updates
+
+All are in a new section of `lessons-learned.md`, "Agreement to the terms (issue #484)". The hot file's map points to it from an existing line; no hot lesson was added.
+
+- Routed: cold — transport — [From 484] A retry carries the token of whoever is signed in when it is sent.
+  - Applies when: a request writes something for one account; does not apply when: the token is bound to the request.
+  - Came from: something that went right
+- Routed: cold — database — [From 484] `ON CONFLICT (id)` does not cover the row's other unique indexes.
+  - Applies when: concurrent inserts of the same row carry a second unique value; does not apply when: the id is the only unique column.
+  - Came from: something that went wrong
+- Routed: cold — migrations — [From 484] Try the generator in a scratch copy while planning.
+  - Applies when: the last snapshot and the schema may differ; does not apply when: they are known to match.
+  - Came from: something that went right
+- Routed: cold — frontend focus — [From 484] `inert` and focus return depend on order.
+  - Applies when: making a mounted app unreachable on the web; does not apply when: the content is unmounted.
+  - Came from: something that went wrong
+- Routed: cold — frontend text — [From 484] iOS clips Arabic marks above a tight first line.
+  - Applies when: Arabic text has a fixed line height on iOS; does not apply when: the line height is the font's own.
+  - Came from: something that went wrong
+- Routed: cold — phone automation — [From 484] An empty accessibility tree may be a system prompt, and a failed `uiautomator` dump leaves the old file.
+  - Applies when: driving a phone from a script; does not apply when: testing by hand.
+  - Came from: something that went wrong
+
+## Flaky Tests
+
+No flaky tests encountered.
+
+The Postgres integration tests skip on a machine without a test database and fail in CI without one. They were run here against a real Postgres.
+
+## Follow-up Items
+
+**Before the merge**: a human applies `0013_terms_acceptances.sql` to staging, as `RELEASE.md` describes.
+
+**After the merge, on staging, before the release**
+
+- One real Google and one real Apple sign-in, each reaching the card and leaving one row.
+- VoiceOver, and the walk on a real iPhone.
+- TalkBack, stepping through the card by swipe.
+
+**Elsewhere**
+
+- Other headings with a tight line height probably clip Arabic on iOS too. Passed to the architect.
+- Log out has no time limit of its own (#535).
+- #524 takes a migration number and journal `idx` after this one.
