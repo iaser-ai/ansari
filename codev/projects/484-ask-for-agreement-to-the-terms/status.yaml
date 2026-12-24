@@ -7,6 +7,9 @@ current_plan_phase: null
 gates:
   spec-approval:
     status: pending
+    requested_at: '2026-12-24T08:43:20.198Z'
+    reviewers: 3 of 3 reviewers ran; changes still requested by gemini, codex, claude
+    pr: 537
   plan-approval:
     status: pending
   pr:
@@ -14,26 +17,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: REQUEST_CHANGES
-        file: >-
-          /Users/amrmohamed/repos/iaser/ansari/.builders/spir-484/codev/projects/484-ask-for-agreement-to-the-terms/484-specify-iter2-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          /Users/amrmohamed/repos/iaser/ansari/.builders/spir-484/codev/projects/484-ask-for-agreement-to-the-terms/484-specify-iter2-codex.txt
-      - model: claude
-        verdict: REQUEST_CHANGES
-        file: >-
-          /Users/amrmohamed/repos/iaser/ansari/.builders/spir-484/codev/projects/484-ask-for-agreement-to-the-terms/484-specify-iter2-claude.txt
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T08:43:20.162Z'
+updated_at: '2026-12-24T08:43:20.246Z'
 phase_since: '2026-12-24T08:34:59.564Z'
 context_refreshes:
   - boundary: enter:plan
