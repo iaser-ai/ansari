@@ -23,22 +23,29 @@
 
 ### 1. The button
 
-| Option | Result | Verdict |
-|---|---|---|
-| **A. `medium`, scaled evenly to 44 px; Apple also 44 px** | Google's label 19 px. No personalised form. | **Recommended** |
-| B. `medium`, scaled to 50 px | Label 22 px, against 15.5 px on "Log in". Too wide for a 320 px phone in Urdu, French, Indonesian, Tamil and Turkish, and slightly in English. | Second choice |
-| C. `large`, scaled to 50 px | Label 17.5 px, but the personalised form stays. | Fails the acceptance |
-| D. `large` under 200 px wide | No personalised form, but cannot fill the width. | Fails the acceptance |
-| E. Our button over a hidden Google one, or our own sign-in flow | | Ruled out by the brief |
+Google, Apple and "Log in" are the same height and width on the web; "same size as Log in" is part of the acceptance. The question is which height. Measured at `medium`, in all eight languages, on a 320 px phone (280 px of room):
 
-With A:
+| Height of all three | Google's label | Languages whose label fits a 320 px phone | Verdict |
+|---|---|---|---|
+| 45 px | 19.7 px | 7 of 8 (not Indonesian) | |
+| **46 px** | **20.1 px** | **6 of 8** (not Indonesian or Urdu) | **(a), recommended** |
+| 47 px | 20.6 px | 4 of 8 (not Tamil or French either) | |
+| 50 px | 21.9 px | 2 of 8 (only Arabic and Bosnian) | (b), shown beside it |
 
-- Google: `size: 'medium'` (32 px), `theme: 'outline'` in both modes, requested width divided by the scale, `transform: scale(44 / 32)`. Proportions are kept, as Google's branding page requires. Text stayed sharp in Chrome.
-- Apple on the web: 44 px high, with its label about 18 px and its mark in proportion. Apple's own guideline sets the label at 43% of the button's height, which is 19 px here. Colours stay as in #526.
-- The two provider buttons share one maximum width, 550 px (400 x 1.375), centred.
-- If Google's label needs more room than the sheet has, the scale drops until it fits. At 44 px only Indonesian on a 320 px phone was too wide (289 px for 280), so that button would be about 1 px lower than Apple's.
-- The height is one constant. **At dev-approval the owner sees 44 and 50 side by side and picks.** 44 leaves both provider buttons 6 px lower than "Log in"; 50 does not, but its labels are much larger.
-- The iOS and Android buttons are both ours, already match, and do not change.
+I recommend 46: the tallest height at which most languages fit, and its label is the closer of the two to the 15.5 px on "Log in". These widths come from Google's placeholder; its final button uses another font, so they are measured again once there is a real client id.
+
+**At dev-approval the owner sees (a) all three at 46 and (b) all three at 50**, and picks. The height is one constant.
+
+Other options, all rejected: `large` scaled to match (the personalised form stays); `large` under 200 px wide (cannot fill the width); our button over a hidden Google one, or our own sign-in flow (ruled out by the brief).
+
+How it is done:
+
+- Google: `size: 'medium'` (32 px), `theme: 'outline'` in both modes, requested width divided by the scale, `transform: scale(height / 32)`. Proportions are kept, as Google's branding page requires. Text stayed sharp in Chrome.
+- Apple on the web: the same height, with its label at 43% of it, as Apple's own guideline says: 19.8 px at 46, 21.5 px at 50. Its mark grows in proportion. Colours stay as in #526.
+- "Log in" / "Create account" on the web: the same height. Its 15.5 px label and its corners do not change. The email and password fields stay at 50 px.
+- Google's button cannot be wider than 400 px before scaling (575 px at 46, 625 px at 50), so on wider sheets the sheet's content is capped at that width and centred. All three stay equally wide.
+- Where Google's label needs more room than there is, its scale drops until it fits. At 46 on a 320 px phone that makes Google's button about 45 px in Urdu and 43 px in Indonesian, beside 46 for the others.
+- The iOS and Android buttons are all ours, already match, and do not change.
 
 **Arabic (#531).** The library shows a placeholder until Google's iframe arrives, and with a dummy id the placeholder is all there is. It is English because we load the library without a language. Loading it with `?hl=<language>` made the placeholder Arabic, and at `medium` the logo stood clear of the label. The library is still loaded once per page, in the language of that moment; the final iframe follows a later language change, as today. The iframe itself needs a real client id to check.
 
@@ -61,15 +68,32 @@ The 60 s is checked against the clock, so a phone that pauses timers in a hidden
 
 **Accepted cost:** someone who clicks our page while Google's window is open gets a usable sheet about 1 s later. Google gives no signal that separates this from a closed window.
 
-**Apple on the web** keeps its own signals and gains the same 60 s limit, for the case where Apple never answers. **Posting a token** (either provider, web) gains it too, because the auth client sets no time limit on that request: the sheet is freed with the existing "Couldn't reach Ansari" line. A result that arrives after a release is used only if nothing else has started. The native system sheets, and email and guest sign-in, are unchanged.
+**If the sheet unlocks and then turns busy again.** A credential that lands after the 1 s is still accepted. The person sees the sheet become usable, then lock again with the small spinner under Google's button, then close, signed in. Anything typed stays in the fields until it closes. If they had already pressed "Log in", that attempt goes on and the credential is dropped. I expect this to be rare: a phone holds messages for a hidden tab and delivers them as the tab wakes, when the 1 s starts. That is reasoning, not a measurement. With a real client id I will time the gap between focus returning and the credential, on desktop and a phone browser. If 1 s is too short I will raise it to 2 s, which only makes a cancel feel slower.
 
-### 3. Answers to the security architect
+**Apple on the web** keeps its own signals and gains the same 60 s limit, for the case where Apple never answers. An Apple token that arrives after that release is used only if nothing else has started.
+
+**Posting a token** (either provider, web) gains the 60 s limit too, because the auth client sets none on that request. Here the release is final: the attempt is aborted, the sheet shows the existing "Couldn't reach Ansari" line, and a late answer is never used.
+
+The native system sheets, and the timing of email and guest sign-in, are unchanged.
+
+### 3. A late session never replaces a newer one
+
+Today `submitProviderToken` saves and applies whatever arrives (`lib/auth/context.tsx`, `startSession`). Two changes there:
+
+- **Abort.** It takes an `AbortSignal`, passed to both requests. The sheet aborts at 60 s.
+- **Guard.** Each sign-in a person starts (email, sign-up, guest, provider), and a sign-out, takes the next number. A provider attempt checks that it is not aborted and still has the latest number in two places: after the sign-in answer, before asking for the first `/token`; and after `/token`, just before saving. If either check fails, nothing is saved or applied.
+
+I recommend both. Abort alone does not cover closing the sheet: #466 lets a posting that was under way finish and sign the person in, and someone who reopens the sheet and logs in by email could then be switched to the other account. That fault exists today, and the guard fixes it. With nothing else started, a session still lands after Close, as #466 decided. The automatic guest sign-in takes no number, so it cannot cancel a person's own attempt.
+
+An aborted attempt may leave a session on apps/auth that no device holds; it expires like any other. An email login still in flight when the sheet is closed can cause the same kind of switch. That is older and separate, and is not changed here.
+
+### 4. Answers to the security architect
 
 1. **No re-initialising on release.** Timers, focus and redraws never call `initialize`. Only an arriving credential mints a new nonce, as today. Close still remounts the button (`key={epoch}`), which is #466's deliberate way of dropping a late credential.
 2. **Waiting is not posting.** A credential is accepted while `google-waiting`, or after a release when nothing else has started. It is dropped when another attempt (or a posting) is busy, when the epoch has moved on, or when its nonce claim is not the current one.
 3. **A window that never opened** is freed after 2 s. All signals, and what is seen after each, are in the table above.
 4. **Google's rendered button is what is clicked,** visible and scaled evenly. Nothing is laid over it.
-5. **The limit is 60 s** for each stage: waiting, then posting. No provider path on the web outlasts it. Each way out has a test, listed below. **For you to confirm:** native system sheets keep no limit, since the operating system always answers them.
+5. **The limit is 60 s** for each stage: waiting, then posting. No provider path on the web outlasts it. After the posting limit the attempt is aborted and can no longer apply a session (section 3). Each way out has a test, listed below. **For you to confirm:** native system sheets keep no limit, since the operating system always answers them.
 
 **Theme, width or language changes while Google's window is open:** the button is redrawn as today. That does not touch the nonce, the wait or the watcher, and in Google's code the link to the open window is made at the click, not at the draw. The redrawn button stays disabled until release.
 
@@ -82,8 +106,9 @@ All in `apps/frontend`. No new interface text, so no catalogue changes. `app/_la
 - `lib/auth/providers/google.web.tsx`: size, theme, scale and fit; `click_listener`; the watcher; library language; `inert` while disabled, which closes the keyboard gap.
 - `lib/auth/providers/window-return.ts` (new) and `window-return.test.ts` (new): the rule in the table.
 - `lib/auth/providers/types.ts`: `onAttemptStart` and `onAttemptEnd(reason)` on `GoogleRenderedButtonProps`.
-- `components/AuthSheet.tsx`: `google-waiting`, the credential rule, the 60 s limits, Apple's web size, the shared maximum width.
-- `lib/auth/providers/google.web.test.tsx`, `components/AuthSheet.providers.test.tsx`: tests.
+- `components/AuthSheet.tsx`: `google-waiting`, the credential rule, the 60 s limits, Apple's web size, the shared height and maximum width, "Log in"'s web height, the abort.
+- `lib/auth/context.tsx`, `lib/auth/api.ts`: the abort signal and the guard.
+- `lib/auth/providers/google.web.test.tsx`, `components/AuthSheet.providers.test.tsx`, `lib/auth/context.test.tsx`: tests.
 - `tests/bundle-providers.test.ts`: only if the library's address with a language affects it.
 - `codev/resources/arch.md`: the sign-in sheet and platform files paragraphs.
 
@@ -99,15 +124,16 @@ All in `apps/frontend`. No new interface text, so no catalogue changes. `app/_la
 
 | Acceptance | Test |
 |---|---|
-| Same height, width, shape | `google.web.test.tsx`: `medium`, `outline` in both modes, width divided by the scale, the fit rule, the 550 px cap. `AuthSheet.providers.test.tsx`: Apple's web size. Then the owner's eye. |
+| Same height, width, shape | `google.web.test.tsx`: `medium`, `outline` in both modes, width divided by the scale, the fit rule. `AuthSheet.providers.test.tsx`: Apple and "Log in" at the shared height, the width cap. Then the owner's eye. |
 | Every way the wait ends | `window-return.test.ts`, fake timers: focus back, hidden then visible, focus lost again inside the 1 s, never away, 60 s, paused timers, stopped on unmount |
 | The lock, both providers | `AuthSheet.providers.test.tsx`: locked from the click; freed on each reason with the right message; Close works; Google can be started again; Apple freed on cancel, unavailable and 60 s; posting freed at 60 s |
 | Nonce and late credentials (#466) | `google.web.test.tsx`: release and redraw leave one `initialize`. `AuthSheet.providers.test.tsx`: accepted while waiting and after release; dropped when busy, posting or closed. Existing tests stay. |
+| A late session never replaces a newer one | `context.test.tsx`: provider post released, email login succeeds, provider answer arrives, the email session stays. The same with the release between the sign-in answer and `/token`, with guest in place of email, and with Close in place of the limit. With nothing else started after Close, the session still lands. The automatic guest sign-in does not cancel an attempt. |
 | Keyboard | `google.web.test.tsx`: disabled means `inert` |
 
 **In real browsers, by me:** Chrome and Safari on this Mac and Safari in the iOS Simulator, with cancelled, closed and blocked windows for both providers, using dummy ids. In the iOS app in the Simulator, as far as a build without real ids allows: starting and cancelling each provider. The review records what ran and what did not. If Safari's automation is off on this Mac, I will ask for it.
 
-**At dev-approval:** the running sheet, before and after, light and dark, desktop and phone width, 44 against 50, and Arabic.
+**At dev-approval:** the running sheet, before and after, light and dark, desktop and phone width, all three buttons at 46 and at 50, and Arabic.
 
 **Needed from the owner, best before dev-approval:**
 
