@@ -46,7 +46,7 @@ is set at that point. In Railway, applying a variable change **redeploys** the s
 deployment, so the `backend` edits restart the legacy api: make them at a quiet hour the day
 before, and check that `backend` is healthy afterwards. Production values are shown; for staging, use the staging domains.
 
-- **`backend`: add** the five variables below. The new code does not start in production
+- **`backend`: add** the variables below. The new code does not start in production
   without them.
 
   | Variable | Value |

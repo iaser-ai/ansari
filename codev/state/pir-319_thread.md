@@ -28,3 +28,4 @@
 - The owner tried it and approved `dev-approval` (08:46 UTC).
 - During the try-out, a second dev run in this worktree broke the first: two `next dev` processes shared `apps/api/.next`, and the older one answered 404. Fixed by running it from a copy of `apps/api`. Recorded as a lesson.
 - **Do not merge until `FRONTEND_URL` is set on the staging API**, even with the `pr` gate approved: without it the new API does not start in production mode. The architect says when it is done.
+- PR #538. Gemini, Codex and Claude all approved; their small points are fixed in the PR. `FRONTEND_URL` must not only be set but also pass the new rule (an `http(s)` address, no path): print the live value before merging.

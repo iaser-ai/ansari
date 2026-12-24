@@ -182,16 +182,19 @@ export function ShareSheet() {
         </View>
       ) : (
         <View style={styles.choices}>
-          <Choice
-            id="text"
-            icon="align-left"
-            label={
-              current.kind === 'answer'
-                ? t('answer:shareThisAnswer')
-                : t('answer:shareThisQuestion')
-            }
-            onPress={shareText}
-          />
+          {/* Without a share panel there is nowhere to send the words; Copy already hands them over. */}
+          {canOpenSharePanel() && (
+            <Choice
+              id="text"
+              icon="align-left"
+              label={
+                current.kind === 'answer'
+                  ? t('answer:shareThisAnswer')
+                  : t('answer:shareThisQuestion')
+              }
+              onPress={shareText}
+            />
+          )}
           <Choice
             id="link"
             icon="link"

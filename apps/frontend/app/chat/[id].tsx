@@ -1024,7 +1024,8 @@ export default function ChatScreen() {
         </Animated.View>
 
         <SourcePanel request={sources} onClose={() => setSources(null)} />
-        <ShareSheet />
+        {/* Keyed: another conversation on this screen starts with no sheet open. */}
+        <ShareSheet key={conversationId} />
       </Animated.View>
     </EdgeSwipe>
   );

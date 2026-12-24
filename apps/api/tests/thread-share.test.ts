@@ -1,13 +1,14 @@
 /**
  * POST /api/v2/threads/{id}/share (#319): the full link it returns, the frozen
  * snapshot behind it, and that a refused or failed create leaves no row.
- * Real tables on pglite; only the JWT check is replaced.
+ * Tables from the real migrations, on pglite; only the JWT check is replaced.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { NextRequest, NextResponse } from 'next/server';
 import * as schema from '../db/schema';
+import { migrateAppDb } from './auth/helpers';
 
 const h = vi.hoisted(() => ({ db: undefined as unknown, requireUser: vi.fn() }));
 vi.mock('@/lib/db/index', () => ({
@@ -32,70 +33,21 @@ const context = (id: string) => ({ params: Promise.resolve({ id }) });
 const create = (id: string) =>
   shareThread(new NextRequest(`http://localhost/api/v2/threads/${id}/share`, { method: 'POST' }), context(id));
 const open = (id: string) => shareGet(new NextRequest(`http://localhost/api/v2/share/${id}`), context(id));
+// Each message a second after the last: two quick inserts can share a clock
+// reading here, and the order would then fall to their random ids.
+let said = 0;
 const say = (role: string, text: string) =>
-  client.query('INSERT INTO messages (thread_id, role, content, created_at) VALUES ($1, $2, $3, clock_timestamp())', [
+  client.query('INSERT INTO messages (thread_id, role, content, created_at) VALUES ($1, $2, $3, $4)', [
     THREAD_ID,
     role,
     JSON.stringify([{ type: 'text', text }]),
+    new Date(Date.UTC(2026, 0, 1, 0, 0, said++)).toISOString(),
   ]);
 const shareRows = async () => (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM shares')).rows[0].n;
 
 beforeAll(async () => {
-  client = new PGlite();
+  client = await migrateAppDb();
   h.db = drizzle(client, { schema });
-  await client.exec(`
-    CREATE TABLE users (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      email text UNIQUE NOT NULL,
-      password_hash text NOT NULL,
-      created_at timestamp with time zone DEFAULT now(),
-      updated_at timestamp with time zone DEFAULT now()
-    );
-    CREATE TABLE threads (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      name text,
-      source text DEFAULT 'web',
-      client text,
-      created_at timestamp with time zone DEFAULT now(),
-      updated_at timestamp with time zone DEFAULT now()
-    );
-    CREATE TABLE messages (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      thread_id uuid NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      role text NOT NULL,
-      content jsonb NOT NULL,
-      agent_name text,
-      source text DEFAULT 'web',
-      client text,
-      input_tokens integer,
-      output_tokens integer,
-      thinking_tokens integer,
-      total_tokens integer,
-      raw_payload jsonb,
-      tool_calls jsonb,
-      model_provider text,
-      model_id text,
-      created_at timestamp with time zone DEFAULT now()
-    );
-    CREATE TABLE tool_call_orphans (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      thread_id uuid NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      reason text NOT NULL,
-      source text,
-      client text,
-      tool_calls jsonb NOT NULL,
-      model_provider text,
-      model_id text,
-      created_at timestamp with time zone DEFAULT now()
-    );
-    CREATE TABLE shares (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      thread_id uuid NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-      content jsonb NOT NULL,
-      created_at timestamp with time zone DEFAULT now()
-    );
-  `);
   await client.query(
     `INSERT INTO users (id, email, password_hash) VALUES ($1, 'a@example.com', 'x'), ($2, 'b@example.com', 'x')`,
     [USER_ID, OTHER_USER_ID]

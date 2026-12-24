@@ -2,7 +2,7 @@
 
 Fixes #319
 
-> **Do NOT merge before `FRONTEND_URL` is set on the main (staging) API.** This change makes it required in production mode, so without it the new API does not start. This holds even once the PR is approved.
+> **Do NOT merge before `FRONTEND_URL` is set on the main (staging) API.** This change makes it required in production mode, so without it the new API does not start. The value must also be an `http(s)` address with no path, query or sign-in details: an older value was never checked, and one that breaks the rule also stops the API from starting. This holds even once the PR is approved, and again for production before the promotion.
 
 ## Summary
 
@@ -101,6 +101,8 @@ Share on an answer now opens a small sheet with two choices: **Share this answer
 - **`FRONTEND_URL` in `apps/api/lib/config.ts`.** Required in production mode, and refused if it has a path. Every production-mode deployment needs it before it takes this version; the deploy, cutover, rollback and self-hosting docs say so.
 - **`components/Sheet.tsx`, `onDismissed`.** All sheets go through this file. The new prop is optional and only the hold menu and the share sheet use it.
 - **`lib/shareSheet.ts`.** Closing the sheet at any moment must leave nothing to run later, and `isShareOpen` guards what comes back after an await.
+- **Closing the sheet while a link is being created** drops the link on the reader's side only. The server may still have saved the snapshot, under an address nobody was given. With no way to withdraw a link yet, it stays until the conversation is deleted.
+- **The three reviews** (Gemini, Codex, Claude) all approved. Their small points are fixed here: a browser with no share panel is no longer offered "Share this answer", which could only fail there; the sheet closes if the screen moves to another conversation; the API's share test builds its tables from the real migrations, and no longer depends on two messages getting different clock readings (it could fail at random); and a wrong count in the deploy guide. Left for the terms card (#484): on a shared page, the hold menu's own Share is not cancelled by `closeShareSheet()`.
 - **PR #537** also changes `Sheet.tsx`. Whichever merges second keeps both sets of props.
 
 ## How to Test Locally

@@ -261,10 +261,11 @@ describe('the link', () => {
     expect(panel.shareContent).toHaveBeenCalledWith({ url: URL });
   });
 
-  it('a browser with no share panel is offered the copy alone', async () => {
+  it('a browser with no share panel is offered the link, and its copy alone', async () => {
     panel.canOpenSharePanel.mockReturnValue(false);
     render(<ShareSheet />);
     open();
+    expect(shown('share-text')).toBe(false);
     await tap('share-link');
     expect(shown('share-copy-link')).toBe(true);
     expect(shown('share-send-link')).toBe(false);
@@ -386,6 +387,14 @@ describe('put away by the terms card (#484)', () => {
     open();
     unmount();
     render(<ShareSheet />);
+    expect(shown('share-sheet')).toBe(false);
+  });
+
+  it('another conversation on the same screen starts with no sheet', () => {
+    const { rerender } = render(<ShareSheet key="thread-1" />);
+    open();
+    expect(shown('share-sheet')).toBe(true);
+    rerender(<ShareSheet key="thread-2" />);
     expect(shown('share-sheet')).toBe(false);
   });
 });
