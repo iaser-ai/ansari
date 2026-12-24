@@ -30,6 +30,8 @@ type LoadClient = () => Promise<{ createCapture: (config: ReportingConfig) => Ca
 
 /** After the page has loaded, where the browser cannot say that it is idle (Safari). */
 const IDLE_FALLBACK_MS = 2_000;
+/** Between two tries for the SDK while failures wait for it, so that a page that fails in a loop does not ask in a loop. */
+export const RETRY_PAUSE_MS = 10_000;
 
 /**
  * Starts reporting, unless the bundle is not configured for it. Never throws:
@@ -55,9 +57,11 @@ function listen(
   let kept: Failure[] = [];
   let capture: Capture | null = null;
   let loading = false;
+  /** On the page's own clock, which does not jump. */
+  let retryAt = 0;
 
   const connect = () => {
-    if (capture || loading) return;
+    if (capture || loading || win.performance.now() < retryAt) return;
     loading = true;
     load()
       .then(({ createCapture }) => {
@@ -67,9 +71,11 @@ function listen(
         waiting.forEach(capture);
       })
       // Offline, or a tab older than the deployment: the failures stay kept,
-      // and the next one tries again. Swallowed here, or this rejection would
+      // and a later one tries again. Swallowed here, or this rejection would
       // be reported by the listener below.
-      .catch(() => {})
+      .catch(() => {
+        if (kept.length > 0) retryAt = win.performance.now() + RETRY_PAUSE_MS;
+      })
       .then(() => {
         loading = false;
       });

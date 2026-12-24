@@ -5,7 +5,7 @@ import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
 import { ENVIRONMENTS, type ReportingConfig } from './config';
 import { MAX_REPORTS } from './limits';
 import { reportCaught, setReporter } from './report';
-import { startWebReporting, type Capture } from './web-reporter';
+import { RETRY_PAUSE_MS, startWebReporting, type Capture } from './web-reporter';
 
 /**
  * The shipped code end to end: the real listeners, the real Sentry client,
@@ -315,6 +315,12 @@ describe('without a configuration', () => {
 
 describe('loading the SDK', () => {
   const client = (capture: Capture) => Promise.resolve({ createCapture: () => capture });
+  /** The clock of the pause between two tries, moved by hand. */
+  function pauseClock() {
+    let now = 5_000;
+    vi.spyOn(window.performance, 'now').mockImplementation(() => now);
+    return (ms: number) => void (now += ms);
+  }
 
   it('waits for an idle moment, where the browser can tell', async () => {
     let idle = () => {};
@@ -355,7 +361,8 @@ describe('loading the SDK', () => {
     expect(idle).toHaveBeenCalledTimes(1);
   });
 
-  it('tries again at the next failure, and then sends what was kept', async () => {
+  it('tries again at a failure after the pause, and then sends what was kept', async () => {
+    const pass = pauseClock();
     const captured: unknown[] = [];
     const load = vi
       .fn(() => client((one) => captured.push((one.error as Error).message)))
@@ -364,6 +371,7 @@ describe('loading the SDK', () => {
     throwIt(failure('first'));
     await settle();
     expect(captured).toEqual([]);
+    pass(RETRY_PAUSE_MS);
     throwIt(failure('second'));
     await vi.waitFor(() => expect(captured).toEqual(['first', 'second']));
     expect(load).toHaveBeenCalledTimes(2);
@@ -373,6 +381,7 @@ describe('loading the SDK', () => {
     ['a repeat', 1, (kept: Error[]) => kept[0]],
     ['one over the limit of the page', MAX_REPORTS, () => failure('over')],
   ])('%s, itself not reported, also tries again', async (_label, count, refused) => {
+    const pass = pauseClock();
     const captured: unknown[] = [];
     let refuse = (_reason: Error) => {};
     const load = vi
@@ -389,13 +398,50 @@ describe('loading the SDK', () => {
     await settle();
     expect(captured).toEqual([]);
 
-    throwIt(next);
+    // A burst inside the pause asks for nothing, and one after it asks once.
+    pass(RETRY_PAUSE_MS - 1);
+    for (let i = 0; i < 50; i += 1) throwIt(next);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    pass(1);
+    for (let i = 0; i < 50; i += 1) throwIt(next);
     await vi.waitFor(() => expect(captured).toEqual(kept.map(({ message }) => message)));
     expect(load).toHaveBeenCalledTimes(2);
     throwIt(next);
     await settle();
     expect(captured).toHaveLength(count);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once for each pause while the download keeps failing', async () => {
+    const pass = pauseClock();
+    const load = vi.fn(() => Promise.reject(new Error('offline')));
+    startWebReporting(window, CONFIG, load);
+    const loop = failure('loop');
+    for (let tries = 1; tries <= 4; tries += 1) {
+      for (let i = 0; i < 10; i += 1) {
+        throwIt(loop);
+        await Promise.resolve();
+      }
+      await settle();
+      expect(load).toHaveBeenCalledTimes(tries);
+      pass(RETRY_PAUSE_MS);
+    }
+  });
+
+  it('does not hold back the first failure when the idle download failed', async () => {
+    pauseClock();
+    let idle = () => {};
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => (idle = callback));
+    const captured: unknown[] = [];
+    const load = vi
+      .fn(() => client((one) => captured.push((one.error as Error).message)))
+      .mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    startWebReporting(window, CONFIG, load);
+    idle();
+    await settle();
+    throwIt(failure('first'));
+    await vi.waitFor(() => expect(captured).toEqual(['first']));
   });
 
   it('a loop before the SDK arrives does not crowd out another failure', async () => {
