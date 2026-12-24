@@ -1,7 +1,7 @@
 id: '484'
 title: ask-for-agreement-to-the-terms
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: phase_1
     title: The acceptance record and the terms version
@@ -26,8 +26,8 @@ plan_phases:
     status: complete
   - id: phase_8
     title: Platform check and docs for Amendment 1
-    status: in_progress
-current_plan_phase: phase_8
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -46,12 +46,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T10:35:16.960Z'
-phase_since: '2026-12-24T09:41:18.812Z'
+updated_at: '2026-12-24T10:35:30.406Z'
+phase_since: '2026-12-24T10:35:30.406Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
