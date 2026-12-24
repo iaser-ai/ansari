@@ -1,0 +1,15 @@
+id: bugfix-506
+title: apps-frontend-source-card-show
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-24T05:09:11.099Z'
+updated_at: '2026-12-24T05:09:11.157Z'
+phase_since: '2026-12-24T05:09:11.157Z'
