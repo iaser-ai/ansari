@@ -26,7 +26,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:09:03.037Z'
-updated_at: '2026-12-24T06:14:46.274Z'
+updated_at: '2026-12-24T06:19:30.579Z'
 phase_since: '2026-12-24T06:14:01.517Z'
 context_refreshes:
   - boundary: plan-phase:web_reporting
@@ -41,3 +41,8 @@ context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-24T06:14:01.445Z'
     acknowledged_at: '2026-12-24T06:14:46.213Z'
+pr_history:
+  - phase: review
+    pr_number: 536
+    branch: builder/aspir-468
+    created_at: '2026-12-24T06:19:30.519Z'
