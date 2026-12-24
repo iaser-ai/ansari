@@ -83,6 +83,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('starting', () => {
+  it('does not throw into the app when the setup fails', () => {
+    const add = vi.spyOn(window, 'addEventListener').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    expect(() => startWebReporting(window, CONFIG)).not.toThrow();
+    expect(add).toHaveBeenCalled();
+  });
+});
+
 describe('the three failures', () => {
   it('each arrive once, with frames, how they were caught, and the labels', async () => {
     startWebReporting(window, CONFIG);

@@ -32,10 +32,19 @@ type LoadClient = () => Promise<{ createCapture: (config: ReportingConfig) => Ca
 const IDLE_FALLBACK_MS = 2_000;
 
 /**
- * Starts reporting, unless the bundle is not configured for it. Never throws.
- * `load` is a parameter for the tests only.
+ * Starts reporting, unless the bundle is not configured for it. Never throws:
+ * it runs before the router, so a failure here would stop the app.
  */
-export function startWebReporting(
+export function startWebReporting(...args: Parameters<typeof listen>): void {
+  try {
+    listen(...args);
+  } catch {
+    // The app runs without reporting.
+  }
+}
+
+/** `load` is a parameter for the tests only. */
+function listen(
   win: Window,
   config: ReportingConfig | null = reportingConfig(),
   load: LoadClient = () => import('./web-client'),
