@@ -41,6 +41,8 @@ Also done, by the owner's decisions of 2026-12-24: the new app has its own Sentr
   - The fields of an event are the same as in 10.75.2, before and after `beforeSend`; only the `sdk` block is added after it. The gate and the privacy page's words did not need to change.
   - A `beforeSend` that throws now drops the event. An error after it is still sent without it, so the last gate stays; its control test provokes that case now.
   - The SDK's file was 221 kB, over the limit, because version 11 brings `web-vitals`. That is left out with replay and feedback: 218 kB.
+- **Review:** CI's `frontend` job exports with source maps and runs `scripts/check-web-bundle.mjs`, which fails when replay, feedback or `web-vitals` is in the site, and when it has nothing to read. On a real export without the Metro rule it finds 33 files; with the rule, none.
+- **Review:** a failure that the limits refuse also asks for the SDK again when others wait, at most once every 10 seconds.
 
 ## Consultation Feedback
 
@@ -159,7 +161,7 @@ All in `lessons-learned.md`, *Error reporting on the web (issue #468)*; the hot 
 
 ## Flaky Tests
 
-No flaky tests encountered.
+- `apps/frontend/components/AuthSheet.providers.test.tsx`, not changed by this work: four tests failed once, on assertions made before the sheet had updated, while a browser check and an export ran beside the suite. The file passed three times alone, and the whole suite passed after it. Left running.
 
 ## Follow-up Items
 
