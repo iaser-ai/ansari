@@ -20,6 +20,11 @@
 - Real runs on the local pglite stack: Chrome (17 checks), Mobile Safari and the native app in the iOS Simulator, with link creation slowed to 10 s. The native run used an existing simulator build's native shell with this branch's JavaScript; no native dependency changed. Desktop Safari was not run: its automation is off on this Mac.
 - Full `porch check` passes (build and tests). Do not run `next dev` in this worktree at the same time: the build check rewrites `.next` underneath it and the dev server starts answering 400.
 - All seven draft languages checked at 320 px in Chrome: nothing cut off, Arabic and Urdu mirror, the address stays left to right.
-- When #484 has merged: add `closeShareSheet()` beside `closeMessageActions()` in the terms card, with a test, and rerun `scripts/i18n-review.mjs`.
+- #484 (the terms card) is expected to merge after this. Its branch then resolves `Sheet.tsx` by keeping both sets of props, and adds the check against raising the system panel over the card. Nothing is added here for it.
 - Android, on the shared emulator with a debug build of this branch: slow creation, failure and Try again, copy, the system panel for text and for the link, both hold menus, and Back while a link is being created (nothing late appears, the next Share is clean). Not done there: opening the link in the emulator's Chrome, which asks for its terms to be accepted first.
 - For driving Android with `uiautomator`: it cannot read the home screen while the ambient video plays, and message text starts with an invisible direction mark, so match without it.
+
+## Review
+- The owner tried it and approved `dev-approval` (08:46 UTC).
+- During the try-out, a second dev run in this worktree broke the first: two `next dev` processes shared `apps/api/.next`, and the older one answered 404. Fixed by running it from a copy of `apps/api`. Recorded as a lesson.
+- **Do not merge until `FRONTEND_URL` is set on the staging API**, even with the `pr` gate approved: without it the new API does not start in production mode. The architect says when it is done.
