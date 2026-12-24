@@ -12,7 +12,7 @@ Asking guests raises five points that the plan settles for the owner; they are l
 > A visitor now gets neither the card nor a guest account until they ask a question. The clauses it replaces are
 > rewritten below where they stand; D2, D3 and the plan's G2 and G3 keep their old wording as a record, and the
 > amendment rules over them. Everything it does not name stands.
-> **Status: awaiting approval.**
+> **Status: approved by the owner on 2026-12-24 (ruling main-18).**
 
 ## Problem Statement
 
@@ -481,7 +481,7 @@ Non-functional:
 
 ## Amendment 1: no card and no guest until a question is asked
 
-**Status: awaiting approval.** The user's direction, 2026-12-24: the card must not appear as soon as the site
+**Status: approved by the owner on 2026-12-24 (ruling main-18), with A1 and A2 both yes.** The user's direction, 2026-12-24: the card must not appear as soon as the site
 opens, guest creation must wait until the person decides to log in or to ask a question, and the PR does not
 merge without this.
 
@@ -719,11 +719,11 @@ the rule that agreement is recorded and not enforced.
 
 The success criteria and scenarios above the amendment are already rewritten to match these.
 
-### Decisions for the owner
+### Decisions of the owner (both decided, ruling main-18)
 
-**A1. May a visitor or a guest close the card?** Recommendation: **yes, with "Not now".** They had the app before they
+**A1. May a visitor or a guest close the card?** **Decided: yes.** Recommendation: **yes, with "Not now".** They had the app before they
 pressed send, and nothing has been sent or stored. A card with no way back would trap them for asking a question.
 
-**A2. Remove "Continue as guest" from the sign-in sheet?** Recommendation: **yes.** The app is already open without an
+**A2. Remove "Continue as guest" from the sign-in sheet?** **Decided: yes.** Recommendation: **yes.** The app is already open without an
 account, so closing the sheet does the same thing. If the answer is no, it needs another label, because all it could do is close
 the sheet.
