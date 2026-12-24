@@ -39,7 +39,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T07:16:30.419Z'
+updated_at: '2026-12-24T07:19:27.542Z'
 phase_since: '2026-12-24T07:15:45.046Z'
 context_refreshes:
   - boundary: enter:plan
@@ -63,3 +63,8 @@ context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-24T07:15:44.988Z'
     acknowledged_at: '2026-12-24T07:16:30.370Z'
+pr_history:
+  - phase: review
+    pr_number: 537
+    branch: builder/spir-484
+    created_at: '2026-12-24T07:19:27.483Z'
