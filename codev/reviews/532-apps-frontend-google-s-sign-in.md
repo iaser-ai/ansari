@@ -8,7 +8,7 @@ On the web, Google's, Apple's and "Log in" buttons now share one height (46 px, 
 
 - **Google's button** is still Google's own, drawn by its library at `medium` and scaled evenly. Nothing is laid over it. `medium` never shows the two-line "Continue as ..." form. It is white in both modes.
 - **Google reports only a click and a credential**, never a cancelled, closed or blocked window. The end of the wait is therefore read from our own page: it has focus, or is visible, again.
-- **Late results.** Every attempt has its own number. A late credential is used only if nothing else is in flight; a late cancel or failure never unlocks a newer attempt.
+- **Late results.** A late credential is used only if no email, guest or Apple attempt is in flight and none is being posted. Google does not say which click a credential answers, so one from an earlier window also serves a second Google wait; its nonce is still checked. A late Apple cancel or failure never unlocks a newer attempt.
 - **Also changed at the owner's request:** the gap between the provider buttons is 12 px, like the fields (it was 10, in the phone apps too), and "Log in" on the web has the providers' label size (19.8 px; it was 15.5).
 - **Also fixed:** a locked Google button could still be reached with the keyboard; a late email or guest failure from a closed sheet could unlock one opened since; Google's stand-in button now follows the interface language (noted in #531; the final button is to be checked there).
 
@@ -16,19 +16,21 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 
 ## Files Changed
 
-- `apps/frontend/components/AuthSheet.providers.test.tsx` (+321 / -3)
-- `apps/frontend/components/AuthSheet.tsx` (+152 / -36)
+- `apps/frontend/components/AuthSheet.providers.test.tsx` (+361 / -3)
+- `apps/frontend/components/AuthSheet.tsx` (+163 / -39)
 - `apps/frontend/lib/auth/providers/google.web.test.tsx` (+241 / -26)
 - `apps/frontend/lib/auth/providers/google.web.tsx` (+98 / -23)
 - `apps/frontend/lib/auth/providers/types.ts` (+9 / -1)
 - `apps/frontend/lib/auth/providers/web-button.test.ts` (+48 / -0)
 - `apps/frontend/lib/auth/providers/web-button.ts` (+55 / -0)
-- `apps/frontend/lib/auth/providers/window-return.test.ts` (+122 / -0)
-- `apps/frontend/lib/auth/providers/window-return.ts` (+72 / -0)
+- `apps/frontend/lib/auth/providers/window-return.test.ts` (+133 / -0)
+- `apps/frontend/lib/auth/providers/window-return.ts` (+76 / -0)
 - `codev/`: plan, review, thread, architecture and lessons notes
 
 ## Commits
 
+- `02d1440c` [PIR #532] A Google button that fails while waiting frees the sheet; a page hidden from the start counts as left
+- `fcee5924` [PIR #532] Review + retrospective
 - `95c17cb9` [PIR #532] docs: thread, the owner's try-out
 - `57da20d2` [PIR #532] The provider buttons keep the fields' gap, and the three web labels share one size
 - `426656f8` [PIR #532] docs: thread, iOS check
@@ -45,8 +47,8 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 ## Test Results
 
 - Build: ✓ pass. Tests: ✓ pass (`porch check`, before `develop` was merged in).
-- With `develop` merged in: all 1698 frontend tests pass, the type check is clean, and lint has no errors.
-- New tests cover each way a wait ends, the lock and its release for both providers, late results, the shared sizes and gap, and the library's language. Fourteen rules were removed one at a time; a test failed each time.
+- With `develop` merged in: all 1702 frontend tests pass, the type check is clean, and lint has no errors.
+- New tests cover each way a wait ends, the lock and its release for both providers, late results, the shared sizes and gap, and the library's language. Sixteen rules were removed one at a time; a test failed each time.
 - Run for real, with dummy client ids:
   - **Desktop Chrome, both providers:** window closed, window blocked, trying again, Close while waiting. All free the sheet.
   - **Safari on iPhone** (Simulator), both providers: closing the provider's tab frees the sheet.
@@ -85,11 +87,17 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
 ## Things to Look At During PR Review
 
 - **`lib/auth/providers/window-return.ts`** holds the whole rule for when a wait ends. Someone who clicks our page while Google's window is still open gets a usable sheet after about 1 second. Google gives no signal that tells this apart from a closed window. Finishing in that window still signs them in.
-- **`components/AuthSheet.tsx`, `signInWith` and `onGoogleCredential`:** which late results are used and which are dropped. A late Apple token is always dropped once a second Apple attempt has started, because Apple's library keeps one nonce at a time.
+- **`components/AuthSheet.tsx`, `startProvider` and `onGoogleCredential`:** which late results are used and which are dropped. A late Apple token is always dropped once a second Apple attempt has started, because Apple's library keeps one nonce at a time.
 - **`google.web.tsx`:** only a mount, a new client id or an arriving credential calls `initialize`. The end of a wait, a new width or a new language never does.
 - **Posting a token has no time limit**, as before. The limit, and a late sign-in replacing a newer session, are #535.
 - **Google may change its `medium` size.** Its button would still fit, but its height would differ from the others until the constant is updated.
 - **The three labels are larger than before** on the web, about 20 px. Google's font size cannot be set. The owner saw this and kept it.
+
+- **The three reviews.** Gemini and Claude approved; Codex asked for changes.
+  - Fixed: if redrawing Google's button failed while the sheet waited, the sheet stayed locked until closed. It now unlocks.
+  - Kept: a credential from an earlier Google window is accepted during a second wait. It is what the plan says, and the person has just finished that window. The text here claimed more than that and is corrected; a test now covers it.
+  - Hardened: a page already hidden when the wait begins counts as left.
+  - Left: when Google's window opens after more than 2 seconds, the "isn't available" line stays until the next attempt or a credential.
 
 ## How to Test Locally
 
@@ -100,3 +108,7 @@ The #466 nonce rules are unchanged, and so is the moment the sheet closes after 
   - Click Google: everything but Close is disabled. Close its window: the sheet is usable about a second later, with no message.
   - Block pop-ups and click Google: after 2 seconds a line says Google sign-in isn't available, and the sheet is usable.
   - Click Google, then Close: the sheet closes, and opens unlocked the next time.
+
+## Flaky Tests
+
+- `apps/frontend/components/AuthSheet.providers.test.tsx`, "a new attempt clears the last one's copy" (from #466), failed once in about 30 runs here and took ten later tests with it. Its second click could land just before react-native-web enabled the button again; the click was lost, and its unused stub answer reached the tests after it. Losing that click on purpose gives the same 11 failures. Fixed here: the test waits for the button, and the stub is reset after each test.

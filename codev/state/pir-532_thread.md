@@ -69,3 +69,6 @@
 - `develop` merged in with no conflict. A trap: after a merge that adds interface text, `tsc` fails on the new keys until `pnpm run gen:types`
   is run, because the key types are a generated, ignored file.
 - The review lists what is still owed: the real Google button and completed sign-ins on staging, and a real Apple cancel on a device.
+- Reviews: Gemini and Claude approved, Codex asked for changes. Its first point was a real fault: a failed redraw of Google's button while
+  waiting left the sheet locked. Fixed. Its second is the plan's rule; the text had claimed more, and is corrected.
+- An existing provider test turned out to be flaky (a click just before react-native-web enables the button). Fixed in the test.
