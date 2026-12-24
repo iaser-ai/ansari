@@ -521,11 +521,12 @@ describe('a guest that arrives after someone started to sign in or out', () => {
   });
 
   it('a session already held: no request, and nothing changes', async () => {
-    device.session = real();
+    device = { session: real(), guest: STORED_GUEST };
     await mount();
     const ended = tap();
     await settle();
     expect(ended).toEqual({ guest: null });
+    expect(signIn).not.toHaveBeenCalled();
     expect(signUp).not.toHaveBeenCalled();
     holds('real-session');
   });
@@ -676,8 +677,9 @@ describe('one guest, however often it is tried', () => {
       device.guest = STORED_GUEST;
       throw refused();
     });
-    tap();
+    const retry = tap();
     await pass(5);
+    expect(retry.guest?.sessionToken).toBe(GUEST);
     holds(GUEST);
     expect(signUp).toHaveBeenCalledTimes(1);
   });
@@ -926,13 +928,17 @@ describe('readStoredSession', () => {
     device.session = real();
     await mount();
     device.session = real({ sessionToken: 'other-tab' });
+    loadSessionMock.mockClear();
     expect(await read()).toBe(true);
+    expect(loadSessionMock).not.toHaveBeenCalled();
     expect(authApi.session?.sessionToken).toBe('real-session');
   });
 
   it('a log-in that started meanwhile wins', async () => {
     await mount();
     const reading = deferred<StoredSession | null>();
+    const minted = deferred<string>();
+    mintJwt.mockImplementationOnce(() => minted.promise);
     loadSessionMock.mockImplementationOnce(() => reading.promise);
     let held!: Promise<boolean>;
     act(() => void (held = authApi.readStoredSession()));
@@ -940,8 +946,8 @@ describe('readStoredSession', () => {
     act(() => void (other = authApi.login('amina@example.com', 'pw')));
     await act(async () => {
       reading.resolve(real());
-      await held;
-      expect(authApi.session).toBeNull();
+      expect(await held).toBe(false);
+      minted.resolve('jwt-amina');
       await other;
     });
     holds(AMINA);
@@ -1093,6 +1099,26 @@ describe('refresh during a principal change', () => {
       accessToken: 'jwt-for-session-b@example.com',
       isGuest: false,
     });
+  });
+
+  it('a sign-in being saved as the refresh ends: the old session is not saved over it', async () => {
+    await mountSignedIn();
+    const saving = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await saving.promise;
+      device.session = session;
+    });
+    let signedIn!: Promise<void>;
+    act(() => void (signedIn = authApi.login('b@example.com', 'pw')));
+    await settle();
+    let refreshed!: Promise<string | null>;
+    act(() => void (refreshed = handleUnauthorized()));
+    await settle();
+    await act(async () => {
+      saving.resolve();
+      await Promise.all([signedIn, refreshed]);
+    });
+    holds('session-b@example.com');
   });
 
   it('a 401 for the OLD session after a sign-in does not sign the new principal out', async () => {

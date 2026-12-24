@@ -184,3 +184,20 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
   word, `porch done` was run again for each, with porch's own build and test checks and no code change.
   The suites really ran for phase 1 (about two minutes). For phases 2 to 5 turbo answered from its cache, because no code had
   changed, and only the uncached checks ran again.
+
+## Phase 6: the app without an account, 2026-12-24
+
+- Opening the app makes no account and, with nothing stored, no request. Signed out is a state it stays in. A stored guest is
+  signed back in to in the background, by sign-in only; `loginAsGuest()` is the one path that signs a guest up.
+- **Two things differ from the plan's wording, not from its rules.** A log-in is now put on screen inside its own step of the
+  storage queue, so "saved but not yet on screen" can no longer happen; the guest's check still comes first in its step.
+  And a refresh saves only while its session is still the one held, because the queue made that wait longer.
+- `AuthError` carries the server's code (`lib/auth/api.ts`, not in the plan's table): the 409 rule needs it.
+- "Log in to see this conversation" came with this phase, since its screen did. "Not now" comes with phase 7.
+- Found by mounting the real screens signed out: a conversation's address with a question in it announced "Ansari is working on
+  your answer" and used the question as its title. The question is now ignored until there is a session.
+- Found and fixed, older than this work: "Try again" on the "Couldn't start that question" notice did nothing. It held the
+  `ask` of a render in which the question was still pending.
+- Each rule was taken out in turn (45 of them) and a test failed each time. Five had no such test at first and have one now.
+- `AuthSheet.tsx` lost only the guest button, its handler and its strings; #532 changes the same file and will be merged in later.
+- Until phase 7 a question asked signed out makes the guest without the card. No try-out from this commit.
