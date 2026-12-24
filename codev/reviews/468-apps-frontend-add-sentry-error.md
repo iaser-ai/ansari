@@ -36,6 +36,11 @@ Also done, by the owner's decisions of 2026-12-24: the new app has its own Sentr
 - **Phase 4:** the plan's staging example, `history.pushState`, gives a rejection and not an unhandled error. `RELEASE.md` has three lines that were tried.
 - **Review:** the transport sends a copy of the event taken when the scrub returned it, and a failure while reporting starts is caught.
 - **Review:** the Sentry project changed from `ansari-frontend` to `ansari-app`. The lockfile was rebuilt as the base's file plus the Sentry entries, because the install had also re-resolved peers of packages this work does not touch.
+- **Review:** `@sentry/browser` went from 10.75.2 to 11.29.0, by the owner's decision, after the three reviews below. From the migration guide and the package's source:
+  - `sendDefaultPii` is gone. Its replacement, `dataCollection`, collects everything when unset, and then also asks Sentry to work out the IP address. Every category is turned off by name.
+  - The fields of an event are the same as in 10.75.2, before and after `beforeSend`; only the `sdk` block is added after it. The gate and the privacy page's words did not need to change.
+  - A `beforeSend` that throws now drops the event. An error after it is still sent without it, so the last gate stays; its control test provokes that case now.
+  - The SDK's file was 221 kB, over the limit, because version 11 brings `web-vitals`. That is left out with replay and feedback: 218 kB.
 
 ## Consultation Feedback
 

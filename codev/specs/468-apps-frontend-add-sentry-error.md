@@ -17,6 +17,8 @@ The app carries religious questions and their answers, email addresses, tokens, 
 Facts read from the installed Expo and the published SDK source, not from memory:
 
 - Expo SDK 58's own version table (`bundledNativeModules.json`) names `@sentry/react-native` `~8.28.0`. npm's `latest` (8.41.0) is not the version for this SDK. 8.28.1 depends on `@sentry/browser` and `@sentry/core` 10.75.2.
+
+  > **Changed on 2026-12-24, by the owner.** The web uses `@sentry/browser` 11.29.0, the latest. The phones' SDK still depends on version 10, so #534 brings a second copy for the phones; the web bundle holds only version 11.
 - **The JavaScript `beforeSend` does not see native crashes.** The SDK removes `beforeSend` and `beforeBreadcrumb` from the options before starting the native SDK. A scrub written only in JavaScript would leave native crashes unscrubbed.
 - The native SDKs already drop their own copy of a JavaScript error.
 - By default the native SDKs attach an installation id as the user, and record network breadcrumbs.
@@ -43,7 +45,7 @@ Off, on every platform and **in the native start options as well as the JavaScri
 
 **On the web, before Sentry starts.** The browser runs the inline scripts in `public/index.html`, downloads and parses the bundle, and evaluates the module that takes a reset token out of the address with what it imports. Next, before the router and every screen, a small part of ours starts listening for unhandled errors and rejections and keeps them in memory. So these are missed: an error in an inline script (each is wrapped in its own `try`), a bundle that fails to download or parse, an error in those first modules, a browser with JavaScript off, and an error the browser hides from the page (it gives no error object, so there is nothing to report).
 
-**The Sentry SDK itself is a separate file on the web.** Metro does not drop unused code, and the SDK is about 217 kB compressed, with session replay and the feedback widget left out of the build (279 kB with them), next to an app of about 1,080 kB. It is therefore downloaded once the page is idle, or at the first failure if that comes sooner, and then sends what was kept. A failure is lost if the page closes, or if that file cannot be downloaded (offline, or a tab left open across a deployment before the page was ever idle). A failed download is tried again at the next failure.
+**The Sentry SDK itself is a separate file on the web.** Metro does not drop unused code, and the SDK is about 218 kB compressed, with session replay, the feedback widget and web vitals left out of the build, next to an app of about 1,080 kB. It is therefore downloaded once the page is idle, or at the first failure if that comes sooner, and then sends what was kept. A failure is lost if the page closes, or if that file cannot be downloaded (offline, or a tab left open across a deployment before the page was ever idle). A failed download is tried again at the next failure.
 
 ### What an event may contain
 

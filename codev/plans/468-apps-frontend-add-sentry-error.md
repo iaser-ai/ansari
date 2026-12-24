@@ -174,7 +174,7 @@ The three web failures reach Sentry's transport once each, and nothing happens w
 
 #### Files to Create / Modify
 
-- `apps/frontend/package.json`, `pnpm-lock.yaml`: `@sentry/browser` at exactly 10.75.2, the version `@sentry/react-native` 8.28.1 depends on. `scripts` is not touched
+- `apps/frontend/package.json`, `pnpm-lock.yaml`: `@sentry/browser` at exactly 10.75.2, the version `@sentry/react-native` 8.28.1 depends on (changed to 11.29.0 on 2026-12-24, by the owner). `scripts` is not touched
 - `apps/frontend/lib/sentry/report.ts`: platform-neutral; holds the active reporter, which each platform's start registers. `ErrorBoundary` imports this one, because Vitest does not resolve `.web.ts` files and would test the wrong half
 - `apps/frontend/lib/sentry/start.ts` (phones: does nothing in Part A) and `start.web.ts`: listens for `error` and `unhandledrejection`, applies the limits before keeping a failure, so a loop cannot fill the twenty places, and records its time, route and mechanism. Loads the client when idle (`requestIdleCallback`, or a timer where it does not exist) or at the first failure. An event without an error object is ignored
 - `apps/frontend/lib/sentry/client.web.ts`: the SDK, reached only by `import()`: a `BrowserClient` with `defaultStackParser`, the linked-errors integration only, breadcrumbs, sessions and client reports off, and `beforeSend` set to the scrub. The kept time and route are put on the event; the mechanism goes in the hint
