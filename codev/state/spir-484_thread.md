@@ -43,3 +43,9 @@
 - Found while planning: the transport reads the token when it sends, so a 401 retry after an account
   switch could record agreement for the wrong account. The plan aborts it and tests it.
 - No Android SDK on this machine; an Android build is asked for early.
+- Review round: Codex asked for changes, Gemini and Claude commented. Main results: a try settles at 10 s
+  even if the token refresh hangs; react-query's automatic refetches are off for this read; Android
+  stays a criterion only the owner can waive. Kept against advice: `DEPLOYED_THROUGH` moves in this PR,
+  and the version scan imports the two constants.
+- Architect: migration method agreed; this PR merges before #524. App architect: file list agreed; while
+  the app is covered, no other sheet presents.

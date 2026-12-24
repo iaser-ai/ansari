@@ -31,14 +31,14 @@ and `logout`. The sign-in rework (#535) can therefore land before or after this.
 | G4 | "Delete account" on a guest's card | **Hidden.** The deletion page offers a guest only a prompt to sign in. A real account whose name is exactly "Welcome Guest" is treated as a guest here, as it already is everywhere else in the app. |
 | G5 | Shared conversations | **No card, and no guest account made**, as today. |
 
-## For the architect, before building starts
+## Settled with the architect, 2026-12-24
 
-| # | Needed | Why |
+| # | Point | Answer |
 |---|---|---|
-| A1 | Agree to one additive app migration before the contract PR, made as phase 1 describes | `RELEASE.md` says no app migration is generated until the contract PR drops the legacy columns. See *The migration* below |
-| A2 | Agree the app file list with the app architect | *Every app file touched*, below |
-| A3 | A way to run this branch on Android, and on a real iPhone for VoiceOver | This machine has Xcode and iOS simulators but no Android SDK. An EAS `preview` build of the branch would do. Needed by phase 5, not before |
-| A4 | Which of this PR and #524 merges first | Both add a migration. The second to merge resolves the journal |
+| A1 | One additive app migration before the contract PR | Agreed, made as below. The SQL holds only the table, its unique constraint and its foreign key. `RELEASE.md` is rewritten to say how to generate until the contract PR lands. The architect gets the SQL, the journal and the snapshot diff before the commit that moves `DEPLOYED_THROUGH` |
+| A2 | The app file list | Agreed by the app architect, with the sheet rule in phase 4. Phases 3 and 4 start once the owner approves this plan |
+| A3 | Android, and a real iPhone | Both wait on the owner. The architect asks for the iPhone build when phase 4 is done. Neither holds phases 1 to 4 |
+| A4 | Order with #524 | This PR merges first and keeps `0013`. #524 then takes a number after it, so file order and apply order agree. If #524 merges first, I stop and tell the architect |
 
 ### The migration
 
@@ -54,10 +54,10 @@ that the code no longer has. I tried it in a scratch copy, with drizzle-kit 0.31
   four expected drops (`tokens`, `password_hash`, `is_admin`, `session_version`) and nothing about
   the new table.
 
-The alternative is to merge the contract PR first. That is cleaner, but it ties this launch blocker
-to a destructive migration. **Recommendation: generate as above.**
+`RELEASE.md` forbids an app migration before the contract PR for two reasons: the 24-hour rollback
+after the cutover, long past, and surprise drops, which this method prevents.
 
-The file is named `0013_terms_acceptances`, because #524 already uses `0012`. The journal allows gaps
+The file is named `0013_terms_acceptances`, because #524 uses `0012` today. The journal allows gaps
 (there is no `0005`).
 
 ## Phases (Machine Readable)
@@ -78,7 +78,7 @@ The file is named `0013_terms_acceptances`, because #524 already uses `0012`. Th
 
 ### Phase 1: The acceptance record and the terms version
 
-**Dependencies**: None (A1 agreed)
+**Dependencies**: None
 
 #### Objective
 
@@ -99,7 +99,7 @@ writes a row.
 | `apps/api/tests/schema.test.ts` | the new table's columns |
 | `apps/api/tests/migration/migration-schema-parity.test.ts` | the exercised paths write and read an acceptance; `DEPLOYED_THROUGH` moves to `0013_terms_acceptances` |
 | `apps/repo-scans/tests/terms-version.test.ts`, `tests/scan.ts`, `README.md` | new scan 9 |
-| `RELEASE.md` | the "no app migration is generated" paragraph names this exception and the snapshot that now holds the legacy columns |
+| `RELEASE.md` | the "no app migration is generated" paragraph becomes instructions: how to generate until the contract PR lands, and which snapshot holds the legacy columns |
 
 #### How it works
 
@@ -113,17 +113,25 @@ writes a row.
   the foreign key.
 - **Scan 9** compares three things: `CURRENT_TERMS.version` with `TERMS.effectiveDate`; the version
   with the `Effective Date:` line in `terms.md`; and `CURRENT_TERMS.sha256` with the hash of
-  `terms.md`, line endings normalised. It imports the two constants, whose files import nothing. It
-  reads `TERMS.effectiveDate`, never `EFFECTIVE_DATE`, so #468 can split the privacy date freely. The
+  `terms.md`, line endings normalised. It imports the two constants, whose files import nothing: the
+  terms' date is given through another constant, so reading it as text would break when that constant
+  is renamed. I tried the import: test, typecheck and lint pass. As the package's README asks, the
+  scan has planted bad cases and a near-miss, fails if any of its three files is missing or empty, and
+  prints what it compared. It lives here, not with `apps/api`'s scans, because the spec wants it never
+  cached. It reads `TERMS.effectiveDate`, never `EFFECTIVE_DATE`, so #468 can split the privacy date freely. The
   `ansari-repo-scans` test task is already uncached.
 - **`DEPLOYED_THROUGH`**: without the new exercised path the parity test would pass silently on a
-  database missing the table. I tell the architect before the commit that moves it.
+  database missing the table. Moving the constant in the PR that adds the migration is this
+  repository's practice: it declares that the migration goes on before the code, which is the deploy
+  order here. Exercising the table only on the full journal would leave that declaration unmade. The
+  architect sees the files before the commit that moves it (A1).
 
 #### Acceptance Criteria
 
 - [ ] The migration holds only the table, its unique constraint and its foreign key.
 - [ ] A generate with the real schema, in a scratch copy, still yields only the four legacy drops.
-- [ ] Scan 9 fails on each planted change (text, date, version, hash) and passes when it is undone.
+- [ ] Scan 9 fails on each planted change (text, date, version, hash) and on a missing file, and passes
+      when each is undone.
 - [ ] Build and tests pass.
 
 #### Test Plan
@@ -153,7 +161,7 @@ writes a row.
 | `apps/api/src/app/api/v2/terms/acceptance/route.ts` | new, modelled on `v2/preferences/route.ts` |
 | `apps/api/lib/report/places.ts` | `termsAcceptanceGet`, `termsAcceptancePost` |
 | `apps/api/lib/report/failure-texts.ts` | `getTermsAcceptance: 'Failed to get terms acceptance'`, `recordTermsAcceptance: 'Failed to record terms acceptance'` |
-| `apps/api/tests/failure-answers/answers.ts`, `account-misc.pins.test.ts`, `no-error-text.test.ts`, `inventory.pins.test.ts` | the two 500s; handler count 33 → 35 |
+| `apps/api/tests/failure-answers/answers.ts`, `account-misc.pins.test.ts`, `no-error-text.test.ts`, `inventory.pins.test.ts` | the two 500s; the route added to `ROUTE_FILES`; handler count 33 → 35 |
 | `apps/api/tests/terms-acceptance-routes.test.ts` | new |
 | `apps/api/tests/terms-acceptances.postgres.integration.test.ts` | the delete-first race through the POST handler |
 | `apps/api/README.md` | the routes in the table |
@@ -162,7 +170,8 @@ writes a row.
 
 - Order in POST: `requireUser`, then the body, then the version, then the write. So a bad token is
   401 whatever the body holds.
-- A body that is not JSON, or has no `version` string, is 422. Another version is 409. `null` from
+- The body is read in its own `try`. (`v2/preferences`, the model for the rest, turns a bad body into a
+  500.) A body that is not JSON, or has no `version` string, is 422. Another version is 409. `null` from
   `recordAcceptance` is the 401 `Token not found or expired` that a deleted account already gets.
 - `client` comes from the existing `getClientId`. CORS already allows `X-Ansari-Client`
   (`tests/cors/cors.test.ts`).
@@ -203,7 +212,7 @@ Everything that decides whether the card shows and what a tap does, tested witho
 |---|---|
 | `apps/frontend/lib/api/terms.ts` | new: `fetchTermsStatus(signal)` and `acceptTerms(version, signal)`, each limited to 10 s |
 | `apps/frontend/lib/api/wire-schemas.ts` | the answer's schema |
-| `apps/frontend/lib/api/http.ts` | `apiFetch` does not retry after a refresh if the caller has aborted |
+| `apps/frontend/lib/api/http.ts` | for a caller that has aborted, `apiFetch` neither refreshes nor retries |
 | `apps/frontend/hooks/useTermsStep.ts` | new: `{ needed, busy, failed, agree }` |
 | `apps/frontend/lib/public-paths.ts` | `isTermsStepFreePath`: the public paths plus `/terms` and `/privacy` |
 | `apps/frontend/lib/api/terms.test.ts`, `hooks/useTermsStep.test.tsx`, `lib/public-paths.test.ts` | tests |
@@ -213,7 +222,10 @@ Everything that decides whether the card shows and what a tap does, tested witho
 - **Reading.** A react-query read using the app's default retry rules, under a key made fresh for each
   mount, so the session token is never in the cache. It refetches when `AppState` becomes active,
   only if the last answer was not `accepted: true` and no tap is in progress. Nothing else refetches
-  it.
+  it: react-query's own refetches on focus and reconnect are on by default, so they are switched off
+  here and the answer never goes stale by itself.
+- **How long a read can take.** Each try is limited to 10 s. With the app's two retries and their
+  pauses, an unreachable server is given up on after about 33 s. The app is usable throughout.
 - **`needed`** is true when the answer says `accepted: false`, its version equals
   `TERMS.effectiveDate`, and the step was not closed after that answer.
 - **Agreeing.** One tap at a time. It cancels any read in flight, so an older "not accepted" cannot
@@ -223,12 +235,14 @@ Everything that decides whether the card shows and what a tap does, tested witho
     false. Otherwise it counts as a failure.
   - The first failure sets `failed`. The second closes the step and shows a notice. The next read that
     answers opens it again, with the count at zero.
-- **The time limit** covers the whole attempt, the 401 refresh and retry included. It aborts the
-  request and also stops waiting for a refresh that never answers.
+- **The time limit** covers one whole try, its 401 refresh and retry included. The refresh cannot be
+  aborted, so the try is raced against the limit. At 10 s it settles as failed, whatever the refresh
+  is doing. The signal is aborted too, so a refresh that answers later sends nothing. The abandoned
+  promise's rejection is handled.
 - **Why `apiFetch` changes.** The transport reads the token at the moment it sends. If the person logs
   out while their "I agree" is being answered 401, the retry would carry the *next* account's token
-  and record an agreement that account never gave. The abort on unmount, checked before the retry,
-  prevents it.
+  and record an agreement that account never gave. The abort on unmount, checked before the refresh and
+  again before the retry, prevents it. A caller that has not aborted behaves as today.
 - **The header.** Only `acceptTerms` sends `X-Ansari-Client`, from the existing `clientId()`.
 
 #### Acceptance Criteria
@@ -244,15 +258,18 @@ Everything that decides whether the card shows and what a tap does, tested witho
 - Accepted, not accepted, 404, 5xx, malformed body, version newer and older.
 - Return to the front after each kind of answer.
 - Agree: success; failure then success; two failures, then asked again; no answer for 10 s; a refresh
-  that hangs; an expired JWT with a live session; a dead session; each 409 outcome; a double tap.
+  that hangs, settling at 10 s with no later POST; an expired JWT with a live session; a dead session; each 409 outcome; a double tap; log out while
+  busy.
 - Account changes: an answer after unmount; a 401 arriving after the next account is in place, with
   the assertion that no second POST is sent; a token refresh that must not remount.
+- `apiFetch` without an abort still refreshes and retries once.
+- No refetch on window focus or reconnect after `accepted: true`, or during a tap.
 - Headers: the POST carries the right id for each platform. The GET carries none. A source scan finds
   the header named only in `lib/auth/` and `lib/api/terms.ts`, proved on a planted line.
 
 ### Phase 4: The agreement card over the app
 
-**Dependencies**: Phase 3 (A2 agreed)
+**Dependencies**: Phase 3
 
 #### Objective
 
@@ -265,8 +282,8 @@ The card, the cover, and everything that keeps the app behind it out of reach.
 | `apps/frontend/components/TermsStep.tsx` | new: the cover and the card |
 | `apps/frontend/components/UnderCover.tsx` | new: wraps the app and makes it unreachable while covered |
 | `apps/frontend/lib/termsCover.ts` | new: a module store, "is the app covered", like `lib/authSheet.ts` |
-| `apps/frontend/app/_layout.tsx` | `UnderCover` around `AuthGate`; `TermsStep` after it, before `ToastStack`, keyed on the session token |
-| `apps/frontend/components/Sheet.tsx` | a sheet closes when the app becomes covered, unless it has the new `aboveCover` prop |
+| `apps/frontend/app/_layout.tsx` | `UnderCover` around `AuthGate`; after it, before `ToastStack`, a small `TermsStepHost` inside the auth provider, which mounts `TermsStep` keyed on the session token when there is a session |
+| `apps/frontend/components/Sheet.tsx` | while the app is covered, a sheet without the new `aboveCover` prop does not present, and an open one closes |
 | `apps/frontend/components/AuthSheet.tsx` | passes `aboveCover` |
 | `apps/frontend/locales/en/account.json` | six strings: title, sentence, button, footer question, error, notice |
 | `apps/frontend/locales/{ar,bs,fr,id,ta,tr,ur}/account.json`, their `_provenance.json`, `locales/review/*.md` | drafts, made with `scripts/i18n-sync.mjs` and then translated |
@@ -280,18 +297,28 @@ The card, the cover, and everything that keeps the app behind it out of reach.
   those paths, so the card is there on the next screen.
 - **Unreachable app.** On the web, `UnderCover` sets `inert` on the app's element, which stops focus,
   clicks and screen readers. On phones it hides the app from screen readers, and the opaque cover
-  takes the touches. The wrapper is always mounted, so covering the app never remounts a screen: this
-  is what keeps a typed question.
+  takes the touches. The wrapper is always mounted and fills the screen, so covering the app never remounts
+  a screen: this is what keeps a typed question. `inert` is set and removed in a layout effect, so it
+  is gone before focus goes back to where it was.
+- **Stacking.** The cover's `zIndex` is between the rail's (30) and the notices' (1000).
 - **Not dismissable.** `useOverlayFocus` traps Tab and swallows Escape, with a close action that does
   nothing. Android's back button is handled and ignored. There is no drag and no press outside. The
   keyboard is put away when the card appears.
-- **With the sign-in sheet.** While the sheet is open, the card's focus trap and back handler stand
-  down. They return when it closes.
-- **Other sheets** (sources, language, message actions) close when the card appears, because a native
-  `Modal` would otherwise stay above it. The drawer is part of the app and is covered in place.
+- **With the sign-in sheet.** For as long as the sheet is open, Google's window included, nothing of
+  the card's takes focus or a key: #532 frees the sheet when focus returns to the page.
+  - The card's Android back handler is removed while the sheet is open.
+  - On the web, `useOverlayFocus` keeps a stack, and only the top overlay acts. A card already showing
+    stays registered under the sheet and is silent. Taking it off and on again would move focus twice.
+  - A card that arrives while the sheet is open does not register until the sheet has closed, because
+    registering takes focus.
+- **Other sheets** (sources, language, message actions) follow a rule about the state, not the moment.
+  While the app is covered they do not present, and an open one closes through its own `onClose`. Its
+  store is cleared, so it does not come back after "I agree". This also holds for a sheet that another
+  one opens as it leaves, as the share sheet in #319 does. The drawer is part of the app and is covered
+  in place.
 - **Log out** does what the rail does: home, then `logout()`. It is never disabled by "I agree".
-  `logout()` waits for `apps/auth` with no time limit of its own, as it does today. Changing that
-  belongs to #535, and I will report it to the architect.
+  `logout()` waits for `apps/auth` with no time limit of its own, as it does today. That goes to
+  #535, and this PR lists it as known.
 - **Small screens.** The card scrolls inside the cover, with the safe-area insets around it.
 
 #### Acceptance Criteria
@@ -307,20 +334,23 @@ The card, the cover, and everything that keeps the app behind it out of reach.
 - **`TermsStep.test.tsx`** mounts the real `AuthProvider` with stubbed storage and auth client, as
   `context.test.tsx` does. It covers sign-up, sign-in, Google, Apple, a restored session, a new, a
   restored and a returned-to guest, and an account named "Welcome Guest", each agreed and not agreed.
-  Then: log out without agreeing, and signing in again; signing in as an account that has agreed; a
+  Then: log out without agreeing, and signing in again; signing in as an account that has agreed; log
+  out while "I agree" is waiting; a completed deletion, then the guest's own card; a
   shared page and a reset page, with no card and no sign-up call; terms, privacy and deletion, with
   the card back afterwards.
 - **A typed question** in a field inside `UnderCover` survives the card appearing and going.
 - **Web:** Escape, outside presses, Tab and Shift-Tab; `inert` set and removed; the sheet opening
-  above and closing.
+  above and closing, with focus back on "Log in"; focus back in the app after agreeing; no focus call
+  from the card while the sheet is open, whether the card came before it or after.
 - **Native file:** Android back is consumed, and is left to the sheet while the sheet is open.
-- **`Sheet.cover.test.tsx`:** a sheet closes when covered; the sign-in sheet does not.
+- **`Sheet.cover.test.tsx`:** an open sheet closes through its `onClose` and stays closed after;
+  one opened while covered never presents; the sign-in sheet does both freely.
 - **`terms-step-layout.test.ts`** reads `_layout.tsx` for the mount order and the key, and is proved on
   a planted near-miss, as `public-paths-layout.test.ts` is.
 
 ### Phase 5: Platform check and docs
 
-**Dependencies**: Phase 4 (A3 for Android and VoiceOver)
+**Dependencies**: Phase 4. The Android and VoiceOver rows also need A3
 
 #### Objective
 
@@ -351,8 +381,10 @@ outside the repository, built from both journals. Screenshots go in the PR, not 
 
 #### Acceptance Criteria
 
-- [ ] Every row above is done and written in the thread. Any row that could not be run is named there
-      and in the PR as not run.
+- [ ] Every row above is done and written in the thread.
+- [ ] **Android is a spec criterion, so it is not mine to waive.** If it still cannot be run when the PR
+      is ready, the PR says plainly that the criterion is unmet, and it merges only if the owner accepts
+      that.
 - [ ] A row in the database for each platform run holds that platform's client id.
 - [ ] Build and tests pass.
 
@@ -370,6 +402,9 @@ For the app architect. All paths are under `apps/frontend/`.
 - **Changed:** `app/_layout.tsx`, `components/Sheet.tsx`, `components/AuthSheet.tsx` (one prop),
   `lib/api/http.ts`, `lib/api/wire-schemas.ts`, `lib/public-paths.ts` and its test,
   `locales/*/account.json`, `locales/*/_provenance.json`, `locales/review/*.md`, `README.md`.
+- **Shared with other work:** `lib/api/wire-schemas.ts` is also added to by #319. The review lists are
+  generated, so whoever merges second runs `scripts/i18n-review.mjs` again and never merges them by
+  hand.
 - **Not changed:** `lib/auth/context.tsx`, `constants/legal.ts`, `terms.md`, `app/terms.tsx`,
   `app/privacy.tsx`, `app/delete-account.tsx`, `package.json`. There is no new dependency or native
   module, so the build's runtime version does not change.
@@ -410,11 +445,12 @@ For the app architect. All paths are under `apps/frontend/`.
 |------|-------------|--------|------------|
 | The migration carries the legacy drops | Low, as planned | High | The method above, tried already; the SQL is reviewed; a scratch generate is repeated before the PR |
 | Code deploys before its table exists | Medium | Medium | The app opens when the status fails. The PR states the order: migration, `apps/api`, `apps/frontend` |
-| #524 merges first and the journal conflicts | Medium | Low | The names differ. The merge keeps both entries, then the snapshot is regenerated and the parity test run |
+| #524 merges first | Low | Medium | Agreed order: this one first (A4). Both add journal entry `idx` 11, and the parity test compares names, not `idx`, so a careless merge would pass. #524 therefore moves to `idx` 12 and a later number; it has no snapshot. In the other order I stop and tell the architect |
 | "I agree" is recorded for the wrong account | Low | High | Abort on account change, checked before the retry, with its own test |
-| `Sheet` is shared, so a change there reaches every sheet | Low | Medium | It acts only when the cover appears; each existing sheet is opened during the walk |
-| #535 changes how sessions start | Medium | Low | Only `useAuth()`'s four values are read |
-| Android is not checked before the merge | Medium | Medium | A3 is asked for now, not at phase 5 |
+| `apiFetch` is shared, so a change there reaches every request | Low | Medium | It acts only for a caller that has aborted; a test holds today's retry for the rest |
+| `Sheet` is shared, so a change there reaches every sheet | Low | Medium | It acts only while the app is covered; each existing sheet is opened during the walk |
+| #535 changes how sessions start | Medium | Low | Only `useAuth()`'s four values are read, and #535 keeps them, and the session token across a refresh |
+| Android is not checked before the merge | Medium | Medium | Already with the owner (A3). Without it, the owner decides whether to merge |
 
 ## Documentation Updates
 
