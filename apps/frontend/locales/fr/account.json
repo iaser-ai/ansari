@@ -23,6 +23,12 @@
   "notConfirmed": "Nous n'avons pas pu confirmer la suppression. Si cet appareil a été déconnecté, votre compte est supprimé ; sinon, réessayez.",
   "signInToDelete": "Connectez-vous au compte que vous souhaitez supprimer. Une session invité n'a aucun compte à supprimer.",
   "signedInAs": "Connecté en tant que {{name}}.",
+  "termsAgree": "J'accepte",
+  "termsError": "Nous n'avons pas pu enregistrer votre accord. Réessayez.",
+  "termsNotRecorded": "Nous n'avons pas pu enregistrer votre accord. Nous vous le redemanderons plus tard.",
+  "termsQuestions": "Des questions ? Écrivez à <0>{{email}}</0>",
+  "termsSentence": "En appuyant sur « J'accepte », vous confirmez avoir 18 ans ou plus et avoir lu et accepté les <0>Conditions d'utilisation</0> et la <1>Politique de confidentialité</1> d'Ansari.",
+  "termsTitle": "Une petite chose",
   "whatIsDeleted": "La suppression de votre compte efface celui-ci ainsi que toutes les questions que vous avez posées, avec leurs réponses. Elle est irréversible, et vous serez déconnecté sur tous vos appareils.",
   "yourAccount": "votre compte"
 }

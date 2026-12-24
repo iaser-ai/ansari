@@ -23,6 +23,12 @@
   "notConfirmed": "Nismo mogli potvrditi brisanje. Ako je ovaj uređaj odjavljen, vaš račun je izbrisan; u suprotnom pokušajte ponovo.",
   "signInToDelete": "Prijavite se na račun koji želite izbrisati. Gostujuća sesija nema račun koji bi se mogao izbrisati.",
   "signedInAs": "Prijavljeni ste kao {{name}}.",
+  "termsAgree": "Slažem se",
+  "termsError": "Nismo uspjeli zabilježiti vašu saglasnost. Pokušajte ponovo.",
+  "termsNotRecorded": "Nismo uspjeli zabilježiti vašu saglasnost. Pitat ćemo vas ponovo kasnije.",
+  "termsQuestions": "Imate pitanja? Pišite na <0>{{email}}</0>",
+  "termsSentence": "Dodirom na „Slažem se“ potvrđujete da imate 18 ili više godina i da ste pročitali i prihvatate Ansarijeve <0>Uslove korištenja</0> i <1>Pravila privatnosti</1>.",
+  "termsTitle": "Samo još nešto",
   "whatIsDeleted": "Brisanjem računa uklanjate njega i svako pitanje koje ste postavili, zajedno s odgovorima. To se ne može poništiti i bit ćete odjavljeni na svim uređajima.",
   "yourAccount": "vaš račun"
 }

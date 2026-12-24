@@ -241,6 +241,24 @@
   "account:signedInAs": {
     "source": "draft"
   },
+  "account:termsAgree": {
+    "source": "draft"
+  },
+  "account:termsError": {
+    "source": "draft"
+  },
+  "account:termsNotRecorded": {
+    "source": "draft"
+  },
+  "account:termsQuestions": {
+    "source": "draft"
+  },
+  "account:termsSentence": {
+    "source": "draft"
+  },
+  "account:termsTitle": {
+    "source": "draft"
+  },
   "account:whatIsDeleted": {
     "source": "draft"
   },

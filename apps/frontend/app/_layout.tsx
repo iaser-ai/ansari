@@ -16,7 +16,9 @@ import { LanguageSheet } from '@/components/LanguageSheet';
 import { PaperBackground } from '@/components/PaperBackground';
 import { Sidebar } from '@/components/Sidebar';
 import { SidebarDrawer } from '@/components/SidebarDrawer';
+import { TermsStepHost } from '@/components/TermsStep';
 import { ToastStack } from '@/components/ToastStack';
+import { UnderCover } from '@/components/UnderCover';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { useLanguageBoot } from '@/hooks/useLanguageBoot';
 import { useLanguage } from '@/lib/i18n';
@@ -360,11 +362,16 @@ export default function RootLayout() {
               <KeyboardProvider>
                 <WebManners />
                 <NativeChrome />
-                <AuthGate>
-                  <AppFrame>
-                    <RootLayoutNav />
-                  </AppFrame>
-                </AuthGate>
+                <UnderCover>
+                  <AuthGate>
+                    <AppFrame>
+                      <RootLayoutNav />
+                    </AppFrame>
+                  </AuthGate>
+                </UnderCover>
+                {/* Agreement to the terms (#484): over the whole app, and
+                    under the notices. */}
+                <TermsStepHost />
                 {/* Mounted once, over every screen and every piece of
                     floating chrome: a notice belongs to the app, not to
                     the page that happened to raise it. */}

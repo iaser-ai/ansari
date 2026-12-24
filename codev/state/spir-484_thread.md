@@ -88,3 +88,21 @@
   because the notice's wording arrives with the other strings in phase 4. It runs from an effect, so a
   second failure caused by a dead session says nothing: the sign-out has already removed the step.
 - Android now runs on this Mac, so the Android check is planned for phase 5, before the PR.
+
+## Phase 4, 2026-12-24
+
+- The card is in: `TermsStep` (the cover and the card), `UnderCover` (the app, out of reach but never
+  remounted) and `lib/termsCover.ts` (whether the app is covered). A `Sheet` neither presents nor stays up
+  while the app is covered, except the sign-in sheet.
+- `inert` is set and removed from the store's own notice, not from a render: a render would come after
+  `useOverlayFocus` has tried to give focus back, and an inert element cannot take it. `inert` also takes
+  focus away before that hook notes where it was, so `UnderCover` notes and returns it.
+- A closing sheet's focus trap pulls focus back while it leaves, then drops it. The card checks once after
+  the exit and takes focus if nobody has it.
+- "I agree" is never `disabled` while busy, only marked busy: a disabled button loses keyboard focus.
+- Two small differences from the plan. The key is in `TermsStepHost`, in `TermsStep.tsx`, so the account
+  tests run the real one instead of a source scan. On narrow windows the footer is two lines without the
+  dot between the address and "Delete account"; on wide ones it is the approved single line.
+- Twenty-one deliberate breakages were tried. Two were missed at first (no key, a sheet that presents for
+  one render); each now has a test that fails on it.
+- So far this is proved in jsdom only. Real browsers and phones are phase 5.

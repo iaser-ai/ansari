@@ -515,6 +515,7 @@ export function AuthSheet() {
       accessibilityViewIsModal
       accessibilityLabel={title}
       fitToShell
+      aboveCover
       header={header}
     >
       <ScrollView
