@@ -46,11 +46,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: false
+build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T09:05:20.744Z'
+updated_at: '2026-12-24T09:22:42.740Z'
 phase_since: '2026-12-24T09:04:18.768Z'
 context_refreshes:
   - boundary: enter:plan
