@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -10,6 +10,8 @@ import {
   useMessageActions,
   type MessageActionTarget,
 } from '@/lib/messageActions';
+import { shareContent } from '@/lib/share-content';
+import { closeShareSheet, openQueuedShareSheet, queueShareSheet } from '@/lib/shareSheet';
 import { toast } from '@/lib/toast';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
@@ -46,7 +48,10 @@ export function MessageActionSheet() {
   // draw while it leaves.
   const [current, setCurrent] = useState<MessageActionTarget | null>(null);
   useEffect(() => {
-    if (target) setCurrent(target);
+    if (!target) return;
+    setCurrent(target);
+    // A share still waiting on the last menu's exit belongs to that menu.
+    closeShareSheet();
   }, [target]);
 
   if (!current) return null;
@@ -71,16 +76,23 @@ export function MessageActionSheet() {
       }
     });
 
-  const share = () =>
+  const share = () => {
+    const { kind, text, threadId } = current;
+    if (threadId) {
+      // Raised from this sheet's exit, not a timer: a phone will not put a
+      // second modal up over one that is still leaving.
+      queueShareSheet({ kind, text, threadId });
+      closeMessageActions();
+      return;
+    }
     run(async () => {
-      try {
-        await Share.share({ message: current.text });
-      } catch {
+      if ((await shareContent({ text })) === 'failed') {
         toast.error(t('answer:shareUnavailable'), {
           detail: t('answer:selectToShare'),
         });
       }
     });
+  };
 
   const select = () =>
     run(() => {
@@ -108,7 +120,10 @@ export function MessageActionSheet() {
     <Sheet
       open={open}
       onClose={closeMessageActions}
-      onExited={() => setCurrent(null)}
+      onExited={() => {
+        setCurrent(null);
+        openQueuedShareSheet();
+      }}
       accessibilityViewIsModal
       accessibilityLabel={answer ? t('answer:actionsAnswer') : t('answer:actionsQuestion')}
       header={header}

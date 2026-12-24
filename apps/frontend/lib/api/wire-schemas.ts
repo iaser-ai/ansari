@@ -124,6 +124,15 @@ export const sharedThreadSchema = z.object({
 });
 
 /**
+ * `POST /threads/{id}/share` (#319). `share_url` must be a whole http(s)
+ * address: an older apps/api answers with a bare path, which is no use once
+ * pasted, so it is refused here and shown as a failure, never copied.
+ */
+export const createdShareSchema = z.object({
+  share_url: z.string().regex(/^https?:\/\/[^/\s]+\/\S+$/i),
+});
+
+/**
  * `GET /share/{id}/documents` (spec 168) — the citable sources copied into the
  * snapshot at share time, keyed by `message_index` alone (a position in share
  * GET's `messages`).
