@@ -41,3 +41,4 @@
 
 - The owner decided that the new app has its own Sentry project, `ansari-app`, for all three platforms. `ansari-frontend` in Sentry stays with the legacy app. The same word is this app's pnpm package name, which does not change.
 - The lockfile had also dropped or moved peer suffixes of packages this work does not touch. It is the base's file plus the Sentry entries now, and a frozen install accepts it.
+- The owner approved the words of the privacy page's new entry on crash reports. The page has its own effective date now, 2026-12-24; the terms and their date, 2026-10-06, did not change, and a test holds both. Compared with the allowlist field by field: everything a web report holds is covered by the entry.
