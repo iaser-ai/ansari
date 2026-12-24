@@ -1,7 +1,7 @@
 id: '468'
 title: apps-frontend-add-sentry-error
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: event_scrub
     title: 'The event allowlist: scrub, route pattern, limits, configuration'
@@ -14,20 +14,20 @@ plan_phases:
     status: complete
   - id: web_proof
     title: Proof in a real browser, measurements and documents
-    status: in_progress
-current_plan_phase: web_proof
+    status: complete
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:09:03.037Z'
-updated_at: '2026-12-24T06:13:57.920Z'
-phase_since: '2026-12-24T05:55:46.896Z'
+updated_at: '2026-12-24T06:14:01.517Z'
+phase_since: '2026-12-24T06:14:01.517Z'
 context_refreshes:
   - boundary: plan-phase:web_reporting
     offered_at: '2026-12-24T05:36:39.024Z'
@@ -38,3 +38,5 @@ context_refreshes:
   - boundary: plan-phase:web_proof
     offered_at: '2026-12-24T05:55:46.849Z'
     acknowledged_at: '2026-12-24T05:56:21.287Z'
+  - boundary: enter:review
+    offered_at: '2026-12-24T06:14:01.445Z'
