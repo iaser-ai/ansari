@@ -182,3 +182,5 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
 - **Phases 1 to 5 are recorded a second time on 2026-12-24.** Going back to the spec for Amendment 1 made porch list them as
   not done. They were built, checked and committed earlier the same day, and nothing in them changed. On the architect's
   word, `porch done` was run again for each, with porch's own build and test checks and no code change.
+  The suites really ran for phase 1 (about two minutes). For phases 2 to 5 turbo answered from its cache, because no code had
+  changed, and only the uncached checks ran again.
