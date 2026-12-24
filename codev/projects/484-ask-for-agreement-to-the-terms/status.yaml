@@ -1,40 +1,16 @@
 id: '484'
 title: ask-for-agreement-to-the-terms
 protocol: spir
-phase: review
-plan_phases:
-  - id: phase_1
-    title: The acceptance record and the terms version
-    status: complete
-  - id: phase_2
-    title: The two acceptance routes
-    status: complete
-  - id: phase_3
-    title: The app's agreement logic
-    status: complete
-  - id: phase_4
-    title: The agreement card over the app
-    status: complete
-  - id: phase_5
-    title: Platform check and docs
-    status: complete
+phase: specify
+plan_phases: []
 current_plan_phase: null
 gates:
   spec-approval:
-    status: approved
-    requested_at: '2026-12-24T05:15:32.069Z'
-    reviewers: 3 of 3 reviewers ran
-    approved_at: '2026-12-24T05:48:52.269Z'
+    status: pending
   plan-approval:
-    status: approved
-    requested_at: '2026-12-24T06:00:41.764Z'
-    reviewers: 3 of 3 reviewers ran
-    approved_at: '2026-12-24T06:15:49.275Z'
+    status: pending
   pr:
     status: pending
-    requested_at: '2026-12-24T07:26:45.213Z'
-    reviewers: 3 of 3 reviewers ran
-    pr: 537
   verify-approval:
     status: pending
 iteration: 1
@@ -42,8 +18,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T07:26:45.261Z'
-phase_since: '2026-12-24T07:15:45.046Z'
+updated_at: '2026-12-24T08:34:59.564Z'
+phase_since: '2026-12-24T08:34:59.564Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
@@ -71,4 +47,8 @@ pr_history:
     pr_number: 537
     branch: builder/spir-484
     created_at: '2026-12-24T07:19:27.483Z'
-pr_ready_for_human: true
+pr_ready_for_human: false
+prior_review_rounds:
+  plan: 1
+  review: 1
+  specify: 1
