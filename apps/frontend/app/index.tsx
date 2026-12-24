@@ -76,6 +76,7 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useAuth } from '@/lib/auth/context';
 import { useT } from '@/lib/i18n';
 
 // The ask is a single move, so the thread must not arrive before the
@@ -108,6 +109,10 @@ export default function HomeScreen() {
   // "first prompt sent" state must not strand it: the ambient layer
   // and chips reset whenever the screen comes back into focus.
   const [isFocused, setIsFocused] = useState(true);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  // The same, read live: the failure notice's "Try again" holds the `ask` of
+  // the render in which its question was still pending.
+  const inHand = useRef(false);
   useFocusEffect(
     React.useCallback(() => {
       setIsFocused(true);
@@ -117,6 +122,7 @@ export default function HomeScreen() {
       // there would fade the greeting back in behind the arriving
       // thread, mid-dissolve.)
       setPendingQuestion(null);
+      inHand.current = false;
       // The paper's ambient layer is listening for this: back on the
       // home screen, the shadow eases in again.
       setAskExit(false);
@@ -125,7 +131,6 @@ export default function HomeScreen() {
   );
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
 
   // The new symbol is portrait-oriented, so size it by height rather than
   // inheriting the old width-based logotype rule. Only the phone hero
@@ -413,8 +418,16 @@ export default function HomeScreen() {
 
   const suggestedQuery = useListSuggestedQuestions();
 
+  const { readStoredSession, loginAsGuest } = useAuth();
   const createConversation = useCreateConversation({
     mutation: {
+      // apps/api has no anonymous path: a question needs an account, and with
+      // nobody signed in it is the device's guest (#484). A throw here sends
+      // no request and ends in `onError`.
+      onMutate: async () => {
+        if ((await readStoredSession()) || (await loginAsGuest())) return;
+        throw new Error();
+      },
       onSuccess: (conversation, variables) => {
         queryClient.invalidateQueries({
           queryKey: getListConversationsQueryKey(),
@@ -430,6 +443,7 @@ export default function HomeScreen() {
       },
       onError: (_error, variables) => {
         setPendingQuestion(null);
+        inHand.current = false;
         // The hand-off is off: the page is staying here, so the grain
         // and the shadow come back with the greeting.
         setAskExit(false);
@@ -449,7 +463,8 @@ export default function HomeScreen() {
 
   const askedAt = useRef(0);
   const ask = (question: string) => {
-    if (pendingQuestion) return;
+    if (inHand.current) return;
+    inHand.current = true;
     // Let the keyboard go before the exit begins. The thread arrives
     // with nothing focused, so leaving it up here would mean handing
     // over between a keyboard-raised composer and a keyboard-down one

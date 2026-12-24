@@ -95,7 +95,6 @@ import { UnderCover } from '@/components/UnderCover';
 import { TERMS } from '@/constants/legal';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
-import { isPublicPath } from '@/lib/public-paths';
 import { getToasts, removeToast } from '@/lib/toast';
 import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
@@ -170,9 +169,8 @@ function Screen() {
 }
 
 function App() {
-  const path = useSyncExternalStore(route.subscribe, route.get);
   return (
-    <AuthProvider deferGuest={isPublicPath(path)}>
+    <AuthProvider>
       <UnderCover>
         <Screen />
       </UnderCover>
@@ -289,10 +287,17 @@ describe('who is asked', () => {
 
   const devices: [string, string, () => void][] = [
     ['a restored account', 'amina', () => restore({ token: 'amina' })],
-    ['a new guest', 'guest', () => {}],
     ['a restored guest', 'guest', () => restore({ token: 'guest', firstName: 'Welcome', lastName: 'Guest', isGuest: true })],
     ['a stored guest signed back into', 'guest', storeGuest],
   ];
+  it('a visitor: nobody to ask, so no card and no request', async () => {
+    await start();
+    expect(auth.status).toBe('signedOut');
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it.each(devices)('%s', async (_label, name, prepare) => {
     prepare();
     await start();
@@ -399,7 +404,6 @@ describe('the card', () => {
   });
 
   it('while "I agree" waits: busy, one request, and log out still works', async () => {
-    storeGuest();
     refuse = () => new Promise(() => {});
     await start('/chat/1');
     await click('terms-agree');
@@ -408,29 +412,28 @@ describe('the card', () => {
     expect(at('terms-agree')!.getAttribute('aria-busy')).toBe('true');
     await click('terms-log-out');
     expect(route.get()).toBe('/');
-    expect(auth.session?.sessionToken).toBe('guest');
-    expect(at('terms-log-in')).not.toBeNull();
-    expect(at('terms-agree')!.getAttribute('aria-busy')).toBe('false');
+    expect(auth.status).toBe('signedOut');
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
   });
 
   it('logging out without agreeing records nothing, and signing in again asks again', async () => {
     await start();
     await click('terms-log-out');
-    expect(auth.isGuest).toBe(true);
+    expect(auth.status).toBe('signedOut');
     await during(() => void auth.login('amina@x.org', 'password'));
     expect(at('terms-log-out')).not.toBeNull();
     expect(count(POST)).toBe(0);
   });
 
-  it('a completed deletion leads to the guest and its own card', async () => {
+  it('a completed deletion leaves the app signed out, with no card and no guest made', async () => {
     await start();
     await click('terms-delete-account');
     await during(() => void auth.deleteAccount());
-    // A public page: the guest is made on leaving it.
-    expect(at('terms-card')).toBeNull();
     await during(() => route.go('/'));
-    expect(auth.session?.sessionToken).toBe('guest');
-    expect(at('terms-log-in')).not.toBeNull();
+    expect(auth.status).toBe('signedOut');
+    expect(at('terms-card')).toBeNull();
+    expect(count(SIGN_UP)).toBe(0);
   });
 });
 
@@ -479,6 +482,9 @@ describe('the app behind it', () => {
 });
 
 describe('with the sign-in sheet', () => {
+  // A device whose guest is signed back in to, except where it says otherwise.
+  beforeEach(storeGuest);
+
   it('opens above a guest’s card, and closing it returns to "Log in"', async () => {
     await start();
     act(() => at('terms-log-in')!.focus());
@@ -526,16 +532,6 @@ describe('with the sign-in sheet', () => {
     expect(document.activeElement).toBe(document.body);
     await pass(1_000);
     expect(at('terms-card')!.contains(document.activeElement)).toBe(true);
-  });
-
-  it('"continue as a guest" in it leads back to the card', async () => {
-    await start();
-    await click('terms-log-in');
-    await click('auth-guest');
-    await pass(1_000);
-    expect(at('email-input')).toBeNull();
-    expect(auth.isGuest).toBe(true);
-    expect(at('terms-log-in')).not.toBeNull();
   });
 
   it('a failed try on the guest’s card is not carried to the account signed in to', async () => {

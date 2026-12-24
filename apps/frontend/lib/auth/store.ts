@@ -26,13 +26,12 @@ const ACCESS_KEY = 'ansari.accessToken';
 const SESSION_KEY = 'ansari.sessionToken';
 // The legacy apps/api refresh token (before the apps/auth cutover). Never read:
 // it means nothing to apps/auth, so a device holding one starts over (signed
-// out → its stored guest). Deleted whenever the session is cleared, and on the
+// out, or its stored guest if it has one). Deleted whenever the session is cleared, and on the
 // first load that finds no apps/auth session (the upgrade path).
 const LEGACY_REFRESH_KEY = 'ansari.refreshToken';
 const NAME_KEY = 'ansari.userName';
 // Guest email+password persist ACROSS logout (unlike the session keys above) so a
-// device reuses its one guest account instead of minting a new staging user on
-// every "Continue as guest" tap.
+// device reuses its one guest account instead of making another.
 const GUEST_KEY = 'ansari.guestCredentials';
 
 const isWeb = Platform.OS === 'web';
@@ -45,22 +44,36 @@ async function getItem(key: string): Promise<string | null> {
       return null;
     }
   }
-  return SecureStore.getItemAsync(key);
+  return onDevice(() => SecureStore.getItemAsync(key));
+}
+
+/**
+ * The phone's secure storage, whose own failures carry the platform's text.
+ * What a person is shown is always the fixed storage message.
+ */
+async function onDevice<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch {
+    throw new StorageUnavailableError();
+  }
 }
 
 async function setItem(key: string, value: string): Promise<void> {
   if (isWeb) {
     // Loud failure: a write that silently fails would let a login "succeed"
     // without persisting, so the next cold start is unexpectedly signed out.
-    // Let quota/security errors — and a missing localStorage — propagate so the
-    // caller (saveSession / saveGuestCredentials) surfaces them.
-    if (!globalThis.localStorage) {
+    // Quota and security errors, and a missing localStorage, all reach the
+    // caller (saveSession / saveGuestCredentials) as the one storage error.
+    try {
+      if (!globalThis.localStorage) throw new StorageUnavailableError();
+      globalThis.localStorage.setItem(key, value);
+    } catch {
       throw new StorageUnavailableError();
     }
-    globalThis.localStorage.setItem(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+  await onDevice(() => SecureStore.setItemAsync(key, value));
 }
 
 async function deleteItem(key: string): Promise<void> {
@@ -72,7 +85,7 @@ async function deleteItem(key: string): Promise<void> {
     }
     return;
   }
-  await SecureStore.deleteItemAsync(key);
+  await onDevice(() => SecureStore.deleteItemAsync(key));
 }
 
 export interface StoredSession {
@@ -83,7 +96,7 @@ export interface StoredSession {
   firstName: string;
   lastName: string;
   /**
-   * True for an auto-provisioned guest session (see `context.tsx` /
+   * True for a guest session (see `context.tsx` /
    * `lib/auth/guest`). The UI shows the "sign in" upsell rather than a
    * "log out" affordance for a guest. On load, the guest registration name
    * (`GUEST_FIRST_NAME`/`GUEST_LAST_NAME` in `lib/auth/guest`) also marks a
@@ -104,8 +117,7 @@ export async function loadSession(): Promise<StoredSession | null> {
     // No apps/auth session. Whatever partial state is here is dead, and on a
     // device upgraded across the apps/auth cutover it includes the legacy
     // apps/api refresh token, still a live credential until the window: delete
-    // it now, since this path goes straight to the guest and never reaches a
-    // sign-out. The guest credentials are kept.
+    // it now, since this path never reaches a sign-out. The guest credentials are kept.
     await clearSession();
     return null;
   }
@@ -151,8 +163,8 @@ export async function saveSession(session: StoredSession): Promise<void> {
 }
 
 export async function clearSession(): Promise<void> {
-  // Note: does NOT touch the guest credentials — logging out of a guest and
-  // tapping "Continue as guest" again must return to the SAME guest account.
+  // Note: does NOT touch the guest credentials. The next question asked with
+  // nobody signed in must return to the SAME guest account.
   await Promise.all([
     deleteItem(ACCESS_KEY),
     deleteItem(SESSION_KEY),

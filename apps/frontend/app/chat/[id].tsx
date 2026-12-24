@@ -84,6 +84,8 @@ import {
 } from '@/lib/api';
 import { reconcileThread } from '@/lib/chat-reconcile';
 import { answerWait } from '@/lib/chat-wait';
+import { useAuth } from '@/lib/auth/context';
+import { openAuthSheet } from '@/lib/authSheet';
 import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 import { stripStreamingCitations } from '@/lib/citations';
 import { RADIUS, rounded } from '@/constants/radius';
@@ -185,8 +187,15 @@ export default function ChatScreen() {
   const screenLandmark = useScreenLandmark();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const { id, q } = useLocalSearchParams<{ id: string; q?: string }>();
+  // Without a session nothing here is read, sent or shown (#484): a
+  // conversation belongs to an account, and so does the question carried in the
+  // address. While the device's guest is being signed back in to, the page is
+  // loading, and only then does it ask for a log-in.
+  const { session, resuming } = useAuth();
+  const signedOut = session === null;
+  const { id, q: carried } = useLocalSearchParams<{ id: string; q?: string }>();
   const conversationId = id ?? '';
+  const q = signedOut ? undefined : carried;
   // Which answer's sources are being shown, and which of its marks the
   // reader came in on. A source is never shown alone: the apparatus
   // belongs to the answer, so the request carries the whole ordered
@@ -310,7 +319,7 @@ export default function ChatScreen() {
 
   const conversationQuery = useGetConversation(conversationId, {
     query: {
-      enabled: !!conversationId,
+      enabled: !!conversationId && !signedOut,
       queryKey: getGetConversationQueryKey(conversationId),
     },
   });
@@ -384,7 +393,7 @@ export default function ChatScreen() {
     // cannot capture a real one (`?? 0` would read an unloaded thread as
     // empty and make a pre-existing answer look like this turn's). The
     // composer is disabled until then too — this is defence in depth.
-    if (!conversationId || !conversationQuery.data || sendMessage.isPending) {
+    if (signedOut || !conversationId || !conversationQuery.data || sendMessage.isPending) {
       return;
     }
     setFailedQuestion(null);
@@ -579,7 +588,7 @@ export default function ChatScreen() {
 
   // A full-screen spinner is only honest when there is genuinely
   // nothing to show; with a question in hand there always is.
-  const showLoadingScreen = conversationQuery.isLoading && !q;
+  const showLoadingScreen = signedOut ? resuming : conversationQuery.isLoading && !q;
 
   // Arriving from the ask, the question and the waiting line are
   // already on screen — the home screen drew them, in these positions,
@@ -739,6 +748,31 @@ export default function ChatScreen() {
                     ))}
                   </View>
                 </Placeholder>
+              ) : signedOut ? (
+                <View style={[styles.center, { paddingHorizontal: gutter }]} testID="thread-signed-out">
+                  <Text
+                    style={[styles.errorText, styles.signedOutText, { color: colors.mutedForeground }]}
+                  >
+                    {t('chat:logInToSee')}
+                  </Text>
+                  <PressableScale
+                    onPress={() => openAuthSheet('login')}
+                    accessibilityRole="button"
+                    testID="thread-log-in"
+                    style={(state) => [
+                      styles.retryButton,
+                      {
+                        backgroundColor: colors.primary,
+                        ...rounded(RADIUS.md),
+                        opacity: state.pressed ? 0.85 : isHovered(state) ? 0.92 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.retryText, { color: colors.primaryForeground }]}>
+                      {t('logIn')}
+                    </Text>
+                  </PressableScale>
+                </View>
               ) : conversationQuery.isError ? (
                 <View style={styles.center}>
                   <Feather
@@ -922,6 +956,7 @@ export default function ChatScreen() {
             </View>
             {showJumpToLatest &&
               !showLoadingScreen &&
+              !signedOut &&
               !conversationQuery.isError && (
                 <PressableScale
                   onPress={jumpToLatest}
@@ -973,7 +1008,7 @@ export default function ChatScreen() {
                 // loaded data to capture the reconciler baseline and bails
                 // without it, and `ChatInput` clears its field on send — so
                 // a follow-up typed during load would be lost silently.
-                disabled={conversationQuery.isError || !conversationQuery.data}
+                disabled={signedOut || conversationQuery.isError || !conversationQuery.data}
               />
             </Animated.View>
           </KeyboardAvoidingViewCompat>
@@ -1105,6 +1140,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Inter_400Regular',
   },
+  signedOutText: { textAlign: 'center' },
   retryButton: {
     paddingHorizontal: 22,
     paddingVertical: 10,

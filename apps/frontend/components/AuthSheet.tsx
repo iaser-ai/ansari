@@ -66,7 +66,7 @@ export const unavailableCopy = (provider: ProviderName) =>
   translate('auth:providerUnavailable', { provider: LABEL[provider] });
 
 /** What an attempt is busy with; one at a time, sheet-wide. */
-type Busy = null | 'email' | 'guest' | ProviderName;
+type Busy = null | 'email' | ProviderName;
 
 /** The page's protocol on the web; Apple JS needs https. */
 function pageProtocol(): string | undefined {
@@ -219,7 +219,7 @@ export function AuthSheet() {
   const t = useT();
   const mode = useAuthSheet();
   const open = mode !== null;
-  const { login, register, loginAsGuest, submitProviderToken } = useAuth();
+  const { login, register, submitProviderToken } = useAuth();
   const dark = useScheme() === 'dark';
   const ids: ProviderIds = providerIds();
   const offered = offeredProviders(ids, { os: Platform.OS, protocol: pageProtocol() });
@@ -395,21 +395,6 @@ export function AuthSheet() {
     if (busyRef.current) return;
     closeAuthSheet();
     router.push('/forgot-password');
-  };
-
-  // Continue as guest — reuses this device's guest account if it has
-  // one, else registers a fresh throwaway.
-  const continueAsGuest = async () => {
-    if (busyRef.current) return;
-    setError(null);
-    setBusy('guest');
-    try {
-      await loginAsGuest();
-      closeAuthSheet();
-    } catch (e) {
-      setError(authErrorText(e, t('auth:guestFailed')));
-      setBusy(null);
-    }
   };
 
   const locked = busy !== null;
@@ -687,35 +672,6 @@ export function AuthSheet() {
                     style={{
                       color: colors.foreground,
                       fontFamily: fonts.bodySemiBold,
-                    }}
-                  />,
-                ]}
-              />
-            </Text>
-          </PressableScale>
-          <PressableScale
-            onPress={continueAsGuest}
-            disabled={locked}
-            accessibilityRole="button"
-            testID="auth-guest"
-            style={(state) => [
-              styles.footerLink,
-              { opacity: locked ? 0.6 : state.pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text
-              style={[styles.footerText, { color: colors.mutedForeground }]}
-            >
-              <Trans
-                t={t}
-                i18nKey="auth:orContinueAsGuest"
-                components={[
-                  <Text
-                    key="guest"
-                    style={{
-                      color: colors.foreground,
-                      fontFamily: fonts.bodyMedium,
-                      textDecorationLine: 'underline',
                     }}
                   />,
                 ]}

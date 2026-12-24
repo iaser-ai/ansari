@@ -628,9 +628,6 @@
     "ref": "login.forgotMessage",
     "value": "فقط أخبرنا بعنوان بريدك الإلكتروني وسنرسل لك رابط إعادة تعيين كلمة المرور الذي سيتيح لك اختيار واحدة جديدة."
   },
-  "auth:guestFailed": {
-    "source": "draft"
-  },
   "auth:lastName": {
     "source": "legacy",
     "ref": "register.lastName",
@@ -644,10 +641,6 @@
   },
   "auth:newPassword": {
     "source": "draft"
-  },
-  "auth:orContinueAsGuest": {
-    "source": "draft",
-    "note": "joined from login.guestLogin: write the joining words"
   },
   "auth:orContinueWithEmail": {
     "source": "draft"
@@ -831,6 +824,9 @@
     "source": "draft"
   },
   "chat:loadRetry": {
+    "source": "draft"
+  },
+  "chat:logInToSee": {
     "source": "draft"
   },
   "chat:notDelivered": {

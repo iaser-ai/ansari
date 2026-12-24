@@ -76,7 +76,6 @@ vi.mock('@/components/Sheet', () => ({
 const auth = vi.hoisted(() => ({
   login: vi.fn(async () => {}),
   register: vi.fn(async () => {}),
-  loginAsGuest: vi.fn(async () => {}),
   submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }));
@@ -151,7 +150,7 @@ const note = () => screen.queryByTestId('auth-provider-note')?.textContent ?? nu
 
 /** Every control other than the providers and Close. */
 function otherControls(): HTMLElement[] {
-  return ['auth-submit', 'auth-guest', 'auth-switch', 'auth-forgot-password'].map((id) =>
+  return ['auth-submit', 'auth-switch', 'auth-forgot-password'].map((id) =>
     screen.getByTestId(id),
   );
 }
@@ -335,11 +334,9 @@ describe('the busy state', () => {
     expect(isDisabled(screen.getByLabelText('Close'))).toBe(false);
 
     fireEvent.click(screen.getByTestId('auth-apple'));
-    fireEvent.click(screen.getByTestId('auth-guest'));
     fireEvent.click(screen.getByTestId('auth-submit'));
     act(() => gis.props?.onCredential({ token: 'g', nonce: 'm'.repeat(64) }));
     expect(apple.startAppleSignIn).toHaveBeenCalledTimes(1);
-    expect(auth.loginAsGuest).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
     expect(auth.submitProviderToken).not.toHaveBeenCalled();
 

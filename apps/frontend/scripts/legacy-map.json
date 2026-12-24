@@ -32,7 +32,6 @@
     { "key": "home:verifyWithScholars", "ref": "common.authorizedFooterText", "table": "B" },
     { "key": "common:terms", "ref": "common.termOfUse", "table": "B" },
     { "key": "common:privacy", "ref": "common.privacyPolicy", "table": "B" },
-    { "key": "auth:switchToLogIn", "join": "{{register.alreadyHaveAccount}} <0>{{common.login}}</0>" },
-    { "key": "auth:orContinueAsGuest", "join": "<0>{{login.guestLogin}}</0>" }
+    { "key": "auth:switchToLogIn", "join": "{{register.alreadyHaveAccount}} <0>{{common.login}}</0>" }
   ]
 }

@@ -201,14 +201,16 @@ describe('failures become AuthErrors the provider can classify', () => {
     ]);
   });
 
-  it('409 from sign-up keeps the server message', async () => {
-    reply = () => json(409, { message: 'An account with this email already exists' });
+  it('409 from sign-up keeps the server message and code', async () => {
+    reply = () => json(409, { code: 'USER_ALREADY_EXISTS', message: 'An account with this email already exists' });
     const error = await failure(() => api.signUp({ email: 'a@example.com', password: 'pw' }));
     expect([error.status, error.endpoint, error.message]).toEqual([
       409,
       'sign-up',
       'An account with this email already exists',
     ]);
+    // A guest's retry tells "already signed up" by this (#484).
+    expect(error.code).toBe('USER_ALREADY_EXISTS');
   });
 
   it('429 is a rate limit, whatever the body', async () => {

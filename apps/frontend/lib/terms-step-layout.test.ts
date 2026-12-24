@@ -12,11 +12,11 @@ const layout = read('app/_layout.tsx');
 /** The elements that decide what covers what, in the order they appear. */
 const mounts = (source: string) =>
   source.match(
-    /<\/?(?:RouteAuthProvider|GestureHandlerRootView|UnderCover|AuthGate|TermsStepHost|ToastStack|AuthSheet)\b/g,
+    /<\/?(?:AuthProvider|GestureHandlerRootView|UnderCover|AuthGate|TermsStepHost|ToastStack|AuthSheet)\b/g,
   );
 
 const ORDER = [
-  '<RouteAuthProvider',
+  '<AuthProvider',
   '<GestureHandlerRootView',
   '<UnderCover',
   '<AuthGate',
@@ -26,7 +26,7 @@ const ORDER = [
   '<ToastStack',
   '<AuthSheet',
   '</GestureHandlerRootView',
-  '</RouteAuthProvider',
+  '</AuthProvider',
 ];
 
 describe('_layout mounts the agreement step', () => {

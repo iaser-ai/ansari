@@ -556,9 +556,6 @@
     "ref": "login.forgotMessage",
     "value": "Indiquez simplement votre adresse e-mail et nous vous enverrons un lien de réinitialisation de mot de passe qui vous permettra d'en choisir un nouveau."
   },
-  "auth:guestFailed": {
-    "source": "draft"
-  },
   "auth:lastName": {
     "source": "legacy",
     "ref": "register.lastName",
@@ -572,10 +569,6 @@
   },
   "auth:newPassword": {
     "source": "draft"
-  },
-  "auth:orContinueAsGuest": {
-    "source": "draft",
-    "note": "joined from login.guestLogin: write the joining words"
   },
   "auth:orContinueWithEmail": {
     "source": "draft"
@@ -759,6 +752,9 @@
     "source": "draft"
   },
   "chat:loadRetry": {
+    "source": "draft"
+  },
+  "chat:logInToSee": {
     "source": "draft"
   },
   "chat:notDelivered": {

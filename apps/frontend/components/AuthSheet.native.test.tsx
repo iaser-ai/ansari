@@ -89,7 +89,6 @@ vi.mock('@/components/Sheet', () => ({
 const auth = vi.hoisted(() => ({
   login: vi.fn(async () => {}),
   register: vi.fn(async () => {}),
-  loginAsGuest: vi.fn(async () => {}),
   submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }));

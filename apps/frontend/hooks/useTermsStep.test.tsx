@@ -365,18 +365,17 @@ describe('I agree', () => {
     expect(mounted).toEqual(['first']);
   });
 
-  it('a dead session signs out to the guest, which is asked in its turn; nobody is told of a failure', async () => {
+  it('a dead session signs out, and nobody is told of a failure', async () => {
     replies[POST] = [json({ detail: 'Failed' }, 500), json({ detail: 'expired' }, 401)];
     await open();
     await tap();
     // The second failure would close the step and say so, were the session alive.
-    replies[TOKEN] = [json({ message: 'no session' }, 401), json({ token: 'jwt-guest' })];
+    replies[TOKEN] = [json({ message: 'no session' }, 401)];
     await tap();
     await pass();
-    expect(mounted).toEqual(['first', 'guest']);
-    expect(auth.isGuest).toBe(true);
+    expect(mounted).toEqual(['first']);
+    expect(auth.status).toBe('signedOut');
     expect(onGaveUp).not.toHaveBeenCalled();
-    expect(step).toMatchObject({ needed: true, failed: false });
     expect(sent(POST)).toHaveLength(2);
   });
 
@@ -455,13 +454,14 @@ describe('when the account changes', () => {
   const logOut = () => during(() => void auth.logout());
   const logIn = () => during(() => void auth.login('a@b.c', 'password'));
 
-  it('log out while busy: a late success clears nothing for the guest', async () => {
+  it('log out while busy: a late success clears nothing for the next account', async () => {
     const answer = held(json(AGREED));
     replies[POST] = [answer.reply];
     await open();
     await tap();
     await logOut();
-    expect(mounted).toEqual(['first', 'guest']);
+    await logIn();
+    expect(mounted).toEqual(['first', 'second']);
     expect(step).toMatchObject({ needed: true, busy: false });
     answer.release();
     await pass();

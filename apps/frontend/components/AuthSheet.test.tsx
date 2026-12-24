@@ -69,10 +69,9 @@ vi.mock('@/components/Sheet', () => ({
 
 const login = vi.fn(async () => {});
 const register = vi.fn(async () => {});
-const loginAsGuest = vi.fn(async () => {});
 const submitProviderToken = vi.fn(async () => {});
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ login, register, loginAsGuest, submitProviderToken }),
+  useAuth: () => ({ login, register, submitProviderToken }),
 }));
 // The provider modules are covered by their own suites; here only which
 // buttons the card offers on a plain-http page (AuthSheet.providers.test.tsx
@@ -217,11 +216,10 @@ describe('AuthSheet (issue #245)', () => {
     expect(mode).toBe('login');
   });
 
-  it('continues as a guest and puts the sheet away', async () => {
+  it('offers no guest: the app is open without an account (#484)', () => {
     raise('login');
-    fireEvent.click(screen.getByTestId('auth-guest'));
-    await waitFor(() => expect(mode).toBeNull());
-    expect(loginAsGuest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('auth-guest')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/guest/i);
   });
 
   it('closes from its own close control', () => {

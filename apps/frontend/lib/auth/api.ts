@@ -102,17 +102,21 @@ export class AuthError extends Error {
   readonly status: number;
   readonly endpoint: AuthEndpoint;
   readonly copy?: AuthCopy;
+  /** The server's own code, on an email call it answered. Never shown. */
+  readonly code?: string;
   constructor(
     message: string,
     status: number,
     endpoint: AuthEndpoint,
     cause?: unknown,
     copy?: AuthCopy,
+    code?: string,
   ) {
     super(message, cause === undefined ? undefined : { cause });
     this.status = status;
     this.endpoint = endpoint;
     if (copy) this.copy = copy;
+    if (code) this.code = code;
   }
 }
 
@@ -177,6 +181,11 @@ export const SERVER_COPY: readonly { code: string; message: string; key: AuthCop
 
 function fixedError(key: FixedKey, status: number, endpoint: AuthEndpoint, cause?: unknown): AuthError {
   return new AuthError(FIXED[key], status, endpoint, cause, { key });
+}
+
+/** The failure a call ends in when it is given up without an answer. */
+export function noAnswerError(endpoint: AuthEndpoint): AuthError {
+  return fixedError('auth:unreachable', 0, endpoint);
 }
 
 const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
@@ -296,7 +305,7 @@ function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey)
     if (message === undefined) return fixedError(fallback, error.status, endpoint);
     const code = errorCode(error.data);
     const known = SERVER_COPY.find((entry) => entry.code === code && entry.message === message);
-    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key });
+    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key }, code);
   }
   // No response (fetch threw) or a body of the wrong shape (ZodError,
   // ResponseParseError): nothing the account did, so status 0.

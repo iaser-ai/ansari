@@ -218,7 +218,7 @@ export function Sidebar({
   const activeConversationId = typeof id === 'string' ? id : undefined;
   const activeTitle = typeof q === 'string' ? q : undefined;
   const queryClient = useQueryClient();
-  const { status, session, isGuest, logout } = useAuth();
+  const { status, session, isGuest, resuming, logout } = useAuth();
   // A guest is signed in to a throwaway account, so the rail offers the
   // "keep your questions" sign-in upsell, exactly as for a signed-out app —
   // not a name and a "log out".
@@ -236,7 +236,13 @@ export function Sidebar({
   // row, because two rows open at once is a list that has come apart.
   const [revealed, setRevealed] = useState<string | null>(null);
 
-  const conversationsQuery = useListConversations();
+  // Read only with a session: without one there is nothing to list, and the
+  // request would be refused (#484).
+  const conversationsQuery = useListConversations(undefined, {
+    query: { enabled: session !== null },
+  });
+  // A returning guest's list is on its way, so it is not called empty yet.
+  const listPending = conversationsQuery.isLoading || (!session && resuming);
   const deleteConversation = useDeleteConversation({
     mutation: {
       onSuccess: () =>
@@ -254,6 +260,7 @@ export function Sidebar({
   const conversations = useMemo(() => {
     const all = [...(conversationsQuery.data ?? [])];
     if (
+      session &&
       activeConversationId &&
       activeTitle &&
       !all.some((conversation) => conversation.id === activeConversationId)
@@ -274,7 +281,7 @@ export function Sidebar({
         conversation.title.toLowerCase().includes(needle) ||
         conversation.preview.toLowerCase().includes(needle),
     );
-  }, [conversationsQuery.data, query, activeConversationId, activeTitle]);
+  }, [conversationsQuery.data, query, session, activeConversationId, activeTitle]);
 
   const confirmDelete = (conversation: Conversation) => {
     tapHaptic();
@@ -302,8 +309,7 @@ export function Sidebar({
   const signOut = async () => {
     onNavigate?.();
     // Home first: an account-owned thread left mounted would refetch under
-    // the new (signed-out / guest) principal and drop to its load-error
-    // screen. `logout()` clears the query cache, so nothing stale survives.
+    // no session and turn into its "log in" state. `logout()` clears the query cache, so nothing stale survives.
     router.replace('/');
     await logout();
   };
@@ -763,7 +769,7 @@ export function Sidebar({
               {railSectionLabel(query)}
             </Text>
 
-            {conversationsQuery.isLoading ? (
+            {listPending ? (
               // A first load only — `isLoading` is false the moment
               // there is data, so a background refresh never blanks a
               // list the reader is already looking down.
