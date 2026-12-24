@@ -3,10 +3,11 @@
 Issue #484. The owner ruled on 2026-12-24 that this ships before the new app launches (web first,
 then phones).
 
-**Seven choices belong to the owner.** They are D1 to D7 under *Open Questions*, each with a
-recommendation. The rest of this spec is written as if every recommendation were accepted, and
-marks where a choice shapes the text (for example "(D2)"). A different answer changes those places.
-The owner's answers are written into this spec before planning starts.
+**Seven choices belonged to the owner**, D1 to D7 under *Open Questions*. The owner decided them on
+2026-12-24 (ruling main-12): every recommendation was accepted except D3, where guests **are** asked.
+The rest of this spec follows the decisions, and
+marks where one shapes the text (for example "(D2)"). Asking guests raises five points that the plan
+settles for the owner; they are listed under D3.
 
 ## Problem Statement
 
@@ -40,10 +41,11 @@ bound by terms they were never shown.
 
 ## Desired State
 
-**For a person.** After signing in to the new app by any route, or opening it already signed in,
+**For a person.** On opening the new app, as a guest or signed in, and after signing in by any route,
 someone who has not agreed to the current terms sees one step that covers the app: a short card with
 a sentence linking to the terms and the Privacy Policy, an "I agree" button, and a way to log out. Agreeing removes the step, and that account is not asked again, on any
-device, until the terms version changes. Guests are not asked (D3).
+device, until the terms version changes. Guests are asked like everyone else (D3). A guest account
+belongs to one device, so its agreement does too.
 
 **For Ansari.** One row per account per version says which terms version was agreed to, when, and
 from which client.
@@ -125,10 +127,12 @@ covers them; no new limit is added.
 
 ### The step in the app
 
-**When it is checked.** For a signed-in account that is not a guest, the app asks for the status:
+**When it is checked.** For every account, guests included (D3), the app asks for the status:
 
 - when a stored session is restored at start;
 - after every sign-in or sign-up: email, Google or Apple;
+- whenever the app starts using a guest account: a new one it has just made, or the device's stored
+  one, including the return to it after a log-out or an account deletion;
 - when the app returns to the front, if the last answer was not `accepted: true`.
 
 Both requests give up after 10 seconds. The app's transport has no timeout of its own.
@@ -159,8 +163,8 @@ outside do nothing. Keyboard and screen-reader focus stay inside it. Labels foll
 language and direction.
 
 **What is behind it (D2).** The app stays mounted and loads normally, covered and unreachable. A
-question typed before signing in is still there afterwards. Between signing in and the answer, the
-app is briefly usable. That is accepted, because the server enforces nothing.
+question typed before signing in is still there afterwards. Until the answer arrives, at start or
+after signing in, the app is briefly usable. That is accepted, because the server enforces nothing.
 
 **Where it is not shown.** On `/terms` and `/privacy`, so the card's links can be read; and on the public pages (a shared thread, forgotten and reset password,
 `/delete-account`). It returns when the person moves to any other screen.
@@ -179,9 +183,10 @@ app is briefly usable. That is accepted, because the server enforces nothing.
     closes with nothing recorded, and the person is asked once the app carries the new text. If the
     version still matches, or the read fails, it counts as a failed try.
   - Any other answer counts as a failed try.
-- *Log out*: the existing log-out, available even while "I agree" is busy. The device returns to its
-  guest. Logging out records nothing itself, but an "I agree" already sent may still be recorded.
-- *Delete account*: goes to `/delete-account`, which works as today.
+- *Log out* (signed-in accounts; a guest's second button is settled in the plan): the existing log-out, available even while "I agree" is busy. The device returns to its
+  guest, which is asked in its turn if it has not agreed. Logging out records nothing itself, but an
+  "I agree" already sent may still be recorded.
+- *Delete account* (whether a guest sees it is settled in the plan): goes to `/delete-account`, which works as today.
 
 An answer that arrives after the account has changed (logged out, or signed in as someone else) is
 dropped. It neither shows nor clears a step for the new account. A routine token refresh is not a
@@ -204,13 +209,13 @@ phone app asks once it has been updated; a web page asks after its next load.
 - The sentence also covers being 18 or older, which the terms already require, and the Privacy
   Policy. The row stores the terms version only. A change to the Privacy Policy alone asks nobody
   again; which policy was in force at `accepted_at` is known from the repository's history.
-- The new app does not knowingly let a signed-in person continue without agreeing. It is not a
+- The new app does not knowingly let a person continue without agreeing, guest or signed in. It is not a
   barrier: an unreadable status opens the app, and the API refuses nobody.
 - **The server does not enforce agreement.** Before it could, all of these would have to be true:
   1. `legacy/frontend-web` is retired (#305).
   2. Released mobile versions without the step are retired or refused.
   3. Every supported version of the new app carries the current terms text, or can fetch it.
-  4. There is a rule, and a reliable server-side mark, for accounts that never see the step: guests,
+  4. There is a rule, and a reliable server-side mark, for accounts that never see the step:
      WhatsApp accounts, and system and API-client accounts.
   5. The status, acceptance, log-out and deletion routes stay open to someone who has not agreed.
 
@@ -239,12 +244,17 @@ Server:
 App:
 
 - [ ] The step appears for an account that has not agreed after email sign-up, email sign-in, Google,
-      Apple, and a restored session. It does not appear for a guest or an account that has agreed.
+      Apple, and a restored session. It does not appear for an account that has agreed.
+- [ ] The step appears for a new guest, a restored guest and a guest returned to after log-out, when
+      that guest has not agreed, and for none of them once it has.
+- [ ] An account named "Welcome Guest" is asked like any other.
+- [ ] A visitor opening a shared conversation or a password-reset page sees no card, and no guest
+      account is made for them, as today.
 - [ ] Agreeing removes the step, and it does not return after a restart or on a second device.
 - [ ] A row made from the app holds `askansari-web`, `askansari-ios` or `askansari-android` to match
       the platform. No other `apps/api` request gains the header.
-- [ ] Log out from the step without agreeing returns to the guest and writes no row. Signing in again
-      shows the step.
+- [ ] Log out from the step without agreeing returns to the guest and writes no row for the account.
+      Signing in to it again shows the step.
 - [ ] Escape, Android back, swipe and outside taps do not dismiss it, and keyboard focus cannot reach
       the app behind it.
 - [ ] A question typed before signing in is still in the composer after agreeing.
@@ -337,7 +347,10 @@ The `preferences` table already exists.
 
 ## Open Questions
 
-### Critical: the owner's decisions, needed at spec approval
+### Critical: the owner's decisions (all decided, ruling main-12)
+
+Each keeps its recommendation as written before the ruling. D1, D2 and D4 to D7 were accepted as
+recommended, as was a change to the Privacy Policy alone asking nobody again.
 
 **D1. When an account is deleted, are its acceptance rows deleted or kept?**
 Recommendation: **deleted with the account.** Deletion removes the email from both databases, so a
@@ -352,11 +365,19 @@ Recommendation: **the app loads, fully covered and unreachable** (Approach 1). T
 Approach 2, at the costs listed there.
 
 **D3. Are guests asked?** (Not in the issue's list; found while writing this.)
-Recommendation: **no.** The issue asks for the step after signing up or signing in. Asking guests
-would put the card in front of every first-time visitor before their first question. The
-consequence is that guest use stays unrecorded. A guest who later makes an account is asked then.
-One more consequence: the app also recognises a guest by the name "Welcome Guest", so a real account
-with exactly that name would not be asked. Accepting D3 accepts that.
+**Decided: yes.** The recommendation was no, so that a first-time visitor could ask a question before
+seeing the card. The owner chose to ask everyone, so guest use is recorded too. The app recognises a
+guest partly by the name "Welcome Guest"; that no longer decides who is asked, only which buttons
+the card shows.
+
+The plan settles these, each with a recommendation for the owner:
+
+1. The guest card's second button, what it opens, and how the card and the sign-in sheet sit together.
+2. What a guest who has agreed sees after signing up or logging in, since the record is per account.
+3. When the first card appears for a new visitor, and what happens if making the guest is slow or
+   fails.
+4. Whether a guest sees "Delete account".
+5. Shared-conversation links stay readable without the card, as *Where it is not shown* says.
 
 **D4. Does the step also offer account deletion?** (An addition to the issue's design.)
 Recommendation: **yes, as a quiet link.** The step covers the rail, which holds the only in-app way
@@ -391,7 +412,7 @@ Square brackets mark links. The same wording works for a first agreement and for
 
 ### Important
 
-None open.
+The five guest points under D3, settled in the plan.
 
 ### Nice-to-know
 
@@ -415,7 +436,8 @@ cases, which need separate connections to a real Postgres):
 
 Functional, app:
 
-9. Each way of arriving, for an account that has and has not agreed; and a guest.
+9. Each way of arriving, for an account that has and has not agreed; and for a guest that is new,
+   restored, or returned to after a log-out or a deletion.
 10. Agree; one failure then success; two failures; no answer; an expired JWT; a dead session; a 409
     with each outcome of the second read; a double tap; log out while busy.
 11. Log out from the step, then sign in as a different account that has agreed.
@@ -438,7 +460,7 @@ Non-functional:
 | The code deploys before its migration (as in #165) | Medium | Medium | Migration first, stated in the PR; the architect is told before `DEPLOYED_THROUGH` moves; the app opens when the status fails |
 | A version mismatch silently stops the step from appearing | Low | High | A test ties the app's text and date to the server constant; the pre-merge run shows the step appearing |
 | The step traps someone (outage, small screen, focus) | Low | High | Log out always works; a second failed try closes the step; tested on small screens, mobile Safari and by keyboard |
-| Launch puts the step in front of every existing account at once | High | Low | Intended; one short request per start, and one insert per person |
+| Launch puts the step in front of every existing account, and of every new visitor before a first question | High | Medium | The owner's choice (D3); the card is short; one short request per start, and one insert per person |
 | Clash with other work on the sign-in shell | Medium | Medium | Files listed in the plan and agreed with the app architect before building |
 | Readers of the record assume it is enforced | Low | Medium | This spec and `arch.md` say it is recorded, not enforced |
 

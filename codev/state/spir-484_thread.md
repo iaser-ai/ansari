@@ -25,3 +25,7 @@
   sentence linking the terms and the Privacy Policy, "I agree", log out, contact line) instead of
   the full terms on the step. The spec's step, D7 and criteria are revised to it. The sentence also
   covers being 18 or older and the Privacy Policy; the row still stores the terms version only.
+- Ruling main-12, 2026-12-24: the spec is approved (card version) with one change. Guests are asked
+  too (D3); the other six went as recommended. The spec is updated wherever D3 shaped it. Five guest
+  points go to the plan. `lib/auth/context.tsx` is not edited without telling the architect, because
+  #535 changes how sessions and the guest start there.
