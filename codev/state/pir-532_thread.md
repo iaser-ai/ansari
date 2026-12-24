@@ -38,3 +38,10 @@
 - Checked with dummy ids, Google and Apple each. Desktop Chrome: window closed, window blocked. iPhone Safari in the Simulator: tab closed. Close was checked while waiting for Google, in Chrome.
 - Not checked: Safari on the Mac, which needs a setting only the owner can turn on; Google's final button, which needs a real client id.
 - Each of 11 guards was removed in turn; a test failed every time.
+
+## 2026-12-24, the iOS app in the Simulator
+
+- A release build with dummy ids. The native buttons are unchanged: 50 px, Apple first.
+- Google cancelled at the system prompt, and closed on Google's page: the sheet is free each time, with no message.
+- Apple, on a Simulator with no Apple Account: the system asks to sign in to one. Closing that frees the sheet. A real Apple sheet, and its cancel, need a device or an account.
+- `expo run:ios` asks for a signing certificate even for the Simulator when Sign in with Apple is on. `xcodebuild` with an ad-hoc signature works.
