@@ -1466,6 +1466,54 @@ describe('sign-in, sign-up and sign-out', () => {
  * guest → register flow on one device). Without the `queryClient.clear()` in
  * `applySession`, both assertions below fail — the seeded data survives.
  */
+describe('a slow log-out', () => {
+  const AMINA_LOGS_IN = () => authApi.login('amina@example.com', 'password');
+  /** Logs out of the stored account; the answer comes when the test says so. */
+  async function startLogout() {
+    device.session = real();
+    await mount();
+    const answer = deferred<void>();
+    signOut.mockImplementationOnce(() => answer.promise);
+    let done!: Promise<void>;
+    act(() => void (done = authApi.logout()));
+    return () => act(async () => (answer.resolve(), await done));
+  }
+
+  it('a log-in that lands first stays, on screen and in storage', async () => {
+    const answered = await startLogout();
+    await act(AMINA_LOGS_IN);
+    holds(AMINA);
+    await answered();
+    holds(AMINA);
+    expect(authApi.status).toBe('signedIn');
+  });
+
+  it('a log-in still being saved when it answers stays too', async () => {
+    const answered = await startLogout();
+    const save = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await save.promise;
+      device.session = session;
+    });
+    act(() => void AMINA_LOGS_IN());
+    await settle();
+    const out = answered();
+    save.resolve();
+    await out;
+    await settle();
+    holds(AMINA);
+    expect(authApi.status).toBe('signedIn');
+  });
+
+  it('a refresh in that time does not keep the account signed in', async () => {
+    const answered = await startLogout();
+    await act(() => authApi.checkSession());
+    expect(authApi.session?.accessToken).toBe('jwt-for-real-session');
+    await answered();
+    await staysSignedOut();
+  });
+});
+
 describe('AuthProvider clears the query cache on principal transitions', () => {
   it('signing in as a real account wipes the guest cache', async () => {
     const queryClient = new QueryClient();

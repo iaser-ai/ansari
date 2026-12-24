@@ -550,8 +550,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // it never throws.
       void clearGoogleAccount();
     }
+    // A log-in that landed while the sign-out was in the air is kept. (A
+    // refresh in that time renews the JWT and keeps the session token.)
+    const held = sessionRef.current;
+    if (held && held.sessionToken !== current?.sessionToken) return;
     sessionRef.current = null;
     await inOrder(async () => {
+      if (sessionRef.current) return;
       await clearSession();
       applySession(null);
     });
