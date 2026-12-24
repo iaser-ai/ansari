@@ -5,26 +5,29 @@ phase: implement
 plan_phases:
   - id: event_scrub
     title: 'The event allowlist: scrub, route pattern, limits, configuration'
-    status: in_progress
+    status: complete
   - id: web_reporting
     title: 'Web reporting: early listeners, the SDK in its own file, ErrorBoundary'
-    status: pending
+    status: in_progress
   - id: web_image
     title: 'Web image: guard, debug ids, upload stage, deleted maps'
     status: pending
   - id: web_proof
     title: Proof in a real browser, measurements and documents
     status: pending
-current_plan_phase: event_scrub
+current_plan_phase: web_reporting
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:09:03.037Z'
-updated_at: '2026-12-24T05:36:33.463Z'
-phase_since: '2026-12-24T05:32:19.016Z'
+updated_at: '2026-12-24T05:36:39.071Z'
+phase_since: '2026-12-24T05:36:39.071Z'
+context_refreshes:
+  - boundary: plan-phase:web_reporting
+    offered_at: '2026-12-24T05:36:39.024Z'
