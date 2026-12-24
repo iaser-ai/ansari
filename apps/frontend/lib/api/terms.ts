@@ -32,8 +32,8 @@ function limited<T>(outer: AbortSignal, work: (signal: AbortSignal) => Promise<T
       reject(new Error(reason));
       inner.abort();
     };
-    const onOuterAbort = () => stop('The terms request was abandoned');
-    const timer = setTimeout(() => stop('The terms request took too long'), TERMS_REQUEST_LIMIT_MS);
+    const onOuterAbort = () => stop('terms-request:abandoned');
+    const timer = setTimeout(() => stop('terms-request:timeout'), TERMS_REQUEST_LIMIT_MS);
     if (outer.aborted) {
       onOuterAbort();
       return;
