@@ -23,7 +23,7 @@ export function matching(value: unknown, shape: RegExp): string | undefined {
 }
 
 /** Type names that do not end in `Error` or `Exception`. */
-const KNOWN_NAMES = new Set(['UnhandledRejection', 'ErrorEvent', 'C++ Exception', 'Fatal error']);
+const KNOWN_NAMES = new Set(['UnhandledRejection', 'ErrorEvent', 'C++ Exception']);
 const NAME = /^(?=.{1,64}$)[A-Za-z][A-Za-z0-9]*(?:Error|Exception)$|^(?:Error|Exception)$/;
 /** A POSIX signal or a Mach exception: a native crash. */
 const CRASH_NAME = /^(?:SIG[A-Z]{2,8}|EXC_[A-Z_]{2,32})$/;

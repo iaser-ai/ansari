@@ -41,7 +41,7 @@ describe('resolveConfig', () => {
 });
 
 describe('webRelease', () => {
-  it.each([undefined, '', '  ', 'main', '012345', '${{RAILWAY_GIT_COMMIT_SHA}}', 'g'.repeat(40)])(
+  it.each([undefined, '', '  ', 'main', '012345', '${{UNEXPANDED_REFERENCE}}', 'g'.repeat(40)])(
     'leaves out a commit that is not one: %j',
     (commit) => expect(webRelease('4.0.0', commit)).toBe('ansari-web@4.0.0'),
   );
