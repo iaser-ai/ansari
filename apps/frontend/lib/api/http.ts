@@ -14,7 +14,8 @@ import { handleUnauthorized } from '@/lib/api/auth-bridge';
  *
  * A caller that has aborted gets neither the refresh nor the retry. The token is
  * read when a request is sent, so a retry for someone who has since logged out
- * would carry the NEXT account's token (#484).
+ * would carry the NEXT account's token (#484). So a 401 on an aborted request does
+ * not lead to the sign-out either; the next request that is not aborted does.
  *
  * Any other error (including a ZodError thrown by a caller's `.parse()`)
  * propagates unchanged so react-query surfaces it as an error state.

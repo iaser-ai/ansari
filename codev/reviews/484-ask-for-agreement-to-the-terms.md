@@ -115,6 +115,49 @@ Every round ran all three reviewers, with no `CONSULT_ERROR`. The implement phas
 
 The race test was replaced after these reviews ran.
 
+### The architect's integration review, at be93fe84
+
+Three lanes (`consult --type integration`): Codex APPROVE, Gemini APPROVE, Claude COMMENT. Security and the app
+architect read their parts: no blocker. Each finding below was checked against the code by the main architect.
+
+#### To do in this PR, with the merge of develop
+
+1. **Journal idx check (Claude lane; holds).** `migration-schema-parity.test.ts` compares tags only. Nothing fails on a
+   duplicate or skipped `idx`, and #524 renumbers by hand after this merge. Add to "migration files":
+   the journal's `idx` values are 0..n-1 in order. See it fail on a duplicated idx, then restore.
+2. **What deploying before the table costs (Claude lane; holds in substance).** RELEASE.md says the app "asks nobody and
+   works as before". True for people, but each status read then answers 500, reported to Sentry, and the query retries.
+   Say in RELEASE.md's #484 section and the PR's "Before merging" how many reports one visit makes (count it from the
+   retry rule in `app/_layout.tsx`, do not take the lane's "three" on trust), so the order is not read as optional.
+3. **`apiFetch` comment (Claude lane; holds).** The new guard also means a 401 on an aborted request no longer leads to
+   the sign-out path. Harmless today (only `terms.ts` passes a signal). One sentence in the doc comment.
+4. **`constants/legal.ts` header (Claude and Gemini lanes; holds).** `apps/repo-scans` imports it and hashes only that
+   file for typecheck: say "keep this file import-free" there, as `version.ts` already does.
+5. **`0012` is skipped for good** once #524 takes 0014. One line in RELEASE.md's migration paragraph.
+
+#### Answered, no change here
+
+- **`lib/termsCover.ts` is one boolean, and `Sheet.tsx` imports a #484-named module (Claude lane).** True as code. But
+  the spec (line 301) puts #483's screen BEFORE this step, not over it, so no second cover exists or is planned. Changing
+  the store now would reopen the walks on four platforms. Whoever adds a second cover makes it a set of layers and gives
+  it a neutral name; noted for #483.
+- **`let mounts` instead of `useId()`, and the `holding` expression (Claude lane).** Style; the builder's choice.
+- **`DEPLOYED_THROUGH` moves with the migration, so the two parity cases are the same until the next migration.** Known
+  and agreed at plan review (arch-critical: an assertion, not proof).
+- **No signal for a terms-version skew across a deploy; `limited()` could move into `http.ts`.** Follow-ups, not now.
+
+#### Not confirmable before the merge (owner's ruling main-15)
+
+VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: on staging, before the release.
+
+#### What was done
+
+1. **Addressed**: the parity test holds `idx` to 0..n-1. It was seen to fail on a repeated and on a skipped `idx`, and passes restored.
+2. **Addressed**: a visit makes three failing requests and three error lines, and three more on each return to the front. Sentry gets fewer: `apps/api` sends at most one event a minute per route from each instance. `RELEASE.md` and the PR give these figures.
+3. **Addressed**: the doc comment says so.
+4. **Addressed**: the header of `constants/legal.ts` says to keep the file import-free.
+5. **Addressed**: `RELEASE.md` says `0005` and `0012` are skipped for good.
+
 ## Lessons Learned
 
 ### What Went Well

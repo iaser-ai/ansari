@@ -430,6 +430,8 @@ scratch copy of `apps/api/db` and `apps/api/drizzle`:
 2. Generate. Review the SQL: it holds only the intended change and names nothing legacy.
 3. Copy only the new SQL file, the journal and the new snapshot into the repository, never the legacy
    definitions. If the file takes another number, rename its journal tag with it.
+   The journal's `idx` still runs on without a gap. File numbers may have gaps: `0005` and `0012` are
+   skipped for good.
 4. In the scratch copy, restore the real schema files and generate once more. That output is
    exactly the contract migration's drops (`tokens` and the three columns). Discard it.
 
@@ -706,7 +708,11 @@ that carries it. It only adds a table, so the code already running is unaffected
    It lists five columns, the unique constraint on `(user_id, terms_version)`, and the foreign key to
    `users` with `ON DELETE CASCADE`. `Did not find any relation` means stop: do not deploy.
 3. **Deploy** `backend`, then the frontend (staging: merge the PR). If they arrive in the other order,
-   or the table is missing, the app cannot read the status, asks nobody and works as before.
+   or the table is missing, the app cannot read the status, asks nobody and works as before. **That
+   does not make the order optional.** Without the table every status check answers 500: one try and
+   two retries, so three failed requests and three error lines per visit, and three more each time
+   the app returns to the front. Sentry gets at most one event a minute from each `backend` instance
+   for the route, for as long as anyone uses the app. Nobody's agreement is recorded meanwhile.
 
 **Rollback:** redeploy the previous commit. The table stays, with its rows, and the previous code
 never reads it; do not drop it. While the previous frontend runs nobody is asked and nothing is

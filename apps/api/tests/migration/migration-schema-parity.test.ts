@@ -120,6 +120,12 @@ describe('migration files', () => {
     expect(files).toEqual(journal.map((e) => e.tag).sort());
   });
 
+  // drizzle-kit numbers them itself; a migration renumbered by hand can repeat
+  // or skip one, which the comparison of names above does not see.
+  it('journal idx values run from 0 in order', () => {
+    expect(journal.map((e) => e.idx)).toEqual(journal.map((_, i) => i));
+  });
+
   it('the deployed migration is in the journal', () => {
     expect(journal.map((e) => e.tag)).toContain(DEPLOYED_THROUGH);
   });
