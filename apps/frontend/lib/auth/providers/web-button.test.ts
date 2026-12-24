@@ -5,6 +5,7 @@ import {
   GIS_SCALE,
   gisScale,
   gisWidth,
+  labelScale,
   WEB_BUTTON_HEIGHT,
   WEB_BUTTONS_MAX_WIDTH,
 } from './web-button';
@@ -37,5 +38,11 @@ describe('the shared web button size', () => {
   it('before anything is measured, the full scale', () => {
     expect(gisScale(0, 0)).toBe(GIS_SCALE);
     expect(gisScale(280, 0)).toBe(GIS_SCALE);
+  });
+
+  it("Apple's label keeps its size where it fits, and shrinks to leave Apple's margin where it does not", () => {
+    expect(labelScale(348, 220)).toBe(1);
+    expect(278 * (1 - 0.16)).toBeCloseTo(290 * labelScale(278, 290));
+    expect(labelScale(0, 0)).toBe(1);
   });
 });

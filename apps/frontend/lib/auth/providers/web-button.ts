@@ -38,3 +38,12 @@ export function gisScale(available: number, drawn: number): number {
   if (available <= 0 || drawn <= 0) return GIS_SCALE;
   return Math.min(GIS_SCALE, available / drawn);
 }
+
+/** The room a label leaves on each side of a button: Apple's 8% of its width. */
+const LABEL_MARGIN = 0.08;
+
+/** The scale at which a label `needed` wide fits a button `room` wide. */
+export function labelScale(room: number, needed: number): number {
+  if (room <= 0 || needed <= 0) return 1;
+  return Math.min(1, (room * (1 - 2 * LABEL_MARGIN)) / needed);
+}

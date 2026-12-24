@@ -35,6 +35,7 @@ import { prepareAppleSignIn, startAppleSignIn } from '@/lib/auth/providers/apple
 import { googleSignIn } from '@/lib/auth/providers/google';
 import {
   APPLE_WEB_LABEL_SIZE,
+  labelScale,
   WEB_BUTTON_HEIGHT,
   WEB_BUTTONS_MAX_WIDTH,
 } from '@/lib/auth/providers/web-button';
@@ -135,6 +136,11 @@ function ProviderButton({
         ? { fill: '#131314', rim: '#8E918F', ink: '#E3E3E3' }
         : { fill: '#FFFFFF', rim: '#747775', ink: '#1F1F1F' };
   const label = t('auth:continueWith', { provider });
+  // On the web the label is larger, and some languages' does not fit a narrow
+  // phone. It stays on one line and is scaled to fit, as Google's button is.
+  const [room, setRoom] = useState(0);
+  const [needed, setNeeded] = useState(0);
+  const fit = labelScale(room, needed);
   return (
     <PressableScale
       onPress={onPress}
@@ -143,6 +149,7 @@ function ProviderButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled, busy }}
       testID={`auth-${provider.toLowerCase()}`}
+      onLayout={WEB ? (event) => setRoom(event.nativeEvent.layout.width) : undefined}
       style={(state) => [
         styles.provider,
         {
@@ -159,16 +166,23 @@ function ProviderButton({
         },
       ]}
     >
-      <View style={styles.providerMark}>
-        {busy ? (
-          <ActivityIndicator size="small" color={look.ink} />
-        ) : provider === 'Apple' ? (
-          <AppleMark size={WEB ? APPLE_WEB_MARK_SIZE : 18} color={look.ink} />
-        ) : (
-          <GoogleMark size={18} />
-        )}
+      <View
+        style={[styles.providerContent, WEB && { flexShrink: 0, transform: [{ scale: fit }] }]}
+        onLayout={WEB ? (event) => setNeeded(event.nativeEvent.layout.width) : undefined}
+      >
+        <View style={styles.providerMark}>
+          {busy ? (
+            <ActivityIndicator size="small" color={look.ink} />
+          ) : provider === 'Apple' ? (
+            <AppleMark size={WEB ? APPLE_WEB_MARK_SIZE : 18} color={look.ink} />
+          ) : (
+            <GoogleMark size={18} />
+          )}
+        </View>
+        <Text numberOfLines={WEB ? 1 : undefined} style={[styles.providerText, { color: look.ink }]}>
+          {label}
+        </Text>
       </View>
-      <Text style={[styles.providerText, { color: look.ink }]}>{label}</Text>
     </PressableScale>
   );
 }
@@ -866,9 +880,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
     borderWidth: 1,
     ...rounded(RADIUS.pill),
+  },
+  providerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
   providerMark: {
     width: WEB ? APPLE_WEB_MARK_SIZE + 2 : 20,
