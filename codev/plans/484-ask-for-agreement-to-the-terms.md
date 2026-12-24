@@ -479,11 +479,28 @@ written until the architect settles the order.
 
 | File (`apps/frontend/`) | Change |
 |---|---|
-| `lib/auth/context.tsx` | Startup, the held guest on public pages, and the signed-out effect call a new `resumeGuest()`. It signs in to the device's stored guest and does nothing when none is stored. Only `loginAsGuest()` creates one, and only "I agree" calls it |
-| `lib/auth/context.tsx`, continued | If `apps/auth` refuses the stored guest, `resumeGuest()` forgets it and leaves the device signed out, creating nothing |
+| `lib/auth/context.tsx` | The list below |
 | `components/Sidebar.tsx`, `lib/api/hooks.ts` | The thread list is read only with a session |
 | `app/chat/[id].tsx` | With no session: the existing "could not load" state and no request |
 | `components/AuthSheet.tsx` | "Continue as a guest" resumes a stored guest, or just closes the sheet |
+
+**Exactly what changes in `context.tsx`:**
+
+| Today | Change |
+|---|---|
+| `loginAsGuest()` signs in to the stored guest, or creates one | Split. New `resumeGuest()`: signs in to the stored guest and never creates; answers `resumed`, `none` or `failed`. `loginAsGuest()` keeps its behaviour, and only "I agree" calls it. Both share the one in-flight attempt |
+| A 401 on the stored guest creates a new one | In `resumeGuest()` it calls the existing `clearGuestCredentials()` and answers `none`. In `loginAsGuest()` it still creates one |
+| Startup effect calls `loginAsGuest()` | Calls `resumeGuest()`. On `none` or `failed` the app is `signedOut` |
+| Startup on a public page holds the guest and stays `loading` | The same with `resumeGuest()` |
+| The effect that runs when a public page is left calls `loginAsGuest()` | Calls `resumeGuest()` |
+| The "never stay tokenless" effect calls `loginAsGuest()` on every sign-out | Calls `resumeGuest()`. `signedOut` becomes a state the app stays in |
+| `useAuth()` | Gains `resumeGuest`. Nothing is removed |
+
+**Not touched:** `startSession`, `applySession`, `refresh`, `login`, `register`, `submitProviderToken`, `logout`,
+`checkSession`, `deleteAccount`, `freshAccountToken`, the transport bridges, and `lib/auth/store.ts`.
+
+**One join to get right:** if "I agree" arrives while a resume is in flight, it waits for it and creates a guest only if
+the answer was `none`. It never joins an attempt that cannot create and takes its failure for its own.
 
 **What this does to #535.** Its rule "nobody is left without a session" becomes "a stored guest is resumed; otherwise
 the app stays signed out". The automatic guest can then no longer create an account, so its rules about dropped sign-ups
@@ -497,7 +514,7 @@ session change to the new rule. This is the one suite whose existing expectation
 | File (`apps/frontend/`) | Change |
 |---|---|
 | `lib/askGate.ts` | new store: at most one pending question, and `mayAsk(question)`, which answers `send` or `keep` |
-| `app/index.tsx`, `app/chat/[id].tsx` | Every way of asking waits for `mayAsk` before its exit animation and its request. On `keep` the question goes back to the composer |
+| `components/ChatInput.tsx`, `app/index.tsx`, `app/chat/[id].tsx` | Every way of asking waits for `mayAsk` before its exit animation and its request. On `keep` the question goes back to the composer |
 | `components/TermsStep.tsx`, `hooks/useTermsStep.ts` | A signed-in account: as now. A guest or a visitor: only while a question is pending. "Not now" for these two only |
 | `locales/*/account.json`, `_provenance.json`, `review/*.md` | "Not now", if no existing string fits |
 
@@ -505,6 +522,7 @@ session change to the new rule. This is the one suite whose existing expectation
   host, above the per-account key: create the guest, record, then answer `send`. The card stays up throughout.
 - **Never the wrong account.** If any other sign-in or a log-out happens meanwhile, the recording is aborted, as now.
 - **Order.** `applySession` clears the query cache, so the thread is created only after the guest's session is in place.
+- **The composer clears itself on send today** (`components/ChatInput.tsx`). It clears only once the answer is `send`.
 - **One guest.** `loginAsGuest()` already stores the credentials before the token exchange, so a retry signs back in.
 
 ### Phase 8: Platform check and docs
@@ -513,6 +531,9 @@ The phase 5 walk again, from an empty device, on web at both widths, Safari on t
 Android app: open and leave (no rows in either database); ask, agree; ask, "Not now"; ask, log in; ask, sign up; log out;
 each failure. New screenshots. `apps/frontend/README.md`, `arch.md`, the review and the PR body are rewritten to match.
 The Android emulator needs the architect's word first.
+
+**Process:** once the architect has read this draft, `porch rollback 484 specify` sends the spec and then the plan through
+their review round and the owner's gate again.
 
 ### Risks
 

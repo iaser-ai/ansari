@@ -482,6 +482,26 @@ Non-functional:
 opens, guest creation must wait until the person decides to log in or to ask a question, and the PR does not
 merge without this.
 
+In the user's words, 2026-12-24:
+
+> the popup is displayed right after the website is launched, shouldn't guest creation be delayed until the user
+> decides whether they want to login or ask a question?
+
+and, given the flow below and the choice of doing it later with #535:
+
+> expand the scope and do it properly, code is not mergable with this ux issue
+
+### What changes in the approved decisions
+
+| Decision | Was | Becomes |
+|---|---|---|
+| D2 | The app loads covered by the card | Only for a signed-in account that has not agreed. For everyone else the app loads uncovered |
+| D3 | Guests are asked like everyone else | Still asked, before their first question is sent and not on arrival |
+| G2 | A guest who agrees and then signs up is asked again | Unchanged for that case. Someone who signs up first is asked once, as that account |
+| G3 | A new visitor's first card comes once the guest account exists | It comes when they send a question. "I agree" creates the guest |
+| Checked | For every account, at start and after sign-in | The same. With no account there is nothing to check |
+| Shown | As soon as the answer is "not accepted" | At once for a signed-in account. For a guest or a visitor, only when they send a question |
+
 ### The problem
 
 As built, every new visitor gets the card before they have seen the app. The app also creates a guest account at
@@ -516,8 +536,11 @@ every first launch, so someone who opens the site and leaves has an account in b
 
 ### When something fails
 
-- **The guest cannot be created.** The card stays with an error and can be retried. A second failure closes it with
-  a notice, and the question goes back to the composer. Without an account there is nothing to send it from.
+- **"I agree" cannot create the guest.** The card stays and says why, with the sign-in sheet's existing texts: "Too many
+  attempts. Please wait a minute and try again." for a rate limit, and "Couldn't reach Ansari. Check your connection and
+  try again." when `apps/auth` is down, the device is offline, or nothing answers in 10 seconds. It can be retried, and a second failure closes
+  it with a notice and puts the question back in the composer. Nothing is sent, because there is no account to send it from.
+- **A sign-up whose answer was lost** may leave an account nobody can reach, as it may today. The retry creates another.
 - **The guest is created but the agreement is not recorded.** The retry uses the same guest and never creates a
   second one. After a second failure the question is sent, and the next question asks again. As before, our failure
   locks nobody out.
@@ -527,9 +550,38 @@ every first launch, so someone who opens the site and leaves has an account in b
 
 ### Without an account
 
-The app opens with the greeting, suggestions, language, About, Terms and Privacy all working. The rail shows its empty
-list and offers "Log in". No request goes to `apps/api` until there is a session. An address of a single thread shows
-the screen's existing "could not load" state.
+No request goes to `apps/api` or `apps/auth` until there is a session.
+
+| Part | Shows | Fetches |
+|---|---|---|
+| Home | Greeting, suggestions, composer | Nothing. The suggestions are in the app |
+| Rail and history | The existing empty text, search, "Log in" | Nothing. Today it reads the thread list at launch |
+| Account corner | "Log in" and "Sign up", as for a guest today | Nothing |
+| Language | Works. It is saved on the device and not in an account | Nothing |
+| A question being typed | Stays in the composer. It lives in memory only, as today, so a reload loses it | Nothing |
+| About, Terms, Privacy | Work | Nothing |
+| The address of a single thread | The screen's existing "could not load" state | Nothing |
+| Shared conversations, password reset, deletion page | As today | As today, without an account |
+
+### A device that already has a guest
+
+- Its email and password are read from the device by `loadGuestCredentials()`: Keychain or Keystore on phones,
+  `localStorage` on the web. They are kept on log-out. This does not change, and nothing new is stored.
+- **At launch:** a saved session is restored with no request to `apps/auth`. If only the credentials are there, the app
+  signs in to that guest, as today.
+- **A guest who has the credentials but has not agreed is signed in at launch and sees no card.** Its history is listed.
+  The card comes when it sends a question. This happens for guests made before this release, after a version change, and
+  after a recording that failed.
+- If `apps/auth` refuses the credentials, they are forgotten and the person is a new visitor. If it cannot be reached,
+  they are kept, the app opens signed out, and sending a question tries that guest again before any card.
+
+### Phones
+
+The rules are the same on iOS and Android. Two differences:
+
+- Android's back button does what "Not now" does on this card. On the card of a signed-in account it still does nothing.
+- An iPhone can keep Keychain items when the app is deleted. A reinstalled app may therefore find its old guest and
+  resume it, as today. Clearing the browser's data makes a new visitor.
 
 ### Unchanged
 
