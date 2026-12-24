@@ -1,0 +1,15 @@
+id: bugfix-540
+title: apps-frontend-android-the-home
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-24T18:55:38.260Z'
+updated_at: '2026-12-24T18:55:38.317Z'
+phase_since: '2026-12-24T18:55:38.317Z'
