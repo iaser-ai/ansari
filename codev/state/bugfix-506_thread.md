@@ -8,3 +8,11 @@
 - **Cause.** `toCitationFields` (`lib/document-citations.ts`) hands the served text to the card unchanged, and the card sets it in a `<Text>`, which prints markup as text.
 - **Other places.** The shared-conversation page uses the same mapping, so it shows the same card. Copied and shared text lists references only, not translations, but carries the answer's prose. The prose would print the tag if the model quoted it; not seen in 14 answers.
 - **Matching.** An answer's citations are matched on title, verse, LK id and volume/page, never on the document's text.
+
+## Fix
+
+- `lib/translation-notes.ts` removes exactly `<sup foot_note=N>n</sup>` (id bare or quoted, any spacing) and closes the gap. Used for the card's passage and, through `stripInlineCitationMetadata`, for every answer's prose, so copied and shared text and shared conversations are covered. A half-written mark is held back while an answer streams.
+- Done where documents are read, not in `apps/api`, so stored conversations and existing shared links are fixed too.
+- Run over all 8,584 marks in the four translations above, as quran.com writes them and spaced out as served: none left, no word changed, no new doubled space or space before punctuation, and no flash at any cut point of a stream.
+- With the two call sites undone, five of the new tests fail.
+- Browser check on the shared-conversation page, with the recorded passage stubbed into the browser: the deployed staging build shows the tag in the card and in quoted prose; this build shows it in neither. `3 < 5 … 7 > 2` stays.
