@@ -651,6 +651,16 @@ describe('a visitor who asks', () => {
     expect(count(POST)).toBe(1);
     await pass(4_000);
     expect(at('terms-error')!.textContent).toBe('We could not record your agreement. Please try again.');
+    expect(auth.isGuest).toBe(true);
+
+    // The recording failed, not the guest: the retry records for the same one.
+    held = {};
+    const before = calls.length;
+    await click('terms-agree');
+    expect(calls.slice(before)).toEqual([POST]);
+    expect(count(SIGN_UP)).toBe(1);
+    expect(agreed).toEqual(new Set(['guest']));
+    expect(verdicts).toEqual(['send']);
   });
 
   const limit = (header?: string) => async () =>
