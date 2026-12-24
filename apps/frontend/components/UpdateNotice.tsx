@@ -109,14 +109,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     ...rounded(RADIUS.lg),
   },
+  // No fixed line heights, as in BlockingScreen.
   title: {
     fontSize: 15.5,
-    lineHeight: 22,
     fontFamily: fonts.displayMedium,
   },
   body: {
     fontSize: 13.5,
-    lineHeight: 20,
     fontFamily: fonts.body,
   },
   actions: {

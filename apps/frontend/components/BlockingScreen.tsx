@@ -93,15 +93,15 @@ const styles = StyleSheet.create({
     gap: 10,
     maxWidth: 400,
   },
+  // No fixed line heights: Android scales them less than the text, which cut
+  // the last line's descenders off at the largest text sizes.
   title: {
     fontSize: 24,
-    lineHeight: 32,
     fontFamily: fonts.display,
     textAlign: 'center',
   },
   body: {
     fontSize: 16,
-    lineHeight: 25,
     fontFamily: fonts.body,
     textAlign: 'center',
   },
