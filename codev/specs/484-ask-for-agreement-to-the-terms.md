@@ -9,8 +9,9 @@ The rest of this spec follows the decisions, and marks where one shapes the text
 Asking guests raises five points that the plan settles for the owner; they are listed under D3.
 
 > **Amended on 2026-12-24 at the user's direction, while the PR was open: see *Amendment 1* at the end.**
-> A visitor now gets neither the card nor a guest account until they ask a question. Where the text below
-> says otherwise (D2, D3, *When it is checked*, *When it is shown*, *Before agreement*), the amendment rules.
+> A visitor now gets neither the card nor a guest account until they ask a question. The clauses it replaces are
+> rewritten below where they stand; D2, D3 and the plan's G2 and G3 keep their old wording as a record, and the
+> amendment rules over them. Everything it does not name stands.
 > **Status: awaiting approval.**
 
 ## Problem Statement
@@ -45,11 +46,11 @@ bound by terms they were never shown.
 
 ## Desired State
 
-**For a person.** On opening the new app, as a guest or signed in, and after signing in by any route,
-someone who has not agreed to the current terms sees one step that covers the app: a short card with
-a sentence linking to the terms and the Privacy Policy, an "I agree" button, and a way to log out. Agreeing removes the step, and that account is not asked again, on any
-device, until the terms version changes. Guests are asked like everyone else (D3). A guest account
-belongs to one device, so its agreement does too.
+**For a person.** A signed-in account that has not agreed to the current terms sees one step that covers the app, at start
+and after signing in by any route: a short card with a sentence linking to the terms and the Privacy Policy, an "I agree"
+button, and a way to log out. A visitor or a guest sees the app first, and the card when they send a question (Amendment
+1). Agreeing removes the step, and that account is not asked again, on any device, until the terms version changes. A
+guest account belongs to one device, so its agreement does too.
 
 **For Ansari.** One row per account per version says which terms version was agreed to, when, and
 from which client.
@@ -131,12 +132,11 @@ covers them; no new limit is added.
 
 ### The step in the app
 
-**When it is checked.** For every account, guests included (D3), the app asks for the status:
+**When it is checked.** For every account, guests included, the app asks for the status:
 
 - when a stored session is restored at start;
 - after every sign-in or sign-up: email, Google or Apple;
-- whenever the app starts using a guest account: a new one it has just made, or the device's stored
-  one, including the return to it after a log-out or an account deletion;
+- whenever the app starts using a guest account, new or stored;
 - when the app returns to the front, if the last answer was not `accepted: true`.
 
 Both requests give up after 10 seconds. The app's transport has no timeout of its own.
@@ -144,7 +144,7 @@ Both requests give up after 10 seconds. The app's transport has no timeout of it
 After `accepted: true` it does not ask again until the next start or sign-in. A web tab left open
 across a version change is asked at its next load.
 
-**When it is shown.** When the answer is `accepted: false` and `current_version` is the version of
+**When it is shown.** At once for a signed-in account, and for a guest when it sends a question: when the answer is `accepted: false` and `current_version` is the version of
 the terms this build of the app carries.
 
 **What it is.** An opaque, full-screen layer over the whole app, including any drawer, menu or sheet
@@ -187,8 +187,8 @@ after signing in, the app is briefly usable. That is accepted, because the serve
     closes with nothing recorded, and the person is asked once the app carries the new text. If the
     version still matches, or the read fails, it counts as a failed try.
   - Any other answer counts as a failed try.
-- *Log out* (signed-in accounts; a guest's second button is settled in the plan): the existing log-out, available even while "I agree" is busy. The device returns to its
-  guest, which is asked in its turn if it has not agreed. Logging out records nothing itself, but an
+- *Log out* (signed-in accounts; a guest's second button is settled in the plan): the existing log-out, available even while "I agree" is busy. The device
+  is then signed out. Logging out records nothing itself, but an
   "I agree" already sent may still be recorded.
 - *Delete account* (whether a guest sees it is settled in the plan): goes to `/delete-account`, which works as today.
 
@@ -213,8 +213,10 @@ phone app asks once it has been updated; a web page asks after its next load.
 - The sentence also covers being 18 or older, which the terms already require, and the Privacy
   Policy. The row stores the terms version only. A change to the Privacy Policy alone asks nobody
   again; which policy was in force at `accepted_at` is known from the repository's history.
-- The new app does not knowingly let a person continue without agreeing, guest or signed in. It is not a
-  barrier: an unreadable status opens the app, and the API refuses nobody.
+- The new app asks before a person's first question. It is not a barrier: an unreadable status opens the app, and the API
+  refuses nobody.
+- The card of a signed-in account cannot be dismissed, but its "Log out" leaves a usable, signed-out app, whose own card
+  can be closed. So it is a request, and never a gate.
 - **The server does not enforce agreement.** Before it could, all of these would have to be true:
   1. `legacy/frontend-web` is retired (#305).
   2. Released mobile versions without the step are retired or refused.
@@ -249,17 +251,18 @@ App:
 
 - [ ] The step appears for an account that has not agreed after email sign-up, email sign-in, Google,
       Apple, and a restored session. It does not appear for an account that has agreed.
-- [ ] The step appears for a new guest, a restored guest and a guest returned to after log-out, when
-      that guest has not agreed, and for none of them once it has.
-- [ ] An account named "Welcome Guest" is asked like any other.
+- [ ] The step appears for a visitor and for a guest that has not agreed when they send a question, and never before. It
+      does not appear for a guest that has agreed.
+- [ ] An account named "Welcome Guest" is asked. (After a restart the app takes it for a guest, as it does everywhere
+      else, so it is then asked at its next question. Accepted, and tested.)
 - [ ] A visitor opening a shared conversation or a password-reset page sees no card, and no guest
       account is made for them, as today.
 - [ ] Agreeing removes the step, and it does not return after a restart or on a second device.
 - [ ] A row made from the app holds `askansari-web`, `askansari-ios` or `askansari-android` to match
       the platform. No other `apps/api` request gains the header.
-- [ ] Log out from the step without agreeing returns to the guest and writes no row for the account.
+- [ ] Log out from the step without agreeing leaves the device signed out and writes no row for the account.
       Signing in to it again shows the step.
-- [ ] Escape, Android back, swipe and outside taps do not dismiss it, and keyboard focus cannot reach
+- [ ] On a signed-in account's card, Escape, Android back, swipe and outside taps do not dismiss it, and keyboard focus cannot reach
       the app behind it.
 - [ ] A question typed before signing in is still in the composer after agreeing.
 - [ ] The card shows its parts in the order above. Its links open the terms, the Privacy Policy and an
@@ -440,8 +443,8 @@ cases, which need separate connections to a real Postgres):
 
 Functional, app:
 
-9. Each way of arriving, for an account that has and has not agreed; and for a guest that is new,
-   restored, or returned to after a log-out or a deletion.
+9. Each way of signing in, for an account that has and has not agreed; and a visitor, a new guest and a stored guest, at
+   launch and when they send a question.
 10. Agree; one failure then success; two failures; no answer; an expired JWT; a dead session; a 409
     with each outcome of the second read; a double tap; log out while busy.
 11. Log out from the step, then sign in as a different account that has agreed.
@@ -464,7 +467,7 @@ Non-functional:
 | The code deploys before its migration (as in #165) | Medium | Medium | Migration first, stated in the PR; the architect is told before `DEPLOYED_THROUGH` moves; the app opens when the status fails |
 | A version mismatch silently stops the step from appearing | Low | High | A test ties the app's text and date to the server constant; the pre-merge run shows the step appearing |
 | The step traps someone (outage, small screen, focus) | Low | High | Log out always works; a second failed try closes the step; tested on small screens, mobile Safari and by keyboard |
-| Launch puts the step in front of every existing account, and of every new visitor before a first question | High | Medium | The owner's choice (D3); the card is short; one short request per start, and one insert per person |
+| Launch puts the step in front of every existing account, and of a visitor who sends a first question | High | Medium | The owner's choice (D3); the card is short; one short request per start, and one insert per person |
 | Clash with other work on the sign-in shell | Medium | Medium | Files listed in the plan and agreed with the app architect before building |
 | Readers of the record assume it is enforced | Low | Medium | This spec and `arch.md` say it is recorded, not enforced |
 
@@ -531,7 +534,9 @@ every first launch, so someone who opens the site and leaves has an account in b
 ### The card for a visitor or a guest
 
 - "Log in" opens the sign-in sheet above the card. After signing in, that account's own check decides whether the
-  card stays. Once it is settled, the question is sent from that account.
+  card stays. Once it is settled, a question from the home screen is sent from that account.
+- **A follow-up in a guest's conversation is not sent after "Log in".** The conversation belongs to the guest. The app goes
+  home, with the question in the composer.
 - **It can be closed (A1).** This card answers something the person did, so it has a "Not now" control. Escape
   and Android's back button do the same. They return to where they were, with the question back in the composer
   and nothing created, recorded or sent.
@@ -554,13 +559,22 @@ the card because there is no session, not because of an answer.
 3. **The agreement and the question belong to the account the tap made.** Both go out only while that same guest is the
    one signed in. If it is not, nothing is recorded or sent, and the question stays in the composer.
 4. **"Log in" on the card is the person's own change of account.** The question is sent from the account they signed in
-   to there, once its own check is settled, and only if that account is still the one signed in. A sign-in that did not
-   start from the card never sends it.
-5. **The waiting question survives signing in from the card.** It is held in memory, and every way of signing in keeps
-   the page: email, Google and Apple, on phones and on the web, where both open a window of their own. Going to "Forgot
-   password" and back keeps it too. A reload loses it, as it loses any typed question.
-6. **A question waits only as long as its card.** It is dropped from waiting on "Not now", on a log-out and when the card
-   closes for any other reason, so it can never go out later from another account.
+   to there, once its own check is settled, and only if that account is still the one signed in.
+5. **Every waiting question ends in one of these ways:**
+
+   | What happens | The question |
+   |---|---|
+   | The agreement is recorded | Sent |
+   | The recording fails twice, or the server's version is not this build's | Sent |
+   | "Log in" from the card, once that account's check is settled | Sent, unless it was a follow-up (above) |
+   | The person reads the Terms or the Privacy Policy | Waits. Back on the screen it was asked from, the card is there again |
+   | "Not now", Escape or Android back | Not sent. It is in the composer |
+   | A log-out, a sign-in that did not start from the card, or going to any other screen, "Forgot password" included | Not sent |
+   | The page is reloaded | Lost, like any typed question |
+
+   So it can never go out later from another account. The composer keeps its text until the question is really sent.
+6. **Signing in keeps the page.** Email, Google and Apple do, on phones and on the web, where both open a window of their
+   own. That is why the question can wait in memory.
 7. **Agreed is only what the server answers for that account.** The device keeps no record of its own.
 
 ### When something fails
@@ -568,22 +582,27 @@ the card because there is no session, not because of an answer.
 "I agree" is now three steps: make the guest, record the agreement, start the conversation. Each fails in its own way.
 
 - **"I agree" cannot make the guest.** The card stays open, keeps the question and says why:
-  - a limit: "Too many attempts. Please wait a minute and try again." The button works again after the wait the answer
-    gives, or a minute if it gives none. Guests share one ceiling with everyone, 30 sign-ups a minute, so this
+  - a limit: "Too many attempts. Please wait a minute and try again." The button works again after a minute,
+    or sooner if the answer says so. Guests share one ceiling with everyone, 30 sign-ups a minute, so this
     means Ansari is busy and not that this person did anything;
   - a fault, offline, or no answer in 10 seconds: "Couldn't reach Ansari. Check your connection and try again."
 
   Nothing is retried by itself and nothing is sent. The person can try again as often as they like, or choose "Not now".
-- **The account is made but the device cannot save its credentials.** This is shown and not swallowed: the card gives the
-  existing message about storage, and no session is started. A retry saves the same account's credentials and does not make another.
+- **The account is made but the device cannot save its credentials,** for any reason. This is shown and not swallowed: the
+  card gives the existing fixed message about storage, never the system's own text, and no session is started. A retry saves the same account's credentials and does not make another.
 - **The account is made and saved, and a later step fails.** The retry signs in to that guest.
 - **The agreement cannot be recorded.** The first failure can be retried, for the same guest. After a second the question
-  is sent and the next one asks again. As before, our failure to record locks nobody out.
-- **A sign-up answers after its 10 seconds.** Its credentials are saved and nothing else happens. A retry uses that guest.
+  is sent, and the very next question asks again, in the same visit too. As before, our failure to record locks nobody out.
+- **A sign-up answers after its 10 seconds.** A retry in the meantime waits for that same sign-up and does not start another.
+  The app gives the sign-up up after 30 seconds, and a retry then starts a new one. A late answer saves its credentials only
+  if the device has no guest saved, so it can never replace the guest in use.
 - **A sign-up whose answer never comes** may leave an account nobody can reach, as it may today.
 - **The conversation cannot be started.** The existing "Couldn't start that question" notice, with "Try again". The agreement
   is already recorded, so the card does not come back.
-- **A guest's status is not known yet when they send.** The app waits up to 3 seconds for it, then sends. Meanwhile the
+- **A stored guest is still being signed in when they send.** The app waits for that, up to 10 seconds, and shows no card
+  before it knows.
+- **A guest's status is not known yet when they send.** The app waits up to 3 seconds for it, then sends. A later "not
+  accepted" counts for the next question; no card comes up after a question has gone. Meanwhile the
   composer shows its normal sending state with the question in it, and the page is not frozen.
 - **The server's version is not the one this build carries.** A visitor's guest is created, nothing is recorded, and
   the question is sent. This is the existing rule for differing versions.
@@ -603,7 +622,7 @@ account is allowed: #530 will ask `apps/api` at launch whether an update or main
 | Language | Works. It is saved on the device and not in an account | Nothing |
 | A question being typed | Stays in the composer. It lives in memory only, as today, so a reload loses it | Nothing |
 | About, Terms, Privacy | Work | Nothing |
-| The address of a conversation | The thread screen's existing layout for a state, saying the conversation needs its account, with "Log in" and the usual way home. After signing in: the conversation if it is theirs, else the state shown today for one that is not | Nothing |
+| The address of a conversation | The thread screen's existing layout for a state, saying the conversation needs its account, with "Log in" and the usual way home. This comes before any question carried in the address. After signing in: the conversation if it is theirs, else the state shown today for one that is not | Nothing |
 | Shared conversations, password reset, deletion page | As today | As today, without an account |
 
 ### A device that already has a guest
@@ -616,22 +635,29 @@ account is allowed: #530 will ask `apps/api` at launch whether an update or main
   account", so nothing flashes at a returning guest.
 - **After a log-out or a deletion** the stored guest is not signed into until the person sends a question or opens the
   app again. The question then goes through that guest's own check, so it brings the card only if that guest has not agreed.
-- **If a guest's own session ends** (it expired), the app signs back in to that guest once, so a person in the middle of a
-  conversation keeps it. This is the one automatic sign-in besides launch, and it creates nothing.
+- **If a guest's own session ends** (it expired), the app signs back in to that guest, once for each session that ended, so a
+  person in the middle of a conversation keeps it. A message being sent at that moment may fail with its usual "Try again".
+  If the sign-in fails, the conversation says it needs its account and keeps the typed text. This is the one automatic
+  sign-in besides launch, and it creates nothing. A signed-in account whose session ends stays signed out and is never
+  swapped for a guest.
 - **A guest who has the credentials but has not agreed is signed in at launch and sees no card.** Its history is listed.
   The card comes when it sends a question. This happens for guests made before this release, after a version change, and
   after a recording that failed.
 - **This is a sign-in only. It never becomes a sign-up.** If `apps/auth` refuses the credentials, they are forgotten and
-  the person is a new visitor, who gets the card when they ask.
+  the person is a new visitor. If this happens as they send a question, that same question brings the card.
 - If `apps/auth` cannot be reached, the credentials are kept and the app opens signed out. Sending a question tries that
-  guest again. If that fails too, the existing "Couldn't start that question" notice shows, with no card.
+  guest again. If that fails too, the existing "Couldn't start that question" notice shows, with no card and the question
+  kept. The same holds after a log-out.
 
 ### Two tabs on the web
 
 Tabs share the browser's storage and not each other's memory. Before showing a card or signing anyone up, a signed-out tab
 looks in storage again: a session saved by another tab is used, then a saved guest. So a visitor who agreed in one tab and
-asks in another is the same guest and is not asked again. Two tabs that press "I agree" at the same instant can still make
-two guests; that is accepted.
+asks in another is the same guest and is not asked again. If the other tab signed in to a real account, that account's own
+check comes first, with its own card if it has not agreed, and the question is sent after it.
+
+Two tabs that press "I agree" at the same instant can still make two guests. The device then keeps one, and the questions
+asked from the other can no longer be reached. That is accepted as very unlikely.
 
 ### Phones
 
@@ -640,6 +666,15 @@ The rules are the same on iOS and Android. Two differences:
 - Android's back button does what "Not now" does on this card. On the card of a signed-in account it still does nothing.
 - An iPhone can keep Keychain items when the app is deleted. A reinstalled app may therefore find its old guest and
   resume it, as today. Clearing the browser's data makes a new visitor.
+
+### New wording
+
+| Place | Text |
+|---|---|
+| The visitor's and guest's card, below "Log in" | Not now |
+| The address of a conversation, signed out | Log in to see this conversation |
+
+Every other text named here exists already. Both go to the seven other catalogues as drafts.
 
 ### Unchanged
 
@@ -652,7 +687,13 @@ the rule that agreement is recorded and not enforced.
 - [ ] Leaving without asking creates no account in either database.
 - [ ] A visitor's first question shows the card. "I agree" creates one guest, one acceptance row and one thread, in that order, and the typed question is the thread's first message.
 - [ ] Every way of asking goes through the same check.
-- [ ] Logging in or signing up, from the page or from the card, creates no guest. The pending question is then sent from that account.
+- [ ] Logging in or signing up, from the page or from the card, creates no guest. A home question waiting on the card is then sent from that account; a follow-up is not, and is in the home composer.
+- [ ] Reading the Terms or the Privacy Policy from the card and coming back shows the card again with the question. Signing in from the rail or the corner there sends nothing.
+- [ ] After a second failed recording the question is sent once, and the next question in the same visit asks again.
+- [ ] A stored guest that has agreed and sends while it is still being signed in sees no card.
+- [ ] A status that arrives after a question has gone shows no card until the next question.
+- [ ] A sign-up that answers late never replaces a guest already saved.
+- [ ] Another tab signed in to a real account that has not agreed: its own card comes first, and the question after it.
 - [ ] "Not now", Escape and Android back restore the question and create nothing.
 - [ ] A failed creation, or a failed recording, can be retried and never makes a second guest or sends the question twice.
 - [ ] Two taps, and a tap while a stored guest is being signed in, make one account.
@@ -676,7 +717,7 @@ the rule that agreement is recorded and not enforced.
 - [ ] When the guest cannot be made, the card tells a limit from a fault.
 - [ ] A signed-in account that has not agreed is still asked at once, and still cannot dismiss the card.
 
-These replace the criterion that a new guest sees the step on arrival.
+The success criteria and scenarios above the amendment are already rewritten to match these.
 
 ### Decisions for the owner
 
@@ -684,4 +725,5 @@ These replace the criterion that a new guest sees the step on arrival.
 pressed send, and nothing has been sent or stored. A card with no way back would trap them for asking a question.
 
 **A2. Remove "Continue as guest" from the sign-in sheet?** Recommendation: **yes.** The app is already open without an
-account, so closing the sheet does the same thing. If the answer is no, the control stays and only closes the sheet.
+account, so closing the sheet does the same thing. If the answer is no, it needs another label, because all it could do is close
+the sheet.
