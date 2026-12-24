@@ -187,6 +187,32 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 4. **Addressed** with the later round: the header of `constants/legal.ts` says to keep the file import-free. This line said so before it was true; the second integration review found it.
 5. **Addressed**: `RELEASE.md` says `0005` and `0012` are skipped for good.
 
+### Review Phase (Round 2), after Amendment 1
+
+#### Gemini (COMMENT)
+- **Concern**: `constants/legal.ts` has no "import-free" note, though this document said it had. → **Addressed**.
+- **Concern**: a comment in `TermsStep.tsx` still says a log-out returns to the guest, and the plan says Amendment 1 awaits approval. → **Addressed**.
+- **Concern**: the PR is a draft with a "HELD" line. → **N/A**: the architect lifts both once the reviews are done.
+
+#### Codex (APPROVE)
+- No concerns raised.
+
+#### Claude (APPROVE)
+- **Concern**: the "HELD" line. → **N/A**, as above.
+- **Concern**: the diff is large, with fixes older than #484 in it. → **Rebutted**: each was met on this change's own path, is small, and is its own commit with a test.
+- **Concern**: `DEPLOYED_THROUGH` proves nothing. → **N/A**: known (#176). `RELEASE.md` and the PR say what the wrong order costs.
+- **Concern**: the API README's row leaves out the 422. → **Addressed**.
+
+### The architect's integration review, at fc4d0d78
+
+1. **A question in a conversation's address did not pass the gate (security).** A guest who had not agreed could open such an address by hand, on an empty conversation of its own, and the question was sent with no card. → **Addressed**: home leaves a one-shot mark for the conversation it made, the question and the account. Without it the question goes through the gate, and nothing is drawn of it until it may go. Seen in Chrome too, also from home, where the hand-off is as before.
+2. **"Log in to see this conversation" broke in two on a wide window (app).** → **Addressed**: the phone's gutter was applied at every width.
+3. **An inviting placeholder under a conversation nobody can see (app).** → **Addressed**: none while signed out. Typed text is kept.
+4. **Leaving with Back while "I agree" is being answered (app).** → **Addressed**: stated in the README and above.
+5. **The missing note in `constants/legal.ts` (Gemini lane).** → **Addressed**.
+6. **The list of sheets held to the cover rule left out `ShareSheet` (Gemini lane).** → **Addressed**: the sheets are found, not listed, and the scan is tried on planted tags.
+7. **Wording from before Amendment 1 (Gemini lane).** → **Addressed**.
+
 ## Lessons Learned
 
 ### What Went Well

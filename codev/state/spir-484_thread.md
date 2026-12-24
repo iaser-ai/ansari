@@ -255,3 +255,12 @@ look at the pictures: two of my checks said PASS having compared nothing.
 **Blank pages on Android with "Remove animations" on (#505).** Measured on the emulator with a debug build, About and Privacy in turn.
 With `useEntrance`: none blank of 12 warm opens and none of 6 after a cold start. With the hook bypassed: 5 of 6 warm opens blank. In the
 cold starts the page was the first thing opened from home; a link that starts the app was not tried.
+
+## Review of the whole change, 2026-12-24
+
+- Three reviews of the PR: Codex and Claude approve, Gemini comments on small things. The architect's integration review found one real gap, from
+  security's read: a question in a conversation's address (`?q=`) was sent without the gate. Coming from home that is right, since the gate ran
+  there, but an address can be opened by hand. Home now leaves a one-shot mark for the conversation it made; without it the question is asked
+  about first, and nothing is drawn of it meanwhile. Checked in Chrome: by hand agreed and not agreed, "Not now", a reload, and from home.
+- "Log in to see this conversation" broke in two on a wide window because the phone's gutter was used at every width.
+- One line of the review document had said "Addressed" for a note I had not yet written. It is written now, and the document says so.
