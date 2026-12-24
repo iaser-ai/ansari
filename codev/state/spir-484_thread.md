@@ -179,3 +179,6 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
   One PR for everything (main-17). The plan for phases 6 to 8 had its review round; all three reviewers asked for changes.
 - The most useful finds: the undo of a guest's save could have wiped a log-in from storage; a visitor's card would have
   shown "Log out"; and using one set of credentials for each visitor means a lost answer never makes a second account.
+- **Phases 1 to 5 are recorded a second time on 2026-12-24.** Going back to the spec for Amendment 1 made porch list them as
+  not done. They were built, checked and committed earlier the same day, and nothing in them changed. On the architect's
+  word, `porch done` was run again for each, with porch's own build and test checks and no code change.
