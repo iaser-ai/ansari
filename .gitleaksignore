@@ -38,7 +38,12 @@ d9504cceecbaba270979e1232a487c3cf375cd48:apps/api/tests/contract/legacy-users-co
 
 # Spec 468 (#468), adjudicated by the security architect, 2026-12-24: false
 # positives. Made-up tokens that the privacy tests plant in errors and then
-# search for in the bytes sent; decoded, they hold only marker words.
+# search for in the bytes sent. Why each is not a credential: it has the shape
+# of a JWT, but its payload is a marker word instead of claims, and its
+# signature is the word "signature", so no service would accept it.
+# - line 10, accessToken: the payload is `marker-access`.
+# - line 12, googleIdToken: the payload is `marker-google`.
+# - line 13, appleIdToken: the payload is `marker-apple`.
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:10
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:12
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:13
