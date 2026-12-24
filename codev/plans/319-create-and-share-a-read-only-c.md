@@ -63,7 +63,7 @@ public before sending it.
 
 ## apps/api changes
 
-For the main architect. It covers `apps/api`, `turbo.json` and the cutover docs. No code is written
+Agreed by the main architect on 2026-12-24, with the additions included below. It covers `apps/api`, `turbo.json` and the cutover docs. No code is written
 until the plan is approved.
 
 **New setting: `FRONTEND_URL`**, the public web address links are built from. `apps/auth` already
@@ -80,11 +80,13 @@ value as `auth`'s in the same environment.
 The cutover guide says production `backend` still carries this variable for the old code. I cannot
 verify that, or staging, from the repo.
 
+**What it accepts:** an `http` or `https` origin with no path, query or credentials. A bare trailing
+slash is accepted. The link is built from the parsed origin, so the slash cannot double up. Anything
+else fails validation and names the variable.
+
 **When it is unset**
-- *Production mode (staging included):* the server refuses to boot and names the variable, as for
-  the `AUTH_*` settings. **This is the main point to decide.** The alternative is to boot and fail
-  only link creation with a reported 500. That protects the rest of the API from a forgotten
-  setting, but the fault stays hidden until someone shares. I recommend refusing to boot.
+- *Production mode:* the server refuses to boot and names the variable, as for the `AUTH_*`
+  settings. `apps/api/Dockerfile` sets `NODE_ENV=production`, so this includes staging.
 - *Development and tests:* the server boots; creating a link gives the route's existing 500, and
   the report names the variable.
 - In every case the address is read **before** the snapshot is taken, so a failure leaves no row.
@@ -117,23 +119,28 @@ migration.
 
 | Behaviour | Test in `apps/api/tests/` |
 |---|---|
-| `share_url` is `<FRONTEND_URL>/share/<id>` with no double slash, and `GET` on that id returns the thread | `thread-share.test.ts` (new, pglite) |
+| `share_url` is `<FRONTEND_URL>/share/<id>`, with and without a trailing slash in the setting, and `GET` on that id returns the thread | `thread-share.test.ts` (new, pglite) |
 | A later message does not appear in an existing link | same |
 | Someone else's thread gives 404, no bearer gives 401, and neither inserts a row | same |
 | Unset: 500 and no row | same |
+| Refused: a path, a query, credentials, a scheme other than http(s), not a URL. Accepted: an origin, with or without a trailing slash | `config.test.ts` |
 | Required in production, optional in development | `config.test.ts`, `boot-check.test.ts` |
 | The deployment guide lists the setting for `backend` | `cutover-docs.test.ts` |
 
 **Deploy order**
 
+**Do not merge until FRONTEND_URL is set on the staging API.**
+
 `develop` deploys to staging on merge, so the staging setting comes before the *merge*, not before
 a release.
 
-1. **Before this PR merges:** set `FRONTEND_URL` on the staging API. Without it the new API refuses
+1. **Before this PR merges:** the owner sets `FRONTEND_URL` on the staging API. The architect tells me
+   when it is done; until then I do not merge, even with the merge approved. The line above also goes
+   in the PR body. Without it the new API refuses
    to start there, and every later API change is stuck behind it.
 2. Merge. Staging gets the API and the web app from the same merge. If the web app is up first, its
    link choice shows a failure until the API follows.
-3. **Before the promotion to production:** set `FRONTEND_URL` on the production API, or confirm it.
+3. **Before the promotion to production:** the owner sets `FRONTEND_URL` on the production API.
 4. Promote, with the API live before the web app. Native builds with this feature come after that.
 
 ## Files to Change
@@ -160,7 +167,7 @@ No new dependency or native module, so no native rebuild is needed for this chan
 ## Risks & Alternatives Considered
 
 - **Risk: `FRONTEND_URL` missing at the merge or the promotion.** The new API would not start. See
-  "Deploy order"; I will ask for confirmation of the staging value before the merge.
+  "Deploy order".
 - **Risk: sharing more than intended.** The button sits under one answer but the link covers the
   whole conversation. The label and the explanation both say so.
 - **Not included: opening links inside the installed app.** A tapped link opens the browser.
@@ -187,11 +194,19 @@ No new dependency or native module, so no native rebuild is needed for this chan
 ### Manual, at `dev-approval`
 
 The app talks to staging by default, and staging will still run the old API, so this needs local
-`apps/api` and `apps/auth` on a local Postgres. I will set that up with a seeded conversation and
-give you the commands.
+`apps/api` and `apps/auth`. This machine has no Postgres and no Docker, so each service gets its own
+pglite database served over TCP by `@electric-sql/pglite-socket`. That package is installed in a
+scratch folder: nothing goes in the repo or machine-wide.
+
+I tried this on 2026-12-24 with the current code. Both services started on their real migrations, and
+register, log in, create a thread, share it and read the share signed out all worked, as did 12
+parallel reads. No AI keys are set, so I insert the conversation's messages directly instead of
+asking questions. pglite is not production Postgres, but this change has no migration and adds no
+new query. I will give you the commands.
 
 - **Web, desktop:** Share → conversation link → Copy link. Open it in a private window: the
-  conversation shows, with no sign-in. Add a message, reload the link: it has not changed.
+  conversation shows, with no sign-in. Add a message
+  with the seed script, reload the link: it has not changed.
 - **Safari, desktop and iOS, as well as Chrome:** the same, plus Share link…, which must open the share
   panel. Cancel it: no error. Repeat with the create request slowed to about 10 seconds, to prove
   the second tap keeps the browser's permission.
@@ -201,4 +216,4 @@ give you the commands.
 - **Arabic layout (preview build):** the sheet mirrors, and the URL stays left to right.
 
 I will run web and the iOS Simulator myself. **Android is a gap today:** I found no Android SDK or
-emulator on this machine, so that run needs one installed, or a device. I will report what I ran.
+emulator on this machine. The architect has raised it, and I will not install one myself. I will report what I ran.
