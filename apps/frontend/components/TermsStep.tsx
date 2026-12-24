@@ -273,6 +273,13 @@ function Card({
   );
 }
 
+/**
+ * iOS clips a text at its box, and a fixed line height leaves the first line
+ * no room for what Arabic writes above an alef: the hamza of "أمر" was cut
+ * off. The padding gives it room and the margin takes the space back.
+ */
+const HEADROOM = { paddingTop: 8, marginTop: -8 };
+
 const styles = StyleSheet.create({
   // Over the rail (30) and under the notices (1000).
   cover: {
@@ -294,12 +301,14 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.xl),
   },
   title: {
+    ...HEADROOM,
     fontSize: 23,
     lineHeight: 30,
     fontFamily: fonts.display,
     textAlign: 'center',
   },
   sentence: {
+    ...HEADROOM,
     fontSize: 15,
     lineHeight: 23,
     fontFamily: fonts.body,
@@ -316,11 +325,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     ...rounded(RADIUS.md),
   },
   agreeText: {
     fontSize: 15.5,
     fontFamily: fonts.bodySemiBold,
+    textAlign: 'center',
   },
   second: {
     minHeight: 44,
@@ -330,6 +342,7 @@ const styles = StyleSheet.create({
   secondText: {
     fontSize: 15,
     fontFamily: fonts.bodyMedium,
+    textAlign: 'center',
   },
   footer: {
     alignItems: 'center',
@@ -341,6 +354,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerText: {
+    ...HEADROOM,
     fontSize: 13,
     lineHeight: 19,
     fontFamily: fonts.body,
