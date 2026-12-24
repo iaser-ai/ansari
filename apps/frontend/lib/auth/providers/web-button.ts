@@ -1,0 +1,40 @@
+/**
+ * The one height Google's, Apple's and the submit button share on the web
+ * (#532), and what follows from it. Google's library draws its button at a
+ * few fixed heights, so its `medium` button is scaled evenly to this one.
+ * `medium`, because Google never shows its personalised form there:
+ * https://developers.google.com/identity/gsi/web/guides/personalized-button
+ *
+ * 46 is the tallest height at which Google's label fits a 320 px phone in
+ * most of the app's languages.
+ */
+export const WEB_BUTTON_HEIGHT = 46;
+
+/** The height of Google's `medium` button, in CSS pixels. */
+export const GIS_MEDIUM_HEIGHT = 32;
+/** The widest button Google's library draws, in CSS pixels. */
+export const GIS_MAX_WIDTH = 400;
+
+/** How much Google's button is enlarged where its label has room. */
+export const GIS_SCALE = WEB_BUTTON_HEIGHT / GIS_MEDIUM_HEIGHT;
+
+/** Past this width Google's button could not be as wide as the others. */
+export const WEB_BUTTONS_MAX_WIDTH = GIS_MAX_WIDTH * GIS_SCALE;
+
+/** Apple's guideline: the label is 43% of the button's height. */
+export const APPLE_WEB_LABEL_SIZE = Math.round(WEB_BUTTON_HEIGHT * 0.43 * 10) / 10;
+
+/** The width to ask Google for, before scaling, to fill `available`. */
+export function gisWidth(available: number): number {
+  return Math.min(GIS_MAX_WIDTH, Math.floor(available / GIS_SCALE));
+}
+
+/**
+ * The scale for a button Google drew `drawn` wide in `available` space. A
+ * label longer than the asked width makes Google draw a wider button, which
+ * is then scaled down, evenly, until it fits.
+ */
+export function gisScale(available: number, drawn: number): number {
+  if (available <= 0 || drawn <= 0) return GIS_SCALE;
+  return Math.min(GIS_SCALE, available / drawn);
+}
