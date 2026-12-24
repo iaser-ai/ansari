@@ -24,3 +24,8 @@
 - Two finds at the largest text size: the hamza over a first-line alef was clipped, and the notice, which
   cannot scroll, now stops growing at 2x.
 - Android: built, waiting for the shared emulator.
+- Android emulator, same matrix: passes, and Back leaves the app from a blocking screen. Two more finds
+  there: Android scales a fixed `lineHeight` less than the text, which cut descenders at 2x, so the new
+  screens set none.
+- The light-mode home background is much darker on that emulator than on iOS (the ambient shadow video).
+  Not part of this change; reported.
