@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -14,6 +13,8 @@ import { isHovered } from '@/lib/web';
 import { copyToClipboard } from '@/lib/clipboard';
 import { tapHaptic } from '@/lib/haptics';
 import { openMessageActions } from '@/lib/messageActions';
+import { shareContent } from '@/lib/share-content';
+import { openShareSheet } from '@/lib/shareSheet';
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n';
 import { PressableScale } from '@/components/PressableScale';
@@ -53,6 +54,7 @@ export function AnswerMessage({
   message,
   onSourcesOpen,
   generating = false,
+  threadId,
 }: {
   message: Message;
   onSourcesOpen: (message: Message, marker: number) => void;
@@ -61,6 +63,12 @@ export function AnswerMessage({
    * finished: there is nothing whole yet to copy or pass on.
    */
   generating?: boolean;
+  /**
+   * The reader's own conversation this answer is in. With it, Share offers
+   * a link to that conversation too (#319); a visitor reading a shared one
+   * has only the answer's words to pass on.
+   */
+  threadId?: string;
 }) {
   const colors = useColors();
   const t = useT();
@@ -105,9 +113,11 @@ export function AnswerMessage({
     });
   };
   const shareAnswer = async () => {
-    try {
-      await Share.share({ message: shareableText });
-    } catch {
+    if (threadId) {
+      openShareSheet({ kind: 'answer', text: shareableText, threadId });
+      return;
+    }
+    if ((await shareContent({ text: shareableText })) === 'failed') {
       toast.error(t('answer:shareUnavailable'), {
         detail: t('answer:holdToSelect'),
       });
@@ -135,6 +145,7 @@ export function AnswerMessage({
           openMessageActions({
             kind: 'answer',
             text: shareableText,
+            threadId,
             onSelectText: () => setSelecting(true),
           });
         };

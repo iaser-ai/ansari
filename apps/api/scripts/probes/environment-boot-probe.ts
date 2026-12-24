@@ -41,6 +41,7 @@ const BASE: Record<string, string> = {
   AUTH_JWT_ISSUER: "https://auth.probe.test",
   AUTH_JWT_AUDIENCE: AUDIENCE,
   AUTH_LAYER_ORIGIN: "https://api.probe.test",
+  FRONTEND_URL: "https://web.probe.test",
 };
 
 type Outcome = { health: number | null; ruleLogged: boolean; leaked: boolean };

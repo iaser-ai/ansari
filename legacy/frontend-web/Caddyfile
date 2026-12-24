@@ -2,6 +2,10 @@
 	root * {$SITE_ROOT:/usr/share/caddy}
 	encode gzip
 
+	# A shared conversation is public to whoever holds its link, not a search
+	# result (#319). The same line as in apps/frontend/Caddyfile.
+	header /share/* X-Robots-Tag "noindex"
+
 	# Hashed build output (content-addressed filenames): cache forever.
 	# A missing file here must 404, never fall back to index.html —
 	# otherwise a bundle from a previous deploy is served as HTML and the

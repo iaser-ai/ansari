@@ -277,6 +277,9 @@
   "answer:copyFailedQuestion": {
     "source": "draft"
   },
+  "answer:copyLink": {
+    "source": "draft"
+  },
   "answer:footnotePill": {
     "source": "draft"
   },
@@ -314,6 +317,33 @@
     "source": "draft"
   },
   "answer:kindTafsir": {
+    "source": "draft"
+  },
+  "answer:linkCopied": {
+    "source": "draft"
+  },
+  "answer:linkCopyFailed": {
+    "source": "draft"
+  },
+  "answer:linkCreating": {
+    "source": "draft"
+  },
+  "answer:linkFailed": {
+    "source": "draft"
+  },
+  "answer:linkIsPublic": {
+    "source": "draft"
+  },
+  "answer:linkReady": {
+    "source": "draft"
+  },
+  "answer:linkShareFailed": {
+    "source": "draft"
+  },
+  "answer:linkTitle": {
+    "source": "draft"
+  },
+  "answer:linkWhileAnswering": {
     "source": "draft"
   },
   "answer:opensInBrowser": {
@@ -381,10 +411,22 @@
   "answer:selectableQuestion": {
     "source": "draft"
   },
+  "answer:sendLink": {
+    "source": "draft"
+  },
   "answer:shareAnswer": {
     "source": "draft"
   },
   "answer:shareAnswerWithSources": {
+    "source": "draft"
+  },
+  "answer:shareConversationLink": {
+    "source": "draft"
+  },
+  "answer:shareThisAnswer": {
+    "source": "draft"
+  },
+  "answer:shareThisQuestion": {
     "source": "draft"
   },
   "answer:shareUnavailable": {

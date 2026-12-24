@@ -114,6 +114,7 @@ push in between:
 2. `backend`: Deployments → the deployment whose **ID the release record holds** (window step 1)
    → **Redeploy**. Never pick it by eye: by now the list has new entries. It boots only with its
    legacy variables, which the window's preconditions keep on `backend` until the contract PR
+   (`FRONTEND_URL` stays after it: the new code requires it since #319)
    (`JWT_SECRET`, `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`,
    `RESEND_API_KEY`, `FRONTEND_URL`):
    confirm they are set first.
