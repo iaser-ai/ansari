@@ -20,14 +20,14 @@ plan_phases:
     status: complete
   - id: phase_6
     title: The app without an account
-    status: in_progress
+    status: complete
   - id: phase_7
     title: Ask, agree, send
-    status: pending
+    status: in_progress
   - id: phase_8
     title: Platform check and docs for Amendment 1
     status: pending
-current_plan_phase: phase_6
+current_plan_phase: phase_7
 gates:
   spec-approval:
     status: approved
@@ -46,12 +46,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T09:22:42.740Z'
-phase_since: '2026-12-24T09:04:18.768Z'
+updated_at: '2026-12-24T09:22:47.313Z'
+phase_since: '2026-12-24T09:22:47.313Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
@@ -77,6 +77,8 @@ context_refreshes:
   - boundary: plan-phase:phase_6
     offered_at: '2026-12-24T09:04:18.720Z'
     acknowledged_at: '2026-12-24T09:05:20.698Z'
+  - boundary: plan-phase:phase_7
+    offered_at: '2026-12-24T09:22:47.264Z'
 pr_history:
   - phase: review
     pr_number: 537
