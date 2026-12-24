@@ -8,8 +8,9 @@ import { matching, read } from './fields';
  * - after `beforeSend` it adds its integrations and packages to the event;
  * - headers and other items of an envelope never pass `beforeSend` at all.
  *
- * So only an event that the scrub produced leaves, alone in an envelope whose
- * headers are rebuilt here. Anything else is dropped.
+ * So only an event that the scrub produced leaves, as it was when the scrub
+ * returned it, alone in an envelope whose headers are rebuilt here. Anything
+ * else is dropped.
  */
 interface Transport<Envelope, Response> {
   send(envelope: Envelope): PromiseLike<Response>;
@@ -26,14 +27,16 @@ function sdkOf(input: unknown) {
 }
 
 export function createGate() {
-  const scrubbed = new WeakSet<object>();
+  /** Each event the scrub produced, and the copy of it that is sent. */
+  const scrubbed = new WeakMap<object, object>();
 
   /** The envelope as it may be sent, or null. */
   const rebuild = (envelope: unknown): unknown => {
     const items = read(envelope, '1');
     for (const item of Array.isArray(items) ? items : []) {
-      const event = read(item, '1');
-      if (typeof event !== 'object' || event === null || !scrubbed.has(event)) continue;
+      const given = read(item, '1');
+      const event = typeof given === 'object' && given !== null ? scrubbed.get(given) : undefined;
+      if (!event) continue;
       const header = read(envelope, '0');
       const sentAt = matching(read(header, 'sent_at'), /^[0-9T:.Z-]{20,30}$/);
       const sdk = sdkOf(read(header, 'sdk'));
@@ -46,9 +49,13 @@ export function createGate() {
   };
 
   return {
-    /** Marks an event as produced by the scrub, and returns it. */
+    /**
+     * Marks an event as produced by the scrub, and returns it. A deep copy is
+     * kept, since the SDK can still add to the event, at any depth. The event
+     * is plain JSON.
+     */
     pass<E extends object>(event: E): E {
-      scrubbed.add(event);
+      scrubbed.set(event, JSON.parse(JSON.stringify(event)) as object);
       return event;
     },
     guard<Envelope, Response extends object>(inner: Transport<Envelope, Response>): Transport<Envelope, Response> {

@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createGate } from './transport';
 
 const SDK = { name: 'sentry.javascript.browser', version: '10.75.2' };
-const scrubbedEvent = () => ({ event_id: '0123456789abcdef0123456789abcdef', exception: { values: [{ type: 'Error' }] } });
+const scrubbedEvent = () => ({
+  event_id: '0123456789abcdef0123456789abcdef',
+  exception: { values: [{ type: 'Error' }] },
+  tags: { route: '/' },
+  contexts: { os: { name: 'iOS' } },
+});
 
 function setup() {
   const send = vi.fn((_envelope: unknown) => Promise.resolve({ statusCode: 200 }));
@@ -34,6 +39,32 @@ describe('the last gate', () => {
         ],
       ],
     ]);
+  });
+
+  it.each<[string, (event: ReturnType<typeof scrubbedEvent>) => object]>([
+    ['the event', (event) => event],
+    ['its tags', (event) => event.tags],
+    ['a context', (event) => event.contexts.os],
+    ['an exception', (event) => event.exception.values[0]],
+  ])('does not send what is added to %s after the scrub', async (_label, inside) => {
+    const { gate, send, transport } = setup();
+    const event = gate.pass(scrubbedEvent());
+    Object.assign(inside(event), { added: 'marker' });
+    expect(JSON.stringify(event)).toContain('marker');
+    await transport.send([headers, [[{ type: 'event' }, event]]]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(send.mock.calls)).not.toContain('marker');
+  });
+
+  it('sends an allowed value as the scrub returned it, whatever it is changed to later', async () => {
+    const { gate, send, transport } = setup();
+    const event = gate.pass(scrubbedEvent());
+    event.tags.route = '/share/marker';
+    event.contexts.os.name = 'marker';
+    event.exception.values[0].type = 'marker';
+    await transport.send([headers, [[{ type: 'event' }, event]]]);
+    const [[[, [[, sent]]]]] = send.mock.calls as unknown as [[[unknown, [[unknown, object]]]]];
+    expect(sent).toMatchObject(scrubbedEvent());
   });
 
   it('leaves out other items that travel with an event', async () => {
