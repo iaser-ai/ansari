@@ -8,10 +8,10 @@ plan_phases:
     status: complete
   - id: phase_2
     title: The two acceptance routes
-    status: in_progress
+    status: complete
   - id: phase_3
     title: The app's agreement logic
-    status: pending
+    status: in_progress
   - id: phase_4
     title: The agreement card over the app
     status: pending
@@ -27,7 +27,7 @@ plan_phases:
   - id: phase_8
     title: Platform check and docs for Amendment 1
     status: pending
-current_plan_phase: phase_2
+current_plan_phase: phase_3
 gates:
   spec-approval:
     status: approved
@@ -46,12 +46,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T09:04:04.235Z'
-phase_since: '2026-12-24T09:03:52.968Z'
+updated_at: '2026-12-24T09:04:04.405Z'
+phase_since: '2026-12-24T09:04:04.405Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
