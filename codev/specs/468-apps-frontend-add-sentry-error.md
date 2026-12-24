@@ -24,6 +24,10 @@ Facts read from the installed Expo and the published SDK source, not from memory
 
 ## Desired State
 
+### Two pull requests
+
+Decided by the architect. **The web PR** comes first: it blocks the web launch and contains no native module. **The phone PR** (iOS and Android) follows in the same project. The web PR does not carry closing words for #468.
+
 ### What is reported
 
 | Failure | Web | iOS, Android |
@@ -33,45 +37,57 @@ Facts read from the installed Expo and the published SDK source, not from memory
 | Error caught by `ErrorBoundary` | yes | yes |
 | Native crash | n/a | yes |
 
-Errors the app handles itself (a failed request with an error state, a failed sign-in) are not reported. Also off: tracing, profiling, session replay, screenshots, view hierarchy, logs, release-health sessions, failed-request capture, app-hang, ANR and watchdog reports, and the feedback widget.
+`ErrorBoundary` reports from inside its own `componentDidCatch`, so its one use, in `app/_layout.tsx`, does not change. Errors the app handles itself (a failed request with an error state, a failed sign-in) are not reported.
+
+Off, on every platform and **in the native start options as well as the JavaScript ones**: tracing, profiling, session replay, screenshots, view hierarchy, logs, metrics, failed-request capture, app-hang, ANR and watchdog reports, breadcrumbs, client reports, default personal data, and release-health sessions. Sessions matter most: they carry an installation id and never pass `beforeSend`.
+
+**On the web, before Sentry starts.** The browser runs the inline scripts in `public/index.html`, downloads and parses the bundle, and evaluates the module that takes a reset token out of the address with what it imports. Sentry starts next, before the router and every screen. So these are missed: an error in an inline script (each is wrapped in its own `try`), a bundle that fails to download or parse, an error in those first modules, and a browser with JavaScript off. Everything later is covered, a lazily loaded part that fails to download included, if nothing catches that rejection.
 
 ### What an event may contain
 
-The rule is an **allowlist**: the outgoing event is rebuilt from the fields below and everything else is left out, so a field a later SDK version adds is not sent by default.
+The rule is an **allowlist**: the outgoing event is rebuilt from the fields below and everything else is left out, so a field a later SDK version adds is not sent. It applies in full to JavaScript events and to native crashes.
 
-- event id, timestamp, platform, level, SDK name and version;
-- `release`, `dist`, `environment`;
-- for each exception (causes included, at most five): its type, its code, how it was caught, and its stack frames: function, file, line, column, module, in-app flag, and for native frames the addresses and image names symbolication needs;
-- `debug_meta` images (needed to apply source maps and native symbols);
-- tags: `route` (web), the running update's id, channel and runtime version, the event origin, `suppressed`;
-- contexts: device model, manufacturer, brand, family, architecture and simulator flag; OS name, version and build; browser name and version; app id, version and build.
+- Event: id, timestamp, platform, level, SDK name and version, `release`, `dist`, `environment`.
+- Exception (causes included, at most five, the SDK's own limit): type, code as the value, mechanism, stack frames, thread id.
+- Mechanism: `type` and `handled`; for a native crash also the signal number. Never `description`, `data`, `help_link` or other `meta`, which can carry exception text.
+- Frame: function, file, line, column, module, in-app flag, platform; for native frames also package, instruction, symbol and image addresses. Never source lines or variables.
+- Thread (native crashes only): id, the crashed, current and main flags, and frames. Never its name.
+- `debug_meta` image: type, debug id, code id, code file, debug file, image address, size and virtual address, architecture.
+- Tags: `route` (web), the event origin, and the running update's id, channel and runtime version.
+- Contexts: device model, manufacturer, brand, family, architecture and simulator flag; OS name, version and build; browser name and version; app id, version and build; for native crashes the update's id, channel and runtime version.
 
 Rules within it:
 
-1. **No message is ever sent.** An exception's value is replaced by its code, or is empty. The code is a numeric HTTP status, an error `code` matching `[A-Za-z0-9_.-]{1,40}`, or `React #<number>` for a minified React error (whose own text can carry page text in its arguments). JavaScript engines quote content in messages: a `JSON.parse` failure quotes the text it was parsing.
-2. **A type name must look like one** (`[A-Za-z_$][A-Za-z0-9_$.]{0,63}`); otherwise it is `Error`.
-3. **No page address.** A frame's file is kept only when it is one of the app's own bundle files, without query or fragment. Any other address becomes `<page>`; an error in an inline script would otherwise name `/share/<id>`. `debug_meta` file names follow the same mapping, so they still match.
-4. **`route` is a pattern** from a fixed list, such as `/chat/[id]`; an address matching none is `unknown`. It is set on web only.
-5. **No breadcrumbs, no user, no installation id, no request, no extra data, no component stack.** Breadcrumbs are off at the source, and the allowlist also leaves them out.
-6. **Nothing is sent if the scrub fails.** An event whose rebuild throws is dropped.
+1. **No message is ever sent.** An exception's value is its code, or empty. Engines quote content in messages: a `JSON.parse` failure quotes the text it was parsing. The event's own message, transaction name and fingerprint are left out too.
+2. **A code must be on a narrow shape**: a whole number from 100 to 599 (an HTTP status); `^[A-Z][A-Z0-9_]{1,39}$`; an entry of a short fixed list for libraries with other shapes; or `React #<number>` for a minified React error, whose own text can carry page text. Anything else is left out. This app has a `code` property holding Apple's authorization code, so a wider shape would leak it.
+3. **A type name must be known**: a fixed list (`UnhandledRejection`, signal and Mach exception names, and similar), or letters and digits, at most 64, ending in `Error` or `Exception`. Otherwise it is `Error`.
+4. **No page address (web).** A frame's or image's file is kept only when it is one of the app's own bundle files, without query or fragment. Any other address becomes `<page>`; an error in an inline script would otherwise name `/share/<id>` or `/auth/apple?code=…`. Frames and images go through the same mapping, so they still match each other.
+5. **No native path.** On the phones every path, in frames and in `debug_meta`, is reduced to its last component. A full path holds the app container's id, which identifies one installation, and on a Simulator the Mac's user name. Symbolication matches by debug id and address, not by path. JavaScript frames keep the SDK's fixed bundle name (`app:///main.jsbundle`).
+6. **`route` is a pattern** from a fixed list, such as `/chat/[id]`; an address matching none is `unknown`. It is set on web only.
+7. **No breadcrumbs, user, installation id, request, extra data or component stack.** Breadcrumbs are off at the source, and the allowlist also leaves them out.
+8. **Nothing is sent if the scrub fails**, in JavaScript or in native code: the event is dropped.
 
-Sentry necessarily sees the connecting IP address, as any server does. The SDK is told not to infer one (`sendDefaultPii` off); the project setting that prevents storing it is on the owner's list.
+**Around the event.** An envelope holds one item, of type `event`. No attachment, session, transaction, client report or other item type is sent. Its headers hold only the event id, send time, SDK name and version, and a trace context limited to a random trace id, the release, the environment and the public key of the DSN.
+
+Sentry necessarily sees the connecting IP address, as any server does. The SDK is told not to infer one, and the project setting that prevents storing it is on the owner's list.
 
 ### Where the scrub runs
 
-- JavaScript errors, all platforms: in `beforeSend`, the last step before sending. On the phones this is after the SDK has merged native data in.
-- Native crashes: inside the native SDK. The app starts it from native code at launch, before JavaScript, through the SDK's supported entry point (`RNSentrySDK`), with a native `beforeSend` applying rules 1, 5 and the context and tag allowlist. JavaScript is told not to start it a second time, because that would replace those options with unscrubbed ones. Starting early also captures crashes before JavaScript loads.
-- A crash is written by the native SDK to the app's private storage on the phone and scrubbed at the next launch, before upload. The raw report on the phone itself is not scrubbed.
+- **JavaScript errors, all platforms:** in `beforeSend`, the last step before sending. On the phones this is after the SDK has merged native data in.
+- **Native crashes:** inside the native SDK. The app starts it from native code at launch, before JavaScript, through the SDK's supported entry point (`RNSentrySDK`), with a native `beforeSend` that applies the same allowlist. JavaScript is told not to start it a second time, because that would replace those options with unscrubbed ones. Starting early also captures crashes before JavaScript loads.
+- **Checked in the pinned SDK source:** both Android crash kinds reach that `beforeSend`. A Java or Kotlin exception does directly; a C or C++ signal is written to the SDK's outbox and captured as an event at the next launch. Any other item type found in the outbox is forwarded without it, which is why nothing that produces one may be on. iOS crash reports are captured at the next launch and pass it as well.
+- **On the phone:** the native SDK keeps a crash in the app's private storage and scrubs it at the next launch, before upload. The raw report on the phone is not scrubbed.
 
 ### Volume
 
-One event per minute for the same failure (type, code and top frame), and at most 20 events per app launch or page load. Held-back repeats are counted, and the count goes on the next event sent for that failure as `suppressed`. The limits are in memory, so a reload starts them again. They apply to JavaScript events only.
+One event per minute for the same failure (type, code and top frame), and at most 20 events per app launch or page load; after the twentieth nothing more is sent or remembered until a reload. Repeats are dropped, not counted. The limits are in memory and apply to JavaScript events only.
 
 ### Release and environment
 
 - `environment` is `development`, `staging` or `production`, from `EXPO_PUBLIC_ENVIRONMENT`. The EAS environment and channel named `preview` is `staging`.
-- Native release: the SDK's default, `chat.ansari.app@<version>+<build>`, with the build number as `dist`. An over-the-air update runs inside a build, so its events keep that release and carry the update's id as a tag.
-- Web release: `ansari-web@<app version>+<first 12 characters of the commit>`, or without the `+…` part when the commit is unknown.
+- Native code cannot read that variable at run time. The DSN and the environment are written into the native project when it is generated, so **a native crash's environment and release are fixed when the binary is built**, and no over-the-air update changes them.
+- Native release: the SDK's default, `chat.ansari.app@<version>+<build>`, with the build number as `dist`. An update runs inside a build, so its events keep that release and carry the update's id. A native crash carries that id only if JavaScript had started.
+- Web release: `ansari-web@<version>+<first 12 characters of the commit>`, with `expo.version` from `app.json` as the version. The commit comes from `EXPO_PUBLIC_RELEASE`, set in the hosting dashboard to the platform's commit variable, as `ANSARI_RELEASE` is for the WhatsApp service: our code reads no `RAILWAY_*` name (#377). Blank, or not 7 to 40 hexadecimal characters, the release has no `+…` part.
 
 ### Source maps
 
@@ -79,104 +95,120 @@ Maps match events by debug id, so matching does not depend on the release name.
 
 | Artifact | Uploaded | A failed upload |
 |---|---|---|
-| Web image | during the image build; the maps are then deleted, so the served site never contains one | fails the image build |
+| Web image | in its own build stage after the export; the maps are then deleted, so the served site never contains one | fails the image build |
 | Native build | by the SDK's build steps, with native symbols | fails the build |
 | EAS update | by the update job, with `upload_sentry_sourcemaps: true` | fails the job; the update is already published by then, and a re-run publishes and uploads again |
 
-`SENTRY_ALLOW_FAILURE` is set nowhere.
+Only the image build uploads. `build:web` on its own, as in CI and local checks, never does. `SENTRY_ALLOW_FAILURE` is set nowhere. The organization and project slugs are committed configuration, as in the old app.
+
+**The upload token.** Railway does not support secret mounts in Dockerfile builds (its staff say so; they work only with its own builder), so the token is a build argument. An argument is in the environment of every later command of its stage, where install scripts and build plugins could read it. So it is declared in two small stages only: one that checks it is present, and one that uploads. The install and the export run in a stage that never has it, and that stage fails the build if it sees it. The served image is a separate stage. The host's private build cache and image metadata can still hold the value; that is why the token can upload and nothing else, and is used for nothing else.
 
 ### When values are missing or wrong
 
 | Situation | Result |
 |---|---|
-| No DSN | Sentry is not started and sends nothing; the app runs as today. No upload is attempted for a web or native build, and no token is needed |
+| No DSN | Sentry is not started and sends nothing; the app runs as today. No web or native upload is attempted, and no token, environment or release is needed or checked |
 | No DSN, EAS update | The update job still tries to upload, and fails without a token. A project that publishes updates needs the token, or removes that line |
-| DSN set, `EXPO_PUBLIC_ENVIRONMENT` missing or not one of the three | The web image and native builds fail, naming the variable |
-| DSN set, token missing | The web image fails before the install; a native release build fails at upload |
-| Web: `production` with a non-production API host, or the reverse | The image build fails |
-| DSN malformed | The web image and native builds fail |
+| DSN set, `EXPO_PUBLIC_ENVIRONMENT` missing or not one of the three | The web image, native builds and the update job fail, naming the variable |
+| DSN set but malformed | The same three fail |
+| DSN set, token missing | The web image fails in the checking stage; a native release build fails at upload; the update job fails at upload |
+| DSN set, web image: `production` with a non-production API host, or the reverse | The image build fails |
+| The upload is rejected | See *Source maps* |
+| Malformed DSN or unknown environment at run time (a local export has no guard) | Sentry is not started |
 | Sentry unreachable or blocked by the browser | Web: the event is lost. Phone: it is stored and retried later. The app is unaffected |
 | Starting Sentry throws | Caught; the app runs without reporting |
-| Metro development server (`__DEV__`) | JavaScript reporting is off, even with a DSN. A native crash of a development build with a DSN is reported as `development` |
+| Metro development server (`__DEV__`) | JavaScript reporting is off, even with a DSN. A native crash of a development build with a DSN is reported, under the environment it was built with |
 
 ### One project, and which one
 
-**Reuse the existing project `ansari-frontend`, for all three platforms.**
+**Reuse the existing project `ansari-frontend`, for all three platforms** (agreed by the architect and security).
 
-One project rather than three: the platforms run the same code, so one fault is one issue; one DSN and one token to provision; platform, release and environment already separate events in search and alerts.
+One project rather than three: the platforms run the same code, so one fault is one issue; one DSN to provision; platform, release and environment already separate events in search and alerts.
 
 The existing project rather than a new one:
 
 - The new app is the next version of the same store app, with the same bundle id and EAS project. Continuity from 3.x to 4.x is wanted.
 - Old and new are told apart by release: `chat.ansari.app@3.…` for the old, `chat.ansari.app@4.…` and `ansari-web@…` for the new.
 - The EAS environments are shared, so `EXPO_PUBLIC_SENTRY_DSN` can have one value only. A new project would need a second variable name, or would silently redirect a later build of the old app.
-- The cost is alerts: existing rules fire for the new app too. That is the wish for real faults, and a rule can be limited by release if the old app's noise hides the new one.
+- The cost is alerts: existing rules fire for the new app too. That is the wish for real faults, and a rule can be limited by release.
 
-That the project exists and receives the released app's events is reported, not checked; the owner confirms it (below). A new project would change only the DSN and the project slug.
+That the project exists and receives the released app's events rests on an earlier note; the owner checks it (below). A new project would change only the DSN and the slug.
 
 ### Over-the-air updates
 
-- The web part adds no native code. It must leave the iOS and Android fingerprints unchanged, and this is checked.
-- The phone part adds a native module and changes both fingerprints. Builds of `apps/frontend` made before it receive no update published after it: **a new build must be installed first**. They keep working and do not crash, because the update is never offered to them. The released 3.x app has its own fingerprint and is unaffected.
+- The web PR adds no native code. It must leave the iOS and Android fingerprints unchanged, and this is checked.
+- The phone PR adds a native module and changes both fingerprints. Builds of `apps/frontend` made before it receive no update published after it: **a new build must be installed first**. They keep working and do not crash, because the update is never offered to them. The released 3.x app has its own fingerprint and is unaffected.
+- The DSN and environment are part of the fingerprint, so an update reaches only builds made with the same two values.
 
 ### What the owner provides
 
-**First, check what exists.** The old app reads the same names from the same EAS project, so several may already be set.
+| # | Value | Where it comes from | Where it goes | For |
+|---|---|---|---|---|
+| 1 | An answer: does `ansari-frontend` show events from `chat.ansari.app@3.x`, and does its DSN match the one in the Expo environments? | Sentry → Projects; expo.dev → the project's environment variables | reply to the architect | web PR |
+| 2 | "Prevent Storing of IP Addresses" on, **before the DSN goes into any build** | Sentry → `ansari-frontend` → Settings → Security & Privacy | Sentry only | web PR |
+| 3 | `EXPO_PUBLIC_SENTRY_DSN` (public; ships in the app) | Sentry → `ansari-frontend` → Settings → Client Keys (DSN) | staging web service | web PR |
+| 4 | `EXPO_PUBLIC_ENVIRONMENT` = `staging` | fixed value | staging web service | web PR |
+| 5 | `EXPO_PUBLIC_RELEASE` = `${{RAILWAY_GIT_COMMIT_SHA}}` | fixed value | staging web service | web PR |
+| 6 | `SENTRY_AUTH_TOKEN` (secret): a **new** organization token for the web service, used nowhere else | Sentry → Settings → Developer Settings → Organization Tokens | staging web service | web PR |
+| 7 | What `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_ENVIRONMENT` hold now in each EAS environment, **read before anything is changed** | expo.dev | reply to the architect | phone PR |
+| 8 | The same two variables: `development` → `development`, `preview` → `staging`, `production` → `production`; the DSN as in 3 | as above | the three EAS environments, plain text | phone PR |
+| 9 | `SENTRY_AUTH_TOKEN` (secret): a **second new** organization token, for EAS only | as 6 | the three EAS environments, visibility *secret* | phone PR |
 
-| # | Value | Where it comes from | Where it goes |
-|---|---|---|---|
-| 1 | Confirmation that the project `ansari-frontend` exists in `ansari-project-llc` and is the one to use | Sentry → Projects | reply to the architect |
-| 2 | `EXPO_PUBLIC_SENTRY_DSN` (public; ships in the app) | Sentry → `ansari-frontend` → Settings → Client Keys (DSN) | the staging web service's variables; the EAS environments `development`, `preview`, `production` (plain text) |
-| 3 | `EXPO_PUBLIC_ENVIRONMENT` | fixed values | staging web service: `staging`. EAS: `development` → `development`, `preview` → `staging`, `production` → `production` |
-| 4 | `SENTRY_AUTH_TOKEN` (secret) | Sentry → Settings → Developer Settings → Organization Tokens; an organization token can upload source maps and create releases, nothing else | the staging web service's variables; the three EAS environments, visibility *sensitive* |
-| 5 | The setting "Prevent Storing of IP Addresses" turned on | Sentry → `ansari-frontend` → Settings → Security & Privacy | Sentry only |
-
-- The production web service needs 2, 3 (`production`) and 4 when it is created.
+- **The EAS environments are shared with the old app.** It reads the same two names, so a later build or update of it takes whatever is written there. That is why 7 comes before 8.
+- Expo documents *secret* variables as available to builds and workflow jobs. *Sensitive* is the fallback only if the update job is shown not to work with *secret*, with the reason written down.
+- The production web service needs 3 to 6 when it is created, with `production` as the environment.
 - GitHub Actions needs nothing: CI builds without a DSN, and the EAS dispatchers only hand over.
-- **Order:** the token must be in an EAS environment before the next update is published there after merge, or that update job fails.
-- The stores' privacy declarations (Apple "Crash Data", Google "Crash logs", neither linked to a person) are the owner's to check before the store release, as is whether the privacy page should mention crash reports. This work changes no legal text.
+- **Order:** 9 must be in an EAS environment before the next update is published there after the phone PR merges, or that update job fails.
+- The stores' privacy declarations (Apple "Crash Data", Google "Crash logs", neither linked to a person) are the owner's to check before the store release.
+- Whether the privacy page gets an entry on crash reports is with the owner, before the web launch. No legal text changes until the architect relays the answer. If it is to add or reword, the web PR does it as its own step: the privacy page gets its own effective date, and the terms text and the terms date (2026-10-06, which #484 uses as the terms version) stay, held by a test.
 
 ## Success Criteria
 
-**Web (complete and checkable alone)**
+Criteria marked **(merge)** must hold before that PR merges. Those marked **(after)** need the owner's values, a deployment or a phone; the review states them as open until someone has done them.
 
-- [ ] W1. In a production web export run in a real browser against a local collector, an unhandled error, an unhandled rejection and an `ErrorBoundary` error each arrive exactly once, with the right `environment` and `release`.
-- [ ] W2. Markers planted for message text, answer text, email, token, `Authorization` header, reset token and share id (in error messages, causes, `console` calls, request URLs and headers, navigation and the page address) appear nowhere in the bytes the collector received. With the scrub removed, the same test finds them.
-- [ ] W3. The bytes contain no breadcrumbs, user, request or session, and no field outside the allowlist.
-- [ ] W4. With no DSN the app starts, the three failures behave as they do today, and no request leaves for Sentry.
-- [ ] W5. The image build fails for each web row of "When values are missing or wrong", and on a rejected upload. The served files contain no source map in any case.
-- [ ] W6. The uploaded map resolves a captured frame to the original file and line.
-- [ ] W7. The iOS and Android fingerprints are the same before and after the web part.
+**Web PR**
 
-**Phones**
+- [ ] W1 (merge). In a production web export run in a real browser against a local collector, an unhandled error, an unhandled rejection and an `ErrorBoundary` error each arrive exactly once, with the right `environment` and `release`.
+- [ ] W2 (merge). Planted markers appear nowhere in the bytes the collector received: message text, answer text, email, access token, refresh token, Google and Apple ID token, sign-in nonce, Apple authorization code, `Authorization` header, reset token, share id. They are planted in error messages, `code`, `name`, causes, `console` calls, request addresses and headers, navigation, and the page address, `/auth/apple/?code=…` included. With the scrub removed, the same test finds them.
+- [ ] W3 (merge). Each envelope holds one `event` item, with no attachment, session, client report or other item. Its headers, trace context and event hold no field outside the allowlist; an unknown field added to an event is not sent.
+- [ ] W4 (merge). A UUID, an Apple-style code and a value shaped like a reset token, in `error.code` and in `error.name`, never leave.
+- [ ] W5 (merge). With no DSN the app starts, the three failures behave as they do today, and no request leaves for Sentry.
+- [ ] W6 (merge). The image's build scripts, run for real, fail for: DSN with a missing or unknown environment; malformed DSN; DSN without a token; environment and API host that disagree; and an upload rejected by a local server. A test reads `Dockerfile.web` and holds the stages: the token is declared only in the checking and uploading stages, the install-and-export stage refuses to run with it, and the served files come from the stage that deleted the maps. No built file contains the token.
+- [ ] W7 (merge). The iOS and Android fingerprints are the same before and after the web PR.
+- [ ] W8 (merge). The exported map resolves a captured frame to the original file and line.
+- [ ] W9 (after). On staging, a deliberate error arrives in `ansari-frontend` with a readable stack trace. It is provoked from the browser's own console by making a built-in function fail while the shipped code calls it, so no trigger ships.
 
-- [ ] P1. W1, W2 and W3 hold for JavaScript errors on an iOS Simulator release build, read from the bytes sent.
-- [ ] P2. An iOS native crash with a marker in its exception text arrives after relaunch without the marker, breadcrumbs, user or installation id.
-- [ ] P3. Generated iOS and Android projects contain the native start with the scrub when a DSN is set, and neither it nor an upload step that needs a token when it is not. A native start that could not be inserted fails the build.
-- [ ] P4. With no DSN, the iOS Simulator release build runs and sends nothing.
-- [ ] P5. `upload_sentry_sourcemaps: true` is in the update workflow, and nothing sets `SENTRY_ALLOW_FAILURE`.
-- [ ] P6. Android: P1, P2 and P4 on a device or emulator. This Mac has no Android SDK, so this runs on an EAS `preview` build, by the owner or on a machine that has one.
+**Phone PR**
+
+- [ ] P1 (merge). W1 to W4 hold for JavaScript errors on an iOS Simulator release build, read from the bytes sent.
+- [ ] P2 (merge). An iOS native crash with a marker in its exception text arrives after relaunch without the marker and with no field outside the allowlist. No path with more than one component, container id or Mac user name appears, and the envelope is as in W3.
+- [ ] P3 (merge). Generated iOS and Android projects contain the native start, with the scrub and every switch in *What is reported*, when a DSN is set; and neither it nor an upload that needs a token when it is not. A native start that could not be inserted fails the build.
+- [ ] P4 (merge). With no DSN, the iOS Simulator release build runs and sends nothing.
+- [ ] P5 (merge). `upload_sentry_sourcemaps: true` is in the update workflow, and nothing sets `SENTRY_ALLOW_FAILURE`.
+- [ ] P6 (after). On real phones, from a `preview` build: a deliberate JavaScript error and a native crash arrive in Sentry with readable stack traces and nothing outside the allowlist. On Android both crash kinds are run, a Java or Kotlin exception and a C or C++ signal. This Mac has no Android SDK, so nothing on Android is run before this. The builds with deliberate failures come from a `review/468-*` branch that is never merged.
 
 **Both**
 
-- [ ] B1. Every new variable is declared where a build reads it: `turbo.json`, the web image's arguments, and the documented EAS environments.
-- [ ] B2. The documents that say `apps/frontend` has no environment variable or no Sentry are corrected everywhere.
-- [ ] B3. On the owner's phone, a deliberate error and a native crash from a `preview` build arrive in Sentry with readable stack traces. This needs the owner's values and phone; the review states what was verified without them.
+- [ ] B1 (merge). Every new variable is declared where a build reads it. `turbo.json` already covers them (`EXPO_PUBLIC_*` and `SENTRY_AUTH_TOKEN`), so no change is expected there.
+- [ ] B2 (merge). Documents and source comments that say `apps/frontend` has no environment variable or no Sentry are corrected everywhere, `packages/types/src/environment.ts` and `apps/api/sentry.server.config.ts` included (comments only).
 
 ## Constraints
 
-- Allowed outside `apps/frontend`: `turbo.json` `globalEnv` and the build workflows, for the new variables and source maps only; the exact lines go to the architect, and **no implementation starts until the answer**. The lockfile changes with the dependencies. Documentation outside `apps/frontend` is listed to the architect first.
+- Allowed outside `apps/frontend`: `turbo.json` `globalEnv` and the build workflows, for the new variables and source maps only. The lockfile changes with the dependencies. Documentation and comments outside `apps/frontend` are listed to the architect first.
+- **A gate this protocol does not have:** when the plan is written, the exact lines for `turbo.json`, the workflows, `Dockerfile.web` and `app/_layout.tsx` go to the architect, and no implementation starts until the answer.
 - `app/_layout.tsx` is being changed by other work (#484). This work aims to change no line in it.
 - `@sentry/react-native` stays on Expo's version for the SDK, and `@sentry/browser` on exactly the version that release depends on, so there is one copy of the core.
-- `tests/no-test-switch.test.ts` allows no test trigger in the shipped app. The deliberate errors live in tests, or on a `review/468-*` branch that is never merged.
+- Existing tests that this work must extend, never weaken:
+  - `tests/apple-return-page.test.ts` fails on purpose as soon as a reporter is added, because `/auth/apple`'s query can carry an Apple authorization code. Its last assertion is **replaced by a stronger one**: no page address of any kind is in an event, shown for that address.
+  - `tests/no-test-switch.test.ts` lists and counts every environment read in shipped code, and allows no test trigger. The new reads are added to both list and count.
+  - `tests/web-image.test.ts` pins the image's build arguments exactly.
 - No production build and no published update as part of this work: `development`, `preview` and `preview-simulator` only.
 - No interface text is added. No binaries, secrets or private hostnames in commits.
 - The gates and the merge are the owner's.
 
 ## Assumptions
 
-- The web image is built by a host that passes service variables as build arguments, as today, the commit id included.
-- The token is a build argument of the builder stage only. The served image is a separate stage and does not contain it; the build cache of the host does.
+- The web image is built by a host that passes service variables as build arguments, as today.
 - #484 changes the signed-in shell; whichever merges second rebases.
 
 ## Solution Approaches
@@ -197,14 +229,17 @@ Two small platform files start Sentry; the scrub, the limits and the configurati
 
 A server-side rule needs no native code, but the content would leave the phone first, and the rule would also blank the old app's messages in the shared project. **Scrub on the phone.** The cost is a small config plugin over an entry point the SDK marks experimental on Android; the pinned version and P3 guard it.
 
+### The upload token: build argument, or upload outside the image build
+
+Uploading from CI would keep the token out of the host, but the image is built by the host, not by CI, so CI would upload maps of a different build. **Build argument, in stages of its own.**
+
 ## Open Questions
 
 **Critical:** none.
 
 **Important**
 
-- Does `ansari-frontend` exist and stay the project to use (owner's item 1)? It blocks no code: only the DSN and the slug depend on it.
-- If the phone part is held up by devices or builds, does it become a second PR? The order of work allows it at any point after the web part; the architect decides.
+- The owner's item 1 (the project) and the privacy page answer. Neither blocks code: only the DSN and the slug depend on the first, and the second is a separate step.
 
 **Nice to know**
 
@@ -215,21 +250,21 @@ A server-side rule needs no native code, but the content would leave the phone f
 
 **Functional**
 
-1. Each failure kind on each platform, once each; an error that is not an `Error` object; an error with causes; an error whose `message`, `name` or `stack` throws when read.
-2. The same failure 100 times in a minute; 30 different failures in one load; the `suppressed` count on the next event.
+1. Each failure kind on each platform, once each; an error that is not an `Error` object; an error with causes; an error whose `message`, `name`, `code` or `stack` throws when read.
+2. The same failure 100 times in a minute sends one event; 30 different failures in one load send 20.
 3. An error in the browser's first moments, on a reset link: the token is already out of the address when Sentry starts, and does not appear.
-4. Every route file has an entry in the route list, so a new screen fails the test until it is added; `/share/<id>`, `/chat/<id>` and an unknown address.
+4. Every route file has an entry in the route list, so a new screen fails the test until it is added; `/share/<id>`, `/chat/<id>`, `/auth/apple/?code=…` and an unknown address.
 5. Each row of "When values are missing or wrong".
 6. Prebuild with and without a DSN, for iOS and Android.
 
 **Privacy**
 
 7. The marker tests read the serialized bytes: at a local collector for the browser and the Simulator, and at the native bridge for the phones' JavaScript in unit tests. The SDK's default integrations stay on in these tests. Each has a negative control with the scrub removed.
-8. An unknown field added to an event is not sent.
+8. Codes and names just inside and just outside each allowed shape.
 
 **Non-functional**
 
-9. The added size of the web bundle is measured and recorded in the review.
+9. The added size of the web bundle, compressed, is measured. Above 40 kB it goes to the architect before the PR is marked ready.
 10. The web export and the test suites pass with no Sentry variable set, as CI runs them.
 
 ## Risks and Mitigation
@@ -240,10 +275,12 @@ A server-side rule needs no native code, but the content would leave the phone f
 | JavaScript starts the native SDK again and removes its scrub | Medium | High | Auto-start is off in JavaScript; P2 runs a real crash after JavaScript has started |
 | Expo's template changes and the native start is not inserted | Medium | High | The build fails when the insertion does not happen; P3 pins the generated projects |
 | Without messages, some errors are hard to diagnose | High | Medium | Type, code, readable frames, route and update id; the backend works under the same rule |
+| Changing a shared EAS variable changes the old app's next build | Medium | Medium | Read before write: owner's item 7 before 8 |
+| The image cannot be built on this Mac (no Docker) | High | Medium | Scripts are run for real, the stages are held by a test, and the staging deployment is the first real build |
 | The first update after merge fails for lack of a token | Medium | Low | On the owner's list with its order |
 | The old app's noise in the shared project hides new faults | Medium | Medium | Releases separate them; alerts can be limited by release |
-| Source maps are served to the public | Low | Low | Deleted in the image build; W5 checks. The source is public anyway |
-| The Android part is not verified on this Mac | High | Medium | P3 checks the generated project here; P6 needs an EAS build, stated plainly in the review |
+| Source maps are served to the public | Low | Low | Deleted in the image build; W6 checks. The source is public anyway |
+| Android is not run before the phone PR merges | High | Medium | P3 checks the generated project; P6 is stated as open in the review |
 
 ## References
 
