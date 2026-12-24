@@ -533,10 +533,12 @@ Phases 1 and 2 stand as built.
 
 **The guest's check.** `startSession` takes one optional check, and without one behaves as today. There is no second copy of
 its mint, save and apply. The check passes only if no session is held, the counter has not moved since the guest function
-began, and its caller is still waiting (below). It runs before a sign-up is sent, after the mint, and after the save.
+began, and its caller is still waiting (below). It runs before a sign-up is sent, after the mint, first thing in the guest's step of the queue (below), and after the save.
 
 **Storage and screen agree.** Every save and clear of the session goes through one promise queue in `context.tsx`, one at a
-time. A guest's save, its check after the save and its undo are a single step of that queue. The undo puts storage back to
+time. A guest's step of that queue is: check, save, check again, and undo if that second check fails. **The check comes first, and
+a guest that fails it saves nothing.** Otherwise a log-in that is saved but not yet on screen would be saved over, and the
+undo would then clear storage, because the app holds no session yet: a reload would sign that person out. The undo puts storage back to
 the session the app holds, or clears it if it holds none. So a log-in's save always comes after the undo and can never be
 wiped by it. No network request runs inside a step. This is the smallest part of #535's queue; the order between other sign-ins, and a
 save that never settles, stay with #535.
@@ -549,7 +551,9 @@ save that never settles, stay with #535.
 - The sign-up itself lives up to 30 seconds. A retry in that time waits for the same one. When it answers, the credentials
   are saved if the device has none saved, and that is all it does by itself.
 - **One set of credentials for each visitor.** They are made once, kept in memory until they are saved, and used by every retry. A retry
-  signs in with them first, and signs up only if that is refused; a sign-up that answers 409, "already exists", signs in.
+  signs in with them first, and signs up only if that is refused. A sign-up that answers 409 with the code
+  `USER_ALREADY_EXISTS` signs in, once: if that is refused, the attempt ends as a fault and these credentials are thrown
+  away, so it never goes round again.
   So a lost answer, a late one or a failed save never makes a second account, unless the page is reloaded in between.
 
 **A guest's session that dies.** `refresh` records which session died. If it was marked a guest, `resumeGuest()` runs once for it.
@@ -560,7 +564,8 @@ within a minute, it is not resumed again, which bounds a loop. A real account's 
 **Joins.** If "I agree" arrives while a resume is in flight, it waits for it and signs up only if the answer was `none`. It never takes a
 resume's failure for its own.
 
-**Across tabs.** `readStoredSession()` reads storage again and, if no session is held, applies the one it finds. `mayAsk` calls it
+**Across tabs.** `readStoredSession()` reads storage again and, if no session is held, applies the one it finds, through
+the same `applySession` as a restore at launch, so cached threads are cleared. `mayAsk` calls it
 before any card, then `resumeGuest()`, and `loginAsGuest()` reads the credentials again just before a sign-up.
 
 **Checked: nothing else needs a token before a question.** `/api/health` needs none, and no screen calls it. The thread list
@@ -575,8 +580,11 @@ the queue. The values the card reads, and the stable `sessionToken`, do not chan
 - A slow guest sign-up, then an email log-in; a slow resume, then Google; a slow guest, then a log-out. Each also started
   before the sign-up is sent, after its answer, and during the save.
 - A slow save, then a log-in, and a log-in whose own save is in flight during the undo: the log-in wins on screen and in storage.
-- Two taps; a tap during a resume; a sign-up answering after 10 and after 30 seconds; a lost answer, then a retry; a 409;
-  a failed credentials save, then a retry. One account each time.
+- A log-in that is saved but not yet applied when the guest's step runs: the log-in is on screen and in storage.
+- Two taps; a tap during a resume; a sign-up answering after 10 and after 30 seconds; a lost answer, then a retry; a 409,
+  and a 409 whose sign-in is refused (a fault, new credentials for the next tap, no loop);
+  a failed credentials save, then a retry. Never a second account.
+- A session read from storage clears the cached threads.
 - A refused stored guest. A guest's session that dies, then dies again at once. A real account's that dies. A dead session marked
   guest whose `sub` is not the stored guest's.
 - **One per screen that can be on show at launch** (home, thread, About, Terms, Privacy, shared thread, the password and
