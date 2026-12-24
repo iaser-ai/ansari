@@ -24,6 +24,9 @@ export function UpdateNotice() {
   return offerUpdate ? <Offer /> : null;
 }
 
+/** It cannot scroll, so its text stops growing before the buttons leave a small screen. */
+const MAX_TEXT_SCALE = 2;
+
 function Offer() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -52,10 +55,10 @@ function Offer() {
           } as ViewStyle,
         ]}
       >
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.strongForeground }]}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.title, { color: colors.strongForeground }]}>
           {title}
         </Text>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>{body}</Text>
+        <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.body, { color: colors.mutedForeground }]}>{body}</Text>
         <View style={styles.actions}>
           <PressableScale
             onPress={declineUpdate}
@@ -63,7 +66,7 @@ function Offer() {
             testID="update-later"
             style={(state) => [styles.action, { opacity: state.pressed ? 0.6 : 1 }]}
           >
-            <Text style={[styles.actionText, { color: colors.mutedForeground }]}>
+            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.actionText, { color: colors.mutedForeground }]}>
               {t('updateLater')}
             </Text>
           </PressableScale>
@@ -79,7 +82,7 @@ function Offer() {
               { backgroundColor: colors.primary, opacity: state.pressed ? 0.7 : 1 },
             ]}
           >
-            <Text style={[styles.actionText, { color: colors.primaryForeground }]}>
+            <Text maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.actionText, { color: colors.primaryForeground }]}>
               {t('updateNow')}
             </Text>
           </PressableScale>

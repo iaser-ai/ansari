@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnsariWordmark } from '@/components/AnsariWordmark';
@@ -20,6 +20,10 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const t = useT();
+  // Room above the first line for what Arabic writes over an alef, which iOS
+  // would otherwise clip; the margin takes the space back.
+  const headroom = 8 * useWindowDimensions().fontScale;
+  const roomy = { paddingTop: headroom, marginTop: -headroom };
   // Only for a check the reader asked for: the 30-second one is silent.
   const [asking, setAsking] = useState(false);
 
@@ -50,10 +54,10 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
       >
         <AnsariWordmark height={72} color={colors.strongForeground} />
         <View style={styles.copy}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.strongForeground }]}>
+          <Text accessibilityRole="header" style={[styles.title, roomy, { color: colors.strongForeground }]}>
             {title}
           </Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>{body}</Text>
+          <Text style={[styles.body, roomy, { color: colors.mutedForeground }]}>{body}</Text>
         </View>
         <PressableScale
           onPress={() => void (maintenance ? askAgain() : openStore())}
@@ -89,19 +93,13 @@ const styles = StyleSheet.create({
     gap: 10,
     maxWidth: 400,
   },
-  // Padding with an equal negative margin: room above the first line for
-  // what Arabic writes over an alef, which iOS would otherwise clip.
   title: {
-    paddingTop: 8,
-    marginTop: -8,
     fontSize: 24,
     lineHeight: 32,
     fontFamily: fonts.display,
     textAlign: 'center',
   },
   body: {
-    paddingTop: 8,
-    marginTop: -8,
     fontSize: 16,
     lineHeight: 25,
     fontFamily: fonts.body,
