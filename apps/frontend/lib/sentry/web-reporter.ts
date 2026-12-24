@@ -78,7 +78,12 @@ function listen(
   const report = (error: unknown, mechanism: Mechanism) => {
     try {
       // The browser gives no object for an error it hides from the page.
-      if (error === undefined || error === null || !allowed(error)) return;
+      if (error === undefined || error === null) return;
+      if (!allowed(error)) {
+        // Not reported, but the SDK is asked for again when others wait for it.
+        if (kept.length > 0) connect();
+        return;
+      }
       const failure = { error, mechanism, at: Date.now() / 1000, route: routePattern(win.location.pathname) };
       if (capture) capture(failure);
       else {

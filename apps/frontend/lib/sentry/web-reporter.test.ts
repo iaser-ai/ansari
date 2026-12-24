@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
 import { ENVIRONMENTS, type ReportingConfig } from './config';
+import { MAX_REPORTS } from './limits';
 import { reportCaught, setReporter } from './report';
 import { startWebReporting, type Capture } from './web-reporter';
 
@@ -62,6 +63,12 @@ async function withMocks(
     vi.resetModules();
   }
 }
+
+// The first import of the SDK can take longer than a test waits for an event,
+// which would then arrive in the next test.
+beforeAll(async () => {
+  await import('./web-client');
+}, 30_000);
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchSpy);
@@ -359,6 +366,35 @@ describe('loading the SDK', () => {
     expect(captured).toEqual([]);
     throwIt(failure('second'));
     await vi.waitFor(() => expect(captured).toEqual(['first', 'second']));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a repeat', 1, (kept: Error[]) => kept[0]],
+    ['one over the limit of the page', MAX_REPORTS, () => failure('over')],
+  ])('%s, itself not reported, also tries again', async (_label, count, refused) => {
+    const captured: unknown[] = [];
+    let refuse = (_reason: Error) => {};
+    const load = vi
+      .fn(() => client((one) => captured.push((one.error as Error).message)))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+    startWebReporting(window, CONFIG, load);
+    const kept = Array.from({ length: count }, (_, index) => failure(String(index)));
+    kept.forEach(throwIt);
+    // While the SDK is loading, a refused failure does not ask for it again.
+    const next = refused(kept);
+    throwIt(next);
+    expect(load).toHaveBeenCalledTimes(1);
+    refuse(new Error('offline'));
+    await settle();
+    expect(captured).toEqual([]);
+
+    throwIt(next);
+    await vi.waitFor(() => expect(captured).toEqual(kept.map(({ message }) => message)));
+    expect(load).toHaveBeenCalledTimes(2);
+    throwIt(next);
+    await settle();
+    expect(captured).toHaveLength(count);
     expect(load).toHaveBeenCalledTimes(2);
   });
 
