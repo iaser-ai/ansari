@@ -20,3 +20,5 @@
 - The whole browser SDK is about 195 kB compressed, because Metro does not drop unused code. So a small listener starts early and the SDK is a separate file loaded when idle.
 - The porch phases cover the web PR only, so that PR gets the gate and the merge task. Part B's route is the architect's decision.
 - Stopped before code: the exact Dockerfile and workflow lines are with the architect.
+- Plan review done; one revision. The best catch: the `maps` stage did not declare the DSN, so an upload could have been skipped in silence. It is declared now, and the script fails if the two stages disagree.
+- The architects lifted the stop. The phones are issue #534. The image build on `review/468-image` is agreed, on terms.

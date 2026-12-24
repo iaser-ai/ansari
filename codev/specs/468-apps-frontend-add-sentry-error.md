@@ -26,7 +26,7 @@ Facts read from the installed Expo and the published SDK source, not from memory
 
 ### Two pull requests
 
-Decided by the architect. **The web PR** comes first: it blocks the web launch and contains no native module. **The phone PR** (iOS and Android) follows in the same project. The web PR does not carry closing words for #468.
+Decided by the architect. **The web PR** comes first: it blocks the web launch and contains no native module. **The phone PR** (iOS and Android) follows as issue #534, a project of its own that reuses this spec, so the native work gets its own reviews and gate. The web PR closes #468.
 
 ### What is reported
 
@@ -89,7 +89,7 @@ One event per minute for the same failure (type, code and top frame), and at mos
 - `environment` is `development`, `staging` or `production`, from `EXPO_PUBLIC_ENVIRONMENT`. The EAS environment and channel named `preview` is `staging`.
 - Native code cannot read that variable at run time. The DSN and the environment are written into the native project when it is generated, so **a native crash's environment and release are fixed when the binary is built**, and no over-the-air update changes them.
 - Native release: the SDK's default, `chat.ansari.app@<version>+<build>`, with the build number as `dist`. An update runs inside a build, so its events keep that release and carry the update's id. A native crash carries that id only if JavaScript had started.
-- Web release: `ansari-web@<version>+<first 12 characters of the commit>`, with `expo.version` from `app.json` as the version. The commit comes from `EXPO_PUBLIC_RELEASE`, set in the hosting dashboard to the platform's commit variable, as `ANSARI_RELEASE` is for the WhatsApp service: our code reads no `RAILWAY_*` name (#377). Blank, or not 7 to 40 hexadecimal characters, the release has no `+…` part.
+- Web release: `ansari-web@<version>+<first 12 characters of the commit>`, with `expo.version` from `app.json` as the version. The commit comes from `EXPO_PUBLIC_RELEASE`, set in the hosting dashboard to the platform's commit variable, as `ANSARI_RELEASE` is for `apps/mcp`: our code reads no `RAILWAY_*` name (#377). Blank, or not 7 to 40 hexadecimal characters, the release has no `+…` part.
 
 ### Source maps
 
@@ -150,7 +150,7 @@ That the project exists and receives the released app's events rests on an earli
 | 2 | "Prevent Storing of IP Addresses" on, **before the DSN goes into any build** | Sentry → `ansari-frontend` → Settings → Security & Privacy | Sentry only | web PR |
 | 3 | `EXPO_PUBLIC_SENTRY_DSN` (public; ships in the app) | Sentry → `ansari-frontend` → Settings → Client Keys (DSN) | staging web service | web PR |
 | 4 | `EXPO_PUBLIC_ENVIRONMENT` = `staging` | fixed value | staging web service | web PR |
-| 5 | `EXPO_PUBLIC_RELEASE` = `${{RAILWAY_GIT_COMMIT_SHA}}` | fixed value | staging web service | web PR |
+| 5 | `EXPO_PUBLIC_RELEASE` = `${{RAILWAY_GIT_COMMIT_SHA}}` (optional: without it the release names no commit) | fixed value | staging web service | web PR |
 | 6 | `SENTRY_AUTH_TOKEN` (secret): a **new** organization token for the web service, used nowhere else | Sentry → Settings → Developer Settings → Organization Tokens | staging web service | web PR |
 | 7 | What `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_ENVIRONMENT` hold now in each EAS environment, **read before anything is changed** | expo.dev | reply to the architect | phone PR |
 | 8 | The same two variables: `development` → `development`, `preview` → `staging`, `production` → `production`; the DSN as in 3 | as above | the three EAS environments, plain text | phone PR |
