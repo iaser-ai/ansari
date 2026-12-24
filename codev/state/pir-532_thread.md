@@ -45,3 +45,20 @@
 - Google cancelled at the system prompt, and closed on Google's page: the sheet is free each time, with no message.
 - Apple, on a Simulator with no Apple Account: the system asks to sign in to one. Closing that frees the sheet. A real Apple sheet, and its cancel, need a device or an account.
 - `expo run:ios` asks for a signing certificate even for the Simulator when Sign in with Apple is on. `xcodebuild` with an ad-hoc signature works.
+
+## The owner's try-out: 46, and two asks, 2026-12-24
+
+- The owner chose 46 px and asked for two things: the gap between the provider buttons should match the gap between the fields, and
+  did the provider labels look bigger than "Log in"?
+- **Gap.** It was 10 against 12. One constant now sets both. Measured at 12 in all eight languages, light and dark: on the web at 320 px
+  and on desktop, on both faces; in the iPhone app in the Simulator, on "Log in". On the web, Google's frame now shrinks with its button,
+  or the gap would have looked larger where a long label makes the button smaller.
+- **Labels.** They were bigger on the web: Google 20.1, Apple 19.8, "Log in" 15.5. "Log in" is now 19.8. Google's font cannot be set, only
+  its button's size, and Apple's guideline ties its label to 43% of the button's height. Google's `large` would give about 16, but
+  brings back the personalised form the plan ruled out. The owner has this choice before the gate.
+- **The real Google button has still not been seen on this Mac.** Google refuses localhost for the staging client, and localhost must not be
+  added to it: a page on a developer's machine could then get sign-ins that staging accepts. A separate development client is the way.
+  Until then Google's library shows its own stand-in, which looks like a finished button.
+- A trap for the next person: a release build shows only the offered languages and silently falls back to English. A first
+  native run "in seven languages" was English seven times; the button's label in the output gave it away. A build on the
+  preview channel shows the drafts.
