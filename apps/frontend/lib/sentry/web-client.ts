@@ -6,8 +6,8 @@ import {
   defaultStackParser,
   linkedErrorsIntegration,
   makeFetchTransport,
-  type BrowserOptions,
   type ErrorEvent,
+  type ExhaustiveDataCollection,
 } from '@sentry/browser';
 
 import type { ReportingConfig } from './config';
@@ -19,9 +19,10 @@ import type { Capture, Failure } from './web-reporter';
 /**
  * Since v11 the SDK collects every category that is not turned off here. The
  * scrub and the last gate hold without this; it keeps the data from being read
- * at all. `Required`, so that a category added by an upgrade fails to compile.
+ * at all. The type wants every field, at any depth, so that one added by an
+ * upgrade fails to compile.
  */
-const COLLECT_NOTHING: Required<NonNullable<BrowserOptions['dataCollection']>> = {
+const COLLECT_NOTHING = {
   userInfo: false,
   cookies: false,
   httpHeaders: { request: false, response: false },
@@ -34,7 +35,7 @@ const COLLECT_NOTHING: Required<NonNullable<BrowserOptions['dataCollection']>> =
   queues: false,
   stackFrameVariables: false,
   frameContextLines: 0,
-};
+} satisfies ExhaustiveDataCollection;
 
 /**
  * Not `Sentry.init`: that turns on integrations which record console output,

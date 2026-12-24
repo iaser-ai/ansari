@@ -14,10 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { createGate } from './transport';
 
 /**
- * Everything the installed SDK can send, made by the SDK itself with all of it
- * turned on, against the last gate (#468). Our client turns none of it on; this
- * shows that the gate holds without that. Replay is not here: it is not in the
- * bundle (metro.config.js).
+ * The item types below, made by the installed SDK itself with all of them
+ * turned on, against the last gate (#468). Our client turns none of them on;
+ * this shows that the gate holds without that. The rest (profile chunks, the
+ * old user report, replay) fall under the same rule: the gate knows no types,
+ * and refuses whatever the scrub did not produce.
  */
 type Guard = ReturnType<typeof createGate>['guard'];
 type Items = [unknown, [{ type: string }, unknown][]];
