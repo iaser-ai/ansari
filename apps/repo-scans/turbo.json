@@ -11,9 +11,18 @@
     // time, in a few seconds, against the tree as it is.
     // tests/task-config.test.ts fails if `cache` stops being false.
     //
-    // `lint` and `typecheck` read only this package's files and stay cached.
+    // `lint` reads only this package's files and stays cached. So does
+    // `typecheck`, but scan 9 (#484) imports two constants from other apps, so
+    // those two files are in its hash.
     "test": {
       "cache": false
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/lib/terms/version.ts",
+        "$TURBO_ROOT$/apps/frontend/constants/legal.ts"
+      ]
     }
   }
 }

@@ -35,6 +35,7 @@ import { is } from 'drizzle-orm';
 import * as schema from '@/db/schema';
 import { createThread, createMessage, getThreadWithMessages, findMessagesByThread } from '@/lib/db/threads';
 import { createThreadSnapshot } from '@/lib/db/shares';
+import { getAcceptance, recordAcceptance } from '@/lib/db/terms-acceptances';
 import { insertAppUserRow } from '@/lib/db/users';
 import { resolveUser } from '@/lib/auth/resolve-user';
 
@@ -46,7 +47,7 @@ const DRIZZLE_DIR = path.resolve(__dirname, '../../drizzle');
 // the migration must be applied on staging AND production before the code
 // deploys (arch-critical.md deploy order). It is not evidence that anyone
 // applied it: a bumped constant goes green whether or not the migration ran.
-const DEPLOYED_THROUGH = '0011_better_auth_window';
+const DEPLOYED_THROUGH = '0013_terms_acceptances';
 
 type JournalEntry = { idx: number; tag: string };
 const journal: JournalEntry[] = JSON.parse(
@@ -66,15 +67,15 @@ async function migrate(through?: string): Promise<PGlite> {
   return client;
 }
 
-async function exerciseMessagePaths(client: PGlite) {
+async function exercisePaths(client: PGlite) {
   try {
-    await runMessagePaths(client);
+    await runPaths(client);
   } finally {
     await client.close();
   }
 }
 
-async function runMessagePaths(client: PGlite) {
+async function runPaths(client: PGlite) {
   h.db = drizzle(client, { schema });
   // Every bearer request runs these two: the first-use app row (no
   // password_hash: 0011 drops its NOT NULL) and resolveUser, whose first read
@@ -103,6 +104,11 @@ async function runMessagePaths(client: PGlite) {
   expect(view?.messages).toHaveLength(2);
   expect(await findMessagesByThread(thread.id)).toHaveLength(2);
   expect(await createThreadSnapshot(thread.id, userId)).toBeDefined();
+
+  // The acceptance record (#484), a table of its own (0013).
+  const acceptedAt = await recordAcceptance({ userId, version: 'parity', client: 'askansari-web' });
+  expect(acceptedAt).toBeInstanceOf(Date);
+  expect((await getAcceptance(userId, 'parity'))?.acceptedAt).toEqual(acceptedAt);
 }
 
 describe('migration files', () => {
@@ -123,14 +129,14 @@ describe('real read/write paths on a migration-built database', () => {
   it(
     'work against the migrations deployed on staging/production',
     async () => {
-      await exerciseMessagePaths(await migrate(DEPLOYED_THROUGH));
+      await exercisePaths(await migrate(DEPLOYED_THROUGH));
     }
     // First pglite build of the run (cold WASM + every migration): ~0.7 s
     // normally, past 5 s under CPU load; the suite-wide testTimeout covers it.
   );
 
   it('work against the full migration journal', async () => {
-    await exerciseMessagePaths(await migrate());
+    await exercisePaths(await migrate());
   });
 });
 

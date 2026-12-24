@@ -2,6 +2,7 @@
 // package's task hash. Scans 1 to 5 stay in apps/api/tests/source-scan/; the
 // numbers here continue theirs.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -224,4 +225,46 @@ export function codevMediaScan(files: readonly { path: string; bytes: number }[]
           'Keep evidence screenshots on a separate branch that is never merged, and link them from the PR.',
         ].join('\n');
   return { media, total, oversized, overBudget, failure };
+}
+
+// ── Scan 9: the terms' text, their date and the version agreed to move together (#484) ──
+
+/** The source text of the terms. apps/frontend's legal.test.ts holds the page to it word for word. */
+export const TERMS_SOURCE = 'apps/frontend/constants/__fixtures__/terms.md';
+
+/** A file scan 9 needs, with LF line endings. Throws when it is missing or empty, so the scan cannot pass on nothing. */
+export function requiredText(file: string): string {
+  const text = readFileSync(path.resolve(REPO_ROOT, file), 'utf8').replace(/\r\n/g, '\n');
+  if (text.trim() === '') throw new Error(`${file} is empty`);
+  return text;
+}
+
+export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+export type TermsFacts = {
+  /** `CURRENT_TERMS` in apps/api: what an acceptance row stores, and the hash of the text it stands for. */
+  version: string;
+  recordedSha256: string;
+  /** `TERMS.effectiveDate` in apps/frontend: what the app shows, and compares with the server's version. */
+  shownDate: string;
+  /** `terms.md`, LF line endings. */
+  text: string;
+};
+
+/** What disagrees, one line each; empty when the text, the date and the version belong together. */
+export function termsVersionProblems({ version, recordedSha256, shownDate, text }: TermsFacts): string[] {
+  const problems: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(version)) problems.push(`CURRENT_TERMS.version is not a date: ${version}`);
+  if (shownDate !== version) problems.push(`the app shows the terms dated ${shownDate}, but CURRENT_TERMS.version is ${version}`);
+  const dates = [...text.matchAll(/^Effective Date: *(.*?) *$/gm)].map((match) => match[1]);
+  if (dates.length !== 1) problems.push(`the terms carry ${dates.length} "Effective Date:" lines, not one`);
+  else if (dates[0] !== version) problems.push(`the terms' text is dated ${dates[0]}, but CURRENT_TERMS.version is ${version}`);
+  const actual = sha256(text);
+  if (actual !== recordedSha256) {
+    problems.push(
+      `the terms' text has changed: its SHA-256 is ${actual}, CURRENT_TERMS records ${recordedSha256}. ` +
+        'Decide whether everyone must agree again: if so, move the effective date and the version; either way, record the new hash.'
+    );
+  }
+  return problems;
 }

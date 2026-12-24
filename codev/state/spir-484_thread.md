@@ -51,3 +51,17 @@
   the app is covered, no other sheet presents.
 - Plan approved by the owner, 2026-12-24 06:15Z, with the five guest points as written. One addition from
   the app architect: the card leaves the keyboard alone while the sign-in sheet is open.
+
+## Phase 1, 2026-12-24
+
+- The table, the version constant, the helper and scan 9 are in. The generated SQL holds only the table,
+  its unique constraint and its foreign key; a second generate with the real schema gives exactly the
+  four contract drops. The architect reviewed the files and approved moving `DEPLOYED_THROUGH`.
+  Nothing has been applied to any environment.
+- The parity test failed on the missing table until the constant moved, so it does guard it.
+- The four races (two writers, a rolled-back writer, deletion first, acceptance first) pass on a real
+  Postgres outside the repository, each order forced by a held transaction.
+- Scan 9 was also tried on the real files: a changed text, date, version or hash, and a missing file, each
+  fail it. It imports from two other apps, so `repo-scans`' cached typecheck now hashes those two files.
+- `RELEASE.md` has the method for generating before the contract PR, and a section for this release.
+- For later: #468 also edits `constants/legal.ts`, so a merge of `develop` is expected there.

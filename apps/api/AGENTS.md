@@ -32,7 +32,7 @@ pnpm typecheck        # tsc --noEmit
 pnpm test             # vitest — the full suite runs without external services
 pnpm build            # next build
 pnpm dev              # dev server
-pnpm db:generate      # drizzle-kit generate (after editing db/schema/)
+pnpm db:generate      # drizzle-kit generate (after editing db/schema/; until the contract PR, only as RELEASE.md describes)
 pnpm db:migrate       # apply migrations
 ```
 
