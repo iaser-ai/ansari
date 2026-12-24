@@ -27,13 +27,13 @@ const exits = vi.hoisted(() => new Map<string, () => void>());
 vi.mock('@/components/Sheet', () => ({
   Sheet: ({
     open,
-    onExited,
+    onDismissed,
     header,
     children,
     accessibilityLabel,
   }: {
     open: boolean;
-    onExited: () => void;
+    onDismissed: () => void;
     header: React.ReactNode;
     children: React.ReactNode;
     accessibilityLabel: string;
@@ -43,7 +43,7 @@ vi.mock('@/components/Sheet', () => ({
     if (open && !mounted) setMounted(true);
     exits.set(name, () => {
       setMounted(false);
-      onExited();
+      onDismissed();
     });
     return open || mounted ? (
       <div data-testid={open ? `${name}-sheet` : `${name}-sheet-leaving`}>
@@ -308,17 +308,13 @@ describe('from the hold menu', () => {
   });
 
   it('without a conversation of its own, shares the words as before', async () => {
-    vi.useFakeTimers();
-    try {
-      render(<><MessageActionSheet /><ShareSheet /></>);
-      hold();
-      act(() => void fireEvent.click(screen.getByTestId('message-action-share')));
-      await act(async () => void (await vi.runAllTimersAsync()));
-      expect(panel.shareContent).toHaveBeenCalledWith({ text: 'What is sabr?' });
-      expect(shown('share-sheet')).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    render(<><MessageActionSheet /><ShareSheet /></>);
+    hold();
+    await tap('message-action-share');
+    expect(panel.shareContent).not.toHaveBeenCalled();
+    await finishExit('menu');
+    expect(panel.shareContent).toHaveBeenCalledWith({ text: 'What is sabr?' });
+    expect(shown('share-sheet')).toBe(false);
   });
 });
 

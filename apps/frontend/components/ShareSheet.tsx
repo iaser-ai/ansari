@@ -133,7 +133,7 @@ export function ShareSheet() {
     <Sheet
       open={target !== null}
       onClose={closeShareSheet}
-      onExited={() => {
+      onDismissed={() => {
         setHeld(null);
         setLink(null);
         shareSheetExited();

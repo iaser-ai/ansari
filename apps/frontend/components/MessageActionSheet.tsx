@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
@@ -35,14 +35,16 @@ import { useT } from '@/lib/i18n';
  *
  * The actions run *after* the sheet has left rather than beneath it. A
  * notice raised while a modal is still on screen is a notice behind a
- * modal, and the platform's own share sheet does not like being asked
- * to open over one that is on its way out.
+ * modal. Share waits for more than the exit: iOS drops a panel raised over
+ * a modal it is still taking away, so it runs from `onDismissed`.
  */
 export function MessageActionSheet() {
   const colors = useColors();
   const t = useT();
   const target = useMessageActions();
   const open = target !== null;
+  /** Sharing the words, once the sheet's modal is gone. */
+  const shareNext = useRef<(() => void) | null>(null);
 
   // Held past the store clearing, so the sheet still has something to
   // draw while it leaves.
@@ -50,6 +52,7 @@ export function MessageActionSheet() {
   useEffect(() => {
     if (!target) return;
     setCurrent(target);
+    shareNext.current = null;
     // A share still waiting on the last menu's exit belongs to that menu.
     closeShareSheet();
   }, [target]);
@@ -79,19 +82,18 @@ export function MessageActionSheet() {
   const share = () => {
     const { kind, text, threadId } = current;
     if (threadId) {
-      // Raised from this sheet's exit, not a timer: a phone will not put a
-      // second modal up over one that is still leaving.
       queueShareSheet({ kind, text, threadId });
       closeMessageActions();
       return;
     }
-    run(async () => {
+    closeMessageActions();
+    shareNext.current = async () => {
       if ((await shareContent({ text })) === 'failed') {
         toast.error(t('answer:shareUnavailable'), {
           detail: t('answer:selectToShare'),
         });
       }
-    });
+    };
   };
 
   const select = () =>
@@ -120,8 +122,11 @@ export function MessageActionSheet() {
     <Sheet
       open={open}
       onClose={closeMessageActions}
-      onExited={() => {
+      onDismissed={() => {
         setCurrent(null);
+        const share = shareNext.current;
+        shareNext.current = null;
+        share?.();
         openQueuedShareSheet();
       }}
       accessibilityViewIsModal

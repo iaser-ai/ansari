@@ -88,6 +88,7 @@ export function Sheet({
   open,
   onClose,
   onExited,
+  onDismissed,
   header,
   children,
   style,
@@ -102,6 +103,13 @@ export function Sheet({
   onClose: () => void;
   /** The sheet has finished leaving and is unmounted. */
   onExited?: () => void;
+  /**
+   * The platform has taken the sheet's modal away, so another modal or a
+   * system panel may be raised. On iOS that is later than `onExited`: a
+   * share panel asked for before it is presented over the leaving modal and
+   * goes with it, silently (#319). Keep rendering the sheet until then.
+   */
+  onDismissed?: () => void;
   /**
    * The grabber's neighbours: the title row. This region and the grabber
    * are what the finger drags, so anything scrollable stays in `children`.
@@ -171,7 +179,8 @@ export function Sheet({
     measured.current = 0;
     setMounted(false);
     onExited?.();
-  }, [onExited]);
+    if (Platform.OS !== 'ios') onDismissed?.();
+  }, [onExited, onDismissed]);
 
   /** The rise, from wherever the card's own height puts it off screen. */
   const enter = useCallback(
@@ -358,6 +367,7 @@ export function Sheet({
       transparent
       animationType="none"
       onRequestClose={onClose}
+      onDismiss={Platform.OS === 'ios' ? onDismissed : undefined}
     >
       {/* A modal is its own view hierarchy on native, outside the root
           view the app set up, so gestures inside it need their own. */}

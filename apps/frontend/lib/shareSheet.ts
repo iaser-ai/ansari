@@ -75,7 +75,7 @@ export function leaveShareSheet(action: () => void) {
   afterExit = action;
 }
 
-/** The share sheet has finished leaving. */
+/** The share sheet has left, and its modal with it. */
 export function shareSheetExited() {
   const action = afterExit;
   afterExit = null;
