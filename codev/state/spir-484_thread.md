@@ -201,3 +201,6 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
 - Each rule was taken out in turn (45 of them) and a test failed each time. Five had no such test at first and have one now.
 - `AuthSheet.tsx` lost only the guest button, its handler and its strings; #532 changes the same file and will be merged in later.
 - Until phase 7 a question asked signed out makes the guest without the card. No try-out from this commit.
+- **Flaky test, not from this work:** `apps/auth/tests/client-ip.test.ts`, "a client-built x-real-ip list that no edge overwrote",
+  failed once in porch's check with `fetch failed: other side closed` on the test's own local server. It passed eight times out of
+  eight alone, and this branch changes nothing in `apps/auth` or `packages`. Left running; the check was run again.
