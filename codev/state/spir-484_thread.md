@@ -204,3 +204,20 @@ Password?" prompt, and on Android `uiautomator` fails while anything animates an
 - **Flaky test, not from this work:** `apps/auth/tests/client-ip.test.ts`, "a client-built x-real-ip list that no edge overwrote",
   failed once in porch's check with `fetch failed: other side closed` on the test's own local server. It passed eight times out of
   eight alone, and this branch changes nothing in `apps/auth` or `packages`. Left running; the check was run again.
+
+## Phase 7: ask, agree, send, 2026-12-24
+
+- Every way of asking goes through one gate, `lib/askGate.ts`: one question waits at a time, and it goes only from the account its
+  wait ended with. That is read from the token the next request would carry, not from a render, because a sheet that closes
+  can be drawn before the session it made.
+- A visitor's "I agree" makes the guest, records, and lets the question go, on one card. An account's card is as before.
+- **Choices the plan left open.** One "I agree" is over in ten seconds for the guest and the recording together. After two failed
+  recordings the next question asks again for an account too, not only for a guest. A status whose read failed is read again
+  for the question, and if it still cannot be read the question goes at once and does not wait the three seconds out.
+  While "I agree" is answered the card's two links do not respond either.
+- `logout` drops a waiting question when it starts, not when it ends: the sign-out call can take longer than the wait.
+- react-native-web turns `aria-disabled` into the native `disabled`, which drops keyboard focus, so the card writes the attribute itself.
+- Security's fix to `logout` is in its own commit: a slow log-out no longer wipes a log-in that landed meanwhile.
+- About 80 rules were taken out one at a time. The first pass found eleven that no test held, two of them serious had they
+  been wrong: the three-second wait ending under a card already up, and a dropped question answering for the next one.
+- "Not now" is a draft in the seven other languages, as "Log in to see this conversation" is.

@@ -31,6 +31,7 @@ import {
   type RegisterInput,
 } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
+import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
@@ -536,6 +537,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // the next question or launch.
   const logout = useCallback(async () => {
     attempts.current += 1;
+    // A question waiting on the agreement step must not go out meanwhile.
+    dropQuestion();
     const current = sessionRef.current;
     leaving.current = current;
     if (current) {

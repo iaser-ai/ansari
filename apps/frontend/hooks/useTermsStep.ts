@@ -2,13 +2,11 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AppState } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { TERMS } from '@/constants/legal';
-import { acceptTerms, fetchTermsStatus } from '@/lib/api/terms';
+import { fetchTermsStatus, owesAgreement, recordAgreement } from '@/lib/api/terms';
 import type { WireTermsAcceptance } from '@/lib/api/wire-schemas';
-import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 
 /** After this many failed tries the step closes: our failure locks nobody out. */
-const MAX_FAILURES = 2;
+export const MAX_FAILURES = 2;
 
 let mounts = 0;
 
@@ -21,13 +19,28 @@ let mounts = 0;
  * account never reaches the next.
  *
  * `onGaveUp` runs when a second failed try closes the step. The next status
- * read that answers opens it again.
+ * read that answers opens it again. `initial` is an answer the server has
+ * already given for this account, so it is not asked for again.
  */
-export function useTermsStep({ onGaveUp }: { onGaveUp: () => void }): {
+export function useTermsStep({
+  onGaveUp,
+  initial,
+}: {
+  onGaveUp: () => void;
+  initial?: WireTermsAcceptance;
+}): {
+  /** The server's last answer. */
+  status: WireTermsAcceptance | undefined;
+  /** Asked for at once: not agreed, and not closed by two failed tries. */
   needed: boolean;
   busy: boolean;
   failed: boolean;
-  agree: () => Promise<void>;
+  /** Answers whether there is nothing more to ask. */
+  agree: () => Promise<boolean>;
+  /** Reads the status, joining a read in flight. Answers whether one is known. */
+  read: () => Promise<boolean>;
+  /** The next question starts with no failed try. */
+  forgetFailures: () => void;
 } {
   const queryClient = useQueryClient();
   // Fresh for each mount, so no account reads another's answer and the
@@ -35,8 +48,8 @@ export function useTermsStep({ onGaveUp }: { onGaveUp: () => void }): {
   const [queryKey] = useState(() => ['terms-acceptance', ++mounts]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  /** The answer the step was closed on after its last failed try. */
-  const [closedOn, setClosedOn] = useState<WireTermsAcceptance | null>(null);
+  /** The answer the step was closed on, new each time a last try fails. */
+  const [closedOn, setClosedOn] = useState<{ status?: WireTermsAcceptance } | null>(null);
   /** The try in progress. */
   const attempt = useRef<AbortController | null>(null);
   const failures = useRef(0);
@@ -44,6 +57,7 @@ export function useTermsStep({ onGaveUp }: { onGaveUp: () => void }): {
   const { data, refetch } = useQuery({
     queryKey,
     queryFn: ({ signal }) => fetchTermsStatus(signal),
+    initialData: initial,
     // Asked again only by the effect below.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -80,57 +94,45 @@ export function useTermsStep({ onGaveUp }: { onGaveUp: () => void }): {
   }, [closedOn]);
 
   const agree = useCallback(async () => {
-    if (attempt.current) return;
+    if (attempt.current) return false;
     const controller = new AbortController();
     const { signal } = controller;
     attempt.current = controller;
     setBusy(true);
     setFailed(false);
 
-    /** True when the step has nothing more to ask; false for a failed try. */
-    const tryOnce = async (): Promise<boolean> => {
-      // An older "not accepted" must not land on top of the result.
-      await queryClient.cancelQueries({ queryKey });
-      try {
-        const answer = await acceptTerms(TERMS.effectiveDate, signal);
-        if (!answer.accepted) return false;
-        queryClient.setQueryData(queryKey, answer);
-        return true;
-      } catch (error) {
-        if (signal.aborted || !(error instanceof ApiError && error.status === 409)) return false;
-      }
-      // The terms changed on the server: does this build carry the new ones?
-      try {
-        const status = await fetchTermsStatus(signal);
-        queryClient.setQueryData(queryKey, status);
-        return status.accepted || status.current_version !== TERMS.effectiveDate;
-      } catch {
-        return false;
-      }
-    };
-
-    const settled = await tryOnce();
-    if (signal.aborted) return;
+    // An older "not accepted" must not land on top of the result.
+    await queryClient.cancelQueries({ queryKey });
+    const { settled, status } = await recordAgreement(signal);
+    if (signal.aborted) return false;
+    if (status) queryClient.setQueryData(queryKey, status);
     attempt.current = null;
     setBusy(false);
     if (settled) {
       failures.current = 0;
-      return;
+      return true;
     }
     failures.current += 1;
     if (failures.current < MAX_FAILURES) {
       setFailed(true);
-      return;
+      return false;
     }
     failures.current = 0;
-    setClosedOn(queryClient.getQueryData<WireTermsAcceptance>(queryKey) ?? null);
+    setClosedOn({ status: queryClient.getQueryData<WireTermsAcceptance>(queryKey) });
+    return false;
   }, [queryClient, queryKey]);
 
-  const needed =
-    data !== undefined &&
-    !data.accepted &&
-    data.current_version === TERMS.effectiveDate &&
-    data !== closedOn;
+  const read = useCallback(
+    async () => (await refetch({ cancelRefetch: false })).data !== undefined,
+    [refetch],
+  );
 
-  return { needed, busy, failed, agree };
+  const forgetFailures = useCallback(() => {
+    failures.current = 0;
+    setFailed(false);
+  }, []);
+
+  const needed = data !== undefined && owesAgreement(data) && data !== closedOn?.status;
+
+  return { status: data, needed, busy, failed, agree, read, forgetFailures };
 }

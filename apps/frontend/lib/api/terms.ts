@@ -1,6 +1,8 @@
+import { TERMS } from '@/constants/legal';
 import { apiFetch } from '@/lib/api/http';
 import { termsAcceptanceSchema, type WireTermsAcceptance } from '@/lib/api/wire-schemas';
 import { clientId } from '@/lib/auth/client-id';
+import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 
 /**
  * Agreement to the terms (#484): `GET` and `POST /api/v2/terms/acceptance`,
@@ -78,4 +80,31 @@ export function acceptTerms(version: string, signal: AbortSignal): Promise<WireT
       }),
     ),
   );
+}
+
+/** Whether this build carries terms the account still has to agree to. */
+export const owesAgreement = (status: WireTermsAcceptance): boolean =>
+  !status.accepted && status.current_version === TERMS.effectiveDate;
+
+/**
+ * One "I agree". `settled` when there is nothing more to ask: it is recorded, or
+ * the server's terms are not the ones this build carries. `status` is the
+ * server's own answer, when it gave one. Never rejects.
+ */
+export async function recordAgreement(
+  signal: AbortSignal,
+): Promise<{ settled: boolean; status?: WireTermsAcceptance }> {
+  try {
+    const status = await acceptTerms(TERMS.effectiveDate, signal);
+    return status.accepted ? { settled: true, status } : { settled: false };
+  } catch (error) {
+    if (signal.aborted || !(error instanceof ApiError && error.status === 409)) return { settled: false };
+  }
+  // The terms changed on the server: does this build carry the new ones?
+  try {
+    const status = await fetchTermsStatus(signal);
+    return { settled: !owesAgreement(status), status };
+  } catch {
+    return { settled: false };
+  }
 }

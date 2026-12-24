@@ -25,6 +25,7 @@
   "signedInAs": "Prijavljeni ste kao {{name}}.",
   "termsAgree": "Slažem se",
   "termsError": "Nismo uspjeli zabilježiti vašu saglasnost. Pokušajte ponovo.",
+  "termsNotNow": "Ne sada",
   "termsNotRecorded": "Nismo uspjeli zabilježiti vašu saglasnost. Pitat ćemo vas ponovo kasnije.",
   "termsQuestions": "Imate pitanja? Pišite na <0>{{email}}</0>",
   "termsSentence": "Dodirom na „Slažem se“ potvrđujete da imate 18 ili više godina i da ste pročitali i prihvatate Ansarijeve <0>Uslove korištenja</0> i <1>Pravila privatnosti</1>.",

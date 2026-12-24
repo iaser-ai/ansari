@@ -213,6 +213,19 @@ describe('failures become AuthErrors the provider can classify', () => {
     expect(error.code).toBe('USER_ALREADY_EXISTS');
   });
 
+  it.each([
+    ['20', 20],
+    ['0', 0],
+    [undefined, undefined],
+    ['', undefined],
+    ['soon', undefined],
+    ['-5', undefined],
+  ])('a 429 carries the wait it gives (X-Retry-After: %s)', async (header, seconds) => {
+    reply = () => json(429, {}, header === undefined ? {} : { 'x-retry-after': header });
+    const error = await api.signUp({ email: 'a@example.com', password: 'pw' }).catch((e: unknown) => e as AuthError);
+    expect((error as AuthError).retryAfterSeconds).toBe(seconds);
+  });
+
   it('429 is a rate limit, whatever the body', async () => {
     reply = () => json(429, { message: 'Too many requests' }, { 'x-retry-after': '60' });
     const error = await failure(() => api.signIn('a@example.com', 'pw'));

@@ -37,7 +37,12 @@ vi.mock('expo-router', async () => {
     usePathname: () => useRoute().path,
     useLocalSearchParams: () => useRoute().params,
     useGlobalSearchParams: () => useRoute().params,
-    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+    // On arrival, and on each return to the screen's own address.
+    useFocusEffect: (effect: () => void | (() => void)) => {
+      const { path } = useRoute();
+      const focused = path === React.useRef(path).current;
+      useEffect(() => (focused ? effect() : undefined), [effect, focused]);
+    },
     useIsFocused: () => true,
   };
 });
@@ -134,7 +139,9 @@ vi.mock('@/components/PressableScale', async () => {
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
 vi.mock('@/components/AnsariMarkSpin', () => ({ AnsariMarkSpin: () => null }));
 vi.mock('@/components/BrassSendButton', () => ({
-  BrassSendButton: ({ onPress }: { onPress: () => void }) => <button data-testid="send" onClick={onPress} />,
+  BrassSendButton: ({ onPress, sending }: { onPress: () => void; sending: boolean }) => (
+    <button data-testid="send" data-sending={sending} onClick={onPress} />
+  ),
 }));
 vi.mock('@/lib/auth/providers/apple', () => ({ prepareAppleSignIn: () => {}, startAppleSignIn: vi.fn() }));
 vi.mock('@/lib/auth/providers/google', () => ({
@@ -155,13 +162,17 @@ import ResetPassword from '@/app/reset-password';
 import Share from '@/app/share/[id]';
 import Terms from '@/app/terms';
 import { AccountChrome } from '@/components/AccountChrome';
+import { AuthSheet } from '@/components/AuthSheet';
 import { Sidebar } from '@/components/Sidebar';
+import { TermsStepHost } from '@/components/TermsStep';
+import { TERMS } from '@/constants/legal';
+import { dropQuestion, takeMovedQuestion } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { getToasts, removeToast } from '@/lib/toast';
 import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
-type Call = { route: string; bearer: string | null };
+type Call = { route: string; bearer: string | null; body: unknown };
 let calls: Call[] = [];
 const routes = () => calls.map((call) => call.route);
 /** Replies that stand in for the server's own, by route. */
@@ -175,18 +186,39 @@ const SIGN_IN = 'POST /api/auth/sign-in/email';
 const SIGN_UP = 'POST /api/auth/sign-up/email';
 const TOKEN = 'GET /api/auth/token';
 const LIST = 'GET /api/v2/threads';
+const CREATE = 'POST /api/v2/threads';
+const STATUS = 'GET /api/v2/terms/acceptance';
+const AGREE = 'POST /api/v2/terms/acceptance';
+/** A token as apps/auth mints one, for an account. */
+const jwtOf = (account: string) => `h.${btoa(JSON.stringify({ sub: account }))}.s`;
+/** The accounts that have agreed, by their token. */
+let agreed = new Set<string>();
 
 async function server(url: string, init: RequestInit = {}): Promise<Response> {
   const name = `${init.method ?? 'GET'} ${new URL(url).pathname}`;
-  calls.push({ route: name, bearer: new Headers(init.headers).get('authorization') });
+  const bearer = new Headers(init.headers).get('authorization');
+  const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
+  calls.push({ route: name, bearer, body });
   const reply = replies[name];
   if (reply) return reply();
   switch (name) {
     case SIGN_IN:
-    case SIGN_UP:
-      return json({ token: 'account', user: { id: 'account' } });
+    case SIGN_UP: {
+      const account = (body.email as string).startsWith('guest_') ? 'guest' : 'amina';
+      return json({ token: account, user: { id: account } });
+    }
     case TOKEN:
-      return json({ token: 'jwt' });
+      return json({ token: jwtOf(bearer!.replace('Bearer ', '')) });
+    case AGREE:
+      agreed.add(bearer!);
+    // The answer is the status.
+    case STATUS: {
+      const accepted = agreed.has(bearer!);
+      const at = accepted ? '2026-12-24T00:00:00.000Z' : null;
+      return json({ current_version: TERMS.effectiveDate, accepted, accepted_at: at });
+    }
+    case CREATE:
+      return json({ thread_id: ID });
     case LIST:
       return json([]);
     default:
@@ -214,6 +246,8 @@ async function show(node: React.ReactNode, path = '/', params: Record<string, st
       <AuthProvider>
         <Probe />
         {node}
+        <TermsStepHost />
+        <AuthSheet />
       </AuthProvider>
     </QueryClientProvider>,
   );
@@ -230,13 +264,16 @@ beforeEach(() => {
   setBaseUrl('https://api.test');
   calls = [];
   replies = {};
+  agreed = new Set();
   localStorage.clear();
   vi.stubGlobal('fetch', server);
 });
 
 afterEach(() => {
   act(() => closeAuthSheet());
+  act(() => dropQuestion());
   cleanup();
+  takeMovedQuestion();
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -269,8 +306,8 @@ describe('a screen on show at launch, signed out, asks for nothing that needs an
   it('a shared conversation: its own public requests, with no token', async () => {
     await show(<Share />, `/share/${ID}`, { id: ID });
     expect(calls).toEqual([
-      { route: `GET /api/v2/share/${ID}`, bearer: null },
-      { route: `GET /api/v2/share/${ID}/documents`, bearer: null },
+      { route: `GET /api/v2/share/${ID}`, bearer: null, body: null },
+      { route: `GET /api/v2/share/${ID}/documents`, bearer: null, body: null },
     ]);
   });
 });
@@ -354,49 +391,266 @@ describe('the rail, signed out', () => {
   });
 });
 
-describe('a question asked at home, signed out', () => {
-  const ask = async () => {
-    fireEvent.change(field(), { target: { value: 'What is zakat?' } });
-    fireEvent.click(screen.getByTestId('send'));
-    await pass();
-    await pass();
-  };
-  const CREATE = 'POST /api/v2/threads';
-  const created = async () => json({ thread_id: ID });
+const ZAKAT = 'What is zakat?';
+const click = async (testID: string) => {
+  fireEvent.click(screen.getByTestId(testID));
+  for (let turn = 0; turn < 4; turn += 1) await pass();
+};
+const type = async (question: string) => {
+  fireEvent.change(field(), { target: { value: question } });
+  await click('send');
+};
+const sending = () => screen.getByTestId('send').dataset.sending === 'true';
+const card = () => screen.queryByTestId('terms-card');
+/** The question drawn at the head of the page, as the exit draws it. */
+const leaving = (question = ZAKAT) =>
+  [...document.querySelectorAll('div')].some((node) => !node.children.length && node.textContent === question);
+/** The threads asked for, by the question each was made with. */
+const created = () => calls.filter((call) => call.route === CREATE).map((call) => call.body);
+const signedInGuest = (name = 'guest') => {
+  storeGuest();
+  localStorage.setItem('ansari.accessToken', jwtOf(name));
+  localStorage.setItem('ansari.sessionToken', name);
+  localStorage.setItem('ansari.userName', JSON.stringify({ isGuest: name === 'guest' }));
+};
 
-  it('makes the guest first, then the conversation', async () => {
-    replies[CREATE] = created;
+describe('a question asked at home', () => {
+  const suggestion = () => screen.getAllByRole('button').find((button) => /\?$/.test(button.textContent ?? ''))!;
+
+  it('a visitor: the card first, then the guest, its agreement and one conversation, and only then the exit', async () => {
     await show(<Home />);
-    await ask();
-    expect(routes()).toEqual([SIGN_UP, TOKEN, CREATE]);
-    expect(calls.at(-1)!.bearer).toBe('Bearer jwt');
+    await type(ZAKAT);
+    expect(card()).not.toBeNull();
+    expect(routes()).toEqual([]);
+    expect(leaving()).toBe(false);
+    expect(field().value).toBe(ZAKAT);
+    expect(sending()).toBe(true);
+
+    await click('terms-agree');
+    expect(routes()).toEqual([SIGN_UP, TOKEN, AGREE, CREATE]);
+    expect(calls.at(-1)!.bearer).toBe(`Bearer ${jwtOf('guest')}`);
+    expect(created()).toEqual([{ name: ZAKAT }]);
+    expect(field().value).toBe('');
+    expect(leaving()).toBe(true);
     await pass(1_000);
-    expect(route.get()).toEqual({ path: `/chat/${ID}`, params: { id: ID, q: 'What is zakat?' } });
+    expect(route.get()).toEqual({ path: `/chat/${ID}`, params: { id: ID, q: ZAKAT } });
   });
 
-  it('no guest: the notice, and "Try again" asks the same question', async () => {
-    replies[SIGN_UP] = async () => json({ message: 'busy' }, 429);
-    // No account was made, so the retry's sign-in to it is refused.
-    replies[SIGN_IN] = async () => json({ message: 'Invalid email or password' }, 401);
+  it('"Not now": the typed question is still in the composer, and can be sent again', async () => {
     await show(<Home />);
-    await ask();
-    expect(routes()).toEqual([SIGN_UP]);
+    await type(ZAKAT);
+    await click('terms-not-now');
+    expect(field().value).toBe(ZAKAT);
+    expect(sending()).toBe(false);
+    expect(routes()).toEqual([]);
+    await click('send');
+    expect(card()).not.toBeNull();
+  });
+
+  it('a suggested question: the same card; "Not now" puts it in the composer, before what is typed', async () => {
+    await show(<Home />);
+    const question = suggestion().textContent!;
+    fireEvent.change(field(), { target: { value: 'my own words' } });
+    await act(async () => void fireEvent.click(suggestion()));
+    await pass();
+    expect(card()).not.toBeNull();
+    expect(field().value).toBe('my own words');
+    await click('terms-not-now');
+    expect(field().value).toBe(`${question}\nmy own words`);
+
+    // Once more, and agreed to: it goes, and what is typed stays.
+    await act(async () => void fireEvent.click(suggestion()));
+    await pass();
+    await click('terms-agree');
+    expect(created()).toEqual([{ name: question }]);
+    expect(field().value).toBe(`${question}\nmy own words`);
+  });
+
+  it('whoever has agreed: gone in the same moment, with no request but the conversation', async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await show(<Home />);
+    const before = routes().length;
+    fireEvent.change(field(), { target: { value: ZAKAT } });
+    fireEvent.click(screen.getByTestId('send'));
+    // Before any time has passed.
+    expect(leaving()).toBe(true);
+    expect(field().value).toBe('');
+    await pass();
+    expect(routes().slice(before)[0]).toBe(CREATE);
+    expect(routes()).not.toContain(AGREE);
+  });
+
+  it('a status on its way: the composer waits with the question in it, and the page is not left', async () => {
+    signedInGuest();
+    replies[STATUS] = () => new Promise(() => {});
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(sending()).toBe(true);
+    expect(field().value).toBe(ZAKAT);
+    expect(leaving()).toBe(false);
+    expect(card()).toBeNull();
+    // The page is not frozen: what is typed meanwhile stays.
+    fireEvent.change(field(), { target: { value: `${ZAKAT} And on gold?` } });
+    await pass(3_000);
+    expect(leaving()).toBe(true);
+    expect(created()).toEqual([{ name: ZAKAT }]);
+    expect(field().value).toBe(`${ZAKAT} And on gold?`);
+  });
+
+  it('back from the terms with a question still waiting: a second one is not taken', async () => {
+    signedInGuest();
+    replies[STATUS] = () => new Promise(() => {});
+    await show(<Home />);
+    await type(ZAKAT);
+    await act(async () => route.go('/terms'));
+    await act(async () => route.go('/'));
+    await act(async () => void fireEvent.click(suggestion()));
+    expect(field().value).toBe(ZAKAT);
+    await pass(3_000);
+    expect(created()).toEqual([{ name: ZAKAT }]);
+  });
+
+  it('a stored guest that cannot be reached: the notice, no card, and "Try again" asks the same question', async () => {
+    storeGuest();
+    replies[SIGN_IN] = async () => json({ message: 'down' }, 503);
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(card()).toBeNull();
     const [notice] = getToasts();
     expect(notice?.message).toBe("Couldn't start that question");
+    expect(field().value).toBe(ZAKAT);
+    expect(sending()).toBe(false);
 
-    // The guest is made, and only the conversation fails.
-    delete replies[SIGN_UP];
-    replies[CREATE] = async () => json({ detail: 'down' }, 503);
+    replies = {};
+    agreed.add(`Bearer ${jwtOf('guest')}`);
     await act(async () => notice!.action!.onPress());
-    await pass();
-    expect(routes().filter((name) => name === SIGN_UP)).toHaveLength(2);
-    expect(auth.isGuest).toBe(true);
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(created()).toEqual([{ name: ZAKAT }]);
+    expect(routes()).not.toContain(SIGN_UP);
+    // It has gone, so the composer does not still hold it.
+    expect(field().value).toBe('');
+  });
 
-    // The first notice's action still works, now that somebody is signed in.
-    replies[CREATE] = created;
+  it('the conversation cannot be started: the notice, and "Try again" shows no second card', async () => {
+    replies[CREATE] = async () => json({ detail: 'down' }, 503);
+    await show(<Home />);
+    await type(ZAKAT);
+    await click('terms-agree');
+    const [notice] = getToasts();
+    expect(notice?.message).toBe("Couldn't start that question");
+    expect(leaving()).toBe(false);
+
+    replies = {};
     await act(async () => notice!.action!.onPress());
     await pass(1_000);
-    expect(routes().filter((name) => name === SIGN_UP)).toHaveLength(2);
+    expect(card()).toBeNull();
+    expect(routes().filter((name) => name === AGREE)).toHaveLength(1);
+    expect(created()).toHaveLength(2);
     expect(route.get().path).toBe(`/chat/${ID}`);
+  });
+
+  it('"Log in" from the card: sent from that account, and no guest is made', async () => {
+    agreed.add(`Bearer ${jwtOf('amina')}`);
+    await show(<Home />);
+    await type(ZAKAT);
+    await click('terms-log-in');
+    await act(async () => auth.login('amina@x.org', 'password'));
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(created()).toHaveLength(1);
+    expect(calls.find((call) => call.route === CREATE)!.bearer).toBe(`Bearer ${jwtOf('amina')}`);
+    expect(routes()).not.toContain(SIGN_UP);
+  });
+
+  it('a log-out while it waits: not sent, and still in the composer', async () => {
+    signedInGuest();
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(card()).not.toBeNull();
+    await act(async () => auth.logout());
+    await pass(5_000);
+    expect(created()).toEqual([]);
+    expect(field().value).toBe(ZAKAT);
+    expect(sending()).toBe(false);
+  });
+});
+
+describe('a follow-up in a conversation', () => {
+  const SEND = `POST /api/v2/threads/${ID}/chat`;
+  const READ = `GET /api/v2/threads/${ID}`;
+  const messages = [{ id: 'm1', role: 'user', content: 'First question' }];
+  /** The home screen and the thread, as the address has them. */
+  function Screens() {
+    const { path } = useSyncExternalStore(route.subscribe, route.get);
+    return path === '/' ? <Home /> : <Thread />;
+  }
+  const open = async (params: Record<string, string> = {}) => {
+    signedInGuest();
+    replies[READ] = async () => json({ thread_id: ID, thread_name: 'Zakat', messages });
+    await show(<Screens />, `/chat/${ID}`, { id: ID, ...params });
+  };
+  const sent = () => calls.filter((call) => call.route === SEND);
+  const retry = () => screen.getAllByRole('button').find((node) => node.getAttribute('aria-label')?.includes('First question'))!;
+
+  it('a guest who has not agreed: the card, then it is sent once', async () => {
+    await open();
+    await type('And on gold?');
+    expect(card()).not.toBeNull();
+    expect(field().value).toBe('And on gold?');
+    expect(sending()).toBe(true);
+    expect(sent()).toEqual([]);
+    await click('terms-agree');
+    expect(sent()).toHaveLength(1);
+    expect(JSON.stringify(sent()[0]!.body)).toContain('And on gold?');
+    expect(field().value).toBe('');
+  });
+
+  it('"Not now": not sent, and still in the composer', async () => {
+    await open();
+    await type('And on gold?');
+    await click('terms-not-now');
+    expect(sent()).toEqual([]);
+    expect(field().value).toBe('And on gold?');
+    expect(sending()).toBe(false);
+  });
+
+  it('a question tried again: the same card, and "Not now" puts it in the composer', async () => {
+    // Asked at home, and never answered.
+    await open({ q: 'First question' });
+    await act(async () => void fireEvent.click(retry()));
+    await pass();
+    expect(card()).not.toBeNull();
+    expect(sent()).toEqual([]);
+    await click('terms-not-now');
+    expect(field().value).toBe('First question');
+    await click('send');
+    await click('terms-agree');
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('whoever has agreed: sent in the same moment', async () => {
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await open();
+    fireEvent.change(field(), { target: { value: 'And on gold?' } });
+    fireEvent.click(screen.getByTestId('send'));
+    expect(field().value).toBe('');
+    await pass();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('"Log in" to another account: home, with the question in its composer, and the conversation is not read', async () => {
+    agreed.add(`Bearer ${jwtOf('amina')}`);
+    await open();
+    await type('And on gold?');
+    await click('terms-log-in');
+    const before = calls.length;
+    await act(async () => auth.login('amina@x.org', 'password'));
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(route.get().path).toBe('/');
+    expect(field().value).toBe('And on gold?');
+    const after = calls.slice(before).map((call) => call.route);
+    expect(after).not.toContain(READ);
+    expect(after).not.toContain(SEND);
+    expect(after).not.toContain(CREATE);
   });
 });

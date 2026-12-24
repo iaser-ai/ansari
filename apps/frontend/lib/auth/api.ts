@@ -104,6 +104,8 @@ export class AuthError extends Error {
   readonly copy?: AuthCopy;
   /** The server's own code, on an email call it answered. Never shown. */
   readonly code?: string;
+  /** How long a 429 says to wait, when it says so. */
+  readonly retryAfterSeconds?: number;
   constructor(
     message: string,
     status: number,
@@ -111,12 +113,14 @@ export class AuthError extends Error {
     cause?: unknown,
     copy?: AuthCopy,
     code?: string,
+    retryAfterSeconds?: number,
   ) {
     super(message, cause === undefined ? undefined : { cause });
     this.status = status;
     this.endpoint = endpoint;
     if (copy) this.copy = copy;
     if (code) this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -297,9 +301,20 @@ function serverMessage(data: unknown): string | undefined {
   return typeof message === 'string' && message.trim() ? message : undefined;
 }
 
+/** The seconds an `X-Retry-After` gives, or undefined when it gives none that can be read. */
+function retryAfterSeconds(header: string | null): number | undefined {
+  if (header === null || header.trim() === '') return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
 function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey): AuthError {
   if (error instanceof ApiError) {
-    if (error.status === 429) return fixedError('auth:tooMany', 429, endpoint);
+    if (error.status === 429) {
+      const copy = { key: 'auth:tooMany' } as const;
+      const wait = retryAfterSeconds(error.headers.get('x-retry-after'));
+      return new AuthError(TOO_MANY, 429, endpoint, undefined, copy, undefined, wait);
+    }
     if (error.status >= 500) return fixedError('auth:unavailable', error.status, endpoint);
     const message = serverMessage(error.data);
     if (message === undefined) return fixedError(fallback, error.status, endpoint);

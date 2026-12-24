@@ -25,6 +25,7 @@
   "signedInAs": "Masuk sebagai {{name}}.",
   "termsAgree": "Saya setuju",
   "termsError": "Kami tidak dapat mencatat persetujuan Anda. Coba lagi.",
+  "termsNotNow": "Nanti saja",
   "termsNotRecorded": "Kami tidak dapat mencatat persetujuan Anda. Kami akan menanyakannya lagi nanti.",
   "termsQuestions": "Ada pertanyaan? Kirim email ke <0>{{email}}</0>",
   "termsSentence": "Dengan mengetuk \"Saya setuju\", Anda menyatakan bahwa Anda berusia 18 tahun atau lebih serta telah membaca dan menyetujui <0>Syarat Penggunaan</0> dan <1>Kebijakan Privasi</1> Ansari.",

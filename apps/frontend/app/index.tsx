@@ -54,6 +54,8 @@ import {
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
 import { setAskExit } from '@/lib/askExit';
+import { mayAsk, takeMovedQuestion, type Verdict } from '@/lib/askGate';
+import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
 import { toast } from '@/lib/toast';
 import { heading } from '@/lib/semantics';
@@ -113,6 +115,11 @@ export default function HomeScreen() {
   // The same, read live: the failure notice's "Try again" holds the `ask` of
   // the render in which its question was still pending.
   const inHand = useRef(false);
+  // A question waits to be let through (#484). Nothing on the page moves for it
+  // but the composer's sending state; the exit begins once it may go.
+  const [checking, setChecking] = useState(false);
+  const waiting = useRef(false);
+  const [restored, setRestored] = useState<Settled | null>(null);
   useFocusEffect(
     React.useCallback(() => {
       setIsFocused(true);
@@ -122,7 +129,11 @@ export default function HomeScreen() {
       // there would fade the greeting back in behind the arriving
       // thread, mid-dissolve.)
       setPendingQuestion(null);
-      inHand.current = false;
+      // Back from reading the terms, a question may still be waiting.
+      inHand.current = waiting.current;
+      // A follow-up left behind with a guest's conversation.
+      const moved = takeMovedQuestion();
+      if (moved) setRestored({ question: moved, sent: false });
       // The paper's ambient layer is listening for this: back on the
       // home screen, the shadow eases in again.
       setAskExit(false);
@@ -418,16 +429,10 @@ export default function HomeScreen() {
 
   const suggestedQuery = useListSuggestedQuestions();
 
-  const { readStoredSession, loginAsGuest } = useAuth();
+  const { readStoredSession, resumeGuest } = useAuth();
+  const askedAt = useRef(0);
   const createConversation = useCreateConversation({
     mutation: {
-      // apps/api has no anonymous path: a question needs an account, and with
-      // nobody signed in it is the device's guest (#484). A throw here sends
-      // no request and ends in `onError`.
-      onMutate: async () => {
-        if ((await readStoredSession()) || (await loginAsGuest())) return;
-        throw new Error();
-      },
       onSuccess: (conversation, variables) => {
         queryClient.invalidateQueries({
           queryKey: getListConversationsQueryKey(),
@@ -447,24 +452,23 @@ export default function HomeScreen() {
         // The hand-off is off: the page is staying here, so the grain
         // and the shadow come back with the greeting.
         setAskExit(false);
-        // The retry lives in the notice itself: the reader's question is
-        // still in hand, so asking again is one tap rather than a modal
-        // to clear and a composer to refill.
-        const question = variables.data.title ?? '';
-        toast.error(t('home:startFailed'), {
-          detail: t('home:startFailedDetail'),
-          action: question
-            ? { label: t('tryAgain'), onPress: () => ask(question) }
-            : undefined,
-        });
+        startFailed(variables.data.title ?? '');
       },
     },
   });
 
-  const askedAt = useRef(0);
-  const ask = (question: string) => {
-    if (inHand.current) return;
-    inHand.current = true;
+  // The retry lives in the notice itself: the reader's question is
+  // still in hand, so asking again is one tap rather than a modal
+  // to clear and a composer to refill.
+  const startFailed = (question: string) =>
+    toast.error(t('home:startFailed'), {
+      detail: t('home:startFailedDetail'),
+      action: question
+        ? { label: t('tryAgain'), onPress: () => void askAside(question) }
+        : undefined,
+    });
+
+  const start = (question: string) => {
     // Let the keyboard go before the exit begins. The thread arrives
     // with nothing focused, so leaving it up here would mean handing
     // over between a keyboard-raised composer and a keyboard-down one
@@ -477,6 +481,38 @@ export default function HomeScreen() {
     // glide rather than starting late, at the cut.
     setAskExit(true);
     createConversation.mutate({ data: { title: question } });
+  };
+
+  const conclude = (question: string, verdict: Verdict): Verdict => {
+    if (verdict === 'send') start(question);
+    else {
+      inHand.current = false;
+      if (verdict === 'failed') startFailed(question);
+    }
+    return verdict;
+  };
+
+  // Every way of asking comes through here: apps/api has no anonymous path,
+  // and a question needs an account that has been asked to agree (#484).
+  const ask = (question: string): Verdict | Promise<Verdict> => {
+    if (inHand.current) return 'keep';
+    inHand.current = true;
+    const verdict = mayAsk({ text: question, followUp: false }, { readStoredSession, resumeGuest });
+    if (typeof verdict === 'string') return conclude(question, verdict);
+    waiting.current = true;
+    setChecking(true);
+    return verdict.then((answer) => {
+      waiting.current = false;
+      setChecking(false);
+      return conclude(question, answer);
+    });
+  };
+
+  // A question that was not typed: a suggestion, or "Try again".
+  const askAside = async (question: string) => {
+    if (inHand.current) return;
+    const verdict = await ask(question);
+    setRestored({ question, sent: verdict === 'send' });
   };
 
   const questions = useMemo(
@@ -492,7 +528,7 @@ export default function HomeScreen() {
       key={question}
       question={question}
       maxWidth={chipMax}
-      onPress={ask}
+      onPress={(asked) => void askAside(asked)}
     />
   ));
 
@@ -502,7 +538,11 @@ export default function HomeScreen() {
   const suggestionLines = questions
     .slice(0, 3)
     .map((question) => (
-      <SuggestionLine key={question} question={question} onPress={ask} />
+      <SuggestionLine
+        key={question}
+        question={question}
+        onPress={(asked) => void askAside(asked)}
+      />
     ));
 
   // Held space for the suggestion row. The row is a first-load-only
@@ -751,7 +791,8 @@ export default function HomeScreen() {
               >
                 <ChatInput
                   onSend={ask}
-                  sending={pendingQuestion !== null}
+                  sending={checking || pendingQuestion !== null}
+                  restored={restored}
                   // The clear glass is for sitting over the ambient shadow.
                   // Once the question is away the shadow fades out and the
                   // composer settles to the same material it wears in the

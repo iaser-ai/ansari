@@ -93,6 +93,7 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { TermsStepHost } from '@/components/TermsStep';
 import { UnderCover } from '@/components/UnderCover';
 import { TERMS } from '@/constants/legal';
+import { dropQuestion, mayAsk, takeMovedQuestion, type Question } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
 import { getToasts, removeToast } from '@/lib/toast';
@@ -102,16 +103,26 @@ import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 let agreed = new Set<string>();
 /** What the acceptance answers instead of recording, while set. */
 let refuse: (() => Promise<Response>) | null = null;
+/** What a route answers instead, and what its answer waits for, while set. */
+let replies: Record<string, () => Promise<Response>> = {};
+let held: Record<string, Promise<void>> = {};
 /** Holds the status answer back, while set. */
 let statusGate: Promise<void> | null = null;
 let calls: string[] = [];
 const count = (route_: string) => calls.filter((call) => call === route_).length;
 
 const SIGN_UP = 'POST /api/auth/sign-up/email';
+const SIGN_IN = 'POST /api/auth/sign-in/email';
+const GET = 'GET /api/v2/terms/acceptance';
 const POST = 'POST /api/v2/terms/acceptance';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** A token as apps/auth mints one, for an account. */
+const jwtOf = (account: string) => `h.${btoa(JSON.stringify({ sub: account }))}.s`;
+const accountOf = (bearer: string) =>
+  bearer.startsWith('h.') ? (JSON.parse(atob(bearer.split('.')[1]!)) as { sub: string }).sub : bearer.replace('jwt-', '');
 
 /** An account is its email's name, and its token is that name. */
 async function server(url: string, init: RequestInit): Promise<Response> {
@@ -119,7 +130,9 @@ async function server(url: string, init: RequestInit): Promise<Response> {
   calls.push(call);
   const bearer = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? '';
   const body = init.body ? JSON.parse(init.body as string) : {};
-  const account = bearer.replace('jwt-', '');
+  const account = accountOf(bearer);
+  if (init.method === 'POST') await held[call];
+  if (replies[call]) return replies[call]!();
   const session = (token: string) =>
     json({ token, user: { id: token } });
   switch (call) {
@@ -131,7 +144,7 @@ async function server(url: string, init: RequestInit): Promise<Response> {
     case 'POST /api/auth/sign-in/social':
       return session(body.provider as string);
     case 'GET /api/auth/token':
-      return json({ token: `jwt-${bearer}` });
+      return json({ token: jwtOf(bearer) });
     case 'POST /api/auth/sign-out':
       return json({ success: true });
     case 'DELETE /api/v2/users/me':
@@ -155,6 +168,11 @@ async function server(url: string, init: RequestInit): Promise<Response> {
 }
 
 let auth!: ReturnType<typeof useAuth>;
+/** How the questions asked have ended, in order. */
+let verdicts: string[] = [];
+function ask(question: Question) {
+  void Promise.resolve(mayAsk(question, auth)).then((verdict) => verdicts.push(verdict));
+}
 
 /** A screen with a question in it and a way to the sign-in sheet. */
 function Screen() {
@@ -164,6 +182,8 @@ function Screen() {
     <>
       <input data-testid="composer" value={question} onChange={(e) => setQuestion(e.target.value)} />
       <button data-testid="rail-log-in" onClick={() => openAuthSheet('login')} />
+      <button data-testid="ask" onClick={() => ask({ text: 'What is zakat?', followUp: false })} />
+      <button data-testid="follow-up" onClick={() => ask({ text: 'And on gold?', followUp: true })} />
     </>
   );
 }
@@ -212,7 +232,7 @@ const press = (key: string, shiftKey = false) => {
 
 /** The device as an earlier visit left it. */
 function restore(session: { token: string; firstName?: string; lastName?: string; isGuest?: boolean }) {
-  localStorage.setItem('ansari.accessToken', `jwt-${session.token}`);
+  localStorage.setItem('ansari.accessToken', session.isGuest ? jwtOf(session.token) : `jwt-${session.token}`);
   localStorage.setItem('ansari.sessionToken', session.token);
   const { firstName = 'A', lastName = 'B', isGuest = false } = session;
   localStorage.setItem('ansari.userName', JSON.stringify({ firstName, lastName, isGuest }));
@@ -229,7 +249,10 @@ beforeEach(() => {
   agreed = new Set();
   refuse = null;
   statusGate = null;
+  replies = {};
+  held = {};
   calls = [];
+  verdicts = [];
   localStorage.clear();
   vi.stubGlobal('fetch', server);
   // jsdom lays nothing out, and knows nothing of `inert`: a browser takes
@@ -250,7 +273,9 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => closeAuthSheet());
+  act(() => dropQuestion());
   cleanup();
+  takeMovedQuestion();
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -285,10 +310,9 @@ describe('who is asked', () => {
     expect(at('terms-card')).toBeNull();
   });
 
-  const devices: [string, string, () => void][] = [
-    ['a restored account', 'amina', () => restore({ token: 'amina' })],
-    ['a restored guest', 'guest', () => restore({ token: 'guest', firstName: 'Welcome', lastName: 'Guest', isGuest: true })],
-    ['a stored guest signed back into', 'guest', storeGuest],
+  const guests: [string, () => void][] = [
+    ['a restored guest', () => restore({ token: 'guest', firstName: 'Welcome', lastName: 'Guest', isGuest: true })],
+    ['a stored guest signed back into', storeGuest],
   ];
   it('a visitor: nobody to ask, so no card and no request', async () => {
     await start();
@@ -298,31 +322,59 @@ describe('who is asked', () => {
     expect(calls).toEqual([]);
   });
 
-  it.each(devices)('%s', async (_label, name, prepare) => {
-    prepare();
+  it('a restored account: asked when it has not agreed, not when it has', async () => {
+    restore({ token: 'amina' });
     await start();
-    expect(auth.session?.sessionToken).toBe(name);
-    expect(at('terms-card')).not.toBeNull();
-    expect(at('terms-log-in') !== null).toBe(name === 'guest');
-    expect(at('terms-delete-account') !== null).toBe(name !== 'guest');
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(at('terms-log-out')).not.toBeNull();
+    expect(at('terms-delete-account')).not.toBeNull();
+    expect(at('terms-not-now')).toBeNull();
     cleanup();
 
-    localStorage.clear();
-    prepare();
-    agreed.add(name);
+    agreed.add('amina');
     await start();
-    expect(auth.session?.sessionToken).toBe(name);
+    expect(auth.session?.sessionToken).toBe('amina');
     expect(at('terms-card')).toBeNull();
     expect(covered()).toBe(false);
   });
 
-  it('an account named "Welcome Guest" is asked like any other', async () => {
+  it.each(guests)('%s: not at launch; when it asks, unless it has agreed', async (_label, prepare) => {
+    prepare();
+    await start();
+    expect(auth.session?.sessionToken).toBe('guest');
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
+    await click('ask');
+    expect(at('terms-log-in')).not.toBeNull();
+    expect(at('terms-not-now')).not.toBeNull();
+    expect(at('terms-delete-account')).toBeNull();
+    expect(verdicts).toEqual([]);
+    await click('terms-agree');
+    expect(at('terms-card')).toBeNull();
+    expect(verdicts).toEqual(['send']);
+    expect(agreed).toEqual(new Set(['guest']));
+    act(() => cleanup());
+
+    localStorage.clear();
+    prepare();
+    await start();
+    await click('ask');
+    expect(at('terms-card')).toBeNull();
+    expect(verdicts).toEqual(['send', 'send']);
+    expect(count(SIGN_UP)).toBe(0);
+  });
+
+  it('an account named "Welcome Guest" counts as a guest: asked when it asks', async () => {
     restore({ token: 'amina', firstName: 'Welcome', lastName: 'Guest' });
+    localStorage.setItem('ansari.accessToken', jwtOf('amina'));
     await start();
     expect(auth.isGuest).toBe(true);
+    expect(at('terms-card')).toBeNull();
+    await click('ask');
     await click('terms-agree');
     expect(at('terms-card')).toBeNull();
     expect(agreed).toEqual(new Set(['amina']));
+    expect(verdicts).toEqual(['send']);
   });
 
   it.each(['/share/abc', '/reset-password'])('%s: no card and no guest made', async (path) => {
@@ -481,12 +533,366 @@ describe('the app behind it', () => {
   });
 });
 
+describe('a visitor who asks', () => {
+  const TOKEN = 'GET /api/auth/token';
+  const SHOWN = ['terms-agree', 'terms-log-in', 'terms-not-now'];
+  const saysDisabled = (testID: string) => at(testID)!.getAttribute('aria-disabled') === 'true';
+  const guestsSaved = () => localStorage.getItem('ansari.guestCredentials');
+
+  it('the card; "I agree" makes one guest, records, and lets the question go, in that order', async () => {
+    await start();
+    await click('ask');
+    expect(calls).toEqual([]);
+    expect(at('terms-card')!.textContent).toBe(
+      'One quick thing' +
+        'By tapping "I agree", you confirm you are 18 or older and that you have read and agree to the Ansari Terms of Service and Privacy Policy.' +
+        'I agree' +
+        'Log in' +
+        'Not now' +
+        'Questions? Email feedback@askansari.ai',
+    );
+    expect(covered()).toBe(true);
+    await click('terms-agree');
+    // The status is the acceptance's own answer: it is not read again.
+    expect(calls).toEqual([SIGN_UP, TOKEN, POST]);
+    expect(agreed).toEqual(new Set(['guest']));
+    expect(verdicts).toEqual(['send']);
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
+    await click('ask');
+    expect(verdicts).toEqual(['send', 'send']);
+    expect(count(GET)).toBe(0);
+  });
+
+  it.each([
+    ['"Not now"', () => click('terms-not-now')],
+    ['Escape', () => during(() => void press('Escape'))],
+  ])('%s: the question is kept, and nothing is made', async (_label, leave) => {
+    await start();
+    act(() => composer().focus());
+    await click('ask');
+    await leave();
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
+    expect(verdicts).toEqual(['keep']);
+    expect(calls).toEqual([]);
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it('while "I agree" is answered: one card, and nothing on it responds', async () => {
+    let answer!: () => void;
+    held[POST] = new Promise((resolve) => (answer = resolve));
+    await start();
+    await click('ask');
+    act(() => at('terms-agree')!.focus());
+    await click('terms-agree');
+    // The guest is in place, and its own step does not come up beside this one.
+    expect(auth.isGuest).toBe(true);
+    expect(screen.getAllByTestId('terms-card')).toHaveLength(1);
+    expect(count(GET)).toBe(0);
+    for (const testID of SHOWN) expect(saysDisabled(testID)).toBe(true);
+    expect(document.activeElement).toBe(at('terms-agree'));
+
+    for (const testID of SHOWN) await click(testID);
+    await during(() => void fireEvent.click(link('Terms of Service')));
+    await during(() => void press('Escape'));
+    await click('rail-log-in');
+    expect(route.get()).toBe('/');
+    expect(at('email-input')).toBeNull();
+    expect(count(POST)).toBe(1);
+    expect(verdicts).toEqual([]);
+
+    answer();
+    await pass();
+    expect(verdicts).toEqual(['send']);
+    await click('rail-log-in');
+    expect(at('email-input')).not.toBeNull();
+  });
+
+  it.each([
+    ['5xx', async () => json({ message: 'down' }, 503)],
+    ['offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('the guest cannot be made (%s): says so, keeps the question, and can be tried again', async (_label, reply) => {
+    replies[SIGN_UP] = reply;
+    replies[SIGN_IN] = async () => json({ message: 'Invalid email or password' }, 401);
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    expect(at('terms-error')!.textContent).toBe("Couldn't reach Ansari. Check your connection and try again.");
+    for (const testID of SHOWN) expect(saysDisabled(testID)).toBe(false);
+    expect(verdicts).toEqual([]);
+    expect(count(SIGN_UP)).toBe(1);
+
+    replies = { [SIGN_IN]: replies[SIGN_IN]! };
+    await click('terms-agree');
+    expect(verdicts).toEqual(['send']);
+    expect(agreed).toEqual(new Set(['guest']));
+  });
+
+  it('no answer: the try ends at ten seconds', async () => {
+    held[SIGN_UP] = new Promise(() => {});
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    await pass(9_000);
+    expect(at('terms-agree')!.getAttribute('aria-busy')).toBe('true');
+    await pass(1_000);
+    expect(at('terms-error')!.textContent).toBe("Couldn't reach Ansari. Check your connection and try again.");
+    expect(verdicts).toEqual([]);
+  });
+
+  it('a slow guest and a slow recording: ten seconds for both together', async () => {
+    held[SIGN_UP] = new Promise((resolve) => setTimeout(resolve, 6_000));
+    held[POST] = new Promise(() => {});
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    await pass(6_000);
+    expect(count(POST)).toBe(1);
+    await pass(4_000);
+    expect(at('terms-error')!.textContent).toBe('We could not record your agreement. Please try again.');
+  });
+
+  const limit = (header?: string) => async () =>
+    new Response('{"message":"busy"}', {
+      status: 429,
+      headers: { 'content-type': 'application/json', ...(header === undefined ? {} : { 'X-Retry-After': header }) },
+    });
+  it.each([
+    ['gives no time', undefined, 60],
+    ['gives a shorter one', '20', 20],
+    ['gives a longer one', '600', 60],
+    ['cannot be read', 'soon', 60],
+  ])('a limit whose answer %s: says so, and "I agree" waits, also after "Not now"', async (_label, header, seconds) => {
+    replies[SIGN_UP] = limit(header);
+    replies[SIGN_IN] = async () => json({ message: 'Invalid email or password' }, 401);
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
+    expect(at('terms-error')!.textContent).toBe(TOO_MANY);
+    expect(saysDisabled('terms-agree')).toBe(true);
+    expect(saysDisabled('terms-log-in')).toBe(false);
+
+    await click('terms-not-now');
+    await click('ask');
+    expect(at('terms-error')!.textContent).toBe(TOO_MANY);
+    replies = { [SIGN_IN]: replies[SIGN_IN]! };
+    await pass((seconds - 3) * 1_000);
+    await click('terms-agree');
+    expect(count(SIGN_UP)).toBe(1);
+    await pass(3_000);
+    expect(saysDisabled('terms-agree')).toBe(false);
+    await click('terms-agree');
+    expect(verdicts).toEqual(['keep', 'send']);
+    expect(count(SIGN_UP)).toBe(2);
+  });
+
+  it('credentials that cannot be saved: the storage message, no session, and a retry makes no second account', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError: the platform’s own text');
+    });
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    expect(at('terms-error')!.textContent).toBe('Local storage is unavailable; the session cannot be saved.');
+    expect(auth.status).toBe('signedOut');
+    expect(verdicts).toEqual([]);
+    full.mockRestore();
+    await click('terms-agree');
+    expect(count(SIGN_UP)).toBe(1);
+    expect(guestsSaved()).not.toBeNull();
+    expect(verdicts).toEqual(['send']);
+  });
+
+  it('a recording that fails: tried again for the same guest; after a second the question goes, and the next asks again', async () => {
+    refuse = async () => json({ detail: 'Failed' }, 500);
+    // Nor can the status be read: the next question is asked all the same.
+    replies[GET] = async () => json({ detail: 'Failed' }, 404);
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    expect(at('terms-error')!.textContent).toBe('We could not record your agreement. Please try again.');
+    expect(verdicts).toEqual([]);
+    await click('terms-agree');
+    expect(verdicts).toEqual(['send']);
+    expect(at('terms-card')).toBeNull();
+    expect(getToasts().map(({ message }) => message)).toEqual([
+      'We could not record your agreement. We will ask you again later.',
+    ]);
+
+    // The guest's own card now, twice over: each question asks again.
+    for (const sent of [2, 3]) {
+      await click('ask');
+      expect(at('terms-error')).toBeNull();
+      await click('terms-agree');
+      expect(at('terms-error')).not.toBeNull();
+      await click('terms-agree');
+      expect(verdicts).toHaveLength(sent);
+    }
+    refuse = null;
+    await click('ask');
+    await click('terms-agree');
+    expect(agreed).toEqual(new Set(['guest']));
+    expect(count(SIGN_UP)).toBe(1);
+    expect(verdicts).toEqual(['send', 'send', 'send', 'send']);
+  });
+
+  it('one failed recording, then "Not now": the next card starts with no failure', async () => {
+    refuse = async () => json({ detail: 'Failed' }, 500);
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    await click('terms-not-now');
+    for (let round = 0; round < 2; round += 1) {
+      await click('ask');
+      expect(at('terms-error')).toBeNull();
+      await click('terms-agree');
+      expect(at('terms-error')).not.toBeNull();
+      await click('terms-not-now');
+    }
+    expect(verdicts).toEqual(['keep', 'keep', 'keep']);
+  });
+
+  it("the server's version is not this build's: the guest is made, nothing is recorded, and the question goes", async () => {
+    const other = { current_version: '2027-01-01', accepted: false, accepted_at: null };
+    refuse = async () => json({ detail: 'The terms have changed' }, 409);
+    replies[GET] = async () => json(other);
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    expect(verdicts).toEqual(['send']);
+    expect(agreed.size).toBe(0);
+    expect(auth.isGuest).toBe(true);
+    await click('ask');
+    expect(verdicts).toEqual(['send', 'send']);
+  });
+
+  it('the terms can be read from the card, and it is there again, with the question', async () => {
+    await start();
+    await click('ask');
+    await during(() => void fireEvent.click(link('Privacy Policy')));
+    expect(route.get()).toBe('/privacy');
+    expect(at('terms-card')).toBeNull();
+    expect(covered()).toBe(false);
+    await during(() => route.go('/'));
+    expect(at('terms-card')).not.toBeNull();
+    await click('terms-agree');
+    expect(verdicts).toEqual(['send']);
+  });
+
+  it('a sign-in from the rail while reading the terms: the question is not sent', async () => {
+    agreed.add('amina');
+    await start();
+    await click('ask');
+    await during(() => void fireEvent.click(link('Terms of Service')));
+    await click('rail-log-in');
+    await during(() => void auth.login('amina@x.org', 'password'));
+    await during(() => route.go('/'));
+    expect(verdicts).toEqual(['keep']);
+    expect(at('terms-card')).toBeNull();
+  });
+
+  it('a log-in that lands while the guest is being made: nothing recorded, nothing sent', async () => {
+    let answer!: () => void;
+    held[SIGN_UP] = new Promise((resolve) => (answer = resolve));
+    agreed.add('amina');
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    await during(() => void auth.login('amina@x.org', 'password'));
+    answer();
+    await pass();
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(count(POST)).toBe(0);
+    expect(verdicts).toEqual(['keep']);
+    // The sheet is free again, and the guest's credentials are kept.
+    await click('rail-log-in');
+    expect(at('email-input')).not.toBeNull();
+    expect(guestsSaved()).not.toBeNull();
+  });
+
+  it('an account that lands during the recording: the question is not sent from it', async () => {
+    let answer!: () => void;
+    held[POST] = new Promise((resolve) => (answer = resolve));
+    agreed.add('amina');
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    await during(() => void auth.login('amina@x.org', 'password'));
+    answer();
+    await pass();
+    expect(verdicts).toEqual(['keep']);
+    expect(at('terms-card')).toBeNull();
+  });
+
+  it('a log-out with a question waiting for a status: not sent, while the sign-out is still in the air', async () => {
+    restore({ token: 'guest', isGuest: true });
+    statusGate = new Promise(() => {});
+    held['POST /api/auth/sign-out'] = new Promise(() => {});
+    await start();
+    await click('ask');
+    await during(() => void auth.logout());
+    await pass(5_000);
+    expect(verdicts).toEqual(['keep']);
+  });
+
+  it('a status whose read failed is read again for the question', async () => {
+    restore({ token: 'guest', isGuest: true });
+    replies[GET] = async () => json({ detail: 'Not Found' }, 404);
+    await start();
+    expect(count(GET)).toBe(1);
+    // Still unreadable: the question does not wait the time out.
+    await click('ask');
+    expect(count(GET)).toBe(2);
+    expect(verdicts).toEqual(['send']);
+    replies = {};
+    await click('ask');
+    expect(verdicts).toEqual(['send']);
+    expect(at('terms-card')).not.toBeNull();
+  });
+});
+
+describe('two tabs over one storage', () => {
+  it('a visitor who agreed in the other tab: one guest, no second card', async () => {
+    await start();
+    // The other tab, agreed, as this one's storage then holds it.
+    storeGuest();
+    restore({ token: 'guest', isGuest: true });
+    agreed.add('guest');
+    await click('ask');
+    expect(auth.session?.sessionToken).toBe('guest');
+    expect(at('terms-card')).toBeNull();
+    expect(verdicts).toEqual(['send']);
+    expect(count(SIGN_UP) + count(SIGN_IN)).toBe(0);
+  });
+
+  it('a real account signed in there that has not agreed: its own card first, and the question after it', async () => {
+    await start();
+    restore({ token: 'amina' });
+    localStorage.setItem('ansari.accessToken', jwtOf('amina'));
+    await click('ask');
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(at('terms-log-out')).not.toBeNull();
+    expect(at('terms-not-now')).toBeNull();
+    // An account's card has no way past it, so the question still waits.
+    press('Escape');
+    await pass();
+    expect(at('terms-card')).not.toBeNull();
+    expect(verdicts).toEqual([]);
+    await click('terms-agree');
+    expect(agreed).toEqual(new Set(['amina']));
+    expect(verdicts).toEqual(['send']);
+  });
+});
+
 describe('with the sign-in sheet', () => {
   // A device whose guest is signed back in to, except where it says otherwise.
   beforeEach(storeGuest);
 
   it('opens above a guest’s card, and closing it returns to "Log in"', async () => {
     await start();
+    await click('ask');
     act(() => at('terms-log-in')!.focus());
     await click('terms-log-in');
     expect(at('email-input')).not.toBeNull();
@@ -505,6 +911,7 @@ describe('with the sign-in sheet', () => {
   });
 
   it('a card that arrives under the open sheet takes focus only once it closes', async () => {
+    restore({ token: 'amina' });
     let open!: () => void;
     statusGate = new Promise((resolve) => (open = resolve));
     await start();
@@ -536,6 +943,7 @@ describe('with the sign-in sheet', () => {
 
   it('a failed try on the guest’s card is not carried to the account signed in to', async () => {
     await start();
+    await click('ask');
     refuse = async () => json({ detail: 'Failed' }, 500);
     await click('terms-agree');
     expect(at('terms-error')).not.toBeNull();
@@ -544,16 +952,85 @@ describe('with the sign-in sheet', () => {
     expect(at('terms-error')).toBeNull();
   });
 
-  it('signing in from it to an account that has agreed shows no card', async () => {
-    agreed.add('amina');
-    await start();
+  const logIn = async () => {
     await click('terms-log-in');
     fireEvent.change(at('email-input')!, { target: { value: 'amina@x.org' } });
     fireEvent.change(at('password-input')!, { target: { value: 'password' } });
     await click('auth-submit');
     await pass(1_000);
     expect(auth.session?.sessionToken).toBe('amina');
+  };
+
+  it.each([
+    ['a guest', storeGuest],
+    ['a visitor', () => localStorage.clear()],
+  ])('%s logs in from it to an account that has agreed: no card, no guest, and the question goes', async (_l, prepare) => {
+    prepare();
+    agreed.add('amina');
+    await start();
+    await click('ask');
+    await logIn();
     expect(at('terms-card')).toBeNull();
     expect(covered()).toBe(false);
+    expect(verdicts).toEqual(['send']);
+    expect(count(SIGN_UP)).toBe(0);
+    expect(count(POST)).toBe(0);
+  });
+
+  it('to one that has not: its own card, once, and the question after it', async () => {
+    localStorage.clear();
+    await start();
+    await click('ask');
+    await logIn();
+    expect(at('terms-log-out')).not.toBeNull();
+    expect(verdicts).toEqual([]);
+    await click('terms-agree');
+    expect(verdicts).toEqual(['send']);
+    expect(agreed).toEqual(new Set(['amina']));
+  });
+
+  it('a follow-up: the app goes home, and the question is not sent', async () => {
+    agreed.add('amina');
+    await start('/chat/1');
+    await click('follow-up');
+    await logIn();
+    expect(route.get()).toBe('/');
+    expect(verdicts).toEqual(['keep']);
+    expect(takeMovedQuestion()).toBe('And on gold?');
+  });
+
+  it('under the open sheet the card cannot be agreed to, by a press or a key', async () => {
+    localStorage.clear();
+    await start();
+    await click('ask');
+    await click('terms-log-in');
+    await click('terms-agree');
+    await click('terms-not-now');
+    expect(calls).toEqual([]);
+    expect(verdicts).toEqual([]);
+    // Escape is the sheet's, and leaves the card up.
+    press('Escape');
+    await pass(1_000);
+    expect(at('email-input')).toBeNull();
+    expect(at('terms-card')).not.toBeNull();
+    expect(verdicts).toEqual([]);
+  });
+
+  it('an account’s own "I agree" too: not under the sheet, and the sheet not during it', async () => {
+    restore({ token: 'amina' });
+    let answer!: () => void;
+    held[POST] = new Promise((resolve) => (answer = resolve));
+    await start();
+    await click('rail-log-in');
+    await click('terms-agree');
+    expect(count(POST)).toBe(0);
+    await during(() => closeAuthSheet(), 1_000);
+    await click('terms-agree');
+    await click('rail-log-in');
+    expect(at('email-input')).toBeNull();
+    answer();
+    await pass();
+    await click('rail-log-in');
+    expect(at('email-input')).not.toBeNull();
   });
 });

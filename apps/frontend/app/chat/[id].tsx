@@ -85,6 +85,8 @@ import {
 import { reconcileThread } from '@/lib/chat-reconcile';
 import { answerWait } from '@/lib/chat-wait';
 import { useAuth } from '@/lib/auth/context';
+import { mayAsk, useFollowUpLeaving, type Verdict } from '@/lib/askGate';
+import type { Settled } from '@/lib/composer-restore';
 import { openAuthSheet } from '@/lib/authSheet';
 import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 import { stripStreamingCitations } from '@/lib/citations';
@@ -191,8 +193,13 @@ export default function ChatScreen() {
   // conversation belongs to an account, and so does the question carried in the
   // address. While the device's guest is being signed back in to, the page is
   // loading, and only then does it ask for a log-in.
-  const { session, resuming } = useAuth();
-  const signedOut = session === null;
+  const { session, resuming, readStoredSession, resumeGuest } = useAuth();
+  // "Log in" on a follow-up's card ended in another account. The conversation is
+  // not theirs, so it is not read again: the page is loading until it is left.
+  const leavingNow = useFollowUpLeaving();
+  const [leaving, setLeaving] = useState(false);
+  if (leavingNow && !leaving) setLeaving(true);
+  const signedOut = session === null || leavingNow || leaving;
   const { id, q: carried } = useLocalSearchParams<{ id: string; q?: string }>();
   const conversationId = id ?? '';
   const q = signedOut ? undefined : carried;
@@ -387,14 +394,14 @@ export default function ChatScreen() {
   // Which is which cannot be inferred from the thread's contents — by
   // the time the carried-in question is sent it has already been drawn,
   // so the thread is not empty. Only the caller knows.
-  const send = (content: string, opening = false) => {
+  const send = (content: string, opening = false): boolean => {
     // Require the detail query to have RESOLVED: the reconciler's baseline
     // is the persisted message count at send, and without loaded data we
     // cannot capture a real one (`?? 0` would read an unloaded thread as
     // empty and make a pre-existing answer look like this turn's). The
     // composer is disabled until then too — this is defence in depth.
     if (signedOut || !conversationId || !conversationQuery.data || sendMessage.isPending) {
-      return;
+      return false;
     }
     setFailedQuestion(null);
     turnSeq.current += 1;
@@ -419,6 +426,31 @@ export default function ChatScreen() {
     // the question, the waiting line, every chunk of the answer — is
     // answered with a scroll to its foot, until the reader scrolls away.
     if (!opening) follow.follow();
+    return true;
+  };
+
+  // A follow-up, and a question tried again, wait until the account may ask
+  // (#484). The question carried in from the ask was let through there. The
+  // wait outlives the render it began in, so what sends is the latest `send`.
+  const [checking, setChecking] = useState(false);
+  const [restored, setRestored] = useState<Settled | null>(null);
+  const latestSend = useRef(send);
+  latestSend.current = send;
+  const ask = (content: string): Verdict | Promise<Verdict> => {
+    const conclude = (verdict: Verdict): Verdict =>
+      verdict === 'send' && !latestSend.current(content) ? 'keep' : verdict;
+    const verdict = mayAsk({ text: content, followUp: true }, { readStoredSession, resumeGuest });
+    if (typeof verdict === 'string') return conclude(verdict);
+    setChecking(true);
+    return verdict.then((answer) => {
+      setChecking(false);
+      return conclude(answer);
+    });
+  };
+  const askAgain = async (question: string) => {
+    if (checking) return;
+    const verdict = await ask(question);
+    setRestored({ question, sent: verdict === 'send' });
   };
 
   // Auto-send the question passed from the home screen, exactly once,
@@ -588,7 +620,7 @@ export default function ChatScreen() {
 
   // A full-screen spinner is only honest when there is genuinely
   // nothing to show; with a question in hand there always is.
-  const showLoadingScreen = signedOut ? resuming : conversationQuery.isLoading && !q;
+  const showLoadingScreen = signedOut ? resuming || leavingNow || leaving : conversationQuery.isLoading && !q;
 
   // Arriving from the ask, the question and the waiting line are
   // already on screen — the home screen drew them, in these positions,
@@ -915,7 +947,7 @@ export default function ChatScreen() {
                     ) : retryQuestion ? (
                       <SendFailure
                         question={retryQuestion}
-                        onRetry={() => send(retryQuestion)}
+                        onRetry={() => void askAgain(retryQuestion)}
                       />
                     ) : undefined
                   }
@@ -1001,13 +1033,13 @@ export default function ChatScreen() {
               }
             >
               <ChatInput
-                onSend={(content: string) => send(content)}
-                sending={sendMessage.isPending}
+                onSend={ask}
+                sending={checking || sendMessage.isPending}
+                restored={restored}
                 placeholder={t('chat:askFollowUp')}
                 // Disabled until the detail query resolves: `send()` needs
                 // loaded data to capture the reconciler baseline and bails
-                // without it, and `ChatInput` clears its field on send — so
-                // a follow-up typed during load would be lost silently.
+                // without it.
                 disabled={signedOut || conversationQuery.isError || !conversationQuery.data}
               />
             </Animated.View>

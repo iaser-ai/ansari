@@ -247,6 +247,9 @@
   "account:termsError": {
     "source": "draft"
   },
+  "account:termsNotNow": {
+    "source": "draft"
+  },
   "account:termsNotRecorded": {
     "source": "draft"
   },

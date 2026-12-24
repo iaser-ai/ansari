@@ -68,6 +68,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setBaseUrl('https://api.test');
   calls = [];
+  initial = undefined;
   replies = {
     [GET]: [json(NOT_AGREED)],
     [POST]: [json(AGREED)],
@@ -118,8 +119,11 @@ let auth!: ReturnType<typeof useAuth>;
 let mounted: string[] = [];
 const onGaveUp = vi.fn();
 
+/** An answer the server has already given, while set. */
+let initial: typeof AGREED | typeof NOT_AGREED | undefined;
+
 function Step({ account: name }: { account: string }) {
-  step = useTermsStep({ onGaveUp });
+  step = useTermsStep({ onGaveUp, initial });
   React.useEffect(() => {
     mounted.push(name);
   }, [name]);
@@ -273,6 +277,39 @@ describe('whether the step is needed', () => {
       onlineManager.setOnline(true);
     });
     expect(sent(GET)).toHaveLength(1);
+  });
+});
+
+describe('an answer already given, and one asked for', () => {
+  it.each([
+    ['agreed', AGREED, false],
+    ['not agreed', NOT_AGREED, true],
+  ])('%s: taken as it is, with no read', async (_l, answer, needed) => {
+    initial = answer;
+    await open();
+    expect(step).toMatchObject({ status: answer, needed });
+    expect(sent(GET)).toEqual([]);
+  });
+
+  it('a read joins the one in flight, and says whether a status is known', async () => {
+    const answer = held(json(AGREED));
+    replies[GET] = [answer.reply];
+    await open();
+    let known: boolean | undefined;
+    await during(() => void step.read().then((value) => (known = value)));
+    expect(known).toBeUndefined();
+    answer.release();
+    await pass();
+    expect(known).toBe(true);
+    expect(sent(GET)).toHaveLength(1);
+  });
+
+  it('a read that fails says so', async () => {
+    replies[GET] = [json({ detail: 'Not Found' }, 404)];
+    await open();
+    let known: boolean | undefined;
+    await during(() => void step.read().then((value) => (known = value)));
+    expect(known).toBe(false);
   });
 });
 

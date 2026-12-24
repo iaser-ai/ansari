@@ -24,7 +24,9 @@ import { useScheme } from '@/hooks/useScheme';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { COMPOSER_RADIUS, rounded } from '@/constants/radius';
+import type { Verdict } from '@/lib/askGate';
 import { withAlpha } from '@/lib/color';
+import { afterSettled, type Settled } from '@/lib/composer-restore';
 import { composerShadow, type ComposerEdge } from '@/lib/composer-shadow';
 import { sendHaptic } from '@/lib/haptics';
 import { selfInkedFocusId } from '@/lib/semantics';
@@ -295,8 +297,13 @@ export function ChatInput({
   clearGlass = false,
   disabled = false,
   shimmerSend = false,
+  restored = null,
 }: {
-  onSend: (text: string) => void;
+  /**
+   * Answers whether the question went. The field keeps its text until then
+   * (`sending` is the parent's to set meanwhile), and also when it did not go.
+   */
+  onSend: (text: string) => Verdict | Promise<Verdict>;
   sending: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -310,11 +317,18 @@ export function ChatInput({
   disabled?: boolean;
   /** The send button catches the light once, shortly after it appears. */
   shimmerSend?: boolean;
+  /** A question asked outside the field; each new one is answered once. */
+  restored?: Settled | null;
 }) {
   const colors = useColors();
   const t = useT();
   const fieldKey = useId();
   const [text, setText] = useState('');
+  const [answeredFor, setAnsweredFor] = useState<Settled | null>(null);
+  if (restored !== answeredFor) {
+    setAnsweredFor(restored);
+    if (restored) setText(afterSettled(text, restored));
+  }
   const [focused, setFocused] = useState(false);
   // Web autogrow: react-native-web's <textarea> keeps its browser
   // default height instead of sizing to content, so on web the bar
@@ -331,8 +345,13 @@ export function ChatInput({
   const submit = () => {
     if (!canSend) return;
     sendHaptic();
-    onSend(text.trim());
-    setText('');
+    // What is typed while the question waits stays.
+    const settle = (verdict: Verdict) => {
+      if (verdict === 'send') setText((current) => (current === text ? '' : current));
+    };
+    const verdict = onSend(text.trim());
+    if (typeof verdict === 'string') settle(verdict);
+    else void verdict.then(settle);
   };
 
   // Web manners: Enter sends, Shift+Enter breaks the line. On web the

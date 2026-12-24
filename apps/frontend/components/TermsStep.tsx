@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -14,16 +14,40 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '@/components/PressableScale';
 import { InlineLink } from '@/components/ReadingPage';
 import { fonts } from '@/constants/colors';
-import { FEEDBACK_EMAIL } from '@/constants/legal';
+import { FEEDBACK_EMAIL, TERMS } from '@/constants/legal';
 import { DURATION } from '@/constants/motion';
 import { RADIUS, rounded } from '@/constants/radius';
 import { useColors } from '@/hooks/useColors';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
-import { useTermsStep } from '@/hooks/useTermsStep';
+import { MAX_FAILURES, useTermsStep } from '@/hooks/useTermsStep';
 import { announce } from '@/lib/announce';
+import { owesAgreement, recordAgreement } from '@/lib/api/terms';
+import {
+  actAs,
+  agreeingFailed,
+  beginAgreeing,
+  dropQuestion,
+  forgetStatus,
+  isWaiting,
+  letThrough,
+  logInFromCard,
+  lookAgain,
+  noteStatus,
+  notNow,
+  nowAt,
+  statusOf,
+  useAskCard,
+  useMovedQuestion,
+  useStatusWanted,
+  useVisitorCard,
+  type Waiting,
+} from '@/lib/askGate';
+import { AuthError } from '@/lib/auth/api';
 import { useAuth } from '@/lib/auth/context';
-import { openAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { StorageUnavailableError } from '@/lib/auth/errors';
+import { jwtSub } from '@/lib/auth/jwt-sub';
+import { holdAuthSheet, isAuthSheetOpen, useAuthSheet } from '@/lib/authSheet';
 import { t as translate, Trans, useT } from '@/lib/i18n';
 import { openEmail } from '@/lib/link';
 import { isTermsStepFreePath } from '@/lib/public-paths';
@@ -32,20 +56,198 @@ import { setTermsCovered } from '@/lib/termsCover';
 import { toast } from '@/lib/toast';
 
 /**
- * The agreement step (#484), once per account: keyed on the session token,
- * which a token refresh does not change and every change of account does.
+ * The agreement step (#484).
+ *
+ * An account is asked at once. A guest, and a visitor who has no account yet,
+ * are asked when they send a question, which waits meanwhile (`lib/askGate.ts`).
+ * An account's step is keyed on its session token, which a token refresh does
+ * not change and every change of account does. While a visitor's card is up it is
+ * the only one, also once "I agree" has put a guest in place.
  */
 export function TermsStepHost() {
-  const { session } = useAuth();
+  const { session, isGuest } = useAuth();
+  const path = usePathname();
+  const sheet = useAuthSheet();
+  const visitor = useVisitorCard();
+  const moved = useMovedQuestion();
+
+  useLayoutEffect(() => nowAt(path), [path]);
+  // On either: the sheet closes in the same moment as it signs someone in.
+  useLayoutEffect(() => lookAgain(), [session, sheet]);
+  useEffect(() => {
+    if (moved) router.replace('/');
+  }, [moved]);
+
+  // Kept here, so it outlives the card it was met on.
+  const [limited, setLimited] = useState(false);
+  const limit = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(limit.current), []);
+  const onLimit = (seconds: number) => {
+    clearTimeout(limit.current);
+    setLimited(true);
+    limit.current = setTimeout(() => setLimited(false), seconds * 1_000);
+  };
+
+  if (visitor) return <VisitorStep limited={limited} onLimit={onLimit} />;
   if (!session) return null;
-  return <TermsStep key={session.sessionToken} />;
+  return (
+    <AccountStep key={session.sessionToken} account={jwtSub(session.accessToken)} isGuest={isGuest} />
+  );
 }
 
-/** There is no way past the step but its own controls. */
+/** The step of whoever is signed in. */
+function AccountStep({ account, isGuest }: { account: string | null; isGuest: boolean }) {
+  const asked = useAskCard();
+  const wanted = useStatusWanted(account);
+  const [initial] = useState(() => statusOf(account));
+  const { status, needed, busy, failed, agree, read, forgetFailures } = useTermsStep({
+    initial,
+    onGaveUp: () => {
+      toast.error(translate('account:termsNotRecorded'));
+      letThrough();
+    },
+  });
+
+  useLayoutEffect(() => {
+    if (status) noteStatus(account, status);
+  }, [account, status]);
+  useEffect(() => () => forgetStatus(account), [account]);
+
+  // A question that finds the status unread has it read, also after a read
+  // that failed.
+  const readNow = useEffectEvent(async () => {
+    if (!status && !(await read())) noteStatus(account, 'unreadable');
+  });
+  useEffect(() => {
+    if (wanted) void readNow();
+  }, [wanted]);
+  useEffect(() => {
+    if (!asked) forgetFailures();
+  }, [asked, forgetFailures]);
+
+  const onAgree = async () => {
+    if (isAuthSheetOpen()) return;
+    if (asked) {
+      const question = beginAgreeing();
+      if (question && !(await agree())) agreeingFailed(question);
+      return;
+    }
+    const release = holdAuthSheet();
+    await agree();
+    release();
+  };
+
+  return (
+    <Layer
+      shown={status !== undefined && owesAgreement(status) && (asked || (needed && !isGuest))}
+      whose={isGuest ? 'guest' : 'account'}
+      busy={busy}
+      error={failed ? 'record' : null}
+      onAgree={() => void onAgree()}
+    />
+  );
+}
+
+/** What a failed "I agree" says. */
+type Problem = 'limit' | 'fault' | 'storage' | 'record';
+
+/** One "I agree" is over in this time, whichever of its requests is slow. */
+const TRY_LIMIT_MS = 10_000;
+/** How long a limit is waited out when its answer does not give a shorter time. */
+const LIMIT_WAIT_SECONDS = 60;
+
+/**
+ * The step of someone who had no account when they asked. "I agree" makes the
+ * device's guest, records the agreement for it, and lets the question go. The
+ * ONLY place that asks for a guest to be made.
+ */
+function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds: number) => void }) {
+  const { loginAsGuest } = useAuth();
+  const asked = useAskCard();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const failures = useRef(0);
+  const attempt = useRef<AbortController | null>(null);
+  useEffect(() => () => attempt.current?.abort(), []);
+
+  /** Puts the guest in place for the question. */
+  const makeGuest = async (question: Waiting): Promise<Problem | null> => {
+    try {
+      const guest = await loginAsGuest();
+      // Null: somebody has signed in, or started to, since the tap.
+      if (guest) actAs(question, jwtSub(guest.accessToken));
+      else if (isWaiting(question)) dropQuestion();
+      return null;
+    } catch (error) {
+      if (error instanceof StorageUnavailableError) return 'storage';
+      if (!(error instanceof AuthError && error.status === 429)) return 'fault';
+      onLimit(Math.min(error.retryAfterSeconds ?? LIMIT_WAIT_SECONDS, LIMIT_WAIT_SECONDS));
+      return 'limit';
+    }
+  };
+
+  /** Records the agreement, for the account the question now goes from. */
+  const record = async (question: Waiting, signal: AbortSignal): Promise<Problem | null> => {
+    const { settled, status } = await recordAgreement(signal);
+    if (!isWaiting(question)) return null;
+    // An answer that settles it lets the question go.
+    if (status) noteStatus(question.account, status);
+    if (settled) return null;
+    failures.current += 1;
+    if (failures.current < MAX_FAILURES) return 'record';
+    // Our failure holds nobody up. The next question asks again.
+    if (!status) noteStatus(question.account, NOT_RECORDED);
+    toast.error(translate('account:termsNotRecorded'));
+    letThrough(question);
+    return null;
+  };
+
+  const onAgree = async () => {
+    if (limited) return;
+    const question = beginAgreeing();
+    if (!question) return;
+    const controller = new AbortController();
+    attempt.current = controller;
+    const timer = setTimeout(() => controller.abort(), TRY_LIMIT_MS);
+    setBusy(true);
+    setProblem(null);
+    let met = question.account === null ? await makeGuest(question) : null;
+    if (!met && isWaiting(question)) met = await record(question, controller.signal);
+    clearTimeout(timer);
+    setBusy(false);
+    setProblem(met);
+    agreeingFailed(question);
+  };
+
+  return (
+    <Layer
+      shown={asked}
+      whose="visitor"
+      busy={busy}
+      off={limited}
+      error={limited ? 'limit' : problem}
+      onAgree={() => void onAgree()}
+    />
+  );
+}
+
+const NOT_RECORDED = { current_version: TERMS.effectiveDate, accepted: false, accepted_at: null };
+
+/** Nothing: an account's step has no way past it but its own controls. */
 const stay = () => {};
 
 /** A closing sheet's own focus trap lets go once its exit has played. */
 const SHEET_GONE_MS = DURATION.exit + 100;
+
+interface CardProps {
+  /** Whom the card is for. Only an account's was not asked for by a question. */
+  whose: 'account' | 'guest' | 'visitor';
+  busy: boolean;
+  /** "I agree" cannot be pressed for now. */
+  off?: boolean;
+  error: Problem | null;
+  onAgree: () => void;
+}
 
 /**
  * An opaque layer over the whole app, with one card on it: the terms, "I
@@ -54,13 +256,11 @@ const SHEET_GONE_MS = DURATION.exit + 100;
  * A plain view rather than a `Modal`, so the sign-in sheet (which is one) can
  * open above it. While that sheet is open nothing here takes focus or a key.
  */
-function TermsStep() {
+function Layer({ shown: wanted, ...card }: CardProps & { shown: boolean }) {
   const path = usePathname();
-  const { needed, busy, failed, agree } = useTermsStep({
-    onGaveUp: () => toast.error(translate('account:termsNotRecorded')),
-  });
-  const shown = needed && !isTermsStepFreePath(path);
+  const shown = wanted && !isTermsStepFreePath(path);
   const sheetOpen = useAuthSheet() !== null;
+  const leave = card.whose === 'account' ? stay : notNow;
 
   useLayoutEffect(() => {
     if (!shown) return;
@@ -73,7 +273,7 @@ function TermsStep() {
   // the sheet waits, and one already holding stays registered beneath it.
   const [holding, setHolding] = useState(false);
   if (holding !== (shown && (holding || !sheetOpen))) setHolding(!holding);
-  const overlayID = useOverlayFocus(holding, stay, { land: 'box' });
+  const overlayID = useOverlayFocus(holding, leave, { land: 'box' });
 
   // A sheet that was closing as the card took hold has pulled focus back into
   // itself, and drops it when it goes.
@@ -91,32 +291,70 @@ function TermsStep() {
     if (Platform.OS === 'web' || !shown || sheetOpen) return;
     Keyboard.dismiss();
     if (Platform.OS !== 'android') return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => true);
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave();
+      return true;
+    });
     return () => back.remove();
-  }, [shown, sheetOpen]);
+  }, [shown, sheetOpen, leave]);
 
   if (!shown) return null;
-  return <Card overlayID={overlayID} busy={busy} failed={failed} onAgree={() => void agree()} />;
+  return <Card overlayID={overlayID} {...card} />;
 }
+
+/**
+ * Says a button cannot be pressed without making it `disabled`, which drops
+ * keyboard focus. Written to the element: react-native-web turns the property
+ * into the native attribute.
+ */
+function useSaysDisabled(id: string | undefined, disabled: boolean) {
+  useLayoutEffect(() => {
+    if (!id) return;
+    const button = document.getElementById(id);
+    if (disabled) button?.setAttribute('aria-disabled', 'true');
+    else button?.removeAttribute('aria-disabled');
+  }, [id, disabled]);
+}
+
+const problemText = (t: ReturnType<typeof useT>, problem: Problem): string => {
+  switch (problem) {
+    case 'limit':
+      return t('auth:tooMany');
+    case 'fault':
+      return t('auth:unreachable');
+    case 'storage':
+      return t('errors:storageUnavailable');
+    case 'record':
+      return t('account:termsError');
+  }
+};
 
 function Card({
   overlayID,
+  whose,
   busy,
-  failed,
+  off = false,
+  error: problem,
   onAgree,
-}: {
-  overlayID: string | undefined;
-  busy: boolean;
-  failed: boolean;
-  onAgree: () => void;
-}) {
+}: CardProps & { overlayID: string | undefined }) {
   const colors = useColors();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const { isGuest, logout } = useAuth();
+  const { logout } = useAuth();
   const title = t('account:termsTitle');
-  const error = failed ? t('account:termsError') : null;
+  const error = problem && problemText(t, problem);
+  // A question's card answers nothing else while "I agree" is being answered.
+  // An account can still log out.
+  const asked = whose !== 'account';
+  const locked = asked && busy;
+  const id = (name: string) => overlayID && `${overlayID}-${name}`;
+  useSaysDisabled(id('agree'), locked || off);
+  useSaysDisabled(id('second'), locked);
+  useSaysDisabled(id('not-now'), locked);
+  const open = (page: '/terms' | '/privacy') => () => {
+    if (!locked) router.push(page);
+  };
 
   // iOS has no live regions; the other platforms read the error from its own.
   useEffect(() => {
@@ -170,8 +408,8 @@ function Card({
               t={t}
               i18nKey="account:termsSentence"
               components={[
-                <InlineLink key="terms" onPress={() => router.push('/terms')} />,
-                <InlineLink key="privacy" onPress={() => router.push('/privacy')} />,
+                <InlineLink key="terms" onPress={open('/terms')} />,
+                <InlineLink key="privacy" onPress={open('/privacy')} />,
               ]}
             />
           </Text>
@@ -188,19 +426,20 @@ function Card({
           )}
 
           {/* Never `disabled`: a disabled button drops keyboard focus, and a
-              second tap while busy already does nothing (`useTermsStep`). */}
+              second tap while busy already does nothing. */}
           <PressableScale
             onPress={onAgree}
+            nativeID={id('agree')}
             accessibilityRole="button"
             accessibilityLabel={t('account:termsAgree')}
-            accessibilityState={{ busy }}
+            accessibilityState={{ busy, disabled: locked || off }}
             aria-busy={busy}
             testID="terms-agree"
             style={(state) => [
               styles.agree,
               {
                 backgroundColor: colors.primary,
-                opacity: busy ? 0.7 : state.pressed ? 0.85 : 1,
+                opacity: busy || off ? 0.7 : state.pressed ? 0.85 : 1,
               },
             ]}
           >
@@ -214,15 +453,32 @@ function Card({
           </PressableScale>
 
           <PressableScale
-            onPress={isGuest ? () => openAuthSheet('login') : () => void logOut()}
+            onPress={asked ? logInFromCard : () => void logOut()}
+            nativeID={id('second')}
             accessibilityRole="button"
-            testID={isGuest ? 'terms-log-in' : 'terms-log-out'}
-            style={(state) => [styles.second, { opacity: state.pressed ? 0.6 : 1 }]}
+            accessibilityState={{ disabled: locked }}
+            testID={asked ? 'terms-log-in' : 'terms-log-out'}
+            style={(state) => [styles.second, { opacity: locked || state.pressed ? 0.6 : 1 }]}
           >
             <Text style={[styles.secondText, { color: colors.foreground }]}>
-              {isGuest ? t('logIn') : t('logOut')}
+              {asked ? t('logIn') : t('logOut')}
             </Text>
           </PressableScale>
+
+          {asked && (
+            <PressableScale
+              onPress={notNow}
+              nativeID={id('not-now')}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: locked }}
+              testID="terms-not-now"
+              style={(state) => [styles.second, { opacity: locked || state.pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.secondText, { color: colors.mutedForeground }]}>
+                {t('account:termsNotNow')}
+              </Text>
+            </PressableScale>
+          )}
 
           <View style={[styles.footer, desktop && styles.footerDesktop]} testID="terms-footer">
             <Text style={[styles.footerText, { color: colors.mutedForeground }]}>
@@ -240,7 +496,7 @@ function Card({
               />
             </Text>
             {/* A guest has no account of its own to delete. */}
-            {!isGuest && (
+            {!asked && (
               <>
                 {desktop && (
                   <Text aria-hidden style={[styles.footerText, { color: colors.mutedForeground }]}>

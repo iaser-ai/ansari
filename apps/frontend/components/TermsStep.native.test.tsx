@@ -66,15 +66,25 @@ vi.mock('@/components/PressableScale', async () => {
 vi.mock('@/lib/link', () => ({ openEmail: vi.fn() }));
 const announce = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/announce', () => ({ announce }));
+/** The account "a", as apps/auth signs it in. */
+const session = { sessionToken: 's', accessToken: `h.${btoa(JSON.stringify({ sub: 'a' }))}.s` };
+const who = vi.hoisted(() => ({ isGuest: false }));
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ session: { sessionToken: 's' }, isGuest: true, logout: vi.fn() }),
+  useAuth: () => ({ session, isGuest: who.isGuest, logout: vi.fn() }),
 }));
-const step = vi.hoisted(() => ({ needed: true, busy: false, failed: false, agree: vi.fn() }));
-vi.mock('@/hooks/useTermsStep', () => ({ useTermsStep: () => ({ ...step }) }));
+const step = vi.hoisted(() => ({ needed: true, busy: false, failed: false, agree: vi.fn(), forgetFailures: () => {} }));
+vi.mock('@/hooks/useTermsStep', () => ({
+  useTermsStep: () => ({ ...step, status: { ...STATUS, accepted: !step.needed } }),
+}));
 
+import { TERMS } from '@/constants/legal';
+import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
+import { dropQuestion, mayAsk } from '@/lib/askGate';
 import { TermsStepHost } from '@/components/TermsStep';
 import { UnderCover } from '@/components/UnderCover';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
+
+const STATUS = { current_version: TERMS.effectiveDate, accepted_at: null };
 
 const app = () => (
   <>
@@ -90,11 +100,15 @@ beforeEach(() => {
   native.dismissKeyboard.mockReset();
   announce.mockReset();
   route.path = '/';
+  who.isGuest = false;
+  setAccessTokenGetter(() => session.accessToken);
   Object.assign(step, { needed: true, busy: false, failed: false });
 });
 afterEach(() => {
   act(() => closeAuthSheet());
+  act(() => dropQuestion());
   cleanup();
+  setAccessTokenGetter(null);
 });
 
 describe('Android’s back button', () => {
@@ -115,6 +129,25 @@ describe('Android’s back button', () => {
     expect(native.back).toEqual([]);
     act(() => closeAuthSheet());
     expect(native.back).toHaveLength(1);
+  });
+
+  it('is "Not now" on the card of a guest who asked, and not while the sheet is open', async () => {
+    who.isGuest = true;
+    render(app());
+    expect(shown()).toBe(false);
+    expect(native.back).toEqual([]);
+
+    let verdict!: ReturnType<typeof mayAsk>;
+    act(() => void (verdict = mayAsk({ text: 'q', followUp: false }, { readStoredSession: vi.fn(), resumeGuest: vi.fn() })));
+    expect(shown()).toBe(true);
+    act(() => openAuthSheet('login'));
+    expect(native.back).toEqual([]);
+    act(() => closeAuthSheet());
+    expect(native.back).toHaveLength(1);
+
+    act(() => void expect(native.back[0]!()).toBe(true));
+    expect(shown()).toBe(false);
+    expect(await verdict).toBe('keep');
   });
 
   it('is not taken on a page the step does not cover', () => {

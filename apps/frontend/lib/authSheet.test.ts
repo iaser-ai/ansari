@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
   closeAuthSheet,
+  holdAuthSheet,
+  isAuthSheetOpen,
   openAuthSheet,
   setAuthSheetMode,
   useAuthSheet,
@@ -42,5 +44,17 @@ describe('auth sheet store (issue #245)', () => {
     act(() => openAuthSheet('login'));
     act(() => closeAuthSheet());
     expect(result.current).toBeNull();
+  });
+
+  it('does not open while it is held, by anyone, and opens again after the last lets go (#484)', () => {
+    const first = holdAuthSheet();
+    const second = holdAuthSheet();
+    first();
+    first();
+    act(() => openAuthSheet('login'));
+    expect(isAuthSheetOpen()).toBe(false);
+    second();
+    act(() => openAuthSheet('login'));
+    expect(isAuthSheetOpen()).toBe(true);
   });
 });
