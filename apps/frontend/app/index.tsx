@@ -57,6 +57,7 @@ import { setAskExit } from '@/lib/askExit';
 import { mayAsk, takeMovedQuestion, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
+import { shelfCollapse, shelfHeight } from '@/lib/shelf-collapse';
 import { toast } from '@/lib/toast';
 import { heading } from '@/lib/semantics';
 import { useScreenLandmark } from '@/hooks/useScreenLandmark';
@@ -300,26 +301,7 @@ export default function HomeScreen() {
   // and lets it ease back with the shell coming out.
   const chipsGone = useDerivedValue(() => Math.max(jsGone.get(), kb.get()));
   const chipsHeight = useSharedValue(0);
-  const chipsCollapse = useAnimatedStyle(() => {
-    const gone = chipsGone.get();
-    const style: {
-      opacity: number;
-      marginBottom: number;
-      transform: { translateY: number }[];
-      pointerEvents: 'none' | 'auto';
-      height?: number;
-    } = {
-      opacity: 1 - gone,
-      marginBottom: -12 * gone,
-      transform: [{ translateY: 6 * gone }],
-      // Collapsed chips must not eat taps meant for the composer.
-      pointerEvents: gone > 0.05 ? 'none' : 'auto',
-    };
-    if (gone > 0 && chipsHeight.get() > 0) {
-      style.height = (1 - gone) * chipsHeight.get();
-    }
-    return style;
-  });
+  const chipsCollapse = useAnimatedStyle(() => shelfCollapse(chipsGone.get(), chipsHeight.get()));
 
   // Desktop's sample lines dissolve while the user composes — opacity
   // only, no height collapse, so the centered composer never shifts.
@@ -731,7 +713,9 @@ export default function HomeScreen() {
                 <Animated.View style={[styles.chipsClip, chipsCollapse]}>
                   <View
                     onLayout={(e) => {
-                      chipsHeight.set(e.nativeEvent.layout.height);
+                      chipsHeight.set(
+                        shelfHeight(chipsGone.get(), e.nativeEvent.layout.height, chipsHeight.get()),
+                      );
                     }}
                   >
                     {suggestionsPending ? (
