@@ -15,17 +15,17 @@ const MARK = '<sup[ \\t]+foot_note=(?:\\d+|"\\d+"|\'\\d+\')[ \\t]*>[ \\t]*\\d+[ 
 const SPACE = '[ \\t\\u00a0]';
 
 /** One mark, or several in a row, with the space around them. */
-const MARKS = new RegExp(`(${SPACE}*)${MARK}(?:${SPACE}*${MARK})*(${SPACE}*)`, 'gi');
+const MARKS = new RegExp(`${SPACE}*${MARK}(?:${SPACE}*${MARK})*(${SPACE}*)`, 'gi');
 
 const OPENING = /[([{“‘«]$/;
 /** Punctuation that sits against the word before; a straight `"` does when no word follows it. */
 const CLOSING = /^(?:[,.;:!?)\]}”’»،؛؟]|"(?![\p{L}\p{N}]))/u;
-const WORD_START = /^[\p{L}\p{N}([{“‘«]/u;
+const WORD_START = /^"?[\p{L}\p{N}([{“‘«]/u;
 
 export function stripTranslationNotes(text: string): string {
   return text.replace(
     MARKS,
-    (match: string, before: string, after: string, offset: number, whole: string) => {
+    (match: string, after: string, offset: number, whole: string) => {
       const head = whole.slice(0, offset);
       const tail = whole.slice(offset + match.length);
       if (head === '' || /[\n\r]$/.test(head) || OPENING.test(head)) return '';

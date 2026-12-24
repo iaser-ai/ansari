@@ -22,6 +22,7 @@ describe('stripTranslationNotes (#506)', () => {
     [`(Al-Fâtihah ${NOTE} ) and`, '(Al-Fâtihah) and'],
     [`Allah, ${NOTE} ${NOTE} the Merciful`, 'Allah, the Merciful'],
     [`He said: ${NOTE} "Enter"`, 'He said: "Enter"'],
+    ['He said: <sup foot_note=1>1</sup>"Enter"', 'He said: "Enter"'],
     [`He said: "Enter. ${NOTE} "`, 'He said: "Enter."'],
     [`${NOTE} Praise be`, 'Praise be'],
     ['captive.<sup foot_note="1">1</sup>Then', 'captive. Then'],
