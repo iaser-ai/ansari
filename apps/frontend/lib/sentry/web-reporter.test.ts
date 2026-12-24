@@ -109,6 +109,17 @@ describe('the three failures', () => {
     }
   });
 
+  it('an error with a cause keeps how it was caught, and the cause has none', async () => {
+    startWebReporting(window, CONFIG);
+    throwIt(failure('outer', 'TypeError', { cause: failure('inner', 'RangeError') }));
+    await arrived(1);
+    const { values } = events()[0].exception as { values: Record<string, unknown>[] };
+    expect(values.map(({ type, mechanism }) => [type, mechanism])).toEqual([
+      ['RangeError', undefined],
+      ['TypeError', { type: 'onerror', handled: false }],
+    ]);
+  });
+
   it('those before the SDK arrives are kept, with their own time and route', async () => {
     const now = vi.spyOn(Date, 'now');
     let deliver = () => {};

@@ -41,8 +41,14 @@ export function createCapture(config: ReportingConfig): Capture {
     integrations: [linkedErrorsIntegration()],
     beforeSend: (event, hint) => {
       const failure = hint.data as Failure;
+      // The thrown error is the last one. The SDK would put the mechanism on
+      // the first, its innermost cause, and call the thrown error handled.
+      const values = event.exception?.values?.map((value, index, { length }) => ({
+        ...value,
+        mechanism: index === length - 1 ? failure.mechanism : undefined,
+      }));
       const tags = { route: failure.route };
-      const scrubbed = scrubEvent({ ...event, timestamp: failure.at, tags }, hint, 'web');
+      const scrubbed = scrubEvent({ ...event, exception: { values }, timestamp: failure.at, tags }, hint, 'web');
       return scrubbed && gate.pass(scrubbed as unknown as ErrorEvent);
     },
     transport: (options) => gate.guard(makeFetchTransport(options)),
@@ -54,7 +60,6 @@ export function createCapture(config: ReportingConfig): Capture {
     // Both stacks and causes are read before this returns.
     client.captureException(failure.error, {
       originalException: failure.error,
-      mechanism: failure.mechanism,
       data: failure,
     });
   };
