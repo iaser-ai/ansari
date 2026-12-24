@@ -433,3 +433,48 @@ describe('LK ids the model wrote into the answer body (issue #251)', () => {
     expect(content).toBe('Be regular.');
   });
 });
+
+describe("a translation's footnote marks (#506)", () => {
+  const mark = '<sup foot_note=154649> 1 </sup>';
+  const verse = (note: string) =>
+    quran('15:87', 'وَلَقَدْ ءَاتَيْنَٰكَ سَبْعًا', `and the Grand Qur’ân.${note}`);
+  const answer = (note: string) =>
+    [
+      `Allah calls it "the Grand Qur’ân.${note}" [2] and prayer is a pillar [1].`,
+      '',
+      '**Citations:**',
+      '[1] Tafsir Encyclopedia, Volume 3, Page 12',
+      `[2] Quran 15:87 - "and the Grand Qur’ân.${note}"`,
+    ].join('\n');
+
+  it('are not shown on the card', () => {
+    const [card] = resolveCitations('Answer.', [verse(` ${mark}`)], 'm').citations;
+    expect(card!.translationText).toBe('and the Grand Qur’ân.');
+  });
+
+  it('are not shown for any other kind of source', () => {
+    const { citations } = resolveCitations(
+      'Answer.',
+      [
+        tafsir(3, 12, `Prayer ${mark} is the pillar.`),
+        mawsuah(27, 50, `الخشوع ${mark} في الصلاة`),
+        doc('Other', 'A book', `Text ${mark} here.`),
+      ],
+      'm',
+    );
+    expect(citations.map((c) => c.arabicText ?? c.translationText)).toEqual([
+      'Prayer is the pillar.',
+      'الخشوع في الصلاة',
+      'Text here.',
+    ]);
+  });
+
+  it('do not change which source a marker opens', () => {
+    const marked = resolveCitations(answer(` ${mark}`), [T_3_12, verse(` ${mark}`), Q_23_1], 'm');
+    expect(marked).toEqual(resolveCitations(answer(''), [T_3_12, verse(''), Q_23_1], 'm'));
+    expect(marked.content).toBe(
+      'Allah calls it "the Grand Qur’ân." [1] and prayer is a pillar [2].',
+    );
+    expect(marked.citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0', 'm-doc-2']);
+  });
+});

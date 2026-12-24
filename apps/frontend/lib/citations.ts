@@ -1,3 +1,5 @@
+import { holdPendingNote, stripTranslationNotes } from '@/lib/translation-notes';
+
 /**
  * Citation-shaped text with nothing behind it.
  *
@@ -73,9 +75,12 @@ const LK_ID_LOOSE = new RegExp(
  *
  * Only the LK id: a volume/page reference (`Tafsir, Volume 3, Page 45`) is a
  * human-readable citation, not an internal key, and stays.
+ *
+ * A translation's footnote marks, if the model quoted them, go too
+ * (`lib/translation-notes.ts`).
  */
 export function stripInlineCitationMetadata(body: string): string {
-  return body.replace(LK_ID_BRACKETED, '').replace(LK_ID_LOOSE, '');
+  return stripTranslationNotes(body).replace(LK_ID_BRACKETED, '').replace(LK_ID_LOOSE, '');
 }
 
 /**
@@ -85,7 +90,8 @@ export function stripInlineCitationMetadata(body: string): string {
  * heading (`**Citat`) or an LK id (`(LK id 1_77`). Neither matches yet, so each would flash on screen for
  * a frame before the next chunk completes it and it is stripped. The tail is
  * withheld instead: a trailing `[`/`[N` with no close, a last line that so
- * far reads as the start of a "Citations" heading, or a trailing `L`/`LK id …`
+ * far reads as the start of a "Citations" heading, a translation's footnote mark
+ * (`lib/translation-notes.ts`), or a trailing `L`/`LK id …`
  * (held off the raw text, so its bracket is held with it). Anything that turns out to
  * be ordinary prose is shown a chunk later. Streaming only — a persisted
  * answer is complete, with no tail to wait on.
@@ -98,7 +104,7 @@ const PENDING_HEADING =
   /(^|\n)[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,2}[ \t]*(?:c(?:i(?:t(?:a(?:t(?:i(?:o(?:n(?:s)?)?)?)?)?)?)?)?)?[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?$/i;
 
 export function stripStreamingCitations(raw: string): string {
-  return stripUnbackedCitations(raw.replace(PENDING_LK_ID, ''))
+  return stripUnbackedCitations(holdPendingNote(raw).replace(PENDING_LK_ID, ''))
     .replace(PENDING_MARKER, '')
     .replace(PENDING_HEADING, '$1')
     .trimEnd();
