@@ -66,18 +66,45 @@ it('is no longer inert when the cover’s effects give focus back', () => {
   expect(inertThen).toBe(false);
 });
 
-it('gives focus back to where it was, but never out of a sheet', () => {
+it('gives focus back to where it was, but never out of a sheet', async () => {
   render(<UnderCover><Field /></UnderCover>);
   const sheet = document.body.appendChild(document.createElement('button'));
   act(() => field().focus());
   act(() => setTermsCovered(true));
   field().blur();
-  act(() => setTermsCovered(false));
+  await act(async () => setTermsCovered(false));
   expect(document.activeElement).toBe(field());
 
   act(() => setTermsCovered(true));
   sheet.focus();
-  act(() => setTermsCovered(false));
+  await act(async () => setTermsCovered(false));
   expect(document.activeElement).toBe(sheet);
   sheet.remove();
+});
+
+it('the field hears that it has focus again, though the cover leaves inside a commit', async () => {
+  const heard: string[] = [];
+  function Cover() {
+    useLayoutEffect(() => {
+      setTermsCovered(true);
+      return () => setTermsCovered(false);
+    }, []);
+    return null;
+  }
+  const tree = (covered: boolean) => (
+    <>
+      <UnderCover>
+        <input data-testid="field" onFocus={() => heard.push('focus')} onBlur={() => heard.push('blur')} />
+      </UnderCover>
+      {covered && <Cover />}
+    </>
+  );
+  const view = render(tree(false));
+  act(() => field().focus());
+  view.rerender(tree(true));
+  // jsdom knows nothing of `inert`; a browser takes the focus.
+  act(() => field().blur());
+  await act(async () => view.rerender(tree(false)));
+  expect(document.activeElement).toBe(field());
+  expect(heard).toEqual(['focus', 'blur', 'focus']);
 });

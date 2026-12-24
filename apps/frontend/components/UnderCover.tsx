@@ -25,8 +25,8 @@ export function UnderCover({ children }: { children: React.ReactNode }) {
     let returnTo: HTMLElement | null = null;
 
     const apply = () => {
-      const active = document.activeElement;
       if (isTermsCovered()) {
+        const active = document.activeElement;
         // `inert` takes focus away, so where it was is noted first.
         returnTo = active instanceof HTMLElement && app.contains(active) ? active : null;
         app.setAttribute('inert', '');
@@ -34,9 +34,15 @@ export function UnderCover({ children }: { children: React.ReactNode }) {
       }
       if (!app.hasAttribute('inert')) return;
       app.removeAttribute('inert');
-      // Not out of a sheet, which stands outside the app's root.
-      if (active === document.body || app.parentElement?.contains(active)) returnTo?.focus();
+      // The cover leaves inside a React commit, and React hears no focus event
+      // during one: the field would have the caret and not know it.
+      const field = returnTo;
       returnTo = null;
+      queueMicrotask(() => {
+        const now = document.activeElement;
+        // Not out of a sheet, which stands outside the app's root.
+        if (!isTermsCovered() && (now === document.body || app.parentElement?.contains(now))) field?.focus();
+      });
     };
 
     apply();
