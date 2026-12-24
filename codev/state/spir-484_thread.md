@@ -74,3 +74,17 @@
 - The deletion-first race also runs through the POST handler on a real Postgres: 401, not 500, no row.
 - Only the route and its helper name the table. The frozen contract suite passes unedited.
 - Fixed in passing: `apps/api/README.md` listed the preferences route as `GET/POST`; it is `GET/PUT`.
+
+## Phase 3, 2026-12-24
+
+- The app's logic is in: `lib/api/terms.ts` (the two requests, ten seconds each) and `hooks/useTermsStep.ts`
+  (`needed`, `busy`, `failed`, `agree`). Nothing mounts it yet; that is phase 4.
+- `apiFetch` neither refreshes nor retries for a caller that has aborted. Everyone else gets the refresh
+  and one retry, as before.
+- The tests run the real session provider, transport, query client and schemas; only `fetch`, storage and
+  the clock are stand-ins. Twelve deliberate breakages (no abort on unmount, no cancelled read, a missing
+  version check, and so on) each fail at least one test.
+- One addition to the plan's shape: the hook takes `onGaveUp`, and the card will show the notice from it,
+  because the notice's wording arrives with the other strings in phase 4. It runs from an effect, so a
+  second failure caused by a dead session says nothing: the sign-out has already removed the step.
+- Android now runs on this Mac, so the Android check is planned for phase 5, before the PR.

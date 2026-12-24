@@ -12,6 +12,10 @@ import { handleUnauthorized } from '@/lib/api/auth-bridge';
  *   3. If refresh fails (session gone) or the retry still 401s, rethrow — the
  *      AuthProvider has already signed the user out.
  *
+ * A caller that has aborted gets neither the refresh nor the retry. The token is
+ * read when a request is sent, so a retry for someone who has since logged out
+ * would carry the NEXT account's token (#484).
+ *
  * Any other error (including a ZodError thrown by a caller's `.parse()`)
  * propagates unchanged so react-query surfaces it as an error state.
  */
@@ -22,9 +26,9 @@ export async function apiFetch<T>(
   try {
     return await customFetch<T>(input, options);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
+    if (error instanceof ApiError && error.status === 401 && !options?.signal?.aborted) {
       const refreshed = await handleUnauthorized();
-      if (refreshed) {
+      if (refreshed && !options?.signal?.aborted) {
         // customFetch re-invokes the token getter, which now returns the fresh
         // token, so a plain retry carries the new credential.
         return await customFetch<T>(input, options);

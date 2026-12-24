@@ -168,6 +168,17 @@ export const signOutSchema = z.object({
   success: z.boolean(),
 });
 
+/**
+ * `GET` and `POST /api/v2/terms/acceptance` (#484): the version of the terms
+ * the server holds as current, and whether this account has agreed to it.
+ */
+export const termsAcceptanceSchema = z.object({
+  current_version: z.string().min(1),
+  accepted: z.boolean(),
+  accepted_at: z.string().nullable(),
+});
+export type WireTermsAcceptance = z.infer<typeof termsAcceptanceSchema>;
+
 /** Endpoints returning a bare `{ message }` — `DELETE /threads/{id}`. */
 export const messageResponseSchema = z.object({
   message: z.string(),

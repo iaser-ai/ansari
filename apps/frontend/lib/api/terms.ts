@@ -1,0 +1,81 @@
+import { apiFetch } from '@/lib/api/http';
+import { termsAcceptanceSchema, type WireTermsAcceptance } from '@/lib/api/wire-schemas';
+import { clientId } from '@/lib/auth/client-id';
+
+/**
+ * Agreement to the terms (#484): `GET` and `POST /api/v2/terms/acceptance`,
+ * for the signed-in account, guests included.
+ *
+ * Both take the caller's signal and give up after ten seconds. The transport
+ * has no limit of its own.
+ */
+
+const PATH = '/api/v2/terms/acceptance';
+
+export const TERMS_REQUEST_LIMIT_MS = 10_000;
+
+/**
+ * Runs `work`, rejecting at the limit or when `outer` aborts, whichever comes
+ * first. It races the work rather than relying on the abort, because the token
+ * refresh inside `apiFetch` cannot be aborted. The signal `work` is given is
+ * aborted too, so a refresh that answers later sends nothing.
+ */
+function limited<T>(outer: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const inner = new AbortController();
+    const settle = () => {
+      clearTimeout(timer);
+      outer.removeEventListener('abort', onOuterAbort);
+    };
+    const stop = (reason: string) => {
+      settle();
+      reject(new Error(reason));
+      inner.abort();
+    };
+    const onOuterAbort = () => stop('The terms request was abandoned');
+    const timer = setTimeout(() => stop('The terms request took too long'), TERMS_REQUEST_LIMIT_MS);
+    if (outer.aborted) {
+      onOuterAbort();
+      return;
+    }
+    outer.addEventListener('abort', onOuterAbort);
+    // Both outcomes are handled here, so work abandoned at the limit never
+    // surfaces as an unhandled rejection.
+    work(inner.signal).then(
+      (value) => {
+        settle();
+        resolve(value);
+      },
+      (error: unknown) => {
+        settle();
+        reject(error);
+      },
+    );
+  });
+}
+
+/** Which version is current, and whether this account has agreed to it. */
+export function fetchTermsStatus(signal: AbortSignal): Promise<WireTermsAcceptance> {
+  return limited(signal, async (inner) =>
+    termsAcceptanceSchema.parse(await apiFetch<unknown>(PATH, { signal: inner })),
+  );
+}
+
+/**
+ * Records agreement. `version` is the one this build displays: the server
+ * checks it (409 when it is not the current one) and stores its own. This is
+ * the only `apps/api` request that names the client; on the others the header
+ * would change the attribution stored with threads and messages.
+ */
+export function acceptTerms(version: string, signal: AbortSignal): Promise<WireTermsAcceptance> {
+  return limited(signal, async (inner) =>
+    termsAcceptanceSchema.parse(
+      await apiFetch<unknown>(PATH, {
+        method: 'POST',
+        headers: { 'X-Ansari-Client': clientId() },
+        body: JSON.stringify({ version }),
+        signal: inner,
+      }),
+    ),
+  );
+}

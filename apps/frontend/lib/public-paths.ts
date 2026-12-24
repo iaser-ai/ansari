@@ -17,3 +17,12 @@ export const ACCOUNT_PATHS = ['/forgot-password', '/reset-password', '/delete-ac
 export function isPublicPath(path: string): boolean {
   return isSharePath(path) || (ACCOUNT_PATHS as readonly string[]).includes(path);
 }
+
+/**
+ * The pages the agreement step does not cover (#484): the public pages, and
+ * the two texts its own card links to, which have to be readable before
+ * agreeing.
+ */
+export function isTermsStepFreePath(path: string): boolean {
+  return isPublicPath(path) || path === '/terms' || path === '/privacy';
+}
