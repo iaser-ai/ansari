@@ -64,6 +64,12 @@ them); a production server refuses to boot when any is unset, naming the missing
 | `AUTH_JWT_AUDIENCE` | Must equal `apps/auth`'s `AUTH_JWT_AUDIENCE` |
 | `AUTH_LAYER_ORIGIN` | `apps/api`'s own public origin, sent as `Origin` on the `/v2/users/*` layer's calls. `apps/auth` trusts it for CSRF only, never for CORS; the same value as `apps/auth`'s |
 
+### Web app (required when `NODE_ENV=production`)
+
+| Variable | Notes |
+|----------|-------|
+| `FRONTEND_URL` | The web app's public origin, `http` or `https`, with no path. The links people share (`<FRONTEND_URL>/share/<id>`) are built from it (#319). The same value as `apps/auth`'s `FRONTEND_URL`. A production server refuses to boot without it; elsewhere, only creating a share link fails |
+
 ### Gemini facilitator (one of two paths, checked at first use)
 
 If `GOOGLE_CLOUD_PROJECT` is set, **Vertex AI** is used; otherwise the **public Gemini

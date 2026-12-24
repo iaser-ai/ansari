@@ -380,3 +380,12 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **To provoke a failure in a shipped build, break a built-in it calls.** `history.pushState = () => { throw … }` in the console starts the error inside the bundle, and nothing ships for it. Which kind of failure results depends on the caller (that one is a rejection), so try it, do not infer it.
 - **Compute a fingerprint in a clean checkout.** A gitignored `.env.local` changed the Expo config, and so the hash, and looked like a regression of the branch. `git archive` of both commits, installed, settled it.
 - **Match on what identifies a file, not on a word in its path.** A search for "metro" in the fingerprint's sources hit pnpm's peer suffixes and named the wrong cause.
+
+## Conversation links and the share sheet — frontend (issue #319)
+
+See `codev/reviews/319-create-and-share-a-read-only-c.md` for the full context.
+
+- [From 319] **On iOS, the end of a sheet's exit animation is not the end of its modal.** A system panel presented in between goes away with the modal: no panel, no error. Wait for the modal's own `onDismiss` (`Sheet`'s `onDismissed`). *Applies when* a sheet leads to a system panel or another modal; *not when* the next thing is drawn inside the app's own view. (Went wrong: the hold menu's Share had shipped with this, and every unit test passed because they stand `Sheet` in.)
+- [From 319] **A stand-in must keep the timing the code guards against.** A mock sheet that stopped drawing at once let a mutation (removing the "still open?" check) survive; one that keeps drawing while it leaves catches it. *Applies when* mocking anything with an exit; *not when* the code under test never runs during it. (Went wrong, found by a mutation check.)
+- [From 319] **Slow the request down to test a tap.** With creation held to 10 s, a copy chained to the request loses the browser's permission; a second tap keeps it. *Applies when* a clipboard or share call follows a network call; *not when* the value is already in hand. (Went right.)
+- [From 319] **A `next build` and a `next dev`, or two `next dev`, cannot share one `.next`.** The older server stays up and answers 400 or 404. Run the second from a copy of the app with its own build folder. *Applies when* a worktree is being tried by a person while checks or another server run in it, and `porch approve` and `porch done` run the build check too; *not when* the builds are of different apps. (Went wrong: it took a try-out down.)

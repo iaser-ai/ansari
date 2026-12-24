@@ -34,6 +34,7 @@ describe('no-restricted-properties env guard', () => {
     ['AUTH_JWT_ISSUER', 'lib/auth/hypothetical.ts'],
     ['AUTH_JWT_AUDIENCE', 'lib/auth/hypothetical.ts'],
     ['AUTH_LAYER_ORIGIN', 'lib/auth-service/hypothetical.ts'],
+    ['FRONTEND_URL', 'src/app/api/v2/threads/hypothetical.ts'],
   ])(
     'flags process.env.%s in %s',
     async (envVar, filePath) => {

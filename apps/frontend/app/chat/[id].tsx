@@ -73,6 +73,7 @@ import {
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { KeyboardAvoidingViewCompat } from '@/components/KeyboardAvoidingViewCompat';
 import { PressableScale } from '@/components/PressableScale';
+import { ShareSheet } from '@/components/ShareSheet';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
 import { GeneratingMark, ThinkingLine } from '@/components/ThinkingLine';
 import {
@@ -897,11 +898,12 @@ export default function ChatScreen() {
                       }
                     >
                       {item.role === 'user' ? (
-                        <ThreadQuestion text={item.content} />
+                        <ThreadQuestion text={item.content} threadId={conversationId} />
                       ) : (
                         <AnswerMessage
                           message={item}
                           onSourcesOpen={openSources}
+                          threadId={conversationId}
                           generating={
                             !!streamingText && item.id === streamKey.current
                           }
@@ -1022,6 +1024,8 @@ export default function ChatScreen() {
         </Animated.View>
 
         <SourcePanel request={sources} onClose={() => setSources(null)} />
+        {/* Keyed: another conversation on this screen starts with no sheet open. */}
+        <ShareSheet key={conversationId} threadId={conversationId} />
       </Animated.View>
     </EdgeSwipe>
   );
@@ -1038,7 +1042,7 @@ export default function ChatScreen() {
  * selection menu takes over from there. The web has a cursor, no hold
  * menu, and nothing to arbitrate: the words are simply selectable.
  */
-function ThreadQuestion({ text }: { text: string }) {
+function ThreadQuestion({ text, threadId }: { text: string; threadId: string }) {
   const [selecting, setSelecting] = useState(Platform.OS === 'web');
   return (
     <AskedQuestion
@@ -1052,6 +1056,7 @@ function ThreadQuestion({ text }: { text: string }) {
               openMessageActions({
                 kind: 'question',
                 text,
+                threadId,
                 onSelectText: () => setSelecting(true),
               });
             }

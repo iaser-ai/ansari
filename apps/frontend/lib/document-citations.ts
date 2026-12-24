@@ -6,6 +6,7 @@ import {
   stripInlineCitationMetadata,
   stripUnbackedCitations,
 } from '@/lib/citations';
+import { stripTranslationNotes } from '@/lib/translation-notes';
 import { surahName } from '@/lib/surah-names';
 import { isMostlyArabic } from '@/lib/script';
 import { isolateText, t } from '@/lib/i18n';
@@ -251,6 +252,18 @@ function toCitationFields(p: ParsedDocument): CitationFields {
   }
 }
 
+/**
+ * The passage a card shows, without the footnote marks some translations are
+ * served with (#506). Only what is shown: matching reads titles and ids.
+ */
+function withoutNotes(fields: CitationFields): CitationFields {
+  return {
+    ...fields,
+    ...(fields.arabicText ? { arabicText: stripTranslationNotes(fields.arabicText) } : {}),
+    translationText: stripTranslationNotes(fields.translationText),
+  };
+}
+
 // --- Resolving the model's markers ------------------------------------------
 
 /** A line that starts a list entry: `[1] …`, `1. …`, `1) …`, bold or bulleted. */
@@ -365,7 +378,7 @@ export function resolveCitations(
   messageId: string,
 ): { content: string; citations: Citation[] } {
   const parsed = documents.map(parseDocument);
-  const fields = parsed.map(toCitationFields);
+  const fields = parsed.map((p) => withoutNotes(toCitationFields(p)));
 
   const section = CITATIONS_SECTION.exec(content);
   const resolved = new Map<number, number>(); // model marker → document index

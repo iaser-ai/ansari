@@ -132,3 +132,12 @@ describe('Dockerfile.web', () => {
     expect(stagesOf(`FROM x AS y\n# ARG ${TOKEN}\nARG EXPO_PUBLIC_X`).map(args)).toEqual([['EXPO_PUBLIC_X']]);
   });
 });
+
+describe('Caddyfile', () => {
+  const caddyfile = readFileSync(join(resolve(__dirname, '..'), 'Caddyfile'), 'utf8');
+
+  it('keeps shared conversations out of search results (#319), and nothing else of the app', () => {
+    const noindex = [...caddyfile.matchAll(/^\theader (.*X-Robots-Tag.*)$/gm)].map((m) => m[1]);
+    expect(noindex).toEqual(['/share/* X-Robots-Tag "noindex"']);
+  });
+});
