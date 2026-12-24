@@ -16,7 +16,7 @@ function webEvent(extra: object = {}) {
     level: 'error',
     release: 'ansari-web@4.0.0+0123456789ab',
     environment: 'staging',
-    sdk: { name: 'sentry.javascript.browser', version: '10.75.2' },
+    sdk: { name: 'sentry.javascript.browser', version: '11.29.0' },
     exception: {
       values: [
         {
@@ -45,7 +45,7 @@ describe('a web event', () => {
       level: 'error',
       release: 'ansari-web@4.0.0+0123456789ab',
       environment: 'staging',
-      sdk: { name: 'sentry.javascript.browser', version: '10.75.2' },
+      sdk: { name: 'sentry.javascript.browser', version: '11.29.0' },
       exception: {
         values: [
           {

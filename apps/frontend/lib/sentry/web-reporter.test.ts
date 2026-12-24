@@ -235,15 +235,37 @@ describe('what is sent', () => {
     ]);
     expect((event as { sdk: unknown }).sdk).toEqual({
       name: 'sentry.javascript.browser',
-      version: '10.75.2',
+      version: '11.29.0',
       settings: { infer_ip: 'never' },
     });
   });
 
+  it('is nothing when the scrub throws', async () => {
+    const scrubEvent = () => {
+      throw new Error(MARKERS.question);
+    };
+    await withMocks({ './scrub': { scrubEvent } }, async (start) => {
+      start(window, CONFIG);
+      throwIt(failure('one'));
+      await settle();
+      expect(bodies()).toEqual([]);
+    });
+  });
+
   describe("an error of the SDK's own pipeline, which skips beforeSend", () => {
+    // It fails after `beforeSend`, while the SDK adds its `sdk` block: the
+    // first read is the gate's copy or the SDK's, and a later one throws.
     const scrub = {
       scrubEvent: () => {
-        throw new Error(MARKERS.question);
+        let reads = 0;
+        return Object.defineProperty({ exception: { values: [{ type: 'Error' }] } }, 'sdk', {
+          enumerable: true,
+          get() {
+            reads += 1;
+            if (reads > 1) throw new Error(MARKERS.question);
+            return undefined;
+          },
+        });
       },
     };
 

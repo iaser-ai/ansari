@@ -6,6 +6,7 @@ import {
   defaultStackParser,
   linkedErrorsIntegration,
   makeFetchTransport,
+  type BrowserOptions,
   type ErrorEvent,
 } from '@sentry/browser';
 
@@ -14,6 +15,26 @@ import { causes, framesOf, read } from './fields';
 import { MAX_EXCEPTIONS, scrubEvent } from './scrub';
 import { createGate } from './transport';
 import type { Capture, Failure } from './web-reporter';
+
+/**
+ * Since v11 the SDK collects every category that is not turned off here. The
+ * scrub and the last gate hold without this; it keeps the data from being read
+ * at all. `Required`, so that a category added by an upgrade fails to compile.
+ */
+const COLLECT_NOTHING: Required<NonNullable<BrowserOptions['dataCollection']>> = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: { request: false, response: false },
+  httpBodies: [],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+  frameContextLines: 0,
+};
 
 /**
  * Not `Sentry.init`: that turns on integrations which record console output,
@@ -34,7 +55,7 @@ export function createCapture(config: ReportingConfig): Capture {
     dsn: config.dsn,
     environment: config.environment,
     release: config.release,
-    sendDefaultPii: false,
+    dataCollection: COLLECT_NOTHING,
     sendClientReports: false,
     maxBreadcrumbs: 0,
     stackParser,

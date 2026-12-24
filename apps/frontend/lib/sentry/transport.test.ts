@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createGate } from './transport';
 
-const SDK = { name: 'sentry.javascript.browser', version: '10.75.2' };
+const SDK = { name: 'sentry.javascript.browser', version: '11.29.0' };
 const scrubbedEvent = () => ({
   event_id: '0123456789abcdef0123456789abcdef',
   exception: { values: [{ type: 'Error' }] },

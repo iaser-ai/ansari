@@ -11,14 +11,15 @@ const { getDefaultConfig } = require("expo/metro-config");
 // #264's call, once upstream forwards the new exports.
 const config = getDefaultConfig(__dirname);
 
-// Session replay and the feedback widget are off (#468), but the Sentry SDK's
-// index imports them and Metro does not drop unused code. On the web they are
-// left out, about a fifth of the SDK's file. The SDK's own two `feedback*`
-// files go with them: they call the widget as they load, which would stop the
-// whole SDK. scripts/check-sentry-web.mjs shows that it still loads, and holds
+// Session replay, the feedback widget and performance measurement are off
+// (#468), but the Sentry SDK's index imports them and Metro does not drop
+// unused code. On the web the first two are left out, with the `web-vitals`
+// package that the third reads: about a fifth of the SDK's file. The SDK's own
+// two `feedback*` files go with them: they call the widget as they load, which
+// would stop the whole SDK. scripts/check-sentry-web.mjs shows that it still loads, and holds
 // its size. (Not part of the native fingerprint.)
 const UNUSED_ON_WEB =
-  /[\\/]@sentry[\\/](?:feedback[\\/]|replay(?:-canvas)?[\\/]|browser[\\/].*[\\/]feedback(?:Async|Sync)\.js$)/;
+  /[\\/]web-vitals[\\/]dist[\\/]|[\\/]@sentry[\\/](?:feedback[\\/]|replay(?:-canvas)?[\\/]|browser[\\/].*[\\/]feedback(?:Async|Sync)\.js$)/;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const found = context.resolveRequest(context, moduleName, platform);
   return platform === "web" && UNUSED_ON_WEB.test(found.filePath ?? "") ? { type: "empty" } : found;
