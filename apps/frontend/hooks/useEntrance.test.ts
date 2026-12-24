@@ -56,7 +56,8 @@ it('every entrance in the app comes from the hook', () => {
       .map((file) => ({ file: join(folder, file), source: readFileSync(join(root, folder, file), 'utf8') })),
   );
   expect(found.filter(({ source }) => /\bentering=/.test(source)).length).toBeGreaterThanOrEqual(6);
-  // Exceptions until #532, which changes that file, has landed: then through the hook too.
+  // Exceptions while #532 also changes that file. Whichever of #484 and #532 merges
+  // second moves these two through the hook and empties this list.
   const sheet = join('components', 'AuthSheet.tsx');
   expect(found.flatMap(({ file, source }) => direct(source).map((text) => `${file}: ${text}`))).toEqual([
     `${sheet}: entering={FACE_ENTER}`,

@@ -70,7 +70,10 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   or the password-reset and account-deletion pages (`lib/public-paths.ts`). While
   it is up, the app stays mounted but out of reach (`components/UnderCover.tsx`),
   and no `Sheet` presents unless it is marked `aboveCover` (only the sign-in
-  sheet is).
+  sheet is). One case to know: "Not now" makes nothing, but leaving with the
+  browser's Back while "I agree" is being answered drops only the question. The
+  guest sign-up already sent still lands and is put in place, with no agreement
+  recorded, and the next question asks.
 - Chat streams incrementally: `app/chat/[id].tsx` drives
   `lib/chat-reconcile.ts` / `lib/chat-trace.ts` — a synthetic in-progress
   bubble renders `text` deltas and a live retrieval trace, then hands off to

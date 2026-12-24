@@ -370,7 +370,7 @@ function Card({
     if (leaving.current) return;
     leaving.current = true;
     // Home first, as the rail does: the account's thread must not stay
-    // mounted for the guest.
+    // mounted once it is signed out.
     router.replace('/');
     try {
       await logout();

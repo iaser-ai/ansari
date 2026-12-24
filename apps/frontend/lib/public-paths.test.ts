@@ -36,7 +36,7 @@ describe('isTermsStepFreePath (#484)', () => {
     }
   });
 
-  it('the terms and the Privacy Policy are not public pages: they still get a guest', () => {
+  it('the terms and the Privacy Policy are not public pages: they show the rail and the account corner', () => {
     expect(isPublicPath('/terms')).toBe(false);
     expect(isPublicPath('/privacy')).toBe(false);
   });

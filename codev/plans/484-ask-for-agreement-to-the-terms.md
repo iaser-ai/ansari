@@ -2,8 +2,8 @@
 
 **Specification**: [codev/specs/484-ask-for-agreement-to-the-terms.md](../specs/484-ask-for-agreement-to-the-terms.md) (approved, ruling main-12)
 
-> **Amended on 2026-12-24: see *Amendment 1* at the end. Its spec is approved (ruling main-18);
-> this part of the plan awaits approval.** It replaces G2, G3 and the
+> **Amended on 2026-12-24: see *Amendment 1* at the end. Its spec is approved (ruling main-18),
+> and so is this part of the plan (ruling main-19).** It replaces G2, G3 and the
 > statement that `lib/auth/context.tsx` is not edited.
 
 ## Executive Summary

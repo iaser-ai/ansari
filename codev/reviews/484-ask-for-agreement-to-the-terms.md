@@ -81,6 +81,7 @@ It was built in eight phases, all commits in one PR. Phases 1 to 5 built the rec
 - Log out can hang if `apps/auth` never answers, as it does today. That belongs to #535.
 - `client` in a row is what the caller's `X-Ansari-Client` header claims. It does not prove which app showed the terms.
 - One "I agree" has one limit of 10 seconds for making the guest and recording the agreement. A slow sign-up uses up the recording's time, so that try counts as a failed recording, and after two the question goes unrecorded. If unrecorded agreements show up later, the recording gets its own few seconds.
+- Leaving with the browser's Back while "I agree" is being answered drops the question, but the guest sign-up already sent still lands and is put in place, without an agreement. The next question asks.
 - Between a new session being applied and the old account's card unmounting there is an instant in which the card still belongs to the old account. Security accepted it; #535 is to make it exact.
 
 ## Consultation Feedback
@@ -183,7 +184,7 @@ VoiceOver and a real iPhone, real Google and Apple sign-in, TalkBack by swipe: o
 1. **Addressed**: the parity test holds `idx` to 0..n-1. It was seen to fail on a repeated and on a skipped `idx`, and passes restored.
 2. **Addressed**: a visit makes three failing requests and three error lines, and three more on each return to the front. Sentry gets fewer: `apps/api` sends at most one event a minute per route from each instance. `RELEASE.md` and the PR give these figures.
 3. **Addressed**: the doc comment says so.
-4. **Addressed**: the header of `constants/legal.ts` says to keep the file import-free.
+4. **Addressed** with the later round: the header of `constants/legal.ts` says to keep the file import-free. This line said so before it was true; the second integration review found it.
 5. **Addressed**: `RELEASE.md` says `0005` and `0012` are skipped for good.
 
 ## Lessons Learned
@@ -280,7 +281,7 @@ The Postgres integration tests skip on a machine without a test database and fai
 
 **Elsewhere**
 
-- `AuthSheet`'s two entrances move to `useEntrance` with the merge after #532.
+- `AuthSheet`'s two entrances move to `useEntrance`. #532 changes that file too, so whichever of the two merges second does it.
 - #530's gate, which unmounts the app, has to drop a waiting question. Whoever merges second adds that line.
 - Other headings with a tight line height probably clip Arabic on iOS too. Passed to the architect.
 - Log out has no time limit of its own (#535).
