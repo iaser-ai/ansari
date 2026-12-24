@@ -18,3 +18,8 @@
 - The guard now covers every way of signing in: the newest attempt started wins, and sign-out counts as one. Saving and applying a session become one queued step, so storage and screen cannot disagree.
 - Found while planning it: the automatic guest needs a second condition, that no session is held. Otherwise it could replace an email login that started before it. A dropped automatic guest runs again when nothing is held, so nobody is left without a session.
 - Not proven until a real sign-in on staging: that a button redrawn or made inert while Google's window is open still delivers the credential.
+
+## 2026-12-24, last points before the owner
+
+- "Run the dropped guest once more" had a gap: a second login that started during the rerun and failed left no session. Now whichever attempt ends last starts the automatic guest if nothing is held. It stays bounded, because a guest that itself fails starts no other.
+- The auth context work goes in its own commits, for a separate security review.
