@@ -5,11 +5,12 @@
  *
  *   node tests/fixtures/sentry-server.mjs <port> accept|refuse
  */
+import { Buffer } from 'node:buffer';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 /** Resolves to `{ url, requests, close }`; `requests` lists method, path and body. */
-export function startSentryServer({ accept, port = 0, host = '127.0.0.1' }) {
+export function startSentryServer({ accept, port = 0, host = '127.0.0.1', onRequest }) {
   const requests = [];
   const server = createServer((request, response) => {
     const chunks = [];
@@ -17,6 +18,7 @@ export function startSentryServer({ accept, port = 0, host = '127.0.0.1' }) {
     request.on('end', () => {
       const path = request.url.split('?')[0];
       requests.push({ method: request.method, path, body: Buffer.concat(chunks) });
+      onRequest?.(requests.at(-1));
       const answer = (status, body) => {
         response.writeHead(status, { 'content-type': 'application/json' });
         response.end(JSON.stringify(body));
@@ -57,6 +59,12 @@ export function startSentryServer({ accept, port = 0, host = '127.0.0.1' }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const [port, mode] = process.argv.slice(2);
-  const { url } = await startSentryServer({ accept: mode === 'accept', port: Number(port), host: '0.0.0.0' });
+  // One line per request, with the maps it carries: an uploaded bundle is a zip
+  // archive, in which file names are plain text.
+  const onRequest = ({ method, path, body }) => {
+    const maps = new Set(body.toString('latin1').match(/_expo\/[\w/.-]*?\.js\.map/g));
+    console.log([method, path, `${body.length} bytes`, ...maps].join(' '));
+  };
+  const { url } = await startSentryServer({ accept: mode === 'accept', port: Number(port), host: '127.0.0.1', onRequest });
   console.log(`listening on ${url}, will ${mode}`);
 }
