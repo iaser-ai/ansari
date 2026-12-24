@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phase_1
     title: The acceptance record and the terms version
-    status: in_progress
+    status: complete
   - id: phase_2
     title: The two acceptance routes
-    status: pending
+    status: in_progress
   - id: phase_3
     title: The app's agreement logic
     status: pending
@@ -18,7 +18,7 @@ plan_phases:
   - id: phase_5
     title: Platform check and docs
     status: pending
-current_plan_phase: phase_1
+current_plan_phase: phase_2
 gates:
   spec-approval:
     status: approved
@@ -35,12 +35,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T06:25:52.578Z'
-phase_since: '2026-12-24T06:15:49.696Z'
+updated_at: '2026-12-24T06:25:56.653Z'
+phase_since: '2026-12-24T06:25:56.653Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
@@ -48,3 +48,5 @@ context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-24T06:15:49.614Z'
     acknowledged_at: '2026-12-24T06:16:30.126Z'
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-24T06:25:56.502Z'
