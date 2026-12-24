@@ -14,10 +14,10 @@ plan_phases:
     status: complete
   - id: phase_4
     title: The agreement card over the app
-    status: in_progress
+    status: complete
   - id: phase_5
     title: Platform check and docs
-    status: pending
+    status: in_progress
   - id: phase_6
     title: The app without an account
     status: pending
@@ -27,7 +27,7 @@ plan_phases:
   - id: phase_8
     title: Platform check and docs for Amendment 1
     status: pending
-current_plan_phase: phase_4
+current_plan_phase: phase_5
 gates:
   spec-approval:
     status: approved
@@ -46,12 +46,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-24T09:04:13.791Z'
-phase_since: '2026-12-24T09:04:09.130Z'
+updated_at: '2026-12-24T09:04:13.955Z'
+phase_since: '2026-12-24T09:04:13.955Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
