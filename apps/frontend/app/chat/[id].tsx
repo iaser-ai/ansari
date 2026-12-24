@@ -351,6 +351,10 @@ export default function ChatScreen() {
   if (session?.isGuest && account && conversationQuery.data && conversationQuery.data !== drawnFor?.conversation) {
     setDrawnFor({ account, conversationId, conversation: conversationQuery.data });
   }
+  // Signed out with nobody coming back: a log-out, a deletion, a resume that
+  // failed. Forgotten for good, so a later resume does not bring it back. A dead
+  // guest session never gets here: it is signed out and resuming in one step.
+  if (drawnFor && !session && !resuming) setDrawnFor(null);
   const stillDrawn =
     drawnFor?.conversationId === conversationId &&
     (session ? account === drawnFor.account && conversationQuery.isLoading : resuming) &&

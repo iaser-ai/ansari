@@ -422,6 +422,31 @@ describe('the address of a conversation, signed out', () => {
       expect(screen.queryByTestId('thread-signed-out')).not.toBeNull();
     });
 
+    it('a log-out, or a resume that failed: a later resume does not bring it back', async () => {
+      const laterResume = async () => {
+        replies[SIGN_IN] = () => new Promise(() => {});
+        act(() => void auth.resumeGuest());
+        await pass();
+        expect(auth.resuming).toBe(true);
+        expect(drawn()).toBe(false);
+      };
+      await dies(true);
+      signIn(json({ message: 'down' }, 503));
+      await pass();
+      await laterResume();
+      cleanup();
+
+      localStorage.clear();
+      signedInGuest();
+      replies = { [READ]: thread };
+      await open();
+      expect(drawn()).toBe(true);
+      await act(async () => void (await auth.logout()));
+      await pass();
+      expect(auth).toMatchObject({ status: 'signedOut', resuming: false });
+      await laterResume();
+    });
+
     it('another conversation opened meanwhile does not show it', async () => {
       await dies(true);
       const other = ID.replace('0b', '1c');
