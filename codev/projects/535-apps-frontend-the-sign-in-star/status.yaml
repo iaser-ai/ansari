@@ -20,23 +20,23 @@ plan_phases:
     status: complete
   - id: change_notice
     title: The session layer knows no screen, and a conversation being made is cancelled
-    status: in_progress
+    status: complete
   - id: trial_and_docs
     title: Two real tabs of the built app, and the documentation
-    status: pending
-current_plan_phase: change_notice
+    status: in_progress
+current_plan_phase: trial_and_docs
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T08:30:07.750Z'
-phase_since: '2026-12-25T08:27:02.878Z'
+updated_at: '2026-12-25T08:31:23.038Z'
+phase_since: '2026-12-25T08:31:23.038Z'
 context_refreshes:
   - boundary: plan-phase:last_started_wins
     offered_at: '2026-12-25T08:03:32.402Z'
@@ -53,3 +53,5 @@ context_refreshes:
   - boundary: plan-phase:change_notice
     offered_at: '2026-12-25T08:27:02.831Z'
     acknowledged_at: '2026-12-25T08:27:46.318Z'
+  - boundary: plan-phase:trial_and_docs
+    offered_at: '2026-12-25T08:31:22.992Z'
