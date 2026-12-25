@@ -69,7 +69,7 @@
     "react-i18next": "^18.0.3",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
-    "react-native-keyboard-controller": "1.22.7",
+    "react-native-keyboard-controller": "1.25.1",
     "react-native-nitro-google-signin": "2.3.1",
     "react-native-nitro-modules": "0.37.2",
     "react-native-reanimated": "4.7.1",
