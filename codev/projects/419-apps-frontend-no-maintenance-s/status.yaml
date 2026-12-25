@@ -8,7 +8,9 @@ plan_phases:
     status: in_progress
   - id: web_server_page
     title: The web server answers 503 with a static page
-    status: pending
+    status: skipped
+    skip_reason: 'dropped by the owner, app-21: only the API''s switch reaches the web'
+    skipped_at: '2026-12-25T21:04:20.250Z'
 current_plan_phase: app_check_on_web
 gates:
   pr:
@@ -20,5 +22,5 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:30.000Z'
-updated_at: '2026-12-25T07:40:57.600Z'
+updated_at: '2026-12-25T21:04:20.309Z'
 phase_since: '2026-12-25T07:40:57.600Z'
