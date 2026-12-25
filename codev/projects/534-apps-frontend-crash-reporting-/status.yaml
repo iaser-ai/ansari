@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: phone_javascript
     title: JavaScript errors on iOS and Android
-    status: in_progress
+    status: complete
   - id: shared_scrub
     title: 'The shared scrub for native events: names, marker, frames, no device model'
-    status: pending
+    status: in_progress
   - id: native_start
     title: 'Native start: the config plugin, the switches, the old app''s files'
     status: pending
@@ -21,16 +21,19 @@ plan_phases:
   - id: phone_proof
     title: Proof on Simulator and emulator, and documents
     status: pending
-current_plan_phase: phone_javascript
+current_plan_phase: shared_scrub
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-25T08:05:05.053Z'
-phase_since: '2026-12-25T07:53:45.601Z'
+updated_at: '2026-12-25T08:05:14.565Z'
+phase_since: '2026-12-25T08:05:14.565Z'
+context_refreshes:
+  - boundary: plan-phase:shared_scrub
+    offered_at: '2026-12-25T08:05:14.511Z'
