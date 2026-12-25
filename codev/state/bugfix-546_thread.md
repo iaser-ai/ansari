@@ -34,3 +34,16 @@
 | after | 10 | 0 | 0 |
 
 Same calls (play, pause, play) and the same intervals in both.
+
+## PR #552, review
+
+- gemini, codex and claude approve. Taken from them: the slow loads also assert that nothing is left
+  unhandled, and a `setTimeout` tidy. Left: a class of ours that sets no `name` is reported as
+  `Error`, as before.
+- Asked for by the security architect, each now a test on the bytes sent: the name rule at each cause
+  with a control, the pairing of the last exception with the thrown error (one that lists others, and
+  a chain longer than `MAX_EXCEPTIONS`; both fail when the pairing is changed), and thrown values
+  that are not errors. The SDK puts linked errors in front of the thrown one and the scrub cuts from
+  the front, so the pairing holds.
+- Acceptance run: ten cold loads, CPU slowed 8 times, 0 reports. A provoked `DOMException` arrives
+  under its name, without its message.
