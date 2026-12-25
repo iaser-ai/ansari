@@ -52,7 +52,7 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 
 The native crash handler records more than we send. The raw record stays in the app's private storage until the next launch, when it is scrubbed, sent and deleted. If the app is never opened again, it is never sent. It must be out of reach of other apps and out of the device's backup on both systems (P13).
 
-**A crash of the old app is not ours to send.** The native scrub drops a crash whose app version is below 4.0.0, the new app's first. The old app's other files are left where they are.
+**A crash of the old app is not ours to send.** The native scrub drops a crash whose app version is below 4.0.0, the new app's first. At the first start of the new app, the old app's Sentry folders are deleted: they hold screen recordings of conversations. Nothing else is.
 
 | Collected on the phone | Sent |
 |---|---|
@@ -66,6 +66,7 @@ The native crash handler records more than we send. The raw record stays in the 
 | Thread and queue names | **No**: free text |
 | Frame: function, file, line, column, module, in-app flag, platform, package, instruction, symbol and image addresses | Yes; a path is cut to its last component |
 | Frame: source lines, variables, registers | **No** |
+| Android: the id of the mapping file (`uuid`) | Yes |
 | Loaded libraries: type, debug id, code id, code and debug file, address, virtual address, size, architecture | Yes; a path is cut to its last component |
 | Time, level, event id, `platform` (`javascript`, `cocoa`, `java`, `native`), `release`, `dist`, `environment`, SDK name and version | Yes |
 | Tag `event.origin`: `ios`, `android` or `javascript` | Yes |
@@ -175,7 +176,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 | The native start could not be inserted | Generating the native project fails |
 | Starting Sentry throws in JavaScript | Caught; the app runs without JavaScript reporting. Native reporting is unaffected |
 | Offline, or Sentry unreachable | The report is stored in the app's private storage and tried again later, up to the SDK's own limit of stored reports |
-| A crash while the native SDK starts, or before it | Not reported |
+| A crash while the native SDK starts, or before it | Not reported. After two starts of a build that did not finish, that build skips the native start, so the app opens |
 | Two failures at once | Each is an event of its own. After a fatal JavaScript error, later fatal ones may be lost: the app is closing |
 | Metro development server | JavaScript reporting is off, even with a DSN. A native crash of a development build made with a DSN is reported, under that build's environment |
 | JavaScript from a later update in an older build | Only offered when the fingerprints match, so the native half is the one it was made with |

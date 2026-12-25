@@ -4,7 +4,7 @@
 
 ## Executive Summary
 
-JavaScript errors go through a phone reporter built like the web's, on the SDK's bare client with a named list of integrations, and through the same scrub and the same gate. Native crashes are scrubbed in Swift and Kotlin files that a config plugin of ours writes into the generated projects, where they start the native SDK before JavaScript. Both use one list of names and one set of test cases. Everything is one pull request in five commits.
+JavaScript errors go through a phone reporter built like the web's, on the SDK's bare client with a named list of integrations, and through the same scrub and the same gate. Native crashes are scrubbed in Swift and Kotlin files that a config plugin of ours writes into the generated projects, where they start the native SDK before JavaScript. Both use one list of names and one set of test cases. Everything is one pull request in six phases.
 
 ### Measured before planning
 
@@ -29,8 +29,12 @@ Asked by the security architect, because a note in another change says that secr
 
 - **What Expo documents.** The sentence is under the hand-typed `eas update --environment`: "The secret variables will not be available during the update process as they are not readable outside of Expo servers" ([usage](https://docs.expo.dev/eas/environment-variables/usage/)). Its reason is the laptop. Of jobs on its servers it says: "Secret type environment variables are intended to provide values to an Expo Build or Workflows job" ([overview](https://docs.expo.dev/eas/environment-variables/)). **No page names the update job**, and Expo's own Sentry examples use *sensitive* ([manage](https://docs.expo.dev/eas/environment-variables/manage/)), giving as the reason that the token "has to be accessible outside of Expo servers".
 - **What the source shows.** Expo's public worker puts every variable that its server sends into the job's environment and does not look at visibility. What the server sends is not public.
-- **So: probably yes, not proven.** I have no access to the EAS account, and a dry run would need one. The proof is the first update to the `preview` channel (P9). With `upload_sentry_sourcemaps: true` a token that cannot be read fails the job, so this cannot pass unseen.
-- **If it cannot:** the token becomes *sensitive*. The cost: people on the EAS account who may read variables can then read its value with the EAS CLI; it stays masked in job logs. The token can only upload. In `production`, Expo's *protected* variables narrow the readers to Release Managers, Admins and Owners ([protected resources](https://docs.expo.dev/eas/protected-resources)).
+- **So: probably yes, not proven.** I have no access to the EAS account, and a dry run would need one. The proof is a step of its own, right after the first `preview` build: **publish one update to the `preview` channel and read the job's log.** With `upload_sentry_sourcemaps: true` a token that cannot be read fails the job, so this cannot pass unseen. Run here, the SDK's upload tool says:
+  - token not readable: `SENTRY_AUTH_TOKEN environment variable must be set.`
+  - token read, upload refused: `sentry-cli exited with status 1`
+
+  This assumes that Expo's job runs the SDK's own tool. If the words differ, the log is read for which of the two it was.
+- **If it cannot:** nothing goes to `production`, and the token is **not** changed before the architect, the security architect and the owner have agreed. The way out is then *sensitive*. `RELEASE.md` says who can read it. The cost: people on the EAS account who may read variables can then read its value with the EAS CLI; it stays masked in job logs. The token can only upload. In `production` it is made one of Expo's *protected* variables, which narrow the readers to Release Managers, Admins and Owners ([protected resources](https://docs.expo.dev/eas/protected-resources)).
 - The two notes do not conflict: addresses that go into the JavaScript should be plain text either way.
 
 ### Who can start a job that sees the token
@@ -46,9 +50,9 @@ A test holds the first, second and fourth rows. Whether the EAS account has othe
 
 ## Files other work is near
 
-- **`app.config.ts`** (Phase 3): about fifteen lines. The architect is told before the edit.
-- **`.eas/workflows/update.yml`, `package.json`, `README.md`, `RELEASE.md`**: PR #564 (issue #529) changes them too. `develop` is taken in after it merges, and before Phase 4.
-- **`lib/sentry/fields.ts` and `scrub.ts`**: PR #552. Phase 1 starts after it merges.
+- **`app.config.ts`** (Phases 3 and 5): about fifteen lines, agreed by the architect. The sign-in values are not touched.
+- **`.eas/workflows/update.yml`, `package.json`, `README.md`, `RELEASE.md`**: PR #564 (issue #529) changes them too. `develop` is taken in after it merges, and before Phase 5.
+- **`lib/sentry/fields.ts` and `scrub.ts`**: PR #552. Phase 2 starts after it merges.
 - `eas.json`, `turbo.json`, `.github/`, other apps and packages: no change.
 
 ## Phases (Machine Readable)
@@ -56,9 +60,10 @@ A test holds the first, second and fourth rows. Whether the EAS account has othe
 ```json
 {
   "phases": [
-    {"id": "shared_scrub", "title": "The shared scrub for phones: names, marker, frames, no device model"},
     {"id": "phone_javascript", "title": "JavaScript errors on iOS and Android"},
-    {"id": "native_crashes", "title": "Native start and scrub in Swift and Kotlin"},
+    {"id": "shared_scrub", "title": "The shared scrub for native events: names, marker, frames, no device model"},
+    {"id": "native_start", "title": "Native start: the config plugin, the switches, the old app's files"},
+    {"id": "native_scrub", "title": "Native scrub in Swift and Kotlin, held equal to the JavaScript one"},
     {"id": "uploads", "title": "Source maps, symbols and the upload token"},
     {"id": "phone_proof", "title": "Proof on Simulator and emulator, and documents"}
   ]
@@ -67,9 +72,49 @@ A test holds the first, second and fourth rows. Whether the EAS account has othe
 
 ## Phase Breakdown
 
-### Phase 1: The shared scrub
+The JavaScript part comes first because it touches neither `fields.ts` nor `scrub.ts`, which wait for PR #552. Nothing turns reporting on until the native start exists: without it, an event given to the native side goes nowhere.
 
-**Dependencies**: PR #552 merged and `develop` taken in
+`tests/no-test-switch.test.ts` counts every environment read exactly, so each phase that adds one updates it in the same commit.
+
+### Phase 1: JavaScript errors on the phones
+
+**Dependencies**: None
+
+#### Objective
+
+The three JavaScript failures reach the native bridge once each, scrubbed.
+
+#### Files to Create / Modify
+
+- `apps/frontend/package.json`, `pnpm-lock.yaml`: `@sentry/react-native` `~8.28.0`. `scripts` is not touched. Only Sentry entries may be new in the lockfile; changes to other packages' peers are undone
+- `apps/frontend/lib/sentry/dsn.ts` (new): the DSN and environment rules, moved out of `config.ts` without a path alias, so that `app.config.ts` can import them in Phase 3
+- `apps/frontend/lib/sentry/config.ts`: `phoneConfig()`, from `EXPO_PUBLIC_SENTRY_DSN_NATIVE` and `EXPO_PUBLIC_ENVIRONMENT`. No release: it comes from the native build
+- `apps/frontend/lib/sentry/phone-reporter.ts`: listens through `ErrorUtils.setGlobalHandler` and Hermes' promise rejection tracker, applies the limits, registers with `report.ts`. An error that is not fatal goes to the previous handler at once. After a fatal one it waits for the event to reach native code, two seconds at most, and then calls the previous handler in every case, which closes the app as today
+- `apps/frontend/lib/sentry/phone-client.ts`: the only file that names `@sentry/react-native`. A `ReactNativeClient` with `autoInitializeNativeSdk: false`, every switch of the spec off, and seven integrations by name: linked errors (the browser kind: it puts the thrown error last, which the scrub relies on; the native kind puts it first), native release, event origin, device context, Expo context (which also writes `ota_updates` to the native scope), rewrite frames, debug meta. `beforeSend` is the shared scrub in `native` mode; the transport is the native one behind the shared gate. The message is cut off the stack before parsing, as on the web. The stacks are not cleared between failures (at most 100 in a launch), so two failures at once cannot lose their causes
+- `apps/frontend/lib/sentry/start.ts`: with a configuration, loads the client **at once**, with an inline `require`; there is no file to download, and the first seconds matter. Without one, the SDK's JavaScript is never evaluated
+- `apps/frontend/metro.config.js`: the SDK's debug-id serializer plugin, for `ios` and `android` only
+- Tests: `apps/frontend/lib/sentry/{phone-reporter,phone-client,config}.test.ts`; `tests/sentry-imports.test.ts` (one file per package; lazy on the web, inline `require` on the phones); `tests/bundle-providers.test.ts` (real exports with source maps: no `@sentry/react-native` and no core 10 in the web, no core 11 in the phones); `tests/no-test-switch.test.ts`
+
+#### Deliverables
+
+- [ ] The reporter and client, with tests that read the bytes given to `RNSentry.captureEnvelope`
+
+#### Acceptance Criteria
+
+- [ ] Each failure once, with mechanism, frames and time; markers absent, and present with the scrub replaced; an attachment, a session and an unknown header are not passed on
+- [ ] 100 repeats in a minute give one event; 30 different failures give 20
+- [ ] A failure while starting, a missing native module, and a native side that was never started leave the app running and cause no failure of their own
+- [ ] P10: `check-web-bundle.mjs`, `check-sentry-web.mjs` and `tests/web-image.test.ts` pass
+- [ ] The iOS and Android bundles carry the debug id of their map
+- [ ] The added time of the `frontend` job in CI is measured
+
+#### Test Plan
+
+Vitest with the native module replaced at the bridge; the SDK itself is real. A message whose second line looks like a frame. A test holds that major 10 calls the stack parser as the message rule expects.
+
+### Phase 2: The shared scrub
+
+**Dependencies**: Phase 1; **PR #552 merged** and `develop` taken in
 
 #### Objective
 
@@ -79,15 +124,21 @@ The one allowlist fits native events, and the web changes only where the spec sa
 
 - `apps/frontend/lib/sentry/names.json` (new): the fixed list, moved out of `fields.ts` and grouped by origin, so that the config plugin can read it too. Gains the iOS and Android names, each group with its source in the SDKs
 - `apps/frontend/lib/sentry/fields.ts`: reads that file
-- `apps/frontend/lib/sentry/scrub.ts`: tag `name_withheld` = `'true'` when any exception lost its name; a frame without a `platform` takes the event's; a cause gets a code only from an error with the same original name; device model, manufacturer, brand and family removed; the shape of a native file name
+- `apps/frontend/lib/sentry/scrub.ts`:
+  - tag `name_withheld` = `'true'` when any exception lost its name
+  - a frame without a `platform` takes the event's
+  - a cause gets a code only from an error with the same original name; thrown objects without a name keep today's result
+  - device model, manufacturer, brand and family removed; `archs`, Android's list of architectures, added beside `arch`
+  - **an image's `uuid`**, which is how Android names its mapping file; without it no Kotlin or Java name can be read back
+  - `route` on the web only, by the allowlist itself; `event.origin` one of `ios`, `android`, `javascript`
+  - the shape of a native file name
 - `apps/frontend/tests/fixtures/scrub-cases.json` (new): input, expected output and which scrubs it applies to (`web`, `phone-js`, `ios`, `android`)
-- `apps/frontend/lib/sentry/{fields,scrub}.test.ts`, `web-reporter.test.ts`
+- `apps/frontend/lib/sentry/{fields,scrub,web-reporter,phone-client}.test.ts`
 - `apps/frontend/scripts/check-sentry-web.mjs`: allows the new tag
 
 #### Deliverables
 
-- [ ] The changes above, with tests
-- [ ] The byte-level comparison of the web, before and after
+- [ ] The changes above, with tests, and the byte-level comparison of what the web sends
 
 #### Acceptance Criteria
 
@@ -97,80 +148,91 @@ The one allowlist fits native events, and the web changes only where the spec sa
 
 #### Test Plan
 
-Vitest over the shared cases: an unknown field at every level, private text inside each allowed field, values just inside and outside each shape. Mutations: each rule removed makes a named case fail.
+Vitest over the shared cases: an unknown field at every level, private text inside each allowed field, values just inside and outside each shape. Each rule removed makes a named case fail.
 
-### Phase 2: JavaScript errors on the phones
-
-**Dependencies**: Phase 1
-
-#### Objective
-
-The three JavaScript failures reach the native bridge once each, scrubbed.
-
-#### Files to Create / Modify
-
-- `apps/frontend/package.json`, `pnpm-lock.yaml`: `@sentry/react-native` `~8.28.0`. `scripts` is not touched. The lockfile's diff is checked in this commit: only Sentry entries may be new, and changes to other packages' peers are undone
-- `apps/frontend/lib/sentry/config.ts`: `phoneConfig()`, from `EXPO_PUBLIC_SENTRY_DSN_NATIVE` and `EXPO_PUBLIC_ENVIRONMENT`; no release, which comes from the native build
-- `apps/frontend/lib/sentry/phone-reporter.ts`: listens through `ErrorUtils.setGlobalHandler` and Hermes' promise rejection tracker, applies the limits, registers with `report.ts`. After a fatal error it waits for the event to reach native code, two seconds at most, then calls the previous handler, which closes the app as today. In a development bundle or without a DSN it installs nothing
-- `apps/frontend/lib/sentry/phone-client.ts`: the only file that names `@sentry/react-native`. A `ReactNativeClient` with `autoInitializeNativeSdk: false`, every switch of the spec off, and seven integrations by name: linked errors (the browser kind: it puts the thrown error last, which the scrub relies on; the native kind puts it first), native release, event origin, device context, Expo context, rewrite frames, debug meta. `beforeSend` is the shared scrub in `native` mode; the transport is the native one behind the shared gate. The message is cut off the stack before parsing, as on the web: both majors call the parser with the same arguments, which a test holds
-- `apps/frontend/lib/sentry/start.ts`: starts it
-- `apps/frontend/metro.config.js`: the SDK's debug-id serializer plugin, for `ios` and `android` only
-- `apps/frontend/lib/sentry/{phone-reporter,phone-client,config}.test.ts`
-- `apps/frontend/tests/sentry-imports.test.ts`: one file per package, and neither names the other
-- `apps/frontend/tests/bundle-providers.test.ts`: the real web, iOS and Android exports, by their source maps: no `@sentry/react-native` and no core 10 in the web, no core 11 in the phones
-- `apps/frontend/tests/no-test-switch.test.ts`: the new reads, list and count
-
-#### Deliverables
-
-- [ ] The reporter and client, with tests that read the bytes given to `RNSentry.captureEnvelope`
-- [ ] The web export is the same with and without the Metro change
-
-#### Acceptance Criteria
-
-- [ ] In unit tests: each failure once, with mechanism, frames and time; markers absent, and present with the scrub replaced; an attachment, a session and an unknown header are not passed on
-- [ ] P10: the web's files are byte for byte those of the commit before, for one set of variables, apart from the entry's changed modules; `check-web-bundle.mjs` and `check-sentry-web.mjs` pass
-- [ ] The iOS and Android bundles carry the debug id of their map
-
-#### Test Plan
-
-Vitest with `react-native` and the native module replaced at the bridge; the SDK itself is real. A message whose second line looks like a frame. A failure while starting leaves the app running.
-
-### Phase 3: Native start and scrub
+### Phase 3: Native start
 
 **Dependencies**: Phase 2
 
 #### Objective
 
-Native crashes are reported, from a start that JavaScript cannot replace, with only allowed fields.
+The native SDK starts before JavaScript, with every switch set, exactly once, and cannot keep the app from opening. Until Phase 4 its `beforeSend` drops every event.
 
 #### Files to Create / Modify
 
 - `apps/frontend/plugins/crash-reporting/CrashReporting.swift`, `CrashReporting.kt`: the start and every switch by name. On iOS `Options()`, `RNSentryStart`'s defaults, our options, its final step, then start. On Android `RNSentrySDK.init(context) { … }`
-- `apps/frontend/plugins/crash-reporting/EventScrub.swift`, `EventScrub.kt`: build a **new** event and copy allowed fields into it, so a field nobody named cannot pass. Any failure returns nothing, and the event is dropped. A crash of an app version below 4.0.0 is dropped
-- `apps/frontend/plugins/with-crash-reporting.js`: writes the four files with the DSN, environment and name list; adds the Swift files to the Xcode project; inserts one line in the app delegate, before React Native is created, and one in `MainApplication`, after `super.onCreate()`. Each anchor must be found exactly once, or it throws. Running it twice changes nothing
-- `apps/frontend/app.config.ts`: with a DSN, checks it and the environment with the same rules as `config.ts`, and adds our plugin and the SDK's. The plugin's properties hold the DSN, the environment and a hash of the four files and the name list, so that a change to any of them changes the fingerprint
-- `apps/frontend/app.config.test.ts`: prebuild tests, with the plugin files copied into its temporary project
-- `apps/frontend/scripts/check-native-scrub.mjs` and small runners beside it: compile the Swift scrub with the SDK's macOS library and the Kotlin scrub with its Java library, and run the shared cases through the SDK's own event types. No device is needed
+- `apps/frontend/plugins/with-crash-reporting.js`: writes the native files with the DSN and environment; adds the Swift files to the Xcode project; inserts one line in the app delegate, before React Native is created, and one in `MainApplication`, after `super.onCreate()`. Each anchor must be found exactly once, or it throws. Running it twice changes nothing
+- `apps/frontend/app.config.ts`: with a DSN, checks it and the environment with `dsn.ts`, and adds our plugin and the SDK's. The plugin's properties hold the DSN, the environment and a hash of the native files and the name list, so that a change to any of them changes the fingerprint. The sign-in values are not touched
+- `apps/frontend/app.config.test.ts`: every prebuild helper copies `plugins/`, `dsn.ts` and `names.json` too, and blanks the two variables, so that a developer's own values cannot reach a test
+- `apps/frontend/tests/no-test-switch.test.ts`: the new reads, and `plugins/` among the shipped files
+
+**A start that fails**
+
+| | What can go wrong | What holds it |
+|---|---|---|
+| iOS, the prototype's crash | The SDK gave back no options object, and writing the DSN into it was a bad memory access. Swift cannot catch that kind | Not on the chosen path: we create the object ourselves, and it cannot be missing. The DSN is checked when the project is generated; one that the SDK cannot read is logged and turns reporting off |
+| iOS, any other fault inside the SDK's start | A memory fault or an Objective-C exception: Swift can catch neither | The guard below |
+| Android, an exception | Kotlin | `try`/`catch` of every `Throwable`; the app goes on without reporting |
+| Android, a fault in the SDK's C code | Cannot be caught | The guard below |
+
+**The guard.** Before the start, a counter for this build number is written to the app's preferences, at once and not later; after the start it is cleared. If two starts of the same build did not get to the end, later launches of that build skip the start and run without native reporting. So the worst case is two launches that fail, not an app that never opens. A new build tries again.
+
+**The old app's files.** At the first start of the new app with reporting on, before the SDK starts, these folders are deleted, by exact path:
+
+- iOS: `Library/Caches/io.sentry` and `Library/Caches/SentryCrash`
+- Android: `sentry` in the app's cache folder
+
+They hold the old app's waiting reports, screen recordings and crash records; both SDK versions were read for the paths. Nothing else in the cache is touched. The SDK's own `INSTALLATION` file, a random id outside those folders, stays; it is never sent. A flag in the app's preferences records that it was done, and is set only when it worked; otherwise the next launch tries again, and the start goes on.
 
 #### Deliverables
 
-- [ ] The plugin, the native files and their checks
+- [ ] The plugin, the start, the guard and the deletion
+
+#### Acceptance Criteria
+
+- [ ] P6: with and without a DSN, twice, a malformed DSN (not printed), an unknown environment, a missing anchor
+- [ ] **The generated projects hold exactly one native start, and it is ours.** The SDK's plugin inserts its own only when asked (`useNativeInit`), and we do not ask; a planted second one fails the check
+- [ ] P11: the fingerprint of both systems changes with the DSN, the environment, a native option and a native file, and does not change with a JavaScript file. Computed in clean copies
+- [ ] P15: no cleartext permission, no network security file, and no transport exception beyond the template's
+- [ ] Both generated projects compile in release
+
+#### Test Plan
+
+Prebuild tests run in CI (`--no-install`). The guard and the deletion are run on devices in Phase 6.
+
+### Phase 4: Native scrub
+
+**Dependencies**: Phase 3
+
+#### Objective
+
+A native event leaves with the fields of the spec's table and no others, and this stays so.
+
+#### Files to Create / Modify
+
+- `apps/frontend/plugins/crash-reporting/EventScrub.swift`, `EventScrub.kt`: build a **new** event and copy allowed fields into it, so a field nobody named cannot pass. Any failure returns nothing, and the event is dropped. A crash whose app version (`contexts.app.app_version`, else the release) is below 4.0.0, missing or unreadable is dropped
+- `apps/frontend/plugins/with-crash-reporting.js`: writes them, with the name list from `names.json`
+- `apps/frontend/scripts/check-native-scrub.mjs` and small runners beside it: runs the shared cases through the SDK's own event types. The Swift one is compiled for this Mac with the macOS part of the library that the pod downloads; the Kotlin one is a unit test in a generated project outside the repository. No device is needed
+- `apps/frontend/plugins/crash-reporting/checked.json`: **written only by that script, when all three scrubs agreed.** The hashes of the four native files, `names.json` and `scrub-cases.json`, and the version of the SDK
+- `apps/frontend/tests/native-scrub-checked.test.ts`: runs in CI and fails when a hash or the installed SDK version differs from the record, naming the script to run
+
+#### Deliverables
+
+- [ ] The two scrubs, the comparison, and the record that CI holds
 
 #### Acceptance Criteria
 
 - [ ] P5: the three scrubs agree on every case that applies to them; a scrub that throws drops the event
 - [ ] P4b: the generated Swift and Kotlin lists equal `names.json`
-- [ ] P6: with and without a DSN, twice, a malformed DSN (not printed), an unknown environment, a missing anchor
-- [ ] P11: the fingerprint of both systems changes with the DSN, the environment, a native option and a scrub file, and does not change with a JavaScript file. Computed in clean copies
-- [ ] P15: no cleartext permission, no network security file, and no transport exception beyond the template's
+- [ ] The CI test fails on a one-character change in each of the six files, and on another SDK version. The script writes no record when a case fails
 
 #### Test Plan
 
-Prebuild tests run in CI (`--no-install`). `check-native-scrub.mjs` runs by hand on a Mac; the review records its output.
+`check-native-scrub.mjs` by hand on a Mac; its output goes in the review. Planted differences between the scrubs are found.
 
-### Phase 4: Uploads and the token
+### Phase 5: Uploads and the token
 
-**Dependencies**: Phase 3; PR #564 merged and taken in
+**Dependencies**: Phase 4; **PR #564 merged** and taken in
 
 #### Objective
 
@@ -178,12 +240,12 @@ Every release build and update sends what makes its reports readable, or fails.
 
 #### Files to Create / Modify
 
-- `apps/frontend/app.config.ts`: the SDK's Expo plugin with the organization, the project and its Gradle plugin on (mapping file and native symbols; no native sources, no tracing instrumentation)
-- `apps/frontend/plugins/with-crash-reporting.js`: the iOS symbol step is wrapped so that a failed upload ends with a failure
+- `apps/frontend/app.config.ts`: the SDK's Expo plugin with the organization and the project (`SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` override them for self-hosters) and its Gradle plugin on: mapping file and native symbols, no native sources, no tracing instrumentation
+- `apps/frontend/plugins/with-crash-reporting.js`: the iOS symbol step is wrapped so that a failed upload ends with a failure. The step must be found exactly once, so our plugin's change runs after the SDK's; a test holds the order
 - `apps/frontend/.eas/workflows/update.yml`: `upload_sentry_sourcemaps: true`, in place of the comment, as agreed in #468's plan
 - `apps/frontend/tests/eas-token.test.ts` (new): the triggers table, `SENTRY_ALLOW_FAILURE` set nowhere, the token's name in no app file
-- `apps/frontend/scripts/check-phone-uploads.mjs` (new): release builds against a local server that accepts, one that refuses, and with no token
-- `apps/frontend/tests/fixtures/sentry-server.mjs`: extended for symbols and mapping files, if needed
+- `apps/frontend/tests/no-test-switch.test.ts`: the new reads
+- `apps/frontend/scripts/check-phone-uploads.mjs` (new), `apps/frontend/tests/fixtures/sentry-server.mjs`: extended for symbols and mapping files. The web's `check-upload-token.mjs` is not involved: on the phones the upload steps themselves fail without a token
 
 #### Deliverables
 
@@ -191,17 +253,19 @@ Every release build and update sends what makes its reports readable, or fails.
 
 #### Acceptance Criteria
 
-- [ ] P8, **for each of the five uploads on its own**: refused, the build fails; accepted, the debug id matches the one in the app. For the iOS symbol step, the source-map step is made to succeed first, so that it is the one tested
+- [ ] P8, accepted: one full release build per system against a server that accepts; it receives all the artifacts. Phase 6 compares their debug ids and the mapping file's id with those **in the events received**
+- [ ] P8, refused and without a token: each of the four native upload steps is run on its own and exits with a failure, and one full build per system fails. The iOS symbol step is among them on its own. The fifth, the update's, is run with the SDK's tool on an exported update
+- [ ] A development build with a DSN uploads nothing and needs no token
 - [ ] The app and the generated projects hold neither the token nor a source map; the same search finds a planted token and a planted map
-- [ ] Without a DSN, a release build succeeds with no token and no network request to the server
+- [ ] Without a DSN, a release build succeeds with no token and no request to the server
 
 #### Test Plan
 
-`sentry-cli` ignores a configured address when the token comes from the environment, so the checks set `SENTRY_URL` as well; the token is a made-up one. Builds are incremental and the two systems run side by side.
+`sentry-cli` ignores a configured address when the token comes from the environment, so the checks set `SENTRY_URL` as well; the token is a made-up one. Builds are incremental, and the two systems run side by side.
 
-### Phase 5: Proof and documents
+### Phase 6: Proof and documents
 
-**Dependencies**: Phase 4. **The Android emulator: the architect is asked first**, and `chat.ansari.app` is uninstalled before and after
+**Dependencies**: Phase 5. **The Android emulator: the architect is asked first**, and `chat.ansari.app` is uninstalled before and after
 
 #### Objective
 
@@ -210,58 +274,74 @@ Evidence from release builds on both systems, and correct documents.
 #### Files to Create / Modify
 
 - `apps/frontend/scripts/check-sentry-phone.mjs` (new): copies the app to a temporary folder, adds the deliberate failures and the markers **to the copy only**, builds a release, runs it, and reads the bytes at a local collector. Uses a Simulator it creates and deletes. Run by hand
-- `RELEASE.md`, `docs/self-hosting.md`, `apps/frontend/README.md`, `.env.local.example`
-- `codev/resources/arch.md` (*Error reporting (apps/frontend)*), `lessons-learned.md`, and any line that says the phones report nothing
+- `apps/frontend/tests/fixtures/sentry-headers.json` (new): the header names that may appear, per system, with the SDK version they were recorded with. The script fails on any other name. `tests/sentry-headers.test.ts` (new) runs in CI and fails when the installed version is not the recorded one
+- `RELEASE.md` (the upgrade steps name both scripts), `docs/self-hosting.md`, `apps/frontend/README.md`, `.env.local.example`
+- `codev/resources/arch.md` (*Error reporting (apps/frontend)*), `lessons-learned.md`
 
 #### Deliverables
 
-- [ ] The security architect's five points, each as a step:
+The security architect's points, each as a step:
 
 | Point | Step and proof |
 |---|---|
-| The scrub runs on every crash kind | Each kind is run twice, with the scrub and with it removed: iOS signal, Mach exception, `NSException` and C++ exception; Android Kotlin exception and C or C++ signal. Markers are in the exception's name and reason, and in tags, user, extra data, breadcrumbs and a thread's name of the native scope. Without the scrub the search must find them **in that kind's bytes**; with it, none |
-| A fatal JavaScript error as a native crash | In the test copy the SDK's drop is defeated: on iOS its final step is not called, on Android its list of ignored exceptions is emptied. A marker in the error's message; the report must arrive as `Error`, with `name_withheld` and without the marker |
-| The raw record on the phone | iOS: `Library/Caches/SentryCrash/…` and `Library/Caches/io.sentry/…`; Caches is outside iCloud and computer backups. Android: the app's cache folder, `sentry/…`, sentry-native's included; Auto Backup leaves the cache folder out. Shown by listing the files after each crash kind before the relaunch, by their owner and permissions, by the generated backup rules, and on Android by a backup made with the system's own tool and listed. After the relaunch the record is gone |
+| The scrub runs on every crash kind | Each kind is run twice, with the scrub and with it removed: iOS signal, Mach exception, `NSException` and C++ exception; Android Kotlin exception and C or C++ signal. Markers are in the native scope for every kind (tags, user, extra data, breadcrumbs, with breadcrumbs turned on in the control only), and in the exception's name and reason where the kind has them. Without the scrub the search must find them **in that kind's bytes**; with it, none |
+| A fatal JavaScript error as a native crash | In the copy the SDK's drop is defeated: on iOS its final step is not called, on Android its list of ignored exceptions is emptied. A marker in the error's message; the report must arrive as `Error`, with `name_withheld` and without the marker |
+| JavaScript events on the way out | Read in the source of both SDKs: an envelope from JavaScript goes out **as given**. It does not pass the native `beforeSend`, and the native side adds no field to the event; it could add a session item, and sessions are off. Shown at the collector on both systems: the event received equals the one given to the bridge, and P3 is read there too |
+| The raw record on the phone | iOS: `Library/Caches/SentryCrash/…` and `Library/Caches/io.sentry/…`; Caches is outside iCloud and computer backups. Android: `sentry/…` in the app's cache folder, sentry-native's files included; Auto Backup leaves the cache folder out. Shown by listing the files after each crash kind before the relaunch, their owner and permissions, the generated backup rules, and on Android a backup made with `bmgr` and its local transport, and listed. After the relaunch the record is gone |
 | The token | The triggers table above and its test; the owner's steps 1 and 2 before the merge |
-| Header names | The check holds the spec's list and fails on any other name in the envelope header, item header or HTTP headers that the SDK sets. A test plants one. `user_id`, `replay_id` and `transaction`, which Android's trace header can hold, are not on the list |
 
-- [ ] The upgrade over the old app (P14). The old app is built from a copy of `legacy/frontend-app` outside the repository, with a DSN of the collector and an unsent crash, waiting reports and a replay. If it no longer builds here, a stand-in with the same app id, version 3.5.0 and its Sentry version is used, and the review says so
-- [ ] The change in app size and start time, for information
+**The upgrade over the old app (P14).** The old app is built from a copy of `legacy/frontend-app` outside the repository, with an address of the collector as its DSN. If it no longer builds here, a stand-in with the same app id, version 3.5.0 and the old Sentry version (sentry-cocoa 8.58.0, sentry-android 8.31.0) is used, and the review says so. The old and the new DSN differ and lead to the same collector. The leftovers are shown to exist before the upgrade, and a fresh event of the new app arrives after it.
+
+| Leftover | First, on both systems | If that did not run | Control: it does arrive when |
+|---|---|---|---|
+| Waiting reports: finished envelopes, which a `beforeSend` never sees | deleted | the folder is named after the old DSN, and the new SDK does not look there | not deleted, and the old DSN is the new one |
+| The replay: the same | deleted | the same | the same, with replay on in the new app |
+| The unsent iOS crash: its folder does not depend on the DSN | deleted | the version rule | not deleted, and the rule removed |
+| The unsent Android crash | deleted | the folder is named after the DSN, then the version rule | not deleted, the same DSN, and the rule removed |
+
+With the deletion turned off, none arrives. With it on, the named folders are gone, and files planted beside them in the cache are all still there.
+
+- [ ] The change in app size and start time, for information, the deletion included
 
 #### Acceptance Criteria
 
 - [ ] P1, P2, P3, P4, P7, P13 and P14 on both systems
-- [ ] Also run: offline and back, a crash before JavaScript starts and one after, 100 repeats, and the app starting with a DSN, which is the case that crashed in the prototype
-- [ ] P12: a repository-wide search for the old statements finds none
-- [ ] P9 is written as steps in `RELEASE.md`, and stated as open in the review
+- [ ] P8: the debug ids and the mapping file's id in the received events match the uploaded artifacts, native symbols included
+- [ ] A crash after JavaScript has started carries `ota_updates`; one before does not
+- [ ] The guard: a start made to fail twice is skipped at the third launch, and the app opens. On Android a start that throws leaves the app running
+- [ ] Also run: offline and back, a crash before JavaScript starts and one after, and the app starting with a DSN, which is the case that crashed in the prototype
+- [ ] P12: a search of the living documents (`RELEASE.md`, `docs/`, `apps/frontend/`, `codev/resources/`) finds no old statement. Specs, plans, reviews and threads of past work are records and stay
+- [ ] P9 is written as steps in `RELEASE.md`, the first `preview` update and its two messages among them, and stated as open in the review
 
 #### Test Plan
 
-The script prints a table of kinds against checks, with the number of bytes and markers seen, and fails when it saw nothing. On Android the collector is reached with `adb reverse`, and the copy alone is allowed plain HTTP.
+The script prints a table of kinds against checks, with the number of bytes and markers seen, and fails when it saw nothing. A planted header name fails it; `user_id`, `replay_id` and `transaction`, which Android's trace header can hold, are not on the list. On Android the collector is reached with `adb reverse`, and the copy alone is allowed plain HTTP.
 
 ## Which test holds which criterion
 
 | Criterion | Held by |
 |---|---|
-| P1, P2, P3, P4, P7, P13, P14 | `check-sentry-phone.mjs` (Phase 5) |
-| P4b, P5 | `scrub.test.ts`, `app.config.test.ts`, `check-native-scrub.mjs` |
+| P1, P2, P3, P4, P7, P13, P14 | `check-sentry-phone.mjs` (Phase 6) |
+| P4b, P5 | `scrub.test.ts`, `app.config.test.ts`, `check-native-scrub.mjs`, `native-scrub-checked.test.ts` |
 | P6, P11, P15 | `app.config.test.ts` |
-| P8 | `check-phone-uploads.mjs`, `eas-token.test.ts` |
+| P8 | `check-phone-uploads.mjs`, `eas-token.test.ts`, `check-sentry-phone.mjs` |
 | P9 | the owner's steps in `RELEASE.md`, after the merge |
-| P10 | `web-reporter.test.ts`, `bundle-providers.test.ts`, `check-web-bundle.mjs`, `check-sentry-web.mjs` |
-| P12 | the search in Phase 5 |
+| P10 | `web-reporter.test.ts`, `bundle-providers.test.ts`, `web-image.test.ts`, `check-web-bundle.mjs`, `check-sentry-web.mjs` |
+| P12 | the search in Phase 6 |
 
 ## Risks and Mitigation
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| The native start itself crashes the app for everyone | Medium | High | Seen in the prototype. Every check starts a release build with a DSN; `preview` on real phones comes before `production` |
+| The native start itself crashes the app for everyone | Medium | High | Seen in the prototype, and that cause is gone. **On iOS a fault inside the SDK's start cannot be caught**, and only a new build fixes it. The guard limits it to two launches; every check starts a release build with a DSN; `preview` on real phones comes before `production` |
 | `RNSentryStart` is public but not documented, and changes | Medium | Medium | Pinned version; a change fails the compile or the check, not in silence |
-| #552 or #564 merges late | Medium | Low | Phases 2 and 3 do not need #564. Without #552, Phase 1 waits, and the architect is told |
+| #552 merges late | Medium | High | It holds everything after Phase 1. The architect says when it lands |
+| #564 merges late | Medium | Low | Only Phase 5 waits |
+| The native scrub is edited later and never compared | Medium | High | The record that CI holds (Phase 4) |
 | The old app no longer builds on this Mac | High | Medium | The stand-in, stated in the review |
-| The five kinds of upload double the time of release builds | Low | Low | Measured in Phase 4 |
+| The upload checks need many release builds | High | Low | Refusals are run step by step, with one full build per system |
 | Emulator and Simulator differ from phones | Medium | Medium | P9 |
 
 ## Documentation Updates
 
-`RELEASE.md` (the owner's list, a build before any update, the check on a phone, switching the phones' key off), `docs/self-hosting.md` (the new variable, the update job without a DSN), `apps/frontend/README.md`, `.env.local.example`, `arch.md`, `lessons-learned.md`.
+`RELEASE.md` (the owner's list, a build before any update, the check on a phone, switching the phones' key off, who can read the token, the two scripts at an SDK upgrade), `docs/self-hosting.md` (the new variable, the update job without a DSN), `apps/frontend/README.md`, `.env.local.example`, `arch.md`, `lessons-learned.md`.

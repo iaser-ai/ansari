@@ -33,3 +33,12 @@ Built a prototype in a throwaway copy first: our native start and scrub, release
 - Expo 58 renames Java and Kotlin code in release builds, so the mapping file is a fifth upload.
 - The raw iOS report holds full paths (container id, the Mac's user name) and a hash that identifies the app on the device. The allowlist leaves both out.
 - Whether an EAS update job can read a *secret* variable: Expo's pages say secrets are for jobs on its servers and do not name the update job. Probably yes, proven only by the first `preview` update, which fails if not. The fallback is *sensitive*.
+
+Plan review: three reviewers and the security architect. The security architect's answer is yes to building, with five additions, all in the plan. Worth knowing:
+
+- Android names its mapping file in an image's `uuid`, which our scrub dropped. Every Kotlin stack would have been unreadable.
+- A fault inside the SDK's iOS start cannot be caught in Swift. A guard skips the start after two that did not finish, so the app opens.
+- The old app's Sentry folders hold screen recordings of conversations. The new app deletes them at its first start.
+- An envelope from JavaScript goes out as given on both systems; it does not pass the native `beforeSend`.
+- CI cannot run the native scrubs, so it holds a record of the files they were last compared with.
+- The JavaScript part is the first phase now, because it does not touch the files of PR #552.
