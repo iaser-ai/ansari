@@ -36,7 +36,7 @@ Two independent switches, each useful alone:
 
 - **A. The API's switch covers the web too.** With the API's `MAINTENANCE_MODE` on, the web app shows the
   same maintenance screen as the phones, in open tabs as well, and it clears by itself.
-- **B. The web server has its own switch.** With `MAINTENANCE_MODE` on for the web service, the web
+- **B. The web server has its own switch.** With `WEB_MAINTENANCE_PAGE` on for the web service, the web
   container answers 503 with a small static page and needs nothing else to be running.
 
 | Situation | API flag only | Web flag only | Both |
@@ -72,7 +72,7 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 
 **B. The web server answers**
 
-- [ ] B1. The container reads `MAINTENANCE_MODE` when it starts, not when the image is built: one image
+- [ ] B1. The container reads `WEB_MAINTENANCE_PAGE` when it starts, not when the image is built: one image
       serves both states. `true`, `True` and `1` are on; anything else, or unset, is off.
 - [ ] B2. When on, every path and method gets status 503 with the static page, `Cache-Control: no-store` and
       `Retry-After: 300`, except those in B3 and B4.
@@ -105,7 +105,7 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 - **What the app-check answer may do** is fixed: raise or clear the maintenance screen, nothing else. It
   never signs anyone in or out, redirects, or carries text.
 - The update screens stay phone-only.
-- No change in `apps/api`, `apps/auth`, `packages/`, `turbo.json`, CI or `legacy/`. `MAINTENANCE_MODE` is
+- No change in `apps/api`, `apps/auth`, `packages/`, `turbo.json`, CI or `legacy/`. `WEB_MAINTENANCE_PAGE` is
   read only by Caddy in the running container; no build task reads it, so `turbo.json` does not need it.
 - RELEASE.md, at the root, gets a documentation change.
 - No access log is added to the web container (#466).
@@ -147,9 +147,13 @@ They fail in opposite conditions. A is the everyday switch and the only one that
 the case A cannot, an API or database that is down, which is also what would be lost with legacy web. They
 share no code, so either can be dropped without changing the other.
 
-**The variable's name for B is `MAINTENANCE_MODE`**, the name the owner chose for legacy web, with the same
-on-values. The cost is that the API has a variable of the same name. A name such as `WEB_MAINTENANCE_MODE`
-would avoid that, but would make whoever moves the service in #305 learn a new one.
+**The variable for B is `WEB_MAINTENANCE_PAGE`.** Legacy web's switch is called `MAINTENANCE_MODE`, by the
+owner's choice, which the issue notes. This one differs on purpose, by decision of the maintainer of
+RELEASE.md: the API and legacy web already use `MAINTENANCE_MODE` for two different effects, and a third would
+make "is maintenance on?" ambiguous in a release. The distinct name also means that a value set for one
+service, or shared by mistake, cannot turn this page on. The on-values stay the same. Setting
+`MAINTENANCE_MODE` on this web service does nothing; the documentation says so for whoever moves the service
+in #305.
 
 ## Open Questions
 
@@ -161,8 +165,8 @@ would avoid that, but would make whoever moves the service in #305 learn a new o
    shows the app with failing requests.
 2. **The web would follow the API's flag from now on.** The Better Auth runbook brings web back (step 13)
    before the API's flag goes off (step 15), and its staging smoke test runs on this app in between. If that
-   order is used again, this app would still show the maintenance screen during that test. The runbook is not
-   changed here; its owner should know.
+   order is used again, this app would still show the maintenance screen during that test. The order is the
+   runbook owner's to change, and they know; nothing is changed here.
 
 **Nice-to-know:**
 
@@ -194,8 +198,8 @@ font loader is left alone: `legacy/` is out of scope, and this app's web build n
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
 | The health check fails under B, so the switch does nothing | Low | High | B3, tested on the image; C3, proven on staging before production uses it |
-| B is left on, or on as a shared variable that also sets the API's flag | Low | High | Documented as a service variable; the page is visible to everyone at once |
-| Whoever runs the release confuses the two variables | Medium | Medium | One table in RELEASE.md: which service, what it shows, when |
+| B is left on after the work | Low | High | RELEASE.md's steps end with turning it off and loading the app |
+| Whoever runs the release sets the wrong switch, such as `MAINTENANCE_MODE` on this service | Medium | Medium | Distinct names; one table in RELEASE.md: which service, what it shows, when |
 | An open tab loses an unsent draft at a takeover | Medium | Low | Accepted for the phones in #530; same rule |
 | More requests to the API: one per visible tab every 5 minutes | High | Low | Bearer-less, so counted per IP against a default cap of 600 a minute; a 429 changes nothing |
 | An expo-router upgrade changes how the address is kept | Low | Medium | Test against the real router |

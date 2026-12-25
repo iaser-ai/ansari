@@ -9,3 +9,5 @@
 - Found: the web container's health check is `/`, so a 503 on every path would keep the maintenance deployment from going
   live. The platform's health check host is exempt.
 - The architect reads the spec before the plan starts.
+- The web server's switch is `WEB_MAINTENANCE_PAGE`, not `MAINTENANCE_MODE`: the API and legacy web already use that name for
+  two different effects (decision of the maintainer of RELEASE.md).
