@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+
+import { framesOf } from './fields';
+
+const FRAMES = '\n    at run (a.js:1:2)\n    at next (b.js:3:4)';
+const error = (message: string, stack: string) => ({ message, stack });
+
+describe('framesOf', () => {
+  it.each([
+    ['one line', error('boom', `TypeError: boom${FRAMES}`)],
+    ['a message with lines like frames', error('boom\n    at secret (x.js:1:1)', `Error: boom\n    at secret (x.js:1:1)${FRAMES}`)],
+    ['no message', error('', `Error${FRAMES}`)],
+    ['no name', error('boom', `boom${FRAMES}`)],
+  ])('Chrome and Hermes: %s', (_label, one) => expect(framesOf(one)).toBe(FRAMES));
+
+  it.each(['run@https://x/a.js:1:2\nnext@https://x/a.js:3:4', 'forEach@[native code]\nrun@https://x/a.js:1:2', '@https://x/a.js:1:2'])(
+    'Safari and Firefox: %j is all frames',
+    (stack) => expect(framesOf(error('boom', stack))).toBe(stack),
+  );
+
+  it.each([
+    ['a message changed after the error was made', error('new', `Error: old\n    at secret (x.js:1:1)${FRAMES}`)],
+    ['a message removed afterwards', error('', `Error: old\n    at secret (x.js:1:1)${FRAMES}`)],
+    ['a message that starts with an address', error('new', `reader@example.org\n    at secret (x.js:1:1)`)],
+    ['a message found only further down', error('run', `Error: old text\n    at run (x.js:1:1)`)],
+    ['no stack', { message: 'boom' }],
+    ['not an error', 'text'],
+  ])('gives nothing for %s', (_label, one) => expect(framesOf(one)).toBe(''));
+
+  it('reads a real error of this engine', () => {
+    const real = new Error('first\n    at secret (x.js:1:1)');
+    expect(framesOf(real)).toContain('fields.test.ts');
+    expect(framesOf(real)).not.toContain('secret');
+  });
+});

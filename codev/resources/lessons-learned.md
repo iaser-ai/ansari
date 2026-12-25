@@ -381,6 +381,16 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **`pnpm install` re-resolves peers nobody touched.** After adding a workspace dependency, restore the lockfile, add only the importer entry, and prove it with `pnpm install --frozen-lockfile`.
 - **A secret scanner reads constant names.** A table of wording constants tripped `generic-api-key`. Have the finding adjudicated, then pin its fingerprints in `.gitleaksignore` in a group of their own.
 
+## Error reporting on the web (issue #468)
+
+- **Count the bytes that left, in the real browser, from the real export.** Unit tests of the scrub were green while the SDK put an unhandled error's mechanism on its innermost cause, so a crash with a cause read as handled. The browser check failed on it at its first run, because its errors carried causes.
+- **An SDK's last hook is not its last step.** `beforeSend` is skipped when the SDK reports an error of its own, and fields are added after it. Put the guarantee where the bytes leave.
+- **A major version can turn off a control without a word.** After an SDK upgrade the guard's test still passed, while its control no longer leaked: the SDK had started to catch that failure. Find another path that still leaks, or drop the guard. A control that fails is the only sign.
+- **A reporter that swallows its own failures needs a check that it works.** Emptying a package the SDK calls while loading stopped all reporting with no error anywhere. Only "three events arrived" showed it.
+- **An upload that succeeds is not a stack trace that resolves.** Compare the debug id on a received event with the map's, and resolve a frame through that map.
+- **To provoke a failure in a shipped build, break a built-in it calls.** `history.pushState = () => { throw … }` in the console starts the error inside the bundle, and nothing ships for it. Which kind of failure results depends on the caller (that one is a rejection), so try it, do not infer it.
+- **Compute a fingerprint in a clean checkout.** A gitignored `.env.local` changed the Expo config, and so the hash, and looked like a regression of the branch. `git archive` of both commits, installed, settled it.
+- **Match on what identifies a file, not on a word in its path.** A search for "metro" in the fingerprint's sources hit pnpm's peer suffixes and named the wrong cause.
 
 ## Conversation links and the share sheet — frontend (issue #319)
 

@@ -304,8 +304,17 @@ jobs:
       # means "both apps", so this enforces that rather than merely claiming it.
       # expo export already runs in Dockerfile.web at deploy time, so this moves
       # an existing failure mode earlier rather than inventing a new one.
+      # The source maps are for the next step, and stay on the runner. Turbo
+      # hashes arguments after `--`, so a cached export without maps is no hit.
+      # The arguments go to every build task in the filter: the first package
+      # under packages/ that gets a build script will receive them too.
       - name: Build
-        run: pnpm exec turbo run build --filter ansari-frontend...
+        run: pnpm exec turbo run build --filter ansari-frontend... -- --source-maps external
+
+      # Session replay, the feedback widget and web vitals must stay out of the
+      # site (#468). Reads the export on disk only; no maps is a failure.
+      - name: Check what is in the web bundle
+        run: node apps/frontend/scripts/check-web-bundle.mjs apps/frontend/dist
 
   gitleaks:
     name: gitleaks (secret scan)
