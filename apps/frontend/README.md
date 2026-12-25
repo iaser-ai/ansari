@@ -282,12 +282,14 @@ background, with no token and a 5 second limit (`lib/app-check/`).
   (`CFBundleVersion` / `versionCode`, assigned by EAS), not the app version. An
   over-the-air update does not change it.
 - **Only builds on the `production` update channel obey the build numbers.**
-  Development, preview and local builds are never told to update. Every build
+  That includes `production-internal` builds. Development, preview and local
+  builds are never told to update. Every build
   obeys maintenance, which is about the API it talks to.
 - **The blocking screens replace the app** (`components/AppCheckGate.tsx`), so
-  no sheet or notice can be on top; an unsent draft is lost. State kept outside
-  the tree that could still be sent is dropped through `onAppBlocked`. An open
-  sheet is closed, and stays closed once the screen clears.
+  no sheet or notice can be on top; an unsent draft is lost. Open
+  sheets, the side menu and notices are put away, and stay away once the screen
+  clears. `onAppBlocked` is where anything else kept outside the tree is told of
+  the takeover.
 - **`expo-application` also brings Google Play's install-referrer permission.**
   The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
 - **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).

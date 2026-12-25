@@ -20,7 +20,7 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
 ### Two changes made after the owner's try-out
 
-1. **An open sheet no longer comes back after a blocking screen clears.** The sign-in sheet, the language sheet, the message menu and the phone's side menu are closed when the screen takes over. Their own files are unchanged.
+1. **What was open no longer comes back after a blocking screen clears.** When the screen takes over, it puts away the sign-in sheet, the language sheet, the message menu, the phone's side menu (also one swiped halfway) and any notices. `lib/toast.ts` gained a function to clear them; the others' files are unchanged.
 2. **Google Play's install-referrer permission is removed.** `expo-application`, which reads the build number, brings it in, and the app does not use it. It is blocked in `app.json` (`android.blockedPermissions`). Permissions of the built Android app, before and after:
 
    ```diff
@@ -41,7 +41,7 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
 ### Still owed before the merge
 
-**A question asked just as maintenance starts can be sent by itself once the app is back.** If the screen takes over while the home screen is creating the conversation, the navigation to it is still queued, and the chat screen then sends the question. Found by reading the code, in review. #484 rewrites the home screen, so this PR merges after #484 and makes the fix there: taken over means the question is dropped and nothing navigates, with a test.
+**A question asked just as maintenance starts can be sent by itself once the app is back.** If the screen takes over while the home screen is creating the conversation, the navigation to it is still queued, and the chat screen then sends the question. Found by reading the code, in review. #484 rewrites the home screen, so this PR merges after #484 and makes the fix there: once taken over, the question is dropped and nothing navigates. That covers the delayed navigation after the exit animation, a conversation that fails to be created late, and a question waiting for agreement to the terms, with a test for each.
 
 ## Files Changed
 
@@ -55,6 +55,7 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
 ## Commits
 
+- `d668be28` [PIR #530] A half-open side menu and waiting notices do not come back after a takeover
 - `a513b99c` [PIR #530] A takeover listener that fails holds nothing else back
 - `553f987b` [PIR #530] The side menu stays closed after a takeover too
 - `f922c4b4` [PIR #530] The language sheet and the message menu stay closed after a takeover too
@@ -70,10 +71,10 @@ The rest are the plan, thread and porch records.
 
 ## Test Results
 
-- **With `develop` merged in:** all 1772 frontend tests pass and the type check is clean. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the two later changes.
-- **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving any one of the four sheets and menus open each made tests fail.
+- **With `develop` merged in:** all 1775 frontend tests pass and the type check is clean. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the two later changes.
+- **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving any sheet, menu or notice up each made tests fail.
 - **On release builds, against the real route run locally** (iOS Simulator and Android emulator): each of the three answers, an API that is down and one that never answers, a sheet open at the takeover, a preview build under the same minimum, Arabic, dark mode and large text. On Android, Back leaves the app from a blocking screen.
-- **After the two later changes:** only Android was rebuilt and run. The sign-in sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only, and so are the other three on both platforms.
+- **After the two later changes:** only Android was rebuilt and run. The sign-in sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only, and so is everything else that is put away, on both platforms.
 - The owner tried the app and approved `dev-approval`, before those two changes.
 
 ### Not tested
@@ -109,6 +110,7 @@ The rest are the plan, thread and porch records.
   - Fixed: the language sheet, the message menu and the phone's side menu came back after a takeover, as the sign-in sheet had.
   - Fixed: a failing `onAppBlocked` listener would have left "Try again" stuck on "Checking…". No listener exists yet; #484's will be the first.
   - Owed: the question that can still be sent, above.
+  - From the architect's review, fixed: a side menu swiped halfway stayed partly open; notices came back, including a "Try again" from a screen that was gone; an app started in the background did not ask again on first coming to the front.
   - Left: on Android, changing between light and dark while a screen is up does not restyle the navigation buttons until the app is back. On the About, Terms and Privacy pages the update notice sits at the height used where the app's top buttons are shown.
 
 ## How to Test Locally
