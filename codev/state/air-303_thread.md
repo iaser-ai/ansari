@@ -8,7 +8,7 @@ One PR for three issues on `/v1/chat/completions` and `/v2/mcp-complete`, at the
 - **Model on the completions assistant row (#104).** Taken from the terminal event, NULL when absent, as mcp-complete does. The response's `model` is still the id the caller asked for; its comment no longer calls that the serving model.
 - **Shared helpers (#459).** `lib/auth-service/keyed-route.ts` holds `bearerOf`, the key attribution and the mismatch throttle. The attribution is the gate's former `apiKeyClient`, renamed `keyAttribution` because it now serves the MCP key too.
 - **One throttle map for both routes**, keyed by key id. A key belongs to one service, so one route's warning cannot silence the other's.
-- `lib/auth-service/mismatch-warnings.ts` stays as a two-name re-export, only because the completions key tests import it and were to pass unchanged.
+- `lib/auth-service/mismatch-warnings.ts` is deleted, on the security review's word. It was first kept as a re-export for two test suites; their import lines now name `keyed-route`.
 
 ## Checked
 
