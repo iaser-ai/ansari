@@ -20,3 +20,6 @@ Nothing is disputed in Codex's three points. Each was reproduced by a test that 
 ## From the architect's review
 - A deletion's ending is not shown once somebody else has been signed in since. Test in `DeleteAccountScreen.account.test.tsx`.
 - `streamChat` looks at who is held in the turn it is called in. Test in `streaming.test.ts`.
+
+## Since then
+The first correction works another way now: a session that a sign-in replaced is remembered as lost, and a step that was given up begins no write. `putRight` is as it was. The review file says why.

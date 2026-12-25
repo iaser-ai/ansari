@@ -32,6 +32,8 @@ let data: Map<string, string>;
 /** Asked before each call a phone's storage gets: it may hold it, or throw. */
 let gate: (op: 'get' | 'set' | 'delete', key: string) => Promise<void> | void;
 let digests: boolean;
+/** Holds the digest of one value while it is set. */
+let digestGate: { of: string | null; until: Promise<void> } | undefined;
 let held: StoredSession | null;
 
 const never = () => new Promise<never>(() => {});
@@ -52,8 +54,9 @@ async function start(os: 'web' | 'ios') {
     deleteItemAsync: async (key: string) => (await gate('delete', key), void data.delete(key)),
   }));
   vi.doMock('@/lib/auth/crypto', () => ({
-    sha256Hex: async (value: string) =>
-      digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' },
+    sha256Hex: async (value: string) => (
+      digestGate?.of === value && (await digestGate.until), digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' }
+    ),
   }));
   store = await import('@/lib/auth/store');
   const module = await import('@/lib/auth/session-storage');
@@ -99,6 +102,7 @@ beforeEach(() => {
   data = new Map();
   gate = () => {};
   digests = true;
+  digestGate = undefined;
   // Node has locks of its own, which would outlive a restart. A phone has none.
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('localStorage', {
@@ -280,8 +284,11 @@ describe.each(['web', 'ios'] as const)('one record or none, on %s', (os) => {
     await start(os);
     putOld(X);
     expect(await readNow()).toEqual(X);
+    data.clear();
     await store.saveSession(Y);
     const old = await import('@/tests/fixtures/old-store');
+    // The entries the app wrote are the ones the old code knows.
+    expect([...data.keys()].sort()).toEqual([...old.KEYS].sort());
     expect(await old.loadSession()).toEqual(Y);
     await old.saveSession({ ...Z, accessToken: Z.accessToken! });
     expect(await readNow()).toEqual(Z);
@@ -389,7 +396,8 @@ describe('storage that does not answer', () => {
 
   it('nobody adopts it between its completion and the putting right', async () => {
     await start('ios');
-    const late = hold('set', NAME, ACCESS, SESSION);
+    // Its tokens are on their way when it is given up on, so both land.
+    const late = hold('set', ACCESS, SESSION);
     void caught(signIn(Y));
     await pass(LIMIT);
     late.ignoreNew();
@@ -469,17 +477,20 @@ describe('storage that does not answer', () => {
   });
 
   it.each([
-    ['somebody signed in since', Y],
-    ['nobody signed in since', X],
-  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now) => {
+    ['somebody signed in since', Y, true],
+    ['somebody signed in since and no digest', Y, false],
+    ['nobody signed in since', X, true],
+  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now, can) => {
+    digests = can;
     await put(X, 'ios');
-    held = X;
-    const late = hold('set', NAME);
     const renewed = sessionOf('x', 2);
     held = renewed;
+    const late = hold('set', ACCESS, SESSION);
     void caught(storage.renew(renewed));
     await pass(LIMIT);
     late.ignoreNew();
+    // What is stored was no whole record by then, so only the screen says who is replaced.
+    if (!can) data.delete(NAME);
     if (now !== X) await signIn(now);
     late.release();
     await pass(0);
@@ -488,10 +499,77 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toEqual(holds);
   });
 
+  it.each(['web', 'ios'] as const)('a save whose digest is late writes nothing once it is given up on, on %s', async (os) => {
+    await put(X, os);
+    held = sessionOf('x', 2);
+    let answer!: () => void;
+    // The new token's, so what is stored is read and it is the save that waits.
+    digestGate = { of: held.accessToken, until: new Promise((resolve) => (answer = resolve)) };
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    digestGate = undefined;
+    await signIn(Y);
+    held = null;
+    await storage.end(Y, 'out');
+    expect(await readNow()).toBeNull();
+    const write = vi.spyOn(data, 'set');
+    answer();
+    await pass(0);
+    expect(write).not.toHaveBeenCalled();
+    expect(await afterRestart(os)).toBeNull();
+  });
+
   it.each([
-    ['does not replace one signed in to since', Z],
-    ['stays, with nobody signed in since', X],
-  ])('a session put back late, after a beaten sign-in, %s', async (_label, stays) => {
+    ['its name entry', [NAME]],
+    ['its tokens', [ACCESS, SESSION]],
+  ])('a renewed JWT whose save is late at %s does not come back after a log-out', async (_label, keys) => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const late = hold('set', ...keys);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    late.ignoreNew();
+    await signIn(Y);
+    held = null;
+    await storage.end(Y, 'out');
+    late.release();
+    await pass(0);
+    expect(data.has(SESSION)).toBe(false);
+    expect(data.has(ACCESS)).toBe(false);
+    expect(await afterRestart('ios')).toBeNull();
+  });
+
+  it.each([
+    ['save', 'set', NAME, () => storage.renew(held!)],
+    ['sign-in', 'set', NAME, () => signIn(Z)],
+    ['clear', 'delete', SESSION, () => ((held = null), storage.end(X, 'out'))],
+    ["clear of the old version's tokens", 'delete', SESSION, () => (data.delete(SESSION), data.set(LEGACY, 'old'), (held = null), readNow())],
+  ] as const)('a %s given up in its first round starts no second one, and storage is put right', async (_label, op, key, begin) => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const late = hold(op, key);
+    void caught(begin());
+    await pass(LIMIT);
+    late.ignoreNew();
+    await signIn(Y);
+    // The queue is kept busy, so whatever begins now is that step's own.
+    const block = hold('get', GUEST);
+    void caught(storage.saveGuest({ email: 'g@example.com', password: 'p' }));
+    await settle();
+    const begun: string[] = [];
+    const slow = gate;
+    gate = (now, name) => (now !== 'get' && begun.push(`${now} ${name}`), slow(now, name));
+    late.release();
+    await settle();
+    expect(begun).toEqual([]);
+    block.release();
+    await pass(0);
+    expect(held).toEqual(Y);
+    expect(await afterRestart('ios')).toEqual(Y);
+  });
+
+  it.each([true, false])('a session put back late does not replace one signed in to since (digests: %s)', async (can) => {
+    digests = can;
     await put(X, 'ios');
     let latest = true;
     let late!: ReturnType<typeof hold>;
@@ -500,17 +578,19 @@ describe('storage that does not answer', () => {
         // Beaten once it is saved: what it replaced is put back, and that stalls.
         if (data.get(SESSION) === Y.sessionToken && latest) {
           latest = false;
-          late = hold('set', NAME);
+          late = hold('set', ACCESS, SESSION);
         }
         return latest;
       }),
     );
     await pass(LIMIT);
     late.ignoreNew();
-    if (stays === Z) await signIn(Z);
+    // X is stored whole again when somebody signs in over it.
+    await store.saveSession(X);
+    await signIn(Z);
     late.release();
     await pass(0);
-    expect(await afterRestart('ios')).toEqual(stays);
+    expect(await afterRestart('ios')).toEqual(Z);
   });
 
   it.each([

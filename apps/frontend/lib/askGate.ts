@@ -217,6 +217,8 @@ export function dropQuestion() {
 
 // Only a log-out. Another session may be the one a question waits for: the guest
 // "I agree" makes, or "Log in" on the card. `lookAgain` tells those apart.
+// Synchronous and cheap, as every such listener must be: it may run inside a step
+// of the stored session. Never removed, which is harmless: it keeps nothing itself.
 onSignedInChange((change) => {
   if (change === 'leaving') dropQuestion();
 });

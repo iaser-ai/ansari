@@ -30,7 +30,11 @@ function loadedBy(file: string, files: Files): string[] {
     if (/\.(png|jpg|svg|json|css|ttf|mp4|webp)$/.test(target)) return [];
     const found = [...ENDINGS.map((end) => target + end), `${target}/index.ts`, `${target}/index.tsx`].filter(files.exists);
     // One that cannot be followed would let the scan pass without having looked.
-    if (found.length === 0) throw new Error(`${file} loads ${name}, which this scan cannot find`);
+    if (found.length === 0) {
+      throw new Error(
+        `${file} loads ${name}, which this scan cannot find. Add its ending to ENDINGS in tests/session-layer-imports.test.ts, or to the files it skips if it is no code.`,
+      );
+    }
     return found;
   });
 }

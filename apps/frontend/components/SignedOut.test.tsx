@@ -1263,7 +1263,8 @@ describe('the question in a conversation\u2019s address', () => {
     land();
     for (let turn = 0; turn < 4; turn += 1) await pass();
     expect(sent()).toEqual([]);
-    // It was tried, as the guest: it is offered again.
+    // It was tried, as the guest: it is offered again, in the thread and by no toast.
+    expect(getToasts()).toEqual([]);
     expect(screen.getAllByRole('button').some((node) => node.getAttribute('aria-label')?.includes(ZAKAT))).toBe(true);
   });
 
@@ -1346,6 +1347,36 @@ describe('the question in a conversation\u2019s address', () => {
   });
 });
 
+describe('a read on its way when another account signs in (#535)', () => {
+  const READ = `GET /api/v2/threads/${ID}`;
+  it.each([
+    ['the list', <Sidebar key="s" />, '/', LIST, (name: string) => json([{ thread_id: ID, thread_name: name, updated_at: '2026-12-24T00:00:00.000Z' }])],
+    [
+      'a conversation',
+      <Thread key="s" />,
+      `/chat/${ID}`,
+      READ,
+      (name: string) => json({ thread_id: ID, thread_name: name, messages: [{ id: 'm1', role: 'user', content: name }] }),
+    ],
+  ])('%s: its answer is not shown to them', async (_label, node, path, route, reply) => {
+    signedInGuest();
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    replies[route] = async () => (await landed, reply('Of the guest'));
+    await show(node, path, { id: ID });
+    expect(calls.filter((call) => call.route === route)).toHaveLength(1);
+    replies[route] = async () => reply('Of Amina');
+    await act(async () => void (await auth.login('amina@example.com', 'Pass-word1!')));
+    land();
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    // What the screens draw from. The rail's rows themselves are not laid out here.
+    const known = JSON.stringify(queries.getQueryCache().getAll().map((query) => query.state.data));
+    expect(known).toContain('Of Amina');
+    expect(known).not.toContain('Of the guest');
+    expect(text()).not.toContain('Of the guest');
+  });
+});
+
 describe('a follow-up in a conversation', () => {
   const SEND = `POST /api/v2/threads/${ID}/chat`;
   const READ = `GET /api/v2/threads/${ID}`;
@@ -1418,6 +1449,8 @@ describe('a follow-up in a conversation', () => {
     nowHeld('amina');
     for (let turn = 0; turn < 4; turn += 1) await pass();
     expect(sent()).toEqual([]);
+    // Said in the thread, where it can be asked again, and by no toast.
+    expect(getToasts()).toEqual([]);
     const again = screen.getAllByRole('button').find((node) => node.getAttribute('aria-label')?.includes('And on gold?'))!;
 
     // Held again, the guest sends it from there.

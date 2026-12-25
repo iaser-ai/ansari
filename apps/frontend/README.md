@@ -190,7 +190,7 @@ the names of the Replit client's orval hooks (`useCreateConversation`,
 
 - `vendor/api-client-react/custom-fetch.ts` — the fetch runtime (base URL +
   bearer attach, `ApiError`, and the React Native `response.body`
-  workaround), used by `lib/api/` and `lib/auth/`.
+  workaround; since #535 a request may be given its token by value), used by `lib/api/` and `lib/auth/`.
 - `vendor/api-client-react/generated/api.schemas.ts` — types only
   (`Citation`, `Message`, `SafetySignal`, …), re-exported by
   `lib/api/types.ts`.

@@ -73,6 +73,7 @@ interface AuthContextValue {
    * whether a session is held.
    */
   readStoredSession: () => Promise<boolean>;
+  /** Signed out at once. The promise is for the storage: do not show a wait for it. */
   logout: () => Promise<void>;
   /**
    * Checks a real account's session against apps/auth now (one `/token`):
@@ -400,7 +401,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Signed out at the tap: nothing more is sent with that session, and nobody
   // waits for the server or the storage. The request goes on by itself. The
   // device stays signed out: its stored guest is kept, and signed in to at the
-  // next question or launch.
+  // next question or launch. What it answers means that the storage is cleared, or
+  // was given up on, and not "signed out", which is so already: nothing on screen
+  // should wait for it.
   const logout = useCallback(async () => {
     attempts.current += 1;
     // A question waiting on the agreement step must not go out meanwhile.

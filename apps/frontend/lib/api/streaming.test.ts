@@ -243,7 +243,7 @@ describe('streamChat: a question belongs to who asked it (#535)', () => {
     ['nobody', null, jwtOf('amina')],
     ['nobody, when it was asked by nobody', null, null],
   ])('held is %s: not sent', async (_label, held, meant) => {
-    await expect(ask(held, meant)).rejects.toThrow('request:another-holder');
+    await expect(ask(held, meant)).rejects.toMatchObject({ name: 'AnotherHolderError' });
     expect(mockFetch).not.toHaveBeenCalled();
   });
 

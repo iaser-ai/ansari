@@ -31,6 +31,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 ## Deliberate changes of behaviour
 
 - A log-out used to keep the account on screen while the server answered. It now signs out first. The older test that expected the wait says the new thing.
+- A stored session with no name entry now reads as no session. Every version has written that entry, so only a damaged record has none.
 - A deletion or a log-out in one tab signs out the other tabs that hold that session.
 
 ## Deviations from the plan
@@ -44,6 +45,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 
 - No guest case of #484 and no sheet case of #532 was edited; cases were added.
 - In `context.test.tsx`: "concurrent 401s share ONE /token call" has its session in storage; the slow log-out is the change of behaviour above. The plan expected a third, "an expired stored JWT", to change; it did not have to.
+- `social-sequence.test.tsx`: the save is now called with a second argument, which one assertion had to allow.
 - Set-up only: `context.test.tsx`, `useTermsStep.test.tsx` and `delete-with-apple.sequence.test.tsx` clear `localStorage` before each case, and the double in `streaming.test.ts` has `accessTokenNow` in place of the getter it no longer uses. In `terms.test.ts` and `askGate.test.ts` only an import line changed beside the added cases.
 - Every frontend test now gets a SHA-256 that answers at once (`tests/setup/digest.ts`).
 
@@ -63,20 +65,27 @@ Whichever way of signing in a person started last is the one they end up with, a
 
 ### `apiFetch` calls that name no holder
 
-| Call | Why it is safe |
+| Call | Why an account that changes on the way does not matter |
 |---|---|
-| The list of conversations | A read. The cache is emptied when who is signed in changes, so the answer is not shown to the next account |
-| One conversation and its documents | A read by id, which the server answers only for its owner; the cache as above |
-| Deleting a conversation, creating a share link | By the id of a conversation, which the server refuses for anybody but its owner |
-| Reading whether the terms are agreed to, only while a session has lost its JWT | The account cannot be named until that read has a JWT minted; the read records nothing, and it is cancelled with the card, which belongs to one session. The agreement itself names its account |
+| The list of conversations | A read with the first account's token. The cache is emptied when who is signed in changes, which drops the answer still on its way |
+| One conversation and its documents | The same, and the server gives a conversation only to its owner |
+| Deleting a conversation | It names one conversation, which the server deletes only for its owner. Its answer only has the list read again, as whoever is held then |
+| Creating a share link | It names one conversation, and the server refuses all but its owner. The link is a public copy that the first account asked for; it is shown only in the sheet it was asked from, if that is still open |
+| Reading whether the terms are agreed to, only while a session has lost its JWT | The account cannot be named until that read has a JWT minted. It records nothing, and is cancelled with its card, which belongs to one session. The agreement itself names its account |
 | The health check | About no account |
 
-All of them carry the token read when they began, and a retry goes only to the same account.
+All of them carry the token read when they began, and a retry goes only to the same account. `SignedOut.test.tsx` holds the first two at their answer while another account signs in.
+
+### When a person signs in over another session in the same tab
+
+- The replaced session is **not ended** at `apps/auth`: it is left to expire, 30 days at most. Another tab may be using it, and signing in here says nothing about that tab. What is ended there is a session that was logged out, or whose sign-in lost. This tab forgets the replaced one and does not take it up again.
+- Another tab that holds it goes on as that account, its refreshes included, **until it is reloaded**; then it opens as the one stored. That is the intended rule: no tab changes account because of what another tab did.
 
 ## What a log-out does not reach
 
 - A JWT already minted works until it expires, at most 15 minutes.
 - If the request never arrives, that session stays alive at `apps/auth` until it expires. On a phone whose storage also could not be cleared, a restart signs the person in again.
+- Other tabs hear of a log-out when its step has its turn at the storage, and not at the tap: at once as a rule, up to 5 seconds later if another tab holds the lock, and longer behind a slow step of the same tab.
 - After a log-out in one tab, a question asked there uses the account another tab has stored since, as #484 decided.
 - On a plain-http page there is no digest, so no notice: another tab finds out at its next refresh.
 
@@ -163,14 +172,17 @@ No consultation: this protocol runs none per plan phase.
 The project's own round and the architect's review of the same commit, taken together.
 
 - **Codex (changes requested):**
-  - A renewed JWT saved after its limit could leave the previous account stored under a newer one → **Addressed**: a late write is known by the session it saved.
+  - A renewed JWT saved after its limit could leave the previous account stored under a newer one → **Addressed**, by the two rules below.
   - The removal of the old version's tokens could take a newer sign-in with it → **Addressed**: it is made as any other write.
   - A deletion that ends after its tab has moved on did not tell the other tabs → **Addressed**.
 - **Gemini (approved):** the same point about the deletion → **Addressed**. Google's account is forgotten though somebody else has signed in → **Rebutted**: only the next account chooser changes. A clear that fails is tried once more without looking → **Rebutted**: in a browser, storage fails for reading and clearing alike.
 - **Claude (approved):** the limit of a step ran on until the lock was handed back → **Addressed**: it ends with the step. What the scan for requests does not see, setting state while rendering, a long README line → **Addressed** in the comments and the README.
 - **The architect:** the first two of Codex's points; a deletion's ending shown after somebody else had come and gone → **Addressed**; the question stream looks at who is held in the turn it is asked in, as the other requests do → **Addressed**.
 
-Each correction has a test that failed before it.
+- **A second reading, after those corrections,** found that a late write could still come back after a log-out, and that a step that was given up still began its second round of writes → **Addressed** by two rules. A step that was given up begins no write. And a session that a sign-in in this tab replaced is remembered here as one never to take up again. The other way was to have the repair overwrite whatever a late write had saved; it was dropped, because it could clear a session another tab had stored. The memory is this tab's alone, so a tab that still holds the session is not touched, and there is no case in which this one must take it up again.
+- **Small points** → **Addressed**: a request not sent for somebody else is an error of its own name; a question refused that way is offered again in the thread, and a test holds that no toast says it failed; the test fixtures check themselves; comments on the listeners and on `logout`.
+
+Each fault that was corrected has a test that failed before it.
 
 ## Follow-up Items
 

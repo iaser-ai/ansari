@@ -53,6 +53,10 @@ const signedInListeners = new Set<(change: SignedInChange) => void>();
 /**
  * Told, in the same turn, when who is signed in is changing (#535). So a screen's
  * flow follows the session, and the session layer knows no screen.
+ *
+ * A listener may be called inside a step of the stored session, which holds the
+ * lock between tabs (`session-storage.ts`): it must be synchronous and cheap, and
+ * never wait for anything.
  */
 export function onSignedInChange(listener: (change: SignedInChange) => void): () => void {
   signedInListeners.add(listener);

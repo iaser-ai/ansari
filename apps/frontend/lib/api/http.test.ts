@@ -56,7 +56,7 @@ describe('a request made for somebody', () => {
     ['nobody, when it was made for nobody', null, null],
   ])('held is %s: not sent', async (_label, now, meant) => {
     held = now;
-    await expect(askFor(meant)).rejects.toThrow('request:another-holder');
+    await expect(askFor(meant)).rejects.toMatchObject({ name: 'AnotherHolderError' });
     expect(sent).toEqual([]);
   });
 
@@ -73,7 +73,7 @@ describe('a request made for somebody', () => {
     held = null;
     setUnauthorizedHandler(async () => (held = jwtOf('amina', 1)));
     await askFor(jwtOf('amina'));
-    await expect(askFor(jwtOf('bilal'))).rejects.toThrow('request:another-holder');
+    await expect(askFor(jwtOf('bilal'))).rejects.toMatchObject({ name: 'AnotherHolderError' });
     expect(sent).toEqual([`Bearer ${jwtOf('amina', 1)}`]);
   });
 });

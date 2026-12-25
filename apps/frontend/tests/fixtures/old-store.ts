@@ -1,4 +1,8 @@
-/** `loadSession` and `saveSession` as they were before #535, for the rollback tests. Not used by the app. */
+/**
+ * `loadSession` and `saveSession` as they were before #535, for the rollback
+ * tests. Not used by the app. It may be deleted, with the case that loads it, once
+ * no build of before #535 can be rolled back to, on the web or on a phone.
+ */
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
@@ -170,3 +174,6 @@ export async function clearSession(): Promise<void> {
   ]);
 }
 
+
+/** For the check that these are still the app's own. */
+export const KEYS = [NAME_KEY, ACCESS_KEY, SESSION_KEY];

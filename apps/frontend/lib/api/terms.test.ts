@@ -148,8 +148,8 @@ describe('an agreement belongs to who gave it (#535)', () => {
   ])('held is %s: neither request is sent', async (_label, held) => {
     token = held;
     const amina = holderOf(FIRST);
-    await expect(fetchTermsStatus(signal, amina)).rejects.toThrow('request:another-holder');
-    await expect(acceptTerms('v', signal, amina)).rejects.toThrow('request:another-holder');
+    await expect(fetchTermsStatus(signal, amina)).rejects.toMatchObject({ name: 'AnotherHolderError' });
+    await expect(acceptTerms('v', signal, amina)).rejects.toMatchObject({ name: 'AnotherHolderError' });
     await expect(recordAgreement(signal, amina)).resolves.toEqual({ settled: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });

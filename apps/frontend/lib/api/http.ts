@@ -1,5 +1,6 @@
 import { customFetch, ApiError, type CustomFetchOptions } from '@/vendor/api-client-react/custom-fetch';
 import { accessTokenNow, handleUnauthorized } from '@/lib/api/auth-bridge';
+import { AnotherHolderError } from '@/lib/auth/errors';
 import { sameAccount, type Holder } from '@/lib/auth/jwt-sub';
 
 /**
@@ -37,7 +38,7 @@ export async function apiFetch<T>(
   // A session whose JWT was lost has one minted first (#535). With nobody signed in
   // there is none, and whoever signs in during that wait is not taken for them.
   const sent = accessTokenNow() ?? (await handleUnauthorized());
-  if (holder && !holder.is(sent)) throw new Error('request:another-holder');
+  if (holder && !holder.is(sent)) throw new AnotherHolderError();
   try {
     return await customFetch<T>(input, { ...options, token: sent });
   } catch (error) {

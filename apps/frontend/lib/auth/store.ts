@@ -154,6 +154,12 @@ export interface WriteOptions {
    * between tabs, where it is the best there is. A phone has no other writer.
    */
   ifUnchanged?: boolean;
+  /**
+   * False once the step this belongs to has been given up on: no write is begun
+   * after that. A phone writes in two rounds, and is asked again before the
+   * second. What is left then is put right (`session-storage.ts`).
+   */
+  wanted?: () => boolean;
 }
 
 /** `changed`: another tab has written since the last read, so nothing was done. */
@@ -205,7 +211,7 @@ function parseName(raw: string | null): NameEntry | null {
 export async function loadSession(
   // A clear is a write, and this one follows a wait: whoever reads inside a step
   // decides whether it may still be made.
-  upgrade: (clear: () => Promise<WriteResult>) => Promise<unknown> = (clear) => clear(),
+  upgrade: (clear: (options?: WriteOptions) => Promise<WriteResult>) => Promise<unknown> = (clear) => clear(),
 ): Promise<StoredSession | null> {
   const entries = await readEntries();
   lastRead = entries;
@@ -215,7 +221,7 @@ export async function loadSession(
     // token is still a live credential, and this path never reaches a sign-out,
     // so the old pair is deleted now. The one thing a read removes.
     const legacy = isWeb ? onWeb((web) => web.getItem(LEGACY_REFRESH_KEY)) : await getItem(LEGACY_REFRESH_KEY);
-    if (legacy) await upgrade(() => clearSession({ ifUnchanged: true }));
+    if (legacy) await upgrade((options) => clearSession({ ...options, ifUnchanged: true }));
     return null;
   }
   // Every version has always written the name with the tokens.
@@ -256,6 +262,7 @@ async function allOf(writes: Promise<void>[]): Promise<void> {
 export async function saveSession(session: StoredSession, options?: WriteOptions): Promise<WriteResult> {
   const { accessToken, sessionToken, firstName, lastName, isGuest } = session;
   const check = await checkOf(sessionToken, accessToken);
+  if (options?.wanted?.() === false) return;
   const name = JSON.stringify({ firstName, lastName, isGuest, check } satisfies NameEntry);
   if (isWeb) {
     // One turn, with nothing awaited between the look and the writes.
@@ -268,6 +275,7 @@ export async function saveSession(session: StoredSession, options?: WriteOptions
     });
   }
   await setItem(NAME_KEY, name);
+  if (options?.wanted?.() === false) return;
   await allOf([
     accessToken ? setItem(ACCESS_KEY, accessToken) : deleteItem(ACCESS_KEY),
     setItem(SESSION_KEY, sessionToken),
@@ -288,6 +296,7 @@ export async function clearSession(options?: WriteOptions): Promise<WriteResult>
   }
   const session = deleteItem(SESSION_KEY);
   await session.catch(() => {});
+  if (options?.wanted?.() === false) return session;
   await allOf([session, deleteItem(ACCESS_KEY), deleteItem(LEGACY_REFRESH_KEY), deleteItem(NAME_KEY)]);
 }
 

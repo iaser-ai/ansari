@@ -72,9 +72,9 @@ async function withLock<T>(mode: Mode, work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Sessions this tab has ended, or whose sign-in lost: never to be taken up from
- * storage again. Remembered at once, by the token, which gives way to its hash
- * as soon as that is known. In memory only, and never logged.
+ * Sessions this tab has ended or replaced, or whose sign-in lost: never to be
+ * taken up from storage again. Remembered at once, by the token, which gives way
+ * to its hash as soon as that is known. In memory only, and never logged.
  */
 function createLostSessions() {
   const lost: { token?: string; hash?: string }[] = [];
@@ -134,24 +134,20 @@ export function createSessionStorage(held: () => StoredSession | null) {
 
   /**
    * A write of the session. Should it settle after its step was given up, storage
-   * is put right. `saves` is the session it saves; a clear has none.
+   * is put right.
    */
-  async function write(
-    wanted: Wanted,
-    work: () => Promise<WriteResult>,
-    { saves, round = 0 }: { saves?: StoredSession; round?: number } = {},
-  ): Promise<WriteResult> {
+  async function write(wanted: Wanted, work: () => Promise<WriteResult>, round = 0): Promise<WriteResult> {
     try {
       return await work();
     } finally {
-      if (!wanted() && round < PUT_RIGHT_ROUNDS) putRight(round + 1, saves);
+      if (!wanted() && round < PUT_RIGHT_ROUNDS) putRight(round + 1);
     }
   }
 
   /** What is stored. The old version's tokens, if that is all there is, are removed as any write is made. */
   const load = (wanted: Wanted) =>
     loadSession(async (clear) => {
-      if (wanted()) await write(wanted, clear);
+      if (wanted()) await write(wanted, () => clear({ wanted }));
     });
 
   /**
@@ -166,11 +162,11 @@ export function createSessionStorage(held: () => StoredSession | null) {
     for (let look = 0; look < LOOKS; look += 1) {
       const wants = await decide(await load(wanted));
       if (!wants || !wanted()) return;
-      const options = { ifUnchanged: true };
+      const options = { ifUnchanged: true, wanted };
       const result = await write(
         wanted,
         () => (wants === 'clear' ? clearSession(options) : saveSession(wants.save, options)),
-        { saves: wants === 'clear' ? undefined : wants.save, round },
+        round,
       );
       if (result !== 'changed') return;
     }
@@ -178,19 +174,18 @@ export function createSessionStorage(held: () => StoredSession | null) {
 
   /**
    * Asked before EVERY use of a session found in storage: not one this tab has
-   * ended or whose sign-in lost, nor one that another tab says has ended. The
-   * notice is asked last, so nothing is waited for after its answer.
+   * ended or replaced, or whose sign-in lost, nor one that another tab says has
+   * ended. The notice is asked last, so nothing is waited for after its answer.
    */
   const mayAdopt = async ({ sessionToken }: StoredSession) =>
     !(await lost.has(sessionToken)) && (await howEnded(sessionToken)) === null;
 
   /**
    * After a late write: storage holds who is signed in here again, or nobody. It
-   * leaves a session that is neither this tab's own nor one it has ended, unless
-   * somebody is signed in here and it is only stored because `late` was: that
-   * write came after theirs.
+   * leaves a session that is neither this tab's own nor one it has ended or
+   * replaced.
    */
-  function putRight(round: number, late?: StoredSession) {
+  function putRight(round: number) {
     inOrder(
       (wanted) =>
         change(
@@ -198,10 +193,7 @@ export function createSessionStorage(held: () => StoredSession | null) {
           async (stored) => {
             const now = held();
             const foreign =
-              stored !== null &&
-              stored.sessionToken !== now?.sessionToken &&
-              !(now && stored.sessionToken === late?.sessionToken) &&
-              (await mayAdopt(stored));
+              stored !== null && stored.sessionToken !== now?.sessionToken && (await mayAdopt(stored));
             if (foreign) return null;
             if (!now) return 'clear';
             const same = stored?.sessionToken === now.sessionToken && stored.accessToken === now.accessToken;
@@ -288,8 +280,8 @@ export function createSessionStorage(held: () => StoredSession | null) {
           if (!wanted() || !mayApply()) return null;
           if (before && found) return found(before);
           try {
-            const save = () => saveSession(next, ...(found ? [{ ifUnchanged: true }] : []));
-            if ((await write(wanted, save, { saves: next })) === 'changed') {
+            const save = () => saveSession(next, { wanted, ifUnchanged: !!found });
+            if ((await write(wanted, save)) === 'changed') {
               // Another tab was quicker. For a guest, what it stored is used.
               const quicker = await readAdoptable(wanted);
               return quicker && wanted() && mayApply() ? found!(quicker) : null;
@@ -305,6 +297,11 @@ export function createSessionStorage(held: () => StoredSession | null) {
             lost.add(next.sessionToken);
             await undo(wanted, next, before);
             return null;
+          }
+          // What it replaces, on screen and in storage, is done with here: a late
+          // write of it is not another tab's. A tab that still holds it goes on.
+          for (const replaced of [held(), before]) {
+            if (replaced && replaced.sessionToken !== next.sessionToken) lost.add(replaced.sessionToken);
           }
           apply(next);
           return next;
@@ -349,7 +346,7 @@ export function createSessionStorage(held: () => StoredSession | null) {
           // A read that fails says nothing about another session, and only a
           // phone's can fail alone. It has no other tab, so the clear is made.
           if (!wanted()) throw error;
-          await write(wanted, clearSession);
+          await write(wanted, () => clearSession({ wanted }));
         }
       });
     },
