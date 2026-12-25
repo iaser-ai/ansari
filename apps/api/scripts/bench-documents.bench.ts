@@ -7,7 +7,7 @@ import { NextRequest } from 'next/server';
  * Compares the real /documents handler against the real, unmodified thread GET
  * handler on the same pglite thread, in one process. Not part of the test
  * suite; run with:
- *   pnpm vitest run --config scripts/vitest.bench.config.ts
+ *   pnpm vitest run --reporter=default --config scripts/vitest.bench.config.ts bench-documents
  *
  * Fixture: 50 messages (25 user, 25 assistant). Every assistant row carries
  * spec-168-shaped tool_calls (1-3 rounds, 5-10 results per call) sized to
@@ -34,72 +34,12 @@ vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn(), captureMessage: vi
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
-import type { ToolCallRecord } from '@/db/schema';
-import { createMessage } from '@/lib/db/threads';
+import { quantile, seedBenchThread } from './bench-fixture';
 import { GET as threadGet } from '../src/app/api/v2/threads/[id]/route';
 import { GET as threadDocsGet } from '../src/app/api/v2/threads/[id]/documents/route';
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 const THREAD_ID = '22222222-2222-2222-2222-222222222222';
-
-// Deterministic PRNG so runs are comparable.
-let seed = 168;
-const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-const pick = <T>(xs: T[]) => xs[Math.floor(rand() * xs.length)];
-const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
-
-const AR = 'الصبر الصلاة الذين آمنوا استعينوا بالله إن مع العسر يسرا والعاقبة للمتقين قال رسول الله صلى عليه وسلم المؤمن أمره كله خير'.split(' ');
-const EN = 'patience prayer believers seek help Allah hardship ease reward righteous messenger said affair of the believer is good in every matter gratitude trial scholars ruling evidence chapter narrated'.split(' ');
-const words = (pool: string[], n: number) => Array.from({ length: n }, () => pick(pool)).join(' ');
-
-function entry(tool: string) {
-  const text =
-    tool === 'search_quran'
-      ? JSON.stringify({ ar: words(AR, int(15, 45)), en: words(EN, int(20, 60)) })
-      : `${words(EN, int(40, 160))} ${words(AR, int(10, 40))}`;
-  return { title: `${tool} ${int(1, 114)}:${int(1, 286)} ${words(EN, 3)}`, context: `Retrieved from ${tool}`, content: text };
-}
-
-let toolSeq = 0;
-function assistantRecords(i: number): ToolCallRecord[] {
-  const out: ToolCallRecord[] = [];
-  const rounds = int(1, 3);
-  for (let r = 0; r < rounds; r++) {
-    const tool = pick(['search_quran', 'search_hadith', 'search_mawsuah', 'search_tafsir_encyclopedia']);
-    const id = `tool_${++toolSeq}`;
-    const results = Array.from({ length: int(5, 10) }, () => entry(tool));
-    out.push({ type: 'tool_use', id, name: tool, input: { query: words(EN, 3) } });
-    out.push({
-      type: 'tool_result',
-      tool_use_id: id,
-      content: { results, summary: 'Please see the references below.' },
-      status: 'ok',
-      duration_ms: int(200, 3000),
-      citations: results.map(() => ({ enabled: true })),
-    });
-  }
-  if (i % 3 === 0) {
-    const id = `tool_${++toolSeq}`;
-    out.push({ type: 'tool_use', id, name: 'search_hadith', input: { query: 'q' } });
-    const legacy = i % 6 === 0;
-    out.push({
-      type: 'tool_result',
-      tool_use_id: id,
-      content: legacy
-        ? { results: [entry('search_hadith')], summary: 's' }
-        : { results: [{ title: 'No Results', context: 'Hadith Search', content: 'No results found.' }], summary: 'No hadith found.' },
-      status: 'ok',
-      duration_ms: 300,
-      ...(legacy ? {} : { citations: [{ enabled: false }] }),
-    });
-  }
-  return out;
-}
-
-const quantile = (xs: number[], q: number) => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(q * s.length))];
-};
 
 it('thread /documents vs thread GET: latency on a staging-sized 50-message thread', async () => {
   const client = new PGlite();
@@ -118,18 +58,7 @@ it('thread /documents vs thread GET: latency on a staging-sized 50-message threa
   await client.query(`INSERT INTO users (id, email) VALUES ($1, 'b@example.com')`, [USER_ID]);
   await client.query(`INSERT INTO threads (id, user_id, name) VALUES ($1, $2, 'bench')`, [THREAD_ID, USER_ID]);
 
-  for (let i = 0; i < 25; i++) {
-    const t = (s: number) => new Date(Date.UTC(2026, 8, 1, 12, 0, 0) + (2 * i + s) * 1000);
-    await createMessage({ threadId: THREAD_ID, role: 'user', content: [{ type: 'text', text: words(EN, 12) }], createdAt: t(0) });
-    await createMessage({
-      threadId: THREAD_ID,
-      role: 'assistant',
-      content: [{ type: 'text', text: words(EN, 250) }],
-      agentName: 'facilitator',
-      toolCalls: assistantRecords(i),
-      createdAt: t(1),
-    });
-  }
+  await seedBenchThread(THREAD_ID);
 
   // Guard: the fixture really is staging-sized (not an empty or trivial path).
   const sizes = await client.query<{ stored: number; text: number }>(

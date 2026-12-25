@@ -21,6 +21,7 @@ vi.mock('@/lib/auth/require-user', () => ({ requireUser: h.requireUser }));
 import { GET as shareGet } from '../src/app/api/v2/share/[id]/route';
 import { POST as shareThread } from '../src/app/api/v2/threads/[id]/share/route';
 import { resetEnvCache } from '@/lib/config';
+import { createShare, createThreadSnapshot, findShareById } from '@/lib/db/shares';
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 const OTHER_USER_ID = '66666666-6666-6666-6666-666666666666';
@@ -126,5 +127,60 @@ describe('POST /api/v2/threads/[id]/share', () => {
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
     expect(await shareRows()).toBe(0);
+  });
+});
+
+describe('the snapshot is one transaction', () => {
+  it('reads and writes only through its transaction, never the module-level db', async () => {
+    const real = h.db as ReturnType<typeof drizzle>;
+    const opened: unknown[] = [];
+    h.db = new Proxy(real, {
+      get(target, prop) {
+        if (prop !== 'transaction') throw new Error(`used the global db: ${String(prop)}`);
+        return (...args: Parameters<typeof real.transaction>) => {
+          opened.push(args[1]);
+          return target.transaction(...args);
+        };
+      },
+    });
+    try {
+      expect(await createThreadSnapshot(THREAD_ID, USER_ID)).toBeDefined();
+    } finally {
+      h.db = real;
+    }
+    expect(opened).toEqual([{ isolationLevel: 'repeatable read' }]);
+    expect(await shareRows()).toBe(1);
+  });
+
+  it('leaves no row, and rejects, when the transaction fails after the insert', async () => {
+    // Deferred to COMMIT: the insert itself succeeds and returns its row.
+    await client.exec(`
+      CREATE FUNCTION test_refuse_share() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'refused at commit'; END;
+      $$ LANGUAGE plpgsql;
+      CREATE CONSTRAINT TRIGGER test_refuse_share AFTER INSERT ON shares
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_refuse_share();
+    `);
+    try {
+      await expect(createThreadSnapshot(THREAD_ID, USER_ID)).rejects.toThrow();
+      expect(await shareRows()).toBe(0);
+    } finally {
+      await client.exec('DROP TRIGGER test_refuse_share ON shares; DROP FUNCTION test_refuse_share();');
+    }
+    expect(await createThreadSnapshot(THREAD_ID, USER_ID)).toBeDefined();
+  });
+
+  it("createShare and findShareById run on the caller's transaction and roll back with it", async () => {
+    const db = h.db as ReturnType<typeof drizzle<typeof schema>>;
+    let id = '';
+    await expect(
+      db.transaction(async (tx) => {
+        const share = await createShare({ threadId: THREAD_ID, content: { threadName: 'Sabr', messages: [] } }, tx);
+        id = share.id;
+        expect(await findShareById(id, tx)).toBeDefined();
+        throw new Error('boom');
+      })
+    ).rejects.toThrow('boom');
+    expect(await findShareById(id)).toBeUndefined();
   });
 });
