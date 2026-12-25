@@ -15,3 +15,9 @@ One PR for three issues on `/v1/chat/completions` and `/v2/mcp-complete`, at the
 - Before the change, the order, provenance and throttle tests failed: scrambled messages, no model, one warning per request.
 - The middleware's import closure does not reach the new module, so the pin in `tests/auth/layer.test.ts` is unchanged.
 - apps/eval counts phrases from the facilitator and the Gemini client; none was touched.
+
+## Review
+
+- Three-model review of the PR: Gemini approved, Codex and Claude commented with nothing blocking. Codex and Gemini both saw that the frozen-clock order test could miss the assistant row falling back to the database's clock; it now pins the exact stored times, and fails on either route without that row's explicit time.
+- From the architect and the security review: the re-export file deleted, the runbook and arch.md say the throttle is per instance, and the rule for passing `createdAt` is written where callers will look.
+- Noted, not done here: the completions route stores no tool records, on its answers or on failed turns, so its traffic is missing from the tool analytics. It was so before this PR.
