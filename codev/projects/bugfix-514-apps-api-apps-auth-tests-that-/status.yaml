@@ -1,7 +1,7 @@
 id: bugfix-514
 title: apps-api-apps-auth-tests-that-
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T00:13:41.875Z'
-updated_at: '2026-12-25T03:09:10.117Z'
-phase_since: '2026-12-25T00:26:35.975Z'
+updated_at: '2026-12-25T03:09:14.787Z'
+phase_since: '2026-12-25T03:09:14.787Z'
 pr_history:
   - phase: pr
     pr_number: 543
