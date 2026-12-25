@@ -16,3 +16,11 @@ Found in the SDK's source, to handle in the plan:
 - Its Expo plugin only warns when it cannot insert the native start, and inserts it without a `beforeSend`.
 - Its iOS script for debug symbols prints an error on a failed upload but does not exit with one.
 - A native crash's envelope headers cannot be rebuilt by us; `beforeSend` sees only the event.
+
+Review round: three reviewers asked for changes, and the architect and the security architect sent notes. One revision answers all. The main changes:
+
+- The new app installs over the old one. Waiting reports and replays are kept in a folder per DSN, but iOS crash records are not, so crashes of versions below 4.0.0 are dropped in native code.
+- A fatal JavaScript error becomes a native crash that holds the error's message (in the name on iOS). The SDK drops it; we test with that defeated.
+- A second client key for the phones, so they can be switched off without silencing the web.
+- `scrub.ts` drops the addresses of native frames that carry no `platform`. To be corrected.
+- The envelope headers of a native crash are held by a list that fails on any other name.
