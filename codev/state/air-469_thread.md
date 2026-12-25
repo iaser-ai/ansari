@@ -15,3 +15,7 @@
   Removing it took about 52 kB off those pages' shared JavaScript.
 - `SENTRY_AUTH_TOKEN` left `turbo.json`: no turbo task reads it any more, only the image build.
 - The token must be on the service before the merge: an image with a DSN and no token fails its build.
+- Proof, with real image builds against a local stand-in for Sentry: accepted upload builds, refused upload
+  and missing token fail, no DSN builds and sends nothing. The served image has no map and no token in
+  its history or environment. The staging check of `RELEASE.md`, run inside that image, sent one event
+  whose debug ids are the built files' own, with the release taken from the host's variable.
