@@ -48,7 +48,7 @@ import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { AUTH_SERVICE_TIMEOUT_MS, SERVICE_VERIFY_PATH } from '@/lib/auth-service/client';
 import { limitedKeyHashes, resetLimitedKeys } from '@/lib/auth-service/limited-keys';
-import { MISMATCH_WARNING_INTERVAL_MS, resetMismatchWarnings } from '@/lib/auth-service/mismatch-warnings';
+import { MISMATCH_WARNING_INTERVAL_MS, resetMismatchWarnings } from '@/lib/auth-service/keyed-route';
 import { resetEnvCache } from '@/lib/config';
 import { resetRateLimitStore } from '@/lib/rate-limit';
 import { resetReportFloor } from '@/lib/report';

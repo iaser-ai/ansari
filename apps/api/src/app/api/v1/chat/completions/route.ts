@@ -42,14 +42,16 @@ import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitat
 import { db } from '@/lib/db/index';
 import { createThread, createMessage } from '@/lib/db/threads';
 import { clientOwnerId } from '@/lib/db/client-owners';
-import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
+import { messageClock } from '@/lib/db/message-clock';
+import { checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
+import { keyAttribution } from '@/lib/auth-service/keyed-route';
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
 import { logLine, report } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
-import type { ContentBlock } from '@/db/schema/messages';
+import type { ContentBlock, ModelProvenance } from '@/db/schema/messages';
 import { config } from '@/lib/config';
 
 /** This route's name in the key gate's log lines. */
@@ -226,13 +228,14 @@ function toFacilitatorMessages(messages: OpenAIRequest['messages']): Message[] {
   return result;
 }
 
-type Collected = { text: string; usage?: FacilitatorUsage };
+type Collected = { text: string; usage?: FacilitatorUsage; provenance?: ModelProvenance };
 /** The engine's `error` event: its text for the caller and what failed, for the route to report. */
 type EngineFailed = { failed: { text: FailureText; failure: FacilitatorFailure } };
 
 /**
- * Run the facilitator to completion and aggregate text + usage. A facilitator
- * `error` is returned, not thrown, so the route reports what failed.
+ * Run the facilitator to completion and aggregate text, usage and the model
+ * that served the answer. A facilitator `error` is returned, not thrown, so the
+ * route reports what failed.
  */
 async function collectResponse(
   messages: Message[],
@@ -240,6 +243,7 @@ async function collectResponse(
 ): Promise<Collected | EngineFailed> {
   let fullText = '';
   let usage: FacilitatorUsage | undefined;
+  let provenance: ModelProvenance | undefined;
 
   for await (const event of runFacilitator(messages, undefined, { provider })) {
     if (event.type === 'text') {
@@ -248,10 +252,11 @@ async function collectResponse(
       return { failed: { text: event.data, failure: engineFailure(event.failure) } };
     } else if (event.type === 'done') {
       usage = event.usage;
+      provenance = event.provenance;
     }
   }
 
-  return { text: fullText, usage };
+  return { text: fullText, usage, provenance };
 }
 
 /**
@@ -275,7 +280,7 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
   // The stored `source` and `client` are both the key's client id (#441,
   // Amendment A2): the name of the client the key was issued to, as apps/auth
   // returned it. Nothing in the request decides either.
-  const client = apiKeyClient(request, check.key, ROUTE);
+  const client = keyAttribution(request, check.key, ROUTE);
   const source = client;
 
   let body: unknown;
@@ -367,6 +372,7 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
   // Log to DB so API-key traffic is observable in admin stats.
   // Failure to log is non-fatal — the caller still gets their answer.
   let threadId: string | undefined;
+  const nextCreatedAt = messageClock();
   try {
     // The client's own system user (one per client id); the key's client id picks it.
     const systemUserId = await clientOwnerId(client);
@@ -385,6 +391,7 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
             content: [{ type: 'text', text: m.content }],
             source,
             client,
+            createdAt: nextCreatedAt(),
           },
           tx
         );
@@ -431,6 +438,10 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
         outputTokens: result.usage?.candidatesTokenCount ?? null,
         thinkingTokens: result.usage?.thoughtsTokenCount ?? null,
         totalTokens: result.usage?.totalTokenCount ?? null,
+        // Per-turn model provenance (issue #104); NULL, never '', when absent.
+        modelProvider: result.provenance?.provider ?? null,
+        modelId: result.provenance?.modelId ?? null,
+        createdAt: nextCreatedAt(),
       });
     } catch (err) {
       report(PLACES.chatCompletionsAssistantLog, err, {
@@ -444,9 +455,10 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
     id: `chatcmpl-${randomUUID()}`,
     object: 'chat.completion' as const,
     created: Math.floor(Date.now() / 1000),
-    // Per OpenAI spec, `model` in the response is the id of the model
-    // that actually served the request. With strict id validation above,
-    // the validated requested id IS the serving id (issue #74).
+    // The validated id the caller asked for (issue #74): it names one of this
+    // endpoint's pipelines, not the model that wrote the answer. PRIMARY_BACKEND
+    // or a rescue can serve `ansari-facilitator` on Inkling; the model that did
+    // is on the stored assistant row (`model_provider`, `model_id`; issue #104).
     model: requestedModel,
     choices: [
       {

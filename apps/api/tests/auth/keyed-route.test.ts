@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
+import { SERVICE_KEY_MAX_LENGTH } from '@/lib/auth-service/client';
 import {
+  bearerOf,
   MISMATCH_WARNING_INTERVAL_MS,
   MISMATCH_WARNINGS_MAX_ENTRIES,
   resetMismatchWarnings,
   shouldWarnMismatch,
-} from '@/lib/auth-service/mismatch-warnings';
+} from '@/lib/auth-service/keyed-route';
 
-// How often a keyed route reports a header that disagrees with its key (#441,
-// spec §5): at most once per key id per 5 minutes.
+// What the two keyed routes share (#459): the bearer rule, and how often a header
+// that disagrees with its key is reported (#441, spec §5): at most once per key id
+// per 5 minutes.
 
+const KEY = `ansari_api_staging_${'aB'.repeat(32)}`;
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 
 beforeEach(() => {
@@ -57,5 +62,36 @@ describe('shouldWarnMismatch', () => {
     expect(shouldWarnMismatch('key-a', T0)).toBe(true);
     resetMismatchWarnings();
     expect(shouldWarnMismatch('key-a', T0)).toBe(true);
+  });
+});
+
+describe('bearerOf', () => {
+  function request(authorization?: string): NextRequest {
+    return new NextRequest('https://api.test.example/api/v1/chat/completions', {
+      headers: authorization === undefined ? {} : { authorization },
+    });
+  }
+
+  it.each(['Bearer', 'bearer', 'BEARER', 'bEaReR'])('reads the token after the scheme %s', (scheme) => {
+    expect(bearerOf(request(`${scheme} ${KEY}`))).toBe(KEY);
+  });
+
+  it('a token at the longest length apps/auth reads is a token', () => {
+    const longest = 'k'.repeat(SERVICE_KEY_MAX_LENGTH);
+    expect(bearerOf(request(`Bearer ${longest}`))).toBe(longest);
+  });
+
+  it.each([
+    ['no header', undefined],
+    ['the scheme alone', 'Bearer'],
+    ['another scheme', `Basic ${KEY}`],
+    ['the token alone', KEY],
+    ['two tokens', `Bearer ${KEY} ${KEY}`],
+    ['two spaces after the scheme', `Bearer  ${KEY}`],
+    ['a tab inside the token', `Bearer abc\tdef`],
+    ['a token one over the longest length', `Bearer ${'k'.repeat(SERVICE_KEY_MAX_LENGTH + 1)}`],
+    ['a token outside printable ASCII', 'Bearer kéy'],
+  ])('%s is no token', (_label, authorization) => {
+    expect(bearerOf(request(authorization))).toBeNull();
   });
 });
