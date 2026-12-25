@@ -32,10 +32,18 @@ const route = vi.hoisted(() => {
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react');
   const useRoute = () => useSyncExternalStore(route.subscribe, route.get);
+  /** Which screen an address is for: two conversations are one screen here. */
+  const screenOf = (path: string) => path.split('/')[1];
   return {
     router: { push: route.go, replace: route.go, setParams: () => {}, canGoBack: () => false },
     usePathname: () => useRoute().path,
-    useLocalSearchParams: () => useRoute().params,
+    // A screen's own, which another screen's arrival does not change.
+    useLocalSearchParams: () => {
+      const now = useRoute();
+      const own = React.useRef(now);
+      if (screenOf(now.path) === screenOf(own.current.path)) own.current = now;
+      return own.current.params;
+    },
     useGlobalSearchParams: () => useRoute().params,
     // On arrival, and on each return to the screen's own address.
     useFocusEffect: (effect: () => void | (() => void)) => {
@@ -43,7 +51,10 @@ vi.mock('expo-router', async () => {
       const focused = path === React.useRef(path).current;
       useEffect(() => (focused ? effect() : undefined), [effect, focused]);
     },
-    useIsFocused: () => true,
+    useIsFocused: () => {
+      const { path } = useRoute();
+      return screenOf(path) === screenOf(React.useRef(path).current);
+    },
   };
 });
 vi.mock('expo-router/head', () => ({ default: () => null }));
@@ -750,6 +761,33 @@ describe('another account signed in while the conversation is being made', () =>
     expect(field().value).toBe(ZAKAT);
   });
 
+  it('two on their way, with the change between them: each is held to its own account', async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    agreed.add(`Bearer ${jwtOf('amina')}`);
+    const answers: (() => void)[] = [];
+    replies[CREATE] = () => new Promise((resolve) => answers.push(() => resolve(json({ thread_id: ID }))));
+    await show(<Home />);
+    await type(ZAKAT);
+    await act(async () => route.go('/about'));
+    await act(logIn);
+    await act(async () => route.go('/'));
+    await type('And on gold?');
+    expect(answers).toHaveLength(2);
+
+    // The guest's, while the account's own is the latest one asked.
+    answers[0]!();
+    await pass(2_000);
+    expect(route.get().path).toBe('/');
+    expect(wasOpenedFor(ID, ZAKAT)).toBe(false);
+    expect(field().value).toBe(ZAKAT);
+
+    answers[1]!();
+    await pass(2_000);
+    expect(route.get()).toEqual({ path: `/chat/${ID}`, params: { id: ID, q: 'And on gold?' } });
+    expect(wasOpenedFor(ID, 'And on gold?')).toBe(true);
+  });
+
   it('the same account: handed off', async () => {
     await switched(() => json({ thread_id: ID }), async () => {});
     expect(route.get().path).toBe(`/chat/${ID}`);
@@ -865,6 +903,64 @@ describe('the question in a conversation\u2019s address', () => {
     await visit();
     expect(drawnAtFirst).toBe(false);
     expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    ['signs in there', async () => auth.login('amina@x.org', 'password')],
+    ['signs in there to an account that owes agreement', async () => {
+      agreed.clear();
+      await auth.login('amina@x.org', 'password');
+    }],
+    ['stays signed in, and the conversation is read only then', null],
+  ])('the reader has gone to another page and %s: not sent from there, and once on return', async (_label, signIn) => {
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    agreed.add(`Bearer ${jwtOf('amina')}`);
+    if (!signIn) signedInGuest('amina');
+    replies[READ] = async () => {
+      if (!signIn) await landed;
+      return thread([])();
+    };
+    await show(<Thread />, `/chat/${ID}`, { id: ID, q: ZAKAT });
+    await act(async () => route.go('/about'));
+    if (signIn) await act(signIn);
+    land();
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(routes()).toContain(READ);
+    // An account that owes agreement has its own card, whoever asks nothing.
+    if (card()) await click('terms-agree');
+    await pass(5_000);
+    expect(card()).toBeNull();
+    expect(sent()).toEqual([]);
+
+    await act(async () => route.go({ pathname: '/chat/[id]', params: { id: ID, q: ZAKAT } }));
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(sent()).toHaveLength(1);
+    await act(async () => route.go('/about'));
+    await act(async () => route.go({ pathname: '/chat/[id]', params: { id: ID, q: ZAKAT } }));
+    await pass(5_000);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('let through by home, and left before it was read: not sent from the other page, and once on return', async () => {
+    await fromHome();
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    replies[READ] = async () => {
+      await landed;
+      return thread([])();
+    };
+    await visit();
+    expect(routes()).toContain(READ);
+    await act(async () => route.go('/about'));
+    land();
+    await pass(5_000);
+    expect(sent()).toEqual([]);
+    expect(card()).toBeNull();
+    await visit();
+    // Through home's own check, so with no card, though this guest has not agreed.
+    expect(card()).toBeNull();
+    expect(sent()).toHaveLength(1);
   });
 
   it('a mark counts once: the same address opened again is asked about', async () => {

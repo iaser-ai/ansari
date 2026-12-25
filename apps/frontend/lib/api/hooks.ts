@@ -102,7 +102,11 @@ export function useGetConversation(
   });
 }
 
-type CreateConversationVariables = { data: CreateConversationRequest };
+type CreateConversationVariables = {
+  data: CreateConversationRequest;
+  /** Whom it is made for. For the caller's own callbacks; never sent. */
+  account: string | null;
+};
 
 export function useCreateConversation(
   options?: MutationHookOptions<Conversation, CreateConversationVariables>,

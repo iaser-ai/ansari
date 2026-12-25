@@ -415,8 +415,6 @@ export default function HomeScreen() {
 
   const { readStoredSession, resumeGuest } = useAuth();
   const askedAt = useRef(0);
-  /** Who the question on its way was let through for. */
-  const askedAs = useRef<string | null>(null);
   /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
   const stay = () => {
     setPendingQuestion(null);
@@ -436,7 +434,7 @@ export default function HomeScreen() {
         });
         const question = variables.data.title ?? '';
         const push = () => {
-          if (!isHeld(askedAs.current)) return giveBack(question);
+          if (!isHeld(variables.account)) return giveBack(question);
           // It has been through the gate, so the thread sends it at once.
           openedFor(conversation.id, question);
           router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
@@ -447,7 +445,7 @@ export default function HomeScreen() {
       },
       onError: (_error, variables) => {
         const question = variables.data.title ?? '';
-        if (!isHeld(askedAs.current)) return giveBack(question);
+        if (!isHeld(variables.account)) return giveBack(question);
         stay();
         startFailed(question);
       },
@@ -472,13 +470,13 @@ export default function HomeScreen() {
     // — the composer would drop the keyboard's height at the cut.
     closeKeyboard();
     askedAt.current = Date.now();
-    askedAs.current = accountNow();
     setPendingQuestion(question);
     // The ambient shadow lives on the paper, above the screens, so it
     // has to hear about the exit from here — its fade runs against the
     // glide rather than starting late, at the cut.
     setAskExit(true);
-    createConversation.mutate({ data: { title: question } });
+    // With whom it was let through for: an earlier one may still be on its way.
+    createConversation.mutate({ data: { title: question }, account: accountNow() });
   };
 
   const conclude = (question: string, verdict: Verdict): Verdict => {

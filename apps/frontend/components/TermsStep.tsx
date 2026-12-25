@@ -221,7 +221,8 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
     setBusy(true);
     setProblem(null);
     let met = question.account === null ? await makeGuest(question) : null;
-    // This tap is not that account's agreement: `record` must not run.
+    // This tap is not that account's agreement: `record` must not run. `busy` stays
+    // set: this card has gone with its question, and a next one starts afresh.
     if (met === 'found') return clearTimeout(timer);
     if (!met && isWaiting(question)) met = await record(question, controller.signal);
     clearTimeout(timer);
