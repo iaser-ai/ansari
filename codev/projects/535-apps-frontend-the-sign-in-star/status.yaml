@@ -1,7 +1,7 @@
 id: '535'
 title: apps-frontend-the-sign-in-star
 protocol: aspir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -10,9 +10,9 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T07:26:46.964Z'
-phase_since: '2026-12-25T07:23:20.818Z'
+updated_at: '2026-12-25T07:34:10.518Z'
+phase_since: '2026-12-25T07:34:10.518Z'
