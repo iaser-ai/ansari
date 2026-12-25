@@ -19,3 +19,19 @@
 - Two phases, one per switch, sharing no code. Building waits for the owner's choice and the architect's read of the plan.
 - Tried first: Caddy's `file_server` is not needed, `respond` with a file placeholder gives 503 to every method. expo-router
   goes home on its own at a takeover but accepts a shared conversation's address again once the screen has cleared.
+- The owner ruled on 2026-12-25: only the API's switch reaches the web. The web server's page and its variable are dropped.
+
+## Implement (2026-12-26)
+
+- The web asks app-check with its own timing (`web-schedule.ts`) and shows the phones' screen. No API change.
+- Surprise: when maintenance is answered before the first page is drawn, the router mounts the root layout anew, so the shared
+  address to go back to is kept outside the component.
+- Each new rule was removed once: 15 of 16 changes made a test fail. The one that did not is a second safeguard: the shared
+  address is set anew at each takeover, and it is already dropped after use, which is tested.
+- Real browser (Chrome, production export, the real route run locally with a dummy environment), all as specified: load, open
+  tab, 5 minutes under the screen (4 asks), 10 minutes without it (2 asks), API stopped with the screen up and with it down, a
+  real 429 at load and under the screen, a shared conversation, a conversation address with a question (nothing sent), and a
+  tab hidden while maintenance went on and off. A first run had three failures made by the script, whose jumps of the browser
+  clock fired the check's own 5-second limit; it was corrected and run again.
+- Known limit: while the screen is up the address bar shows `/`. A reload at that moment loses a shared link; waiting or
+  "Try again" does not.
