@@ -25,6 +25,7 @@ import {
   phoneGutter,
   READING_COLUMN,
 } from '@/constants/layout';
+import { FEEDBACK_EMAIL } from '@/constants/legal';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import {
   FEATURED,
@@ -53,8 +54,9 @@ import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { backChevron } from '@/lib/i18n/flip';
 import { pinTextDirection } from '@/lib/pin-direction';
 
-const FEEDBACK_EMAIL = 'feedback@ansari.chat';
-const DOCS_URL = 'https://docs.ansari.chat/';
+// Written once: the text shows the host (`{{docs}}`) and the link opens it (#557).
+const DOCS_HOST = 'docs.askansari.ai';
+const DOCS_URL = `https://${DOCS_HOST}/`;
 const BACKEND_URL = 'https://github.com/ansari-project/ansari-backend';
 const FRONTEND_URL = 'https://github.com/ansari-project/ansari-frontend';
 const PROJECT_URL = 'https://github.com/ansari-project';
@@ -321,7 +323,7 @@ export default function AboutScreen() {
                 <Trans
                   t={t}
                   i18nKey="about:touch"
-                  values={{ email: FEEDBACK_EMAIL }}
+                  values={{ email: FEEDBACK_EMAIL, docs: DOCS_HOST }}
                   components={[
                     <FeedbackLink key="email" />,
                     <InlineLink key="docs" onPress={() => openExternalLink(DOCS_URL)} />,
