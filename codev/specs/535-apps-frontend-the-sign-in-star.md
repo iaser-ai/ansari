@@ -1,0 +1,156 @@
+# Specification: the sign-in started last wins
+
+## Problem Statement
+
+In `apps/frontend`, every way of signing in saves and applies its session whenever its answer arrives. A person who closes the sign-in sheet while one attempt is finishing, and then signs in another way, can end up signed in as the first one. The same family of faults exists between two tabs of one browser, when the device's storage does not answer, and when a request made for one account is sent after the account has changed.
+
+It affects everyone who signs in: email, sign-up, Google and Apple, on the web and on phones. It must be fixed before the web switch (#305) and before testers get a phone build. The security architect reviews the change in full.
+
+## Current State
+
+- `attempts` counts each log-in, sign-up, provider sign-in and log-out as it starts, but only the guest reads it (`guestCheck`). A late email, sign-up or provider answer is applied over a newer session.
+- `inOrder` runs each save and clear of the stored session one at a time, inside one tab. If a storage call never settles, everything after it waits for ever, a log-out included.
+- A log-out waits without a limit for the sign-in service. If the answer never comes, the person stays signed in. If clearing the storage fails, the screen stays signed in too.
+- A tab saves or clears the stored session without looking at whose it is. A refresh, an ended session or a log-out in one tab can replace or remove what another tab signed in to.
+- Posting a provider's token has no limit.
+- Creating a conversation cannot be cancelled; its answer is only ignored.
+- A request takes whatever token is held when it is sent. The recording of an agreement, a question and the deletion of an account belong to one account only by the order of the code.
+- `lib/auth/context.tsx` imports `dropQuestion` from `lib/askGate`, so the session layer depends on a screen's flow.
+- A late success from a closed sign-in card closes a card opened since (left to this issue by #532).
+
+## Desired State
+
+### 1. The last one started wins
+
+1. A log-in, a sign-up, a provider sign-in and a log-out each take the next number of `attempts` when they start. There is no second counter.
+2. A result is applied only if its number is still the latest. This is asked after the sign-in answer (before `/token`), again inside the storage step before saving, and again after the save.
+3. An attempt beaten during its own save is undone in the same step: storage goes back to what it held when the step began. So a losing session is never applied and never left saved. It can be in storage for the length of that one step; an app killed in that moment would restore it.
+4. A beaten attempt ends quietly: its promise resolves, and nothing is shown. An attempt that failed for its own reason still rejects.
+5. If the last attempt started fails, an earlier one it beat does not come back. Whoever was signed in stays so.
+6. The automatic resume of a stored guest takes no number, and never wins over an attempt a person started (`guestCheck`, unchanged).
+7. With nothing else started, a session still lands after the sheet is closed, as #466 decided. A late success from a closed card does not close a card opened since.
+
+### 2. Saving and applying are one step
+
+1. The check, the save and the change on screen happen in one step of `inOrder`, for every way of signing in. No network request runs inside a step.
+2. A refreshed JWT is used, and saved, only if the session held is still the one it was refreshed for. If it cannot be saved it is still used in memory: the stored copy is the same session with an older JWT.
+3. A log-out, an ended session and a deleted account sign the screen out even when the storage cannot be cleared. This tab then never picks that stored session up again; a restart could, and apps/auth refuses it if the sign-out reached the server.
+
+### 3. Storage that does not answer
+
+**The rule: a step is given up 15 seconds after it starts, and the queue goes on.**
+
+- The caller gets the existing storage error. A sign-in is not applied; a log-out signs the screen out all the same.
+- A given-up step starts no further write.
+- A write already begun cannot be cancelled. When it completes late, one more step puts storage right: it saves the session held, or, with nobody signed in, clears what the late write left.
+- 15 seconds, because a guest's own 10-second wait must end first (a case #484 tests).
+- At launch, storage that does not answer opens the app signed out after the limit, as storage that cannot be read does today. Nothing is cleared.
+
+### 4. Limits on requests
+
+- **Posting a provider's token: 60 seconds in all**, on the web and on phones: the post, `/token` and the save together. At the limit the promise rejects with the existing "couldn't reach" text, which frees the sheet, and the requests are aborted. The abort is final: an answer, or a save that completes, after it is never applied.
+- **Log-out: 5 seconds** for the sign-in service, then the request is aborted and the device is signed out either way. The session on the server then stays valid until it expires, unless the request had reached it. No token for it is kept on this device beyond section 2.3.
+
+### 5. Several tabs of one browser
+
+"The same session" means the same session token.
+
+1. A **refresh** saves only if the stored session is still the one refreshed. Otherwise the new JWT lives in this tab's memory only.
+2. A **log-out**, an **ended session** and a **deletion** clear storage only if the stored session is the one that ended. This tab is signed out either way.
+3. A **sign-in** a person makes replaces whatever is stored: it is the newest choice in this browser. Other tabs keep the session they hold until they are reloaded.
+4. A guest never replaces a stored session (#484). A guest whose own session died takes a stored session only if it belongs to the same account; otherwise the tab stays signed out until its user asks something.
+5. Reading and writing are one step across tabs, by a lock shared between them (Web Locks). Tabs do not follow storage events: that would sign a tab in or out as something its user did not choose there.
+6. Without Web Locks (Safari before 15.4, or a plain-http page that is not localhost) the checks above still run, but two tabs acting in the same instant can still cross.
+7. A tab still running an older version of the app has none of this until it is reloaded.
+
+So a tab may hold a session that differs from the stored one, but only because another tab stored it.
+
+### 6. Requests belong to an account
+
+1. A request may name the account it is for. If the token held belongs to another account, it is not sent and fails.
+2. Every `apiFetch` request carries the token read when it was made, by value, and its one retry after a 401 carries the refreshed token that was checked.
+3. These name their account: reading and recording the agreement, creating a conversation, sending a question. The deletion of an account carries the JWT minted for it, by value.
+4. An account that cannot be read from its token matches only a token that cannot be read either.
+5. Creating a conversation takes an abort signal. Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
+
+### 7. The session layer knows no screen
+
+`auth-bridge` gains one notice, "who is signed in is changing": `leaving` when a log-out starts, `changed` when a different session or nobody is put in place. The gate subscribes and drops its waiting question on `leaving`. Nothing under `lib/auth/` imports `lib/askGate`.
+
+### 8. What a dropped guest leaves behind
+
+- **On the device:** its credentials are kept, as the device's one guest. The next question asked with nobody signed in signs in to that guest instead of making another account. They are deleted, as today, only when apps/auth refuses them. No session of it is kept.
+- **On the server:** the empty account stays, and is the one reused. The unheld session expires.
+- Deleting the credentials was rejected: each drop would then lead to one more unused account.
+
+## Success Criteria
+
+- [ ] Each earlier way of signing in (email, sign-up, Google, Apple) against each later one and a log-out, with the earlier one held at its answer, at `/token` and at its save: the last one started stays, and storage and screen agree.
+- [ ] The same with a log-out between two sign-ins.
+- [ ] A stored guest being signed back in never wins over any of them.
+- [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that does not change who a restart would sign in.
+- [ ] A log-out whose request never settles signs the device out after 5 seconds.
+- [ ] A provider post, `/token` or save that never settles frees the sheet at 60 seconds, and a later answer is not applied.
+- [ ] Two tabs over one storage: a log-out, a refresh and an ended session in one do not change what the other holds or what is stored, unless it was the same session.
+- [ ] An agreement, a new conversation, a question or a deletion is never sent with another account's token.
+- [ ] A conversation being made is aborted on a log-out, a change of account and a takeover.
+- [ ] A test fails if `lib/auth/` comes to import the gate.
+- [ ] #484's guest cases and #532's sheet cases pass unedited.
+
+## Constraints
+
+- `useAuth()` keeps `status`, `session`, `isGuest`, `logout`, `loginAsGuest`, `resumeGuest`, `resuming` and `readStoredSession` as they are. A refresh keeps `session.sessionToken`, on which the terms card is keyed.
+- One counter (`attempts`) and one queue (`inOrder`).
+- The app only: no change to `apps/auth` or `apps/api`, no new interface text, no new dependency.
+- Tokens are never logged.
+- The security architect reviews in full before the merge.
+
+## Assumptions
+
+- `localStorage` answers at once, so on the web only waiting for the lock can be slow, and that wait can be cancelled. A late write is a phone's case.
+- #484, #532 and #530 are merged, and no other open pull request changes these files.
+
+## Solution Approaches
+
+### Approach 1: extend the one counter and the one queue (recommended)
+
+Give every attempt the check the guest already has, bound each step, and take a shared lock inside it. Small, and built on what #484's tests already hold. Risk: medium, all of it in one file that every sign-in uses.
+
+### Approach 2: follow storage events between tabs
+
+Each tab would take on what another stores. It needs no lock, but it changes who a tab is signed in as without its user, and an event arrives after the write, so it does not close the gap.
+
+### Approach 3: a state machine for the session
+
+Clearer in principle, but it rewrites the guest's part, which must keep its tests unedited.
+
+## Open Questions
+
+- **Critical, Important:** none.
+- **Nice-to-know:** whether a beaten attempt should also end its session on the server. Not done: no device holds its token, and it expires.
+
+## Test Scenarios
+
+1. The matrix of the first two criteria, with storage and screen compared after each.
+2. The last attempt fails after beating an earlier one: the earlier one is not applied.
+3. A save, a clear and a read that never settle; a save and a clear that complete after they were given up on, with somebody else signed in since and with nobody.
+4. A clear that fails: signed out on screen, and the next question does not sign that session back in.
+5. Two tabs as two copies of the app over one `localStorage` and one lock, with and without the lock.
+6. A request naming account A while B is held is not sent; a 401 retry carries the checked token.
+7. A log-out drops the waiting question through the notice.
+8. **On staging after the merge:** email log-in, log-out, a returning guest, Google and Apple, and two tabs.
+
+## Risks and Mitigation
+
+| Risk | Probability | Impact | Mitigation |
+|------|-------------|--------|------------|
+| A slow phone takes over 15 s to save | Low | Sign-in shows the storage error | The late write is put right, and trying again works |
+| The limit ends a sign-in the server accepted | Low | The person signs in again | Existing text says so; the session expires |
+| Another tab holds the lock | Low | A step waits | A step holds it only for storage, and waiting ends at the limit |
+| Tests pass over doubles and the browser differs | Medium | Tabs cross in production | Two real tabs are tried before the merge, and again on staging |
+
+## References
+
+- Issue #535 and its comments; #466, #484, #530, #532; #264 (tokens in web storage).
+- Section 3 of the #532 plan, the earlier design.
+- `codev/resources/arch.md`: the agreement step; Google and Apple in the app.
