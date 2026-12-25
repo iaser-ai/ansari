@@ -1,0 +1,26 @@
+id: '30'
+title: extend-executor-pattern-to-sha
+protocol: air
+phase: pr
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+    requested_at: '2026-12-25T06:12:09.319Z'
+    reviewers: >-
+      0 of 3 reviewers ran; gemini skipped: no review on file; codex skipped: no review on file; claude skipped: no
+      review on file
+    pr: 561
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T06:01:19.939Z'
+updated_at: '2026-12-25T06:12:10.038Z'
+phase_since: '2026-12-25T06:11:30.743Z'
+pr_history:
+  - phase: pr
+    pr_number: 561
+    branch: builder/air-30
+    created_at: '2026-12-25T06:12:03.444Z'
+pr_ready_for_human: true
