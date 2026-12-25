@@ -1,18 +1,36 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: phone_javascript
+    title: JavaScript errors on iOS and Android
+    status: in_progress
+  - id: shared_scrub
+    title: 'The shared scrub for native events: names, marker, frames, no device model'
+    status: pending
+  - id: native_start
+    title: 'Native start: the config plugin, the switches, the old app''s files'
+    status: pending
+  - id: native_scrub
+    title: Native scrub in Swift and Kotlin, held equal to the JavaScript one
+    status: pending
+  - id: uploads
+    title: Source maps, symbols and the upload token
+    status: pending
+  - id: phone_proof
+    title: Proof on Simulator and emulator, and documents
+    status: pending
+current_plan_phase: phone_javascript
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-25T07:47:10.596Z'
-phase_since: '2026-12-25T07:35:23.561Z'
+updated_at: '2026-12-25T07:53:45.601Z'
+phase_since: '2026-12-25T07:53:45.601Z'
