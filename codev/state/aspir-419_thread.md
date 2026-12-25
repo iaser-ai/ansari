@@ -54,3 +54,4 @@
   home, in Chrome and Safari. I first "fixed" that from reading the code; the browser's own history list showed there was nothing to
   fix, and the change was taken out.
 - The release documents have their owner's wording: staging runs the runbook's step 15 before step 14.
+- Second round of reviews: all three approve. Next is the `pr` gate.

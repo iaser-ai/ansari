@@ -327,7 +327,8 @@ background, with no token and a 5 second limit (`lib/app-check/`).
   shown again, every 5 minutes while visible, and every 60 to 90 seconds under
   the screen. A hidden tab does not ask. Automatic asks are at least a minute
   apart, so a tab shown again within a minute of its last ask does not ask, and
-  its timer starts over (5 minutes, or 60 to 90 seconds under the screen): requests without a token share one allowance per address at the API,
+  its timer starts over (5 minutes, or 60 to 90 seconds under the screen). The
+  reason: requests without a token share one allowance per address at the API,
   with sign-in and registration.
 - **A failed check changes nothing**, a 429 included. So a page opened while the
   API is down shows the app, with failing requests: turn maintenance on before

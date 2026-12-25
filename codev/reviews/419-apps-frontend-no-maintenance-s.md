@@ -108,6 +108,19 @@ No review ran per implementation phase, which is the protocol's default. Every a
 - **Concern**: a comment in `apps/api/tests/cutover-docs.test.ts` is out of date for staging → **N/A**: outside this project's
   files, named under Follow-up Items
 
+### Review Phase (Round 2)
+
+#### Gemini (APPROVE)
+- No concerns raised
+
+#### Codex (APPROVE)
+- No concerns raised
+
+#### Claude (APPROVE)
+- **Concern**: a long line in the README that joins two unrelated clauses → **Addressed**
+- **Concern**: comments and formatting in `AppCheckGate.tsx`, `check.ts`, `state.ts` and `lib/share-link*` → **Rebutted**: matters of
+  taste with no effect, not worth changing files whose security read is already under way
+
 ### Architect's Review
 
 - **Home showed for a moment before a conversation came back** → **Addressed**, see "How It Was Checked"
