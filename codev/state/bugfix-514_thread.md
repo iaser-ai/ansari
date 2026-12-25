@@ -1,0 +1,35 @@
+# bugfix-514 thread
+
+## Investigate (2026-12-25): the failures are real, the leak is not
+
+No code changed. Full `apps/api` suite on the branch base (2228 tests, 5 skipped),
+vitest 5.1.1. `ENVIRONMENT=development` was in `apps/api/.env` throughout.
+"Shuffled" means shuffled file order.
+
+| Shell environment | Order | Failed |
+|---|---|---|
+| nothing exported | default | 214, 215 |
+| nothing exported | shuffled (seeds 514, 514, 99) | 240, 214, 214 |
+| `.env.ci` exported | default | 0 |
+| `.env.ci` exported | shuffled (seeds 514, 99) | 0, 0 |
+| `.env.ci` without `ENVIRONMENT` | default, shuffled (99) | 214, 214 |
+
+**Cause:** vitest does not load `.env` into `process.env`, so `ENVIRONMENT` in that
+file never reaches the tests. 18 files need the variables and do not set them.
+Unsetting `ENVIRONMENT` alone gives the same 214 failures in the same 18 files.
+`apps/api/AGENTS.md` already says to export `.env.ci` first, as CI does.
+
+**No file poisons another:** `isolate` is `true` by default. 17 of the 18 files,
+each run alone, fail exactly as many tests as in the full run (the 18th,
+`tests/cors/cors.test.ts`, was not run alone). The direct assignments are in files
+that set the value for themselves.
+
+**Not reproduced:** the two `apps/auth` `service-verify.test.ts` failures. That file
+passes 86/86 with nothing exported, with `.env.ci`, and with it minus `ENVIRONMENT`.
+
+**Intermittent, cause not found:** `apps/api/tests/auth/layer.test.ts` accounts for the
+runs above 214 (26 failures once, 1 once; 503 or 401 where 200 was expected). Both
+were in runs sharing the machine with two other suites. Seed 514 failed once and
+passed once, so it is not file order alone.
+
+Waiting for the architect's decision on what, if anything, to change.
