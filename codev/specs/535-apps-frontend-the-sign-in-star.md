@@ -40,7 +40,7 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 2. A refreshed JWT is used, and saved, only if the session held is still the one it was refreshed for. If it cannot be saved it is still used in memory.
 3. A log-out, an ended session and a deleted account sign the screen out at once. Clearing storage follows as its own step, and the screen does not wait for it.
 4. If that clearing fails, this tab treats the stored session as absent from then on: it is not picked up again, by a question or by a guest, and the next sign-in or guest may replace it.
-5. **A record is whole or it is nothing.** The three stored parts are checked against each other when read. Parts of two sessions read as "no session", never as a session. Records saved before this change have no check and are read as today.
+5. **A record is whole or it is nothing.** The three stored parts are checked against each other when read. Parts of two sessions read as "no session", never as a session. Records saved before this change have no check and are read as today. Tokens with no name part at all read as no session.
 
 ### 3. Storage that does not answer
 
@@ -72,7 +72,7 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 4. A guest never replaces a stored session (#484). A guest whose own session died takes a stored session only if it belongs to the same account; otherwise the tab stays signed out until its user asks something.
 5. **Reading the stored session never clears it.** An empty or partial read answers "none" and removes nothing. The one exception is the upgrade from the old sign-in: when the old refresh token is present and there is no apps/auth session, the session's four keys are deleted, as today. Any other leftover part stays, unread, until the next save or log-out.
 6. Reading and writing are one step across tabs, by a lock shared between them (Web Locks).
-7. **A log-out reaches the other tabs.** When a session is logged out, deleted or found dead in one tab, that tab leaves a notice in the browser's storage, naming the session by a hash and never by its token. A tab that holds that same session signs itself out, on hearing the notice or on coming back to the front. A tab that holds any other session does nothing.
+7. **A log-out reaches the other tabs.** When a session is logged out, deleted or found dead in one tab, that tab leaves a notice in the browser's storage, naming the session by a hash and never by its token. The last few are kept, so one does not hide another. A tab that holds that same session signs itself out, on hearing the notice or on coming back to the front. A tab that holds any other session does nothing.
    - A notice only ever signs out. No tab takes a session on, or changes account, because of what another tab stored.
    - It takes no number: it is not something this tab's user started, so a sign-in in flight here goes on.
    - A guest's session found dead in another tab is brought back here as if this tab had found it dead (#484). One that was logged out is not.
@@ -90,7 +90,7 @@ So a tab may hold a session that differs from the stored one, but only because a
 4. A token whose account cannot be read matches nothing but the identical token, by value.
    A retry after a 401 stays as strict as today: never when either token cannot be read. With nobody signed in, a request that names an account is not sent.
 5. **A deletion belongs to the account that confirmed it**, from the tap to the end, Apple's part and a retry included. If another session is held by then, nothing is disconnected or deleted.
-6. A request that is not sent shows what its failure shows today: the question goes back to the composer (a new conversation), the thread offers to send it again (a follow-up), the card says it was not recorded (an agreement), the page says the session has ended (a deletion).
+6. A request that is not sent shows what its failure shows today: the question goes back to the composer (a new conversation), the thread offers to send it again (a follow-up), the card says it was not recorded (an agreement), the page says the session has ended or that nothing was sent (a deletion).
 7. Creating a conversation takes an abort signal. This builds on what home already has (`stillAsked`, and its takeover listener from #530). Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
 
 ### 7. The session layer knows no screen
