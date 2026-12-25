@@ -35,7 +35,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T08:27:02.878Z'
+updated_at: '2026-12-25T08:27:46.364Z'
 phase_since: '2026-12-25T08:27:02.878Z'
 context_refreshes:
   - boundary: plan-phase:last_started_wins
@@ -52,3 +52,4 @@ context_refreshes:
     acknowledged_at: '2026-12-25T08:22:54.979Z'
   - boundary: plan-phase:change_notice
     offered_at: '2026-12-25T08:27:02.831Z'
+    acknowledged_at: '2026-12-25T08:27:46.318Z'
