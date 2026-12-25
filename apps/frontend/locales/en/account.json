@@ -23,6 +23,13 @@
   "notConfirmed": "We couldn't confirm the deletion. If this device has been signed out, your account is gone; otherwise try again.",
   "signedInAs": "Signed in as {{name}}.",
   "signInToDelete": "Sign in to the account you want to delete. A guest session has no account to delete.",
+  "termsAgree": "I agree",
+  "termsError": "We could not record your agreement. Please try again.",
+  "termsNotNow": "Not now",
+  "termsNotRecorded": "We could not record your agreement. We will ask you again later.",
+  "termsQuestions": "Questions? Email <0>{{email}}</0>",
+  "termsSentence": "By tapping \"I agree\", you confirm you are 18 or older and that you have read and agree to the Ansari <0>Terms of Service</0> and <1>Privacy Policy</1>.",
+  "termsTitle": "One quick thing",
   "whatIsDeleted": "Deleting your account removes it and every question you have asked, with its answers. It cannot be undone, and you will be signed out on every device.",
   "yourAccount": "your account"
 }

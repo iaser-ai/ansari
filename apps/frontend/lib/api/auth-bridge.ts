@@ -27,6 +27,12 @@ export async function getAccessToken(): Promise<string | null> {
   return _tokenGetter();
 }
 
+/** The token a request sent now would carry, or null with nobody signed in. */
+export function accessTokenNow(): string | null {
+  const token = _tokenGetter?.();
+  return typeof token === 'string' ? token : null;
+}
+
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   _unauthorizedHandler = handler;
 }

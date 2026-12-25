@@ -19,6 +19,7 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useScheme } from '@/hooks/useScheme';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_OUT } from '@/constants/motion';
@@ -79,7 +80,7 @@ export const unavailableCopy = (provider: ProviderName) =>
  * is Google's window on the web, before any credential; `google` there is a
  * credential being posted.
  */
-type Busy = null | 'email' | 'guest' | 'google-waiting' | ProviderName;
+type Busy = null | 'email' | 'google-waiting' | ProviderName;
 
 const WEB = Platform.OS === 'web';
 /** Between the card's rows: Google's and Apple's buttons as much as the fields. */
@@ -273,7 +274,8 @@ export function AuthSheet() {
   const t = useT();
   const mode = useAuthSheet();
   const open = mode !== null;
-  const { login, register, loginAsGuest, submitProviderToken } = useAuth();
+  const faceEnter = useEntrance(FACE_ENTER);
+  const { login, register, submitProviderToken } = useAuth();
   const ids: ProviderIds = providerIds();
   const offered = offeredProviders(ids, { os: Platform.OS, protocol: pageProtocol() });
 
@@ -511,23 +513,6 @@ export function AuthSheet() {
     router.push('/forgot-password');
   };
 
-  // Continue as guest — reuses this device's guest account if it has
-  // one, else registers a fresh throwaway.
-  const continueAsGuest = async () => {
-    if (busyRef.current) return;
-    setError(null);
-    const started = generation.current;
-    begin('guest');
-    try {
-      await loginAsGuest();
-      closeAuthSheet();
-    } catch (e) {
-      if (started !== generation.current) return;
-      setError(authErrorText(e, t('auth:guestFailed')));
-      setBusy(null);
-    }
-  };
-
   const locked = busy !== null;
 
   const title = isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
@@ -538,7 +523,7 @@ export function AuthSheet() {
         <AnsariMarkBrass height={30} />
         <Animated.Text
           key={shown}
-          entering={FACE_ENTER}
+          entering={faceEnter}
           {...heading(2)}
           style={[styles.title, { color: colors.strongForeground }]}
         >
@@ -632,6 +617,7 @@ export function AuthSheet() {
       accessibilityViewIsModal
       accessibilityLabel={title}
       fitToShell
+      aboveCover
       header={header}
     >
       <ScrollView
@@ -683,7 +669,7 @@ export function AuthSheet() {
         )}
 
         {isRegister && (
-          <Animated.View entering={FACE_ENTER} style={styles.nameRow}>
+          <Animated.View entering={faceEnter} style={styles.nameRow}>
             <View style={styles.nameField}>
               <Field
                 label={t('auth:firstName')}
@@ -806,35 +792,6 @@ export function AuthSheet() {
                     style={{
                       color: colors.foreground,
                       fontFamily: fonts.bodySemiBold,
-                    }}
-                  />,
-                ]}
-              />
-            </Text>
-          </PressableScale>
-          <PressableScale
-            onPress={continueAsGuest}
-            disabled={locked}
-            accessibilityRole="button"
-            testID="auth-guest"
-            style={(state) => [
-              styles.footerLink,
-              { opacity: locked ? 0.6 : state.pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text
-              style={[styles.footerText, { color: colors.mutedForeground }]}
-            >
-              <Trans
-                t={t}
-                i18nKey="auth:orContinueAsGuest"
-                components={[
-                  <Text
-                    key="guest"
-                    style={{
-                      color: colors.foreground,
-                      fontFamily: fonts.bodyMedium,
-                      textDecorationLine: 'underline',
                     }}
                   />,
                 ]}

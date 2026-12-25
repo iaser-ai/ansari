@@ -241,6 +241,27 @@
   "account:signedInAs": {
     "source": "draft"
   },
+  "account:termsAgree": {
+    "source": "draft"
+  },
+  "account:termsError": {
+    "source": "draft"
+  },
+  "account:termsNotNow": {
+    "source": "draft"
+  },
+  "account:termsNotRecorded": {
+    "source": "draft"
+  },
+  "account:termsQuestions": {
+    "source": "draft"
+  },
+  "account:termsSentence": {
+    "source": "draft"
+  },
+  "account:termsTitle": {
+    "source": "draft"
+  },
   "account:whatIsDeleted": {
     "source": "draft"
   },
@@ -532,9 +553,6 @@
     "ref": "login.forgotMessage",
     "value": "Beritahu kami alamat email Anda dan kami akan mengirimkan tautan reset kata sandi yang akan memungkinkan Anda memilih yang baru."
   },
-  "auth:guestFailed": {
-    "source": "draft"
-  },
   "auth:lastName": {
     "source": "legacy",
     "ref": "register.lastName",
@@ -548,10 +566,6 @@
   },
   "auth:newPassword": {
     "source": "draft"
-  },
-  "auth:orContinueAsGuest": {
-    "source": "draft",
-    "note": "joined from login.guestLogin: write the joining words"
   },
   "auth:orContinueWithEmail": {
     "source": "draft"
@@ -735,6 +749,9 @@
     "source": "draft"
   },
   "chat:loadRetry": {
+    "source": "draft"
+  },
+  "chat:logInToSee": {
     "source": "draft"
   },
   "chat:notDelivered": {

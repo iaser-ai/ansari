@@ -11,7 +11,11 @@ import { Platform } from 'react-native';
  * broken —
  *
  *   1. focus moves *into* the overlay when it opens, so the next Tab is
- *      inside it rather than back at the top of the document;
+ *      inside it rather than back at the top of the document. It lands
+ *      on the first control, or on the box itself with `land: 'box'`:
+ *      that is for an overlay nobody opened, such as the agreement step
+ *      on a first visit, where a ring around its first link would say
+ *      the reader had chosen it. Such a box needs a role and a name;
  *   2. Tab and Shift-Tab cycle within it, so a reader cannot walk out
  *      into a page they can no longer see;
  *   3. Escape closes it, because that is the one key everyone tries;
@@ -64,6 +68,7 @@ function focusables(container: HTMLElement): HTMLElement[] {
 export function useOverlayFocus(
   open: boolean,
   onClose: () => void,
+  { land = 'control' }: { land?: 'control' | 'box' } = {},
 ): string | undefined {
   const key = useId();
   const id =
@@ -95,11 +100,14 @@ export function useOverlayFocus(
         const box = container();
         if (!box) return;
         const first = focusables(box)[0];
-        if (first) {
+        if (land === 'box') {
+          // The app's own `:focus-visible` ring (_layout.tsx) is `!important`.
+          box.style.setProperty('outline', 'none', 'important');
+        } else if (first) {
           first.focus();
           return;
         }
-        // Nothing to land on — a sheet of plain text. The box itself
+        // Asked to, or nothing to land on — a sheet of plain text. The box itself
         // takes the focus so the reader is at least inside it, and the
         // trap below has something to hold.
         box.tabIndex = -1;
@@ -131,11 +139,11 @@ export function useOverlayFocus(
       const inside = active !== null && box.contains(active);
 
       if (event.shiftKey) {
-        if (!inside || active === first) {
+        if (!inside || active === first || active === box) {
           event.preventDefault();
           last.focus();
         }
-      } else if (!inside || active === last) {
+      } else if (!inside || active === last || active === box) {
         event.preventDefault();
         first.focus();
       }
@@ -154,7 +162,7 @@ export function useOverlayFocus(
       // sheet is sometimes inside the thing the sheet just changed.
       if (returnTo && document.contains(returnTo)) returnTo.focus();
     };
-  }, [id, open]);
+  }, [id, open, land]);
 
   return id;
 }

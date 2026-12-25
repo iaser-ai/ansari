@@ -7,6 +7,7 @@
   "latest": "Najnovije",
   "loadFailed": "Ovaj razgovor se nije učitao. Provjerite vezu.",
   "loadRetry": "Pokušaj ponovo učitati ovaj razgovor",
+  "logInToSee": "Prijavite se da vidite ovaj razgovor",
   "notDelivered": "„{{question}}“ nije isporučeno. Provjerite vezu, pa pokušajte ponovo.",
   "notDeliveredTitle": "Odgovor nije isporučen",
   "pageTitle": "{{title}} · Ansari",

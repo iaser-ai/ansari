@@ -18,6 +18,7 @@ vi.mock('react-native-reanimated', async () => {
     default: { View, Text },
     FadeIn: chain(),
     ReduceMotion: { System: 'system' },
+    useReducedMotion: () => false,
     Easing: { bezier: () => () => 0 },
     cubicBezier: () => 'ease-out',
     useAnimatedStyle: (fn: () => object) => fn(),
@@ -76,7 +77,6 @@ vi.mock('@/components/Sheet', () => ({
 const auth = vi.hoisted(() => ({
   login: vi.fn(async () => {}),
   register: vi.fn(async () => {}),
-  loginAsGuest: vi.fn(async () => {}),
   submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }));
@@ -153,7 +153,7 @@ const note = () => screen.queryByTestId('auth-provider-note')?.textContent ?? nu
 
 /** Every control other than the providers and Close. */
 function otherControls(): HTMLElement[] {
-  return ['auth-submit', 'auth-guest', 'auth-switch', 'auth-forgot-password'].map((id) =>
+  return ['auth-submit', 'auth-switch', 'auth-forgot-password'].map((id) =>
     screen.getByTestId(id),
   );
 }
@@ -389,11 +389,9 @@ describe('the busy state', () => {
     expect(isDisabled(screen.getByLabelText('Close'))).toBe(false);
 
     fireEvent.click(screen.getByTestId('auth-apple'));
-    fireEvent.click(screen.getByTestId('auth-guest'));
     fireEvent.click(screen.getByTestId('auth-submit'));
     act(() => gis.props?.onCredential({ token: 'g', nonce: 'm'.repeat(64) }));
     expect(apple.startAppleSignIn).toHaveBeenCalledTimes(1);
-    expect(auth.loginAsGuest).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
     expect(auth.submitProviderToken).not.toHaveBeenCalled();
 
@@ -649,9 +647,7 @@ describe('waiting for a provider window on the web (#532)', () => {
       expectLocked();
       pressEmail();
       fireEvent.click(screen.getByTestId('auth-apple'));
-      fireEvent.click(screen.getByTestId('auth-guest'));
       expect(auth.login).not.toHaveBeenCalled();
-      expect(auth.loginAsGuest).not.toHaveBeenCalled();
       expect(apple.startAppleSignIn).not.toHaveBeenCalled();
       expect(auth.submitProviderToken).not.toHaveBeenCalled();
     });
@@ -766,15 +762,10 @@ describe('waiting for a provider window on the web (#532)', () => {
       expect(auth.submitProviderToken).toHaveBeenCalledTimes(1);
     });
 
-    it('a late credential is dropped while guest or Apple is in flight', async () => {
-      const guest = deferred<void>();
-      auth.loginAsGuest.mockReturnValueOnce(guest.promise);
+    it('a late credential is dropped while Apple is in flight', async () => {
       raise();
       startGoogle();
       endGoogle('returned');
-      fireEvent.click(screen.getByTestId('auth-guest'));
-      act(() => gis.props?.onCredential(credential));
-      await act(async () => guest.reject(new Error('no')));
       const window = deferred<unknown>();
       apple.startAppleSignIn.mockReturnValueOnce(window.promise);
       fireEvent.click(screen.getByTestId('auth-apple'));
@@ -919,16 +910,12 @@ describe('waiting for a provider window on the web (#532)', () => {
   });
 
   describe('a late failure from a card that was closed', () => {
-    it.each([['email'], ['guest']] as const)('%s: it neither unlocks nor marks the reopened card', async (kind) => {
+    it('email: it neither unlocks nor marks the reopened card', async () => {
       const pending = deferred<void>();
-      (kind === 'email' ? auth.login : auth.loginAsGuest).mockReturnValueOnce(pending.promise);
+      auth.login.mockReturnValueOnce(pending.promise);
       raise();
-      if (kind === 'email') {
-        typeEmail();
-        pressEmail();
-      } else {
-        fireEvent.click(screen.getByTestId('auth-guest'));
-      }
+      typeEmail();
+      pressEmail();
       fireEvent.click(screen.getByLabelText('Close'));
       act(() => openAuthSheet('login'));
       startGoogle();

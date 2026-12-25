@@ -39,6 +39,7 @@ vi.mock("react-native-reanimated", async () => {
     default: { View, Text },
     FadeIn: chain(),
     ReduceMotion: { System: "system" },
+    useReducedMotion: () => false,
     Easing: { bezier: () => () => 0 },
     cubicBezier: () => "ease-out",
     useAnimatedStyle: (fn: () => object) => fn(),

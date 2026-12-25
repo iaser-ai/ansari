@@ -16,7 +16,9 @@ import { LanguageSheet } from '@/components/LanguageSheet';
 import { PaperBackground } from '@/components/PaperBackground';
 import { Sidebar } from '@/components/Sidebar';
 import { SidebarDrawer } from '@/components/SidebarDrawer';
+import { TermsStepHost } from '@/components/TermsStep';
 import { ToastStack } from '@/components/ToastStack';
+import { UnderCover } from '@/components/UnderCover';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { useLanguageBoot } from '@/hooks/useLanguageBoot';
 import { useLanguage } from '@/lib/i18n';
@@ -257,11 +259,11 @@ function AppFrame({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Holds the first frame while the persisted session is still being
- * restored, so no screen (and none of its data queries) mounts before
- * the transport knows whether it has a token. Ansari works signed-out —
- * `apps/api` serves guest and anonymous threads — so there is no forced
- * redirect: signing in is an optional add-on reached from the rail. A
+ * Holds the first frame while the device's storage is read for a saved
+ * session, so no screen (and none of its data queries) mounts before the
+ * transport knows whether it has a token. It never waits for the network.
+ * Signed out is a state the app can stay in (#484): every screen draws
+ * without a session and asks for nothing that needs one. A
  * public page (a shared thread, a password reset) is let through: it
  * needs no token at all.
  */
@@ -355,16 +357,21 @@ export default function RootLayout() {
               attach + 401 refresh) for both `custom-fetch` and the SSE
               path. Inside the query client because a principal change
               clears its cache. */}
-          <RouteAuthProvider>
+          <AuthProvider>
             <GestureHandlerRootView {...rootLocale}>
               <KeyboardProvider>
                 <WebManners />
                 <NativeChrome />
-                <AuthGate>
-                  <AppFrame>
-                    <RootLayoutNav />
-                  </AppFrame>
-                </AuthGate>
+                <UnderCover>
+                  <AuthGate>
+                    <AppFrame>
+                      <RootLayoutNav />
+                    </AppFrame>
+                  </AuthGate>
+                </UnderCover>
+                {/* Agreement to the terms (#484): over the whole app, and
+                    under the notices. */}
+                <TermsStepHost />
                 {/* Mounted once, over every screen and every piece of
                     floating chrome: a notice belongs to the app, not to
                     the page that happened to raise it. */}
@@ -382,25 +389,10 @@ export default function RootLayout() {
                 <LanguageSheet />
               </KeyboardProvider>
             </GestureHandlerRootView>
-          </RouteAuthProvider>
+          </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
-  );
-}
-
-
-/**
- * `AuthProvider`, told whether the current route is a public page. The
- * route is read here, not in `RootLayout`, so a navigation re-renders this
- * one component rather than the whole provider tree it wraps.
- */
-function RouteAuthProvider({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
-  return (
-    <AuthProvider deferGuest={isPublicPath(path)}>
-      {children}
-    </AuthProvider>
   );
 }
 

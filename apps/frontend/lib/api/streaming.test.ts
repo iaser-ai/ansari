@@ -65,6 +65,8 @@ function bufferedResponse(text: string) {
 
 const textFrame = (s: string) =>
   `data: ${JSON.stringify({ type: 'text', content: s })}\n\n`;
+/** A token of an account; `turn` tells one refresh's from the next. */
+const jwtOf = (account: string, turn = 0) => `h.${btoa(JSON.stringify({ sub: account, turn }))}.s`;
 const DONE = 'data: {"type":"done"}\n\n';
 
 const mockFetch = expoFetch as unknown as ReturnType<typeof vi.fn>;
@@ -159,7 +161,8 @@ describe('streamChat — incremental progress + empty-answer guard', () => {
 describe('streamChat — bearer transport, no cookies', () => {
   it('sends credentials: omit and the bearer, on the first request and the retry', async () => {
     const auth = await import('@/lib/api/auth-bridge');
-    vi.mocked(auth.handleUnauthorized).mockResolvedValueOnce('fresh');
+    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(jwtOf('amina'));
+    vi.mocked(auth.handleUnauthorized).mockResolvedValueOnce(jwtOf('amina', 1));
     mockFetch
       .mockResolvedValueOnce({ status: 401, ok: false })
       .mockResolvedValueOnce(streamingResponse(SSE));
@@ -168,7 +171,37 @@ describe('streamChat — bearer transport, no cookies', () => {
     for (const [, init] of mockFetch.mock.calls) {
       expect(init.credentials).toBe('omit');
     }
-    expect(mockFetch.mock.calls[0]![1].headers.authorization).toBe('Bearer tok');
-    expect(mockFetch.mock.calls[1]![1].headers.authorization).toBe('Bearer fresh');
+    expect(mockFetch.mock.calls[0]![1].headers.authorization).toBe(`Bearer ${jwtOf('amina')}`);
+    expect(mockFetch.mock.calls[1]![1].headers.authorization).toBe(`Bearer ${jwtOf('amina', 1)}`);
+  });
+});
+
+describe('streamChat: a 401 once the account may have changed', () => {
+  const send = async (sent: string, refreshed: string | null) => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(sent);
+    vi.mocked(auth.handleUnauthorized).mockReset().mockResolvedValueOnce(refreshed);
+    mockFetch.mockResolvedValue({ status: 401, ok: false });
+    const error = await streamChat({ baseUrl: 'https://x', threadId: 't', message: 'a private question' }).catch(
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(auth.handleUnauthorized).toHaveBeenCalledTimes(1);
+    return mockFetch.mock.calls.filter(([, init]) => init.body.includes('a private question')).length;
+  };
+
+  it('the same account: the message goes once more, and only once', async () => {
+    expect(await send(jwtOf('amina'), jwtOf('amina', 1))).toBe(2);
+  });
+
+  it.each([
+    ['another account', jwtOf('amina'), jwtOf('bilal')],
+    ['a token of its own that cannot be read', 'opaque', jwtOf('amina')],
+    ['a fresh token that cannot be read', jwtOf('amina'), 'opaque'],
+    ['two that cannot be read, though they are alike', 'opaque', 'opaque'],
+    ['no fresh token', jwtOf('amina'), null],
+  ])('%s: the message is not sent a second time', async (_label, sent, refreshed) => {
+    expect(await send(sent, refreshed)).toBe(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });

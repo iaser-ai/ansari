@@ -23,7 +23,9 @@ import { PLACES } from '@/lib/report/places';
  *    failed). Fetch the profile from apps/auth's account endpoint, with the
  *    user's own JWT (owner amendment 2026-10-17), and insert the row
  *    with the same id, `ON CONFLICT (id) DO NOTHING`, so concurrent first
- *    requests create one row. An email on the reserved system domain, or one
+ *    requests create one row. The loser of that race can still fail on the
+ *    email of the very row the winner wrote, because the conflict clause
+ *    covers only the id: it reads the row and is the same user. An email on the reserved system domain, or one
  *    another row already holds (a system row included), is refused with no row
  *    written, an ids-only log and a Sentry alert.
  * 4. apps/auth does not know the id, or the token's session has ended: refuse.
@@ -156,6 +158,9 @@ export async function resolveUser(sub: string, jwt: string): Promise<ResolveResu
   } catch (err) {
     if (err instanceof TombstonedDuringInsert) return REFUSED;
     if (!isUniqueViolation(err)) throw err;
+    // This account's own row: a concurrent first request has just written it.
+    const own = await findUserById(sub);
+    if (own) return { kind: 'user', user: own };
     // The email was taken between the check and the insert.
     return (await refusalForHolder(email, sub)) ?? alertRefusal('email-conflict', sub, null);
   }

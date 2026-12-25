@@ -17,35 +17,28 @@ import {
   clearSession,
   loadGuestCredentials,
   loadSession,
-  saveGuestCredentials,
   saveSession,
+  type GuestCredentials,
   type StoredSession,
 } from '@/lib/auth/store';
 import { AuthError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
+import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
-import { generateGuestCredentials } from '@/lib/auth/guest';
+import { sameAccount } from '@/lib/auth/jwt-sub';
 import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
 import { clearGoogleAccount } from '@/lib/auth/providers/google';
+import { useGuestSession, type GuestCheck } from '@/lib/auth/useGuestSession';
 
-/**
- * The ONLY failure that means a stored guest is gone for good: apps/auth
- * refused its credentials (the account no longer exists, or the password no
- * longer verifies). A 429, a 5xx, a network error or a failed `/token` are
- * transient, and must never orphan the device's guest and its threads.
- */
-function storedGuestRejected(error: unknown): boolean {
-  return error instanceof AuthError && error.endpoint === 'sign-in' && error.status === 401;
-}
-
+/** `loading` only until the device's storage has been read. */
 type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
 
 interface AuthContextValue {
   status: AuthStatus;
   session: StoredSession | null;
-  /** True while the active session is an auto-provisioned guest (not a real account). */
+  /** True while the active session is a guest's (not a real account). */
   isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
@@ -55,7 +48,28 @@ interface AuthContextValue {
    * is called; never `/get-session`. A failure is an `AuthError` with fixed copy.
    */
   submitProviderToken: (provider: ProviderName, idToken: ProviderIdToken) => Promise<void>;
-  loginAsGuest: () => Promise<void>;
+  /**
+   * Puts a guest in place: the device's stored one, or a new one when it has
+   * none. The ONLY path that signs a guest up. Answers with the guest it put in
+   * place, or null when it was dropped because someone is signed in, here or in
+   * the device's storage, or has started to sign in or out, since the tap. Fails
+   * within 10 seconds.
+   */
+  loginAsGuest: () => Promise<StoredSession | null>;
+  /**
+   * Signs back in to the device's stored guest, and never signs one up. `none`:
+   * the device has no guest (or apps/auth refused it, and it is forgotten).
+   * `failed`: no answer within 10 seconds, or the guest was dropped as above.
+   */
+  resumeGuest: () => Promise<'resumed' | 'none' | 'failed'>;
+  /** True while the device's stored guest is being signed back in to. */
+  resuming: boolean;
+  /**
+   * Looks in the device's storage again and, with nobody signed in, uses the
+   * session it finds: another tab of the browser may have saved one. Answers
+   * whether a session is held.
+   */
+  readStoredSession: () => Promise<boolean>;
   logout: () => Promise<void>;
   /**
    * Checks a real account's session against apps/auth now (one `/token`):
@@ -63,7 +77,7 @@ interface AuthContextValue {
    * Does nothing for a guest or with no session.
    */
   checkSession: () => Promise<void>;
-  /** Deletes the signed-in (non-guest) account, then returns to the guest. */
+  /** Deletes the signed-in (non-guest) account. The app is then signed out. */
   deleteAccount: () => Promise<void>;
   /**
    * A JWT minted now for the signed-in (non-guest) account, for the account
@@ -76,26 +90,8 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({
-  children,
-  deferGuest = false,
-}: {
-  children: React.ReactNode;
-  /**
-   * Hold off provisioning a guest while true. A shared thread is public: a
-   * visitor opening one needs no identity, and viewing must not mint an
-   * account. With nothing stored, the provider then stays `loading` until
-   * the flag drops (the visitor moves on into the app), and provisions then.
-   */
-  deferGuest?: boolean;
-}) {
+export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
-  const deferGuestRef = useRef(deferGuest);
-  useEffect(() => {
-    deferGuestRef.current = deferGuest;
-  }, [deferGuest]);
-  const [guestHeld, setGuestHeld] = useState(false);
-  const heldGuestSent = useRef(false);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [session, setSession] = useState<StoredSession | null>(null);
 
@@ -105,8 +101,23 @@ export function AuthProvider({
   const sessionRef = useRef<StoredSession | null>(null);
   const refreshInFlight = useRef<Promise<string | null> | null>(null);
 
+  /** How many log-ins, sign-ups, provider sign-ins and log-outs have started. A guest only reads it. */
+  const attempts = useRef(0);
+  /** The session a log-out is ending: its death is no reason to come back. */
+  const leaving = useRef<StoredSession | null>(null);
+
+  // The device's session is read, saved and cleared one step at a time, in the
+  // order asked. A step's change on screen is made inside it, so no other step
+  // finds storage and screen apart. No step waits for the network.
+  const lastStep = useRef<Promise<unknown>>(Promise.resolve());
+  const inOrder = useCallback(<T,>(step: () => Promise<T>): Promise<T> => {
+    const done = lastStep.current.then(step);
+    lastStep.current = done.catch(() => {});
+    return done;
+  }, []);
+
   // Every call to this is a PRINCIPAL TRANSITION (sign-in, guest sign-in,
-  // logout, or startup restore). Wipe the React Query cache so one account's
+  // logout, or a session read from storage). Wipe the React Query cache so one account's
   // cached threads can never render for the next — the guest→register flow makes
   // switching principal on one device routine. (Refresh SUCCESS keeps the same
   // principal and deliberately does NOT go through here.)
@@ -119,6 +130,89 @@ export function AuthProvider({
     },
     [queryClient],
   );
+
+  // A new apps/auth session becomes the app's session: mint its first JWT,
+  // persist both tokens, and switch principal. Every way of signing in ends
+  // here. A guest brings its check, and is dropped (null) once that fails.
+  const startSession = useCallback(
+    async (
+      auth: AuthSession,
+      isGuest: boolean,
+      mayApply: GuestCheck = () => true,
+    ): Promise<StoredSession | null> => {
+      const accessToken = await authApi.mintJwt(auth.sessionToken);
+      const next: StoredSession = {
+        accessToken,
+        sessionToken: auth.sessionToken,
+        firstName: auth.firstName,
+        lastName: auth.lastName,
+        isGuest,
+      };
+      // Storage goes back to what the screen shows. A log-in that started
+      // meanwhile saves in a later step, so this can never wipe it.
+      const undoSave = async () => {
+        const held = sessionRef.current;
+        await (held ? saveSession(held) : clearSession());
+      };
+      return inOrder(async () => {
+        // First, so a dropped guest never writes over what is stored.
+        if (!mayApply(accessToken)) return null;
+        // Nor over what another tab has stored since: that session is used here.
+        const stored = isGuest ? await loadSession() : null;
+        if (stored) {
+          if (!mayApply(accessToken)) return null;
+          applySession(stored);
+          return sameAccount(stored.accessToken, accessToken) ? stored : null;
+        }
+        try {
+          await saveSession(next);
+        } catch (error) {
+          if (isGuest) await undoSave();
+          throw error;
+        }
+        if (!mayApply(accessToken)) {
+          await undoSave();
+          return null;
+        }
+        applySession(next);
+        return next;
+      });
+    },
+    [applySession, inOrder],
+  );
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      attempts.current += 1;
+      await startSession(await authApi.signIn(email, password), false);
+    },
+    [startSession],
+  );
+
+  const register = useCallback(
+    async (input: RegisterInput) => {
+      attempts.current += 1;
+      await startSession(await authApi.signUp(input), false);
+    },
+    [startSession],
+  );
+
+  const submitProviderToken = useCallback(
+    async (provider: ProviderName, idToken: ProviderIdToken) => {
+      attempts.current += 1;
+      await startSession(await authApi.signInWithProvider(provider, idToken), false);
+    },
+    [startSession],
+  );
+
+  // The device's guest: making one, signing back in to it, bringing it back.
+  const { loginAsGuest, resume, resumeGuest, reviveGuest, resuming } = useGuestSession({
+    attempts,
+    inOrder,
+    leaving,
+    sessionRef,
+    startSession,
+  });
 
   // Single-flight refresh: on a 401 the transport calls this; concurrent callers
   // share one round-trip to apps/auth's `/token`, which mints a fresh JWT from
@@ -139,8 +233,12 @@ export function AuthProvider({
         if (sessionRef.current !== current) return null;
         const updated: StoredSession = { ...current, accessToken };
         sessionRef.current = updated;
-        await saveSession(updated);
-        setSession(updated);
+        await inOrder(async () => {
+          // Someone else's session may have been put in place by an earlier step.
+          if (sessionRef.current !== updated) return;
+          await saveSession(updated);
+          setSession(updated);
+        });
         return accessToken;
       } catch (error) {
         if (!(error instanceof AuthError && error.status === 401)) return null;
@@ -150,16 +248,22 @@ export function AuthProvider({
         // cache too, so a subsequent sign-in never inherits stale threads.
         queryClient.clear();
         sessionRef.current = null;
-        await clearSession();
-        setSession(null);
-        setStatus('signedOut');
+        await inOrder(async () => {
+          if (sessionRef.current) return;
+          await clearSession();
+          setSession(null);
+          setStatus('signedOut');
+          // Here, so the screen never shows a guest's thread as signed out
+          // before it shows it as coming back.
+          void reviveGuest(current);
+        });
         return null;
       } finally {
         refreshInFlight.current = null;
       }
     })();
     return refreshInFlight.current;
-  }, [queryClient]);
+  }, [inOrder, queryClient, reviveGuest]);
 
   // Register transport bridges ONCE. The getters read the ref, so they stay
   // current across logins/refreshes without re-registration.
@@ -175,147 +279,49 @@ export function AuthProvider({
     };
   }, [refresh]);
 
-  // A new apps/auth session becomes the app's session: mint its first JWT,
-  // persist both tokens, and switch principal.
-  const startSession = useCallback(
-    async (auth: AuthSession, isGuest: boolean) => {
-      const accessToken = await authApi.mintJwt(auth.sessionToken);
-      const next: StoredSession = {
-        accessToken,
-        sessionToken: auth.sessionToken,
-        firstName: auth.firstName,
-        lastName: auth.lastName,
-        isGuest,
-      };
-      await saveSession(next);
-      applySession(next);
-    },
-    [applySession],
-  );
-
-  const login = useCallback(
-    async (
-      email: string,
-      password: string,
-      opts: { guest?: boolean } = {},
-    ) => {
-      await startSession(await authApi.signIn(email, password), opts.guest ?? false);
-    },
-    [startSession],
-  );
-
-  const register = useCallback(
-    async (input: RegisterInput, opts: { guest?: boolean } = {}) => {
-      await startSession(await authApi.signUp(input), opts.guest ?? false);
-    },
-    [startSession],
-  );
-
-  const submitProviderToken = useCallback(
-    async (provider: ProviderName, idToken: ProviderIdToken) => {
-      await startSession(await authApi.signInWithProvider(provider, idToken), false);
-    },
-    [startSession],
-  );
-
-  // Continue as guest. A device reuses its ONE guest account: if credentials are
-  // stored, sign back into that same account. A new guest is signed up only when
-  // none is stored, or when apps/auth refuses the stored credentials (401 from
-  // sign-in). Every other failure is thrown with the stored credentials kept, so
-  // a rate limit or an outage never mints a new guest and orphans the old one.
-  //
-  // Single-flight: the re-guest effect and the sheet's "Continue as guest" can
-  // both call this; concurrent callers share one attempt, so a device with no
-  // stored guest never signs up two. And the new guest's credentials are saved
-  // the moment apps/auth creates the account, BEFORE the `/token` exchange: if
-  // that exchange fails, the next attempt signs back into the same guest
-  // instead of signing up another (and spending the sign-up budget).
-  const guestInFlight = useRef<Promise<void> | null>(null);
-  const loginAsGuest = useCallback((): Promise<void> => {
-    if (guestInFlight.current) return guestInFlight.current;
-    guestInFlight.current = (async () => {
-      const stored = await loadGuestCredentials();
-      if (stored) {
-        try {
-          await login(stored.email, stored.password, { guest: true });
-          return;
-        } catch (error) {
-          if (!storedGuestRejected(error)) throw error;
-        }
-      }
-      const creds = generateGuestCredentials();
-      const auth = await authApi.signUp(creds);
-      await saveGuestCredentials({ email: creds.email, password: creds.password });
-      await startSession(auth, true);
-    })().finally(() => {
-      guestInFlight.current = null;
+  const readStoredSession = useCallback(async () => {
+    if (sessionRef.current) return true;
+    const began = attempts.current;
+    await inOrder(async () => {
+      const stored = await loadSession();
+      if (stored && !sessionRef.current && attempts.current === began) applySession(stored);
     });
-    return guestInFlight.current;
-  }, [login, startSession]);
+    return sessionRef.current !== null;
+  }, [applySession, inOrder]);
 
-  // Restore any persisted session on startup. With nothing stored, provision a
-  // guest rather than sit tokenless: `apps/api` has NO anonymous path — every
-  // thread call needs a bearer token — so "accountless" means an
-  // auto-provisioned guest (credentials cached and reused; see `lib/auth/guest`).
-  // Stays `loading` through the guest round-trip so no screen mounts and 401s in
-  // the gap.
+  // Startup waits for the device's storage and never for the network. A saved
+  // session is restored. With none the app is signed out, which is a state it
+  // can stay in (#484), and the device's stored guest, if it has one, is signed
+  // back in to in the background. Nothing here signs a guest up.
   useEffect(() => {
     let active = true;
     (async () => {
-      const restored = await loadSession();
-      if (!active) return;
-      if (restored) {
-        applySession(restored);
-        return;
-      }
-      if (deferGuestRef.current) {
-        setGuestHeld(true);
-        return;
-      }
+      let restored: StoredSession | null = null;
+      let guest: GuestCredentials | null = null;
       try {
-        await loginAsGuest();
+        restored = await inOrder(loadSession);
+        if (!restored) guest = await loadGuestCredentials();
       } catch {
-        // Offline, rate-limited or apps/auth down: land signed-out with the
-        // stored guest kept. Screens surface their own load errors, and the
-        // "Continue as guest" control shows this error when tapped again.
-        if (active) applySession(null);
+        // Storage that cannot be read opens the app signed out. Nothing is
+        // cleared, and the next question reads it again.
       }
+      if (!active || sessionRef.current) return;
+      applySession(restored);
+      if (guest) void resume();
     })();
     return () => {
       active = false;
     };
-  }, [applySession, loginAsGuest]);
+  }, [applySession, inOrder, resume]);
 
-  // The held guest, once the public page is left: still `loading`, so the
-  // gate keeps the app back until the transport has a token.
-  useEffect(() => {
-    if (!guestHeld || deferGuest || heldGuestSent.current) return;
-    heldGuestSent.current = true;
-    loginAsGuest().catch(() => applySession(null));
-  }, [guestHeld, deferGuest, loginAsGuest, applySession]);
-
-  // Never stay tokenless. Any time the app lands signed-out AFTER startup —
-  // principally just after `logout()` from a real account — fall straight back
-  // to the device's guest identity. One attempt per signed-out transition (the
-  // ref guards re-entry; a persistent failure waits for the next transition).
-  const reguesting = useRef(false);
-  useEffect(() => {
-    // Not on a public page (`deferGuest`): viewing a share never mints an
-    // account. Leaving it re-runs this, and the guest comes then.
-    if (status !== 'signedOut' || deferGuest || reguesting.current) return;
-    reguesting.current = true;
-    loginAsGuest()
-      .catch(() => {
-        // Transient (offline, rate-limited, apps/auth down): stay signed-out
-        // with the stored guest kept; the next transition or tap retries.
-      })
-      .finally(() => {
-        reguesting.current = false;
-      });
-  }, [status, deferGuest, loginAsGuest]);
-
+  // The device stays signed out: its stored guest is kept, and signed in to at
+  // the next question or launch.
   const logout = useCallback(async () => {
+    attempts.current += 1;
+    // A question waiting on the agreement step must not go out meanwhile.
+    dropQuestion();
     const current = sessionRef.current;
+    leaving.current = current;
     if (current) {
       try {
         await authApi.signOut(current.sessionToken);
@@ -328,10 +334,17 @@ export function AuthProvider({
       // it never throws.
       void clearGoogleAccount();
     }
+    // A log-in that landed while the sign-out was in the air is kept. (A
+    // refresh in that time renews the JWT and keeps the session token.)
+    const held = sessionRef.current;
+    if (held && held.sessionToken !== current?.sessionToken) return;
     sessionRef.current = null;
-    await clearSession();
-    applySession(null);
-  }, [applySession]);
+    await inOrder(async () => {
+      if (sessionRef.current) return;
+      await clearSession();
+      applySession(null);
+    });
+  }, [applySession, inOrder]);
 
   const checkSession = useCallback(async () => {
     const current = sessionRef.current;
@@ -341,9 +354,9 @@ export function AuthProvider({
 
   // The account is gone once apps/api answers 2xx: its session and JWT are
   // dead (the JWT gets 401 on data routes at once). So the session is ended
-  // locally only, with no sign-out call and no refresh attempt, and the
-  // signed-out transition then returns the device to its guest. The guest's
-  // stored credentials are a different account and are kept.
+  // locally only, with no sign-out call and no refresh attempt, and the app
+  // stays signed out. A guest's stored credentials are a different account and
+  // are kept.
   //
   // The JWT lives 15 minutes and is refreshed only when a request 401s, so a
   // user who signed in earlier holds an expired one, and /delete-account makes
@@ -386,8 +399,11 @@ export function AuthProvider({
         // A sign-out or sign-in during the request already left this account.
         if (sessionRef.current !== fresh) return;
         sessionRef.current = null;
-        await clearSession();
-        applySession(null);
+        await inOrder(async () => {
+          if (sessionRef.current) return;
+          await clearSession();
+          applySession(null);
+        });
       };
       try {
         await deleteAccountRequest();
@@ -406,7 +422,7 @@ export function AuthProvider({
       deleteInFlight.current = null;
     });
     return deleteInFlight.current;
-  }, [applySession, mintForAccount]);
+  }, [applySession, inOrder, mintForAccount]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -417,6 +433,9 @@ export function AuthProvider({
       register,
       submitProviderToken,
       loginAsGuest,
+      resumeGuest,
+      resuming,
+      readStoredSession,
       logout,
       checkSession,
       deleteAccount,
@@ -429,6 +448,9 @@ export function AuthProvider({
       register,
       submitProviderToken,
       loginAsGuest,
+      resumeGuest,
+      resuming,
+      readStoredSession,
       logout,
       checkSession,
       deleteAccount,

@@ -18,6 +18,8 @@ export const PLACES = Object.freeze({
   preferencesPut: 'PUT /api/v2/preferences',
   requestPasswordResetPost: 'POST /api/v2/request_password_reset',
   resetPasswordPost: 'POST /api/v2/reset_password',
+  termsAcceptanceGet: 'GET /api/v2/terms/acceptance',
+  termsAcceptancePost: 'POST /api/v2/terms/acceptance',
   usersLoginPost: 'POST /api/v2/users/login',
   usersLogoutPost: 'POST /api/v2/users/logout',
   usersMeGet: 'GET /api/v2/users/me',

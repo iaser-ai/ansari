@@ -12,6 +12,10 @@
  * back. The shape is just enough to set the page: sections under a
  * heading, each a run of paragraphs and bulleted lists, and an inline
  * part where a span of text is a link.
+ *
+ * Keep this file import-free: `apps/repo-scans` imports it to hold the text, its
+ * date and the server's version together, and its cached typecheck is keyed on
+ * this file alone, so a change in something imported here would go unseen (#484).
  */
 
 /** The Terms' date. It changes only when the Terms do. */

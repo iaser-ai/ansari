@@ -28,6 +28,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useKeyboardProgress } from '@/hooks/useKeyboard';
 import { useSidebarEdge, useSidebarInset } from '@/hooks/useSidebarCollapsed';
@@ -54,7 +55,10 @@ import {
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
 import { setAskExit } from '@/lib/askExit';
+import { accountNow, isHeld, mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
+import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
+import { shelfCollapse, shelfHeight } from '@/lib/shelf-collapse';
 import { toast } from '@/lib/toast';
 import { heading } from '@/lib/semantics';
 import { useScreenLandmark } from '@/hooks/useScreenLandmark';
@@ -76,6 +80,7 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { useAuth } from '@/lib/auth/context';
 import { useT } from '@/lib/i18n';
 
 // The ask is a single move, so the thread must not arrive before the
@@ -108,6 +113,15 @@ export default function HomeScreen() {
   // "first prompt sent" state must not strand it: the ambient layer
   // and chips reset whenever the screen comes back into focus.
   const [isFocused, setIsFocused] = useState(true);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  // The same, read live: the failure notice's "Try again" holds the `ask` of
+  // the render in which its question was still pending.
+  const inHand = useRef(false);
+  // A question waits to be let through (#484). Nothing on the page moves for it
+  // but the composer's sending state; the exit begins once it may go.
+  const [checking, setChecking] = useState(false);
+  const waiting = useRef(false);
+  const [restored, setRestored] = useState<Settled | null>(null);
   useFocusEffect(
     React.useCallback(() => {
       setIsFocused(true);
@@ -117,6 +131,11 @@ export default function HomeScreen() {
       // there would fade the greeting back in behind the arriving
       // thread, mid-dissolve.)
       setPendingQuestion(null);
+      // Back from reading the terms, a question may still be waiting.
+      inHand.current = waiting.current;
+      // A follow-up left behind with a guest's conversation.
+      const moved = takeMovedQuestion();
+      if (moved) setRestored({ question: moved, sent: false });
       // The paper's ambient layer is listening for this: back on the
       // home screen, the shadow eases in again.
       setAskExit(false);
@@ -125,7 +144,6 @@ export default function HomeScreen() {
   );
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
 
   // The new symbol is portrait-oriented, so size it by height rather than
   // inheriting the old width-based logotype rule. Only the phone hero
@@ -284,26 +302,7 @@ export default function HomeScreen() {
   // and lets it ease back with the shell coming out.
   const chipsGone = useDerivedValue(() => Math.max(jsGone.get(), kb.get()));
   const chipsHeight = useSharedValue(0);
-  const chipsCollapse = useAnimatedStyle(() => {
-    const gone = chipsGone.get();
-    const style: {
-      opacity: number;
-      marginBottom: number;
-      transform: { translateY: number }[];
-      pointerEvents: 'none' | 'auto';
-      height?: number;
-    } = {
-      opacity: 1 - gone,
-      marginBottom: -12 * gone,
-      transform: [{ translateY: 6 * gone }],
-      // Collapsed chips must not eat taps meant for the composer.
-      pointerEvents: gone > 0.05 ? 'none' : 'auto',
-    };
-    if (gone > 0 && chipsHeight.get() > 0) {
-      style.height = (1 - gone) * chipsHeight.get();
-    }
-    return style;
-  });
+  const chipsCollapse = useAnimatedStyle(() => shelfCollapse(chipsGone.get(), chipsHeight.get()));
 
   // Desktop's sample lines dissolve while the user composes — opacity
   // only, no height collapse, so the centered composer never shifts.
@@ -319,6 +318,7 @@ export default function HomeScreen() {
   // rather than by a frozen screen. The paper and the composer never
   // move — only what is written on them changes.
   const reducedMotion = useReducedMotion();
+  const questionEnter = useEntrance(QUESTION_ENTER);
   const asking = pendingQuestion !== null;
   useEffect(() => {
     // Furniture leaving quicker than it comes back: nobody watches a
@@ -413,43 +413,57 @@ export default function HomeScreen() {
 
   const suggestedQuery = useListSuggestedQuestions();
 
+  const { readStoredSession, resumeGuest } = useAuth();
+  const askedAt = useRef(0);
+  /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
+  const stay = () => {
+    setPendingQuestion(null);
+    inHand.current = false;
+    setAskExit(false);
+  };
+  /** Somebody else is signed in by now, or nobody: it is theirs to ask, or not. */
+  const giveBack = (question: string) => {
+    stay();
+    setRestored({ question, sent: false });
+  };
   const createConversation = useCreateConversation({
     mutation: {
       onSuccess: (conversation, variables) => {
         queryClient.invalidateQueries({
           queryKey: getListConversationsQueryKey(),
         });
-        const push = () =>
-          router.push({
-            pathname: '/chat/[id]',
-            params: { id: conversation.id, q: variables.data.title ?? '' },
-          });
+        const question = variables.data.title ?? '';
+        const push = () => {
+          if (!isHeld(variables.account)) return giveBack(question);
+          // It has been through the gate, so the thread sends it at once.
+          openedFor(conversation.id, question);
+          router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
+        };
         const seen = Date.now() - askedAt.current;
         if (seen >= MIN_EXIT_MS) push();
         else setTimeout(push, MIN_EXIT_MS - seen);
       },
       onError: (_error, variables) => {
-        setPendingQuestion(null);
-        // The hand-off is off: the page is staying here, so the grain
-        // and the shadow come back with the greeting.
-        setAskExit(false);
-        // The retry lives in the notice itself: the reader's question is
-        // still in hand, so asking again is one tap rather than a modal
-        // to clear and a composer to refill.
         const question = variables.data.title ?? '';
-        toast.error(t('home:startFailed'), {
-          detail: t('home:startFailedDetail'),
-          action: question
-            ? { label: t('tryAgain'), onPress: () => ask(question) }
-            : undefined,
-        });
+        if (!isHeld(variables.account)) return giveBack(question);
+        stay();
+        startFailed(question);
       },
     },
   });
 
-  const askedAt = useRef(0);
-  const ask = (question: string) => {
-    if (pendingQuestion) return;
+  // The retry lives in the notice itself: the reader's question is
+  // still in hand, so asking again is one tap rather than a modal
+  // to clear and a composer to refill.
+  const startFailed = (question: string) =>
+    toast.error(t('home:startFailed'), {
+      detail: t('home:startFailedDetail'),
+      action: question
+        ? { label: t('tryAgain'), onPress: () => void askAside(question) }
+        : undefined,
+    });
+
+  const start = (question: string) => {
     // Let the keyboard go before the exit begins. The thread arrives
     // with nothing focused, so leaving it up here would mean handing
     // over between a keyboard-raised composer and a keyboard-down one
@@ -461,7 +475,40 @@ export default function HomeScreen() {
     // has to hear about the exit from here — its fade runs against the
     // glide rather than starting late, at the cut.
     setAskExit(true);
-    createConversation.mutate({ data: { title: question } });
+    // With whom it was let through for: an earlier one may still be on its way.
+    createConversation.mutate({ data: { title: question }, account: accountNow() });
+  };
+
+  const conclude = (question: string, verdict: Verdict): Verdict => {
+    if (verdict === 'send') start(question);
+    else {
+      inHand.current = false;
+      if (verdict === 'failed') startFailed(question);
+    }
+    return verdict;
+  };
+
+  // Every way of asking comes through here: apps/api has no anonymous path,
+  // and a question needs an account that has been asked to agree (#484).
+  const ask = (question: string): Verdict | Promise<Verdict> => {
+    if (inHand.current) return 'keep';
+    inHand.current = true;
+    const verdict = mayAsk({ text: question, followUp: false }, { readStoredSession, resumeGuest });
+    if (typeof verdict === 'string') return conclude(question, verdict);
+    waiting.current = true;
+    setChecking(true);
+    return verdict.then((answer) => {
+      waiting.current = false;
+      setChecking(false);
+      return conclude(question, answer);
+    });
+  };
+
+  // A question that was not typed: a suggestion, or "Try again".
+  const askAside = async (question: string) => {
+    if (inHand.current) return;
+    const verdict = await ask(question);
+    setRestored({ question, sent: verdict === 'send' });
   };
 
   const questions = useMemo(
@@ -477,7 +524,7 @@ export default function HomeScreen() {
       key={question}
       question={question}
       maxWidth={chipMax}
-      onPress={ask}
+      onPress={(asked) => void askAside(asked)}
     />
   ));
 
@@ -487,7 +534,11 @@ export default function HomeScreen() {
   const suggestionLines = questions
     .slice(0, 3)
     .map((question) => (
-      <SuggestionLine key={question} question={question} onPress={ask} />
+      <SuggestionLine
+        key={question}
+        question={question}
+        onPress={(asked) => void askAside(asked)}
+      />
     ));
 
   // Held space for the suggestion row. The row is a first-load-only
@@ -676,7 +727,9 @@ export default function HomeScreen() {
                 <Animated.View style={[styles.chipsClip, chipsCollapse]}>
                   <View
                     onLayout={(e) => {
-                      chipsHeight.set(e.nativeEvent.layout.height);
+                      chipsHeight.set(
+                        shelfHeight(chipsGone.get(), e.nativeEvent.layout.height, chipsHeight.get()),
+                      );
                     }}
                   >
                     {suggestionsPending ? (
@@ -736,7 +789,8 @@ export default function HomeScreen() {
               >
                 <ChatInput
                   onSend={ask}
-                  sending={pendingQuestion !== null}
+                  sending={checking || pendingQuestion !== null}
+                  restored={restored}
                   // The clear glass is for sitting over the ambient shadow.
                   // Once the question is away the shadow fades out and the
                   // composer settles to the same material it wears in the
@@ -832,7 +886,7 @@ export default function HomeScreen() {
                 },
               ]}
             >
-              <Animated.View entering={QUESTION_ENTER}>
+              <Animated.View entering={questionEnter}>
                 <AskedQuestion text={pendingQuestion ?? ''} />
               </Animated.View>
               <ThinkingLine />
