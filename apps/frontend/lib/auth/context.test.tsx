@@ -101,6 +101,8 @@ function Probe() {
 }
 
 beforeEach(() => {
+  // The browser remembers the sessions that ended (#535), and each case is a browser of its own.
+  localStorage.clear();
   device = { session: null, guest: null };
   loadSessionMock.mockImplementation(async () => device.session);
   saveSessionMock.mockImplementation(async (session) => void (device.session = session));

@@ -14,6 +14,7 @@ import {
   setAccessTokenGetter,
   setUnauthorizedHandler,
 } from '@/lib/api/auth-bridge';
+import { onSessionsEnded, type HowEnded } from '@/lib/auth/session-notice';
 import { createSessionStorage } from '@/lib/auth/session-storage';
 import { loadGuestCredentials, type StoredSession } from '@/lib/auth/store';
 import { AuthError, noAnswerError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
@@ -130,13 +131,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [queryClient],
   );
 
-  /** This tab is signed out at once. The session is cleared from storage after, if it is still the one there. */
+  /**
+   * This tab is signed out at once. The session is cleared from storage after, if
+   * it is still the one there, and the browser's other tabs are told how it ended
+   * (null: one of them told this one).
+   */
   const signOutHere = useCallback(
-    (ended: StoredSession): Promise<void> => {
+    (ended: StoredSession, how: HowEnded | null): Promise<void> => {
       sessionRef.current = null;
       applySession(null);
       // Storage that fails keeps nobody signed in: the session is not adopted again.
-      return storage.end(ended).catch(() => {});
+      return storage.end(ended, how).catch(() => {});
     },
     [applySession, storage],
   );
@@ -162,7 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isGuest: boolean,
       mayApply: GuestCheck,
       // Its own attempt's limit. Never `refresh`'s, whose `/token` call is shared.
-      { signal, onApplied }: { signal?: AbortSignal; onApplied?: () => void } = {},
+      { signal, onApplied, standsFor }: { signal?: AbortSignal; onApplied?: () => void; standsFor?: string } = {},
     ): Promise<StoredSession | null> => {
       const accessToken = await (signal
         ? authApi.mintJwt(auth.sessionToken, signal)
@@ -189,6 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               return sameAccount(stored.accessToken, accessToken) ? stored : null;
             }
           : undefined,
+        standsFor,
       });
     },
     [applySession, storage],
@@ -297,7 +303,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!(error instanceof AuthError && error.status === 401)) return null;
         // Same guard: only the session that failed may be signed out.
         if (sessionRef.current?.sessionToken !== sessionToken) return null;
-        void signOutHere(current);
+        void signOutHere(current, 'dead');
         // In the same turn, so the screen never shows a guest's thread as signed
         // out before it shows it as coming back.
         void reviveGuest(current);
@@ -323,6 +329,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUnauthorizedHandler(null);
     };
   }, [refresh]);
+
+  // Another tab of the browser has ended a session (#535). If it is the one held
+  // here, this tab is signed out of it too. It only ever signs out: it takes no
+  // number, so a sign-in on its way here goes on, and sends no request. A guest
+  // that was found dead is brought back as if it had been found here. Installed
+  // before the startup read below, which asks the list itself.
+  useEffect(
+    () =>
+      onSessionsEnded((howEnded) => {
+        const current = sessionRef.current;
+        if (!current) return;
+        void howEnded(current.sessionToken).then((how) => {
+          const now = sessionRef.current;
+          if (!how || now?.sessionToken !== current.sessionToken) return;
+          void signOutHere(now, null);
+          if (how === 'dead') void reviveGuest(now);
+        });
+      }),
+    [reviveGuest, signOutHere],
+  );
 
   const readStoredSession = useCallback(async () => {
     if (sessionRef.current) return true;
@@ -376,7 +402,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     dropQuestion();
     const current = sessionRef.current;
     if (!current) return;
-    const cleared = signOutHere(current);
+    const cleared = signOutHere(current, 'out');
     endOnServer(current.sessionToken);
     // The Google SDK forgets its account too, so the next Google tap shows
     // the account chooser (#466). Only on this explicit sign-out: a session
@@ -436,7 +462,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const { fresh } = await mintForAccount();
       const endLocally = async () => {
         // A sign-out or sign-in during the request already left this account.
-        if (sessionRef.current?.sessionToken === fresh.sessionToken) await signOutHere(fresh);
+        if (sessionRef.current?.sessionToken === fresh.sessionToken) await signOutHere(fresh, 'out');
       };
       try {
         await deleteAccountRequest();

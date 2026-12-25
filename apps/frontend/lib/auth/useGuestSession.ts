@@ -9,6 +9,7 @@ import {
 import { authApi } from '@/lib/auth/client';
 import { generateGuestCredentials } from '@/lib/auth/guest';
 import { jwtSub } from '@/lib/auth/jwt-sub';
+import { howEnded } from '@/lib/auth/session-notice';
 import type { SessionStorage } from '@/lib/auth/session-storage';
 import {
   loadGuestCredentials,
@@ -85,11 +86,15 @@ interface SessionParts {
   attempts: RefObject<number>;
   /** The session held now. Only read here. */
   sessionRef: RefObject<StoredSession | null>;
-  /** Makes an apps/auth session the app's; null when `mayApply` drops it. */
+  /**
+   * Makes an apps/auth session the app's; null when `mayApply` drops it, or when
+   * the session it stands for turns out to have been logged out.
+   */
   startSession: (
     auth: AuthSession,
     isGuest: boolean,
     mayApply: GuestCheck,
+    options?: { standsFor?: string },
   ) => Promise<StoredSession | null>;
   /** The device's storage. A guest's credentials are saved and forgotten through it. */
   storage: Pick<SessionStorage, 'saveGuest' | 'forgetGuest'>;
@@ -120,12 +125,12 @@ export function useGuestSession({
   // other failure is thrown with the credentials kept, so a rate limit or an
   // outage never costs the device its guest and its threads.
   const signInToStoredGuest = useCallback(
-    async (mayApply: GuestCheck): Promise<StoredSession | null | 'none'> => {
+    async (mayApply: GuestCheck, standsFor?: string): Promise<StoredSession | null | 'none'> => {
       const stored = await loadGuestCredentials();
       if (!stored) return 'none';
       if (!mayApply()) return null;
       const auth = await signInToGuest(stored);
-      if (auth) return startSession(auth, true, mayApply);
+      if (auth) return startSession(auth, true, mayApply, { standsFor });
       await storage.forgetGuest(stored);
       return 'none';
     },
@@ -211,7 +216,9 @@ export function useGuestSession({
 
   // `died` is the guest session this resume stands in for, if any. The new
   // token must then belong to the same account: a real account that is named as
-  // guests are counts as a guest here, and must not be swapped for one.
+  // guests are counts as a guest here, and must not be swapped for one. One that
+  // a person logged out, in whichever tab, is not brought back: asked here, and
+  // again before the new session is saved.
   const resume = useCallback(
     (died?: StoredSession): Promise<StoredSession | 'none' | 'failed'> => {
       if (guestInFlight.current) {
@@ -222,14 +229,16 @@ export function useGuestSession({
       }
       if (resumeInFlight.current) return resumeInFlight.current;
       setResuming(true);
-      resumeInFlight.current = within(GUEST_WAIT_MS, 'sign-in', (waiting) => {
+      resumeInFlight.current = within(GUEST_WAIT_MS, 'sign-in', async (waiting) => {
         const mayApply = guestCheck(waiting);
         if (!died) return signInToStoredGuest(mayApply);
+        if ((await howEnded(died.sessionToken)) === 'out') return null;
         const account = jwtSub(died.accessToken);
         return signInToStoredGuest(
           (accessToken) =>
             mayApply() &&
             (accessToken === undefined || (account !== null && jwtSub(accessToken) === account)),
+          died.sessionToken,
         );
       })
         .then(

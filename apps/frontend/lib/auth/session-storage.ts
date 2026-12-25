@@ -1,5 +1,6 @@
 import { sha256Hex } from '@/lib/auth/crypto';
 import { StorageUnavailableError } from '@/lib/auth/errors';
+import { howEnded, noteEnded, type HowEnded } from '@/lib/auth/session-notice';
 import {
   clearGuestCredentials,
   clearSession,
@@ -157,7 +158,13 @@ export function createSessionStorage(held: () => StoredSession | null) {
     }
   }
 
-  const mayAdopt = async (session: StoredSession) => !(await lost.has(session.sessionToken));
+  /**
+   * Asked before EVERY use of a session found in storage: not one this tab has
+   * ended or whose sign-in lost, nor one that another tab says has ended. The
+   * notice is asked last, so nothing is waited for after its answer.
+   */
+  const mayAdopt = async ({ sessionToken }: StoredSession) =>
+    !(await lost.has(sessionToken)) && (await howEnded(sessionToken)) === null;
 
   /**
    * After a late write: storage holds who is signed in here again, or nobody. It
@@ -235,7 +242,8 @@ export function createSessionStorage(held: () => StoredSession | null) {
      * Saves a new session and applies it, as one step. `mayApply` is asked before
      * the save and after it: a session that loses is taken back and null is
      * answered. A guest is saved over nobody's session: one that is found is
-     * given to `found` instead.
+     * given to `found` instead. One that stands in for a session that died
+     * (`standsFor`) is dropped if a person has logged that one out meanwhile.
      */
     start: (
       next: StoredSession,
@@ -243,15 +251,17 @@ export function createSessionStorage(held: () => StoredSession | null) {
         mayApply: () => boolean;
         apply: (session: StoredSession) => void;
         found?: (stored: StoredSession) => StoredSession | null;
+        standsFor?: string;
       },
     ): Promise<StoredSession | null> => {
       let saved = false;
       return inOrder(
         async (wanted) => {
-          const { mayApply, apply, found } = parts;
+          const { mayApply, apply, found, standsFor } = parts;
           // First, so an attempt that has lost writes nothing.
           if (!mayApply()) return null;
           const before = await readAdoptable();
+          if (standsFor && (await howEnded(standsFor)) === 'out') return null;
           if (!wanted() || !mayApply()) return null;
           if (before && found) return found(before);
           try {
@@ -296,10 +306,16 @@ export function createSessionStorage(held: () => StoredSession | null) {
         }),
       ),
 
-    /** Clears a session that has ended, and leaves any other. It is not adopted again, whatever comes of it. */
-    end: (session: StoredSession, then?: () => void): Promise<void> => {
+    /**
+     * Clears a session that has ended, and leaves any other. It is not adopted
+     * again, whatever comes of it. `how` is told to the browser's other tabs;
+     * null when it was one of them that said so.
+     */
+    end: (session: StoredSession, how: HowEnded | null): Promise<void> => {
       lost.add(session.sessionToken);
       return inOrder(async (wanted) => {
+        // First: a clear that fails must not keep it from the other tabs.
+        if (how) await noteEnded(session.sessionToken, how);
         try {
           await change(wanted, async (stored) =>
             stored === null || stored.sessionToken === session.sessionToken || !(await mayAdopt(stored))
@@ -311,8 +327,6 @@ export function createSessionStorage(held: () => StoredSession | null) {
           // phone's can fail alone. It has no other tab, so the clear is made.
           if (!wanted()) throw error;
           await write(wanted, clearSession);
-        } finally {
-          if (wanted()) then?.();
         }
       });
     },

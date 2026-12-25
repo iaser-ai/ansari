@@ -159,7 +159,7 @@ describe.each(['web', 'ios'] as const)('whose session is stored, on %s', (os) =>
   ])('a session that ended, with %s stored', async (_label, stored, after) => {
     await put(stored, os);
     held = Z;
-    await storage.end(X);
+    await storage.end(X, 'out');
     expect(await afterRestart(os)).toEqual(after);
   });
 
@@ -358,7 +358,7 @@ describe('storage that does not answer', () => {
 
   it.each([
     ['a save', () => (hold('set', NAME), signIn(Y))],
-    ['a clear', () => (hold('delete', SESSION), storage.end(X))],
+    ['a clear', () => (hold('delete', SESSION), storage.end(X, 'out'))],
     ['a read', () => (hold('get', SESSION), readNow())],
   ])('%s that never settles is given up after 15 seconds, and the queue goes on', async (_label, begin) => {
     await put(X, 'ios');
@@ -459,7 +459,7 @@ describe('storage that does not answer', () => {
   it('a clear that completes late does not take a sign-in saved since', async () => {
     await put(X, 'ios');
     const late = hold('delete', SESSION);
-    void caught(storage.end(X));
+    void caught(storage.end(X, 'out'));
     await pass(LIMIT);
     late.ignoreNew();
     await signIn(Y);
@@ -550,7 +550,7 @@ describe('a storage that fails', () => {
   it('a web delete that throws is a failed clear: the session is still never adopted', async () => {
     await put(X, 'web');
     withStorage({ removeItem: throws });
-    await expect(storage.end(X)).rejects.toMatchObject({ name: 'StorageUnavailableError' });
+    await expect(storage.end(X, 'out')).rejects.toMatchObject({ name: 'StorageUnavailableError' });
     expect(await readNow()).toBeNull();
     expect(await asGuest(Y)).toEqual(Y);
   });
@@ -568,7 +568,7 @@ describe('a storage that fails', () => {
     gate = (op) => (op === 'get' ? throws() : undefined);
     await expect(signIn(Y)).rejects.toMatchObject({ name: 'StorageUnavailableError' });
     expect(data.get(SESSION)).toBe(X.sessionToken);
-    await storage.end(X);
+    await storage.end(X, 'out');
     expect(data.has(SESSION)).toBe(false);
   });
 });
@@ -637,7 +637,7 @@ describe("the tabs' lock", () => {
       }
       return { kind: 'digest', hex: hash(value) };
     });
-    await storage.end(X);
+    await storage.end(X, 'out');
     expect(await readNow()).toEqual(Y);
   });
 });
