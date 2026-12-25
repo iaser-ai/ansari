@@ -35,3 +35,6 @@ codev/.update-hashes.json
 .architect-role.md
 codev/state/*.md
 !codev/state/*_thread.md
+
+# ngrok
+ngrok.yml
