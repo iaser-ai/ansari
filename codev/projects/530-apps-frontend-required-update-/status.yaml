@@ -1,7 +1,7 @@
 id: '530'
 title: apps-frontend-required-update-
 protocol: pir
-phase: implement
+phase: review
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -19,5 +19,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-24T09:49:27.089Z'
-updated_at: '2026-12-25T03:01:02.282Z'
-phase_since: '2026-12-24T10:07:05.964Z'
+updated_at: '2026-12-25T03:01:02.517Z'
+phase_since: '2026-12-25T03:01:02.517Z'
