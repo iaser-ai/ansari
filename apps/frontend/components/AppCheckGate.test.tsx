@@ -27,6 +27,7 @@ vi.mock('react-native-safe-area-context', () => ({
 import { AppCheckGate } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
+import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 
 const unmounted = vi.fn();
 /** An app with everything that could stand in the way: a cover at 500, an open modal, a notice at 1000. */
@@ -114,6 +115,26 @@ describe('a blocking screen', () => {
     fireEvent.click(screen.getByText('Try again'));
     await act(async () => finish('ok'));
     expect(shown()).toEqual(PARTS);
+  });
+});
+
+describe('the sign-in sheet', () => {
+  const Sheet = () => <Text testID="auth">{useAuthSheet() ?? 'closed'}</Text>;
+  const sheet = () => screen.queryByTestId('auth')?.textContent;
+  afterEach(closeAuthSheet);
+
+  it.each(['maintenance', 'update-required'] as const)('open when %s takes over, stays closed once it clears', async (verdict) => {
+    ask.mockResolvedValue('ok');
+    await act(async () => void render(<AppCheckGate><Sheet /></AppCheckGate>));
+    act(() => openAuthSheet('login'));
+    // Only a takeover closes it.
+    for (const harmless of ['ok', 'update-available', null] as const) await answer(harmless);
+    expect(sheet()).toBe('login');
+
+    await answer(verdict);
+    expect(sheet()).toBeUndefined();
+    await answer('ok');
+    expect(sheet()).toBe('closed');
   });
 });
 
