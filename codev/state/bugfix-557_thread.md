@@ -34,3 +34,8 @@
   holds the backend and the frontend. Rewording it would send seven translations back to review.
 - The test's address scan knows only the two Ansari domains, emails and full URLs; another bare host would pass it.
 - Before the merge: issue 558's fix lands, then develop comes into this branch.
+
+## 2026-12-25: approved
+- The owner approved the pr gate (relayed by the architect, 21:21 UTC). Merging now on the architect's word, ahead of
+  issue 558: develop has not moved, and CI is green with the flaky tests as they are.
+- Last entry: the merge follows, on the head porch names, once `codev check pr 559` is CLEAR and its 7 checks pass.
