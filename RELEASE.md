@@ -794,6 +794,8 @@ environments, and an image with a DSN and no upload token **fails its build**, s
 2. **Before the merge (staging) or the release (production)**, set `SENTRY_AUTH_TOKEN` on `backend`.
    It goes into Railway only, never into a file, a log or a comment.
 3. Deploy. The build log says `source-maps: uploaded the source maps, and deleted them`.
+   If it says `no SENTRY_DSN` instead, the build did not get the DSN and nothing was uploaded, although
+   the running service still reports.
 
 If the build fails on the token or the upload, Railway keeps the previous deployment running. Fix the
 token and redeploy.

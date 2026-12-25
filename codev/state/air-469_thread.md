@@ -19,3 +19,6 @@
   and missing token fail, no DSN builds and sends nothing. The served image has no map and no token in
   its history or environment. The staging check of `RELEASE.md`, run inside that image, sent one event
   whose debug ids are the built files' own, with the release taken from the host's variable.
+- Three-way review of PR #551: gemini and claude approve, codex comments, nothing blocking. Taken: the upload
+  now fails on a map left outside `server/`, the self-hosting page names the build arguments, and
+  the runbook says what a build log without an upload means.
