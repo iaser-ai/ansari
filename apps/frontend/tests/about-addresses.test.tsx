@@ -80,6 +80,25 @@ describe("the About page (#557)", () => {
   });
 });
 
+describe("the source code link (#557)", () => {
+  it.each(CODES)(
+    "%s: one link, on the project's name, and the sentence keeps its words",
+    async (code) => {
+      await act(async () => void (await i18n.changeLanguage(code)));
+      const page = render(<About />);
+      const sentence = i18n.getResource(code, "about", "builds") as string;
+      const project = /<2>(.+)<\/2>/.exec(sentence)![1];
+
+      const paragraph = page.getByText(project, { selector: "[role=link]" }).parentElement!;
+      expect(paragraph.textContent).toBe(sentence.replace(/<\/?\d>/g, ""));
+      const links = page.getAllByRole("link").filter((element) => paragraph.contains(element));
+      expect(links.map((element) => element.textContent)).toEqual([project]);
+      fireEvent.click(links[0]);
+      expect(link.openExternalLink.mock.calls).toEqual([["https://github.com/iaser-ai/ansari"]]);
+    }
+  );
+});
+
 describe("the catalogues", () => {
   // An address in a sentence comes from the code, as a value: typed into a
   // translation, it would stay behind when the address changes.
