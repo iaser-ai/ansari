@@ -1,0 +1,15 @@
+id: bugfix-514
+title: apps-api-apps-auth-tests-that-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T00:13:41.875Z'
+updated_at: '2026-12-25T00:13:41.930Z'
+phase_since: '2026-12-25T00:13:41.930Z'
