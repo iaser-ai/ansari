@@ -74,3 +74,9 @@
 - An existing provider test turned out to be flaky (a click just before react-native-web enables the button). Fixed in the test.
 - The architect's integration review: three small points, done (a closed sheet's Google button cannot report a failure to a reopened one; the width-change test is back; `arch.md` on the smaller Google button).
 - Security said yes. Added with it: a provider start that threw (none should) would still free the sheet.
+
+## Merge, 2026-12-25
+
+- The owner approved the PR. It merges into `develop` as #541.
+- Still owed after the merge: the real Google button on staging; completed sign-ins with Google and Apple once #535 is in; a real Apple
+  cancel in the iOS app with the first phone build.
