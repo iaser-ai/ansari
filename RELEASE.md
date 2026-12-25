@@ -102,7 +102,7 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | `ANSARI_API_BASE_URL` | `https://api-staging.askansari.ai` (the default is production) |
 > | `ANSARI_CLIENT` | `ansari-mcp-staging` |
 > | `ANSARI_API_AUTHORIZATION` | `Bearer ansari_mcp_staging_<64 letters>`: the staging key, made in the staging auth shell with `--client-id ansari-mcp-staging` and set **before** apps/api staging deploys #314 (`docs/cutover/service-keys-runbook.md`) |
-> | `ANSARI_RELEASE` | `${{RAILWAY_GIT_COMMIT_SHA}}`, a Railway reference variable: the commit is mapped here, in the dashboard, because the code reads no `RAILWAY_*` variable (#377). Unset, the release is the application version |
+> | `ANSARI_RELEASE` | **Not set; remove it if present.** `apps/mcp/Dockerfile` passes on the commit Railway gives the container, so `/health` names it. A dashboard variable that refers to the commit is always empty (#548). Set by hand, it wins; with no commit either, the release is the application version |
 >
 > `MCP_ALLOWED_ORIGINS` is left unset at first: it defaults to the allowed hosts, and requests without an Origin
 > pass. The Cloudflare Workers path (`apps/mcp/wrangler.jsonc`) is not this deployment.
@@ -734,8 +734,9 @@ runs as before, so the merge alone turns nothing on. The variables are in `docs/
    carries the DSN.
 2. Make an **organization token for this web service only**, used nowhere else.
 3. On the web service set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
-   `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
-   `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
+   `production`) and `SENTRY_AUTH_TOKEN`. Set them together: the build fails with a DSN and no environment or token.
+   Leave `EXPO_PUBLIC_RELEASE` unset, and remove it if present: `Dockerfile.web` passes on the commit Railway
+   gives the build. A dashboard variable that refers to the commit is always empty (#548).
 4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
 
 **The check on staging.** No trigger ships in the app. In the browser's console, a built-in
@@ -751,7 +752,7 @@ String.prototype.matchAll = () => { throw new SyntaxError('468 staging check') }
 ```
 
 In `ansari-app`, within a minute or so: three events, a `TypeError`, a `RangeError` and a `SyntaxError`,
-with environment `staging`, release `ansari-web@…`, the tag `route` as a pattern (`/`), and stack
+with environment `staging`, release `ansari-web@<version>+<commit>`, the tag `route` as a pattern (`/`), and stack
 frames that name source files and lines rather than `index-….js`. The words "468 staging check"
 are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
 

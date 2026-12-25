@@ -1,0 +1,27 @@
+# bugfix-548: the release label carries no commit
+
+**2026-12-25, investigate.** Railway supplies the commit per deployment, only when a container
+builds or starts. A dashboard variable that refers to it renders as an empty string, so
+`EXPO_PUBLIC_RELEASE` and `ANSARI_RELEASE` were always empty and both apps fell back to their
+version. No code was wrong; the documented mapping could not work.
+
+What Railway's documentation says, checked before writing the fix:
+
+- Dockerfiles page: Railway-provided variables reach a Dockerfile build when declared with `ARG`, in the stage that uses them.
+- Variables reference: `RAILWAY_GIT_COMMIT_SHA` is listed under the Railway-provided variables, given to all builds and deployments; the git ones only when the deploy came from a GitHub trigger.
+- It does not name the commit variable on the Dockerfiles page. A Railway employee says on its forum that the commit is available only "on container build and start".
+- Open: a forum post (2026-08, unanswered by Railway) says the dashboard's "Deploy Latest" does not pass the commit as a build argument. If so, a web image built that way has a release without a commit. mcp is not affected: it maps at start.
+
+**Fix.** The web image maps at build, on the export line, below the install so the layer cache
+survives. The mcp image maps in its start command, so an `ANSARI_RELEASE` left empty in the
+dashboard does not shadow the commit, as it would shadow an image `ENV`. `exec` keeps node as
+the process that receives SIGTERM.
+
+**Scan 6** now states the two Dockerfiles, and the one name each may use, as the exception. It
+also reads more: every tracked source file of every app, where it used to miss `apps/frontend/app`,
+`components` and `hooks`, and the scripts of three apps. No new hits.
+
+**Checked.** Both images built locally. With only Railway's variable, the web bundle carries the
+commit; with an explicit release, that one and not the commit. mcp's container check passes with
+its release arriving under Railway's name. The new tests fail with the two Dockerfiles reverted.
+Staging is still to be proven after the merge, by the architect.
