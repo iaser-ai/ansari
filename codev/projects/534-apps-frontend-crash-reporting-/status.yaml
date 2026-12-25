@@ -1,0 +1,18 @@
+id: '534'
+title: apps-frontend-crash-reporting-
+protocol: aspir
+phase: specify
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-25T07:23:39.618Z'
+updated_at: '2026-12-25T07:23:39.668Z'
+phase_since: '2026-12-25T07:23:39.668Z'
