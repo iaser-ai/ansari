@@ -23,7 +23,7 @@ vi.mock('react-native-reanimated', () => ({
   cubicBezier: () => '',
 }));
 vi.mock('@/lib/haptics', () => ({ doneHaptic: () => {}, failedHaptic: () => {} }));
-vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+vi.mock('expo-router', () => ({ router: { dismissAll: () => {} }, useCanDismiss: () => false }));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
   const { Pressable } = await import('react-native');

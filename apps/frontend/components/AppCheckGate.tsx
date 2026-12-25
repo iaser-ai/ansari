@@ -1,7 +1,22 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { router, useCanDismiss } from 'expo-router';
 import { BlockingScreen } from '@/components/BlockingScreen';
 import { useAppCheck } from '@/hooks/useAppCheck';
-import { useAppCheckState } from '@/lib/app-check/state';
+import { useAppCheckState, type Blocking } from '@/lib/app-check/state';
+
+/**
+ * The router is above the gate and goes on without the app: a navigation asked
+ * for just before the takeover is carried out after it, and would open that
+ * page, with the question in its address, when the app is back. So whatever
+ * lands here is dismissed, and the app comes back at home.
+ */
+function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
+  const landed = useCanDismiss();
+  useEffect(() => {
+    if (landed) router.dismissAll();
+  }, [landed]);
+  return <BlockingScreen kind={kind} />;
+}
 
 /**
  * The app, or the screen that stands in its place (#530).
@@ -18,5 +33,5 @@ import { useAppCheckState } from '@/lib/app-check/state';
 export function AppCheckGate({ children }: { children: React.ReactNode }) {
   useAppCheck();
   const { blocking } = useAppCheckState();
-  return blocking ? <BlockingScreen kind={blocking} /> : <>{children}</>;
+  return blocking ? <InPlaceOfTheApp kind={blocking} /> : <>{children}</>;
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { settleSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { askAppCheck, type Verdict } from '@/lib/app-check/check';
+import { putAwayQuestion } from '@/lib/askGate';
 import { closeAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions } from '@/lib/messageActions';
@@ -72,6 +73,7 @@ export function onAppBlocked(listener: () => void): () => void {
  * screen closes it on unmount (`hostShareSheet`).
  */
 const PUT_AWAY: (() => void)[] = [
+  putAwayQuestion,
   closeAuthSheet,
   closeLanguageSheet,
   closeMessageActions,

@@ -523,3 +523,39 @@ describe('"I agree" and the sign-in sheet exclude each other', () => {
     expect(isAuthSheetOpen()).toBe(true);
   });
 });
+
+describe('a blocking screen takes the app\'s place (#530)', () => {
+  it('a waiting question is not sent, and does not hold the sign-in sheet', async () => {
+    const end = await visitorAsks();
+    gate.beginAgreeing();
+    gate.putAwayQuestion();
+    await settle();
+    expect(end.verdict).toBe('keep');
+    expect(cardIsUp()).toBe(false);
+    openAuthSheet('login');
+    expect(isAuthSheetOpen()).toBe(true);
+  });
+
+  it('a follow-up on its way to the home composer does not arrive', async () => {
+    const leave = async () => {
+      guestAsks(FOLLOW_UP);
+      gate.logInFromCard();
+      becomes('amina');
+      await settle();
+    };
+    await leave();
+    expect(gate.takeMovedQuestion()).toBe(FOLLOW_UP.text);
+    closeAuthSheet();
+    await leave();
+    gate.putAwayQuestion();
+    expect(gate.takeMovedQuestion()).toBeNull();
+  });
+
+  it('home\'s mark on a conversation that never opened is gone', () => {
+    signIn('guest');
+    gate.openedFor('c1', HOME.text);
+    expect(gate.wasOpenedFor('c1', HOME.text)).toBe(true);
+    gate.putAwayQuestion();
+    expect(gate.wasOpenedFor('c1', HOME.text)).toBe(false);
+  });
+});
