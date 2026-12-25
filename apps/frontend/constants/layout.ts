@@ -196,6 +196,9 @@ export function headerBarHeight(desktop: boolean, safeAreaTop: number): number {
   return desktop ? 64 : safeAreaTop + 50;
 }
 
+/** The bar's height is fixed, so its title stops growing before it outgrows the bar and pushes the back button out. */
+export const BAR_TITLE_MAX_SCALE = 1.4;
+
 /** Where a page that does sit under that bar begins. */
 export function barContentTop(desktop: boolean, safeAreaTop: number): number {
   return (
