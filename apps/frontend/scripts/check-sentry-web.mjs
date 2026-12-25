@@ -365,7 +365,7 @@ async function namedErrors(page, site) {
     Promise.reject(new DOMException(${JSON.stringify(LOADED)}, 'NotAllowedError'));
     const cause = new DOMException(${JSON.stringify(LOADED)}, ${JSON.stringify(MARKERS.resetToken)});
     Promise.reject(Object.assign(new Error(${JSON.stringify(LOADED)}, { cause }), { name: ${JSON.stringify(MARKERS.email)} }));
-  }), 0`);
+  }, 0)`);
 }
 
 /** A cold load of the home screen on a slow device; says what was asked of the ambient clip. */
@@ -514,10 +514,12 @@ async function main() {
     );
     same('no field outside the allowlist', named.envelopes.flatMap(({ unexpected }) => unexpected), []);
     same('no marker in the bytes', markersIn(named.raw), []);
+    same('the browser saw all three unhandled', named.uncaught.length, 3);
 
     console.log(`\n${SLOW_LOADS} cold loads of the home screen, with the CPU slowed 8 times (#546)`);
     same('the clip plays in each', slow.map(({ result }) => result), slow.map(() => false));
-    same('nothing is sent', slow.flatMap(({ envelopes }) => envelopes.map(({ thrown }) => thrown.type)), []);
+    same('nothing is left unhandled', slow.flatMap(({ uncaught }) => uncaught), []);
+    same(`reports from ${SLOW_LOADS} loads: none`, slow.flatMap(({ envelopes }) => envelopes.map(({ thrown }) => thrown.type)), []);
 
     console.log('\nThree failures on a thread (W1, W2, W3, W8)');
     same('each arrives once', all.envelopes.map(({ thrown }) => thrown.mechanism?.type).sort(), KINDS.map((kind) => kind.mechanism).sort());

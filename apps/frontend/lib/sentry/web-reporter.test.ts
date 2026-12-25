@@ -5,6 +5,7 @@ import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
 import { ENVIRONMENTS, type ReportingConfig } from './config';
 import { MAX_REPORTS } from './limits';
 import { reportCaught, setReporter } from './report';
+import { MAX_EXCEPTIONS } from './scrub';
 import { RETRY_PAUSE_MS, startWebReporting, type Capture } from './web-reporter';
 
 /**
@@ -328,6 +329,65 @@ describe('the name of an error, in the bytes sent (#546)', () => {
   });
 
   const LEAK = /marker|app\.example/i;
+  const types = () => exceptions().map(({ type }) => type);
+
+  // The SDK calls each of these thrown errors `Error`, so the name comes from
+  // the pairing of the last exception with the thrown error.
+  describe('goes to the thrown error, the last one', () => {
+    const chain = (names: string[]): Error | undefined =>
+      names.reduceRight<Error | undefined>((cause, name) => failure('x', name, { cause, code: `CODE_${name.toUpperCase()}` }), undefined);
+
+    it('when it lists other errors, and has a cause', async () => {
+      const errors = [failure('x', 'RangeError', { cause: failure('x', 'URIError') }), failure('x', 'SyntaxError')];
+      startWebReporting(window, CONFIG);
+      rejectWith(Object.assign(domException('x', 'AbortError'), { errors, cause: failure('x', 'TypeError') }));
+      await arrived(1);
+      expect(types()).toEqual(['SyntaxError', 'URIError', 'RangeError', 'TypeError', 'AbortError']);
+    });
+
+    it('when an AggregateError lists more than fit', async () => {
+      const errors = Array.from({ length: 9 }, () => failure('x', 'RangeError'));
+      startWebReporting(window, CONFIG);
+      rejectWith(new AggregateError(errors, 'x'));
+      await arrived(1);
+      expect(types()).toEqual(['RangeError', 'RangeError', 'RangeError', 'RangeError', 'AggregateError']);
+    });
+
+    it('when the chain is longer than fits, and each cause keeps its own name and code', async () => {
+      const names = ['TypeError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError', 'ReferenceError', 'DataError', 'TimeoutError'];
+      expect(names.length).toBeGreaterThan(MAX_EXCEPTIONS);
+      startWebReporting(window, CONFIG);
+      rejectWith(Object.assign(domException('x', 'AbortError'), { cause: chain(names) }));
+      await arrived(1);
+      expect(exceptions().map(({ type, value }) => [type, value])).toEqual([
+        ['URIError', 'CODE_URIERROR'],
+        ['SyntaxError', 'CODE_SYNTAXERROR'],
+        ['RangeError', 'CODE_RANGEERROR'],
+        ['TypeError', 'CODE_TYPEERROR'],
+        ['AbortError', undefined],
+      ]);
+    });
+  });
+
+  it.each<[string, unknown, string, string | undefined]>([
+    ['a listed name and a code', { name: 'AbortError', code: 'USER_GONE' }, 'AbortError', 'USER_GONE'],
+    ['a listed name and a status', { name: 'AbortError', status: 401 }, 'AbortError', '401'],
+    ['a code that is a secret', { name: 'AbortError', code: MARKERS.appleCode }, 'AbortError', undefined],
+    ['a name that is a secret', { name: MARKERS.email, code: 'USER_GONE' }, 'Error', 'USER_GONE'],
+    ['text', MARKERS.question, 'Error', undefined],
+  ])('something thrown that is not an error, with %s, leaves nothing else', async (_label, thrown, type, value) => {
+    const reason = typeof thrown === 'object' ? { ...thrown, message: MARKERS.question, [MARKERS.nonce]: MARKERS.answer } : thrown;
+    startWebReporting(window, CONFIG);
+    rejectWith(reason);
+    await arrived(1);
+    expect(exceptions()).toEqual([
+      { type, ...(value && { value }), mechanism: { type: 'onunhandledrejection', handled: false } },
+    ]);
+    expect(Object.keys(events()[0]).sort()).toEqual([
+      'environment', 'event_id', 'exception', 'level', 'platform', 'release', 'sdk', 'tags', 'timestamp',
+    ]);
+    expect(markersIn(bodies()[0])).toEqual([]);
+  });
 
   describe.each([
     ['an email', MARKERS.email],
@@ -356,6 +416,15 @@ describe('the name of an error, in the bytes sent (#546)', () => {
       await arrived(1);
       expect(exceptions().map(({ type }) => type)).toEqual(['Error', 'Error', 'TypeError']);
       expect(bodies()[0]).not.toMatch(LEAK);
+    });
+
+    it('the control: without the rule, each place carries it', async () => {
+      await withMocks({ './fields': { safeName: (value: unknown) => value } }, async (start) => {
+        start(window, CONFIG);
+        rejectWith(hostile({ cause: hostile({ cause: hostile() }) }));
+        await arrived(1);
+        expect(exceptions().map(({ type }) => type)).toEqual([name, name, name]);
+      });
     });
 
     const scrub = failsAfterBeforeSend(() => hostile());
