@@ -50,7 +50,8 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 ### 4. Limits on requests
 
 - **Posting a provider's token: 60 seconds in all**, on the web and on phones: the post, `/token` and the save together. At the limit the promise rejects with the existing "couldn't reach" text, which frees the sheet, and the requests are aborted. The abort is final: an answer, or a save that completes, after it is never applied.
-- **Log-out: 5 seconds** for the sign-in service, then the request is aborted and the device is signed out either way. The session on the server then stays valid until it expires, unless the request had reached it. No token for it is kept on this device beyond section 2.3.
+- **Log-out: the app stops waiting after 5 seconds** and signs the device out. The sign-out request is not aborted: it is left to finish by itself (`keepalive` on the web), and its answer is ignored. Its token lives only in the request already sent.
+- **Where a log-out does not hold:** if the request never reaches the server and the storage cannot be cleared either, the session is still stored and still valid. The person sees the app signed out, and signed in again after a restart.
 
 ### 5. Several tabs of one browser
 
@@ -61,9 +62,14 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 3. A **sign-in** a person makes replaces whatever is stored: it is the newest choice in this browser. Other tabs keep the session they hold until they are reloaded.
 4. A guest never replaces a stored session (#484). A guest whose own session died takes a stored session only if it belongs to the same account; otherwise the tab stays signed out until its user asks something.
 5. **Reading the stored session never clears it.** An empty or partial read answers "none" and removes nothing. The one exception is the upgrade from the old sign-in: when the old refresh token is present and there is no apps/auth session, the old pair is deleted, as today.
-6. Reading and writing are one step across tabs, by a lock shared between them (Web Locks). Tabs do not follow storage events: that would sign a tab in or out as something its user did not choose there.
-7. **Fallback.** Where a browser has no Web Locks (Safari before 15.4, or a plain-http page that is not localhost), every check above still runs, immediately before its write. What is lost is only that the check and the write are one step across tabs.
-8. A tab still running an older version of the app has none of this until it is reloaded.
+6. Reading and writing are one step across tabs, by a lock shared between them (Web Locks).
+7. **A log-out reaches the other tabs.** When a session is logged out, deleted or found dead in one tab, that tab leaves a notice in the browser's storage, naming the session by a hash and never by its token. A tab that holds that same session signs itself out, on hearing the notice or on coming back to the front. A tab that holds any other session does nothing.
+   - A notice only ever signs out. No tab takes a session on, or changes account, because of what another tab stored.
+   - It takes no number: it is not something this tab's user started, so a sign-in in flight here goes on.
+   - A guest's session found dead in another tab is brought back here as if this tab had found it dead (#484). One that was logged out is not.
+   - If the notice cannot be written, the other tab finds out at its next refresh, when apps/auth refuses the session.
+8. **Fallback.** Where a browser has no Web Locks (Safari before 15.4, or a plain-http page that is not localhost), every check above still runs, immediately before its write. What is lost is only that the check and the write are one step across tabs.
+9. A tab still running an older version of the app has none of this until it is reloaded.
 
 So a tab may hold a session that differs from the stored one, but only because another tab stored it.
 
@@ -72,8 +78,8 @@ So a tab may hold a session that differs from the stored one, but only because a
 1. A request may name the account it is for. If the token held belongs to another account, it is not sent and fails.
 2. Every `apiFetch` request carries the token read when it was made, by value, and its one retry after a 401 carries the refreshed token that was checked.
 3. These name their account: reading and recording the agreement, creating a conversation, sending a question. The deletion of an account carries the JWT minted for it, by value.
-4. An account that cannot be read from its token matches only a token that cannot be read either.
-5. Creating a conversation takes an abort signal. Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
+4. A token whose account cannot be read matches nothing but the identical token, by value.
+5. Creating a conversation takes an abort signal. This builds on what home already has (`stillAsked`, and its takeover listener from #530). Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
 
 ### 7. The session layer knows no screen
 
@@ -98,7 +104,7 @@ A phone has one copy of the app and so no tabs.
 |---|---|
 | The last one started wins; one step; limits; requests by account; the notice | the same |
 | Whose session is stored, before a write or a clear | the same check, which there guards against the app's own late writes |
-| The lock across tabs, and its fallback | not used: `inOrder` alone orders the steps |
+| The lock across tabs, its fallback, and the notice of a log-out | not used: `inOrder` alone orders the steps |
 | Storage that does not answer | mostly a phone's case: the Keychain or Keystore can be slow, and a write cannot be cancelled |
 | Reading never clears | the same |
 
@@ -111,6 +117,8 @@ A phone has one copy of the app and so no tabs.
 - [ ] A log-out whose request never settles signs the device out after 5 seconds.
 - [ ] A provider post, `/token` or save that never settles frees the sheet at 60 seconds, and a later answer is not applied.
 - [ ] Two tabs over one storage: a log-out, a refresh and an ended session in one do not change what the other holds or what is stored, unless it was the same session.
+- [ ] Two tabs holding the same session: a log-out in one signs the other out, also when storage holds a third session by then. A tab holding another session is untouched, and no tab ever takes a session on from a notice.
+- [ ] The sign-out request is not aborted at the limit.
 - [ ] An agreement, a new conversation, a question or a deletion is never sent with another account's token.
 - [ ] A conversation being made is aborted on a log-out, a change of account and a takeover.
 - [ ] A test fails if `lib/auth/` comes to import the gate.
@@ -138,9 +146,9 @@ A phone has one copy of the app and so no tabs.
 
 Give every attempt the check the guest already has, bound each step, and take a shared lock inside it. Small, and built on what #484's tests already hold. Risk: medium, all of it in one file that every sign-in uses.
 
-### Approach 2: follow storage events between tabs
+### Approach 2: follow whatever another tab stores
 
-Each tab would take on what another stores. It needs no lock, but it changes who a tab is signed in as without its user, and an event arrives after the write, so it does not close the gap.
+Each tab would take on what another stores. (A notice that only signs out the same session is part of Approach 1.) It needs no lock, but it changes who a tab is signed in as without its user, and an event arrives after the write, so it does not close the gap.
 
 ### Approach 3: a state machine for the session
 
