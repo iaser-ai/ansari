@@ -849,6 +849,9 @@ channel also names the EAS environment and the GitHub Environment.
   in the next time they open the app.
 - **Turn `MAINTENANCE_MODE` on before the database goes down.** It takes a deployment of
   `apps/api`, whose health check answers 503 without the database, so a later one never goes live.
+- **The web app (`apps/frontend`) follows the API's `MAINTENANCE_MODE`, as the phones do:** turn it
+  on before the API or its database goes down, and turn it off before testing the web app after a
+  release. It reaches tabs that are already open, and it cannot be turned on once the API is down.
 - **Concurrent dispatches queue, they never cancel** (`queue: max`, so every
   pending run is kept). **Build** serializes the *dispatch* per
   profile/platform pair, not the EAS build. The dispatcher does not wait, so

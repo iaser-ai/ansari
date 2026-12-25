@@ -42,3 +42,10 @@
 - `arch.md` said the check was native only; it now covers the web. Three lessons added, tagged `[From 419]`.
 - `docs/cutover/` says in a few places that this app has no maintenance switch, and `RELEASE.md` does not say that it follows
   the API's. Both belong to someone else, so the change is proposed through the architect.
+- The architect asked why a reload under the screen loses the address. expo-router resets itself to home when the app's
+  screens unmount and writes `/`. The gate now writes the conversation's path back; the router does not notice. The reader's own
+  conversations keep theirs too, without the question an address may carry, so nothing is sent twice. Spec A6 is amended.
+- Seen in Chrome: blocked at load, reloaded under the screen, cleared, for a shared conversation, a conversation with a
+  question in its address, and a page that goes home.
+- The documents' owner agreed to the edits: `RELEASE.md`, and four places in `docs/cutover/` that said this app has no
+  switch. The runbook now carries a marked open point about the order of its steps, which is not ours to change.

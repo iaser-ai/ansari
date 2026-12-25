@@ -39,8 +39,11 @@ session only.
 window takes it offline with the legacy web service's own `MAINTENANCE_MODE` (PR #418) and brings
 it back on the same service, and swaps nothing. So this rollback has no web swap to reverse. In
 production it sets that flag `true` in step 1 and `false` in step 4, as the window does; the web
-domain stays attached. On staging (`apps/frontend`, no switch, #419) it detaches the web domain in
-step 1 and re-attaches it to the same web service in step 4.
+domain stays attached. On staging it detaches the web domain in step 1 and re-attaches it to the
+same web service in step 4. Staging web is `apps/frontend`, which follows `backend`'s
+`MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from the window's step 3 until `backend`'s
+flag goes off (the window's step 15, or this rollback's step 6), it shows the maintenance screen
+even with its domain attached.
 
 **The mechanism (main, M2).** Auto-deploy is on for `backend`, the web service and `auth`
 (owner decision, 2026-10-19), so a rollback is **one step in the Railway dashboard**: turn

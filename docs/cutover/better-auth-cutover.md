@@ -593,7 +593,9 @@ code). Then take web offline, by environment:
   name from it, overwriting anything else (`legacy/frontend-web/Dockerfile:18,30`). A quoted value
   (`"true"`) is not an on-value: the build shows the app.
 - **Staging: detach the web domain from the staging web service.** It serves `apps/frontend`, which
-  has no such switch (#419). Step 13 re-attaches it to the same service.
+  follows `backend`'s `MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from this step until
+  `backend`'s flag goes off at step 15, the staging web app shows the maintenance screen even with
+  its domain attached. Step 13 re-attaches the domain to the same service.
 
 Each web flag change is a **full image rebuild**: the `ARG` and `ENV` lines sit above `npm ci`
 and the build in `legacy/frontend-web/Dockerfile`, so nothing is cached past them. Steps 3 and 13
@@ -700,7 +702,9 @@ the window. A sign-up before the copy is copied; **any sign-up between the copy 
 **What takes web offline, and what does not (owner, 2026-11-21).** Read from the tree:
 - `backend`'s `MAINTENANCE_MODE` changes only the `/api/v2/app-check` answer. Its only readers are
   `apps/api/lib/config.ts`, which exposes it as `appVersion.maintenanceMode`, and
-  `apps/api/src/app/api/v2/app-check/route.ts:21` (answered at `:26` and `:66`). This holds on
+  `apps/api/src/app/api/v2/app-check/route.ts:21` (answered at `:26` and `:66`). The
+  `apps/frontend` web app reads that answer too, and shows the maintenance screen on it
+  (`apps/frontend/lib/app-check/`, #419). The list of readers in `apps/api` holds on
   `develop` and on `origin/main` (`git grep -n MAINTENANCE_MODE <ref> -- apps/api/lib apps/api/src`
   and `git grep -n maintenanceMode <ref> -- apps/api/lib apps/api/src`). No route refuses because
   of it: the api keeps serving every route.
@@ -1166,6 +1170,10 @@ service.
 `backend`'s `MAINTENANCE_MODE` is still `true` (until step 15; it changes only the `app-check`
 answer, step 3) and the alerts are still silenced (until step 16). Step 14's smoke test runs
 alongside real users.
+
+> **OPEN POINT: order to be changed by the main architect, #419.** On staging, the web checks
+> between this step and step 15 meet the maintenance screen: the staging web app (`apps/frontend`)
+> follows `backend`'s `MAINTENANCE_MODE`, which is still `true` here.
 
 **Check:** production: step 3's OFF check prints `web-flag-OFF`, and a fresh private window on
 the web domain shows legacy web's app, not the maintenance screen; staging: the web domain serves

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import React, { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -122,7 +123,8 @@ beforeEach(() => {
   opened = [];
   layouts = 0;
   reading = false;
-  // This suite runs as the web, so the gate itself asks when it mounts (#419).
+  Platform.OS = 'web';
+  // The gate itself asks when it mounts.
   check.verdict = 'ok';
 });
 afterEach(async () => {
@@ -137,7 +139,11 @@ const MOMENTS: [string, () => Promise<unknown>][] = [
   ['under the screen', async () => { await act(() => answer('maintenance')); await act(async () => push()); }],
 ];
 
-describe('a conversation opened around a takeover', () => {
+describe('a conversation opened around a takeover, on a phone', () => {
+  beforeEach(() => {
+    Platform.OS = 'ios';
+  });
+
   it.each(MOMENTS)('%s: the app comes back at home, with nothing behind it', async (_label, moment) => {
     await start();
     await moment();
@@ -193,42 +199,100 @@ describe('a conversation opened around a takeover', () => {
   });
 });
 
-describe('a shared conversation on the web (#419)', () => {
-  const takeover = async () => {
+describe('a conversation on the web (#419)', () => {
+  const address = () => window.location.pathname + window.location.search;
+  /** Longer than the router waits for the browser to go back. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 150));
+  const block = async () => {
     await act(() => answer('maintenance'));
-    await act(turn);
+    await act(settled);
+    // What the router does in an act is drawn when that act ends, and the gate answers it after that.
+    await act(settled);
     expect(box().textContent).toBe('BLOCKED');
+  };
+  const clear = async () => {
     reading = false;
     await act(() => answer('ok'));
-    await act(turn);
+    await act(settled);
   };
 
   it.each([
-    ['on show', false, 'SHARED abc', 1],
+    ['shared, on show', '/share/abc', false, 'SHARED abc', 1],
     // The router's own way home mounts the root layout anew here, as for any page (above).
-    ['not drawn yet, while the session is read', true, 'READING', 2],
-  ])('%s: comes back at its own address', async (_label, early, first, mounted) => {
+    ['shared, not drawn yet', '/share/abc', true, 'SHARED abc', 2],
+    ['the reader\'s own, on show', '/chat/1', false, 'CHAT undefined', 1],
+    ['the reader\'s own, not drawn yet', '/chat/1', true, 'CHAT undefined', 2],
+  ])('%s: its address stays in the bar under the screen, and it comes back', async (_label, at, early, shown, mounted) => {
     reading = early;
-    await start('/share/abc', first);
-    await takeover();
-    expect(box().textContent).toBe('SHARED abc');
-    expect(window.location.pathname).toBe('/share/abc');
+    await start(at, early ? 'READING' : shown);
+    await block();
+    expect(address()).toBe(at);
+    await clear();
+    expect(box().textContent).toBe(shown);
+    expect(address()).toBe(at);
     expect(router.canGoBack()).toBe(false);
     expect(layouts).toBe(mounted);
   });
 
+  it.each([
+    ['on show', false],
+    ['not drawn yet', true],
+  ])('a question in the address, %s, is taken out of it and never asked again', async (_label, early) => {
+    reading = early;
+    await start('/chat/1?q=zakat', early ? 'READING' : 'CHAT zakat');
+    opened = [];
+    await block();
+    expect(address()).toBe('/chat/1');
+    await clear();
+    expect(box().textContent).toBe('CHAT undefined');
+    expect(address()).toBe('/chat/1');
+    expect(opened).toEqual([undefined]);
+  });
+
+  it('opened from home, where the router goes back in the browser history: the same', async () => {
+    await start();
+    await act(async () => push());
+    await act(settled);
+    expect(address()).toBe('/chat/1?q=zakat');
+    opened = [];
+    await block();
+    expect(address()).toBe('/chat/1');
+    await clear();
+    expect(box().textContent).toBe('CHAT undefined');
+    expect(address()).toBe('/chat/1');
+    expect(opened).toEqual([undefined]);
+  });
+
+  it('a navigation carried out under the screen changes neither the address nor where it comes back', async () => {
+    await start('/share/abc', 'SHARED abc');
+    await block();
+    await act(async () => push());
+    await act(settled);
+    await act(settled);
+    expect(address()).toBe('/share/abc');
+    await clear();
+    expect(box().textContent).toBe('SHARED abc');
+    expect(opened).toEqual([]);
+  });
+
   it('does not come back after a second takeover, on home', async () => {
     await start('/share/abc', 'SHARED abc');
-    await takeover();
+    await block();
+    await clear();
     await act(async () => router.replace('/'));
-    await takeover();
+    await act(settled);
+    await block();
+    expect(address()).toBe('/');
+    await clear();
     expect(box().textContent).toBe('HOME');
-    expect(window.location.pathname).toBe('/');
+    expect(address()).toBe('/');
   });
 
   it('only that exact address does: one below it goes home', async () => {
     await start('/share/abc/more', 'NESTED');
-    await takeover();
+    await block();
+    expect(address()).toBe('/');
+    await clear();
     expect(box().textContent).toBe('HOME');
   });
 });

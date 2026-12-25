@@ -212,8 +212,10 @@ take web offline (the runbook's step 3):
   time, so setting it rebuilds the service, and web is offline only when that deployment is live.
   A tab loaded before then keeps working against the api until reloaded (owner-accepted; a detach
   would not stop it either).
-- **Staging:** detach the web domain from the staging web service (`apps/frontend` has no switch,
-  #419).
+- **Staging:** detach the web domain from the staging web service. `apps/frontend` follows
+  `backend`'s `MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from this step until
+  `backend`'s flag goes off at step 10 (the runbook's steps 3 to 15), the staging web app shows the maintenance
+  screen even with its domain attached.
 
 Each web flag change is a full image rebuild (minutes). Define the runbook step 3 web flag checks
 in this shell, then wait until both are live, **before** taking `CUTOVER_AT`:

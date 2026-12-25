@@ -16,7 +16,8 @@ All delivered in phase 1.
 - [x] A3: `true` puts the maintenance screen in place of the app, `false` removes it
 - [x] A4: the update fields have no effect on the web
 - [x] A5, A5b: a failed check, a 429 included, changes nothing and is not repeated within a minute
-- [x] A6: a shared conversation comes back at its own address; every other page comes back at home
+- [x] A6 (amended): a conversation, shared or the reader's own, keeps its address under the screen and comes back there,
+  without a question in it; every other page comes back at home
 - [x] A6b: a password reset token still in memory is dropped at a takeover, on every platform
 - [x] A7: the phones ask, send and show what they did before, apart from A6b
 - [x] C1: `apps/frontend/README.md`
@@ -29,12 +30,15 @@ Criteria B1 to B8 and C3 belonged to the web server's page and were dropped with
 - **Phase 1:** the shared conversation's address is kept in a module variable, not in the gate's state. When maintenance is
   answered before the first page is drawn, the router mounts the root layout anew and state would be lost.
 - **Phase 1:** a last ask that lies in the future, after the device's clock was set back, does not hold asks up.
+- **At review:** at first only a shared conversation came back, and the address bar showed `/` under the screen, so a reload
+  lost its link. On the architect's word the address now stays, for the reader's own conversations too. The question a
+  conversation's address may carry is left out, which removes the reason they went home before. The tests of #530 for a
+  conversation opened around a takeover had run as the web; they now run as a phone, whose behaviour they describe.
+- **At review:** `RELEASE.md` and four places in `docs/cutover/` were corrected, with their owner's agreement and wording.
 - **Phase 2:** not built, by the owner's ruling of 2026-12-25.
 
 **Known limits**
 
-- While the screen is up the address bar shows `/`. A reload at that moment loses a shared conversation's link; waiting or
-  "Try again" does not.
 - A page opened while the API is down shows the app, with failing requests. Maintenance has to be turned on before the API or
   its database goes down.
 - The app shows for a moment at page load before the screen.
@@ -115,6 +119,10 @@ No review ran per implementation phase, which is the protocol's default. Every a
 - **In Chrome:** page load; an open tab; "Try again"; the API stopped with the screen up and with it down; a real 429 at load
   and under the screen; a shared conversation; a conversation address with a question, where nothing was sent; a tab hidden
   while maintenance went on and off; light and dark, phone and desktop width.
+- **After the address was changed, again in Chrome:** `/share/<id>`, `/chat/<id>?q=…` and `/about`, each blocked at load,
+  reloaded under the screen, and cleared. The first two kept their address throughout, without the question; the third went
+  home. Six changes to its rules were tried, and five made a test fail. The sixth is writing the address again after each
+  navigation, a second safeguard beside `popstate`.
 - **Cost of one visible tab:** 2 asks in 10 minutes, and 4 in 5 minutes under the screen.
 - **Not run on a phone.** The phones' path changes only by the dropped reset token, which tests cover.
 
@@ -144,7 +152,7 @@ No flaky tests encountered.
 
 ## Follow-up Items
 
-- A few lines in `docs/cutover/` say that `apps/frontend` has no maintenance switch, and `RELEASE.md` does not say that the web
-  app now follows the API's. Both files have their own owner; the change is proposed to them, not made here.
+- On staging, the cutover's web checks between steps 13 and 15 now meet the maintenance screen. It is marked as an open point
+  in the runbook; the order of its steps is its owner's to change.
 - A page served by the web server would cover an API or database that is already down. Dropped for now; the spec keeps two
   findings for whoever builds it.

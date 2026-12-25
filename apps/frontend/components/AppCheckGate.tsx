@@ -10,7 +10,7 @@ import { onAppBlocked, useAppCheckState, type Blocking } from '@/lib/app-check/s
  * for just before the takeover is carried out after it, and would open that
  * page, with the question in its address, when the app is back. So would the
  * address the app was started on, if no screen had been drawn yet. Whatever is
- * here is left, and the app comes back at home.
+ * here is left, and the app comes back at home (on the web, see `keptPage`).
  *
  * A turn later, because the router itself goes home when the app's screens
  * unmount; leaving a page it has already left would mount the root layout anew.
@@ -23,35 +23,64 @@ function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
     const timer = setTimeout(() => (landed ? router.dismissAll() : router.replace('/')));
     return () => clearTimeout(timer);
   }, [landed, path]);
+  useKeptAddress();
   return <BlockingScreen kind={kind} />;
 }
 
-const SHARED = /^\/share\/[^/]+\/?$/;
+const CONVERSATION = /^\/(share|chat)\/[^/]+\/?$/;
 
 /**
- * On the web a shared conversation comes back after the screen (#419): its
- * visitor may have nothing but that link, and going home takes it out of the
- * address bar. No other page does: a conversation's address can carry a
- * question, which opening it would send again.
+ * On the web a conversation, shared or the reader's own, keeps its address
+ * (#419). The router goes home by itself when the app's screens unmount, and
+ * writes that to the address bar, so without this a reload under the screen
+ * loses a link that may be all its visitor has.
  *
- * Read before the app unmounts, since the router goes home by itself then.
- * Kept outside the component: a takeover before the first page is drawn makes
- * the router mount the root layout, and this gate, anew.
+ * The path only: a conversation's address can carry a question, which opening
+ * it would send again. Any other page comes back at home, as on the phones.
+ *
+ * Read before the app unmounts. Kept outside the component: a takeover before
+ * the first page is drawn makes the router mount the root layout, and this
+ * gate, anew.
  */
-let sharedPage: string | null = null;
+let keptPage: string | null = null;
 
-function useSharedPageBack(blocking: Blocking | null) {
+/** Under the screen: the address bar only. The router stays at home, and does not notice. */
+function useKeptAddress() {
+  const landed = useCanDismiss();
+  const path = usePathname();
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const write = () => {
+      if (keptPage) window.history.replaceState(window.history.state, '', keptPage);
+    };
+    // A turn later, since the router writes its own address after it has drawn,
+    // and after `popstate` when it gets there by going back.
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(write);
+    };
+    soon();
+    window.addEventListener('popstate', soon);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', soon);
+    };
+  }, [landed, path]);
+}
+
+function useKeptPageBack(blocking: Blocking | null) {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     return onAppBlocked(() => {
       const path = window.location.pathname;
-      sharedPage = SHARED.test(path) ? path : null;
+      keptPage = CONVERSATION.test(path) ? path : null;
     });
   }, []);
   useEffect(() => {
-    if (blocking || !sharedPage) return;
-    router.replace(sharedPage as Href);
-    sharedPage = null;
+    if (blocking || !keptPage) return;
+    router.replace(keptPage as Href);
+    keptPage = null;
   }, [blocking]);
 }
 
@@ -70,6 +99,6 @@ function useSharedPageBack(blocking: Blocking | null) {
 export function AppCheckGate({ children }: { children: React.ReactNode }) {
   useAppCheck();
   const { blocking } = useAppCheckState();
-  useSharedPageBack(blocking);
+  useKeptPageBack(blocking);
   return blocking ? <InPlaceOfTheApp kind={blocking} /> : <>{children}</>;
 }

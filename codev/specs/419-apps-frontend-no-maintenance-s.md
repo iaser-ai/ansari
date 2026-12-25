@@ -66,14 +66,12 @@ So the flag has to be on before the API or its database goes down, as for the ph
 - [ ] A5b. After a 429, also one that answers "Try again", no automatic ask goes out for 60 seconds: A2b ensures it. The API's
       `Retry-After` is never longer than its 60-second window, and a browser cannot read the header here:
       the API does not list it in `Access-Control-Expose-Headers`. The fixed wait honours it unread.
-- [ ] A6. After the screen clears, a shared conversation (`/share/<id>`) is shown again at its own address:
-      its visitor may have nothing but that link. Everyone else is on the home screen, **including a reader
-      who had one of their own conversations open**; it is still in their list, one tap away. The reason is
-      that a conversation's address can carry a question, which opening it sends, so returning there could
-      ask it a second time. This is the phones' rule (#530). An unsent draft is lost.
-      expo-router goes home by itself when the app's screens unmount, so the shared address must be put
-      back. If the real router does not allow that, shared conversations go home too, the architect is told,
-      and this criterion is amended before the PR.
+- [ ] A6. (Amended 2026-12-26, on the architect's word: a reload is the first thing a person does on such a
+      screen.) A conversation, shared (`/share/<id>`) or the reader's own (`/chat/<id>`), keeps its address in
+      the address bar while the screen is up, so a reload does not lose it, and is shown again at that address
+      once the screen clears. A question in the address (`?q=`) is left out, because opening it would send it a
+      second time. Every other page comes back at home, which is the phones' rule (#530). An unsent draft is
+      lost. expo-router goes home by itself when the app's screens unmount, so the address must be put back.
 - [ ] A6b. A password reset token still held in memory at the takeover is dropped. The reader opens the
       link from the email again.
 - [ ] A7. The phones behave as before: when they ask, what they send and what they show. The 5-minute timer,
@@ -91,7 +89,7 @@ So the flag has to be on before the API or its database goes down, as for the ph
   never signs anyone in or out, redirects, or carries text.
 - The update screens stay phone-only.
 - No change in `apps/api`, `apps/auth`, `packages/`, `turbo.json`, CI, `docs/`, `legacy/`, or the web server's files. No new
-  variable. RELEASE.md belongs to the main architect: a line it needs is proposed, not written here.
+  variable. RELEASE.md and `docs/cutover/` belong to the main architect, who agreed at review to the lines this change makes necessary there.
 - The switch is a notice, not access control: it does not stop the API from serving anyone.
 
 ## Assumptions
@@ -143,7 +141,7 @@ font loader is left alone: `legacy/` is out of scope, and this app's web build n
 4. **Timing:** load; hidden then visible; 5 minutes visible; hidden for longer (no request); 60 to 90
    seconds under the screen; load and visible together are one request; visible again soon after a 429; phones never on the 5-minute timer.
 5. **Hidden:** loaded in the background asks nothing until visible. **Two checks at once:** the older answer is dropped (existing rule, now with the timer too).
-6. **Address, against the real router:** takeover and return on `/share/<id>`, on `/chat/<id>?q=…` and on `/`;
+6. **Address, against the real router:** the address under the screen, and the return, on `/share/<id>`, on `/chat/<id>?q=…` and on `/`;
    a reset link taken over before its page has mounted.
 7. **Hidden throughout, in a browser:** maintenance goes on and off again while a tab is hidden; it is shown after each.
 8. **The tests can fail:** each new rule is removed once, and a test fails.

@@ -331,8 +331,10 @@ background, with no token and a 5 second limit (`lib/app-check/`).
 - **A failed check changes nothing**, a 429 included. So a page opened while the
   API is down shows the app, with failing requests: turn maintenance on before
   the API or its database goes down.
-- **A shared conversation comes back at its own address** once the screen clears.
-  Any other page comes back at home, as on the phones.
+- **A conversation, shared or the reader's own, keeps its address** in the bar
+  under the screen, so a reload does not lose it, and comes back once the screen
+  clears. A question in the address (`?q=`) is dropped, so it is never sent
+  again. Any other page comes back at home, as on the phones.
 
 ### Web
 
