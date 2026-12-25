@@ -40,6 +40,7 @@ export const PRODUCTION_AUTH_HOST = 'auth.askansari.ai';
  * whose own constant a test keeps equal to this one).
  */
 export const STAGING_API_HOST = 'api-staging.askansari.ai';
+export const STAGING_AUTH_HOST = 'auth-staging.askansari.ai';
 
 /** The rules of `lib/sentry/config.ts`; a test keeps the two equal. */
 const ENVIRONMENTS = ['development', 'staging', 'production'];

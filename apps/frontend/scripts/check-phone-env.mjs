@@ -33,12 +33,18 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { PRODUCTION_API_HOST, PRODUCTION_AUTH_HOST, addressProblems } from './check-web-env.mjs';
+import {
+  PRODUCTION_API_HOST,
+  PRODUCTION_AUTH_HOST,
+  STAGING_API_HOST,
+  STAGING_AUTH_HOST,
+  addressProblems,
+} from './check-web-env.mjs';
 
 /** The defaults of `lib/api/config.ts`; a test keeps the two equal. */
 export const STAGING_DEFAULTS = {
-  EXPO_PUBLIC_API_URL: 'https://api-staging.askansari.ai',
-  EXPO_PUBLIC_AUTH_URL: 'https://auth-staging.askansari.ai',
+  EXPO_PUBLIC_API_URL: `https://${STAGING_API_HOST}`,
+  EXPO_PUBLIC_AUTH_URL: `https://${STAGING_AUTH_HOST}`,
 };
 
 const PRODUCTION = {
