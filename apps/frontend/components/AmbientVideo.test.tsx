@@ -396,7 +396,8 @@ describe('AmbientVideo — a play that is cut short (issue #546)', () => {
     player = slow;
     const { container } = render(<AmbientVideo dismissed={false} />);
     await advance(UNTIL_READY - 10);
-    // The control: the warm-up was cut short, so there was a rejection.
+    // The warm-up was cut short, which rejects its promise, and the rejection
+    // was handled.
     expect(slow.calls).toEqual(['play', 'pause']);
     expect(slow.unhandled).toBe(0);
 

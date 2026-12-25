@@ -47,3 +47,12 @@ Same calls (play, pause, play) and the same intervals in both.
   the front, so the pairing holds.
 - Acceptance run: ten cold loads, CPU slowed 8 times, 0 reports. A provoked `DOMException` arrives
   under its name, without its message.
+
+## Integration review
+
+- Wording only, in comments and in the PR's description; no behaviour changed.
+- Checked before writing it down: the pairing of names does not depend on `MAX_EXCEPTIONS` being the
+  SDK's own limit. With 3 and with 9 only the number of exceptions changed. It depends on the SDK
+  putting the thrown error last and its causes directly before it, which the tests on the bytes sent
+  would show changing.
+- Left for #534: native names, and a mark on a report whose name was dropped.

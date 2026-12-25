@@ -598,7 +598,8 @@ function useClipBuffered(
  *
  * So the element is asked directly, which is all `player.play()` does on
  * the web. Without an element (native, or a change in expo-video's DOM) the
- * player is asked.
+ * player is asked. If expo-video's DOM changes, that fallback brings #546
+ * back, and `scripts/check-sentry-web.mjs`, run by hand, is what would show it.
  */
 function playClip(
   player: VideoPlayer,

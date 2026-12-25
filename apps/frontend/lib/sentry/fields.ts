@@ -26,7 +26,7 @@ export function matching(value: unknown, shape: RegExp): string | undefined {
  * Every name an error may be reported under. A fixed list, not a shape: any
  * library can assign `error.name` from data, and a short id, a host or a token
  * fits every shape that a class name fits. A class of our own goes here when it
- * is made (`fields.test.ts` fails without it).
+ * is made (`fields.test.ts` finds the ones that assign `name = '…'`).
  */
 const NAMES: ReadonlySet<string> = new Set([
   // JavaScript.
@@ -46,7 +46,8 @@ const NAMES: ReadonlySet<string> = new Set([
   'PasteFailureException', 'TranslationParserError', 'UnavailabilityError', 'ValidationError', 'ZodError',
   // What the SDK calls something thrown that is not an error.
   'UnhandledRejection', 'ErrorEvent',
-  // Native crashes: signals, Mach exceptions, and the common exceptions of iOS and Android.
+  // Native crashes: a starting point, not a survey. The names that iOS and Android
+  // use are added in #534, before native reporting is turned on.
   'SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGSEGV', 'SIGSYS', 'SIGTRAP',
   'EXC_ARITHMETIC', 'EXC_BAD_ACCESS', 'EXC_BAD_INSTRUCTION', 'EXC_BREAKPOINT', 'EXC_CRASH', 'EXC_GUARD', 'EXC_RESOURCE',
   'C++ Exception', 'NSGenericException', 'NSInternalInconsistencyException', 'NSInvalidArgumentException', 'NSRangeException',

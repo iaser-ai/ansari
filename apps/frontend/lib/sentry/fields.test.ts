@@ -46,7 +46,9 @@ describe('the names of our own errors', () => {
       .flatMap((file) => [...readFileSync(join(ROOT, dir, file), 'utf8').matchAll(NAMED)].map((match) => match[1])),
   );
 
-  // Otherwise a new class is reported as `Error`: add it to NAMES in fields.ts.
+  // This finds the classes in these folders of apps/frontend that assign
+  // `name = '…'`, and no others. One that is missing from NAMES in fields.ts
+  // is reported as `Error`.
   it('are all on the list', () => {
     expect(own).toEqual(expect.arrayContaining(['ApiError', 'ChatStreamError', 'ShareNotFoundError']));
     expect(own.filter((name) => safeName(name) !== name)).toEqual([]);
