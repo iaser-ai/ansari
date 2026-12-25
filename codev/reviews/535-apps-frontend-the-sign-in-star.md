@@ -1,0 +1,167 @@
+# Review: the sign-in started last wins
+
+Fixes #535. Spec: `codev/specs/535-apps-frontend-the-sign-in-star.md`. Plan: `codev/plans/535-apps-frontend-the-sign-in-star.md`.
+
+## Summary
+
+Whichever way of signing in a person started last is the one they end up with, and what the app shows and what the device has stored are the same session. The change is in `apps/frontend` only; nothing `apps/auth` or `apps/api` accepts has changed.
+
+- **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
+- **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
+- **Posting a provider's token has 60 seconds**, the save included. What comes later is ended, not used.
+- **Storage that never answers** is given up after 15 seconds a step, and a write that lands later is put right.
+- **Two tabs of one browser:** a log-out, a refresh or an ended session in one changes the other only if it holds the same session. Then the other signs out too.
+- **A request belongs to the account it was made for.** A question, a new conversation, an agreement or a deletion is not sent once somebody else is signed in. A conversation still being made is cancelled.
+- **The session layer no longer knows the question gate.** The gate listens to it.
+
+## Spec compliance
+
+| Criterion | Held by |
+|---|---|
+| Each earlier way of signing in against each later one; a log-out between; a guest being signed back in; a log-out, then a sign-in that fails | `lib/auth/last-started.test.tsx` |
+| Storage that never settles, late writes, mixed or partial records, an interrupted refresh save | `lib/auth/session-storage.test.ts`, `store.test.ts` |
+| Log-out at the tap, never aborted; a failed clear; the 60 seconds; ending a beaten session | `lib/auth/last-started.test.tsx` |
+| Two tabs; the list of ended sessions; a revived guest | `lib/auth/tabs.test.tsx`, `session-notice.test.ts` |
+| A late success from a closed card | `components/AuthSheet.test.tsx` |
+| Nothing sent with another account's token; a conversation cancelled | `lib/api/http.test.ts`, `streaming.test.ts`, `terms.test.ts`, `components/SignedOut.test.tsx` |
+| A deletion and its account | `components/DeleteAccountScreen.account.test.tsx` |
+| No import of the gate; one writer of the stored session, which makes no request | `tests/session-layer-imports.test.ts`, `tests/session-writes.test.ts` |
+| The built app in two real tabs | Chrome, below. **Safari was not run** |
+
+## Deliberate changes of behaviour
+
+- A log-out used to keep the account on screen while the server answered. It now signs out first. The older test that expected the wait says the new thing.
+- A deletion or a log-out in one tab signs out the other tabs that hold that session.
+
+## Deviations from the plan
+
+- A lost session is remembered by its token at once and by its hash as soon as that is worked out; the plan had the hash worked out before the save. In memory only, 20 at most.
+- With nothing to compare, no hash is worked out, because hashing at every launch upset tests on a simulated clock.
+- The deletion page is split: the page keeps how a deletion ended, and the steps are a part of it keyed by the session, so another account starts at the first step.
+- The deletion's tests are in a new file; the three the plan names pass unedited.
+
+## Existing tests that changed
+
+- No guest case of #484 and no sheet case of #532 was edited; cases were added.
+- In `context.test.tsx`: "concurrent 401s share ONE /token call" has its session in storage; the slow log-out is the change of behaviour above. The plan expected a third, "an expired stored JWT", to change; it did not have to.
+- Set-up only: `context.test.tsx`, `useTermsStep.test.tsx` and `delete-with-apple.sequence.test.tsx` clear `localStorage` before each case, and the double in `streaming.test.ts` gained `accessTokenNow`. In `terms.test.ts` and `askGate.test.ts` only an import line changed beside the added cases.
+- Every frontend test now gets a SHA-256 that answers at once (`tests/setup/digest.ts`).
+
+## The security checklist
+
+- **An absent token is the holder of nothing** and equals nothing, itself included (`lib/auth/jwt-sub.ts`).
+- **The record's check and the list's hash are kept apart**: another place, another length, another purpose, said in both files.
+- **Without a digest**, the lost tokens kept in memory are at most 20, never logged, and gone at a reload.
+- **The 60-second signal** reaches the `/token` call of its own attempt and never the shared refresh.
+- **Only a log-out takes a number**; an ended session and a deletion take none.
+- **A revival after a notice** goes through `reviveGuest` and its once-a-minute guard.
+- **No request inside a step**: said in `session-storage.ts`, held by `tests/session-writes.test.ts`, which covers the guest's credentials too.
+- **Every promise not awaited has a `catch`**: ending a session at the server, the sign-out at the tap, `clearGoogleAccount`.
+- **A deletion checks the confirmed session** just before it asks for a JWT and after.
+- **Tests** of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out in the same card, are there. They compare exact tokens and account ids where they hold a call and after a restart, and read the bearer of the sign-out.
+- **Each guard was taken out in turn**; the thread names each and the test that then fails, and the few that survive with the reason they are kept.
+
+### `apiFetch` calls that name no holder
+
+| Call | Why it is safe |
+|---|---|
+| The list of conversations | A read. The cache is emptied when who is signed in changes, so the answer is not shown to the next account |
+| One conversation and its documents | A read by id, which the server answers only for its owner; the cache as above |
+| Deleting a conversation, creating a share link | By the id of a conversation, which the server refuses for anybody but its owner |
+| Reading whether the terms are agreed to, only while a session has lost its JWT | The account cannot be named until that read has a JWT minted; the read records nothing, and it is cancelled with the card, which belongs to one session. The agreement itself names its account |
+| The health check | About no account |
+
+All of them carry the token read when they began, and a retry goes only to the same account.
+
+## What a log-out does not reach
+
+- A JWT already minted works until it expires, at most 15 minutes.
+- If the request never arrives, that session stays alive at `apps/auth` until it expires. On a phone whose storage also could not be cleared, a restart signs the person in again.
+- After a log-out in one tab, a question asked there uses the account another tab has stored since, as #484 decided.
+- On a plain-http page there is no digest, so no notice: another tab finds out at its next refresh.
+
+A guest account made on the server and then dropped, because a person signed in meanwhile, keeps its credentials on the device, which uses that guest the next time it needs one.
+
+## Tried
+
+**Chrome 159, two real tabs**, the web export against `apps/auth` run from this branch, with a stand-in for `apps/api` only: every case passed. The same script on the code before this work fails 14 checks.
+
+1. One account in two tabs, logged out in one: the other signs out untouched, also after a reload.
+2. Two accounts in two tabs: a refresh, a log-out and an ended session in one leave the other as it was, also after a reload.
+3. A log-in held at its answer, the sheet closed, a second log-in: the second stays, and the first one's session is ended.
+4. The sign-in service stopped: signed out about 40 ms after the tap.
+5. The sign-out held, the tab closed, then let go: it completes. The same with its preflight held.
+
+**Safari: not run.** It takes commands from a script only with a developer setting on that is off on this Mac, and changing it is the owner's choice. The unit tests cover a browser with no lock and one whose lock does not come in time; the two-tab cases in Safari itself are on the staging list below.
+
+### Owed
+
+- **On staging, after the merge:** email log-in, log-out, a returning guest, Google and Apple, and two tabs.
+- **In Safari, two tabs:** a log-out with one account in both, two accounts, and a log-out followed at once by closing the tab.
+- **Before testers get a phone build**, on a real phone or an emulator: the app killed during a sign-in's save and during a refresh's save, then opened again. Phones are covered by tests only.
+
+## Architecture Updates
+
+- **Cold:** `arch.md`, "Frontend chat display": a new paragraph on the session in the app; the paragraphs on the agreement step, Google and Apple, and deletion brought up to date.
+- **Hot:** only the map line in `arch-critical.md` that leads there.
+
+## Lessons Learned
+
+### What Went Well
+
+- Each race test compares exact session tokens, after the race and after a simulated restart. On the code before this work 81 of the first 99 cases failed.
+- Taking each guard out in turn found several that no test missed, and one test that never reached the race it was named after.
+- The browser trial was run on the old build too, which showed that the script can fail.
+
+### Challenges Encountered
+
+- A digest is worked out on another thread, so older tests on a simulated clock failed now and then. Every frontend test now gets one that answers at once.
+- Node's own `navigator.locks` outlives a simulated restart, so tests put their own in its place.
+
+### What Would Be Done Differently
+
+- Ask for Safari's remote automation at the start, not at the last phase.
+- Not edit the tree while a check reads it: one long check failed on half of the next phase.
+
+### Methodology Improvements
+
+None.
+
+## Lessons Learned Updates
+
+- **Cold:** `lessons-learned.md`, a new section for #535 with seven lessons: exact tokens in race tests, taking guards out one by one, digests under a simulated clock, Node's own `navigator.locks`, `vi.mock` across `resetModules`, running the trial on the old build, and not editing a tree a check is reading.
+- **Hot:** only the map line in `lessons-critical.md` that leads there.
+
+## Flaky Tests
+
+None left. One rail case of `SignedOut.test.tsx` failed once during this work; the cause was this change (a digest on another thread under a simulated clock) and is fixed.
+
+## Consultation Feedback
+
+### Specify Phase (Round 1)
+
+Gemini, Codex and Claude each asked for changes. All are in the spec.
+
+- **Gemini:** a log-out beaten by a sign-in that then fails; tokens that cannot be read; a session known but not applied; a failed clear and the guest; reads at launch → **Addressed**, each with a rule. A deletion taking a number → **Rebutted**: the issue fixes that list, and a deletion is held to its own session.
+- **Codex:** partial writes, which deadline decides, a deletion bound to its account, order across tabs → **Addressed**.
+- **Claude:** the sign-out must not be aborted; undoing after the limit; a repair that repeats itself; a read that fails before a write → **Addressed**. A shorter limit at launch → **Rebutted**: before this it was endless, and a second number would need its own reason.
+
+### Plan Phase (Round 1)
+
+Gemini, Codex and Claude each asked for changes.
+
+- **Gemini:** the text for a provider sign-in whose save fails; applying after a step was given up → **Addressed**. A third deletion test → **Addressed**: it stays unedited.
+- **Codex:** records saved by an older version; answering only when all writes have settled; one ended session hiding another → **Addressed**. The Safari trial could be optional → kept in the plan, because the lock and `keepalive` are the browser's own, but not run in the end (see "Tried").
+- **Claude:** tokens with no name entry, the test doubles, a refresh whose save fails → **Addressed**. A phase that was too large → **Addressed**, split into three.
+
+### Implement Phases
+
+No consultation: this protocol runs none per plan phase.
+
+### Review Phase
+
+Pending when this was written.
+
+## Follow-up Items
+
+None beyond what is listed under "Owed".
