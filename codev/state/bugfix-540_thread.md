@@ -14,3 +14,5 @@
 - Trap: an iOS Simulator build made with code signing off cannot read the secure store and stays on the
   session spinner. A blank page still gives plausible L* numbers, so look at the captures before averaging.
 - Open: not seen on a real Android phone, before or after.
+- Reviews: three of three approved, nothing blocking. The owner approved the `pr` gate on 2026-12-25 at 02:33 UTC.
+  PR #542 merges into `develop` next. The look on a real Android phone is still open.
