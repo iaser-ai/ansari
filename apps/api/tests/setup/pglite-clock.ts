@@ -1,7 +1,8 @@
-// Gives pglite rows the insertion order they have in production (#558).
+// Keeps pglite rows in the order they were written, as production's are (#558).
 //
-// PostgreSQL's now() has microseconds, so rows written by two statements, one
-// awaited after the other, have different `created_at`s. pglite's now() is
+// PostgreSQL's now() has microseconds, so two statements, one awaited after the
+// other, are very unlikely to share a `created_at`: observed, not guaranteed
+// (20,000 separate inserts gave 20,000 distinct values). pglite's now() is
 // JavaScript's Date.now(), whole milliseconds: with the model mocked, a question
 // and its answer often share one, and `ORDER BY created_at, id` then returns
 // them in the order of their random ids.

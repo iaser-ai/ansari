@@ -30,6 +30,11 @@ async function readBack(): Promise<number[]> {
   return rows.map((row) => row.n);
 }
 
+async function distinctTimestamps(): Promise<number> {
+  const { rows } = await client.query<{ stamps: number }>('SELECT count(DISTINCT created_at)::int AS stamps FROM rows');
+  return rows[0].stamps;
+}
+
 const written = Array.from({ length: ROWS }, (_, n) => n);
 
 describe('rows written by separate pglite calls read back in the order they were written', () => {
@@ -41,6 +46,7 @@ describe('rows written by separate pglite calls read back in the order they were
   ])('%s', async (_name, insert) => {
     for (const n of written) await insert(n);
     expect(await readBack()).toEqual(written);
+    expect(await distinctTimestamps()).toBe(ROWS);
   });
 });
 
@@ -48,6 +54,5 @@ it('rows written in one transaction still share created_at, as in PostgreSQL', a
   await client.transaction(async (tx) => {
     for (const n of written) await tx.query('INSERT INTO rows (n) VALUES ($1)', [n]);
   });
-  const { rows } = await client.query('SELECT count(DISTINCT created_at)::int AS stamps FROM rows');
-  expect(rows).toEqual([{ stamps: 1 }]);
+  expect(await distinctTimestamps()).toBe(1);
 });
