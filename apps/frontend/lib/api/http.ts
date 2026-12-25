@@ -30,6 +30,8 @@ export async function apiFetch<T>(
   input: string,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<T> {
+  // A session whose JWT was lost has one minted first (#535); nobody signed in has none.
+  if (accessTokenNow() === null) await handleUnauthorized();
   // `customFetch` takes its token before it first waits, so this is the one it sends.
   const sent = accessTokenNow();
   try {

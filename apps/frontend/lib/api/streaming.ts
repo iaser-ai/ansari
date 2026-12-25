@@ -46,7 +46,8 @@ export interface StreamChatParams {
  * account's: the message is not sent again as somebody else (#484).
  */
 export async function streamChat(params: StreamChatParams): Promise<string> {
-  const token = await getAccessToken();
+  // A session whose JWT was lost has one minted first (#535).
+  const token = (await getAccessToken()) ?? (await handleUnauthorized());
   try {
     return await runStream(params, token);
   } catch (error) {

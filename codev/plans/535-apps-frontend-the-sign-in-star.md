@@ -59,7 +59,7 @@ One question, `mayAdopt(session)`, is asked before **every** use of a session fo
 - a session in the notice's list (Phase 3), and
 - a session this tab has ended, or whose attempt has lost. That one is remembered **at the moment it loses**, in the same turn and before the queue moves on: its hash is worked out before its save begins, so nothing is awaited then. The last 20 are kept, as hashes, in memory only. Where no digest can be had, the token itself is kept in memory.
 
-A stored session that may not be adopted counts as nothing stored, and is cleared by row 5.
+A stored session that may not be adopted counts as nothing stored. It stays, unread, until the next save or clear.
 
 #### A write that settles after it was given up on
 
@@ -89,6 +89,7 @@ A log-out has no limit, because nothing waits for it: the person is signed out a
 
 - A JWT already minted works until it expires, at most 15 minutes, wherever it survives.
 - On a phone, if the request never reached the server and the storage could not be cleared, the app shows signed out for as long as it runs, and a restart signs the person in again. They can log out again.
+- After a log-out in one tab, a question asked there signs that tab in as the account another tab has stored meanwhile (`readStoredSession`, as #484 decided). This is intended.
 - On the web the notice covers that case. It is left only where the browser refuses both the clearing and the notice, or has no Web Crypto (a plain-http page).
 
 ## Phases (Machine Readable)
@@ -128,7 +129,7 @@ One place that reads, saves and clears the stored session, safely across steps, 
 
 #### Deliverables
 
-- [ ] `inOrder(step)`: waits its turn, then for the lock (`navigator.locks`, one name, exclusive), then runs the step. At 15 seconds from its turn the caller is rejected with `StorageUnavailableError` and the queue goes on. A wait for the lock is cancelled through its signal, so that step never runs.
+- [ ] `inOrder(step)`: waits its turn, then for the lock (`navigator.locks`, one name, exclusive), then runs the step. At 15 seconds from its turn the caller is rejected with `StorageUnavailableError` and the queue goes on. A step that does not get the lock within 5 seconds goes on without it, by the no-lock path. Steps that only read share the lock. A lock once given cannot be taken back, so nothing slow, and no request, runs inside a step.
 - [ ] The step is told whether it is still wanted, and asks before each write **and before it applies anything**. A step given up on never changes the screen and does not undo by itself: putting right does. `useGuestSession`'s two credential writes ask too.
 - [ ] The record's check, `mayAdopt` with the tokens remembered in memory, and putting right, as above.
 - [ ] The web's guard and write in one synchronous run.
@@ -368,6 +369,14 @@ No emulator or device is used. If a check on a phone is wanted before the merge,
 - [ ] An absent token (a session without a JWT) is the holder of nothing, and equals nothing, itself included.
 - [ ] The record's `check` (are the parts one record?) and the notice's hash (which session has ended?) are kept apart in code and comments: another entry, another length, another purpose.
 - [ ] Where no digest can be had, the lost tokens kept in memory are bounded at 20, never logged, and gone at a reload.
+- [ ] The 60-second signal reaches the `/token` call of its own attempt, and never `refresh()`, whose mint is shared.
+- [ ] Only a log-out takes a number: an ended session and a deletion take none, although all three share the local sign-out.
+- [ ] A revival after a notice goes through `reviveGuest` and its once-a-minute guard.
+- [ ] No request inside a step: said in `session-storage.ts`, and held by a test.
+- [ ] Every promise not awaited has a `catch`: the revoke, the sign-out at the tap, `clearGoogleAccount`.
+- [ ] A deletion checks the confirmed session immediately before it calls `refresh`, and after.
+- [ ] The source scan covers the guest's credentials too.
+- [ ] Tests of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out in the same card.
 - [ ] The rewritten log-out test is named as a deliberate change of behaviour.
 - [ ] Tests assert exact session tokens and account ids at each point where they hold a call, and after a cold restart, not only that screen and storage agree. Two attempts for one account have different session tokens and the same account id, and the test reads the bearer of the sign-out request.
 - [ ] The control of each test names the guard that was removed, in the thread.

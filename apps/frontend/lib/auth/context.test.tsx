@@ -265,6 +265,34 @@ describe('launch', () => {
     expect(device.guest).toEqual(STORED_GUEST);
   });
 
+  it('a session whose JWT was lost opens at once, and has one minted (#535)', async () => {
+    device.session = real({ accessToken: null });
+    await mount();
+    expect(authApi.status).toBe('signedIn');
+    await settle();
+    expect(mintJwt).toHaveBeenCalledExactlyOnceWith('real-session');
+    expect(authApi.session?.accessToken).toBe('jwt-for-real-session');
+    holds('real-session');
+  });
+
+  it('storage that never answers opens the app signed out after 15 seconds (#535)', async () => {
+    vi.useFakeTimers();
+    device.session = real();
+    loadSessionMock.mockImplementationOnce(never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await pass(14_990);
+    expect(authApi.status).toBe('loading');
+    await pass(20);
+    expect(authApi.status).toBe('signedOut');
+    expect(clearSessionMock).not.toHaveBeenCalled();
+  });
+
   it('storage that cannot be read opens the app signed out, with nothing cleared', async () => {
     loadSessionMock.mockRejectedValueOnce(new StorageUnavailableError());
     await mount();
@@ -972,6 +1000,8 @@ describe('refresh on 401 through /token', () => {
 
   it('concurrent 401s share ONE /token call and all get the fresh JWT', async () => {
     await mountSignedIn();
+    // A renewed JWT is saved over its own session only (#535), so it has to be there.
+    device.session = real({ accessToken: 'expired-jwt', sessionToken: 'live-session' });
     let release!: () => void;
     mintJwt.mockImplementationOnce(
       () => new Promise<string>((resolve) => (release = () => resolve('fresh-jwt'))),
@@ -988,9 +1018,7 @@ describe('refresh on 401 through /token', () => {
     expect(mintJwt).toHaveBeenCalledWith('live-session');
     expect(results).toEqual(['fresh-jwt', 'fresh-jwt', 'fresh-jwt']);
     expect(authApi.session?.accessToken).toBe('fresh-jwt');
-    expect(saveSessionMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ accessToken: 'fresh-jwt', sessionToken: 'live-session' }),
-    );
+    expect(device.session).toMatchObject({ accessToken: 'fresh-jwt', sessionToken: 'live-session' });
     expect(authApi.isGuest).toBe(false);
   });
 

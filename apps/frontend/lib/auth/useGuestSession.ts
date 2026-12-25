@@ -9,10 +9,9 @@ import {
 import { authApi } from '@/lib/auth/client';
 import { generateGuestCredentials } from '@/lib/auth/guest';
 import { jwtSub } from '@/lib/auth/jwt-sub';
+import type { SessionStorage } from '@/lib/auth/session-storage';
 import {
-  clearGuestCredentials,
   loadGuestCredentials,
-  saveGuestCredentials,
   type GuestCredentials,
   type StoredSession,
 } from '@/lib/auth/store';
@@ -78,14 +77,12 @@ function within<T>(
  * Whether a guest's new session may still become the app's. Asked again at
  * every step; the token is there once it has been minted.
  */
-export type GuestCheck = (accessToken?: string) => boolean;
+export type GuestCheck = (accessToken?: string | null) => boolean;
 
 /** What the guest needs of the session, which `AuthProvider` owns. */
 interface SessionParts {
   /** How many log-ins, sign-ups, provider sign-ins and log-outs have started. Only read here. */
   attempts: RefObject<number>;
-  /** Runs one step on the device's storage after those already asked for. */
-  inOrder: <T>(step: () => Promise<T>) => Promise<T>;
   /** The session a log-out is ending. Only read here. */
   leaving: RefObject<StoredSession | null>;
   /** The session held now. Only read here. */
@@ -96,6 +93,8 @@ interface SessionParts {
     isGuest: boolean,
     mayApply?: GuestCheck,
   ) => Promise<StoredSession | null>;
+  /** The device's storage. A guest's credentials are saved and forgotten through it. */
+  storage: Pick<SessionStorage, 'saveGuest' | 'forgetGuest'>;
 }
 
 /**
@@ -104,10 +103,10 @@ interface SessionParts {
  */
 export function useGuestSession({
   attempts,
-  inOrder,
   leaving,
   sessionRef,
   startSession,
+  storage,
 }: SessionParts) {
   const [resuming, setResuming] = useState(false);
 
@@ -130,13 +129,10 @@ export function useGuestSession({
       if (!mayApply()) return null;
       const auth = await signInToGuest(stored);
       if (auth) return startSession(auth, true, mayApply);
-      await inOrder(async () => {
-        // A late refusal must not forget the guest that has replaced this one.
-        if ((await loadGuestCredentials())?.email === stored.email) await clearGuestCredentials();
-      });
+      await storage.forgetGuest(stored);
       return 'none';
     },
-    [inOrder, startSession],
+    [startSession, storage],
   );
 
   // One set of credentials for each new visitor, kept in memory until the
@@ -146,14 +142,11 @@ export function useGuestSession({
   const signUpInFlight = useRef<Promise<AuthSession> | null>(null);
 
   const keepNewGuest = useCallback(
-    (creds: RegisterInput) =>
-      inOrder(async () => {
-        if (!(await loadGuestCredentials())) {
-          await saveGuestCredentials({ email: creds.email, password: creds.password });
-        }
-        if (newGuest.current === creds) newGuest.current = null;
-      }),
-    [inOrder],
+    async (creds: RegisterInput) => {
+      await storage.saveGuest({ email: creds.email, password: creds.password });
+      if (newGuest.current === creds) newGuest.current = null;
+    },
+    [storage],
   );
 
   // The sign-up outlives the tap that sent it. When it answers, however late,

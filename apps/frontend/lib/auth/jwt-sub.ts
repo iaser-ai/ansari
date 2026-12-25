@@ -6,8 +6,8 @@ import { stringClaim } from '@/lib/auth/providers/jwt';
  * renews but never gives another `sub`. Null when it cannot be read, and null
  * is never the same account as anything, another null included.
  */
-export function jwtSub(token: string): string | null {
-  return stringClaim(token, 'sub') || null;
+export function jwtSub(token: string | null): string | null {
+  return (token && stringClaim(token, 'sub')) || null;
 }
 
 /** Whether two tokens are readable and belong to one account. */

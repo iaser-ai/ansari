@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { GUEST_FIRST_NAME, GUEST_LAST_NAME } from '@/lib/auth/guest';
+import { sha256Hex } from '@/lib/auth/crypto';
 import { StorageUnavailableError } from '@/lib/auth/errors';
 
 /**
@@ -18,7 +19,11 @@ import { StorageUnavailableError } from '@/lib/auth/errors';
  * Tokens are never logged. The apps/api JWT (`accessToken`) and the apps/auth
  * session token are stored under separate keys (a single JSON blob of both can
  * exceed SecureStore's per-item size cap on Android); the display name is a
- * tiny JSON blob.
+ * tiny JSON blob, which also says whether the three belong together (`check`).
+ *
+ * The session's three functions are called by `lib/auth/session-storage.ts`
+ * alone (`tests/session-writes.test.ts`): it knows whose session may be written
+ * over. Nothing is removed by a read, but for the upgrade named in `loadSession`.
  */
 
 const ACCESS_KEY = 'ansari.accessToken';
@@ -89,8 +94,11 @@ async function deleteItem(key: string): Promise<void> {
 }
 
 export interface StoredSession {
-  /** The apps/api JWT. */
-  accessToken: string;
+  /**
+   * The apps/api JWT. Null when the stored one could not be used (an interrupted
+   * save of a refresh): one is minted from the session before anything is sent.
+   */
+  accessToken: string | null;
   /** The apps/auth session token. */
   sessionToken: string;
   firstName: string;
@@ -107,70 +115,176 @@ export interface StoredSession {
   isGuest: boolean;
 }
 
-export async function loadSession(): Promise<StoredSession | null> {
-  const [accessToken, sessionToken, nameRaw] = await Promise.all([
-    getItem(ACCESS_KEY),
-    getItem(SESSION_KEY),
-    getItem(NAME_KEY),
-  ]);
-  if (!accessToken || !sessionToken) {
-    // No apps/auth session. Whatever partial state is here is dead, and on a
-    // device upgraded across the apps/auth cutover it includes the legacy
-    // apps/api refresh token, still a live credential until the window: delete
-    // it now, since this path never reaches a sign-out. The guest credentials are kept.
-    await clearSession();
+/** The browser's storage. A missing one, or one that throws, is a failure and not "nothing stored". */
+function onWeb<T>(work: (storage: Storage) => T): T {
+  try {
+    if (!globalThis.localStorage) throw new StorageUnavailableError();
+    return work(globalThis.localStorage);
+  } catch {
+    throw new StorageUnavailableError();
+  }
+}
+
+/** The session's three entries, as they stand in storage. */
+interface Entries {
+  name: string | null;
+  jwt: string | null;
+  session: string | null;
+}
+
+const readWeb = (storage: Storage): Entries => ({
+  name: storage.getItem(NAME_KEY),
+  jwt: storage.getItem(ACCESS_KEY),
+  session: storage.getItem(SESSION_KEY),
+});
+
+async function readEntries(): Promise<Entries> {
+  if (isWeb) return onWeb(readWeb);
+  const [name, jwt, session] = await Promise.all([getItem(NAME_KEY), getItem(ACCESS_KEY), getItem(SESSION_KEY)]);
+  return { name, jwt, session };
+}
+
+/** What the last read of the session found, for `ifUnchanged`. */
+let lastRead: Entries | null = null;
+
+export interface WriteOptions {
+  /**
+   * Write only if the session's entries are still what the last read found,
+   * looked at in the same turn as the write. It is for a browser without a lock
+   * between tabs, where it is the best there is. A phone has no other writer.
+   */
+  ifUnchanged?: boolean;
+}
+
+/** `changed`: another tab has written since the last read, so nothing was done. */
+export type WriteResult = 'changed' | void;
+
+function changedSinceRead(storage: Storage, options?: WriteOptions): boolean {
+  if (!options?.ifUnchanged || !lastRead) return false;
+  const now = readWeb(storage);
+  return now.name !== lastRead.name || now.jwt !== lastRead.jwt || now.session !== lastRead.session;
+}
+
+/**
+ * Whether the three entries are one record (#535): a few characters of each
+ * token's SHA-256, kept beside the tokens in the name entry. It is no secret and
+ * protects nothing from a reader of the storage. It never leaves this file. (It
+ * is not the hash that names an ENDED session to other tabs.)
+ */
+type Check = { session: string; jwt: string } | 'unavailable';
+const CHECK_LENGTH = 16;
+
+async function checkOf(session: string, jwt: string | null): Promise<Check> {
+  const [one, other] = await Promise.all([sha256Hex(session), sha256Hex(jwt ?? '')]);
+  if (one.kind !== 'digest' || other.kind !== 'digest') return 'unavailable';
+  return { session: one.hex.slice(0, CHECK_LENGTH), jwt: other.hex.slice(0, CHECK_LENGTH) };
+}
+
+interface NameEntry {
+  firstName?: string;
+  lastName?: string;
+  isGuest?: boolean;
+  /** Absent in a record saved before #535, or by an older build after a rollback. */
+  check?: Check;
+}
+
+function parseName(raw: string | null): NameEntry | null {
+  try {
+    const parsed: unknown = raw && JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
     return null;
   }
-  let firstName = '';
-  let lastName = '';
-  let isGuest = false;
-  if (nameRaw) {
-    try {
-      const parsed = JSON.parse(nameRaw) as {
-        firstName?: string;
-        lastName?: string;
-        isGuest?: boolean;
-      };
-      firstName = parsed.firstName ?? '';
-      lastName = parsed.lastName ?? '';
-      // The guest registration name is authoritative, not merely a fallback
-      // for a missing key: a stale blob can carry a literal `isGuest: false`
-      // (#253), which `??` would keep. A real account registered as exactly
-      // "Welcome Guest" would read as a guest; we accept that edge case.
-      isGuest =
-        parsed.isGuest === true ||
-        (firstName === GUEST_FIRST_NAME && lastName === GUEST_LAST_NAME);
-    } catch {
-      // corrupt name blob is non-fatal
+}
+
+/**
+ * The stored session, or null when there is none that is whole. Parts of two
+ * sessions are none. When only the JWT is not the record's, the session is
+ * given without one, so an interrupted save of a refresh signs nobody out.
+ */
+export async function loadSession(): Promise<StoredSession | null> {
+  const entries = await readEntries();
+  lastRead = entries;
+  const { session: sessionToken, jwt } = entries;
+  if (!sessionToken) {
+    // The upgrade across the apps/auth cutover: the legacy apps/api refresh
+    // token is still a live credential, and this path never reaches a sign-out,
+    // so the old pair is deleted now. The one thing a read removes.
+    const legacy = isWeb ? onWeb((web) => web.getItem(LEGACY_REFRESH_KEY)) : await getItem(LEGACY_REFRESH_KEY);
+    if (legacy) await clearSession({ ifUnchanged: true });
+    return null;
+  }
+  // Every version has always written the name with the tokens.
+  const name = parseName(entries.name);
+  if (!name) return null;
+  let accessToken = jwt || null;
+  if (name.check === undefined) {
+    if (!accessToken) return null;
+  } else {
+    const found = await checkOf(sessionToken, accessToken);
+    if (found === 'unavailable' || name.check === 'unavailable') {
+      if (found !== name.check || !accessToken) return null;
+    } else {
+      if (found.session !== name.check?.session) return null;
+      if (found.jwt !== name.check.jwt) accessToken = null;
     }
   }
+  const firstName = name.firstName ?? '';
+  const lastName = name.lastName ?? '';
+  // The guest registration name is authoritative, not merely a fallback
+  // for a missing key: a stale blob can carry a literal `isGuest: false`
+  // (#253), which `??` would keep. A real account registered as exactly
+  // "Welcome Guest" would read as a guest; we accept that edge case.
+  const isGuest = name.isGuest === true || (firstName === GUEST_FIRST_NAME && lastName === GUEST_LAST_NAME);
   return { accessToken, sessionToken, firstName, lastName, isGuest };
 }
 
-export async function saveSession(session: StoredSession): Promise<void> {
-  await Promise.all([
-    setItem(ACCESS_KEY, session.accessToken),
-    setItem(SESSION_KEY, session.sessionToken),
-    setItem(
-      NAME_KEY,
-      JSON.stringify({
-        firstName: session.firstName,
-        lastName: session.lastName,
-        isGuest: session.isGuest,
-      }),
-    ),
+/** Waits for all of them, also when one fails, so no write is still on its way afterwards. */
+async function allOf(writes: Promise<void>[]): Promise<void> {
+  const failed = (await Promise.allSettled(writes)).find((write) => write.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
+/**
+ * The name entry goes first: until both tokens have followed it, what is stored
+ * is not whole, and never reads as a mixture of two sessions.
+ */
+export async function saveSession(session: StoredSession, options?: WriteOptions): Promise<WriteResult> {
+  const { accessToken, sessionToken, firstName, lastName, isGuest } = session;
+  const check = await checkOf(sessionToken, accessToken);
+  const name = JSON.stringify({ firstName, lastName, isGuest, check } satisfies NameEntry);
+  if (isWeb) {
+    // One turn, with nothing awaited between the look and the writes.
+    return onWeb((storage) => {
+      if (changedSinceRead(storage, options)) return 'changed';
+      storage.setItem(NAME_KEY, name);
+      if (accessToken) storage.setItem(ACCESS_KEY, accessToken);
+      else storage.removeItem(ACCESS_KEY);
+      storage.setItem(SESSION_KEY, sessionToken);
+    });
+  }
+  await setItem(NAME_KEY, name);
+  await allOf([
+    accessToken ? setItem(ACCESS_KEY, accessToken) : deleteItem(ACCESS_KEY),
+    setItem(SESSION_KEY, sessionToken),
   ]);
 }
 
-export async function clearSession(): Promise<void> {
-  // Note: does NOT touch the guest credentials. The next question asked with
-  // nobody signed in must return to the SAME guest account.
-  await Promise.all([
-    deleteItem(ACCESS_KEY),
-    deleteItem(SESSION_KEY),
-    deleteItem(LEGACY_REFRESH_KEY),
-    deleteItem(NAME_KEY),
-  ]);
+/**
+ * Does NOT touch the guest credentials: the next question asked with nobody
+ * signed in must return to the SAME guest account. The session token goes
+ * first, so what is left of an interrupted clear is no session.
+ */
+export async function clearSession(options?: WriteOptions): Promise<WriteResult> {
+  if (isWeb) {
+    return onWeb((storage) => {
+      if (changedSinceRead(storage, options)) return 'changed';
+      for (const key of [SESSION_KEY, ACCESS_KEY, LEGACY_REFRESH_KEY, NAME_KEY]) storage.removeItem(key);
+    });
+  }
+  const session = deleteItem(SESSION_KEY);
+  await session.catch(() => {});
+  await allOf([session, deleteItem(ACCESS_KEY), deleteItem(LEGACY_REFRESH_KEY), deleteItem(NAME_KEY)]);
 }
 
 export interface GuestCredentials {
