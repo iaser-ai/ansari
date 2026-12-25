@@ -1,18 +1,39 @@
 id: '535'
 title: apps-frontend-the-sign-in-star
 protocol: aspir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: session_storage
+    title: 'Session storage: whole records, guarded writes, a limit and a lock'
+    status: in_progress
+  - id: last_started_wins
+    title: The attempt started last wins, and a log-out always ends
+    status: pending
+  - id: tabs
+    title: A log-out reaches the other tabs
+    status: pending
+  - id: account_requests
+    title: A request belongs to its account
+    status: pending
+  - id: deletion
+    title: A deletion belongs to the account that confirmed it
+    status: pending
+  - id: change_notice
+    title: The session layer knows no screen, and a conversation being made is cancelled
+    status: pending
+  - id: trial_and_docs
+    title: Two real tabs of the built app, and the documentation
+    status: pending
+current_plan_phase: session_storage
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T07:36:00.022Z'
-phase_since: '2026-12-25T07:34:10.518Z'
+updated_at: '2026-12-25T07:46:39.159Z'
+phase_since: '2026-12-25T07:46:39.159Z'
