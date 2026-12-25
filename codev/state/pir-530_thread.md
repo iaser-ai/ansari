@@ -53,3 +53,5 @@
   because a component was not mounted. The home screen does use `onAppBlocked`.
 - Android release build: maintenance with the terms card up, and with the conversation being made, both end at home with nothing
   sent. Bars follow dark under the screen.
+- A second review found two more: the side menu's delayed sheets opened under the screen and came back, so the same list is put
+  away again when it clears; and an app started on a conversation's address before anything was drawn kept that address.

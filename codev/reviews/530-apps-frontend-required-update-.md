@@ -45,7 +45,10 @@ Written after #484 was merged in, because it is on #484's home screen. The quest
 
 - **Waiting for agreement to the terms, or for the account's status:** the takeover drops it, with the card, the hold on the sign-in sheet, and a follow-up on its way to the home composer (`putAwayQuestion` in `lib/askGate.ts`).
 - **The conversation is being made, or was made and the exit animation is playing:** the home screen neither opens it nor shows the "couldn't start" notice, whether creating it succeeds or fails. It uses #484's own path for an account that changed. The empty conversation stays in the reader's list.
-- **The navigation was already asked for:** it does arrive after the takeover. expo-router's queue is above the root layout and goes on while the app is unmounted, so the conversation would have opened, and sent its question, once the app was back. The gate now dismisses whatever lands while it is up. `tests/takeover-navigation.test.tsx` shows this against the real expo-router: without the dismissal, three of its five tests fail.
+- **The navigation was already asked for:** it does arrive after the takeover. expo-router's queue is above the root layout and goes on while the app is unmounted, so the conversation would have opened, and sent its question, once the app was back. The gate now dismisses whatever lands while it is up. `tests/takeover-navigation.test.tsx` shows this against the real expo-router: without the dismissal, three of its tests fail.
+- **The app was started on a conversation's address with a question in it.** A phone can do this, through the app's own `ansarichat://` scheme. Once a screen has been drawn, the router goes home by itself when the app unmounts. If maintenance is answered before the session has been read from storage, nothing had been drawn and the address was kept, so the gate now goes home there too. The same test file covers both.
+
+Also from review: the phone's side menu opens the sign-in and language sheets a moment after it starts to close, so a takeover in that moment was followed by a sheet that came back with the app. Everything that is put away at the takeover is now put away again when the screen clears, which covers any timer or late request.
 
 As a result, a link opened while a blocking screen is up also leads to home once it clears.
 
@@ -64,6 +67,8 @@ Also moved: the window's colours, status bar and navigation bar are set above th
 
 ## Commits
 
+- `fedde382` [PIR #530] What opens under a blocking screen is put away when it clears, and an app started on a page ends at home
+- `a0895d6d` [PIR #530] Docs: a question on its way, the router above the gate, and what the check may do
 - `bb13144b` [PIR #530] A question on its way when a blocking screen takes over is dropped, and nothing opens afterwards
 - `e56cce6c` [PIR #530] Merge develop with #484 and #536: the gate around the terms step, the window's chrome above the gate
 - `d668be28` [PIR #530] A half-open side menu and waiting notices do not come back after a takeover
@@ -82,11 +87,11 @@ The rest are the plan, thread and porch records.
 
 ## Test Results
 
-- **With `develop` merged in:** all 2394 frontend tests pass, the type check is clean and lint has no errors. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the later changes.
+- **With `develop` merged in:** all 2399 frontend tests pass, the type check is clean and lint has no errors. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the later changes.
 - **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving any sheet, menu or notice up each made tests fail. So did removing each rule about a question on its way.
 - **On release builds, against the real route run locally** (iOS Simulator and Android emulator): each of the three answers, an API that is down and one that never answers, a sheet open at the takeover, a preview build under the same minimum, Arabic, dark mode and large text. On Android, Back leaves the app from a blocking screen.
 - **After the two later changes:** only Android was rebuilt and run. The sign-in sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only, and so is everything else that is put away, on both platforms.
-- **A question on its way, on an Android release build** against a local stand-in for the server: with the terms card up, and with the conversation still being made, maintenance on and then off led to home, and no question was sent. Without maintenance the same question opened its conversation. Under the screen, the status bar and gesture bar followed a change to dark. The moment of the exit animation is covered by tests only, and iOS was not run again.
+- **A question on its way, on an Android release build** against a local stand-in for the server: with the terms card up, and with the conversation still being made, maintenance on and then off led to home, and no question was sent. Without maintenance the same question opened its conversation. Under the screen, the status bar and gesture bar followed a change to dark. The moment of the exit animation, the side menu's late sheets and a start on a conversation's address are covered by tests only, the last two were changed after this run, and iOS was not run again.
 - The owner tried the app and approved `dev-approval`, before all of these later changes.
 
 ### Not tested
@@ -114,7 +119,7 @@ The rest are the plan, thread and porch records.
 ## Things to Look At During PR Review
 
 - **`app/_layout.tsx`:** the gate must stay directly inside the auth provider and around everything else. A test pins this. The terms step (#484) stands inside it, so its card is never over a blocking screen.
-- **`components/AppCheckGate.tsx`:** the dismissal of what lands under the screen, and its test, which loads the real expo-router with stand-ins for native modules. An expo-router upgrade may need that set-up adjusted.
+- **`components/AppCheckGate.tsx`:** how it leaves what lands under the screen, and its test, which loads the real expo-router with stand-ins for native modules. An expo-router upgrade may need that set-up adjusted.
 - **What a takeover costs the reader:** an unsent draft or a question on its way is lost, and the app comes back on its home screen.
 - **The app shows for a moment before a blocking screen at start**, while the first check is running. Waiting for the check would delay every start.
 - **Turn maintenance on before the database goes down.** The switch is a server setting, so it needs a deployment, and that has to pass a health check that includes the database. `RELEASE.md` says so.
