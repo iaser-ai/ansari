@@ -3,7 +3,7 @@
 // numbers here continue theirs.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
@@ -21,6 +21,35 @@ export function codeWithoutComments(source: string): string {
   return ts.createPrinter({ removeComments: true }).printFile(parsed);
 }
 
+/** Historical records, excluded by path: rewriting them would falsify the record (spec 441 §8). */
+export const RECORD_DIRS = ['codev/specs/', 'codev/plans/', 'codev/reviews/', 'codev/state/', 'codev/projects/'] as const;
+
+/**
+ * Out of the scans altogether: the old projects under `legacy/` (owner,
+ * 2026-12-02; issue #462: no check reads them). They are not opened.
+ */
+export const UNSCANNED_DIRS = ['legacy/'] as const;
+
+/** Whether the scans of the whole tree read this tracked path at all. */
+export const isScanned = (file: string): boolean => !UNSCANNED_DIRS.some((dir) => file.startsWith(dir));
+
+/** Every file git tracks, repo-relative with `/` separators. Throws when git cannot answer. */
+export function trackedFiles(): string[] {
+  const result = spawnSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (result.status !== 0) throw new Error(`git ls-files failed: ${result.error?.message ?? result.stderr}`);
+  return result.stdout.split('\0').filter((file) => file.length > 0);
+}
+
+/** Every tracked regular file outside `legacy/`, with its text. Bytes are read as latin1: the names searched for are ASCII, so no file type needs skipping. */
+export function readTracked(): { path: string; text: string }[] {
+  return trackedFiles().filter(isScanned).flatMap((file) => {
+    const abs = path.join(REPO_ROOT, file);
+    // A tracked path can be absent from the working tree (deleted, not yet committed) or a submodule directory.
+    if (!existsSync(abs) || !statSync(abs).isFile()) return [];
+    return [{ path: file, text: readFileSync(abs, 'latin1') }];
+  });
+}
+
 // ── Scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12) ──
 
 /**
@@ -29,7 +58,7 @@ export function codeWithoutComments(source: string): string {
  * `process.env['X']`, or a helper taking the name as a string, as apps/mcp's
  * `setting(env, 'X')` does); comments do not, since docs explaining the rule
  * name the variables. Deployment files are the exception (owner, 2026-12-25,
- * #548): RAILWAY_DEPLOYMENT_FILES.
+ * #548): RAILWAY_ALLOWED_FILES.
  */
 const RAILWAY_NAME = /\bRAILWAY_[A-Z0-9_]+\b/g;
 
@@ -39,43 +68,50 @@ export function railwayEnvHits(source: string): string[] {
 }
 
 /**
- * The deployment files that may name the platform's variables, and exactly the
- * ones each names: they map the commit to our own name, because Railway
- * resolves a dashboard reference to it as an empty string (#548).
+ * The only files that may name the platform's variables, and exactly the ones
+ * each names. The two Dockerfiles map the commit to our own name, because
+ * Railway resolves a dashboard reference to it as an empty string; the
+ * container check sets it, standing in for Railway (#548).
  */
-export const RAILWAY_DEPLOYMENT_FILES: Readonly<Record<string, readonly string[]>> = {
+export const RAILWAY_ALLOWED_FILES: Readonly<Record<string, readonly string[]>> = {
   'apps/frontend/Dockerfile.web': ['RAILWAY_GIT_COMMIT_SHA'],
   'apps/mcp/Dockerfile': ['RAILWAY_GIT_COMMIT_SHA'],
+  'apps/mcp/scripts/verify-container.sh': ['RAILWAY_GIT_COMMIT_SHA'],
 };
 
-const DOCKERFILE = /(^|\/)Dockerfile[^/]*$/;
+/** Files whose comments start with `#`: Dockerfiles and shell scripts. */
+const SHELL_FILE = /(^|\/)Dockerfile[^/]*$|\.sh$/;
 const APP_TEST = /^apps\/(?:[^/]+\/tests?\/|.*\.test\.[a-z]+$)/;
 
 /**
- * What scan 6 reads (#377, #548): every tracked source file and Dockerfile
- * under `apps/` and `packages/`, so a new app or directory joins without an
- * edit here. An app's tests are left out: they name the variables to prove
- * that nothing reads them.
+ * What scan 6 reads (#377, #548): every tracked source file, shell script and
+ * Dockerfile under `apps/` and `packages/`, so a new app or directory joins
+ * without an edit here. An app's tests are left out: they name the variables to
+ * prove that nothing reads them.
  */
 export function railwayScanFiles(): string[] {
   return trackedFiles().filter(
-    (file) => /^(apps|packages)\//.test(file) && (SOURCE_FILE.test(file) || DOCKERFILE.test(file)) && !APP_TEST.test(file) && existsSync(path.join(REPO_ROOT, file)),
+    (file) => /^(apps|packages)\//.test(file) && (SOURCE_FILE.test(file) || SHELL_FILE.test(file)) && !APP_TEST.test(file) && existsSync(path.join(REPO_ROOT, file)),
   );
 }
 
-/** The distinct RAILWAY_* names a Dockerfile's instructions mention; its comments do not count. */
-export function railwayDockerfileNames(source: string): string[] {
+/** The distinct RAILWAY_* names a Dockerfile or shell script mentions; its comment lines do not count. */
+export function railwayShellNames(source: string): string[] {
   return [...new Set(source.replace(/^\s*#.*$/gm, '').match(RAILWAY_NAME) ?? [])];
 }
 
 /** A dashboard reference to the platform's git variables, which Railway leaves empty (#548). */
 export const RAILWAY_GIT_REFERENCE = /\$\{\{\s*(?:[\w-]+\.)?RAILWAY_GIT_/;
 
-/** Each file that names a RAILWAY_* variable, with the names it names. No file is left out: the caller compares with the exception. */
+/**
+ * Each file that names a RAILWAY_* variable, with its names: distinct ones for a
+ * Dockerfile or shell script, every occurrence for code, where any is wrong. No
+ * file is left out: the caller compares with RAILWAY_ALLOWED_FILES.
+ */
 export function railwayTreeHits(files: readonly { path: string; source: string }[]): Record<string, string[]> {
   const hits: Record<string, string[]> = {};
   for (const file of files) {
-    const found = DOCKERFILE.test(file.path) ? railwayDockerfileNames(file.source) : railwayEnvHits(file.source);
+    const found = SHELL_FILE.test(file.path) ? railwayShellNames(file.source) : railwayEnvHits(file.source);
     if (found.length > 0) hits[file.path] = found;
   }
   return hits;
@@ -90,27 +126,6 @@ export function railwayTreeHits(files: readonly { path: string; source: string }
  */
 export const REMOVED_VARIABLE = ['LEADERBOARD', 'API', 'KEY'].join('_');
 const REMOVED_VARIABLE_PATTERN = new RegExp(REMOVED_VARIABLE, 'i');
-
-/**
- * Historical records, excluded by path: they describe the variable as it was,
- * and rewriting them would falsify the record (spec 441 §8).
- */
-export const REMOVED_VARIABLE_RECORD_DIRS = [
-  'codev/specs/',
-  'codev/plans/',
-  'codev/reviews/',
-  'codev/state/',
-  'codev/projects/',
-] as const;
-
-/**
- * Out of the scan altogether: the old projects under `legacy/` (owner,
- * 2026-12-02; issue #462: no check reads them). They are not opened.
- */
-export const REMOVED_VARIABLE_UNSCANNED_DIRS = ['legacy/'] as const;
-
-/** Whether the removal scan reads this tracked path at all. */
-export const removedVariableReads = (path: string): boolean => !REMOVED_VARIABLE_UNSCANNED_DIRS.some((dir) => path.startsWith(dir));
 
 /**
  * The only places a current file may name the variable. `line` allows that
@@ -139,13 +154,6 @@ export const REMOVED_VARIABLE_ALLOWED: readonly RemovedVariableAllowance[] = [
   },
 ];
 
-/** Every file git tracks, repo-relative with `/` separators. Throws when git cannot answer. */
-export function trackedFiles(): string[] {
-  const result = spawnSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error(`git ls-files failed: ${result.error?.message ?? result.stderr}`);
-  return result.stdout.split('\0').filter((file) => file.length > 0);
-}
-
 /**
  * Each line naming the removed variable, by file, with `legacy/` and the
  * records excluded and the allowances applied. `used` holds the index of every allowance that
@@ -159,8 +167,8 @@ export function removedVariableHits(
   const used = new Set<number>();
   let scanned = 0;
   for (const file of files) {
-    if (!removedVariableReads(file.path)) continue;
-    if (REMOVED_VARIABLE_RECORD_DIRS.some((dir) => file.path.startsWith(dir))) continue;
+    if (!isScanned(file.path)) continue;
+    if (RECORD_DIRS.some((dir) => file.path.startsWith(dir))) continue;
     scanned++;
     if (!REMOVED_VARIABLE_PATTERN.test(file.text)) continue;
     const found = file.text.split('\n').filter((line) => {

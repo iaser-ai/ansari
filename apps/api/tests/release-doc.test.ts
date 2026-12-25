@@ -184,6 +184,10 @@ describe('RELEASE.md consistency', () => {
       // The Dockerfile maps the platform's commit: a dashboard reference to it is empty (#548).
       expect(doc).toContain('| `ANSARI_RELEASE` | **Not set; remove it if present.**');
       expect(doc).not.toContain('falls back to `RAILWAY_GIT_COMMIT_SHA`');
+      // What the mapping depends on, as an owner step.
+      const label = doc.slice(doc.indexOf('\n## The release label release (#548)'), doc.indexOf('\n## Rollback'));
+      expect(label).toContain('**no custom start command**');
+      expect(label).toContain('**Deploy from GitHub**');
       expect(doc).toContain('`https://<domain>/mcp`');
       expect(doc.replace(/\n> /g, ' ')).toContain('set `PORT=3000` as a service variable so Railway does not assign its own');
     });

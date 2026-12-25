@@ -27,7 +27,9 @@ function startedRelease(variables: Record<string, string>): string {
 }
 
 // Railway leaves a dashboard reference to its commit empty, so the image maps the commit itself (#548).
-test('the container reports the commit Railway gives it, unless a release is set', () => {
+// The start command is the Linux image's own shell line, so there is nothing to run it with on Windows (CONTRIBUTING.md).
+const skip = process.platform === 'win32' && 'runs a POSIX shell command';
+test('the container reports the commit Railway gives it, unless a release is set', {skip}, () => {
   assert.equal(startedRelease({RAILWAY_GIT_COMMIT_SHA: 'abcdef0'}), 'abcdef0');
   assert.equal(startedRelease({RAILWAY_GIT_COMMIT_SHA: 'abcdef0', ANSARI_RELEASE: ''}), 'abcdef0');
   assert.equal(startedRelease({RAILWAY_GIT_COMMIT_SHA: 'abcdef0', ANSARI_RELEASE: 'v1.2.3'}), 'v1.2.3');

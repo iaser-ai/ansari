@@ -53,3 +53,11 @@ still said the commit maps through the dashboard, the reference check now reads 
 type, its own path filter, and exact assertions for the planted reads. Not changed: scan 6 leaves
 out app test files, on purpose, since tests name the variables to prove that nothing reads them.
 A deploy without a commit still reports as `ansari-web@<version>`; that is expected, not a regression.
+
+**Integration review (three lanes, all approve), 2026-12-25.** Four fixes and all four optional ones:
+
+- RELEASE.md has an owner section, "The release label release (#548)": what to delete, no custom start command on mcp, a deploy that GitHub triggers, and the checks. Its bundle command was run as written against a real image. The bundle holds the full commit; `ansari-web@…+<12>` exists only in an event, because the app builds it at run time.
+- Scan 6 now reads shell scripts too, and `verify-container.sh` is a stated exception, so the written rule and the enforced one are the same.
+- The container check runs twice: Railway's commit alone, and with an explicit `ANSARI_RELEASE`, which wins.
+- The two tests that run a Dockerfile's shell line skip on Windows, with the reason in CONTRIBUTING.md, as #517 proposes for such tests. The skips were tried with the platform simulated, not on Windows.
+- Optional: the reference test's title, shared names for the record and `legacy/` directories, one reader (latin1) for both whole-tree scans, and a comment on distinct names against occurrences.

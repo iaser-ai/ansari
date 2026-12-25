@@ -148,7 +148,8 @@ describe('Dockerfile.web', () => {
     }
   }
 
-  it("names the release after Railway's commit, unless one is set (#548)", () => {
+  // The export line is the Linux image's own shell line, so there is nothing to run it with on Windows (CONTRIBUTING.md).
+  it.skipIf(process.platform === 'win32')("names the release after Railway's commit, unless one is set (#548)", () => {
     expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0' })).toBe('[abcdef0]');
     expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0', EXPO_PUBLIC_RELEASE: '' })).toBe('[abcdef0]');
     expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0', EXPO_PUBLIC_RELEASE: '1234567' })).toBe('[1234567]');

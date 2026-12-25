@@ -164,6 +164,10 @@ Verified on Windows for `apps/api` and `apps/repo-scans`. `apps/auth` also spawn
 bash in its tests (`tests/cutover/copy.test.ts`, which uses the Unix-only
 `script`), and has not been checked on Windows.
 
+Two tests skip on Windows, because they run a shell line taken from a Linux image's
+Dockerfile (#548): `apps/mcp/test/container-release.test.ts` and the release case in
+`apps/frontend/tests/web-image.test.ts`. CI runs both on Linux.
+
 ## Pull requests
 
 - **Branch from `develop` and target `develop`** — not `main`. `main` is
