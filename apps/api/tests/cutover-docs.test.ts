@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
 import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
+import { MISMATCH_WARNING_INTERVAL_MS } from '@/lib/auth-service/keyed-route';
 import { clientSystemAccount } from '@/lib/auth/system-accounts';
 import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, PRODUCTION_REQUIRED_VARS } from '@/lib/config';
 
@@ -1171,6 +1172,17 @@ describe('the service-keys runbook: the api key (#441)', () => {
     expect(route).toContain('`[api-key] ${route} key verdict`');
     expect(route).toContain("Sentry.setTag('api_key_verdict', check.verdict)");
     expect(route).toContain('`${route} client mismatch`');
+  });
+
+  it('states the mismatch warning of both keyed routes as once per key, per instance', () => {
+    const minutes = MISMATCH_WARNING_INTERVAL_MS / 60_000;
+    for (const route of ['chat-completions', 'mcp-complete']) {
+      expect(doc, route).toMatch(
+        new RegExp(
+          `\`${route} client mismatch\`, at most once per key every ${minutes} minutes on each apps/api\\s+instance:\\s+the record is in process memory, so a restart clears it`
+        )
+      );
+    }
   });
 
   it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {
