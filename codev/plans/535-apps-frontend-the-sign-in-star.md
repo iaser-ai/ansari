@@ -365,6 +365,10 @@ No emulator or device is used. If a check on a phone is wanted before the merge,
 
 #### Checklist for the pull request
 
+- [ ] An absent token (a session without a JWT) is the holder of nothing, and equals nothing, itself included.
+- [ ] The record's `check` (are the parts one record?) and the notice's hash (which session has ended?) are kept apart in code and comments: another entry, another length, another purpose.
+- [ ] Where no digest can be had, the lost tokens kept in memory are bounded at 20, never logged, and gone at a reload.
+- [ ] The rewritten log-out test is named as a deliberate change of behaviour.
 - [ ] Tests assert exact session tokens and account ids at each point where they hold a call, and after a cold restart, not only that screen and storage agree. Two attempts for one account have different session tokens and the same account id, and the test reads the bearer of the sign-out request.
 - [ ] The control of each test names the guard that was removed, in the thread.
 - [ ] The body says what is owed before testers get a phone build: on a real phone or emulator, the app killed during a sign-in's save and during a refresh's save, then opened again.
