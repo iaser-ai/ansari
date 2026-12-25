@@ -353,6 +353,16 @@ See `codev/reviews/466-google-and-apple-sign-in-end-t.md` for the full context.
 - **A library's peer range and its compatibility matrix are different claims.** `react-native-nitro-google-signin` asks for React Native ≥ 0.76 with no ceiling, but its `compatibility.json` stops at 0.87, for an older minor. Name a pairing missing from both "untested", not "unsupported", and let a real build decide.
 
 
+## Google's web button and the sign-in lock (issue #532)
+
+See `codev/reviews/532-apps-frontend-google-s-sign-in.md` for the full context.
+
+- **[From 532] A popup's `closed` flag is not evidence that it closed.** Chrome reported Google's window `closed` 0.4 s after it opened, while it was still on screen. Watch your own page's focus and visibility instead, with a time limit behind them. Applies when waiting on a third party's window; not when its library reports the close itself, as Apple's does. (went right: measured before the plan)
+- **[From 532] Safari on an iPhone does not report focus after a change of tab until the page is touched.** A rule that asked for "visible and focused" kept the sheet locked on return. Once a page has been hidden, visible is enough. Applies to anything that resumes when a person comes back to a tab; not to a desktop window, which is never hidden. (went wrong)
+- **[From 532] Google's button can look finished when it is not.** Where the page's origin is not allowed for the client id, Google's iframe gets a 403 and its library leaves its own stand-in on screen. Check that the iframe has a size before judging the button. Never add localhost to a staging or production client to get past this: any page on a developer's machine could then get sign-ins that server accepts. Use a separate development client. Applies when viewing the web sign-in button locally; not on a deployed origin. (went wrong)
+- **[From 532] A release build of the app shows only the offered languages, and falls back to English silently.** A first run "in seven languages" was English seven times. Read back a translated label in every run, and use a preview-channel build for drafts. Applies when checking draft languages natively; not on a localhost web build, which shows them. (went wrong)
+- **[From 532] jsdom does not resolve react-native-web's `gap` or font sizes.** Computed style is empty, so a comparison of two of them passes on nothing. Read the rule of the element's atomic class from the style sheets, and assert the value itself. Applies when testing sizes set in a `StyleSheet`; not for inline styles. (went wrong)
+
 ## Error reporting (issue #479)
 
 See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
