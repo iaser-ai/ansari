@@ -184,8 +184,10 @@ import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
+import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
 import { openedFor, resetAskGateForTests, wasOpenedFor } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
+import { holderOf } from '@/lib/auth/jwt-sub';
 import { closeAuthSheet, isAuthSheetOpen, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { setDraftsShown } from '@/lib/i18n/languages';
 import { closeLanguageSheet, isLanguageSheetOpen } from '@/lib/languageSheet';
@@ -555,6 +557,9 @@ const signedInGuest = (name = 'guest') => {
   localStorage.setItem('ansari.userName', JSON.stringify({ isGuest: name === 'guest' }));
 };
 
+/** Somebody else is held from this moment, and nothing has been drawn since. */
+const nowHeld = (account: string) => setAccessTokenGetter(() => jwtOf(account));
+
 describe('a question asked at home', () => {
   const suggestion = () => screen.getAllByRole('button').find((button) => /\?$/.test(button.textContent ?? ''))!;
 
@@ -800,6 +805,23 @@ describe('another account signed in while the conversation is being made', () =>
     await pass(2_000);
     expect(route.get()).toEqual({ path: `/chat/${ID}`, params: { id: ID, q: 'And on gold?' } });
     expect(wasOpenedFor(ID, 'And on gold?')).toBe(true);
+  });
+
+  it('signed in between the gate and the request: no conversation is made, and the question is back', async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await show(<Home />);
+    fireEvent.change(field(), { target: { value: ZAKAT } });
+    fireEvent.click(screen.getByTestId('send'));
+    expect(field().value).toBe('');
+    expect(created()).toEqual([]);
+    nowHeld('amina');
+    await pass(2_000);
+    expect(created()).toEqual([]);
+    expect(route.get().path).toBe('/');
+    expect(leaving()).toBe(false);
+    expect(field().value).toBe(ZAKAT);
+    expect(getToasts()).toEqual([]);
   });
 
   it('the same account: handed off', async () => {
@@ -1055,6 +1077,34 @@ describe('the question in a conversation\u2019s address', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('let through for a guest, with another account held when the conversation opens: not sent', async () => {
+    await fromHome();
+    await act(async () => void (await auth.login('amina@example.com', 'Pass-word1!')));
+    await pass();
+    openedFor(ID, ZAKAT, holderOf(jwtOf('guest')));
+    await visit();
+    expect(drawnAtFirst).toBe(false);
+    expect(sent()).toEqual([]);
+  });
+
+  it('let through by home, and another account held before the first message goes: not sent', async () => {
+    await fromHome();
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    replies[READ] = async () => {
+      await landed;
+      return thread([])();
+    };
+    await visit();
+    expect(drawnAtFirst).toBe(true);
+    nowHeld('amina');
+    land();
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(sent()).toEqual([]);
+    // It was tried, as the guest: it is offered again.
+    expect(screen.getAllByRole('button').some((node) => node.getAttribute('aria-label')?.includes(ZAKAT))).toBe(true);
+  });
+
   it.each([
     ['signs in there', async () => auth.login('amina@x.org', 'password')],
     ['signs in there to an account that owes agreement', async () => {
@@ -1195,6 +1245,24 @@ describe('a follow-up in a conversation', () => {
     expect(field().value).toBe('');
     await pass();
     expect(sent()).toHaveLength(1);
+  });
+
+  it('another account held between the gate and the request: not sent, and offered again in the thread', async () => {
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await open();
+    fireEvent.change(field(), { target: { value: 'And on gold?' } });
+    fireEvent.click(screen.getByTestId('send'));
+    expect(sent()).toEqual([]);
+    nowHeld('amina');
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+    expect(sent()).toEqual([]);
+    const again = screen.getAllByRole('button').find((node) => node.getAttribute('aria-label')?.includes('And on gold?'))!;
+
+    // Held again, the guest sends it from there.
+    nowHeld('guest');
+    await act(async () => void fireEvent.click(again));
+    await pass();
+    expect(sent().map((call) => call.bearer)).toEqual([`Bearer ${jwtOf('guest')}`]);
   });
 
   it('"Log in" to another account: home, with the question in its composer, and the conversation is not read', async () => {

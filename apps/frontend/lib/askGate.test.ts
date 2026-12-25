@@ -478,6 +478,53 @@ describe('only ever from the account the wait ended with', () => {
   });
 });
 
+describe('whom a question goes from is said with its "send" (#535)', () => {
+  /** Asks, and gives everyone it was approved for, as whether that is `account`. */
+  function askAs(account: string) {
+    const approved: boolean[] = [];
+    const jwt = (name: string) => `h.${Buffer.from(JSON.stringify({ sub: name, n: 9 })).toString('base64url')}.s`;
+    const answer = gate.mayAsk(HOME, accounts, (holder) => approved.push(holder.is(jwt(account))));
+    return { approved, answer };
+  }
+
+  it('sent at once: approved by the time it answers, once', () => {
+    signIn('amina');
+    gate.noteStatus('amina', AGREED);
+    expect(askAs('amina')).toEqual({ approved: [true], answer: 'send' });
+    expect(askAs('bilal')).toEqual({ approved: [false], answer: 'send' });
+  });
+
+  it('after a wait: whoever is held at the verdict, though another has signed in before it is heard', async () => {
+    signIn('guest');
+    const { approved, answer } = askAs('guest');
+    expect(approved).toEqual([]);
+    gate.noteStatus('guest', AGREED);
+    signIn('amina');
+    expect(approved).toEqual([true]);
+    await expect(answer).resolves.toBe('send');
+  });
+
+  it.each([
+    ['dropped', () => gate.dropQuestion()],
+    ['of an account that has gone', () => (signIn('amina'), gate.noteStatus('guest', AGREED))],
+  ])('one that is %s is approved for nobody', async (_label, end) => {
+    signIn('guest');
+    const { approved, answer } = askAs('guest');
+    end();
+    await expect(answer).resolves.toBe('keep');
+    expect(approved).toEqual([]);
+  });
+
+  it('a second question that is not taken does not disturb the first', async () => {
+    signIn('guest');
+    const first = askAs('guest');
+    expect(askAs('guest')).toEqual({ approved: [], answer: 'keep' });
+    gate.noteStatus('guest', AGREED);
+    await first.answer;
+    expect(first.approved).toEqual([true]);
+  });
+});
+
 describe('"I agree" and the sign-in sheet exclude each other', () => {
   it('while it is answered, the sheet does not open, and "Not now" and "Log in" do nothing', async () => {
     const end = await visitorAsks();

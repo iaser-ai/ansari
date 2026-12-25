@@ -3,13 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Mock the transport so we can count requests. auth-bridge is mocked so the
 // token getter and refresh don't need a live AuthProvider.
 vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
-vi.mock('@/lib/api/auth-bridge', () => ({
-  getAccessToken: vi.fn(async () => 'tok'),
-  handleUnauthorized: vi.fn(async () => null),
-}));
+vi.mock('@/lib/api/auth-bridge', () => {
+  const handleUnauthorized = vi.fn(async (): Promise<string | null> => null);
+  return {
+    getAccessToken: vi.fn(async () => 'tok'),
+    handleUnauthorized,
+    // What a refresh answered is what is held from then on, unless a case says otherwise.
+    accessTokenNow: vi.fn(() => handleUnauthorized.mock.settledResults.at(-1)?.value ?? null),
+  };
+});
 
 import { fetch as expoFetch } from 'expo/fetch';
 import { streamChat } from '@/lib/api/streaming';
+import { holderOf } from '@/lib/auth/jwt-sub';
 
 const SSE =
   'data: {"type":"text","content":"Hello"}\n\ndata: {"type":"done"}\n\n';
@@ -203,5 +209,62 @@ describe('streamChat: a 401 once the account may have changed', () => {
   ])('%s: the message is not sent a second time', async (_label, sent, refreshed) => {
     expect(await send(sent, refreshed)).toBe(1);
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('streamChat: a question belongs to who asked it (#535)', () => {
+  const ask = async (held: string | null, meant: string | null) => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(held);
+    return streamChat({ baseUrl: 'https://x', threadId: 't', message: 'hi', holder: holderOf(meant) });
+  };
+  beforeEach(async () => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.handleUnauthorized).mockReset().mockResolvedValue(null);
+    // Back to the double's own answer.
+    vi.mocked(auth.accessTokenNow).mockReset();
+  });
+
+  it.each([
+    ['another account', jwtOf('bilal'), jwtOf('amina')],
+    ['another token, neither of them readable', 'opaque-b', 'opaque-a'],
+    ['nobody', null, jwtOf('amina')],
+    ['nobody, when it was asked by nobody', null, null],
+  ])('held is %s: not sent', async (_label, held, meant) => {
+    await expect(ask(held, meant)).rejects.toThrow('request:another-holder');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the identical token, though it cannot be read', 'opaque', 'opaque'],
+    ['a newer token of the same account', jwtOf('amina', 1), jwtOf('amina')],
+  ])('held is %s: sent once, with the one held', async (_label, held, meant) => {
+    mockFetch.mockResolvedValueOnce(streamingResponse(SSE));
+    await expect(ask(held, meant)).resolves.toBe('Hello');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0]![1].headers.authorization).toBe(`Bearer ${held}`);
+  });
+
+  it.each([
+    ['nobody is held by then', jwtOf('amina', 1), null],
+    ['another account is held by then', jwtOf('amina', 1), jwtOf('bilal')],
+    ['the fresh token is of another account', jwtOf('bilal'), jwtOf('amina')],
+  ])('a 401, and %s: not sent again', async (_label, refreshed, now) => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.handleUnauthorized).mockResolvedValue(refreshed);
+    vi.mocked(auth.accessTokenNow).mockReturnValue(now);
+    mockFetch.mockResolvedValue({ status: 401, ok: false });
+    await expect(ask(jwtOf('amina'), jwtOf('amina'))).rejects.toBeInstanceOf(Error);
+    expect(auth.handleUnauthorized).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a newer token of the account is held by then: the retry carries the one it checked', async () => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.handleUnauthorized).mockResolvedValue(jwtOf('amina', 1));
+    vi.mocked(auth.accessTokenNow).mockReturnValue(jwtOf('amina', 2));
+    mockFetch.mockResolvedValueOnce({ status: 401, ok: false }).mockResolvedValueOnce(streamingResponse(SSE));
+    await ask(jwtOf('amina'), jwtOf('amina'));
+    expect(mockFetch.mock.calls[1]![1].headers.authorization).toBe(`Bearer ${jwtOf('amina', 1)}`);
   });
 });

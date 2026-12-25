@@ -7,8 +7,8 @@ import {
   createStreamState,
   type ChatStreamEvent,
 } from '@/lib/api/chat-stream';
-import { getAccessToken, handleUnauthorized } from '@/lib/api/auth-bridge';
-import { sameAccount } from '@/lib/auth/jwt-sub';
+import { accessTokenNow, getAccessToken, handleUnauthorized } from '@/lib/api/auth-bridge';
+import { sameAccount, type Holder } from '@/lib/auth/jwt-sub';
 
 export type { ChatStreamEvent } from '@/lib/api/chat-stream';
 export { ChatStreamError } from '@/lib/api/chat-stream';
@@ -17,6 +17,8 @@ export interface StreamChatParams {
   baseUrl: string;
   threadId: string;
   message: string;
+  /** Who asks. With anybody else held, or nobody, nothing is sent and it throws (#535). */
+  holder?: Holder;
   /**
    * Per-event callback, fired for every SSE event (`text` deltas, `tool_call` /
    * `tool_result`, `error`, `done`) as it arrives. This is the progress seam the
@@ -43,17 +45,19 @@ export interface StreamChatParams {
  * (`response.text()`) — we never re-send the request (a second POST would
  * duplicate the user's message and re-invoke the model). A 401 before the stream
  * opens triggers one refresh, and one retry if the fresh token is the same
- * account's: the message is not sent again as somebody else (#484).
+ * account's and that account is still held: the message is not sent again as
+ * somebody else (#484), nor after a log-out (#535).
  */
 export async function streamChat(params: StreamChatParams): Promise<string> {
   // A session whose JWT was lost has one minted first (#535).
   const token = (await getAccessToken()) ?? (await handleUnauthorized());
+  if (params.holder && !params.holder.is(token)) throw new Error('request:another-holder');
   try {
     return await runStream(params, token);
   } catch (error) {
     if (error instanceof UnauthorizedStreamError) {
       const refreshed = await handleUnauthorized();
-      if (sameAccount(token, refreshed)) return runStream(params, refreshed);
+      if (sameAccount(token, refreshed) && sameAccount(token, accessTokenNow())) return runStream(params, refreshed);
     }
     throw error;
   }
