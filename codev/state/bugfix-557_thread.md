@@ -12,3 +12,14 @@
 - Search of `apps/frontend` for the old domain: nothing else a reader is shown. What remains is the guest account
   identifier, a production API host in the web build guard, test data, and a Tamil review note quoting the legacy apps.
 - Both docs addresses answer 200. Not checked: that mail to the feedback address is delivered.
+- Web export in Chrome, all eight languages: no old address shown, the mail link asks for `mailto:feedback@askansari.ai`,
+  the docs link opens the documentation in a new tab. One docs load (French) failed in the browser; the site then
+  answered 12 of 12 requests. iOS and Android not run: the page and its link helpers are shared code.
+
+## 2026-12-25: blocked on porch's `tests` check
+- Three runs, three failures, each one test in apps/api, which this branch does not touch:
+  `tests/history-limit-thread-get.test.ts` ("is refused on both routes and leaves no row…") once, and
+  `tests/toolcalls-routes.test.ts` ("turn 2 history contains no document text…") twice. Alone: 1 of 5 and 0 of 6 failed.
+- Both read a question and its answer back in the wrong order. Messages are ordered by `created_at, id`; the likely cause
+  is two rows sharing pglite's millisecond, which leaves the order to a random UUID. Not proven by a forced tie.
+- Everything else in the check passed, apps/frontend included (2416 tests). Waiting for the architect.
