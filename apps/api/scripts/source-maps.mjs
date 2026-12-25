@@ -30,13 +30,18 @@ const SENTRY = 'https://sentry.io/';
 const MANIFEST = /-manifest\.js$/;
 const IGNORE_MANIFESTS = ['--ignore', '**/*-manifest.js'];
 
+/** Every file under a directory, as paths. */
+function filesIn(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+}
+
 /** The files under `<dist>/server`, as paths. Only server code reports errors. */
 function serverFiles(dist) {
   const dir = join(dist, 'server');
   if (!existsSync(dir)) throw new Error(`no built server in ${dist}: run \`next build\` first.`);
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
+  return filesIn(dir);
 }
 
 function compiledScripts(dist) {
@@ -97,8 +102,10 @@ export function upload(dist, env) {
   }
   for (const path of serverFiles(dist)) if (path.endsWith('.map')) rmSync(path);
   // A map elsewhere (a browser map, say) was neither prepared nor uploaded, and would be served.
-  const left = readdirSync(dist, { recursive: true }).map(String).filter((name) => name.endsWith('.map') && !/^cache[\\/]/.test(name));
-  if (left.length > 0) throw new Error(`${left.length} source map(s) left outside server/, such as ${left[0]}.`);
+  const left = filesIn(dist);
+  const leftMaps = left.filter((path) => path.endsWith('.map'));
+  if (leftMaps.length > 0) throw new Error(`${leftMaps.length} source map(s) left outside server/, such as ${leftMaps[0]}.`);
+  if (token && left.some((path) => readFileSync(path).includes(token))) throw new Error('a built file contains the upload token.');
   return dsn ? 'uploaded the source maps, and deleted them' : 'no SENTRY_DSN: deleted the source maps without an upload';
 }
 

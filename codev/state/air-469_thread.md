@@ -22,3 +22,8 @@
 - Three-way review of PR #551: gemini and claude approve, codex comments, nothing blocking. Taken: the upload
   now fails on a map left outside `server/`, the self-hosting page names the build arguments, and
   the runbook says what a build log without an upload means.
+- Architect's integration review: no blocker, four small fixes taken. `base` refuses the token before the
+  install; the build cache is removed before the served stage copies `.next` (`next start` does not
+  need it, checked in the image), so the leftover-map check has no exemption; the staging check's
+  server listens on loopback only; the runbook and `railway.toml` say that the running container holds the token
+  too. Also taken: the upload step fails if a built file contains the token.

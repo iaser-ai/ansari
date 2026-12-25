@@ -14,7 +14,8 @@
 #   SENTRY_DSN         the DSN of the Sentry project ansari-api
 #   SENTRY_AUTH_TOKEN  secret; uploads the source maps. Required with the DSN: the
 #                      build fails without it. An organization token made for this
-#                      service and used nowhere else.
+#                      service and used nowhere else, that can only upload: Railway
+#                      gives it to the running container too, not only to the build.
 #   SENTRY_ORG, SENTRY_PROJECT, SENTRY_URL  self-hosters only; unset, the values
 #                      in scripts/source-maps.mjs
 

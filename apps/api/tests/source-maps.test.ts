@@ -30,7 +30,8 @@ function write(path: string, text: string) {
 const read = (path: string) => readFileSync(join(dist, path), 'utf8');
 const maps = () => readdirSync(dist, { recursive: true }).filter((name) => String(name).endsWith('.map'));
 
-function build() {
+beforeEach(() => {
+  dist = mkdtempSync(join(tmpdir(), 'api-source-maps-'));
   write(MANIFEST, 'globalThis.__RSC_MANIFEST={};');
   SCRIPTS.forEach((path, i) => {
     const name = path.split('/').at(-1);
@@ -40,11 +41,6 @@ function build() {
       JSON.stringify({ version: 3, file: name, sources: [`webpack://ansari-api/lib/s${i}.ts`], sourcesContent: ['x'], names: [], mappings: 'AAAA' })
     );
   });
-}
-
-beforeEach(() => {
-  dist = mkdtempSync(join(tmpdir(), 'api-source-maps-'));
-  build();
 });
 
 afterEach(async () => {
@@ -172,16 +168,21 @@ describe('source-maps.mjs upload', () => {
     expect(output).toContain('its map has no debug id');
   });
 
-  it('fails when a map is left outside the server files, the build cache aside', async () => {
-    write('cache/webpack/x.js.map', '{}');
-    await prepared();
-    expect((await run('upload')).status).toBe(0);
+  it('fails when a map is left anywhere outside the server files', async () => {
     write('static/chunks/page.js.map', '{}');
-    build();
     await prepared();
     const { status, output } = await run('upload');
     expect(status).toBe(1);
-    expect(output).toMatch(/1 source map\(s\) left outside server\/, such as static.chunks.page\.js\.map/);
+    expect(output).toMatch(/1 source map\(s\) left outside server\/, such as .*page\.js\.map/);
+  });
+
+  it('fails when a built file contains the token, and does not print it', async () => {
+    write('static/planted.txt', `x${TOKEN}y`);
+    await prepared();
+    const { status, output } = await run('upload', { SENTRY_AUTH_TOKEN: TOKEN });
+    expect(status).toBe(1);
+    expect(output).toContain('a built file contains the upload token');
+    expect(output).not.toContain(TOKEN);
   });
 
   it('without a DSN sends nothing, token or not, and still deletes the maps', async () => {
@@ -220,18 +221,24 @@ describe('Dockerfile stages', () => {
     if (names !== 'token-check < node:22-slim, base < node:22-slim, builder < base, maps < builder, (served) < base') {
       found.push(`stages: ${names}`);
     }
-    // Any instruction naming the token, not only an ARG of its own line.
-    const naming = stages.filter((one) => one.lines.some((line) => line.includes('SENTRY_AUTH_TOKEN'))).map(({ name }) => name.split(' <')[0]);
+    // Any instruction naming the token, not only an ARG of its own line; the refusal in `base` aside.
+    const refusal = /^RUN if \[ -n "\$SENTRY_AUTH_TOKEN" \]; then .*exit 1; fi$/;
+    const naming = stages.filter((one) => one.lines.some((line) => line.includes('SENTRY_AUTH_TOKEN') && !refusal.test(line))).map(({ name }) => name.split(' <')[0]);
     if (naming.join(' ') !== 'token-check maps') found.push(`token named in: ${naming.join(' ')}`);
     for (const name of ['token-check', 'maps']) {
       for (const arg of ['SENTRY_DSN', 'SENTRY_AUTH_TOKEN']) {
         if (!lines(name).includes(`ARG ${arg}`)) found.push(`no ${arg} in ${name}`);
       }
     }
+    const refused = at('base', refusal);
+    if (refused < 0 || refused > at('base', /^RUN pnpm install /)) found.push('no refusal before the install');
     if (at('builder', /^COPY --from=token-check /) < 0) found.push('the token check is unused, so it is skipped');
     const build = at('builder', /pnpm --filter ansari-api build$/);
     if (build < 0 || at('builder', /source-maps\.mjs prepare /) < build) found.push('maps not prepared');
-    if (at('maps', /source-maps\.mjs upload /) < 0) found.push('maps not uploaded');
+    const uploaded = at('maps', /source-maps\.mjs upload /);
+    if (uploaded < 0) found.push('maps not uploaded');
+    const uncached = at('maps', /^RUN rm -rf apps\/api\/\.next\/cache$/);
+    if (uncached < 0 || uncached > uploaded) found.push('the build cache is served');
     const copied = lines('(served)').filter((line) => line.startsWith('COPY'));
     if (copied.join() !== 'COPY --from=maps /repo/apps/api/.next apps/api/.next') found.push('served build not from maps');
     return found;
@@ -243,6 +250,8 @@ describe('Dockerfile stages', () => {
 
   const planted: [string, string, string, string][] = [
     ['the token in base', 'WORKDIR /repo\n', 'WORKDIR /repo\nARG SENTRY_AUTH_TOKEN\n', 'token named in: token-check base maps'],
+    ['no refusal', 'RUN if [ -n "$SENTRY_AUTH_TOKEN" ]', '# RUN if', 'no refusal before the install'],
+    ['the build cache kept', 'RUN rm -rf', '# RUN rm -rf', 'the build cache is served'],
     ['maps without the DSN', 'AS maps\nARG SENTRY_DSN', 'AS maps', 'no SENTRY_DSN in maps'],
     ['an unused check stage', 'COPY --from=token-check', '# COPY --from=token-check', 'the token check is unused'],
     ['no prepare', 'RUN node apps/api/scripts/source-maps.mjs prepare', '# RUN', 'maps not prepared'],

@@ -793,6 +793,9 @@ environments, and an image with a DSN and no upload token **fails its build**, s
 1. Make an **organization token for this API service only**, used nowhere else.
 2. **Before the merge (staging) or the release (production)**, set `SENTRY_AUTH_TOKEN` on `backend`.
    It goes into Railway only, never into a file, a log or a comment.
+   Railway gives a service's variables to the running container as well as to the build, so the API
+   process holds this token too, although the image does not. That is why it must be a token that can
+   only upload, for this service only.
 3. Deploy. The build log says `source-maps: uploaded the source maps, and deleted them`.
    If it says `no SENTRY_DSN` instead, the build did not get the DSN and nothing was uploaded, although
    the running service still reports.
@@ -806,7 +809,7 @@ shared conversation. The public service is not touched. In the Railway shell of
 staging `backend`, in `/repo/apps/api`:
 
 ```sh
-DATABASE_URL=postgresql://x:x@127.0.0.1:1/x node_modules/.bin/next start -p 3999 & sleep 8
+DATABASE_URL=postgresql://x:x@127.0.0.1:1/x node_modules/.bin/next start -H 127.0.0.1 -p 3999 & sleep 8
 node -e "fetch('http://127.0.0.1:3999/api/v2/share/[id]').then(r => console.log(r.status))"
 sleep 5; kill $!
 ```

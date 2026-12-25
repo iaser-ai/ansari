@@ -24,6 +24,10 @@ RUN if [ -n "$SENTRY_DSN" ] && [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "SENTRY_DS
 # glibc; musl would force a node-gyp toolchain into the image.
 FROM node:22-slim AS base
 
+# The upload token must not be here: the install would see it, and the served
+# image is built from this stage.
+RUN if [ -n "$SENTRY_AUTH_TOKEN" ]; then echo "SENTRY_AUTH_TOKEN must not be declared in this stage: the served image is built from it." >&2; exit 1; fi
+
 # packageManager in the root package.json pins the exact pnpm version.
 RUN corepack enable
 
@@ -64,6 +68,8 @@ ARG SENTRY_AUTH_TOKEN
 ARG SENTRY_ORG
 ARG SENTRY_PROJECT
 ARG SENTRY_URL
+# Only the next build would read this cache. `next start` makes its own.
+RUN rm -rf apps/api/.next/cache
 RUN node apps/api/scripts/source-maps.mjs upload apps/api/.next
 
 # --- Serve stage ---
