@@ -333,3 +333,26 @@ From security's read: home carried the account in one ref for all the conversati
 each one. Each rule was removed in turn and a test failed. Suite 2083 of 2083; the walks were run again.
 
 The owner's word is that the terms table is on staging (main-20, 2026-12-25 03:25 UTC).
+
+## Verify, before the merge (2026-12-25)
+
+The owner approved the merge (ruling main-21, 03:52 UTC), and the terms table is on staging (main-20).
+
+**Ran:** the head `b0d2b308` as a local install: the exported web app, `apps/api` and `apps/auth` in production mode,
+each on its own scratch database with every migration applied, `0013` included. The served build was compared with
+the one made from this head, and the two services' code has not changed since they were started.
+
+**Saw**, in Chrome, 36 checks and none failed:
+
+- Opening and leaving makes nobody. A question brings the card; "Not now" keeps the question; "I agree" makes one
+  guest, writes one row (`askansari-web`, `2026-10-06`) and sends once. The next question brings no card.
+- Signing up brings the account's own card, with its own row. Logging out makes nobody. "Log in" from the card sends
+  the question from that account, after its own card if it owes one.
+- Two tabs: a guest never replaces the account the other tab stored, and the tap is not that account's agreement.
+- A refused token is renewed and the request sent once more. After a change of account it is not sent again.
+- A question in an address waits until its conversation is on show, and is sent once.
+
+**Not seen here:** an answer (no model is connected), real Google and Apple sign-in, VoiceOver, TalkBack by swipe and
+a real iPhone. They stay on the staging list in the review.
+
+Last entry: what follows is porch's record and the merge.
