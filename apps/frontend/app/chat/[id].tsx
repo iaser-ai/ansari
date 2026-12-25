@@ -352,7 +352,7 @@ export default function ChatScreen() {
   });
 
   // A guest whose session dies in the middle of a conversation is signed back
-  // in to (`reviveGuest` in lib/auth/context.tsx), which empties the cache. What
+  // in to (`reviveGuest` in lib/auth/useGuestSession.ts), which empties the cache. What
   // was on the page stays there meanwhile, instead of blanking and coming back:
   // for a guest only, only while it is being signed in again, and then only until
   // its own read answers. Anyone else's session never sees it.

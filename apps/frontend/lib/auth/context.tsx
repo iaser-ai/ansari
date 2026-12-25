@@ -14,94 +14,22 @@ import {
   setUnauthorizedHandler,
 } from '@/lib/api/auth-bridge';
 import {
-  clearGuestCredentials,
   clearSession,
   loadGuestCredentials,
   loadSession,
-  saveGuestCredentials,
   saveSession,
   type GuestCredentials,
   type StoredSession,
 } from '@/lib/auth/store';
-import {
-  AuthError,
-  noAnswerError,
-  type AuthEndpoint,
-  type AuthSession,
-  type RegisterInput,
-} from '@/lib/auth/api';
+import { AuthError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
 import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
-import { generateGuestCredentials } from '@/lib/auth/guest';
-import { jwtSub } from '@/lib/auth/jwt-sub';
 import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
 import { clearGoogleAccount } from '@/lib/auth/providers/google';
-
-/**
- * The ONLY failure that means a stored guest is gone for good: apps/auth
- * refused its credentials (the account no longer exists, or the password no
- * longer verifies). A 429, a 5xx, a network error or a failed `/token` are
- * transient, and must never orphan the device's guest and its threads.
- */
-function storedGuestRejected(error: unknown): boolean {
-  return error instanceof AuthError && error.endpoint === 'sign-in' && error.status === 401;
-}
-
-/** apps/auth already has an account under this email. */
-function alreadySignedUp(error: unknown): boolean {
-  return (
-    error instanceof AuthError &&
-    error.endpoint === 'sign-up' &&
-    error.status === 409 &&
-    error.code === 'USER_ALREADY_EXISTS'
-  );
-}
-
-/** Signs in to a guest; null when apps/auth refuses its credentials. */
-async function signInToGuest({ email, password }: GuestCredentials): Promise<AuthSession | null> {
-  try {
-    return await authApi.signIn(email, password);
-  } catch (error) {
-    if (storedGuestRejected(error)) return null;
-    throw error;
-  }
-}
-
-/** What a tap, or a resume, waits in all, whatever it is waiting for. */
-const GUEST_WAIT_MS = 10_000;
-/** How long one guest sign-up may take. A retry in that time waits for it. */
-const SIGN_UP_LIFE_MS = 30_000;
-/** A guest signed back in to after its session died, and dead again this soon, is left signed out. */
-const REVIVED_FOR_MS = 60_000;
-
-/**
- * `work`, or a fault once `ms` have passed. `work` is told when its caller has
- * stopped waiting; it goes on, and what it does then is its own to decide.
- */
-function within<T>(
-  ms: number,
-  endpoint: AuthEndpoint,
-  work: (waiting: () => boolean) => Promise<T>,
-): Promise<T> {
-  let waiting = true;
-  let timer: ReturnType<typeof setTimeout>;
-  const tooLong = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      waiting = false;
-      reject(noAnswerError(endpoint));
-    }, ms);
-  });
-  return Promise.race([work(() => waiting), tooLong]).finally(() => clearTimeout(timer));
-}
-
-/**
- * Whether a guest's new session may still become the app's. Asked again at
- * every step; the token is there once it has been minted.
- */
-type GuestCheck = (accessToken?: string) => boolean;
+import { useGuestSession, type GuestCheck } from '@/lib/auth/useGuestSession';
 
 /** `loading` only until the device's storage has been read. */
 type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
@@ -173,7 +101,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** How many log-ins, sign-ups, provider sign-ins and log-outs have started. A guest only reads it. */
   const attempts = useRef(0);
-  const [resuming, setResuming] = useState(false);
+  /** The session a log-out is ending: its death is no reason to come back. */
+  const leaving = useRef<StoredSession | null>(null);
 
   // The device's session is read, saved and cleared one step at a time, in the
   // order asked. A step's change on screen is made inside it, so no other step
@@ -267,171 +196,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [startSession],
   );
 
-  // A guest never replaces anyone (#484): it is put in place only while nobody
-  // is signed in, nobody has started to sign in or out since `began`, and its
-  // caller still waits.
-  const guestCheck = useCallback((waiting: () => boolean): GuestCheck => {
-    const began = attempts.current;
-    return () => waiting() && sessionRef.current === null && attempts.current === began;
-  }, []);
-
-  // The device's ONE stored guest, by sign-in only. `none` when there is none,
-  // or when apps/auth refuses it (401 from sign-in) and it is forgotten. Every
-  // other failure is thrown with the credentials kept, so a rate limit or an
-  // outage never costs the device its guest and its threads.
-  const signInToStoredGuest = useCallback(
-    async (mayApply: GuestCheck): Promise<StoredSession | null | 'none'> => {
-      const stored = await loadGuestCredentials();
-      if (!stored) return 'none';
-      if (!mayApply()) return null;
-      const auth = await signInToGuest(stored);
-      if (auth) return startSession(auth, true, mayApply);
-      await inOrder(async () => {
-        // A late refusal must not forget the guest that has replaced this one.
-        if ((await loadGuestCredentials())?.email === stored.email) await clearGuestCredentials();
-      });
-      return 'none';
-    },
-    [inOrder, startSession],
-  );
-
-  // One set of credentials for each new visitor, kept in memory until the
-  // device has a guest saved, and used by every retry. So a lost answer, a late
-  // one or a failed save never makes a second account.
-  const newGuest = useRef<RegisterInput | null>(null);
-  const signUpInFlight = useRef<Promise<AuthSession> | null>(null);
-
-  const keepNewGuest = useCallback(
-    (creds: RegisterInput) =>
-      inOrder(async () => {
-        if (!(await loadGuestCredentials())) {
-          await saveGuestCredentials({ email: creds.email, password: creds.password });
-        }
-        if (newGuest.current === creds) newGuest.current = null;
-      }),
-    [inOrder],
-  );
-
-  // The sign-up outlives the tap that sent it. When it answers, however late,
-  // the credentials are saved BEFORE the `/token` exchange, and that is all it
-  // does by itself.
-  const signUpGuest = useCallback((): Promise<AuthSession> => {
-    const creds = (newGuest.current ??= generateGuestCredentials());
-    signUpInFlight.current = within(SIGN_UP_LIFE_MS, 'sign-up', async () => {
-      let auth: AuthSession | null;
-      try {
-        auth = await authApi.signUp(creds);
-      } catch (error) {
-        if (!alreadySignedUp(error)) throw error;
-        // An earlier sign-up went through and its answer was lost.
-        auth = await signInToGuest(creds);
-        if (!auth) {
-          // Not this visitor's account: the next tap starts with new credentials.
-          if (newGuest.current === creds) newGuest.current = null;
-          throw noAnswerError('sign-up');
-        }
-      }
-      await keepNewGuest(creds);
-      return auth;
-    }).finally(() => {
-      signUpInFlight.current = null;
-    });
-    return signUpInFlight.current;
-  }, [keepNewGuest]);
-
-  // Single-flight, both: two taps, or a tap during a resume, end in one guest.
-  const guestInFlight = useRef<Promise<StoredSession | null> | null>(null);
-  const resumeInFlight = useRef<Promise<StoredSession | 'none' | 'failed'> | null>(null);
-
-  const loginAsGuest = useCallback((): Promise<StoredSession | null> => {
-    if (guestInFlight.current) return guestInFlight.current;
-    guestInFlight.current = within(GUEST_WAIT_MS, 'sign-up', async (waiting) => {
-      const mayApply = guestCheck(waiting);
-      const resumed = await resumeInFlight.current;
-      if (resumed && typeof resumed === 'object') return resumed;
-      // A resume that failed is not this tap's failure: it tries for itself.
-      const stored = await signInToStoredGuest(mayApply);
-      if (stored !== 'none') return stored;
-
-      if (signUpInFlight.current) {
-        return startSession(await signUpInFlight.current, true, mayApply);
-      }
-      const creds = newGuest.current;
-      if (creds) {
-        const auth = await signInToGuest(creds);
-        if (auth) {
-          await keepNewGuest(creds);
-          return startSession(auth, true, mayApply);
-        }
-        // Another tab may have saved a guest during that request.
-        const saved = await signInToStoredGuest(mayApply);
-        if (saved !== 'none') return saved;
-      }
-      if (!mayApply()) return null;
-      return startSession(await signUpGuest(), true, mayApply);
-    }).finally(() => {
-      guestInFlight.current = null;
-    });
-    return guestInFlight.current;
-  }, [guestCheck, keepNewGuest, signInToStoredGuest, signUpGuest, startSession]);
-
-  // `died` is the guest session this resume stands in for, if any. The new
-  // token must then belong to the same account: a real account that is named as
-  // guests are counts as a guest here, and must not be swapped for one.
-  const resume = useCallback(
-    (died?: StoredSession): Promise<StoredSession | 'none' | 'failed'> => {
-      if (guestInFlight.current) {
-        return guestInFlight.current.then(
-          (guest) => guest ?? 'failed',
-          () => 'failed',
-        );
-      }
-      if (resumeInFlight.current) return resumeInFlight.current;
-      setResuming(true);
-      resumeInFlight.current = within(GUEST_WAIT_MS, 'sign-in', (waiting) => {
-        const mayApply = guestCheck(waiting);
-        if (!died) return signInToStoredGuest(mayApply);
-        const account = jwtSub(died.accessToken);
-        return signInToStoredGuest(
-          (accessToken) =>
-            mayApply() &&
-            (accessToken === undefined || (account !== null && jwtSub(accessToken) === account)),
-        );
-      })
-        .then(
-          (guest) => guest ?? 'failed',
-          () => 'failed' as const,
-        )
-        .finally(() => {
-          resumeInFlight.current = null;
-          setResuming(false);
-        });
-      return resumeInFlight.current;
-    },
-    [guestCheck, signInToStoredGuest],
-  );
-
-  const resumeGuest = useCallback(async () => {
-    const guest = await resume();
-    return typeof guest === 'string' ? guest : 'resumed';
-  }, [resume]);
-
-  // A guest whose own session ended is signed back in to, once for each session
-  // that ended. A revived one that dies again at once is not, which ends a loop.
-  const revived = useRef<{ sessionToken: string; at: number } | null>(null);
-  /** The session a log-out is ending: its death is no reason to come back. */
-  const leaving = useRef<StoredSession | null>(null);
-  const reviveGuest = useCallback(
-    async (died: StoredSession) => {
-      if (!died.isGuest || leaving.current?.sessionToken === died.sessionToken) return;
-      const last = revived.current;
-      if (last?.sessionToken === died.sessionToken && Date.now() - last.at < REVIVED_FOR_MS) return;
-      const guest = await resume(died);
-      if (typeof guest === 'string') return;
-      revived.current = { sessionToken: guest.sessionToken, at: Date.now() };
-    },
-    [resume],
-  );
+  // The device's guest: making one, signing back in to it, bringing it back.
+  const { loginAsGuest, resume, resumeGuest, reviveGuest, resuming } = useGuestSession({
+    attempts,
+    inOrder,
+    leaving,
+    sessionRef,
+    startSession,
+  });
 
   // Single-flight refresh: on a 401 the transport calls this; concurrent callers
   // share one round-trip to apps/auth's `/token`, which mints a fresh JWT from

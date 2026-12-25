@@ -13,7 +13,7 @@ import type { RegisterInput } from './api';
  *
  * NOTE ON PERSISTENCE: each registration creates a REAL, PERSISTENT account. A
  * device keeps one: its credentials are stored there and used again (see
- * `store.ts`, and `loginAsGuest` and `resumeGuest` in `context.tsx`).
+ * `store.ts`, and `loginAsGuest` and `resumeGuest` in `useGuestSession.ts`).
  *
  * Randomness uses `crypto.getRandomValues` when present (web, and native with a
  * polyfill) and falls back to `Math.random` — adequate for a disposable guest

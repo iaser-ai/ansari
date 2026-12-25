@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Only "I agree" makes a guest (#484). `loginAsGuest` is the one path that signs
- * a guest up, so it is named in the session provider, which has it, and in
- * the agreement step, whose visitor's card calls it once.
+ * a guest up, so it is named in the guest hook, which has it, in the session
+ * provider, which hands it on, and in the agreement step, whose visitor's card
+ * calls it once.
  */
 const ROOT = path.join(__dirname, '..');
 
@@ -28,8 +29,14 @@ describe('who makes a guest', () => {
 
   it('the agreement step, once, and nobody else', () => {
     expect(sources.filter((file) => names(read(file))).sort()).toEqual(
-      [path.join('components', 'TermsStep.tsx'), path.join('lib', 'auth', 'context.tsx')].sort(),
+      [
+        path.join('components', 'TermsStep.tsx'),
+        path.join('lib', 'auth', 'context.tsx'),
+        path.join('lib', 'auth', 'useGuestSession.ts'),
+      ].sort(),
     );
+    expect(callsIt(read(path.join('lib', 'auth', 'context.tsx')))).toBe(0);
+    expect(callsIt(read(path.join('lib', 'auth', 'useGuestSession.ts')))).toBe(0);
     expect(callsIt(read(path.join('components', 'TermsStep.tsx')))).toBe(1);
   });
 

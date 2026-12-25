@@ -264,3 +264,11 @@ cold starts the page was the first thing opened from home; a link that starts th
   about first, and nothing is drawn of it meanwhile. Checked in Chrome: by hand agreed and not agreed, "Not now", a reload, and from home.
 - "Log in to see this conversation" broke in two on a wide window because the phone's gutter was used at every width.
 - One line of the review document had said "Addressed" for a note I had not yet written. It is written now, and the document says so.
+
+## The guest's sign-in has its own file (after the `pr` gate was requested)
+
+Asked for by the person reading the PR. The guest part of `lib/auth/context.tsx` moved, line for line, to
+`lib/auth/useGuestSession.ts`; `AuthProvider` keeps the session and hands the hook what it needs. No behaviour
+changes. The scan for who makes a guest now names the new file and checks that neither auth file calls
+`loginAsGuest` itself. Suite 1968 of 1968, types and lint clean, web export builds. Not walked in a browser yet.
+The `db:generate` note in `apps/api` now says what "the contract PR" is. Both wait locally for the next push.

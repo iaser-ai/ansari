@@ -55,7 +55,7 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   them (401); an outage or no network keeps them. A guest never replaces someone
   who has signed in, or started to. "Log in" in the rail or the desktop account
   corner opens the sign-in sheet; a real account's name and "Log out" then show
-  there. See `lib/auth/context.tsx`.
+  there. See `lib/auth/useGuestSession.ts`.
 - **The agreement step (#484).** Everyone is asked once to agree to the current
   terms, and `apps/api` keeps the record. A signed-in account is asked at once
   and cannot dismiss the card. A visitor or a guest is asked when they send a
@@ -224,7 +224,8 @@ conversation stays on the page meanwhile; a real account is signed out. Every
 save and clear of the session goes through one queue, so a guest that arrives
 late never overwrites a log-in. The guest's email + password persist across
 log-out (`store.ts`), so a device keeps one guest account. See
-`lib/auth/context.tsx` and its tests.
+`lib/auth/context.tsx`, `lib/auth/useGuestSession.ts` (the guest) and
+`lib/auth/context.test.tsx`, which covers both.
 
 ## Source + SHA
 
