@@ -1,0 +1,17 @@
+# air-469: the API image uploads its source maps
+
+- 2026-12-25. Architect's decision: yes, upload, to the Sentry project `ansari-api`, on the web image's
+  pattern (#468). First step of the issue, read by the architect: the project held no source-map
+  artifacts and no events. It listed releases with no files, created by the SDK, not by an upload.
+- **Release: left alone.** With no release configured, the SDK's `getSentryRelease` reads the host's
+  commit variable at run time. `withSentryConfig` would bake one in at build time from a CI
+  variable or git, and the image build has neither. Maps are matched by debug id, so no name is needed (#472).
+- **Surprise 1.** `next build` already made server maps and the SDK's plugin already put ids on errors;
+  only the upload was missing. Letting the plugin upload would have put the token in the environment
+  of `next build`. So the plugin's handling is off and `scripts/source-maps.mjs` injects, checks and
+  uploads with `sentry-cli`. One id per file: the script fails on two.
+- **Surprise 2.** The API does serve pages (`/`, `/admin/analytics`). `sentry.client.config.ts` still
+  configured nothing: `SENTRY_DSN` is not a public variable, so it was undefined in the browser.
+  Removing it took about 52 kB off those pages' shared JavaScript.
+- `SENTRY_AUTH_TOKEN` left `turbo.json`: no turbo task reads it any more, only the image build.
+- The token must be on the service before the merge: an image with a DSN and no token fails its build.

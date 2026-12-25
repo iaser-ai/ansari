@@ -130,8 +130,14 @@ empty-final retry ladder still applies as same-model retries.
 
 | Variable | Where used | Notes |
 |----------|-----------|-------|
-| `SENTRY_DSN` | `sentry.*.config.ts` | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
-| `SENTRY_AUTH_TOKEN` | build-time only | Optional — source-map uploads during `next build`. The build succeeds without it |
+| `SENTRY_DSN` | `sentry.server.config.ts`, and the image build | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
+| `SENTRY_AUTH_TOKEN` | image build only (`apps/api/Dockerfile`) | Required with a DSN, and a secret: uploads the source maps, without which the stack traces are unreadable. An organization token made for this service and used nowhere else; the host's build cache can keep a build argument |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | image build only | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-api`, in `apps/api/scripts/source-maps.mjs`), and your upload is refused |
+
+With a DSN, the image build fails when the token is missing and when Sentry refuses the upload.
+The source maps are deleted from the image, with or without a DSN. A build outside the image
+(`next build` on its own) uploads nothing. None of these four build variables is in `turbo.json`,
+because no turbo task reads them.
 
 ### Google and Apple sign-in (`apps/auth`, optional, #466)
 

@@ -782,6 +782,40 @@ are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same 
 
 **Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
 
+## The API source maps release (#469)
+
+The `backend` image uploads its source maps to the Sentry project **`ansari-api`**, so a server stack
+trace names source files and lines. **No migration.** `SENTRY_DSN` is already set on `backend` in both
+environments, and an image with a DSN and no upload token **fails its build**, so the token comes first.
+
+**The order, once per environment** (staging first):
+
+1. Make an **organization token for this API service only**, used nowhere else.
+2. **Before the merge (staging) or the release (production)**, set `SENTRY_AUTH_TOKEN` on `backend`.
+   It goes into Railway only, never into a file, a log or a comment.
+3. Deploy. The build log says `source-maps: uploaded the source maps, and deleted them`.
+
+If the build fails on the token or the upload, Railway keeps the previous deployment running. Fix the
+token and redeploy.
+
+**The check on staging.** No trigger ships in the service. A second copy of the shipped server is
+started inside the staging container, with a database address where nothing listens, and asked for a
+shared conversation. The public service is not touched. In the Railway shell of
+staging `backend`, in `/repo/apps/api`:
+
+```sh
+DATABASE_URL=postgresql://x:x@127.0.0.1:1/x node_modules/.bin/next start -p 3999 & sleep 8
+node -e "fetch('http://127.0.0.1:3999/api/v2/share/[id]').then(r => console.log(r.status))"
+sleep 5; kill $!
+```
+
+It prints `500`. In `ansari-api`, within a minute or so: one event with environment `staging`, tagged
+`server-error: GET /api/v2/share/[id]`, whose stack names `lib/db/shares.ts` and
+the route's `route.ts` with their lines, rather than only `route.js` and `chunks/….js`.
+
+**Rollback:** redeploy the previous commit. To deploy with no upload, unset `SENTRY_DSN` too; the API
+then reports nothing.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the
