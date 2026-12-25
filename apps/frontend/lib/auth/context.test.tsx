@@ -1533,10 +1533,12 @@ describe('a slow log-out', () => {
     expect(authApi.status).toBe('signedIn');
   });
 
-  it('a refresh in that time does not keep the account signed in', async () => {
+  it('nothing is asked with that session in that time: signed out at the tap (#535)', async () => {
     const answered = await startLogout();
+    await staysSignedOut();
     await act(() => authApi.checkSession());
-    expect(authApi.session?.accessToken).toBe('jwt-for-real-session');
+    await act(async () => void (await handleUnauthorized()));
+    expect(mintJwt).not.toHaveBeenCalled();
     await answered();
     await staysSignedOut();
   });

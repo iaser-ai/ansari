@@ -341,7 +341,11 @@ export interface AuthApi {
    * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
    * is an `AuthError` carrying section 1's fixed copy.
    */
-  signInWithProvider(provider: ProviderName, idToken: ProviderIdToken): Promise<AuthSession>;
+  signInWithProvider(
+    provider: ProviderName,
+    idToken: ProviderIdToken,
+    signal?: AbortSignal,
+  ): Promise<AuthSession>;
   /** `apple_linked` from `GET /api/account/me`, with the caller's own JWT. */
   appleLinked(jwt: string): Promise<AppleLinked>;
   /**
@@ -350,7 +354,8 @@ export interface AuthApi {
    */
   revokeApple(jwt: string, code: string, client: 'ios' | 'web'): Promise<AppleRevokeAnswer>;
   /** A fresh apps/api JWT for a live session. */
-  mintJwt(sessionToken: string): Promise<string>;
+  mintJwt(sessionToken: string, signal?: AbortSignal): Promise<string>;
+  /** Ends one session. In a browser the request outlives the page that sent it. */
   signOut(sessionToken: string): Promise<void>;
   /** Asks for a reset email. Answers the same whether or not the account exists. */
   requestPasswordReset(email: string): Promise<void>;
@@ -407,12 +412,13 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       }
     },
 
-    async signInWithProvider(provider, idToken) {
+    async signInWithProvider(provider, idToken, signal) {
       try {
         const raw = await customFetch<unknown>(url('/sign-in/social'), {
           method: 'POST',
           headers: { ...headers(), 'content-type': 'application/json' },
           body: JSON.stringify(providerSignInBody(provider, idToken)),
+          signal,
         });
         return toSession(raw);
       } catch (error) {
@@ -479,11 +485,12 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       };
     },
 
-    async mintJwt(sessionToken) {
+    async mintJwt(sessionToken, signal) {
       try {
         const raw = await customFetch<unknown>(url('/token'), {
           method: 'GET',
           headers: headers(sessionToken),
+          signal,
         });
         return authTokenSchema.parse(raw).token;
       } catch (error) {
@@ -497,6 +504,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
           method: 'POST',
           headers: headers(sessionToken),
           body: '{}',
+          keepalive: true,
         });
         signOutSchema.parse(raw);
       } catch (error) {

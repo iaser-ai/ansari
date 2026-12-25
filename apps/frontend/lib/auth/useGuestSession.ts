@@ -83,15 +83,13 @@ export type GuestCheck = (accessToken?: string | null) => boolean;
 interface SessionParts {
   /** How many log-ins, sign-ups, provider sign-ins and log-outs have started. Only read here. */
   attempts: RefObject<number>;
-  /** The session a log-out is ending. Only read here. */
-  leaving: RefObject<StoredSession | null>;
   /** The session held now. Only read here. */
   sessionRef: RefObject<StoredSession | null>;
   /** Makes an apps/auth session the app's; null when `mayApply` drops it. */
   startSession: (
     auth: AuthSession,
     isGuest: boolean,
-    mayApply?: GuestCheck,
+    mayApply: GuestCheck,
   ) => Promise<StoredSession | null>;
   /** The device's storage. A guest's credentials are saved and forgotten through it. */
   storage: Pick<SessionStorage, 'saveGuest' | 'forgetGuest'>;
@@ -103,7 +101,6 @@ interface SessionParts {
  */
 export function useGuestSession({
   attempts,
-  leaving,
   sessionRef,
   startSession,
   storage,
@@ -258,14 +255,14 @@ export function useGuestSession({
   const revived = useRef<{ sessionToken: string; at: number } | null>(null);
   const reviveGuest = useCallback(
     async (died: StoredSession) => {
-      if (!died.isGuest || leaving.current?.sessionToken === died.sessionToken) return;
+      if (!died.isGuest) return;
       const last = revived.current;
       if (last?.sessionToken === died.sessionToken && Date.now() - last.at < REVIVED_FOR_MS) return;
       const guest = await resume(died);
       if (typeof guest === 'string') return;
       revived.current = { sessionToken: guest.sessionToken, at: Date.now() };
     },
-    [leaving, resume],
+    [resume],
   );
 
   return { loginAsGuest, resume, resumeGuest, reviveGuest, resuming };

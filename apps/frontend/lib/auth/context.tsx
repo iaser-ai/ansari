@@ -16,7 +16,7 @@ import {
 } from '@/lib/api/auth-bridge';
 import { createSessionStorage } from '@/lib/auth/session-storage';
 import { loadGuestCredentials, type StoredSession } from '@/lib/auth/store';
-import { AuthError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
+import { AuthError, noAnswerError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
 import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
@@ -26,6 +26,9 @@ import { sameAccount } from '@/lib/auth/jwt-sub';
 import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
 import { clearGoogleAccount } from '@/lib/auth/providers/google';
 import { useGuestSession, type GuestCheck } from '@/lib/auth/useGuestSession';
+
+/** From posting a provider's token to its session being in place, on every platform. */
+export const PROVIDER_LIMIT_MS = 60_000;
 
 /** `loading` only until the device's storage has been read. */
 type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
@@ -41,6 +44,10 @@ interface AuthContextValue {
    * Signs in with a provider's ID token (#466): `POST /sign-in/social`, then
    * the same `startSession` as an email sign-in (one `/token`). Nothing else
    * is called; never `/get-session`. A failure is an `AuthError` with fixed copy.
+   * Over in 60 seconds: a session that comes later is not used.
+   *
+   * This, `login` and `register` also resolve when something started since has
+   * won (#535). There is then nothing to show.
    */
   submitProviderToken: (provider: ProviderName, idToken: ProviderIdToken) => Promise<void>;
   /**
@@ -94,12 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // React, e.g. from `customFetch` / the SSE reader) always read the latest
   // token without re-registering on every change.
   const sessionRef = useRef<StoredSession | null>(null);
-  const refreshInFlight = useRef<Promise<string | null> | null>(null);
+  const refreshInFlight = useRef<{ sessionToken: string; minted: Promise<string | null> } | null>(null);
 
-  /** How many log-ins, sign-ups, provider sign-ins and log-outs have started. A guest only reads it. */
+  /**
+   * How many log-ins, sign-ups, provider sign-ins and log-outs have started: the
+   * last one started wins (#535). A guest only reads it. A session that is found
+   * dead and a deletion take no number: nobody chose somebody else by them.
+   */
   const attempts = useRef(0);
-  /** The session a log-out is ending: its death is no reason to come back. */
-  const leaving = useRef<StoredSession | null>(null);
 
   // Every read, save and clear of the device's session, one step at a time. A
   // sign-in's change on screen is made inside its step, so no other step finds
@@ -132,16 +141,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySession, storage],
   );
 
+  // Ends a session at apps/auth, without anybody waiting for it. A failure
+  // changes nothing here: that session then expires.
+  const endOnServer = useCallback((sessionToken: string) => {
+    void (async () => {
+      try {
+        await authApi.signOut(sessionToken);
+      } catch {
+        // See above.
+      }
+    })();
+  }, []);
+
   // A new apps/auth session becomes the app's session: mint its first JWT,
   // persist both tokens, and switch principal. Every way of signing in ends
-  // here. A guest brings its check, and is dropped (null) once that fails.
+  // here with its check, and is dropped (null) once that fails.
   const startSession = useCallback(
     async (
       auth: AuthSession,
       isGuest: boolean,
-      mayApply: GuestCheck = () => true,
+      mayApply: GuestCheck,
+      // Its own attempt's limit. Never `refresh`'s, whose `/token` call is shared.
+      { signal, onApplied }: { signal?: AbortSignal; onApplied?: () => void } = {},
     ): Promise<StoredSession | null> => {
-      const accessToken = await authApi.mintJwt(auth.sessionToken);
+      const accessToken = await (signal
+        ? authApi.mintJwt(auth.sessionToken, signal)
+        : authApi.mintJwt(auth.sessionToken));
       const next: StoredSession = {
         accessToken,
         sessionToken: auth.sessionToken,
@@ -151,7 +176,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       return storage.start(next, {
         mayApply: () => mayApply(accessToken),
-        apply: applySession,
+        apply: (session) => {
+          onApplied?.();
+          applySession(session);
+        },
         // A guest is not saved over what another tab has stored since: that
         // session is used here, if it is one this guest may give way to.
         found: isGuest
@@ -166,34 +194,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySession, storage],
   );
 
-  const login = useCallback(
-    async (email: string, password: string) => {
+  // One sign-in a person started. It is applied only while nothing was started
+  // after it, and it is either applied or given up, once. Given up, its session
+  // is ended at apps/auth: by the token of its OWN answer, so never the winner's.
+  const attempt = useCallback(
+    (signIn: (signal?: AbortSignal) => Promise<AuthSession>, limitMs?: number): Promise<void> => {
       attempts.current += 1;
-      await startSession(await authApi.signIn(email, password), false);
+      const own = attempts.current;
+      let state: 'open' | 'applied' | 'given up' = 'open';
+      let sessionToken: string | null = null;
+      const isLatest = () => state !== 'given up' && attempts.current === own;
+      const drop = (token: string) => {
+        storage.lose(token);
+        if (sessionRef.current?.sessionToken !== token) endOnServer(token);
+      };
+      const giveUp = () => {
+        if (state !== 'open') return;
+        state = 'given up';
+        if (sessionToken) drop(sessionToken);
+      };
+
+      const run = async (signal?: AbortSignal) => {
+        try {
+          const auth = await signIn(signal);
+          sessionToken = auth.sessionToken;
+          // Its limit passed first, when there was no session to end yet.
+          if (state === 'given up') return drop(sessionToken);
+          if (!isLatest()) return giveUp();
+          const onApplied = () => void (state = 'applied');
+          if (!(await startSession(auth, false, isLatest, { signal, onApplied }))) giveUp();
+        } catch (error) {
+          const beaten = !isLatest();
+          giveUp();
+          if (!beaten) throw error;
+        }
+      };
+      if (limitMs === undefined) return run();
+
+      const limit = new AbortController();
+      return new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (state === 'applied') return;
+          const beaten = !isLatest();
+          giveUp();
+          if (beaten) resolve();
+          else reject(noAnswerError('sign-in-social'));
+          limit.abort();
+        }, limitMs);
+        run(limit.signal)
+          .then(resolve, reject)
+          .finally(() => clearTimeout(timer));
+      });
     },
-    [startSession],
+    [endOnServer, startSession, storage],
   );
 
-  const register = useCallback(
-    async (input: RegisterInput) => {
-      attempts.current += 1;
-      await startSession(await authApi.signUp(input), false);
-    },
-    [startSession],
+  const login = useCallback(
+    (email: string, password: string) => attempt(() => authApi.signIn(email, password)),
+    [attempt],
   );
+
+  const register = useCallback((input: RegisterInput) => attempt(() => authApi.signUp(input)), [attempt]);
 
   const submitProviderToken = useCallback(
-    async (provider: ProviderName, idToken: ProviderIdToken) => {
-      attempts.current += 1;
-      await startSession(await authApi.signInWithProvider(provider, idToken), false);
-    },
-    [startSession],
+    (provider: ProviderName, idToken: ProviderIdToken) =>
+      attempt((signal) => authApi.signInWithProvider(provider, idToken, signal), PROVIDER_LIMIT_MS),
+    [attempt],
   );
 
   // The device's guest: making one, signing back in to it, bringing it back.
   const { loginAsGuest, resume, resumeGuest, reviveGuest, resuming } = useGuestSession({
     attempts,
-    leaving,
     sessionRef,
     startSession,
     storage,
@@ -205,38 +276,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // reset, banned, expired) signs the user out; any other failure keeps the
   // session, and the request that 401'd fails on its own.
   const refresh = useCallback(async (): Promise<string | null> => {
-    if (!sessionRef.current) return null;
-    if (refreshInFlight.current) return refreshInFlight.current;
-    refreshInFlight.current = (async () => {
-      const current = sessionRef.current;
-      if (!current) return null;
+    const current = sessionRef.current;
+    if (!current) return null;
+    const { sessionToken } = current;
+    // Shared by those who wait for the same session, and by nobody else.
+    if (refreshInFlight.current?.sessionToken === sessionToken) return refreshInFlight.current.minted;
+    const minted = (async () => {
       try {
-        const accessToken = await authApi.mintJwt(current.sessionToken);
+        const accessToken = await authApi.mintJwt(sessionToken);
         // A sign-out or sign-in landed during the await: the result belongs
-        // to a principal that is gone, so writing it back would re-persist
-        // cleared tokens or revert the new principal.
-        if (sessionRef.current?.sessionToken !== current.sessionToken) return null;
+        // to a principal that is gone.
+        if (sessionRef.current?.sessionToken !== sessionToken) return null;
         const updated: StoredSession = { ...sessionRef.current, accessToken };
         sessionRef.current = updated;
         setSession(updated);
-        // One that cannot be saved is used all the same.
-        await storage.renew(updated).catch(() => {});
+        // One that cannot be saved is used all the same, and nobody waits for it.
+        storage.renew(updated).catch(() => {});
         return accessToken;
       } catch (error) {
         if (!(error instanceof AuthError && error.status === 401)) return null;
         // Same guard: only the session that failed may be signed out.
-        if (sessionRef.current?.sessionToken !== current.sessionToken) return null;
-        const cleared = signOutHere(current);
+        if (sessionRef.current?.sessionToken !== sessionToken) return null;
+        void signOutHere(current);
         // In the same turn, so the screen never shows a guest's thread as signed
         // out before it shows it as coming back.
         void reviveGuest(current);
-        await cleared;
         return null;
       } finally {
-        refreshInFlight.current = null;
+        if (refreshInFlight.current?.sessionToken === sessionToken) refreshInFlight.current = null;
       }
     })();
-    return refreshInFlight.current;
+    refreshInFlight.current = { sessionToken, minted };
+    return minted;
   }, [reviveGuest, signOutHere, storage]);
 
   // Register transport bridges ONCE. The getters read the ref, so they stay
@@ -295,30 +366,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applySession, refresh, resume, storage]);
 
-  // The device stays signed out: its stored guest is kept, and signed in to at
-  // the next question or launch.
+  // Signed out at the tap: nothing more is sent with that session, and nobody
+  // waits for the server or the storage. The request goes on by itself. The
+  // device stays signed out: its stored guest is kept, and signed in to at the
+  // next question or launch.
   const logout = useCallback(async () => {
     attempts.current += 1;
     // A question waiting on the agreement step must not go out meanwhile.
     dropQuestion();
     const current = sessionRef.current;
-    leaving.current = current;
-    if (current) {
-      try {
-        await authApi.signOut(current.sessionToken);
-      } catch {
-        // Even if the server call fails, clear locally so the device is signed out.
-      }
-      // The Google SDK forgets its account too, so the next Google tap shows
-      // the account chooser (#466). Only on this explicit sign-out: a session
-      // that ended with a 401 (`refresh`) does not come here. Not awaited, and
-      // it never throws.
-      void clearGoogleAccount();
-    }
-    // A log-in that landed while the sign-out was in the air is kept. (A
-    // refresh in that time renews the JWT and keeps the session token.)
-    if (current && sessionRef.current?.sessionToken === current.sessionToken) await signOutHere(current);
-  }, [signOutHere]);
+    if (!current) return;
+    const cleared = signOutHere(current);
+    endOnServer(current.sessionToken);
+    // The Google SDK forgets its account too, so the next Google tap shows
+    // the account chooser (#466). Only on this explicit sign-out: a session
+    // that ended with a 401 (`refresh`) does not come here.
+    clearGoogleAccount().catch(() => {});
+    await cleared;
+  }, [endOnServer, signOutHere]);
 
   const checkSession = useCallback(async () => {
     const current = sessionRef.current;
@@ -384,8 +449,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       await endLocally();
       // The deleted account's Google account is forgotten too (#466), so the
-      // next Google tap shows the chooser. Not awaited; it never throws.
-      void clearGoogleAccount();
+      // next Google tap shows the chooser. Not awaited.
+      clearGoogleAccount().catch(() => {});
     })().finally(() => {
       deleteInFlight.current = null;
     });
