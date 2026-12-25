@@ -290,9 +290,9 @@ eas submit --platform android --profile production   # reaches real users — do
 `eas submit` (Play Store) needs `google-service-account/service-account.json`
 locally — gitignored, never committed.
 
-### Required update and maintenance (iOS and Android, #530)
+### Required update and maintenance (#530; maintenance on the web, #419)
 
-The app asks `POST /api/v2/app-check` at start and on each return from the
+The phone app asks `POST /api/v2/app-check` at start and on each return from the
 background, with no token and a 5 second limit (`lib/app-check/`).
 
 | Answer | Shown |
@@ -320,7 +320,19 @@ background, with no token and a 5 second limit (`lib/app-check/`).
   The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
 - **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).
 
-The web does not ask; its maintenance switch is #419.
+**On the web** only maintenance applies, from the same switch, `apps/api`'s
+`MAINTENANCE_MODE`, and with the same screen:
+
+- **When a tab asks** (`lib/app-check/web-schedule.ts`): at page load, when it is
+  shown again, every 5 minutes while visible, and every 60 to 90 seconds under
+  the screen. A hidden tab does not ask, and its own asks are at least a minute
+  apart: requests without a token share one allowance per address at the API,
+  with sign-in and registration.
+- **A failed check changes nothing**, a 429 included. So a page opened while the
+  API is down shows the app, with failing requests: turn maintenance on before
+  the API or its database goes down.
+- **A shared conversation comes back at its own address** once the screen clears.
+  Any other page comes back at home, as on the phones.
 
 ### Web
 

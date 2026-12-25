@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
-import { router, useCanDismiss, usePathname } from 'expo-router';
+import { Platform } from 'react-native';
+import { router, useCanDismiss, usePathname, type Href } from 'expo-router';
 import { BlockingScreen } from '@/components/BlockingScreen';
 import { useAppCheck } from '@/hooks/useAppCheck';
-import { useAppCheckState, type Blocking } from '@/lib/app-check/state';
+import { onAppBlocked, useAppCheckState, type Blocking } from '@/lib/app-check/state';
 
 /**
  * The router is above the gate and goes on without the app: a navigation asked
@@ -25,6 +26,35 @@ function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
   return <BlockingScreen kind={kind} />;
 }
 
+const SHARED = /^\/share\/[^/]+\/?$/;
+
+/**
+ * On the web a shared conversation comes back after the screen (#419): its
+ * visitor may have nothing but that link, and going home takes it out of the
+ * address bar. No other page does: a conversation's address can carry a
+ * question, which opening it would send again.
+ *
+ * Read before the app unmounts, since the router goes home by itself then.
+ * Kept outside the component: a takeover before the first page is drawn makes
+ * the router mount the root layout, and this gate, anew.
+ */
+let sharedPage: string | null = null;
+
+function useSharedPageBack(blocking: Blocking | null) {
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    return onAppBlocked(() => {
+      const path = window.location.pathname;
+      sharedPage = SHARED.test(path) ? path : null;
+    });
+  }, []);
+  useEffect(() => {
+    if (blocking || !sharedPage) return;
+    router.replace(sharedPage as Href);
+    sharedPage = null;
+  }, [blocking]);
+}
+
 /**
  * The app, or the screen that stands in its place (#530).
  *
@@ -40,5 +70,6 @@ function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
 export function AppCheckGate({ children }: { children: React.ReactNode }) {
   useAppCheck();
   const { blocking } = useAppCheckState();
+  useSharedPageBack(blocking);
   return blocking ? <InPlaceOfTheApp kind={blocking} /> : <>{children}</>;
 }

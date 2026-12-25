@@ -69,11 +69,23 @@ describe('when it asks', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('never on the web', async () => {
+  it('on the web by its own timing (web-schedule.test.ts): the 30 seconds never run beside it', async () => {
+    Platform.OS = 'web';
+    ask.mockResolvedValue('maintenance');
+    await start();
+    expect(blocking()).toBe('maintenance');
+    await wait(MAINTENANCE_POLL_MS + 5_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await wait(60_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('on the web nothing goes on asking after it unmounts', async () => {
     Platform.OS = 'web';
     await start();
-    await wait(MAINTENANCE_POLL_MS);
-    expect(ask).not.toHaveBeenCalled();
+    cleanup();
+    await wait(60 * 60_000);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 

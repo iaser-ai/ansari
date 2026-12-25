@@ -40,6 +40,7 @@ import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state'
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet, openLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions, openMessageActions, useMessageActions } from '@/lib/messageActions';
+import { handOverResetToken, peekResetToken } from '@/lib/auth/reset-token';
 import { clearToasts, getToasts, pauseToastTimers, toast } from '@/lib/toast';
 
 const unmounted = vi.fn();
@@ -131,6 +132,26 @@ describe('a blocking screen', () => {
   });
 });
 
+describe('on the web', () => {
+  beforeEach(() => {
+    Platform.OS = 'web';
+  });
+
+  it('maintenance takes the place of the app, a failed check changes nothing, and it clears', async () => {
+    await start(null);
+    expect(shown()).toEqual(PARTS);
+    await answer('maintenance');
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    expect(shown()).toEqual([]);
+    await answer(null);
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    await answer('ok');
+    expect(shown()).toEqual(PARTS);
+    await answer(null);
+    expect(shown()).toEqual(PARTS);
+  });
+});
+
 describe('a sheet whose state is outside the tree', () => {
   const SHEETS = {
     auth: { open: () => openAuthSheet('login'), close: closeAuthSheet },
@@ -168,6 +189,17 @@ describe('a sheet whose state is outside the tree', () => {
 });
 
 describe('what else is left behind', () => {
+  it.each(['web', 'ios', 'android'] as const)('%s: a reset token its page had not taken yet is dropped', async (os) => {
+    Platform.OS = os;
+    await start('ok');
+    handOverResetToken('secret');
+    await answer('ok');
+    await answer(null);
+    expect(peekResetToken()).toBe('secret');
+    await answer('maintenance');
+    expect(peekResetToken()).toBeNull();
+  });
+
   it('a notice raised under the screen is gone when it clears', async () => {
     await start('ok');
     await answer('maintenance');

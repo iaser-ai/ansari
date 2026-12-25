@@ -76,6 +76,7 @@ function Chat() {
   useEffect(() => void opened.push(q), [q]);
   return `CHAT ${q}`;
 }
+const Shared = () => `SHARED ${useLocalSearchParams<{ id: string }>().id}`;
 /** As `AuthGate` does while the device's session is read: no navigator yet. */
 let reading = false;
 let layouts = 0;
@@ -96,6 +97,8 @@ async function start(address = '/', first = 'HOME') {
     './_layout.tsx': { default: Layout },
     './index.tsx': { default: () => 'HOME' },
     './chat/[id].tsx': { default: Chat },
+    './share/[id].tsx': { default: Shared },
+    './share/[id]/[more].tsx': { default: () => 'NESTED' },
   };
   const context = Object.assign((id: string) => files[id], {
     keys: () => Object.keys(files),
@@ -119,6 +122,8 @@ beforeEach(() => {
   opened = [];
   layouts = 0;
   reading = false;
+  // This suite runs as the web, so the gate itself asks when it mounts (#419).
+  check.verdict = 'ok';
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -185,5 +190,45 @@ describe('a conversation opened around a takeover', () => {
     await act(() => answer('ok'));
     await act(async () => push());
     expect(box().textContent).toBe('CHAT zakat');
+  });
+});
+
+describe('a shared conversation on the web (#419)', () => {
+  const takeover = async () => {
+    await act(() => answer('maintenance'));
+    await act(turn);
+    expect(box().textContent).toBe('BLOCKED');
+    reading = false;
+    await act(() => answer('ok'));
+    await act(turn);
+  };
+
+  it.each([
+    ['on show', false, 'SHARED abc', 1],
+    // The router's own way home mounts the root layout anew here, as for any page (above).
+    ['not drawn yet, while the session is read', true, 'READING', 2],
+  ])('%s: comes back at its own address', async (_label, early, first, mounted) => {
+    reading = early;
+    await start('/share/abc', first);
+    await takeover();
+    expect(box().textContent).toBe('SHARED abc');
+    expect(window.location.pathname).toBe('/share/abc');
+    expect(router.canGoBack()).toBe(false);
+    expect(layouts).toBe(mounted);
+  });
+
+  it('does not come back after a second takeover, on home', async () => {
+    await start('/share/abc', 'SHARED abc');
+    await takeover();
+    await act(async () => router.replace('/'));
+    await takeover();
+    expect(box().textContent).toBe('HOME');
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('only that exact address does: one below it goes home', async () => {
+    await start('/share/abc/more', 'NESTED');
+    await takeover();
+    expect(box().textContent).toBe('HOME');
   });
 });
