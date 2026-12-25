@@ -20,6 +20,7 @@ import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { fonts } from '@/constants/colors';
 import { textEnd } from '@/constants/text-align';
 import {
+  BAR_TITLE_MAX_SCALE,
   barContentTop,
   headerBarHeight,
   phoneGutter,
@@ -401,6 +402,7 @@ export default function AboutScreen() {
             <Text
               style={[styles.headerTitle, { color: colors.strongForeground }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={BAR_TITLE_MAX_SCALE}
             >
               {t('about')}
             </Text>
