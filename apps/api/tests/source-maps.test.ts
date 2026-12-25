@@ -102,7 +102,9 @@ describe('source-maps.mjs prepare', () => {
 
   it('fails when there is no build, or nothing compiled in it', async () => {
     for (const path of SCRIPTS) rmSync(join(dist, path));
-    expect((await run('prepare')).output).toContain('no compiled server file');
+    const empty = await run('prepare');
+    expect(empty.status).toBe(1);
+    expect(empty.output).toContain('no compiled server file');
     rmSync(join(dist, 'server'), { recursive: true });
     const { status, output } = await run('prepare');
     expect(status).toBe(1);
