@@ -41,3 +41,7 @@
 - PR #544 opened. Review found that the language sheet, the message menu and the drawer came back too (fixed), and that a
   question asked just as maintenance starts can be sent after it clears. The architect's order: #484 merges
   first, then that fix is made on its home screen together with `onAppBlocked`.
+- Waiting for #484 to merge. Then, in one piece: take `develop` in and resolve `RootLayout`; drop the question
+  on a takeover (during creation, during the navigation delay, on a late creation failure, while agreement is
+  awaited), with #484's `dropQuestion` on `onAppBlocked` and a test for each; move `NativeChrome` and
+  `WebManners` above the gate if that is small, so Android's navigation buttons follow the theme.
