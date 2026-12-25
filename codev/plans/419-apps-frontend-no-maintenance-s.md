@@ -12,7 +12,8 @@ its own documentation. The two phases touch the same three documents only in sep
 - **Phase 2, the web server answers (B):** a static page and one block in the Caddyfile, switched by `WEB_MAINTENANCE_PAGE`.
 
 **No building starts before the owner has chosen between A and B and A alone, and the architect has read this plan.** If the
-owner chooses A alone, phase 2 is not built, and spec items B1 to B8 and C3 are struck.
+owner chooses A alone, phase 2 is not built, and spec items B1 to B8 and C3 are struck. The architect has approved phase 1 for
+building once the owner has answered. Phase 2 is not approved, and the architect recommends phase 1 alone for now.
 
 Tried in throwaway form before planning, nothing kept:
 
@@ -68,6 +69,7 @@ All in `apps/frontend` unless noted.
 - [ ] A1 to A7 as in the spec
 - [ ] Tests for this phase
 - [ ] Its part of C1
+- [ ] The PR says that a reset token still in memory is dropped at a takeover on every platform (A6b), for the security review
 
 #### Acceptance Criteria
 
@@ -89,7 +91,8 @@ Each new rule is removed once to see its test fail. Build, type check, lint and 
 - **Automated:** as above.
 - **In a real browser (C2):** a production export served locally, against the real route in a local `apps/api`. Screen up and
   cleared in an open tab; the API stopped with the screen up and with it down; a shared conversation; light and dark; phone
-  and desktop width. Look for a flash of the home screen before a shared conversation comes back.
+  and desktop width. A tab hidden the whole time: maintenance goes on, the tab is shown and the screen comes up; it is hidden
+  again, maintenance goes off, the tab is shown and the app is back. Look for a flash of the home screen before a shared conversation comes back.
 - **Cost:** count the requests of one visible tab for ten minutes with the screen down, and five with it up.
 - **Phones:** no device run; the phones' path changes only by the dropped reset token, which tests cover.
 
