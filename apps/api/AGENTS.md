@@ -32,7 +32,10 @@ pnpm typecheck        # tsc --noEmit
 pnpm test             # vitest — the full suite runs without external services
 pnpm build            # next build
 pnpm dev              # dev server
-pnpm db:generate      # drizzle-kit generate (after editing db/schema/; until the contract PR, only as RELEASE.md describes)
+# after editing db/schema/. Until the PR that drops the legacy auth table and columns lands,
+# generate only as RELEASE.md describes ("Generating an app migration before the contract PR"):
+# a plain run would add those drops to your migration.
+pnpm db:generate      # drizzle-kit generate
 pnpm db:migrate       # apply migrations
 ```
 
