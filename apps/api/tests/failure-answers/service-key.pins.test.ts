@@ -7,7 +7,10 @@ vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy'
 const checkApiKey = vi.fn();
 vi.mock('@/lib/auth-service/api-key-gate', () => ({
   checkApiKey: (...args: unknown[]) => checkApiKey(...args),
-  apiKeyClient: () => 'pin-client',
+}));
+vi.mock('@/lib/auth-service/keyed-route', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth-service/keyed-route')>()),
+  keyAttribution: () => 'pin-client',
 }));
 
 const verifyServiceKey = vi.fn();

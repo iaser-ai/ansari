@@ -52,13 +52,21 @@ vi.mock('@/lib/rate-limit', () => ({
   getClientIp: () => '127.0.0.1',
 }));
 
+// The real module; the attribution is wrapped so a test can see that it never ran.
+vi.mock('@/lib/auth-service/keyed-route', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/auth-service/keyed-route')>();
+  return { ...real, keyAttribution: vi.fn(real.keyAttribution) };
+});
+
 import * as Sentry from '@sentry/nextjs';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { AUTH_SERVICE_TIMEOUT_MS, SERVICE_VERIFY_PATH } from '@/lib/auth-service/client';
+import { keyAttribution, MISMATCH_WARNING_INTERVAL_MS, resetMismatchWarnings } from '@/lib/auth-service/keyed-route';
 import { resetEnvCache } from '@/lib/config';
 import { resetReportFloor } from '@/lib/report';
+import { POST as completionsPost } from '../src/app/api/v1/chat/completions/route';
 import { GET, POST } from '../src/app/api/v2/mcp-complete/route';
 
 const AUTH_URL = 'https://auth.mcp-gate-test.example';
@@ -194,6 +202,7 @@ beforeEach(async () => {
   mockCheckRateLimit.mockReturnValue({ allowed: true, retryAfter: 0 });
   // Every test starts with the reporter's windows closed, so an event count is this test's own.
   resetReportFloor();
+  resetMismatchWarnings();
   mockRunFacilitator.mockImplementation(() => facilitatorAnswers('A fine answer.'));
   fetchMock = vi.fn(async () => {
     throw new Error('no apps/auth answer was scripted for this test');
@@ -643,6 +652,102 @@ describe.each(['POST', 'GET'] as const)('%s, log-only mode (scenario 10)', (meth
     const threads = await client.query<{ client: string }>('SELECT client FROM threads');
     expect(threads.rows).toEqual([{ client: KEY_CLIENT }]);
     expect(messagesCaptured()).toEqual(['mcp-complete client mismatch']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The mismatch warning's throttle (#459), shared with /v1/chat/completions.
+
+describe('the mismatch warning is sent once per key per 5 minutes', () => {
+  const START = Date.parse('2026-12-01T10:00:00.000Z');
+  const OTHER_KEY_ID = '0a1b2c3d-4e5f-4a5b-8c6d-7e8f9a0b1c2d';
+  // The gate (and so the warning) runs before the input is read: a request with
+  // no question is a cheap 400 that has already passed it.
+  const mismatching = async (method: 'POST' | 'GET', clientHeader = 'stale-client') =>
+    expect((await call(method, { clientHeader, body: {}, query: null })).status).toBe(400);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(START);
+    authAnswers(200, VALID);
+  });
+
+  it('N requests inside 5 minutes, POST and GET, raise one warning; the next interval raises one more', async () => {
+    for (let i = 0; i < 50; i += 1) {
+      vi.setSystemTime(START + Math.floor((i * (MISMATCH_WARNING_INTERVAL_MS - 1)) / 49));
+      await mismatching(i % 2 === 0 ? 'POST' : 'GET', `stale-client-${i}`);
+    }
+    const first = ['mcp-complete client mismatch', { level: 'warning', tags: { client: KEY_CLIENT, header_client: 'stale-client-0' } }];
+    expect(captureMessage.mock.calls).toStrictEqual([first]);
+
+    vi.setSystemTime(START + MISMATCH_WARNING_INTERVAL_MS);
+    for (let i = 0; i < 3; i += 1) await mismatching('POST', 'still-stale');
+    expect(captureMessage.mock.calls).toStrictEqual([
+      first,
+      ['mcp-complete client mismatch', { level: 'warning', tags: { client: KEY_CLIENT, header_client: 'still-stale' } }],
+    ]);
+  });
+
+  it('it is keyed by the key id: another id warns on its own, whatever the bearer', async () => {
+    await mismatching('POST');
+    authAnswers(200, { ...VALID, key_id: OTHER_KEY_ID });
+    await mismatching('POST');
+    await mismatching('POST');
+    expect(messagesCaptured()).toHaveLength(2);
+    // The first id again, presented with a different bearer: still inside its interval.
+    authAnswers(200, VALID);
+    await call('POST', { authorization: `Bearer ${newKey()}`, clientHeader: 'stale-client', body: {} });
+    expect(messagesCaptured()).toHaveLength(2);
+  });
+
+  it('the two keyed routes share one map: a key id reported by one is quiet on the other, and each has its own title', async () => {
+    const completions = async () =>
+      expect(
+        (
+          await completionsPost(
+            new NextRequest('http://localhost/api/v1/chat/completions', {
+              method: 'POST',
+              headers: { authorization: `Bearer ${KEY}`, 'X-Ansari-Client': 'stale-client' },
+              body: '{not json',
+            })
+          )
+        ).status
+      ).toBe(400);
+    // One key id on both routes happens only here: at apps/auth a key belongs to one
+    // service, and each service has its own client-id rule.
+    const asApiKey = () => authAnswers(200, { ...VALID, client_id: 'leaderboard' });
+    const asMcpKey = () => authAnswers(200, VALID);
+    asApiKey();
+    await completions();
+    asMcpKey();
+    await mismatching('POST');
+    expect(messagesCaptured()).toEqual(['chat-completions client mismatch']);
+
+    vi.setSystemTime(START + MISMATCH_WARNING_INTERVAL_MS);
+    await mismatching('POST');
+    asApiKey();
+    await completions();
+    expect(messagesCaptured()).toEqual(['chat-completions client mismatch', 'mcp-complete client mismatch']);
+  });
+
+  it.each([
+    ['missing', null, () => {}],
+    ['refused', undefined, () => authAnswers(200, { valid: false })],
+    ['unverified', undefined, () => authAnswers(500, { message: 'Internal error' })],
+  ])('log-only, %s: a request without a verified key never reaches the attribution or its throttle', async (verdict, authorization, script) => {
+    setEnv('log-only');
+    script();
+    const attribution = vi.mocked(keyAttribution);
+    for (let i = 0; i < 3; i += 1) await call('GET', { authorization, clientHeader: 'stale-client' });
+    expect(verdictsRecorded()).toEqual([verdict, verdict, verdict]);
+    expect(attribution).not.toHaveBeenCalled();
+    expect(messagesCaptured()).not.toContain('mcp-complete client mismatch');
+
+    // Control: the same header with a verified key reaches it, and its first warning is still due.
+    authAnswers(200, VALID);
+    await call('GET', { clientHeader: 'stale-client' });
+    expect(attribution).toHaveBeenCalledTimes(1);
+    expect(messagesCaptured().filter((m) => m === 'mcp-complete client mismatch')).toHaveLength(1);
   });
 });
 

@@ -382,7 +382,7 @@ suffix of lowercase letters, digits, dots, underscores and hyphens, 64 character
 anything else is refused with nothing written. The client id is thread attribution; the
 prefix's environment is key identification: they answer different questions and are set apart.
 It is what apps/api stores as the thread's `client`: a conflicting `X-Ansari-Client` header is ignored (Sentry warning
-`mcp-complete client mismatch`).
+`mcp-complete client mismatch`, at most once per key every 5 minutes).
 
 **Staging order.** `mcp-staging.askansari.ai` sends no key today. Its key is created and set
 **before** apps/api on staging deploys #314: apps/api defaults to `enforce`, so a staging deploy

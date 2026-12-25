@@ -12,7 +12,6 @@ vi.mock('@sentry/nextjs', async (importOriginal) =>
 
 vi.mock('@/lib/auth-service/api-key-gate', () => ({
   checkApiKey: () => Promise.resolve({ verdict: 'valid', key: { clientId: 'engine-client', keyId: 'engine-key' } }),
-  apiKeyClient: () => 'engine-client',
 }));
 vi.mock('@/lib/auth-service/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth-service/client')>()),

@@ -1,14 +1,12 @@
 import type { NextRequest } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
-import { parseClientId } from '@ansari/types/attribution';
-import { CLIENT_HEADER } from '@/lib/attribution';
 import { config } from '@/lib/config';
-import { diagnostic, logLine } from '@/lib/report';
+import { logLine } from '@/lib/report';
 import type { Failure } from '@/lib/report/answers';
 import { KEY_VERIFY_UNAVAILABLE } from '@/lib/report/places';
 import { AuthServiceUnavailableError, verifyServiceKey } from './client';
-import { bearerOf, rateLimitedFor, rememberRateLimited } from './limited-keys';
-import { shouldWarnMismatch } from './mismatch-warnings';
+import { bearerOf } from './keyed-route';
+import { rateLimitedFor, rememberRateLimited } from './limited-keys';
 
 /**
  * The API-key gate (#441, Amendment A): any route that is reached with an
@@ -113,24 +111,4 @@ export async function checkApiKey(request: NextRequest, route: string): Promise<
     check.verdict === 'valid' ? { verdict: check.verdict, keyId: check.key.keyId } : { verdict: check.verdict }
   );
   return check;
-}
-
-/**
- * Who a verified key's request is attributed to: the key's client id, which
- * apps/auth returned and the verify client checked against the client-id rule.
- * The request never decides. `X-Ansari-Client` is parsed alone; one that is
- * malformed or names another client raises a mismatch warning carrying ids
- * only (never the raw value), at most once per key per 5 minutes, and is
- * otherwise ignored.
- */
-export function apiKeyClient(request: NextRequest, key: ApiKey, route: string): string {
-  Sentry.setTag('client', key.clientId);
-  const header = parseClientId(request.headers.get(CLIENT_HEADER), null);
-  if (header.kind !== 'absent' && header.clientId !== key.clientId && shouldWarnMismatch(key.keyId)) {
-    diagnostic(`${route} client mismatch`, 'warning', undefined, {
-      client: key.clientId,
-      header_client: header.clientId,
-    });
-  }
-  return key.clientId;
 }

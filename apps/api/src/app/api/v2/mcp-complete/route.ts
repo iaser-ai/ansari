@@ -16,18 +16,21 @@ import {
 } from '@/db/schema/messages';
 import { db } from '@/lib/db/index';
 import { getOrCreateSystemUser } from '@/lib/db/users';
+import { messageClock } from '@/lib/db/message-clock';
 import { createThread, createMessage, persistOrphanToolCalls } from '@/lib/db/threads';
-import { CLIENT_HEADER, getClientId } from '@/lib/attribution';
+import { getClientId } from '@/lib/attribution';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
 import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
-import { bearerOf } from '@/lib/auth-service/limited-keys';
-import { parseClientId } from '@ansari/types/attribution';
+import { bearerOf, keyAttribution } from '@/lib/auth-service/keyed-route';
 import { diagnostic, logLine } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { KEY_VERIFY_UNAVAILABLE, PLACES, type Place } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
+
+/** This route's name in the client-mismatch warning. */
+const ROUTE = 'mcp-complete';
 
 const CONCISE_INSTRUCTION =
   'Please provide a concise and brief answer. References are not required unless specifically asked for. Focus on delivering key information clearly and succinctly.';
@@ -89,25 +92,6 @@ function applyRateLimit(request: NextRequest): NextResponse | null {
 type McpKeyVerdict = 'valid' | 'missing' | 'refused' | 'unverified';
 
 /**
- * On a valid key the thread belongs to the key's client (#320), never to the
- * header or `?src=`. The header is parsed alone, so getClientId's own
- * invalid-header warning never fires here; a header that is malformed or names
- * another client raises one mismatch warning carrying ids only (never the raw
- * value) and is otherwise ignored.
- */
-function keyAttribution(request: NextRequest, keyClientId: string): string {
-  Sentry.setTag('client', keyClientId);
-  const header = parseClientId(request.headers.get(CLIENT_HEADER), null);
-  if (header.kind !== 'absent' && header.clientId !== keyClientId) {
-    diagnostic('mcp-complete client mismatch', 'warning', undefined, {
-      client: keyClientId,
-      header_client: header.clientId,
-    });
-  }
-  return keyClientId;
-}
-
-/**
  * The key gate (#314), run after the per-IP cap and before the body or query
  * is read. Resolves with the request's attribution, or with the response that
  * ends it. In `enforce` mode a missing or refused key gets 401 and an apps/auth
@@ -146,7 +130,9 @@ async function authorizeMcpRequest(
   Sentry.setTag('mcp_key_verdict', verdict);
   logLine('log', '[ai-skill] mcp-complete key verdict', key ? { verdict, keyId: key.keyId } : { verdict });
 
-  if (key) return { client: keyAttribution(request, key.clientId) };
+  // On a valid key the thread belongs to the key's client (#320), never to the
+  // header or `?src=`.
+  if (key) return { client: keyAttribution(request, key, ROUTE) };
 
   if (mode === 'enforce') {
     if (verdict === 'unverified') {
@@ -287,6 +273,7 @@ async function handleMcpComplete(
   // Thread + inbound messages persist atomically (issue #20): a failed message
   // insert rolls back the thread instead of orphaning it. Scoped to this
   // pre-facilitator persistence only — never held across the facilitator call.
+  const nextCreatedAt = messageClock();
   const thread = await db.transaction(async (tx) => {
     const created = await createThread({ userId: systemUserId, source: 'ai-skill', client }, tx);
     for (const msg of inputMessages) {
@@ -297,6 +284,7 @@ async function handleMcpComplete(
           content: [{ type: 'text', text: msg.content }],
           source: 'ai-skill',
           client,
+          createdAt: nextCreatedAt(),
         },
         tx
       );
@@ -379,6 +367,7 @@ async function handleMcpComplete(
     // Per-turn model provenance (issue #99); NULL, never '', when absent.
     modelProvider: provenance?.provider ?? null,
     modelId: provenance?.modelId ?? null,
+    createdAt: nextCreatedAt(),
   });
 
   return new NextResponse(fullResponse, {
