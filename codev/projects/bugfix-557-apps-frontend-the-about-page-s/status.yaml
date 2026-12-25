@@ -1,7 +1,7 @@
 id: bugfix-557
 title: apps-frontend-the-about-page-s
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T05:53:51.289Z'
-updated_at: '2026-12-25T05:53:51.335Z'
-phase_since: '2026-12-25T05:53:51.335Z'
+updated_at: '2026-12-25T05:54:28.054Z'
+phase_since: '2026-12-25T05:54:28.054Z'
