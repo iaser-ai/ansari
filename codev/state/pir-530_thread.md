@@ -55,3 +55,7 @@
   sent. Bars follow dark under the screen.
 - A second review found two more: the side menu's delayed sheets opened under the screen and came back, so the same list is put
   away again when it clears; and an app started on a conversation's address before anything was drawn kept that address.
+- The owner approved the merge of PR #544 (ruling app-19, 04:54 UTC). Security and the main architect had said yes on the last
+  product head. Merged last, from porch's merge task.
+- Left for later: compare EAS build numbers with the released apps before setting a minimum, try the App Store link on a real
+  iPhone, and have the seven draft translations reviewed.
