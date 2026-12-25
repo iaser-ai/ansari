@@ -4,13 +4,20 @@ import React, { useEffect, useState } from 'react';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
+import { StyleSheet, type ViewProps } from 'react-native';
 
 // Render through react-native-web: reanimated's animated wrappers are
 // stood in for with plain ones, and its animation builders with no-ops.
 vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native');
+  // react-native-web drops the props only native reads, so the animated
+  // views' own props are kept here for a test to look at.
+  const RecordedView = (props: React.ComponentProps<typeof View>) => {
+    animatedViews.push(props);
+    return <View {...props} />;
+  };
   return {
-    default: { View },
+    default: { View: RecordedView },
     Easing: { bezier: () => () => 0 },
     ReduceMotion: { System: 'system' },
     cubicBezier: () => 'ease-out',
@@ -83,6 +90,8 @@ class FakePlayer {
 
 let player: FakePlayer;
 let reducedMotion = false;
+/** The props of every animated view rendered, in order. */
+let animatedViews: ViewProps[] = [];
 
 vi.mock('expo-video', () => ({
   useVideoPlayer: (_source: unknown, setup: (p: FakePlayer) => void) => {
@@ -165,6 +174,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   player = new FakePlayer();
   reducedMotion = false;
+  animatedViews = [];
 });
 
 /** The layer itself: the outermost view, which wears the fade. */
@@ -328,5 +338,27 @@ describe('AmbientVideo — arrival (issue #254)', () => {
     expect(layerOpacity(container)).toBe(0);
     await advance(UNTIL_READY);
     expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+  });
+});
+
+describe('AmbientVideo — the paper under it on Android (issue #540)', () => {
+  // On Android a view's opacity goes to each child on its own unless the
+  // view asks to be composited as a group. The clip's TextureView is
+  // opaque, so at partial opacity its draw replaces the paper instead of
+  // blending with it, and the light home screen came out a mid grey.
+  it('composites every partly transparent view above the clip as a group', async () => {
+    render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY + 1_000);
+
+    const seeThrough = animatedViews.filter(({ style }) => {
+      const { opacity } = StyleSheet.flatten(style) ?? {};
+      return typeof opacity === 'number' && opacity > 0 && opacity < 1;
+    });
+    // The layer at its day strength, at least: the check must not pass by
+    // finding nothing to look at.
+    expect(seeThrough.length).toBeGreaterThan(0);
+    for (const props of seeThrough) {
+      expect(props.needsOffscreenAlphaCompositing).toBe(true);
+    }
   });
 });

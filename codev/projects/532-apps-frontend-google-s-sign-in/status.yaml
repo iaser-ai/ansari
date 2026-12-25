@@ -1,0 +1,33 @@
+id: '532'
+title: apps-frontend-google-s-sign-in
+protocol: pir
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-24T05:30:02.418Z'
+    approved_at: '2026-12-24T06:16:35.962Z'
+  dev-approval:
+    status: approved
+    requested_at: '2026-12-24T18:54:12.660Z'
+    approved_at: '2026-12-24T18:54:29.764Z'
+  pr:
+    status: approved
+    requested_at: '2026-12-24T19:03:50.923Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 541
+    approved_at: '2026-12-25T02:35:47.536Z'
+iteration: 1
+build_complete: true
+history: []
+started_at: '2026-12-24T05:22:22.517Z'
+updated_at: '2026-12-25T02:35:49.299Z'
+phase_since: '2026-12-25T02:35:49.299Z'
+pr_history:
+  - phase: review
+    pr_number: 541
+    branch: builder/pir-532
+    created_at: '2026-12-24T18:56:11.074Z'
+pr_ready_for_human: false
