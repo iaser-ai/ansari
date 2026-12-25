@@ -221,7 +221,7 @@ function mcpReq(content: string): NextRequest {
 function toolTurnThenDone(text: string, toolCalls?: ToolCallRecord[], provenance?: ModelProvenance) {
   return async function* () {
     yield { type: 'tool_use' as const, data: JSON.stringify({ name: 'search_mawsuah' }) };
-    yield { type: 'tool_result' as const, data: JSON.stringify({ tool: 'search_mawsuah', query: 'q', resultCount: 0 }) };
+    yield { type: 'tool_result' as const, data: JSON.stringify({ tool: 'search_mawsuah', query: 'q', resultCount: 0, status: 'budget_skipped' }) };
     if (text) yield { type: 'text' as const, data: text };
     yield { type: 'done' as const, data: '', usage: undefined, rawPayload: null, toolCalls, provenance };
   };
@@ -350,7 +350,7 @@ describe('history replay never carries citable documents (spec 168)', () => {
 });
 
 describe('POST /api/v2/threads/[id]/chat (SSE)', () => {
-  it('a tool-using turn persists tool_calls; the SSE wire output is byte-identical to the pre-change format', async () => {
+  it('a tool-using turn persists tool_calls; the SSE wire output is the pinned format, tool_result status included (#109)', async () => {
     mockRunFacilitator.mockImplementation(() => toolTurnThenDone('Hello', RECORDS)());
 
     const res = await chatPost(chatReq('q'), ctx);
@@ -359,7 +359,7 @@ describe('POST /api/v2/threads/[id]/chat (SSE)', () => {
 
     const expected =
       `data: ${JSON.stringify({ type: 'tool_call', name: 'search_mawsuah' })}\n\n` +
-      `data: ${JSON.stringify({ type: 'tool_result', tool: 'search_mawsuah', query: 'q', resultCount: 0 })}\n\n` +
+      `data: ${JSON.stringify({ type: 'tool_result', tool: 'search_mawsuah', query: 'q', resultCount: 0, status: 'budget_skipped' })}\n\n` +
       `data: ${JSON.stringify({ type: 'text', content: 'Hello' })}\n\n` +
       `data: ${JSON.stringify({ type: 'done' })}\n\n`;
     expect(body.split(SSE_HEARTBEAT).join('')).toBe(expected);

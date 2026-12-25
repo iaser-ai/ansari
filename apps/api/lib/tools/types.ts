@@ -70,8 +70,8 @@ export interface ToolResult {
  * `citations.enabled === true`; notices (no results, unavailable, tool limit,
  * unknown tool) set false, and a missing flag is not citable either. One entry
  * per `result.documents` entry, in order, so it aligns with the
- * `formatToolResultForGemini` results it is persisted beside. Reusable by the
- * SSE tool_result frame (#109).
+ * `formatToolResultForGemini` results it is persisted beside. Also what the
+ * SSE tool_result frame's `resultCount` counts (#109).
  */
 export function citabilityOf(result: ToolResult): Array<{ enabled: boolean }> {
   return result.documents.map((doc) => ({ enabled: doc.citations?.enabled === true }));

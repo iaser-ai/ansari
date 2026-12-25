@@ -12,12 +12,12 @@ import type { ToolCallRecord } from '../db/schema/messages';
  *
  * Harness mirrors facilitator-t1.test.ts: streamGemini is scripted per call; the
  * tool map is scripted per tool. The wire-facing tool_use/tool_result stream
- * events are asserted UNCHANGED (still the lossy {name} / {tool, query,
- * resultCount}) — no new data may cross the SSE surface.
+ * events stay lossy ({name} / {tool, query, resultCount, status}): `status` (#109)
+ * is the one record field that crosses the SSE surface.
  */
 
 type AnyEvent = { type: string; data?: unknown; response?: unknown };
-type Behavior = 'ok' | 'slow_ok' | 'degrade' | 'degrade_timeout_retried' | 'degrade_http' | 'throw';
+type Behavior = 'ok' | 'three' | 'empty' | 'degrade_partial' | 'slow_ok' | 'degrade' | 'degrade_timeout_retried' | 'degrade_http' | 'throw';
 
 const h = vi.hoisted(() => ({
   scripts: [] as Array<() => AsyncGenerator<AnyEvent>>,
@@ -116,6 +116,33 @@ vi.mock('@/lib/tools', () => ({
         if (b === 'degrade_http') {
           return unavailableResult(name, { errorClass: 'http_5xx', attempts: 1, status: 503 });
         }
+        if (b === 'empty') {
+          // The real tools' shape for a search that found nothing: one uncitable notice.
+          return {
+            content: 'No results found.',
+            documents: [
+              {
+                type: 'document',
+                source: { type: 'text', media_type: 'text/plain', data: 'No results found.' },
+                title: 'No Results',
+                context: name,
+                citations: { enabled: false },
+              },
+            ],
+          };
+        }
+        const hit = (n: number) => ({
+          type: 'document',
+          source: { type: 'text', media_type: 'text/plain', data: `doc-${name}-${n}` },
+          title: `${name} ${n}`,
+          context: 'src',
+          citations: { enabled: true },
+        });
+        if (b === 'three') return { content: 'three results', documents: [hit(1), hit(2), hit(3)] };
+        if (b === 'degrade_partial') {
+          const degraded = unavailableResult(name);
+          return { ...degraded, documents: [hit(1), hit(2), ...degraded.documents] };
+        }
         if (b === 'slow_ok') await new Promise((r) => setTimeout(r, 60));
         return {
           content: `real result for ${name}`,
@@ -125,7 +152,7 @@ vi.mock('@/lib/tools', () => ({
               source: { type: 'text', media_type: 'text/plain', data: `doc-${name}` },
               title: name,
               context: 'src',
-              citations: { enabled: false },
+              citations: { enabled: true },
             },
           ],
         };
@@ -239,14 +266,14 @@ describe('runFacilitator accumulates tool records (spec 73)', () => {
     expect(p[0].result).not.toHaveProperty('skip_trigger');
   });
 
-  it('wire-facing tool_use / tool_result events stay lossy — no record data crosses the stream', async () => {
+  it('wire-facing tool_use / tool_result events stay lossy — only status crosses the stream', async () => {
     h.scripts = [toolRound(['search_quran']), textRound('Answer.')];
 
     const events = await collect(runFacilitator([userMessage('q')]));
     const use = events.find((e) => e.type === 'tool_use')!;
     const result = events.find((e) => e.type === 'tool_result')!;
     expect(JSON.parse(use.data)).toEqual({ name: 'search_quran' });
-    expect(JSON.parse(result.data)).toEqual({ tool: 'search_quran', query: 'q-search_quran', resultCount: 1 });
+    expect(JSON.parse(result.data)).toEqual({ tool: 'search_quran', query: 'q-search_quran', resultCount: 1, status: 'ok' });
     expect(use.toolCalls).toBeUndefined();
     expect(result.toolCalls).toBeUndefined();
   });
@@ -388,6 +415,87 @@ describe('never-executed dispatches are still recorded', () => {
     const p = pairs(terminal(await collect(runFacilitator([userMessage('q')]))).toolCalls!);
     expect(p[0].use.name).toBe('no_such_tool');
     expect(p[0].result).toMatchObject({ status: 'unknown_tool', duration_ms: null });
+  });
+});
+
+describe('the tool_result frame says how the call resolved (#109)', () => {
+  type Frame = { tool: string; query: string; resultCount: number; status?: string };
+
+  /** The frames, after checking each one's status against the record persisted for the same call. */
+  function framesMatchingRecords(events: FacilitatorStreamEvent[]): Frame[] {
+    const frames = events
+      .filter((e) => e.type === 'tool_result')
+      .map((e) => JSON.parse(e.data) as Frame);
+    const records = pairs(terminal(events).toolCalls!);
+    expect(frames.map((f) => [f.tool, f.status])).toEqual(
+      records.map((r) => [r.use.name, r.result.status])
+    );
+    return frames;
+  }
+
+  it('counts every real result of a search, and none for a search that found nothing', async () => {
+    h.behavior = { search_quran: 'three', search_hadith: 'empty' };
+    h.scripts = [toolRound(['search_quran', 'search_hadith']), textRound('Answer.')];
+
+    const frames = framesMatchingRecords(await collect(runFacilitator([userMessage('q')])));
+    expect(frames.map((f) => [f.status, f.resultCount])).toEqual([['ok', 3], ['ok', 0]]);
+  });
+
+  it('a degraded call that still returned real results keeps their count', async () => {
+    h.behavior = { search_quran: 'degrade_partial' };
+    h.scripts = [toolRound(['search_quran']), textRound('Answer.')];
+
+    const frames = framesMatchingRecords(await collect(runFacilitator([userMessage('q')])));
+    expect(frames.map((f) => [f.status, f.resultCount])).toEqual([['degraded', 2]]);
+  });
+
+  it('a T1 budget-skipped call is distinguishable from a search that found nothing, and from a degraded one', async () => {
+    h.behavior = { search_quran: 'empty', search_hadith: 'degrade', search_mawsuah: 'throw' };
+    h.scripts = [
+      toolRound(['search_quran', 'search_hadith', 'search_mawsuah', 'search_tafsir_encyclopedia']),
+      textRound('Best-effort synthesis.'),
+    ];
+
+    const frames = framesMatchingRecords(await collect(runFacilitator([userMessage('q')])));
+    expect(frames).toEqual([
+      { tool: 'search_quran', query: 'q-search_quran', resultCount: 0, status: 'ok' },
+      { tool: 'search_hadith', query: 'q-search_hadith', resultCount: 0, status: 'degraded' },
+      { tool: 'search_mawsuah', query: 'q-search_mawsuah', resultCount: 0, status: 'degraded' },
+      {
+        tool: 'search_tafsir_encyclopedia',
+        query: 'q-search_tafsir_encyclopedia',
+        resultCount: 0,
+        status: 'budget_skipped',
+      },
+    ]);
+  });
+
+  it('a call skipped at the soft deadline (T2) is budget_skipped', async () => {
+    h.behavior = { search_quran: 'slow_ok' };
+    h.scripts = [toolRound(['search_quran', 'search_hadith']), textRound('Best-effort synthesis.')];
+
+    const { events } = await collectOnVirtualClock(
+      runFacilitator([userMessage('q')], undefined, { budgetMs: 2000, reserveMs: 1980 }),
+      2000
+    );
+    expect(framesMatchingRecords(events).map((f) => f.status)).toEqual(['ok', 'budget_skipped']);
+  });
+
+  it('a call refused at the tool limit is limit_refused with no results, its notice not counted', async () => {
+    h.scripts = [...Array.from({ length: 4 }, () => toolRound(['search_quran'])), textRound('Answer.')];
+
+    const frames = framesMatchingRecords(await collect(runFacilitator([userMessage('q')])));
+    expect(frames.map((f) => f.status)).toEqual(['ok', 'ok', 'ok', 'limit_refused']);
+    expect(frames.map((f) => f.resultCount)).toEqual([1, 1, 1, 0]);
+  });
+
+  it('a call to a tool that does not exist is unknown_tool', async () => {
+    h.scripts = [toolRound(['no_such_tool']), textRound('Answer.')];
+
+    const frames = framesMatchingRecords(await collect(runFacilitator([userMessage('q')])));
+    expect(frames).toEqual([
+      { tool: 'no_such_tool', query: 'q-no_such_tool', resultCount: 0, status: 'unknown_tool' },
+    ]);
   });
 });
 
