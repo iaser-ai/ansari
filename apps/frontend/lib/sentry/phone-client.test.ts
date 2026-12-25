@@ -1,0 +1,262 @@
+import Module from 'node:module';
+
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
+import type { PhoneClient, PhoneFailure } from './phone-reporter';
+
+/**
+ * The shipped client with the real SDK, scrub and gate. Only the native module
+ * is replaced, and the assertions read the bytes it was given (#534, P1, P3).
+ */
+const native = vi.hoisted(() => ({
+  /** What `fetchNativeSdkInfo` answers: a started native SDK, or null. */
+  info: { name: 'sentry.cocoa.react-native', version: '9.29.3' } as { name: string; version: string } | null,
+  captureEnvelope: vi.fn((_bytes: string, _options: { hardCrashed: boolean }) => Promise.resolve(true)),
+  initNativeSdk: vi.fn(() => Promise.resolve(true)),
+  setContext: vi.fn(),
+  release: vi.fn(() => Promise.resolve({ id: 'chat.ansari.app', version: '4.0.0', build: '7' })),
+  device: vi.fn(),
+}));
+
+vi.mock('react-native', () => {
+  const Nothing = () => null;
+  const RNSentry = {
+    captureEnvelope: native.captureEnvelope,
+    initNativeSdk: native.initNativeSdk,
+    setContext: native.setContext,
+    fetchNativeRelease: native.release,
+    fetchNativeDeviceContexts: native.device,
+    fetchNativeSdkInfo: () => Promise.resolve(native.info),
+  };
+  const known: Record<string, unknown> = {
+    NativeModules: { RNSentry },
+    Platform: { OS: 'ios', constants: {}, select: (options: Record<string, unknown>) => options.ios },
+    TurboModuleRegistry: { get: () => null, getEnforcing: () => null },
+    StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+    Dimensions: { get: () => ({ width: 1, height: 1 }) },
+    Animated: { View: Nothing, Value: class {}, timing: () => ({ start: () => {} }) },
+    Easing: { out: () => () => 0, bezier: () => () => 0, in: () => () => 0 },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
+    requireNativeComponent: () => Nothing,
+    NativeEventEmitter: class {
+      addListener() {
+        return { remove: () => {} };
+      }
+    },
+  };
+  const names = ['Alert', 'AppRegistry', 'Appearance', 'Image', 'Keyboard', 'KeyboardAvoidingView', 'LogBox', 'Modal', 'NativeModules'];
+  const parts = ['Pressable', 'SafeAreaView', 'ScrollView', 'Text', 'TextInput', 'TouchableOpacity', 'UIManager', 'View', 'findNodeHandle', 'InteractionManager'];
+  return { ...Object.fromEntries([...names, ...parts].map((name) => [name, Nothing])), ...known };
+});
+
+// React Native's own files, which unused parts of the SDK take by path as they
+// load. That is a `require`, which `vi.mock` does not see.
+const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown };
+const load = loader._load;
+loader._load = (id, ...rest) =>
+  id.startsWith('react-native/Libraries/') ? { default: Promise, get: () => () => null } : load(id, ...rest);
+afterAll(() => {
+  loader._load = load;
+});
+
+const CONFIG = { dsn: 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42', environment: 'staging' } as const;
+const BUNDLE = '/var/mobile/Containers/Data/Application/0F0C2B7E-MARKER/Ansari.app/main.jsbundle';
+const fetchSpy = vi.fn((_url: string, _init: { body: string }) => Promise.resolve(new Response('{}')));
+const fromBase64 = (text: string) => Buffer.from(text, 'base64').toString('utf8');
+const bodies = () => native.captureEnvelope.mock.calls.map(([bytes]) => fromBase64(bytes));
+const parse = (body: string) => body.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+const exceptions = (body: string) =>
+  (parse(body)[2].exception as { values: (Record<string, unknown> & { stacktrace?: { frames: object[] } })[] }).values;
+
+function failure(message: string, name = 'TypeError', extra: object = {}): Error {
+  const error = Object.assign(new Error(message), { name }, extra);
+  error.stack = `${name}: ${message}\n    at run (address at ${BUNDLE}:1:480)\n    at global (address at ${BUNDLE}:1:20)`;
+  return error;
+}
+const caught = (error: unknown, mechanism: Partial<PhoneFailure['mechanism']> = {}): PhoneFailure => ({
+  error,
+  mechanism: { type: 'onerror', handled: false, ...mechanism },
+  at: 1_790_000_000,
+});
+
+/** A client of a launch of its own. */
+async function launch(mocks: Record<string, object> = {}): Promise<PhoneClient> {
+  vi.resetModules();
+  delete (globalThis as Record<string, unknown>).__SENTRY__;
+  for (const [path, replaced] of Object.entries(mocks)) {
+    vi.doMock(path, async (original) => ({ ...(await original<object>()), ...replaced }));
+  }
+  const { createPhoneClient } = await import('./phone-client');
+  for (const path of Object.keys(mocks)) vi.doUnmock(path);
+  return createPhoneClient(CONFIG);
+}
+
+beforeAll(async () => {
+  vi.stubGlobal('__DEV__', false);
+  await launch();
+}, 60_000);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('__DEV__', false);
+  vi.stubGlobal('fetch', fetchSpy);
+  native.info = { name: 'sentry.cocoa.react-native', version: '9.29.3' };
+  native.device.mockResolvedValue({
+    user: { id: MARKERS.shareId, email: MARKERS.email },
+    contexts: {
+      os: { name: 'iOS', version: '27.3', kernel_version: MARKERS.answer },
+      app: { app_identifier: 'chat.ansari.app', app_version: '4.0.0', app_build: '7', device_app_hash: MARKERS.nonce },
+      device: { arch: 'arm64', name: MARKERS.question, simulator: true },
+    },
+    breadcrumbs: [{ message: MARKERS.question }],
+    extra: { note: MARKERS.answer },
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('what reaches native code', () => {
+  it('one event, alone, with rebuilt headers, frames, the labels and how it was caught', async () => {
+    const client = await launch();
+    client.capture(caught(failure('one', 'TypeError', { status: 503 })));
+    await client.flush(1_000);
+    expect(bodies()).toHaveLength(1);
+    const [header, item, event, ...more] = parse(bodies()[0]);
+    expect(more).toEqual([]);
+    expect(Object.keys(header).sort()).toEqual(['event_id', 'sdk', 'sent_at']);
+    expect(item).toEqual({ type: 'event', content_type: 'application/json', length: expect.any(Number) });
+    expect(event).toMatchObject({
+      timestamp: 1_790_000_000,
+      environment: 'staging',
+      release: 'chat.ansari.app@4.0.0+7',
+      dist: '7',
+      tags: { 'event.origin': 'javascript' },
+      contexts: { os: { name: 'iOS', version: '27.3' }, app: { app_build: '7' }, device: { arch: 'arm64' } },
+    });
+    const [exception, ...others] = exceptions(bodies()[0]);
+    expect(others).toEqual([]);
+    expect(exception).toMatchObject({
+      type: 'TypeError',
+      value: '503',
+      mechanism: { type: 'onerror', handled: false },
+      stacktrace: { frames: [{ function: 'global' }, { function: 'run', lineno: 1 }] },
+    });
+    // The SDK stores a crash to disk at once, by this flag.
+    expect(native.captureEnvelope.mock.calls[0][1]).toEqual({ hardCrashed: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('causes come first, with their frames and no mechanism; two failures at once keep theirs', async () => {
+    const client = await launch();
+    const nested = () => failure('outer', 'TypeError', { cause: failure('inner', 'RangeError', { code: 'INVALID_TOKEN' }) });
+    client.capture(caught(nested()));
+    client.capture(caught(nested()));
+    await client.flush(1_000);
+    expect(bodies()).toHaveLength(2);
+    for (const body of bodies()) {
+      expect(exceptions(body).map((one) => [one.type, one.value, one.mechanism, one.stacktrace?.frames.length])).toEqual([
+        ['RangeError', 'INVALID_TOKEN', undefined, 2],
+        ['TypeError', undefined, { type: 'onerror', handled: false }, 2],
+      ]);
+    }
+  });
+
+  it.each([['text'], [42], [{ some: 'object' }]])('%j thrown is one event', async (thrown) => {
+    const client = await launch();
+    client.capture(caught(thrown));
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0])).toHaveLength(1);
+    expect(bodies()[0]).not.toContain('some');
+  });
+
+  it('nothing else of the SDK gets there', async () => {
+    const client = await launch();
+    const Sentry = await import('@sentry/react-native');
+    Sentry.captureMessage(MARKERS.question);
+    Sentry.captureException(new Error(MARKERS.answer));
+    Sentry.getClient()?.captureSession({ sid: MARKERS.shareId } as never);
+    await client.flush(1_000);
+    expect(bodies()).toEqual([]);
+  });
+});
+
+describe('the markers', () => {
+  const all = Object.values(MARKERS).join(' ');
+  /** A message with a line on the shape of a frame. */
+  const planted = () => {
+    const message = `${all}\n    at ${MARKERS.nonce} (address at ${BUNDLE}:7:7)`;
+    return failure(message, all, { code: MARKERS.appleCode, cause: failure(message, all, { code: MARKERS.shareId }) });
+  };
+
+  it('are nowhere in the bytes, and neither is a path', async () => {
+    const client = await launch();
+    client.capture(caught(planted()));
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0]).map((one) => one.stacktrace?.frames.length)).toEqual([2, 2]);
+    expect(markersIn(bodies()[0])).toEqual([]);
+    expect(bodies()[0]).not.toMatch(/MARKER|Containers|\/var/);
+  });
+
+  it('the control: without the scrub, what the native side answered is sent', async () => {
+    const client = await launch({ './scrub': { scrubEvent: (event: unknown) => event } });
+    client.capture(caught(planted()));
+    await client.flush(1_000);
+    expect(markersIn(bodies()[0]).sort()).toEqual(['answer', 'email', 'nonce', 'question', 'shareId']);
+  });
+
+  it('the control: with the messages left on the stack, a line of one is a frame', async () => {
+    const client = await launch({ './fields': { framesOf: (error: Error) => error.stack ?? '' } });
+    client.capture(caught(planted()));
+    await client.flush(1_000);
+    expect(markersIn(bodies()[0])).toContain('nonce');
+  });
+});
+
+describe('the native SDK', () => {
+  it('is never started from here, whether or not the app started it', async () => {
+    for (const info of [native.info, null]) {
+      native.info = info;
+      const client = await launch();
+      client.capture(caught(failure('x')));
+      await client.flush(1_000);
+    }
+    expect(native.initNativeSdk).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Android, which answers nothing', null],
+    ['iOS, which answers with its own name', { name: 'sentry.cocoa', version: '9.29.3' }],
+  ])('not started on %s: the event is sent from here, and not twice', async (_label, info) => {
+    native.info = info;
+    const client = await launch();
+    client.capture(caught(failure(MARKERS.question)));
+    await client.flush(1_000);
+    expect(native.captureEnvelope).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    const [url, { body }] = fetchSpy.mock.calls[0];
+    expect(url).toMatch(/^https:\/\/o1\.ingest\.sentry\.io\/api\/42\/envelope\/\?/);
+    const lines = parse(body);
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toEqual({ type: 'event' });
+    expect(lines[2]).toMatchObject({ release: 'chat.ansari.app@4.0.0+7', dist: '7' });
+    expect(markersIn(body)).toEqual([]);
+  });
+
+  it('offline then: the event is lost, and nothing is thrown', async () => {
+    native.info = null;
+    fetchSpy.mockRejectedValueOnce(new TypeError('Network request failed'));
+    const client = await launch();
+    client.capture(caught(failure('x')));
+    await expect(client.flush(1_000)).resolves.toBeDefined();
+  });
+
+  it('a native module that fails takes nothing down', async () => {
+    native.release.mockRejectedValueOnce(new Error('gone'));
+    native.device.mockRejectedValueOnce(new Error('gone'));
+    const client = await launch();
+    client.capture(caught(failure('x')));
+    await client.flush(1_000);
+    expect(bodies()).toHaveLength(1);
+  });
+});

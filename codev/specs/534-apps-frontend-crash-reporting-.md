@@ -71,6 +71,7 @@ The native crash handler records more than we send. The raw record stays in the 
 | Time, level, event id, `platform` (`javascript`, `cocoa`, `java`, `native`), `release`, `dist`, `environment`, SDK name and version | Yes |
 | Tag `event.origin`: `ios`, `android` or `javascript` | Yes |
 | Tag `name_withheld` (below) | Yes |
+| Tag `native_start` = `skipped`, on a JavaScript event of a launch without native reporting | Yes |
 | App id, version and build | Yes |
 | Operating system name, version and build | Yes |
 | Device: processor architecture, and whether it is a simulator | Yes |
@@ -176,7 +177,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 | The native start could not be inserted | Generating the native project fails |
 | Starting Sentry throws in JavaScript | Caught; the app runs without JavaScript reporting. Native reporting is unaffected |
 | Offline, or Sentry unreachable | The report is stored in the app's private storage and tried again later, up to the SDK's own limit of stored reports |
-| A crash while the native SDK starts, or before it | Not reported. After two starts of a build that did not finish, that build skips the native start, so the app opens |
+| A crash while the native SDK starts, or before it | Not reported. After two starts of a build that did not finish, that build skips the native start, so the app opens. JavaScript errors are still reported, with a tag that says so |
 | Two failures at once | Each is an event of its own. After a fatal JavaScript error, later fatal ones may be lost: the app is closing |
 | Metro development server | JavaScript reporting is off, even with a DSN. A native crash of a development build made with a DSN is reported, under that build's environment |
 | JavaScript from a later update in an older build | Only offered when the fingerprints match, so the native half is the one it was made with |

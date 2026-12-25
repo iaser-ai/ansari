@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import appJson from '@/app.json';
-import { ENVIRONMENTS, reportingConfig, resolveConfig, webRelease } from './config';
+import { ENVIRONMENTS, phoneConfig, reportingConfig, resolveConfig, webRelease } from './config';
 
 const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.us.sentry.io/42';
 const good = { dsn: DSN, environment: 'staging', commit: undefined, dev: false };
@@ -65,5 +65,30 @@ describe('reportingConfig', () => {
     });
     vi.stubGlobal('__DEV__', true);
     expect(reportingConfig()).toBeNull();
+  });
+});
+
+describe('phoneConfig', () => {
+  const LEGACY = 'https://abc@o1.ingest.us.sentry.io/7';
+
+  it('reads the DSN by the name of its own, and has no release', () => {
+    vi.stubGlobal('__DEV__', false);
+    vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', LEGACY);
+    vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN_NATIVE', ` ${DSN}\n`);
+    vi.stubEnv('EXPO_PUBLIC_ENVIRONMENT', 'staging');
+    expect(phoneConfig()).toEqual({ dsn: DSN, environment: 'staging' });
+    expect(reportingConfig()?.dsn).toBe(LEGACY);
+  });
+
+  it.each([
+    ["with the legacy app's DSN alone", { EXPO_PUBLIC_SENTRY_DSN_NATIVE: '' }, false],
+    ['with a malformed DSN', { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://sentry.example/42' }, false],
+    ['with an unknown environment', { EXPO_PUBLIC_ENVIRONMENT: 'preview' }, false],
+    ['in a development bundle', {}, true],
+  ])('is off %s', (_label, change, dev) => {
+    vi.stubGlobal('__DEV__', dev);
+    const env = { EXPO_PUBLIC_SENTRY_DSN: LEGACY, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging', ...change };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    expect(phoneConfig()).toBeNull();
   });
 });

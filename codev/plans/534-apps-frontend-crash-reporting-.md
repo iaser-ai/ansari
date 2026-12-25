@@ -90,7 +90,7 @@ The three JavaScript failures reach the native bridge once each, scrubbed.
 - `apps/frontend/lib/sentry/dsn.ts` (new): the DSN and environment rules, moved out of `config.ts` without a path alias, so that `app.config.ts` can import them in Phase 3
 - `apps/frontend/lib/sentry/config.ts`: `phoneConfig()`, from `EXPO_PUBLIC_SENTRY_DSN_NATIVE` and `EXPO_PUBLIC_ENVIRONMENT`. No release: it comes from the native build
 - `apps/frontend/lib/sentry/phone-reporter.ts`: listens through `ErrorUtils.setGlobalHandler` and Hermes' promise rejection tracker, applies the limits, registers with `report.ts`. An error that is not fatal goes to the previous handler at once. After a fatal one it waits for the event to reach native code, two seconds at most, and then calls the previous handler in every case, which closes the app as today
-- `apps/frontend/lib/sentry/phone-client.ts`: the only file that names `@sentry/react-native`. A `ReactNativeClient` with `autoInitializeNativeSdk: false`, every switch of the spec off, and seven integrations by name: linked errors (the browser kind: it puts the thrown error last, which the scrub relies on; the native kind puts it first), native release, event origin, device context, Expo context (which also writes `ota_updates` to the native scope), rewrite frames, debug meta. `beforeSend` is the shared scrub in `native` mode; the transport is the native one behind the shared gate. The message is cut off the stack before parsing, as on the web. The stacks are not cleared between failures (at most 100 in a launch), so two failures at once cannot lose their causes
+- `apps/frontend/lib/sentry/phone-client.ts`: the only file that names `@sentry/react-native`. The SDK's `init` with `defaultIntegrations: false` and `autoInitializeNativeSdk: false`, not a bare client: the SDK does not export the stack parser that one needs. Every switch of the spec is off, and seven integrations are named: linked errors (the browser kind: it puts the thrown error last, which the scrub relies on; the native kind puts it first), native release, event origin, device context, Expo context (which also writes `ota_updates` to the native scope), rewrite frames, debug meta. `beforeSend` is the shared scrub in `native` mode; the transport is the native one behind the shared gate. The SDK is given a copy of the error and of its causes, with their frames and without their messages, so no message is parsed, whatever way a version calls its parser. When the native SDK was not started, the client sends with `fetch` instead
 - `apps/frontend/lib/sentry/start.ts`: with a configuration, loads the client **at once**, with an inline `require`; there is no file to download, and the first seconds matter. Without one, the SDK's JavaScript is never evaluated
 - `apps/frontend/metro.config.js`: the SDK's debug-id serializer plugin, for `ios` and `android` only
 - Tests: `apps/frontend/lib/sentry/{phone-reporter,phone-client,config}.test.ts`; `tests/sentry-imports.test.ts` (one file per package; lazy on the web, inline `require` on the phones); `tests/bundle-providers.test.ts` (real exports with source maps: no `@sentry/react-native` and no core 10 in the web, no core 11 in the phones); `tests/no-test-switch.test.ts`
@@ -110,7 +110,7 @@ The three JavaScript failures reach the native bridge once each, scrubbed.
 
 #### Test Plan
 
-Vitest with the native module replaced at the bridge; the SDK itself is real. A message whose second line looks like a frame. A test holds that major 10 calls the stack parser as the message rule expects.
+Vitest with the native module replaced at the bridge; the SDK itself is real. A message whose second line looks like a frame.
 
 ### Phase 2: The shared scrub
 
@@ -125,11 +125,11 @@ The one allowlist fits native events, and the web changes only where the spec sa
 - `apps/frontend/lib/sentry/names.json` (new): the fixed list, moved out of `fields.ts` and grouped by origin, so that the config plugin can read it too. Gains the iOS and Android names, each group with its source in the SDKs
 - `apps/frontend/lib/sentry/fields.ts`: reads that file
 - `apps/frontend/lib/sentry/scrub.ts`:
-  - tag `name_withheld` = `'true'` when any exception lost its name
+  - tag `name_withheld` = `'true'` when any exception lost its name; tag `native_start`, with the one value `skipped`, on the phones only
   - a frame without a `platform` takes the event's
   - a cause gets a code only from an error with the same original name; thrown objects without a name keep today's result
   - device model, manufacturer, brand and family removed; `archs`, Android's list of architectures, added beside `arch`
-  - **an image's `uuid`**, which is how Android names its mapping file; without it no Kotlin or Java name can be read back
+  - **an image's `uuid`**, for Android only, which is how it names its mapping file; without it no Kotlin or Java name can be read back. A case shows that a `uuid` anywhere else is still dropped
   - `route` on the web only, by the allowlist itself; `event.origin` one of `ios`, `android`, `javascript`
   - the shape of a native file name
 - `apps/frontend/tests/fixtures/scrub-cases.json` (new): input, expected output and which scrubs it applies to (`web`, `phone-js`, `ios`, `android`)
@@ -175,7 +175,19 @@ The native SDK starts before JavaScript, with every switch set, exactly once, an
 | Android, an exception | Kotlin | `try`/`catch` of every `Throwable`; the app goes on without reporting |
 | Android, a fault in the SDK's C code | Cannot be caught | The guard below |
 
-**The guard.** Before the start, a counter for this build number is written to the app's preferences, at once and not later; after the start it is cleared. If two starts of the same build did not get to the end, later launches of that build skip the start and run without native reporting. So the worst case is two launches that fail, not an app that never opens. A new build tries again.
+**The guard.** Before the start, a counter for this build is written to disk; after a start that got to the end it is cleared. If two starts of the same build did not get to the end, later launches of that build skip the native start. So the worst case is two launches that fail, not an app that never opens. A new build tries again. The conditions of the architect and the security architect:
+
+1. The deletion below comes first, outside the counted window, and runs on a launch that skips the start as well.
+2. The counter is on disk before the start. Android: `commit()`. iOS: a small file written with `write(to:options: .atomic)`, not the preferences, whose writing happens in another process at a time of its choosing. When the call returns, the file is with the system's kernel, which keeps it whatever happens to our process. If it cannot be written, the start goes on. Phase 6 ends the process with a real fault in the window, not with a thrown exception.
+3. On a launch that skipped the start, JavaScript errors are still reported. The native module says whether the SDK was started; if not, the client sends over the network itself, with the tag `native_start` = `skipped`. Lost on such a launch: native crashes, and a JavaScript error raised offline or as the app closes, since nothing stores it.
+4. The window holds the SDK's start and nothing else. Its length is measured on the emulator and the Simulator, and goes in the review.
+5. The key is the native build number, never the update id. A test without a device holds it in both files.
+6. A skipped launch starts the native SDK by no other door: `autoInitializeNativeSdk` is a constant `false` and does not depend on the state. Point 3 is what the source says; **a device run settles it.** If the event does not arrive, nothing of it may be on disk for a later launch, and the silent device is stated in the review and at the merge.
+7. The tag is a constant. It is on the scrub's list of tags and in the shared cases, and no count, id or build detail goes with it.
+8. The counter, and the flag of the deletion below, do not travel to another phone in a backup. Android: files in `noBackupFilesDir`. iOS: files in a folder of ours under Application Support that is marked as excluded from backup (not in Caches, which the system may empty: a lost flag would delete the new SDK's waiting records). The counter file holds the build number and a count, nothing else.
+9. The new SDK's own waiting records on a phone that tripped the guard stay where they are. A later build that starts the SDK sends them. A finished envelope was scrubbed when it was made and does not pass that build's `beforeSend`; a raw crash record does. The PR body says so.
+
+10. One way out per launch. Which one is decided once, when the client is made, by asking the native module; asking starts nothing. A normal launch never sends over the network itself. The request goes to the DSN's host only, over https, and needs no new transport exception (P15).
 
 **The old app's files.** At the first start of the new app with reporting on, before the SDK starts, these folders are deleted, by exact path:
 
@@ -274,7 +286,7 @@ Evidence from release builds on both systems, and correct documents.
 #### Files to Create / Modify
 
 - `apps/frontend/scripts/check-sentry-phone.mjs` (new): copies the app to a temporary folder, adds the deliberate failures and the markers **to the copy only**, builds a release, runs it, and reads the bytes at a local collector. Uses a Simulator it creates and deletes. Run by hand
-- `apps/frontend/tests/fixtures/sentry-headers.json` (new): the header names that may appear, per system, with the SDK version they were recorded with. The script fails on any other name. `tests/sentry-headers.test.ts` (new) runs in CI and fails when the installed version is not the recorded one
+- `apps/frontend/tests/fixtures/sentry-headers.json` (new): the header names that may appear, per system, with the SDK version they were recorded with; and, as rows of their own, those of the request that JavaScript sends itself on a skipped launch. The script fails on any other name. `tests/sentry-headers.test.ts` (new) runs in CI and fails when the installed version is not the recorded one
 - `RELEASE.md` (the upgrade steps name both scripts), `docs/self-hosting.md`, `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md` (*Error reporting (apps/frontend)*), `lessons-learned.md`
 
@@ -308,10 +320,14 @@ With the deletion turned off, none arrives. With it on, the named folders are go
 - [ ] P1, P2, P3, P4, P7, P13 and P14 on both systems
 - [ ] P8: the debug ids and the mapping file's id in the received events match the uploaded artifacts, native symbols included
 - [ ] A crash after JavaScript has started carries `ota_updates`; one before does not
-- [ ] The guard: a start made to fail twice is skipped at the third launch, and the app opens. On Android a start that throws leaves the app running
+- [ ] The guard: a start ended twice by a real fault (a bad memory access) is skipped at the third launch, the app opens, the old folders are gone, and a JavaScript error arrives with `native_start` = `skipped`. No native start happened on that launch, and nothing is on disk for a later one. The bytes show the JavaScript scrub's work, one `event` item and no client report or session, and the right release, `dist` and debug id. On a normal launch no request leaves from JavaScript. The length of the window is recorded
+- [ ] The other direction: one failed start, then one that succeeds, clears the counter, and a later single failure does not skip
+- [ ] A raw crash record left by a build that tripped is sent, scrubbed, by a later build; with the scrub removed the markers are found. The same for the version rule: a record of a build below 4.0.0 is dropped, and arrives with the rule removed
+- [ ] Neither the counter nor the flag is in the `bmgr` backup; on iOS the folder carries the exclusion mark On Android a start that throws leaves the app running
 - [ ] Also run: offline and back, a crash before JavaScript starts and one after, and the app starting with a DSN, which is the case that crashed in the prototype
 - [ ] P12: a search of the living documents (`RELEASE.md`, `docs/`, `apps/frontend/`, `codev/resources/`) finds no old statement. Specs, plans, reviews and threads of past work are records and stay
 - [ ] P9 is written as steps in `RELEASE.md`, the first `preview` update and its two messages among them, and stated as open in the review
+- [ ] The PR body says what a skipped launch loses (native crashes; a JavaScript error raised offline or as the app closes), what its events lack, if anything, and what becomes of waiting records
 
 #### Test Plan
 

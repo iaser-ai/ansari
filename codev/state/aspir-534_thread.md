@@ -42,3 +42,11 @@ Plan review: three reviewers and the security architect. The security architect'
 - An envelope from JavaScript goes out as given on both systems; it does not pass the native `beforeSend`.
 - CI cannot run the native scrubs, so it holds a record of the files they were last compared with.
 - The JavaScript part is the first phase now, because it does not touch the files of PR #552.
+
+## Implement
+
+- Phase 1, JavaScript errors on the phones: done. The tests drive the real SDK and read the bytes given to the native module.
+  - The SDK does not export its stack parser, so its `init` is used, without its default integrations. It is given a copy of each error with frames and no message, so no version of its parser can turn a line of a message into a frame.
+  - When the native SDK was not started, the client sends over the network itself. It asks the native module once per launch, and never starts it.
+  - The web's files are byte for byte the same with and without the Metro change. Replay and the feedback widget are left out of the phones' bundles too, about 190 kB before compression.
+  - `check-sentry-web.mjs` cannot run on `develop`: it expects two script files and there are four. PR #552 fixes it, so it runs in phase 2.

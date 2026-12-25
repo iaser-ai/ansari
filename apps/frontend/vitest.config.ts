@@ -21,6 +21,9 @@ export default defineConfig({
     // Default env is node; component tests opt into jsdom via a
     // `// @vitest-environment jsdom` header comment.
     environment: 'node',
+    // The phone's Sentry SDK imports `react-native`, which phone-client.test.ts
+    // replaces; a package that is not inlined would load the real one.
+    server: { deps: { inline: [/@sentry\/react-native/] } },
     include: [
       'lib/**/*.test.{ts,tsx}',
       'components/**/*.test.{ts,tsx}',

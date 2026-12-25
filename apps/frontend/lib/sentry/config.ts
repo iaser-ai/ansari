@@ -1,4 +1,7 @@
 import appJson from '@/app.json';
+import { isDsn, isEnvironment, type Environment } from './dsn';
+
+export { ENVIRONMENTS, isDsn, isEnvironment, type Environment } from './dsn';
 
 /**
  * Whether errors are reported, and under which labels (#468). Without a DSN
@@ -6,24 +9,10 @@ import appJson from '@/app.json';
  * reporting: the web image refuses to build with one
  * (`scripts/check-web-env.mjs`), and a local export has no such guard.
  */
-export const ENVIRONMENTS = ['development', 'staging', 'production'] as const;
-export type Environment = (typeof ENVIRONMENTS)[number];
-
 export interface ReportingConfig {
   dsn: string;
   environment: Environment;
   release: string;
-}
-
-/** `https://<key>@<host>/<project>`; plain http only to this machine. */
-const DSN = /^(?:https:\/\/[A-Za-z0-9]+@[A-Za-z0-9.-]+|http:\/\/[A-Za-z0-9]+@(?:localhost|127\.0\.0\.1))(?::\d+)?(?:\/[A-Za-z0-9._-]+)*\/\d+$/;
-
-export function isDsn(value: string): boolean {
-  return DSN.test(value);
-}
-
-export function isEnvironment(value: string): value is Environment {
-  return (ENVIRONMENTS as readonly string[]).includes(value);
 }
 
 /** `ansari-web@4.0.0+0123456789ab`, or without the commit when it is not one. */
@@ -38,10 +27,21 @@ export function resolveConfig(env: {
   commit: string | undefined;
   dev: boolean;
 }): ReportingConfig | null {
+  const phone = resolvePhoneConfig(env);
+  return phone && { ...phone, release: webRelease(appJson.expo.version, env.commit) };
+}
+
+/** The same without a release: on a phone it is the native build's own. */
+export type PhoneConfig = Omit<ReportingConfig, 'release'>;
+
+export function resolvePhoneConfig(env: {
+  dsn: string | undefined;
+  environment: string | undefined;
+  dev: boolean;
+}): PhoneConfig | null {
   const dsn = env.dsn?.trim() ?? '';
   const environment = env.environment?.trim() ?? '';
-  if (env.dev || !isDsn(dsn) || !isEnvironment(environment)) return null;
-  return { dsn, environment, release: webRelease(appJson.expo.version, env.commit) };
+  return env.dev || !isDsn(dsn) || !isEnvironment(environment) ? null : { dsn, environment };
 }
 
 /** The configuration of this bundle; the values are inlined when it is built. */
@@ -50,6 +50,19 @@ export function reportingConfig(): ReportingConfig | null {
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
     commit: process.env.EXPO_PUBLIC_RELEASE,
+    dev: __DEV__,
+  });
+}
+
+/**
+ * The configuration of a phone bundle (#534). The DSN has a name of its own:
+ * the legacy app is built from the same EAS environments, reads
+ * EXPO_PUBLIC_SENTRY_DSN there, and reports to another project.
+ */
+export function phoneConfig(): PhoneConfig | null {
+  return resolvePhoneConfig({
+    dsn: process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE,
+    environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
     dev: __DEV__,
   });
 }
