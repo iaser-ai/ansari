@@ -20,7 +20,9 @@ export default defineConfig({
     exclude: ['node_modules', '.next', '.next-cors-*/**'],
     // #479: fails a test in which a wrapped handler answered a 5xx without the
     // reporting helper. It loads lib/report/unreported.ts only (see the file).
-    setupFiles: ['./tests/setup/unreported-guard.ts'],
+    // #558: pglite's clock moves in whole milliseconds; the second file keeps
+    // rows written one after the other in that order, as PostgreSQL does.
+    setupFiles: ['./tests/setup/unreported-guard.ts', './tests/setup/pglite-clock.ts'],
     // Issues #292/#290: vitest's defaults (5 s per test, 10 s per hook) are a
     // load-dependent coin flip for CPU-bound work this suite does on purpose —
     // a pglite WASM cold start per file (plus every migration in the parity
