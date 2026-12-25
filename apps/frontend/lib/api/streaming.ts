@@ -7,7 +7,7 @@ import {
   createStreamState,
   type ChatStreamEvent,
 } from '@/lib/api/chat-stream';
-import { accessTokenNow, getAccessToken, handleUnauthorized } from '@/lib/api/auth-bridge';
+import { accessTokenNow, handleUnauthorized } from '@/lib/api/auth-bridge';
 import { sameAccount, type Holder } from '@/lib/auth/jwt-sub';
 
 export type { ChatStreamEvent } from '@/lib/api/chat-stream';
@@ -50,7 +50,7 @@ export interface StreamChatParams {
  */
 export async function streamChat(params: StreamChatParams): Promise<string> {
   // A session whose JWT was lost has one minted first (#535).
-  const token = (await getAccessToken()) ?? (await handleUnauthorized());
+  const token = accessTokenNow() ?? (await handleUnauthorized());
   if (params.holder && !params.holder.is(token)) throw new Error('request:another-holder');
   try {
     return await runStream(params, token);

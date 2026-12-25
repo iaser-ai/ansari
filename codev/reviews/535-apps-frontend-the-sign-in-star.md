@@ -9,7 +9,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 - **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
 - **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
 - **Posting a provider's token has 60 seconds**, the save included. What comes later is ended, not used.
-- **Storage that never answers** is given up after 15 seconds a step, and a write that lands later is put right.
+- **Storage that never answers** is given up after 15 seconds a step. A write that lands later is put right by another step, so that storage holds who is signed in; an app closed before that step opens with what the write left.
 - **Two tabs of one browser:** a log-out, a refresh or an ended session in one changes the other only if it holds the same session. Then the other signs out too.
 - **A request belongs to the account it was made for.** A question, a new conversation, an agreement or a deletion is not sent once somebody else is signed in. A conversation still being made is cancelled.
 - **The session layer no longer knows the question gate.** The gate listens to it.
@@ -44,7 +44,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 
 - No guest case of #484 and no sheet case of #532 was edited; cases were added.
 - In `context.test.tsx`: "concurrent 401s share ONE /token call" has its session in storage; the slow log-out is the change of behaviour above. The plan expected a third, "an expired stored JWT", to change; it did not have to.
-- Set-up only: `context.test.tsx`, `useTermsStep.test.tsx` and `delete-with-apple.sequence.test.tsx` clear `localStorage` before each case, and the double in `streaming.test.ts` gained `accessTokenNow`. In `terms.test.ts` and `askGate.test.ts` only an import line changed beside the added cases.
+- Set-up only: `context.test.tsx`, `useTermsStep.test.tsx` and `delete-with-apple.sequence.test.tsx` clear `localStorage` before each case, and the double in `streaming.test.ts` has `accessTokenNow` in place of the getter it no longer uses. In `terms.test.ts` and `askGate.test.ts` only an import line changed beside the added cases.
 - Every frontend test now gets a SHA-256 that answers at once (`tests/setup/digest.ts`).
 
 ## The security checklist
@@ -160,7 +160,17 @@ No consultation: this protocol runs none per plan phase.
 
 ### Review Phase
 
-Pending when this was written.
+The project's own round and the architect's review of the same commit, taken together.
+
+- **Codex (changes requested):**
+  - A renewed JWT saved after its limit could leave the previous account stored under a newer one → **Addressed**: a late write is known by the session it saved.
+  - The removal of the old version's tokens could take a newer sign-in with it → **Addressed**: it is made as any other write.
+  - A deletion that ends after its tab has moved on did not tell the other tabs → **Addressed**.
+- **Gemini (approved):** the same point about the deletion → **Addressed**. Google's account is forgotten though somebody else has signed in → **Rebutted**: only the next account chooser changes. A clear that fails is tried once more without looking → **Rebutted**: in a browser, storage fails for reading and clearing alike.
+- **Claude (approved):** the limit of a step ran on until the lock was handed back → **Addressed**: it ends with the step. What the scan for requests does not see, setting state while rendering, a long README line → **Addressed** in the comments and the README.
+- **The architect:** the first two of Codex's points; a deletion's ending shown after somebody else had come and gone → **Addressed**; the question stream looks at who is held in the turn it is asked in, as the other requests do → **Addressed**.
+
+Each correction has a test that failed before it.
 
 ## Follow-up Items
 

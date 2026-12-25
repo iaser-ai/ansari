@@ -318,6 +318,22 @@ describe('another account signs in while a deletion is under way', () => {
     expect(screen.queryByTestId('delete-sign-in')).not.toBeNull();
   });
 
+  it.each([
+    ['is done', undefined],
+    ['is refused as ended', () => json({}, 401)],
+  ])('a deletion that %s after somebody else came and went: the page says nothing of it', async (_label, reply) => {
+    await logIn('amina');
+    if (reply) replies[`${DELETE} amina`] = reply;
+    const release = hold(`${DELETE} amina`);
+    await confirm();
+    await logIn('bilal');
+    await act(() => auth.logout());
+    await settle();
+    await release();
+    expect(shown()).toBe('Delete your account');
+    expect(screen.queryByTestId('delete-sign-in')).not.toBeNull();
+  });
+
   it('a log-out with nobody after it: nothing is deleted, and the page says the session has ended', async () => {
     await logIn('amina');
     const release = sheet();

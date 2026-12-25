@@ -21,7 +21,8 @@ import {
  *
  * - A step is given up after 15 seconds and the queue goes on: a phone's secure
  *   storage may never answer. A write it had begun cannot be called back, so once
- *   that settles storage is put right.
+ *   that settles another step puts storage right. An app closed before then
+ *   opens with what the late write left.
  * - Between the tabs of a browser a step holds a lock; steps that only read share
  *   it. Without one (Safari before 15.4, a plain-http page, or a lock that does
  *   not come in time) each write looks again in the turn it writes in.
@@ -118,23 +119,40 @@ export function createSessionStorage(held: () => StoredSession | null) {
           onGivenUp?.();
           reject(new StorageUnavailableError());
         }, STORAGE_LIMIT_MS);
-        withLock(mode, () => step(() => wanted))
-          .then(resolve, reject)
-          .finally(() => clearTimeout(timer));
+        // Over when the step is, not when the lock has been handed back: one that
+        // has applied a session must not be given up on after that.
+        withLock(mode, () =>
+          step(() => wanted)
+            .then(resolve, reject)
+            .finally(() => clearTimeout(timer)),
+        ).catch(reject);
       });
     const done = last.then(run);
     last = done.catch(() => {});
     return done;
   }
 
-  /** A write of the session. Should it settle after its step was given up, storage is put right. */
-  async function write(wanted: Wanted, work: () => Promise<WriteResult>, round = 0): Promise<WriteResult> {
+  /**
+   * A write of the session. Should it settle after its step was given up, storage
+   * is put right. `saves` is the session it saves; a clear has none.
+   */
+  async function write(
+    wanted: Wanted,
+    work: () => Promise<WriteResult>,
+    { saves, round = 0 }: { saves?: StoredSession; round?: number } = {},
+  ): Promise<WriteResult> {
     try {
       return await work();
     } finally {
-      if (!wanted() && round < PUT_RIGHT_ROUNDS) putRight(round + 1);
+      if (!wanted() && round < PUT_RIGHT_ROUNDS) putRight(round + 1, saves);
     }
   }
+
+  /** What is stored. The old version's tokens, if that is all there is, are removed as any write is made. */
+  const load = (wanted: Wanted) =>
+    loadSession(async (clear) => {
+      if (wanted()) await write(wanted, clear);
+    });
 
   /**
    * Looks at what is stored and does what `decide` answers, if anything. Looks
@@ -146,13 +164,13 @@ export function createSessionStorage(held: () => StoredSession | null) {
     round?: number,
   ): Promise<void> {
     for (let look = 0; look < LOOKS; look += 1) {
-      const wants = await decide(await loadSession());
+      const wants = await decide(await load(wanted));
       if (!wants || !wanted()) return;
       const options = { ifUnchanged: true };
       const result = await write(
         wanted,
         () => (wants === 'clear' ? clearSession(options) : saveSession(wants.save, options)),
-        round,
+        { saves: wants === 'clear' ? undefined : wants.save, round },
       );
       if (result !== 'changed') return;
     }
@@ -168,9 +186,11 @@ export function createSessionStorage(held: () => StoredSession | null) {
 
   /**
    * After a late write: storage holds who is signed in here again, or nobody. It
-   * leaves a session that is neither this tab's own nor one it has ended.
+   * leaves a session that is neither this tab's own nor one it has ended, unless
+   * somebody is signed in here and it is only stored because `late` was: that
+   * write came after theirs.
    */
-  function putRight(round: number) {
+  function putRight(round: number, late?: StoredSession) {
     inOrder(
       (wanted) =>
         change(
@@ -178,7 +198,10 @@ export function createSessionStorage(held: () => StoredSession | null) {
           async (stored) => {
             const now = held();
             const foreign =
-              stored !== null && stored.sessionToken !== now?.sessionToken && (await mayAdopt(stored));
+              stored !== null &&
+              stored.sessionToken !== now?.sessionToken &&
+              !(now && stored.sessionToken === late?.sessionToken) &&
+              (await mayAdopt(stored));
             if (foreign) return null;
             if (!now) return 'clear';
             const same = stored?.sessionToken === now.sessionToken && stored.accessToken === now.accessToken;
@@ -192,8 +215,8 @@ export function createSessionStorage(held: () => StoredSession | null) {
   }
 
   /** The stored session, if this tab may use it. */
-  async function readAdoptable(): Promise<StoredSession | null> {
-    const stored = await loadSession();
+  async function readAdoptable(wanted: Wanted): Promise<StoredSession | null> {
+    const stored = await load(wanted);
     return stored && (await mayAdopt(stored)) ? stored : null;
   }
 
@@ -231,7 +254,7 @@ export function createSessionStorage(held: () => StoredSession | null) {
     read: <T>(use: (stored: StoredSession | null, wanted: Wanted) => T | Promise<T>): Promise<T> =>
       inOrder(
         async (wanted) => {
-          const stored = await readAdoptable();
+          const stored = await readAdoptable(wanted);
           if (!wanted()) throw new StorageUnavailableError();
           return use(stored, wanted);
         },
@@ -260,15 +283,15 @@ export function createSessionStorage(held: () => StoredSession | null) {
           const { mayApply, apply, found, standsFor } = parts;
           // First, so an attempt that has lost writes nothing.
           if (!mayApply()) return null;
-          const before = await readAdoptable();
+          const before = await readAdoptable(wanted);
           if (standsFor && (await howEnded(standsFor)) === 'out') return null;
           if (!wanted() || !mayApply()) return null;
           if (before && found) return found(before);
           try {
             const save = () => saveSession(next, ...(found ? [{ ifUnchanged: true }] : []));
-            if ((await write(wanted, save)) === 'changed') {
+            if ((await write(wanted, save, { saves: next })) === 'changed') {
               // Another tab was quicker. For a guest, what it stored is used.
-              const quicker = await readAdoptable();
+              const quicker = await readAdoptable(wanted);
               return quicker && wanted() && mayApply() ? found!(quicker) : null;
             }
             saved = true;

@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
  * The stored session, and the device's guest, are written in one place (#535):
  * `session-storage.ts` knows whose session may be written over. `store.ts` has
  * the functions themselves. And no step of its queue makes a request: it holds
- * the tabs' lock.
+ * the tabs' lock. That last scan reads these two files only: what `context.tsx`
+ * hands to a step is not seen by it, and must keep to the same rule.
  */
 const ROOT = path.join(__dirname, '..');
 const sources = ['app', 'components', 'hooks', 'lib', 'constants'].flatMap((folder) =>

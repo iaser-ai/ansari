@@ -22,11 +22,6 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
   _tokenGetter = getter;
 }
 
-export async function getAccessToken(): Promise<string | null> {
-  if (!_tokenGetter) return null;
-  return _tokenGetter();
-}
-
 /** The token a request sent now would carry, or null with nobody signed in. */
 export function accessTokenNow(): string | null {
   const token = _tokenGetter?.();

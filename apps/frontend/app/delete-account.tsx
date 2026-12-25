@@ -90,8 +90,16 @@ export default function DeleteAccountScreen() {
   const [over, setOver] = useState<{ how: Ending; sessionToken: string } | null>(null);
 
   const hasRealAccount = status === 'signedIn' && !isGuest && session !== null;
-  // What one account's deletion ended in is not shown to another (#535).
+  // What one account's deletion ended in is not shown to another (#535). Set while
+  // rendering, which React allows for this: from an effect it would show for a moment.
   if (over && hasRealAccount && session.sessionToken !== over.sessionToken) setOver(null);
+
+  // Who was held last. A deletion may end after somebody else has come and gone:
+  // that is not said to whoever is at the page then.
+  const lastHeld = useRef<string | null>(null);
+  useEffect(() => {
+    if (session) lastHeld.current = session.sessionToken;
+  }, [session]);
 
   const accountName =
     [session?.firstName, session?.lastName]
@@ -145,7 +153,9 @@ export default function DeleteAccountScreen() {
         // Another account starts at the first step, with nothing of the last one's.
         key={session.sessionToken}
         sessionToken={session.sessionToken}
-        onOver={(how) => setOver({ how, sessionToken: session.sessionToken })}
+        onOver={(how) => {
+          if (lastHeld.current === session.sessionToken) setOver({ how, sessionToken: session.sessionToken });
+        }}
       />
     </AuthPage>
   );

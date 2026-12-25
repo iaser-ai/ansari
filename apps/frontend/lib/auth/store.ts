@@ -202,7 +202,11 @@ function parseName(raw: string | null): NameEntry | null {
  * sessions are none. When only the JWT is not the record's, the session is
  * given without one, so an interrupted save of a refresh signs nobody out.
  */
-export async function loadSession(): Promise<StoredSession | null> {
+export async function loadSession(
+  // A clear is a write, and this one follows a wait: whoever reads inside a step
+  // decides whether it may still be made.
+  upgrade: (clear: () => Promise<WriteResult>) => Promise<unknown> = (clear) => clear(),
+): Promise<StoredSession | null> {
   const entries = await readEntries();
   lastRead = entries;
   const { session: sessionToken, jwt } = entries;
@@ -211,7 +215,7 @@ export async function loadSession(): Promise<StoredSession | null> {
     // token is still a live credential, and this path never reaches a sign-out,
     // so the old pair is deleted now. The one thing a read removes.
     const legacy = isWeb ? onWeb((web) => web.getItem(LEGACY_REFRESH_KEY)) : await getItem(LEGACY_REFRESH_KEY);
-    if (legacy) await clearSession({ ifUnchanged: true });
+    if (legacy) await upgrade(() => clearSession({ ifUnchanged: true }));
     return null;
   }
   // Every version has always written the name with the tokens.

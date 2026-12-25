@@ -239,6 +239,32 @@ describe.each([
     expect(stored()).toBeNull();
   });
 
+  it.each([
+    ['is done', 204],
+    ['finds the account gone already', 401],
+  ])('on one account: a deletion that %s once its tab has moved on still signs the other out', async (_label, status) => {
+    const a = await tabHolding('A', X);
+    // The error of tab A's own copy of the app.
+    const { ApiError } = await import('@/vendor/api-client-react/custom-fetch');
+    const b = await tabHolding('B', X);
+    let go!: () => void;
+    const sent = new Promise<void>((resolve) => (go = resolve));
+    world.deleteAccount.mockImplementationOnce(() =>
+      sent.then(() => {
+        if (status === 401) throw new ApiError(new Response(null, { status }), null, { method: 'DELETE', url: '/' });
+      }),
+    );
+    await a.do((auth) => auth.deleteAccount());
+    await signIn(a, Y);
+    expect(localStorage.getItem(NOTICE)).toBeNull();
+    go();
+    await settle();
+    await b.hear();
+    expect(b.holds()).toBeNull();
+    expect(a.holds()).toBe(Y);
+    expect(stored()).toBe(Y);
+  });
+
   it('on one account, with a third stored by then: signed out, and the third is not taken on', async () => {
     const a = await tabHolding('A', X);
     const b = await openTab('B');

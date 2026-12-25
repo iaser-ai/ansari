@@ -43,7 +43,8 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
   accepts. The sign-in started last wins, and a log-out signs out at the tap
   (#535, see "Auth & token storage"). One bearer transport on web, iOS and
   Android, no cookies (`credentials: 'omit'` on every request); the JWT is
-  attached only to `apps/api` requests. A 401 from `apps/api` mints a new JWT from the session
+  attached only to `apps/api` requests. A 401 from `apps/api` mints a new JWT
+  from the session
   (single-flight); only a 401 from `/token` signs the device out.
 - **No account until a question is asked (#484).** Opening the app makes no
   account and, with nothing stored, no request that needs one. Signed out is a
@@ -228,7 +229,8 @@ conversation stays on the page meanwhile; a real account is signed out.
 The sign-in a person started last wins (#535): a late answer to an earlier one is
 not applied, and its session is ended at `apps/auth`. `session-storage.ts` is the
 only file that reads or writes the stored session. It does so one step at a time,
-gives a step up after 15 seconds, and looks first at whose session is stored: only
+gives a step up after 15 seconds (a write that lands after that is put right by a
+later step, if the app is still open), and looks first at whose session is stored: only
 a person's own sign-in replaces somebody else's. The tabs of a browser share a
 lock for that, and a session ended in one tab signs out the others that hold it
 (`session-notice.ts`). A log-out waits for neither the server nor the storage.

@@ -483,8 +483,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The DELETE goes out only with the JWT just minted, never a stale one.
       const { token, fresh } = await mintForAccount();
       const endLocally = async () => {
-        // A sign-out or sign-in during the request already left this account.
-        if (sessionRef.current?.sessionToken === fresh.sessionToken) await signOutHere(fresh, 'out');
+        if (sessionRef.current?.sessionToken === fresh.sessionToken) return signOutHere(fresh, 'out');
+        // A sign-out or sign-in during the request already left this account. The
+        // browser's other tabs may still hold it, so they are told all the same.
+        await storage.end(fresh, 'out').catch(() => {});
       };
       try {
         await deleteAccountRequest(token);
@@ -504,7 +506,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     deleteInFlight.current = { sessionToken, done };
     return done;
-  }, [accountHeld, mintForAccount, signOutHere]);
+  }, [accountHeld, mintForAccount, signOutHere, storage]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

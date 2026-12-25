@@ -468,6 +468,76 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toEqual(Y);
   });
 
+  it.each([
+    ['somebody signed in since', Y],
+    ['nobody signed in since', X],
+  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now) => {
+    await put(X, 'ios');
+    held = X;
+    const late = hold('set', NAME);
+    const renewed = sessionOf('x', 2);
+    held = renewed;
+    void caught(storage.renew(renewed));
+    await pass(LIMIT);
+    late.ignoreNew();
+    if (now !== X) await signIn(now);
+    late.release();
+    await pass(0);
+    const holds = now === X ? renewed : now;
+    expect(held).toEqual(holds);
+    expect(await afterRestart('ios')).toEqual(holds);
+  });
+
+  it.each([
+    ['does not replace one signed in to since', Z],
+    ['stays, with nobody signed in since', X],
+  ])('a session put back late, after a beaten sign-in, %s', async (_label, stays) => {
+    await put(X, 'ios');
+    let latest = true;
+    let late!: ReturnType<typeof hold>;
+    void caught(
+      signIn(Y, () => {
+        // Beaten once it is saved: what it replaced is put back, and that stalls.
+        if (data.get(SESSION) === Y.sessionToken && latest) {
+          latest = false;
+          late = hold('set', NAME);
+        }
+        return latest;
+      }),
+    );
+    await pass(LIMIT);
+    late.ignoreNew();
+    if (stays === Z) await signIn(Z);
+    late.release();
+    await pass(0);
+    expect(await afterRestart('ios')).toEqual(stays);
+  });
+
+  it.each([
+    ['its read', 'get', LEGACY],
+    ['its clear', 'delete', SESSION],
+  ] as const)("the old version's tokens, with %s late: a sign-in saved since stays", async (_label, op, key) => {
+    await start('ios');
+    data.set(ACCESS, 'old');
+    data.set(LEGACY, 'old-refresh');
+    const late = hold(op, key);
+    void caught(readNow());
+    await pass(LIMIT);
+    late.ignoreNew();
+    await signIn(Y);
+    // What a late read answers with was read before the sign-in removed it.
+    if (op === 'get') data.set(LEGACY, 'old-refresh');
+    const removed: string[] = [];
+    const slow = gate;
+    gate = (now, name) => (now === 'delete' && removed.push(name), slow(now, name));
+    late.release();
+    await pass(0);
+    // A read that was given up on removes nothing at all, not even for a moment.
+    if (op === 'get') expect(removed).toEqual([]);
+    expect(held).toEqual(Y);
+    expect(await afterRestart('ios')).toEqual(Y);
+  });
+
   it('a step given up between its save and its undo is put right', async () => {
     await start('ios');
     let latest = true;
@@ -587,6 +657,7 @@ describe("the tabs' lock", () => {
     await storage.read(() => void during.push(locks.held()));
     await signIn(X, () => (during.push(locks.held()), true));
     expect(during.every((count) => count === 1)).toBe(true);
+    await settle();
     expect(locks.held()).toBe(0);
   });
 
@@ -616,6 +687,21 @@ describe("the tabs' lock", () => {
     await pass(5_000);
     expect(await signedIn).toEqual(Y);
     expect(locks.waiting()).toBe(0);
+  });
+
+  it('one that is never handed back holds up nobody, and the session it was held for stays good', async () => {
+    await start('web');
+    vi.stubGlobal('navigator', {
+      locks: { request: async (_name: string, _options: unknown, work: () => Promise<unknown>) => (await work(), never()) },
+    });
+    const signedIn = signIn(Y);
+    await pass(0);
+    expect(await Promise.race([signedIn, Promise.resolve('waits')])).toEqual(Y);
+    await pass(20_000);
+    expect(held).toEqual(Y);
+    const read = readNow();
+    await pass(0);
+    expect(await Promise.race([read, Promise.resolve('waits')])).toEqual(Y);
   });
 
   it('a page that may not use locks goes on without', async () => {

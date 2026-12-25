@@ -6,10 +6,12 @@ vi.mock('expo/fetch', () => ({ fetch: vi.fn() }));
 vi.mock('@/lib/api/auth-bridge', () => {
   const handleUnauthorized = vi.fn(async (): Promise<string | null> => null);
   return {
-    getAccessToken: vi.fn(async () => 'tok'),
     handleUnauthorized,
     // What a refresh answered is what is held from then on, unless a case says otherwise.
-    accessTokenNow: vi.fn(() => handleUnauthorized.mock.settledResults.at(-1)?.value ?? null),
+    accessTokenNow: vi.fn(() => {
+      const refreshed = handleUnauthorized.mock.settledResults.at(-1);
+      return refreshed ? refreshed.value : 'tok';
+    }),
   };
 });
 
@@ -167,7 +169,7 @@ describe('streamChat — incremental progress + empty-answer guard', () => {
 describe('streamChat — bearer transport, no cookies', () => {
   it('sends credentials: omit and the bearer, on the first request and the retry', async () => {
     const auth = await import('@/lib/api/auth-bridge');
-    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(jwtOf('amina'));
+    vi.mocked(auth.accessTokenNow).mockReturnValueOnce(jwtOf('amina'));
     vi.mocked(auth.handleUnauthorized).mockResolvedValueOnce(jwtOf('amina', 1));
     mockFetch
       .mockResolvedValueOnce({ status: 401, ok: false })
@@ -185,7 +187,7 @@ describe('streamChat — bearer transport, no cookies', () => {
 describe('streamChat: a 401 once the account may have changed', () => {
   const send = async (sent: string, refreshed: string | null) => {
     const auth = await import('@/lib/api/auth-bridge');
-    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(sent);
+    vi.mocked(auth.accessTokenNow).mockReturnValueOnce(sent);
     vi.mocked(auth.handleUnauthorized).mockReset().mockResolvedValueOnce(refreshed);
     mockFetch.mockResolvedValue({ status: 401, ok: false });
     const error = await streamChat({ baseUrl: 'https://x', threadId: 't', message: 'a private question' }).catch(
@@ -215,7 +217,7 @@ describe('streamChat: a 401 once the account may have changed', () => {
 describe('streamChat: a question belongs to who asked it (#535)', () => {
   const ask = async (held: string | null, meant: string | null) => {
     const auth = await import('@/lib/api/auth-bridge');
-    vi.mocked(auth.getAccessToken).mockResolvedValueOnce(held);
+    vi.mocked(auth.accessTokenNow).mockReturnValueOnce(held);
     return streamChat({ baseUrl: 'https://x', threadId: 't', message: 'hi', holder: holderOf(meant) });
   };
   beforeEach(async () => {
@@ -223,6 +225,16 @@ describe('streamChat: a question belongs to who asked it (#535)', () => {
     vi.mocked(auth.handleUnauthorized).mockReset().mockResolvedValue(null);
     // Back to the double's own answer.
     vi.mocked(auth.accessTokenNow).mockReset();
+  });
+
+  it('who is held is looked at in the turn the question is asked in', async () => {
+    const auth = await import('@/lib/api/auth-bridge');
+    vi.mocked(auth.accessTokenNow).mockReturnValueOnce('opaque');
+    mockFetch.mockResolvedValueOnce(streamingResponse(SSE));
+    const is = vi.fn(() => true);
+    const answer = streamChat({ baseUrl: 'https://x', threadId: 't', message: 'hi', holder: { is } });
+    expect(is).toHaveBeenCalledExactlyOnceWith('opaque');
+    await answer;
   });
 
   it.each([
