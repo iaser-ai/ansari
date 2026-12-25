@@ -4,7 +4,7 @@ Fixes #535. Spec: `codev/specs/535-apps-frontend-the-sign-in-star.md`. Plan: `co
 
 ## Summary
 
-Whichever way of signing in a person started last is the one they end up with, and what the app shows and what the device has stored are the same session. The change is in `apps/frontend` only; nothing `apps/auth` or `apps/api` accepts has changed.
+Inside one tab, whichever way of signing in a person started last is the one they end up with, and what the app shows and what the device has stored are the same session. Between tabs neither is so, by design: storage keeps the session saved last, and a tab that holds another one goes on with it until it is reloaded. The change is in `apps/frontend` only; nothing `apps/auth` or `apps/api` accepts has changed.
 
 - **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
 - **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
@@ -31,6 +31,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 ## Deliberate changes of behaviour
 
 - A log-out used to keep the account on screen while the server answered. It now signs out first. The older test that expected the wait says the new thing.
+- On a phone that has no digest, because `expo-crypto` does not load, a stored session is not loaded: nothing says whether its parts belong together, so the person signs in again after a restart. A browser writes its record in one turn and loads it.
 - A stored session with no name entry now reads as no session. Every version has written that entry, so only a damaged record has none.
 - A deletion or a log-out in one tab signs out the other tabs that hold that session.
 
@@ -60,7 +61,7 @@ Whichever way of signing in a person started last is the one they end up with, a
 - **No request inside a step**: said in `session-storage.ts`, held by `tests/session-writes.test.ts`, which covers the guest's credentials too.
 - **Every promise not awaited has a `catch`**: ending a session at the server, the sign-out at the tap, `clearGoogleAccount`.
 - **A deletion checks the confirmed session** just before it asks for a JWT and after.
-- **Tests** of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out in the same card, are there. They compare exact tokens and account ids where they hold a call and after a restart, and read the bearer of the sign-out.
+- **Tests** of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out, are there: the race in `last-started.test.tsx`, and what the card does with it in `AuthSheet.test.tsx`. They compare exact tokens and account ids where they hold a call and after a restart, and read the bearer of the sign-out.
 - **Each guard was taken out in turn**; the thread names each and the test that then fails, and the few that survive with the reason they are kept.
 
 ### `apiFetch` calls that name no holder
@@ -85,12 +86,13 @@ All of them carry the token read when they began, and a retry goes only to the s
 
 - **The app is closed after a late write landed and before the step that puts it right:** it opens with what the write left.
 - **On a phone, one entry of a save or clear never settles, and another of the same round lands after somebody else has signed in:** nothing is put right, the record is a mixture, which reads as no session, and a restart opens signed out. It takes storage that hangs for good on one entry and answers late on another.
-- **Two tabs of a first-time visitor that make a guest at the same moment:** one guest may be in use while the other's credentials are stored. It was so before this work, and gets an issue of its own.
+- **Two tabs of a first-time visitor that make a guest at the same moment:** one guest may be in use while the other's credentials are stored. It was so before this work: issue 567.
 
 ## What a log-out does not reach
 
 - A JWT already minted works until it expires, at most 15 minutes.
 - If the request never arrives, that session stays alive at `apps/auth` until it expires. On a phone whose storage also could not be cleared, a restart signs the person in again.
+- On a phone whose storage could not be cleared, a restart brings the stored JWT back even when `apps/auth` did end the session. It works for up to 15 minutes, and the next refresh signs the person out.
 - Other tabs hear of a log-out when its step has its turn at the storage, and not at the tap: at once as a rule, up to 5 seconds later if another tab holds the lock, and longer behind a slow step of the same tab.
 - After a log-out in one tab, a question asked there uses the account another tab has stored since, as #484 decided.
 - On a plain-http page there is no digest, so no notice: another tab finds out at its next refresh.
@@ -187,10 +189,11 @@ The project's own round and the architect's review of the same commit, taken tog
 
 - **A second reading, after those corrections,** found that a late write could still come back after a log-out, and that a step that was given up still began its second round of writes → **Addressed** by two rules. A step that was given up begins no write. And a session that a sign-in in this tab replaced is remembered here as one never to take up again. The other way was to have the repair overwrite whatever a late write had saved; it was dropped, because it could clear a session another tab had stored. The memory is this tab's alone, so a tab that still holds the session is not touched, and there is no case in which this one must take it up again.
 - **Small points** → **Addressed**: a request not sent for somebody else is an error of its own name; a question refused that way is offered again in the thread, and a test holds that no toast says it failed; the test fixtures check themselves; comments on the listeners and on `logout`.
+- **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows.
 
 Each fault that was corrected has a test that failed before it.
 
 ## Follow-up Items
 
-- Two tabs that each make a guest at the same moment (see "What is not covered"): an issue of its own.
+- Two tabs that each make a guest at the same moment (see "What is not covered"): issue 567.
 - What is listed under "Owed".

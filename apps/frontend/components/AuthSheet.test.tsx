@@ -230,8 +230,9 @@ describe('AuthSheet (issue #245)', () => {
     expect(mode).toBe('register');
   });
 
-  it('a sign-in beaten by a log-out in the same card ends quietly, and the card goes away (#535)', async () => {
-    // A beaten attempt resolves; who is signed in is the session layer's to say.
+  it('a log-in that resolves closes its card and shows no error, whoever is signed in then (#535)', async () => {
+    // A beaten one resolves too, and nobody is signed in here. The race with a
+    // log-out is held by the LOG_OUT rows of `lib/auth/last-started.test.tsx`.
     login.mockResolvedValueOnce(undefined);
     raise('login');
     type('email-input', 'a@example.com');

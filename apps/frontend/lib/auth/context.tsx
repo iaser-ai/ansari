@@ -111,8 +111,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * How many log-ins, sign-ups, provider sign-ins and log-outs have started: the
-   * last one started wins (#535). A guest only reads it. A session that is found
-   * dead and a deletion take no number: nobody chose somebody else by them.
+   * last one started wins (#535), inside this tab. Between tabs, storage keeps the
+   * one saved last, and each tab the one it holds. A guest only reads the number.
+   * A session that is found dead and a deletion take none: nobody chose somebody
+   * else by them.
    */
   const attempts = useRef(0);
 

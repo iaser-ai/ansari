@@ -233,6 +233,9 @@ export async function loadSession(
   } else {
     const found = await checkOf(sessionToken, accessToken);
     if (found === 'unavailable' || name.check === 'unavailable') {
+      // Nothing says whether these belong together. A phone writes them one by one
+      // and may be cut short, so there it is no session: signed out is the safe answer.
+      if (!isWeb) return null;
       if (found !== name.check || !accessToken) return null;
     } else {
       if (found.session !== name.check?.session) return null;

@@ -40,8 +40,8 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
 - **Sign-in is at `apps/auth`** (`lib/auth/api.ts`, spec 300): sign-in,
   sign-up and sign-out go to `EXPO_PUBLIC_AUTH_URL`, and the session token
   they return is exchanged at `/api/auth/token` for the JWT `apps/api`
-  accepts. The sign-in started last wins, and a log-out signs out at the tap
-  (#535, see "Auth & token storage"). One bearer transport on web, iOS and
+  accepts. Inside one tab the sign-in started last wins, and a log-out signs
+  out at the tap (#535, see "Auth & token storage"). One bearer transport on web, iOS and
   Android, no cookies (`credentials: 'omit'` on every request); the JWT is
   attached only to `apps/api` requests. A 401 from `apps/api` mints a new JWT
   from the session
@@ -226,8 +226,10 @@ first sent from (`lib/api/http.ts`, `lib/api/streaming.ts`). If
 that finds the session dead, a guest is signed back in to, once, and its
 conversation stays on the page meanwhile; a real account is signed out.
 
-The sign-in a person started last wins (#535): a late answer to an earlier one is
-not applied, and its session is ended at `apps/auth`. `session-storage.ts` is the
+The sign-in a person started last wins inside its tab (#535): a late answer to an
+earlier one is not applied, and its session is ended at `apps/auth`. Between tabs,
+storage keeps the session saved last, and a tab that holds another one goes on
+with it, by design, until it is reloaded. `session-storage.ts` is the
 only file that reads or writes the stored session. It does so one step at a time,
 gives a step up after 15 seconds, and looks first at whose session is stored: only
 a person's own sign-in replaces somebody else's. A write that lands after its step

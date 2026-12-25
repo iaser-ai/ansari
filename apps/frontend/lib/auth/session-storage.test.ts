@@ -199,9 +199,25 @@ describe.each(['web', 'ios'] as const)('whose session is stored, on %s', (os) =>
     expect(await readNow()).toBeNull();
   });
 
+  it.each([
+    ['held here', () => void (held = X)],
+    ['stored', () => put(X, os)],
+  ])('a session a sign-in replaced, %s, is not taken up again, though it is stored again', async (_label, arrange) => {
+    await start(os);
+    await arrange();
+    await signIn(Y);
+    held = null;
+    await store.saveSession(X);
+    expect(await readNow()).toBeNull();
+    // It is this tab's memory: another one, or a restart, may use it.
+    expect(await afterRestart(os)).toEqual(X);
+  });
+
   it('with no digest the ended session is still not adopted', async () => {
     digests = false;
     await put(X, os);
+    // A phone reads a record without a digest only from before this change.
+    if (os === 'ios') putOld(X);
     expect(await readNow()).toEqual(X);
     storage.lose(X.sessionToken);
     await settle();
@@ -277,7 +293,8 @@ describe.each(['web', 'ios'] as const)('one record or none, on %s', (os) => {
     await put(X, os);
     if (!atSave) expect(JSON.parse(data.get(NAME)!).check).toBe('unavailable');
     digests = atRead;
-    expect(await readNow()).toEqual(read);
+    // A phone's save may have been cut short, and nothing would say so.
+    expect(await readNow()).toEqual(os === 'web' ? read : null);
   });
 
   it('a record of before this change loads, and a new one loads in the old code', async () => {
@@ -292,6 +309,27 @@ describe.each(['web', 'ios'] as const)('one record or none, on %s', (os) => {
     expect(await old.loadSession()).toEqual(Y);
     await old.saveSession({ ...Z, accessToken: Z.accessToken! });
     expect(await readNow()).toEqual(Z);
+  });
+});
+
+describe('a record saved without a digest', () => {
+  it('a phone, whose saves are cut short, does not take it for a whole one', async () => {
+    digests = false;
+    await put(Y, 'ios');
+    // Y's save went no further than its name entry and its JWT.
+    data.set(SESSION, X.sessionToken);
+    expect(await readNow()).toBeNull();
+    data.set(SESSION, Y.sessionToken);
+    expect(await afterRestart('ios')).toBeNull();
+    // One of before this change has always been saved without, and still opens.
+    putOld(X);
+    expect(await afterRestart('ios')).toEqual(X);
+  });
+
+  it('a plain-http page, which saves in one turn, does', async () => {
+    digests = false;
+    await put(Y, 'web');
+    expect(await readNow()).toEqual(Y);
   });
 });
 
@@ -477,11 +515,9 @@ describe('storage that does not answer', () => {
   });
 
   it.each([
-    ['somebody signed in since', Y, true],
-    ['somebody signed in since and no digest', Y, false],
-    ['nobody signed in since', X, true],
-  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now, can) => {
-    digests = can;
+    ['somebody signed in since', Y],
+    ['nobody signed in since', X],
+  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now) => {
     await put(X, 'ios');
     const renewed = sessionOf('x', 2);
     held = renewed;
@@ -489,8 +525,6 @@ describe('storage that does not answer', () => {
     void caught(storage.renew(renewed));
     await pass(LIMIT);
     late.ignoreNew();
-    // What is stored was no whole record by then, so only the screen says who is replaced.
-    if (!can) data.delete(NAME);
     if (now !== X) await signIn(now);
     late.release();
     await pass(0);
@@ -568,8 +602,7 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toEqual(Y);
   });
 
-  it.each([true, false])('a session put back late does not replace one signed in to since (digests: %s)', async (can) => {
-    digests = can;
+  it('a session put back late does not replace one signed in to since', async () => {
     await put(X, 'ios');
     let latest = true;
     let late!: ReturnType<typeof hold>;
@@ -585,8 +618,6 @@ describe('storage that does not answer', () => {
     );
     await pass(LIMIT);
     late.ignoreNew();
-    // X is stored whole again when somebody signs in over it.
-    await store.saveSession(X);
     await signIn(Z);
     late.release();
     await pass(0);
