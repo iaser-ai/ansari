@@ -29,3 +29,12 @@
   screens set none.
 - The light-mode home background is much darker on that emulator than on iOS (the ambient shadow video).
   Not part of this change; reported.
+
+## Review (2026-12-25)
+
+- The owner approved `dev-approval`. `develop` (with #532 and #540) is merged in; #540 also fixed the dark
+  home background noted above.
+- Two changes the architect asked for after the try-out: the sign-in sheet is closed when a blocking screen
+  takes over and stays closed; the Play install-referrer permission that `expo-application` brings is blocked.
+- Both checked on an Android release build. The merged permissions differ by that one line, and the app
+  still sends its build number. The sheet, open at the takeover, does not come back.

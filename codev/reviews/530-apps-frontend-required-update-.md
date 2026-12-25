@@ -1,0 +1,109 @@
+# PIR Review: Required-update and maintenance screens on iOS and Android
+
+Fixes #530
+
+## Summary
+
+The iOS and Android app now asks `POST /api/v2/app-check` when it starts and each time it returns from the background. It sends no token.
+
+| Answer | What the reader sees |
+|---|---|
+| `maintenance_mode` | A maintenance screen in place of the app. It asks again every 30 seconds, or at once on "Try again", and clears by itself |
+| `force_update_required` | A screen in place of the app, with one button that opens the store |
+| `update_available` | A notice with "Later" and "Update now", once per start of the app |
+| No answer in 5 seconds, or an error | Nothing changes: the app is never blocked by a failed check, and a blocking screen that is up stays up |
+
+- **Only store builds obey the build numbers**, that is, builds on the `production` update channel. Preview, development and local builds are never told to update. Every build obeys maintenance.
+- **The number compared is the binary's own build number**, so an over-the-air update does not satisfy a required update.
+- **The text is in all eight languages.** The seven translations are drafts, waiting for review.
+- **No server change.** The web does not ask; that is #419.
+
+### Two changes made after the owner's try-out
+
+1. **The sign-in sheet no longer comes back after a blocking screen clears.** It is closed when the screen takes over. `lib/authSheet.ts` itself is unchanged.
+2. **Google Play's install-referrer permission is removed.** `expo-application`, which reads the build number, brings it in, and the app does not use it. It is blocked in `app.json` (`android.blockedPermissions`). Permissions of the built Android app, before and after:
+
+   ```diff
+     android.permission.ACCESS_NETWORK_STATE
+     android.permission.INTERNET
+     android.permission.READ_EXTERNAL_STORAGE (maxSdkVersion 32)
+     android.permission.SYSTEM_ALERT_WINDOW
+     android.permission.USE_BIOMETRIC
+     android.permission.USE_FINGERPRINT
+     android.permission.VIBRATE
+     android.permission.WAKE_LOCK
+     android.permission.WRITE_EXTERNAL_STORAGE (maxSdkVersion 32)
+     chat.ansari.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+   - com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE
+   ```
+
+   The app built without it still sent its build number (120).
+
+## Files Changed
+
+- **The check:** `apps/frontend/lib/app-check/` (`binary.ts`, `check.ts`, `state.ts`, `store-link.ts`), `hooks/useAppCheck.ts`
+- **The screens:** `components/AppCheckGate.tsx`, `BlockingScreen.tsx`, `UpdateNotice.tsx`
+- **Where they are mounted:** `app/_layout.tsx` (+32 / -26, almost all of it indentation)
+- **Text:** nine new `common:` keys in `locales/*/common.json`, with their provenance and review sheets
+- **Dependency and config:** `expo-application` in `package.json` and `pnpm-lock.yaml`; `app.json`
+- **Tests:** seven new files beside the code; `app.config.test.ts` and `tests/native-lazy-imports.test.ts` extended
+- **Docs:** `apps/frontend/README.md`, `RELEASE.md`, and the plan, review, thread, architecture and lessons notes in `codev/`
+
+## Commits
+
+- `61d8dcc8` [PIR #530] Drop the Play install-referrer permission that expo-application adds
+- `cafa3e25` [PIR #530] The sign-in sheet stays closed after a blocking screen clears
+- `deaff8ee` [PIR #530] No fixed line heights: Android cut descenders at large text
+- `98294fd3` [PIR #530] Keep the screens readable at the largest text sizes
+- `1ee357b0` [PIR #530] Document the check and how to raise the minimum
+- `83efd395` [PIR #530] Maintenance and required-update screens, and the update notice
+- `28fcb1fe` [PIR #530] Ask app-check at start and on return, without a session
+
+The rest are the plan, thread and porch records.
+
+## Test Results
+
+- **With `develop` merged in:** all 1766 frontend tests pass and the type check is clean. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the two later changes.
+- **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving the sign-in sheet open each made tests fail.
+- **On release builds, against the real route run locally** (iOS Simulator and Android emulator): each of the three answers, an API that is down and one that never answers, a sheet open at the takeover, a preview build under the same minimum, Arabic, dark mode and large text. On Android, Back leaves the app from a blocking screen.
+- **After the two later changes:** only Android was rebuilt and run. The sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only.
+- The owner tried the app and approved `dev-approval`, before those two changes.
+
+### Not tested
+
+- **The App Store link on a real iPhone.** The Simulator has no App Store, so it was seen to fall back to the web page. On the Android emulator the Play Store app opened.
+- **The build counters.** The server compares numbers that EAS assigns. They must be compared with the released builds before a minimum is set; the commands are in the plan.
+- **An answer being written when maintenance starts.**
+
+## Architecture Updates
+
+- **Cold:** `arch.md`, "Frontend chat display": the gate replaces the app rather than covering it, what survives a takeover, which builds obey what, and that only an answer changes the screen.
+- **Hot:** only the map line in `arch-critical.md` that leads there.
+
+## Lessons Learned Updates
+
+- **Cold:** `lessons-learned.md`, a new section for #530. Each lesson is tagged `[From 530]`:
+  - To block the whole app, replace it; do not cover it. Applies when nothing may stay reachable; not to a dismissible notice. *Went right.*
+  - State in a module store outlives the tree it was shown in. Applies to a gate that unmounts the app; not to a change of route. *Went wrong.*
+  - An Expo package can bring an Android permission no config mentions. Applies when adding a native module; not to JavaScript-only packages. *Went wrong.*
+  - Android scales a fixed `lineHeight` less than the text. Applies where text may grow; not where it is held at its size. *Went wrong.*
+  - `uiautomator dump` fails silently while the screen moves. Applies to the home screen; not to still ones. *Went wrong.*
+- **Hot:** only the map line in `lessons-critical.md` that leads to that section.
+
+## Things to Look At During PR Review
+
+- **`app/_layout.tsx`:** the gate must stay directly inside the auth provider and around everything else. A test pins this. #484 changes the same lines, so whichever merges second has a small conflict.
+- **#484's waiting question.** `onAppBlocked` fires once per takeover, before the app unmounts. Whichever merges second should use it to drop the question waiting behind the terms card, so that it is not sent after the screen clears. That is one line.
+- **What a takeover costs the reader:** an unsent draft is lost, and the app comes back on its home screen.
+- **The app shows for a moment before a blocking screen at start**, while the first check is running. Waiting for the check would delay every start.
+- **Turn maintenance on before the database goes down.** The switch is a server setting, so it needs a deployment, and that has to pass a health check that includes the database. `RELEASE.md` says so.
+
+## How to Test Locally
+
+- **View diff**: VSCode sidebar → right-click builder pir-530 → **View Diff**
+- **Run the app**: it needs an iOS or Android build, since the web does not ask. Point `EXPO_PUBLIC_API_URL` at a local `apps/api`, and restart that API with the settings below. The app asks when it starts or returns from the background.
+- **What to verify**:
+  - `MAINTENANCE_MODE=true`: the maintenance screen takes over. Set it to `false`: the screen clears within 30 seconds.
+  - `IOS_MINIMUM_BUILD_VERSION` or `ANDROID_MINIMUM_BUILD_VERSION` above the build's number: "Update required", on a build of the `production` channel only.
+  - `IOS_LATEST_BUILD_VERSION` or `ANDROID_LATEST_BUILD_VERSION` above it: the notice. "Later" removes it until the next start.
+  - Stop the API: the app stays usable.
