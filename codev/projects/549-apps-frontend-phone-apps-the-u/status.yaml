@@ -1,7 +1,7 @@
 id: '549'
 title: apps-frontend-phone-apps-the-u
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T07:23:11.169Z'
-updated_at: '2026-12-25T21:38:33.327Z'
-phase_since: '2026-12-25T07:38:50.434Z'
+updated_at: '2026-12-25T21:38:34.399Z'
+phase_since: '2026-12-25T21:38:34.399Z'
 pr_history:
   - phase: pr
     pr_number: 565
