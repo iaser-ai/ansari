@@ -29,3 +29,8 @@
   meant otherwise.
 - Fourth run of porch's checks passed, so the PR opens with the flaky tests named. Issue 558 still goes first.
 - The GitHub link seen in the web export in Chrome, English and Arabic: one link in the sentence, opening the repository.
+- PR #559. The owner confirmed the GitHub link, so that commit stays. Reviews: gemini, codex and claude all APPROVE.
+- Left for a later translation round: "along with the rest of the Ansari Project" now names the repository that also
+  holds the backend and the frontend. Rewording it would send seven translations back to review.
+- The test's address scan knows only the two Ansari domains, emails and full URLs; another bare host would pass it.
+- Before the merge: issue 558's fix lands, then develop comes into this branch.
