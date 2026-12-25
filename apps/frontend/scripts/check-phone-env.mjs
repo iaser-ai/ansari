@@ -18,6 +18,8 @@
  *   - Any other channel is held to the production rule, and a build whose
  *     profile is not known fails: the check never passes by not recognising
  *     what it is given.
+ *   - No message shows a rejected value: a credential pasted into the wrong
+ *     variable would land in the build log.
  *
  * It runs on EAS, where the EAS environment's values are: for a build, as the
  * `eas-build-pre-install` hook in package.json; for an update, as the job the
@@ -77,7 +79,7 @@ export function checkPhoneEnv(env, channel) {
     for (const [name, fallback] of Object.entries(STAGING_DEFAULTS)) {
       effective[name] = env[name]?.trim() || fallback;
     }
-    return addressProblems(effective);
+    return addressProblems(effective, { showValues: false });
   }
   const errors = [];
   for (const [name, wanted] of Object.entries(PRODUCTION)) {
@@ -86,7 +88,7 @@ export function checkPhoneEnv(env, channel) {
     if (!value) {
       errors.push(`${name} is unset or empty. Set it to ${wanted} in the EAS environment "production".`);
     } else if (value.replace(/\/+$/, '') !== wanted) {
-      errors.push(`${name} must be exactly ${wanted} on the channel "${channel}"; it is ${JSON.stringify(value)}.`);
+      errors.push(`${name} must be exactly ${wanted} on the channel "${channel}".`);
     }
   }
   return errors;

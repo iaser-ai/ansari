@@ -88,9 +88,10 @@ function reportingProblems(env, apiIsProd) {
  * and both must be production or neither.
  *
  * @param {Record<string, string | undefined>} env
+ * @param {{ showValues?: boolean }} [options] false keeps the values out of the messages
  * @returns {string[]}
  */
-export function addressProblems(env) {
+export function addressProblems(env, { showValues = true } = {}) {
   const errors = [];
   const values = {};
   for (const name of REQUIRED) {
@@ -101,7 +102,7 @@ export function addressProblems(env) {
           `(it is baked into the bundle; the staging default is never used in an image).`,
       );
     } else if (hostOf(value) === null) {
-      errors.push(`${name} is not an http(s) URL with a host: ${JSON.stringify(value)}`);
+      errors.push(`${name} is not an http(s) URL with a host${showValues ? `: ${JSON.stringify(value)}` : '.'}`);
     } else {
       values[name] = value;
     }
@@ -116,9 +117,8 @@ export function addressProblems(env) {
     errors.push(
       `EXPO_PUBLIC_API_URL and EXPO_PUBLIC_AUTH_URL name different environments: ` +
         `a production api host (${PRODUCTION_API_HOSTS.join(', ')}) and ${PRODUCTION_AUTH_HOST} ` +
-        `must be set together.\n` +
-        `  EXPO_PUBLIC_API_URL=${api}\n` +
-        `  EXPO_PUBLIC_AUTH_URL=${auth}`,
+        `must be set together.` +
+        (showValues ? `\n  EXPO_PUBLIC_API_URL=${api}\n  EXPO_PUBLIC_AUTH_URL=${auth}` : ''),
     );
   }
   return errors;

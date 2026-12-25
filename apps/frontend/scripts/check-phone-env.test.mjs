@@ -57,11 +57,10 @@ describe('the production channel', () => {
     [AUTH, 'auth.askansari.ai'],
     // The web check accepts this second production domain; a store build does not.
     [API, 'https://api-35.ansari.chat'],
-  ])('fails %s=%s, showing the value', (name, value) => {
+  ])('fails %s=%s, naming the variable and the address wanted', (name, value) => {
     const errors = check({ ...PRODUCTION, [name]: value });
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain(`${name} must be exactly ${PRODUCTION[name]}`);
-    expect(errors[0]).toContain(JSON.stringify(value));
+    expect(errors[0]).toBe(`${name} must be exactly ${PRODUCTION[name]} on the channel "production".`);
   });
 
   it('holds an unknown channel to the same rule', () => {
@@ -105,6 +104,23 @@ describe.each(['development', 'preview'])('the %s channel', (channel) => {
 
   it('fails a value that is not a URL', () => {
     expect(check({ [API]: 'api.askansari.ai:443' })).toHaveLength(1);
+  });
+});
+
+describe('a rejected value never reaches the log', () => {
+  const SECRET = 'pasted-credential';
+
+  it.each([
+    ['production', { ...PRODUCTION, [AUTH]: SECRET }],
+    ['production', { ...PRODUCTION, [API]: `https://${SECRET}@api.askansari.ai` }],
+    ['preview', { [AUTH]: SECRET }],
+    // A mixed pair whose production half carries the credential.
+    ['preview', { [AUTH]: `https://${SECRET}@auth.askansari.ai` }],
+  ])('%s, %j', (channel, env) => {
+    const errors = checkPhoneEnv(env, channel);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/EXPO_PUBLIC_(API|AUTH)_URL/);
+    expect(errors[0]).not.toContain(SECRET);
   });
 });
 

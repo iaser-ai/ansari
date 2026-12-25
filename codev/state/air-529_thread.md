@@ -15,3 +15,7 @@
 - `package.json` scripts are an input of the native fingerprint, so the new script changes the runtime
   version: earlier binaries get no updates published after this. In RELEASE.md.
 - An `eas update` typed by hand skips the workflow, so nothing checks it.
+- Review: no message shows a rejected value any more, on any channel (a pasted credential would land in
+  the build log); the web check's messages are unchanged. RELEASE.md now asks for plain text variables
+  (checked in Expo's documentation) and for finding the check's `ok` line in the EAS log of the first
+  production-internal build and the first production update, because a check that never ran also fails nothing.
