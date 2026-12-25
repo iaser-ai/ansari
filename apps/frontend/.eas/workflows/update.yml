@@ -30,8 +30,23 @@ on:
           - production
 
 jobs:
+  # Refuses to publish with wrong API or auth addresses (#529). It names the
+  # same EAS environment as the update, so it reads the values the update
+  # bakes in; `needs` keeps the update from starting unless it passes. Builds
+  # run the same script from package.json's `eas-build-pre-install`.
+  check_addresses:
+    name: Check the API and auth addresses
+    environment: ${{ inputs.channel }}
+    env:
+      UPDATE_CHANNEL: ${{ inputs.channel }}
+    steps:
+      - uses: eas/checkout
+      - name: Check the API and auth addresses
+        run: node scripts/check-phone-env.mjs --channel "$UPDATE_CHANNEL"
+
   update:
     name: Publish update
+    needs: [check_addresses]
     type: update
     environment: ${{ inputs.channel }}
     params:

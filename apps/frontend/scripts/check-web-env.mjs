@@ -21,13 +21,18 @@
  *     and `production` must go with a production api host, both ways. The app
  *     itself would only stay silent on a wrong value (`lib/sentry/config.ts`).
  *
+ * Phone builds and over-the-air updates have their own guard,
+ * `check-phone-env.mjs` (#529), which uses the address rules below.
+ *
  * Plain Node, no dependencies: the image installs with
  * `--filter ansari-frontend`, so root devDependencies are absent.
  */
 import { fileURLToPath } from 'node:url';
 
+/** The production api host a store build uses; it accepts no other (`check-phone-env.mjs`). */
+export const PRODUCTION_API_HOST = 'api.askansari.ai';
 /** Both domains of the production `backend` service (docs/cutover/deploy-guide.md). */
-export const PRODUCTION_API_HOSTS = ['api.askansari.ai', 'api-35.ansari.chat'];
+export const PRODUCTION_API_HOSTS = [PRODUCTION_API_HOST, 'api-35.ansari.chat'];
 export const PRODUCTION_AUTH_HOST = 'auth.askansari.ai';
 /**
  * The staging API's host. A web bundle built against it shows languages
@@ -79,13 +84,13 @@ function reportingProblems(env, apiIsProd) {
 }
 
 /**
- * Check the web build environment. Returns the list of problems; empty means
- * the build may proceed.
+ * The problems with the two addresses: each must be set and an http(s) URL,
+ * and both must be production or neither.
  *
  * @param {Record<string, string | undefined>} env
  * @returns {string[]}
  */
-export function checkWebEnv(env) {
+export function addressProblems(env) {
   const errors = [];
   const values = {};
   for (const name of REQUIRED) {
@@ -116,7 +121,23 @@ export function checkWebEnv(env) {
         `  EXPO_PUBLIC_AUTH_URL=${auth}`,
     );
   }
-  return [...errors, ...reportingProblems(env, apiIsProd)];
+  return errors;
+}
+
+/**
+ * Check the web build environment. Returns the list of problems; empty means
+ * the build may proceed.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @returns {string[]}
+ */
+export function checkWebEnv(env) {
+  const errors = addressProblems(env);
+  // The reporting rules compare against the api host, so it must be readable.
+  const apiHost = hostOf(env.EXPO_PUBLIC_API_URL?.trim());
+  const authHost = hostOf(env.EXPO_PUBLIC_AUTH_URL?.trim());
+  if (apiHost === null || authHost === null) return errors;
+  return [...errors, ...reportingProblems(env, PRODUCTION_API_HOSTS.includes(apiHost))];
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
