@@ -585,6 +585,35 @@ function useClipBuffered(
 }
 
 /**
+ * Plays the clip, and settles the promise a browser gives for it.
+ *
+ * On the web `play()` on the element returns a promise, which is rejected
+ * when a pause comes before playback has begun (`AbortError`: the rewind
+ * onto the poster's frame, or the layer going away, on a slow device) and
+ * when autoplay is refused (`NotAllowedError`). Neither is a failure here:
+ * the watchdog, the tap and the arrival deadline below deal with both, and
+ * a clip that cannot be decoded is heard through the player's status. But
+ * `player.play()` drops that promise, so each one reached the page as an
+ * unhandled rejection and was reported as a crash (#546).
+ *
+ * So the element is asked directly, which is all `player.play()` does on
+ * the web. Without an element (native, or a change in expo-video's DOM) the
+ * player is asked.
+ */
+function playClip(
+  player: VideoPlayer,
+  hostRef: React.RefObject<ViewInstance | null>,
+): void {
+  const host = hostRef.current as unknown as HTMLElement | null;
+  const el =
+    Platform.OS === 'web'
+      ? (host?.querySelector?.('video') as HTMLVideoElement | null)
+      : null;
+  if (el) el.play()?.catch(() => undefined);
+  else player.play();
+}
+
+/**
  * Mounted only once the screen is interactive and the reader hasn't
  * opted out. Unmounting releases the player via useVideoPlayer's own
  * cleanup, which stops decode work the moment the layer is dismissed.
@@ -682,7 +711,7 @@ function AmbientVideoPlayer({
   useEffect(() => {
     if (Platform.OS !== 'web' || !foreground || clipBuffered) return;
     try {
-      player.play();
+      playClip(player, hostRef);
     } catch {
       // Released player — nothing to warm.
     }
@@ -743,7 +772,7 @@ function AmbientVideoPlayer({
   useEffect(() => {
     if (!live || !foreground || !running) return;
     try {
-      player.play();
+      playClip(player, hostRef);
     } catch {
       // Released player — nothing left to drive.
     }
@@ -768,7 +797,7 @@ function AmbientVideoPlayer({
     if (isPlaying || !live || !foreground || !wantPlaying) return;
     const handle = setTimeout(() => {
       try {
-        player.play();
+        playClip(player, hostRef);
       } catch {
         // Player already released — nothing to resume.
       }
@@ -786,7 +815,7 @@ function AmbientVideoPlayer({
     if (Platform.OS !== 'web' || !(wantPlaying || awaitingGesture)) return;
     const resume = () => {
       try {
-        if (!player.playing) player.play();
+        if (!player.playing) playClip(player, hostRef);
       } catch {
         // Ignore — released players just stay quiet.
       }

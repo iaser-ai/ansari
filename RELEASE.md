@@ -758,7 +758,8 @@ runs as before, so the merge alone turns nothing on. The variables are in `docs/
    turn on **Prevent Storing of IP Addresses** (Settings → Security & Privacy), before any build
    carries the DSN.
 2. Make an **organization token for this web service only**, used nowhere else.
-3. On the web service set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
+3. **For production, first pass "The proof before production" below, on a staging report.** Then, on
+   the web service, set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
    `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
    `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
 4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
@@ -779,6 +780,16 @@ In `ansari-app`, within a minute or so: three events, a `TypeError`, a `RangeErr
 with environment `staging`, release `ansari-web@…`, the tag `route` as a pattern (`/`), and stack
 frames that name source files and lines rather than `index-….js`. The words "468 staging check"
 are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
+
+**The proof before production.** Sentry adds a coarse location (country, region, city) to each event
+when it arrives, derived from the connection; the app sends none. The project `ansari-app` therefore
+carries an advanced data scrubbing rule that removes it (`relayPiiConfig`): type `anything`, method
+`remove`, on `$user.geo.**`. A project setting is invisible in code review and is lost when a project is
+made again, so prove it each time:
+
+> Before a project is given production values: provoke one report (the staging check above), open the
+> stored event's JSON, and confirm it holds no address (`ip_address` null) and no location (`user.geo`
+> empty, no country, region or city tag). If a location is there, add the rule above and repeat.
 
 **Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
 

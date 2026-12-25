@@ -1,0 +1,36 @@
+# bugfix-546 thread: the ambient video's interrupted play() (issue #546)
+
+## 2026-12-25, investigate
+
+- Two causes. (1) `components/AmbientVideo.tsx` called `player.play()`; expo-video's web player calls
+  the element's `play()` and drops its promise. The rewind pauses the clip at the next 200 ms look at
+  the buffer, and when playback has not begun the promise is rejected with nobody listening.
+  (2) A `DOMException` without a stack is called `Error` by the Sentry SDK, which puts the real name
+  only in the message; the scrub drops the message.
+- CPU slowdown alone (8, 14 and 20 times) did not lose the race on this machine. A local server
+  answers at once, so the clip is decoded long before the first look. Holding the clip back by
+  180 to 198 ms, as a network does, reproduces it.
+- Two traps in the probe: a server without a length and byte ranges never lets the clip count as
+  buffered, so the pause never comes; and a probe that adds a handler to the promise hides the
+  very rejection it looks for.
+
+## Fix
+
+- The element is asked to play directly and the promise is settled. No pause was moved, so the
+  arrival, the fade and their timing are as before. This also covers a dismissal during a pending
+  play, which delaying the pause would not.
+- Names are a fixed list (security architect's preference), not a shape. It replaces a pattern that
+  let any `…Error` or `…Exception` word through.
+- `scripts/check-sentry-web.mjs` no longer ran on develop: since #530 the export has more than two
+  script files. The entry is now the file that the page names.
+- An error object that the SDK has captured once is skipped the second time. A control that reuses
+  one passes or fails for the wrong reason.
+
+## Measured, 40 cold loads each, CPU slowed 8 times, clip held back 180 to 198 ms
+
+| | paused before playback began | unhandled | reports |
+|---|---|---|---|
+| before | 19 | 11 | 11 |
+| after | 10 | 0 | 0 |
+
+Same calls (play, pause, play) and the same intervals in both.

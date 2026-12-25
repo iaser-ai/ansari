@@ -47,6 +47,26 @@ const throwIt = (error: unknown) => window.dispatchEvent(new ErrorEvent('error',
 const rejectWith = (reason: unknown) =>
   window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
 
+/**
+ * A scrub after which the SDK's own pipeline fails with this error, past
+ * `beforeSend`, while it adds its `sdk` block: the first read is the gate's
+ * copy or the SDK's, and a later one throws. A new error each time: the SDK
+ * reports the same object only once.
+ */
+const failsAfterBeforeSend = (make: () => Error) => ({
+  scrubEvent: () => {
+    let reads = 0;
+    return Object.defineProperty({ exception: { values: [{ type: 'Error' }] } }, 'sdk', {
+      enumerable: true,
+      get() {
+        reads += 1;
+        if (reads > 1) throw make();
+        return undefined;
+      },
+    });
+  },
+});
+
 /** Runs with parts of the shipped modules replaced, and puts them back. */
 async function withMocks(
   mocks: Record<string, object>,
@@ -260,21 +280,7 @@ describe('what is sent', () => {
   });
 
   describe("an error of the SDK's own pipeline, which skips beforeSend", () => {
-    // It fails after `beforeSend`, while the SDK adds its `sdk` block: the
-    // first read is the gate's copy or the SDK's, and a later one throws.
-    const scrub = {
-      scrubEvent: () => {
-        let reads = 0;
-        return Object.defineProperty({ exception: { values: [{ type: 'Error' }] } }, 'sdk', {
-          enumerable: true,
-          get() {
-            reads += 1;
-            if (reads > 1) throw new Error(MARKERS.question);
-            return undefined;
-          },
-        });
-      },
-    };
+    const scrub = failsAfterBeforeSend(() => new Error(MARKERS.question));
 
     it('is not sent', async () => {
       await withMocks({ './scrub': scrub }, async (start) => {
@@ -292,6 +298,84 @@ describe('what is sent', () => {
         throwIt(failure('one'));
         await arrived(1);
         expect(markersIn(bodies()[0])).toEqual(['question']);
+      });
+    });
+  });
+});
+
+describe('the name of an error, in the bytes sent (#546)', () => {
+  type Sent = { type: string; value?: string }[];
+  const exceptions = () => (events()[0].exception as { values: Sent }).values;
+
+  /** As a browser makes one for a `play()` cut short: with no `stack` at all. */
+  function domException(message: string, name: string): DOMException {
+    const fields = { name, message, code: 20, [Symbol.toStringTag]: 'DOMException' };
+    const error = Object.create(DOMException.prototype) as DOMException;
+    for (const key of Reflect.ownKeys(fields)) {
+      Object.defineProperty(error, key, { value: fields[key as keyof typeof fields] });
+    }
+    return error;
+  }
+
+  it.each(['AbortError', 'NotAllowedError'])('a DOMException without a stack is an %s, with no message', async (name) => {
+    const error = domException(MARKERS.question, name);
+    expect('stack' in error).toBe(false);
+    startWebReporting(window, CONFIG);
+    rejectWith(error);
+    await arrived(1);
+    expect(exceptions()).toEqual([{ type: name, mechanism: { type: 'onunhandledrejection', handled: false } }]);
+    expect(markersIn(bodies()[0])).toEqual([]);
+  });
+
+  const LEAK = /marker|app\.example/i;
+
+  describe.each([
+    ['an email', MARKERS.email],
+    ['a URL', 'https://app.example/share/1'],
+    ['a token', MARKERS.resetToken],
+    ['a name with a newline', 'AbortError\nmarker'],
+    ['text on the shape of a class name', 'MarkerQuestionError'],
+  ])('%s as a name', (_label, name) => {
+    const hostile = (extra: object = {}) => Object.assign(new Error('x'), { name }, extra);
+
+    it.each([
+      ['an error', () => hostile()],
+      ['a DOMException without a stack', () => domException('x', name)],
+      ['a plain object', () => ({ name })],
+    ])('is `Error` for %s', async (_kind, make) => {
+      startWebReporting(window, CONFIG);
+      rejectWith(make());
+      await arrived(1);
+      expect(exceptions().map(({ type }) => type)).toEqual(['Error']);
+      expect(bodies()[0]).not.toMatch(LEAK);
+    });
+
+    it('is `Error` for each cause', async () => {
+      startWebReporting(window, CONFIG);
+      rejectWith(new TypeError('x', { cause: hostile({ cause: hostile() }) }));
+      await arrived(1);
+      expect(exceptions().map(({ type }) => type)).toEqual(['Error', 'Error', 'TypeError']);
+      expect(bodies()[0]).not.toMatch(LEAK);
+    });
+
+    const scrub = failsAfterBeforeSend(() => hostile());
+
+    it("is not sent when the SDK's own pipeline fails with it", async () => {
+      await withMocks({ './scrub': scrub }, async (start) => {
+        start(window, CONFIG);
+        throwIt(failure('one'));
+        await settle();
+        expect(bodies()).toEqual([]);
+      });
+    });
+
+    it('the control: without the last gate, that one is sent', async () => {
+      const open = { pass: (event: unknown) => event, guard: (transport: unknown) => transport };
+      await withMocks({ './scrub': scrub, './transport': { createGate: () => open } }, async (start) => {
+        start(window, CONFIG);
+        throwIt(failure('one'));
+        await arrived(1);
+        expect(bodies()[0]).toMatch(LEAK);
       });
     });
   });

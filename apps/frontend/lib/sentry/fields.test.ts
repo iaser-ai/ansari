@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { framesOf } from './fields';
+import { framesOf, safeName } from './fields';
 
 const FRAMES = '\n    at run (a.js:1:2)\n    at next (b.js:3:4)';
 const error = (message: string, stack: string) => ({ message, stack });
@@ -31,5 +34,21 @@ describe('framesOf', () => {
     const real = new Error('first\n    at secret (x.js:1:1)');
     expect(framesOf(real)).toContain('fields.test.ts');
     expect(framesOf(real)).not.toContain('secret');
+  });
+});
+
+describe('the names of our own errors', () => {
+  const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+  const NAMED = /\bname = ['"](\w+(?:Error|Exception))['"]/g;
+  const own = ['app', 'components', 'constants', 'hooks', 'lib', 'vendor'].flatMap((dir) =>
+    readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .flatMap((file) => [...readFileSync(join(ROOT, dir, file), 'utf8').matchAll(NAMED)].map((match) => match[1])),
+  );
+
+  // Otherwise a new class is reported as `Error`: add it to NAMES in fields.ts.
+  it('are all on the list', () => {
+    expect(own).toEqual(expect.arrayContaining(['ApiError', 'ChatStreamError', 'ShareNotFoundError']));
+    expect(own.filter((name) => safeName(name) !== name)).toEqual([]);
   });
 });
