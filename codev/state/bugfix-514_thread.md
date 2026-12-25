@@ -64,3 +64,7 @@ the `.env.ci` variables absent must unset it itself, and the `.env.ci` header sa
 keep values plain. Gemini and claude both note that merging closes the issue while the
 `apps/auth` `service-verify.test.ts` fault stays; the architect was asked where it
 should go.
+
+The owner approved the merge (ruling main-22, 2026-12-25 03:08 UTC). No issue was
+opened for the `apps/auth` fault: the architect passes it on, and the PR body has the
+cause and the reproduction.
