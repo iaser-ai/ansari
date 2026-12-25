@@ -51,3 +51,4 @@
 - The first test that needed the SDK could time out on a cold import, and its event then broke the next test. Reproduced with a slowed import; the SDK is loaded before the tests now.
 - The bundle check runs in CI now, on the export the `frontend` job already made: `check-web-bundle.mjs` needs no Chrome. Without the Metro rule it finds 33 files. The maps add one comment line to each script and nothing else. Locally, empty `dist` first: Turbo restores a cached export over what is there.
 - Tries for the SDK are at least 10 seconds apart while failures wait, so a page that fails in a loop offline does not ask in a loop.
+- 2026-12-25: the owner ruled that the PR merges (app-12). The privacy page's date moves to the day of the merge, 2026-12-25; the terms' date stays. `develop` was merged in after #541, #542 and #543; only the map line in `lessons-critical.md` conflicted, and it keeps both additions.

@@ -76,13 +76,13 @@ describe('legal text is the supplied text, verbatim', () => {
 
   // The Terms' date is the version a person agrees to: a change to the
   // Privacy Policy alone must not move it.
-  it('has a date for each document: the Terms 2026-10-06, the Privacy Policy 2026-12-24', () => {
+  it('has a date for each document: the Terms 2026-10-06, the Privacy Policy 2026-12-25', () => {
     expect(EFFECTIVE_DATE).toBe('2026-10-06');
     expect(TERMS.effectiveDate).toBe('2026-10-06');
     expect(fixture('terms.md')).toContain('Effective Date: 2026-10-06');
-    expect(PRIVACY_EFFECTIVE_DATE).toBe('2026-12-24');
-    expect(PRIVACY.effectiveDate).toBe('2026-12-24');
-    expect(fixture('privacy.md')).toContain('Effective Date: 2026-12-24');
+    expect(PRIVACY_EFFECTIVE_DATE).toBe('2026-12-25');
+    expect(PRIVACY.effectiveDate).toBe('2026-12-25');
+    expect(fixture('privacy.md')).toContain('Effective Date: 2026-12-25');
   });
 
   it('says what a crash report holds, under Disclosure of Information (#468)', () => {

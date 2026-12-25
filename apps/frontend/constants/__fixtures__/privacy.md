@@ -1,6 +1,6 @@
 # Ansari Privacy Policy
 
-Effective Date: 2026-12-24
+Effective Date: 2026-12-25
 
 This Privacy Policy describes how Ansari collects, uses, and discloses your information.
 

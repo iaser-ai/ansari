@@ -17,7 +17,7 @@
 /** The Terms' date. It changes only when the Terms do. */
 export const EFFECTIVE_DATE = '2026-10-06';
 /** The Privacy Policy's own date: crash reports were added (#468). */
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-24';
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-25';
 export const FEEDBACK_EMAIL = 'feedback@askansari.ai';
 
 /** A span of a paragraph: plain words, an in-app link, or an address. */
