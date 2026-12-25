@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useState } from 'react';
 import {
   PixelRatio,
   Platform,
@@ -24,7 +24,9 @@ import { useScheme } from '@/hooks/useScheme';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { COMPOSER_RADIUS, rounded } from '@/constants/radius';
+import type { Verdict } from '@/lib/askGate';
 import { withAlpha } from '@/lib/color';
+import { afterSettled, type Settled } from '@/lib/composer-restore';
 import { composerShadow, type ComposerEdge } from '@/lib/composer-shadow';
 import { sendHaptic } from '@/lib/haptics';
 import { selfInkedFocusId } from '@/lib/semantics';
@@ -295,8 +297,13 @@ export function ChatInput({
   clearGlass = false,
   disabled = false,
   shimmerSend = false,
+  restored = null,
 }: {
-  onSend: (text: string) => void;
+  /**
+   * Answers whether the question went. The field keeps its text until then
+   * (`sending` is the parent's to set meanwhile), and also when it did not go.
+   */
+  onSend: (text: string) => Verdict | Promise<Verdict>;
   sending: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -310,18 +317,34 @@ export function ChatInput({
   disabled?: boolean;
   /** The send button catches the light once, shortly after it appears. */
   shimmerSend?: boolean;
+  /** A question asked outside the field; each new one is answered once. */
+  restored?: Settled | null;
 }) {
   const colors = useColors();
   const t = useT();
   const fieldKey = useId();
   const [text, setText] = useState('');
+  const [answeredFor, setAnsweredFor] = useState<Settled | null>(null);
+  if (restored !== answeredFor) {
+    setAnsweredFor(restored);
+    if (restored) setText(afterSettled(text, restored));
+  }
   const [focused, setFocused] = useState(false);
   // Web autogrow: react-native-web's <textarea> keeps its browser
   // default height instead of sizing to content, so on web the bar
-  // tracks content height itself — 42 (one line, matching the send
-  // button) up to the shared 110 cap. Native multiline autogrows on
-  // its own.
-  const [inputHeight, setInputHeight] = useState(42);
+  // is given its content's height here: 42 (one line, matching the send
+  // button) up to the shared 110 cap. Measured whenever the text changes,
+  // not only when it is typed: a question can be put back into the field.
+  // Collapsed for the reading, because a box never reports less than its own
+  // height and would not shrink again. Native multiline autogrows on its own.
+  const fieldID = selfInkedFocusId(fieldKey);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !fieldID) return;
+    const box = document.getElementById(fieldID);
+    if (!box) return;
+    box.style.height = '0px';
+    box.style.height = `${Math.min(110, Math.max(42, box.scrollHeight))}px`;
+  }, [text, fieldID]);
   const canSend = text.trim().length > 0 && !sending && !disabled;
   // Empty, the field runs with the interface (its placeholder is interface
   // text); typed, with the words' own script.
@@ -331,8 +354,13 @@ export function ChatInput({
   const submit = () => {
     if (!canSend) return;
     sendHaptic();
-    onSend(text.trim());
-    setText('');
+    // What is typed while the question waits stays.
+    const settle = (verdict: Verdict) => {
+      if (verdict === 'send') setText((current) => (current === text ? '' : current));
+    };
+    const verdict = onSend(text.trim());
+    if (typeof verdict === 'string') settle(verdict);
+    else void verdict.then(settle);
   };
 
   // Web manners: Enter sends, Shift+Enter breaks the line. On web the
@@ -377,7 +405,6 @@ export function ChatInput({
       style={[
         styles.input,
         Platform.OS === 'web' && styles.inputWeb,
-        Platform.OS === 'web' && { height: inputHeight },
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
         fieldPin.style,
       ]}
@@ -388,20 +415,12 @@ export function ChatInput({
       // name and the page's ring stays off it. Named per mounted
       // composer, because the ask and the thread both have one on
       // screen through the hand-off. See `SELF_INKED_FOCUS`.
-      nativeID={selfInkedFocusId(fieldKey)}
+      nativeID={fieldID}
       accessibilityLabel={t('chat:questionLabel')}
       accessibilityHint={t('chat:questionHint')}
       submitBehavior="submit"
       onSubmitEditing={submit}
       onKeyPress={submitOnEnter}
-      onContentSizeChange={
-        Platform.OS === 'web'
-          ? (e) =>
-              setInputHeight(
-                Math.min(110, Math.max(42, e.nativeEvent.contentSize.height)),
-              )
-          : undefined
-      }
       onFocus={() => {
         setFocused(true);
         onFocusChange?.(true);
@@ -502,9 +521,10 @@ const styles = StyleSheet.create({
     // zoom on a phone. The search field already carries this.
     ...(Platform.OS === 'web' ? ({ minWidth: 0 } as object) : {}),
   },
-  // Web sizes the field against its tracked height; 11 + 20 + 11 keeps
-  // a single line at exactly 42 — the send button's height.
+  // One line until its text is measured; 11 + 20 + 11 keeps a single
+  // line at exactly 42 — the send button's height.
   inputWeb: {
+    height: 42,
     paddingVertical: 11,
     lineHeight: 20,
   },

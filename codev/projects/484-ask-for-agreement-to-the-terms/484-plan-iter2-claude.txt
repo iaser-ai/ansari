@@ -1,0 +1,53 @@
+I'll verify the plan against the actual codebase.I read the plan, the spec, and the live tree. Phases 1–5 are already built, so I verified their claims against the code and focused my judgement on Amendment 1 (phases 6–8).
+
+## What checks out
+
+- **Built state matches the plan**: `apps/api/drizzle/0013_terms_acceptances.sql` with journal `idx` 11 (`meta/_journal.json:82-88`), the gap at `0005` as claimed, `apps/repo-scans/tests/terms-version.test.ts`, `TermsStep.tsx` / `UnderCover.tsx` / `lib/termsCover.ts` / `hooks/useTermsStep.ts`, and `TermsStepHost` mounted after `UnderCover` and before `ToastStack` in `app/_layout.tsx:365-378`. The cover is a plain view at `zIndex: 500` between the rail (30) and the notices (1000), as described.
+- **The `context.tsx` change table is accurate.** `deferGuest` + `guestHeld` + `heldGuestSent` (lines 81-98, 262-295), the "never stay tokenless" effect (297-315), `loginAsGuest`'s fall-through from a 401 on the stored guest to a sign-up in the same call (234-254), and the guest's session being applied whenever it arrives — all exactly as the plan says. The `attempt` counter, the optional check in `startSession`, and the one-line bumps in `login`/`register`/`submitProviderToken`/`logout` are a clean fit to this file.
+- **"Only the thread list runs before a person acts" is verified.** `useListSuggestedQuestions` is static (`hooks.ts:200-214`), `useHealthCheck` has no caller outside `index.ts`, and the only account-needing fetchers are `Sidebar.tsx:239` and `app/chat/[id].tsx:311` — exactly the two files phase 6 lists. `isLoading` with `enabled:false` is false in v5, so the rail falls through to its empty state and the `resuming` gate is the right lever.
+- **`X-Retry-After` is real** (`tooManyRequests(retryAfter)`), `ApiError.headers` exists (`custom-fetch.ts:178,194`), and **`SIGN_UP_GLOBAL` is 30/min** (`packages/auth/src/limits.ts:68`) — the plan's figure is right.
+
+## Issues
+
+**1. The phase 6/7 file tables omit files the plan's own prose requires.** The spec makes this a constraint ("The app files touched are listed in the plan, so the architect can agree them with the app architect"), and the pre-amendment half has an "Every app file touched" roll-up the amendment lacks. Missing:
+- `app/_layout.tsx` (removing `deferGuest` and `RouteAuthProvider`) and `lib/public-paths.ts` (comments) — named in prose, absent from the table.
+- `lib/auth/context.test.tsx` — the ~1,000-line rewrite, named in prose only.
+- `lib/auth/api.ts` — phase 7 says "`toAuthError` must carry it on", but `AuthError` has no `retryAfterSeconds` today (`api.ts:100-104`) and `toAuthError` returns a bare `fixedError('auth:tooMany', 429, …)` for a 429 (`api.ts:293`). `ApiError.headers` makes it easy, but it is an unlisted change to a shared auth type, plus a case in `api.test.ts`.
+- `lib/authSheet.ts` — "`openAuthSheet` does nothing, wherever it is called from" can only be honoured in that module (lines 34-36) or by editing every caller.
+
+**2. The visitor's card would render the wrong controls if phase 7 is followed literally.** `Card` chooses its second button and hides "Delete account" from `useAuth().isGuest` (`TermsStep.tsx:117, 217-219, 243`). With no session `isGuest` is `false`, so a visitor gets "Log out" and "Delete account" — both wrong per the amendment. Phase 7 should say the card takes its audience as an explicit input instead of reading `isGuest`, and name the visitor/guest set: "Log in", "Not now", no "Delete account", and `stay` (line 45) replaced by the "Not now" action in `useOverlayFocus`.
+
+**3. The hand-off between the host's visitor card and the per-account card is undescribed — and it is the riskiest join.** The plan correctly spots that `loginAsGuest()` changes the session and so "I agree" must run in the host above the key. But the moment the guest session lands, `TermsStepHost` mounts `TermsStep key={session.sessionToken}` (lines 38-42); that instance runs its own GET and, with the question still pending, can satisfy its own `needed` while the host is still recording — two cards, two `setTermsCovered(true)`, two overlay registrations. State explicitly that the per-account step is suppressed while the host's visitor flow is in flight, and how (a flag in `askGate`, or seeding the new mount's cache with the POST answer).
+
+**4. The composer's restore mechanism is ambiguous.** Phase 7 says both "On `keep` the question goes back to the composer" and "It clears only once the answer is `send`" — two different designs. `ChatInput` holds the text in local state and clears it synchronously in `submit` (`ChatInput.tsx:317, 331-336`) with no imperative setter, so neither works without a new API. Pick one and name it (e.g. `onSend: (text) => Promise<'send' | 'keep'>`). Related: `app/index.tsx:452` guards on `pendingQuestion`, which is not set during the `mayAsk` await, so `askGate` must be the single-flight — the plan implies this but should say it.
+
+**5. No proof table for the amendment's ~35 added success criteria.** The original half has an excellent criterion→phase→test map; the amendment substitutes "Every *Added success criterion* … has a passing test." A map is cheap insurance, and two criteria clearly need naming because they are not unit tests: "Leaving without asking creates no account in either database" (a database assertion in the phase 8 walk) and "The exit animation starts after the agreement, not before".
+
+**6. Comment debt in the "Not touched" files.** `context.tsx:66` ("Deletes the signed-in account, then returns to the guest"), `applySession`'s note, `storedGuestRejected`'s preamble, `store.ts:33-35, 154-155`, and `public-paths.ts:12-13` ("Leaving the page releases the held guest") all state the removed rule. Phase 8's criterion covers documentation *pages*; extend it to source comments. While there: `public-paths.ts` says "one of the three sign-ups per minute", which is already wrong — guest emails are unique so `SIGN_UP_PER_EMAIL` never binds and the ceiling is the 30/min the plan cites.
+
+**7. Say "do not merge between 6 and 7" out loud.** Phase 6's own criterion admits "a visitor cannot ask a question". That is fine inside one PR, but it is the one state in which an accidental merge ships a broken app, and it deserves a line next to "Three more phases, in the same PR."
+
+**8. Minor:** phase 6 removes "Continue as guest" from `AuthSheet.tsx` while phase 7 removes its strings from the catalogues. Decide which phase owns the strings (`tests/i18n-catalogue.test.ts` checks parity, not usage, so nothing breaks — but a reviewer will ask).
+
+**What could be cut:** nothing material. The three-reviewer High tier and security's own read on `context.tsx` are proportionate to a change that removes the "always has a token" invariant.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Approach and sequencing are sound and verified against the tree, but phases 6–7 need their file lists completed and four concrete gaps closed before a builder can follow them.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- Phase 6/7 file tables omit `app/_layout.tsx`, `lib/public-paths.ts`, `lib/auth/context.test.tsx`, `lib/auth/api.ts` (needed for `X-Retry-After` on `AuthError`) and `lib/authSheet.ts`, against the spec's own "files are listed" constraint; no amendment-wide roll-up.
+- The visitor's card would show "Log out" and "Delete account": `Card` reads `useAuth().isGuest`, which is `false` with no session (`TermsStep.tsx:117, 217-219, 243`). Phase 7 must make the audience an explicit input and name the visitor's controls.
+- The hand-off from the host's visitor card to the per-account `TermsStep` (remounted on the new guest's session key) is undescribed; as written both can be up at once, each calling `setTermsCovered` and registering an overlay.
+- The composer restore is specified two contradictory ways, and `ChatInput` has no API for either (local `text` state cleared in `submit`).
+- The amendment's ~35 added success criteria have no criterion→phase→test map, unlike the original half; at least the two database/animation criteria need an explicit home.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

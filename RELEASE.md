@@ -417,13 +417,26 @@ it. Its checklist also removes `backend`'s legacy variables (`JWT_SECRET`,
 `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`), which stay set until
 then so the rollback can boot the previous `apps/api`.
 
-**No app migration is generated between the cutover merge and the contract PR.** The latest
-`apps/api` drizzle snapshot (`0010_snapshot.json`) still records `tokens` and the three legacy
-`users` columns, and the hand-written `0011` has no snapshot. Any `drizzle-kit generate` for
-`apps/api` in that interval therefore emits their drops as a surprise diff, inside an unrelated
-migration that would run before the rollback deadline. The contract PR is the first generate; its
-SQL is checked in review to contain **only** those drops (the three columns and `tokens`), and
-nothing else.
+**Generating an app migration before the contract PR.** Until the contract PR lands, a plain
+`pnpm db:generate` in `apps/api` is wrong: the latest drizzle snapshot (`0011_snapshot.json`,
+written with `0013_terms_acceptances`) still records `tokens` and the three legacy `users` columns,
+which the schema files no longer have. Drizzle would emit their drops, or stop to ask whether a new
+table is `tokens` renamed. An additive migration is made this way instead, as `0013` was (#484), in a
+scratch copy of `apps/api/db` and `apps/api/drizzle`:
+
+1. Put the legacy definitions back: `db/schema/users.ts` and `db/schema/tokens.ts` as they were at
+   `d051abd1` (`git show d051abd1:apps/api/db/schema/tokens.ts`), with any later change to `users`
+   kept, and export `tokens` from `db/schema/index.ts`.
+2. Generate. Review the SQL: it holds only the intended change and names nothing legacy.
+3. Copy only the new SQL file, the journal and the new snapshot into the repository, never the legacy
+   definitions. If the file takes another number, rename its journal tag with it.
+   The journal's `idx` still runs on without a gap. File numbers may have gaps: `0005` and `0012` are
+   skipped for good.
+4. In the scratch copy, restore the real schema files and generate once more. That output is
+   exactly the contract migration's drops (`tokens` and the three columns). Discard it.
+
+The contract PR is then the first plain generate; its SQL is checked in review to contain **only**
+those drops, and nothing else.
 
 ## The API key release (#441)
 
@@ -666,6 +679,83 @@ production web image never does.
 
 **Rollback:** revert the merge commit and ship a store build. A saved choice stays on the device
 (`ansari-language`) and is ignored by an older build.
+
+## The terms agreement release (#484)
+
+One additive migration of the **app database**, then `backend`, then the frontend. No new env var,
+no key to issue, no change to the auth database. The new app asks everyone to agree to the
+terms: a signed-in account at once, a visitor or a guest when they send a question. `backend` records it
+in `terms_acceptances`. Opening the app no longer makes a guest account; the first question does.
+
+**The migration goes on first, in each environment.** Staging deploys on every merge to
+`develop`, so apply it to staging **before the PR merges**, and to production before the promotion
+that carries it. It only adds a table, so the code already running is unaffected.
+
+1. **Apply**, from a checkout of the commit being released, in that environment's operator shell.
+   Name the app database, never the auth one:
+
+   ```bash
+   psql "$APP_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f apps/api/drizzle/0013_terms_acceptances.sql
+   ```
+
+   Record the commit and the file name in the release notes. A second run fails with
+   `relation "terms_acceptances" already exists` and changes nothing.
+2. **Check that it is there**, on the same database:
+
+   ```bash
+   psql "$APP_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c '\d public.terms_acceptances'
+   ```
+
+   It lists five columns, the unique constraint on `(user_id, terms_version)`, and the foreign key to
+   `users` with `ON DELETE CASCADE`. `Did not find any relation` means stop: do not deploy.
+3. **Deploy** `backend`, then the frontend (staging: merge the PR). If they arrive in the other order,
+   or the table is missing, the app cannot read the status, asks nobody and works as before. **That
+   does not make the order optional.** Without the table every status check answers 500: one try and
+   two retries, so three failed requests and three error lines per visit, and three more each time
+   the app returns to the front. Sentry gets at most one event a minute from each `backend` instance
+   for the route, for as long as anyone uses the app. Nobody's agreement is recorded meanwhile.
+
+**Rollback:** redeploy the previous commit. The table stays, with its rows, and the previous code
+never reads it; do not drop it. While the previous frontend runs nobody is asked and nothing is
+recorded. When the release returns, those who had agreed are not asked again. An account deleted
+in the meantime still takes its rows with it, because the database does the cascade.
+
+## The web error reporting release (#468)
+
+The web app reports its own failures to Sentry. **No migration and no server change**, and the
+iOS and Android `fingerprint` runtime versions do not change. Without a DSN the site builds and
+runs as before, so the merge alone turns nothing on. The variables are in `docs/self-hosting.md`
+("The app's error reporting").
+
+**The order, once per environment** (staging first):
+
+1. In the Sentry project **`ansari-app`** (the new app's own; `ansari-frontend` is the legacy app's),
+   turn on **Prevent Storing of IP Addresses** (Settings → Security & Privacy), before any build
+   carries the DSN.
+2. Make an **organization token for this web service only**, used nowhere else.
+3. On the web service set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
+   `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
+   `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
+4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
+
+**The check on staging.** No trigger ships in the app. In the browser's console, a built-in
+function that the app calls is replaced by one that throws, for that tab only, so the error starts
+inside the shipped bundle and its stack shows whether the source maps work. Open the site on a
+wide window, so the rail with *About* is showing. **Reload before each line**, paste it, then
+click *About*:
+
+```js
+Event.prototype.stopPropagation = () => { throw new TypeError('468 staging check') }  // unhandled error
+history.pushState = () => { throw new RangeError('468 staging check') }               // unhandled rejection
+String.prototype.matchAll = () => { throw new SyntaxError('468 staging check') }      // ErrorBoundary: the error screen shows
+```
+
+In `ansari-app`, within a minute or so: three events, a `TypeError`, a `RangeError` and a `SyntaxError`,
+with environment `staging`, release `ansari-web@…`, the tag `route` as a pattern (`/`), and stack
+frames that name source files and lines rather than `index-….js`. The words "468 staging check"
+are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
+
+**Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
 
 ## Rollback
 

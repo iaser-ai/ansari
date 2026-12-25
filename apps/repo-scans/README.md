@@ -8,11 +8,14 @@ never deployed, in no image.
 | `tests/railway-env.test.ts` (scan 6, #314, #377) | every app's `src/` and `lib/`, every package, the api and auth scripts and config files | no code reads a `RAILWAY_*` variable |
 | `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks outside `legacy/` | the removed leaderboard secret's variable is named nowhere current |
 | `tests/codev-media.test.ts` (scan 8, #507) | the size of every file git tracks under `codev/` | no image or video (`png` `jpg` `jpeg` `gif` `webp` `mp4` `mov` `webm`) over 300 KiB, and 2 MiB at most in all; evidence screenshots go on a never-merged branch, linked from the PR |
+| `tests/terms-version.test.ts` (scan 9, #484) | the terms' text and date in `apps/frontend/constants/`, and `apps/api/lib/terms/version.ts` | the version people agree to is the date on the terms, and its recorded SHA-256 is that of the text |
 
 The scan numbers continue those of `apps/api/tests/source-scan/`, where scans 1 to 5
 (and these two, until issue #458) live. A scan belongs **there** when it reads apps/api
 and a short, fixed list of other files that `apps/api/turbo.json` can name as inputs. It
 belongs **here** when it reads a tree nobody can list: everything tracked, or every app.
+Scan 9 reads three named files, but in two apps, and is here because it must never be
+replayed from a cache.
 
 ## Why a package of its own
 

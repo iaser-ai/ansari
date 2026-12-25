@@ -21,6 +21,7 @@ const authApiDouble = vi.hoisted(() => ({
   signUp: vi.fn(),
   mintJwt: vi.fn(),
   signOut: vi.fn(),
+  signInWithProvider: vi.fn(),
 }));
 vi.mock('@/lib/auth/api', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/auth/api')>()),
@@ -53,12 +54,13 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import * as store from '@/lib/auth/store';
+import type { StoredSession } from '@/lib/auth/store';
 import { i18n } from '@/lib/i18n';
 import { LANGUAGE_KEY, saveLanguage } from '@/lib/i18n/store';
 import { AuthError } from '@/lib/auth/api';
 import { handleUnauthorized } from '@/lib/api/auth-bridge';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
-import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
+import { AccountDeleteNotSentError, AccountSessionEndedError, StorageUnavailableError } from '@/lib/auth/errors';
 import { ApiError, setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
 const loadSessionMock = vi.mocked(store.loadSession);
@@ -67,20 +69,45 @@ const clearSessionMock = vi.mocked(store.clearSession);
 const loadGuestMock = vi.mocked(store.loadGuestCredentials);
 const saveGuestMock = vi.mocked(store.saveGuestCredentials);
 const clearGuestMock = vi.mocked(store.clearGuestCredentials);
-const { signIn, signUp, mintJwt, signOut } = authApiDouble;
+const { signIn, signUp, mintJwt, signOut, signInWithProvider } = authApiDouble;
 
 const STORED_GUEST = { email: 'guest_stored@ansari.chat', password: 'Stored-guest-pw1!' };
 
+/** What the device holds. The store double reads and writes this. */
+let device: { session: StoredSession | null; guest: typeof STORED_GUEST | null };
+
+/** A token as apps/auth mints one, for the account `sub`. */
+const jwtOf = (sub: string, n = 1) =>
+  `h.${Buffer.from(JSON.stringify({ sub, n })).toString('base64url')}.s`;
+
+const real = (over: Partial<StoredSession> = {}): StoredSession => ({
+  accessToken: 'real-jwt',
+  sessionToken: 'real-session',
+  firstName: 'Real',
+  lastName: 'User',
+  isGuest: false,
+  ...over,
+});
+
 let authApi!: ReturnType<typeof useAuth>;
+
+/** Every state the app was drawn in. */
+const seen: string[] = [];
 
 function Probe() {
   authApi = useAuth();
+  seen.push(authApi.resuming ? `${authApi.status} resuming` : authApi.status);
   return <span>{authApi.status}</span>;
 }
 
 beforeEach(() => {
-  loadSessionMock.mockResolvedValue(null);
-  loadGuestMock.mockResolvedValue(null);
+  device = { session: null, guest: null };
+  loadSessionMock.mockImplementation(async () => device.session);
+  saveSessionMock.mockImplementation(async (session) => void (device.session = session));
+  clearSessionMock.mockImplementation(async () => void (device.session = null));
+  loadGuestMock.mockImplementation(async () => device.guest);
+  saveGuestMock.mockImplementation(async (credentials) => void (device.guest = credentials));
+  clearGuestMock.mockImplementation(async () => void (device.guest = null));
   signIn.mockImplementation(async (email: string) => ({
     sessionToken: `session-${email}`,
     firstName: 'X',
@@ -97,14 +124,11 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.useRealTimers();
+  vi.resetAllMocks();
 });
 
-/**
- * Mount and let startup settle. With nothing stored, the provider auto-provisions
- * a GUEST session (`apps/api` has no anonymous path), so the settled state is
- * `signedIn` as a guest — not `signedOut`.
- */
+/** Mount and let startup settle: signed in to what is stored, else signed out. */
 async function mount(queryClient = new QueryClient()) {
   render(
     <QueryClientProvider client={queryClient}>
@@ -114,133 +138,819 @@ async function mount(queryClient = new QueryClient()) {
     </QueryClientProvider>,
   );
   await waitFor(() => expect(authApi.status).not.toBe('loading'));
+  await waitFor(() => expect(authApi.resuming).toBe(false));
 }
 
+/** A guest, as a first question makes one. */
+async function mountGuest(queryClient?: QueryClient) {
+  await mount(queryClient);
+  await act(async () => void (await authApi.loginAsGuest()));
+  expect(authApi.isGuest).toBe(true);
+}
+
+/** On screen and in storage, with nothing on its way back. */
+async function staysSignedOut() {
+  await act(async () => {});
+  expect(authApi).toMatchObject({ status: 'signedOut', session: null, resuming: false });
+  expect(device.session).toBeNull();
+}
+
+/** The session on screen is the one a reload would restore. */
+function holds(sessionToken: string) {
+  expect(authApi.session?.sessionToken).toBe(sessionToken);
+  expect(device.session?.sessionToken).toBe(sessionToken);
+}
+
+const GUEST = `session-${STORED_GUEST.email}`;
+const AMINA = 'session-amina@example.com';
+const never = () => new Promise<never>(() => {});
+const signUpAnswer = { sessionToken: 'session-new', firstName: 'Welcome', lastName: 'Guest' };
+const refused = () => new AuthError('Invalid email or password', 401, 'sign-in');
+const offline = (endpoint: 'sign-in' | 'sign-up' | 'token') => new AuthError("Couldn't reach Ansari.", 0, endpoint);
+const taken = () =>
+  new AuthError('An account with this email already exists', 409, 'sign-up', undefined, undefined, 'USER_ALREADY_EXISTS');
+
+/** Starts a tap, and gives what it ends in. */
+function tap() {
+  const ended: { guest?: StoredSession | null; error?: unknown } = {};
+  act(() => {
+    authApi.loginAsGuest().then(
+      (guest) => void (ended.guest = guest),
+      (error: unknown) => void (ended.error = error),
+    );
+  });
+  return ended;
+}
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
 /**
- * Issue #124: `apps/api` returns 401 for any thread call without a bearer token
- * and has no anonymous path, so a tokenless "signed-out" app is broken. The
- * provider must auto-provision a guest — on first launch with nothing stored,
- * and again after logout — so the app is never tokenless.
+ * Launch (#484): the app waits for the device's storage and never for the
+ * network, and signs nobody up.
  */
-describe('AuthProvider auto-provisions a guest session', () => {
-  it('first launch with no stored session signs up a guest at apps/auth', async () => {
+describe('launch', () => {
+  it('nothing stored: signed out, with no request', async () => {
     await mount();
-
-    expect(authApi.status).toBe('signedIn');
-    expect(authApi.isGuest).toBe(true);
-    expect(signIn).not.toHaveBeenCalled();
-    expect(signUp).toHaveBeenCalledTimes(1);
-    expect(signUp.mock.calls[0]![0]).toMatchObject({
-      firstName: 'Welcome',
-      lastName: 'Guest',
-      registerToMailList: false,
-    });
-    // The guest is remembered, and the session holds both tokens.
-    expect(saveGuestMock).toHaveBeenCalledTimes(1);
-    expect(authApi.session).toMatchObject({
-      sessionToken: 'session-new',
-      accessToken: 'jwt-for-session-new',
-    });
+    await staysSignedOut();
+    for (const request of [signIn, signUp, mintJwt, signOut]) expect(request).not.toHaveBeenCalled();
   });
 
-  it('relaunch with a stored guest signs back into that guest', async () => {
-    loadGuestMock.mockResolvedValue(STORED_GUEST);
+  it.each([false, true])('a stored session is restored with no request (guest: %s)', async (isGuest) => {
+    device = { session: real({ isGuest }), guest: STORED_GUEST };
     await mount();
+    expect(authApi.status).toBe('signedIn');
+    expect(authApi.isGuest).toBe(isGuest);
+    for (const request of [signIn, signUp, mintJwt]) expect(request).not.toHaveBeenCalled();
+  });
 
-    expect(signIn).toHaveBeenCalledWith(STORED_GUEST.email, STORED_GUEST.password);
+  it('a stored guest is signed back in to, in the background', async () => {
+    device.guest = STORED_GUEST;
+    const answer = deferred<typeof signUpAnswer>();
+    signIn.mockImplementationOnce(() => answer.promise);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(authApi.status).toBe('signedOut'));
+    expect(authApi.resuming).toBe(true);
+    await act(async () => answer.resolve({ ...signUpAnswer, sessionToken: GUEST }));
+    await waitFor(() => expect(authApi.resuming).toBe(false));
+    holds(GUEST);
+    expect(authApi.isGuest).toBe(true);
     expect(signUp).not.toHaveBeenCalled();
-    expect(authApi.isGuest).toBe(true);
-    expect(authApi.session?.sessionToken).toBe(`session-${STORED_GUEST.email}`);
   });
 
-  it('restores a real stored session without minting a guest', async () => {
-    loadSessionMock.mockResolvedValueOnce({
-      accessToken: 'real-access',
-      sessionToken: 'real-session',
-      firstName: 'Real',
-      lastName: 'User',
-      isGuest: false,
-    });
+  it('a stored guest that is refused is forgotten, and no account is made', async () => {
+    device.guest = STORED_GUEST;
+    signIn.mockRejectedValue(refused());
     await mount();
+    await staysSignedOut();
+    expect(device.guest).toBeNull();
+    expect(signUp).not.toHaveBeenCalled();
+  });
 
-    expect(authApi.status).toBe('signedIn');
-    expect(authApi.isGuest).toBe(false);
-    expect(signIn).not.toHaveBeenCalled();
+  it.each([
+    ['429', new AuthError('Too many attempts.', 429, 'sign-in')],
+    ['503', new AuthError('Sign-in is unavailable.', 503, 'sign-in')],
+    ['the network down', offline('sign-in')],
+  ])('%s: signed out, the guest kept, no sign-up', async (_label, failure) => {
+    device.guest = STORED_GUEST;
+    signIn.mockRejectedValue(failure);
+    await mount();
+    await staysSignedOut();
+    expect(device.guest).toEqual(STORED_GUEST);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it('apps/auth never answering: the app is open, and stops waiting for the guest after 10 seconds', async () => {
+    vi.useFakeTimers();
+    device.guest = STORED_GUEST;
+    signIn.mockImplementation(never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await pass(0);
+    expect(authApi).toMatchObject({ status: 'signedOut', resuming: true });
+    await pass(9_990);
+    expect(authApi.resuming).toBe(true);
+    await pass(20);
+    expect(authApi.resuming).toBe(false);
+    expect(device.guest).toEqual(STORED_GUEST);
+  });
+
+  it('storage that cannot be read opens the app signed out, with nothing cleared', async () => {
+    loadSessionMock.mockRejectedValueOnce(new StorageUnavailableError());
+    await mount();
+    expect(authApi.status).toBe('signedOut');
+    expect(clearSessionMock).not.toHaveBeenCalled();
     expect(signUp).not.toHaveBeenCalled();
   });
 });
 
-/**
- * The narrowed guest fall-through (app architect, I-6). Only apps/auth refusing
- * the stored credentials (401 from sign-in) means a new guest. A 429, a 5xx and
- * a network error must keep the SAME stored guest, surface an error, and make
- * no sign-up request — otherwise sign-in throttling becomes sign-up pressure
- * and the device's guest and its threads are orphaned.
- */
-describe('loginAsGuest: when a stored guest may be replaced', () => {
-  async function tapContinueAsGuest(): Promise<unknown> {
-    try {
-      await act(async () => {
-        await authApi.loginAsGuest();
-      });
-      return undefined;
-    } catch (error) {
-      return error;
-    }
-  }
-
-  it('401 from sign-in: the stored guest is gone, a new guest is signed up', async () => {
-    loadGuestMock.mockResolvedValue(STORED_GUEST);
-    signIn.mockRejectedValue(new AuthError('Invalid email or password', 401, 'sign-in'));
+/** Only apps/auth refusing the stored credentials means a new guest. */
+describe('loginAsGuest', () => {
+  it('nothing stored: signs one guest up, saves it before /token, and answers with it', async () => {
     await mount();
-
-    expect(signIn).toHaveBeenCalledTimes(1);
+    const order: string[] = [];
+    saveGuestMock.mockImplementationOnce(async (credentials) => {
+      order.push('save guest');
+      device.guest = credentials;
+    });
+    mintJwt.mockImplementationOnce(async () => {
+      order.push('token');
+      return 'jwt-new';
+    });
+    const ended = tap();
+    await settle();
+    expect(order).toEqual(['save guest', 'token']);
+    expect(signIn).not.toHaveBeenCalled();
     expect(signUp).toHaveBeenCalledTimes(1);
-    expect(saveGuestMock).toHaveBeenCalledTimes(1);
-    expect(saveGuestMock.mock.calls[0]![0].email).not.toBe(STORED_GUEST.email);
-    expect(authApi.isGuest).toBe(true);
+    expect(signUp.mock.calls[0]![0]).toMatchObject({ firstName: 'Welcome', lastName: 'Guest', registerToMailList: false });
+    expect(device.guest?.email).toBe(signUp.mock.calls[0]![0].email);
+    expect(ended.guest).toBe(authApi.session);
+    expect(authApi.session).toMatchObject({ accessToken: 'jwt-new', isGuest: true });
+    holds('session-new');
+  });
+
+  it('after a log-out it uses the stored guest and makes no second one', async () => {
+    device = { session: real(), guest: STORED_GUEST };
+    await mount();
+    await act(() => authApi.logout());
+    await staysSignedOut();
+    expect(signIn).not.toHaveBeenCalled();
+    tap();
+    await settle();
+    holds(GUEST);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it('a refused stored guest is replaced', async () => {
+    await mount();
+    device.guest = STORED_GUEST;
+    signIn.mockRejectedValue(refused());
+    tap();
+    await settle();
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(device.guest?.email).not.toBe(STORED_GUEST.email);
+    holds('session-new');
   });
 
   it.each([
     ['429 (rate limited)', new AuthError('Too many attempts.', 429, 'sign-in')],
     ['503 (apps/auth down)', new AuthError('Sign-in is unavailable.', 503, 'sign-in')],
-    ['a network error', new AuthError("Couldn't reach Ansari.", 0, 'sign-in')],
+    ['a network error', offline('sign-in')],
     ['a 401 from /token, not sign-in', new AuthError('Session ended.', 401, 'token')],
   ])('%s: the same guest is kept, the error surfaces, no sign-up', async (_label, failure) => {
-    loadGuestMock.mockResolvedValue(STORED_GUEST);
-    signIn.mockRejectedValue(failure);
-    signIn.mockImplementationOnce(async (email: string) => ({
-      sessionToken: `session-${email}`,
-      firstName: 'Welcome',
-      lastName: 'Guest',
-    }));
-    // The /token case fails on the exchange after a good sign-in.
-    if (failure.endpoint === 'token') {
-      signIn.mockReset();
-      signIn.mockResolvedValue({ sessionToken: 's', firstName: 'Welcome', lastName: 'Guest' });
-      mintJwt.mockRejectedValue(failure);
-    }
-    // Startup's attempt (succeeds once for the sign-in cases; the /token case
-    // fails here too), then "Continue as guest" meets the failure.
     await mount();
-
-    const surfaced = await tapContinueAsGuest();
-
-    expect(surfaced).toBe(failure);
+    device.guest = STORED_GUEST;
+    (failure.endpoint === 'token' ? mintJwt : signIn).mockRejectedValue(failure);
+    const ended = tap();
+    await settle();
+    expect(ended.error).toBe(failure);
     expect(signUp).not.toHaveBeenCalled();
-    expect(saveGuestMock).not.toHaveBeenCalled();
-    expect(clearGuestMock).not.toHaveBeenCalled();
+    expect(device.guest).toEqual(STORED_GUEST);
+    await staysSignedOut();
   });
 
-  it('a transient failure at first launch lands signed-out, guest kept, no sign-up', async () => {
-    loadGuestMock.mockResolvedValue(STORED_GUEST);
-    signIn.mockRejectedValue(new AuthError('Too many attempts.', 429, 'sign-in'));
-    await mount();
+  it('a late refusal does not forget the guest that has replaced the refused one', async () => {
+    vi.useFakeTimers();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await pass(0);
+    device.guest = STORED_GUEST;
+    const late = deferred<never>();
+    signIn.mockImplementationOnce(() => late.promise).mockRejectedValue(refused());
+    tap();
+    await pass(10_001);
+    tap();
+    await pass(10);
+    holds('session-new');
+    const kept = device.guest;
+    await act(async () => late.reject(refused()));
+    await pass(10);
+    expect(device.guest).toEqual(kept);
+    expect(signUp).toHaveBeenCalledTimes(1);
+  });
+});
 
-    await waitFor(() => expect(authApi.status).toBe('signedOut'));
+/** A guest never replaces anyone (#484): it is dropped, and its credentials kept. */
+describe('a guest that arrives after someone started to sign in or out', () => {
+  const provider = { token: 'id-token', nonce: 'n' };
+  const others: [string, () => Promise<void>, string | null][] = [
+    ['an email log-in', () => authApi.login('amina@example.com', 'pw'), AMINA],
+    ['a sign-up', () => authApi.register({ email: 'new@example.com', password: 'pw' }), 'session-registered'],
+    ['Google', () => authApi.submitProviderToken('google', provider), 'session-google'],
+    ['a log-out', () => authApi.logout(), null],
+  ];
+
+  /** Where the guest is when the other one starts. */
+  const moments: [string, (hold: Promise<void>) => void][] = [
+    [
+      'before the sign-up is sent',
+      (hold) =>
+        loadGuestMock.mockImplementationOnce(async () => {
+          await hold;
+          return null;
+        }),
+    ],
+    [
+      'while the sign-up is out',
+      (hold) =>
+        signUp.mockImplementationOnce(async () => {
+          await hold;
+          return signUpAnswer;
+        }),
+    ],
+    [
+      'after its answer',
+      (hold) =>
+        mintJwt.mockImplementationOnce(async () => {
+          await hold;
+          return 'jwt-guest';
+        }),
+    ],
+    [
+      'during the save',
+      (hold) =>
+        saveSessionMock.mockImplementationOnce(async (session) => {
+          await hold;
+          device.session = session;
+        }),
+    ],
+  ];
+
+  const cases = others.flatMap(([who, start, ends]) =>
+    moments.map(([when, holdAt]) => [`${who}, ${when}`, start, ends, holdAt, when] as const),
+  );
+
+  beforeEach(() => {
+    signInWithProvider.mockResolvedValue({ sessionToken: 'session-google', firstName: 'G', lastName: '' });
+  });
+
+  it.each(cases)('%s', async (_label, start, ends, holdAt, when) => {
+    await mount();
+    const hold = deferred<void>();
+    holdAt(hold.promise);
+    const ended = tap();
+    await settle();
+    if (ends === 'session-registered') {
+      signUp.mockResolvedValueOnce({ sessionToken: ends, firstName: 'N', lastName: '' });
+    }
+    let other!: Promise<void>;
+    act(() => void (other = start()));
+    await settle();
+    await act(async () => {
+      hold.resolve();
+      await other;
+    });
+    await settle();
+
+    expect(ended).toEqual({ guest: null });
+    if (ends) holds(ends);
+    else await staysSignedOut();
+    expect(authApi.isGuest).toBe(false);
+    const guests = signUp.mock.calls.filter(([input]) => input.firstName === 'Welcome');
+    const sent = when !== 'before the sign-up is sent';
+    expect(guests).toHaveLength(sent ? 1 : 0);
+    expect(device.guest !== null).toBe(sent);
+  });
+
+  it('a slow resume, then Google', async () => {
+    device.guest = STORED_GUEST;
+    const answer = deferred<typeof signUpAnswer>();
+    signIn.mockImplementationOnce(() => answer.promise);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(authApi.resuming).toBe(true));
+    await act(() => authApi.submitProviderToken('google', provider));
+    await act(async () => answer.resolve({ ...signUpAnswer, sessionToken: GUEST }));
+    await waitFor(() => expect(authApi.resuming).toBe(false));
+    holds('session-google');
+    expect(device.guest).toEqual(STORED_GUEST);
+  });
+
+  it("a log-in whose own save waits behind the guest's undo: the log-in wins", async () => {
+    await mount();
+    const saving = deferred<void>();
+    const undoing = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await saving.promise;
+      device.session = session;
+    });
+    clearSessionMock.mockImplementationOnce(async () => {
+      await undoing.promise;
+      device.session = null;
+    });
+    const ended = tap();
+    await settle();
+    let other!: Promise<void>;
+    act(() => void (other = authApi.login('amina@example.com', 'pw')));
+    await settle();
+    await act(async () => saving.resolve());
+    expect(authApi.session).toBeNull();
+    await act(async () => {
+      undoing.resolve();
+      await other;
+    });
+    await settle();
+    expect(ended).toEqual({ guest: null });
+    holds(AMINA);
+  });
+
+  it('a log-in being saved as the guest comes to its step: the guest saves nothing', async () => {
+    await mount();
+    const minted = deferred<string>();
+    const saving = deferred<void>();
+    mintJwt.mockImplementationOnce(() => minted.promise);
+    tap();
+    await settle();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      device.session = session;
+      await saving.promise;
+    });
+    let other!: Promise<void>;
+    act(() => void (other = authApi.login('amina@example.com', 'pw')));
+    await settle();
+    expect(device.session?.sessionToken).toBe(AMINA);
+    expect(authApi.session).toBeNull();
+    await act(async () => {
+      minted.resolve('jwt-guest');
+      saving.resolve();
+      await other;
+    });
+    await settle();
+    holds(AMINA);
+    expect(saveSessionMock.mock.calls.map(([session]) => session.sessionToken)).toEqual([AMINA]);
+  });
+
+  it('a session already held: no request, and nothing changes', async () => {
+    device = { session: real(), guest: STORED_GUEST };
+    await mount();
+    const ended = tap();
+    await settle();
+    expect(ended).toEqual({ guest: null });
+    expect(signIn).not.toHaveBeenCalled();
     expect(signUp).not.toHaveBeenCalled();
-    expect(saveGuestMock).not.toHaveBeenCalled();
-    expect(clearGuestMock).not.toHaveBeenCalled();
+    holds('real-session');
+  });
+});
+
+describe('one guest, however often it is tried', () => {
+  /** Mounted under a clock the test moves. */
+  async function start() {
+    vi.useFakeTimers();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await pass(0);
+  }
+  const accounts = () => new Set(signUp.mock.calls.map(([input]) => input.email)).size;
+  const FAULT = expect.objectContaining({ status: 0, copy: { key: 'auth:unreachable' } });
+
+  it('two taps share one sign-up', async () => {
+    await mount();
+    const first = tap();
+    const second = tap();
+    await settle();
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(first.guest).toBe(second.guest);
+    holds('session-new');
+  });
+
+  it('a tap during a resume waits for it', async () => {
+    await start();
+    device.guest = STORED_GUEST;
+    const answer = deferred<typeof signUpAnswer>();
+    signIn.mockImplementationOnce(() => answer.promise);
+    let resumed!: Promise<string>;
+    act(() => void (resumed = authApi.resumeGuest()));
+    const ended = tap();
+    await act(async () => answer.resolve({ ...signUpAnswer, sessionToken: GUEST }));
+    await pass(5);
+    expect(await resumed).toBe('resumed');
+    expect(ended.guest?.sessionToken).toBe(GUEST);
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it("a tap does not take a resume's failure for its own", async () => {
+    await start();
+    device.guest = STORED_GUEST;
+    signIn.mockRejectedValueOnce(offline('sign-in'));
+    let resumed!: Promise<string>;
+    act(() => void (resumed = authApi.resumeGuest()));
+    const ended = tap();
+    await pass(5);
+    expect(await resumed).toBe('failed');
+    expect(ended.guest?.sessionToken).toBe(GUEST);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it('a resume during a tap joins it', async () => {
+    await start();
+    tap();
+    let resumed!: Promise<string>;
+    act(() => void (resumed = authApi.resumeGuest()));
+    await pass(5);
+    expect(await resumed).toBe('resumed');
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('a sign-up answering after 10 seconds: a fault, nobody signed in, the guest saved for the next tap', async () => {
+    await start();
+    const answer = deferred<typeof signUpAnswer>();
+    signUp.mockImplementationOnce(() => answer.promise);
+    const ended = tap();
+    await pass(9_990);
+    expect(ended).toEqual({});
+    await pass(20);
+    expect(ended.error).toEqual(FAULT);
+    await act(async () => answer.resolve(signUpAnswer));
+    await pass(5);
+    expect(authApi.session).toBeNull();
+    expect(device.session).toBeNull();
+    expect(device.guest?.email).toBe(signUp.mock.calls[0]![0].email);
+    tap();
+    await pass(5);
+    expect(authApi.session?.sessionToken).toBe(`session-${device.guest!.email}`);
+    expect(signUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a retry before the answer waits for the same sign-up', async () => {
+    await start();
+    const answer = deferred<typeof signUpAnswer>();
+    signUp.mockImplementationOnce(() => answer.promise);
+    tap();
+    await pass(10_001);
+    const retry = tap();
+    await act(async () => answer.resolve(signUpAnswer));
+    await pass(5);
+    expect(retry.guest?.sessionToken).toBe('session-new');
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+    holds('session-new');
+  });
+
+  it('a sign-up given up after 30 seconds: the next one is for the same account, and a late answer replaces nothing', async () => {
+    await start();
+    const answer = deferred<typeof signUpAnswer>();
+    signUp.mockImplementationOnce(() => answer.promise);
+    tap();
+    await pass(30_001);
+    signIn.mockRejectedValueOnce(refused());
+    tap();
+    await pass(5);
+    expect(signUp).toHaveBeenCalledTimes(2);
+    expect(accounts()).toBe(1);
+    holds('session-new');
+    const kept = { email: 'guest_other@ansari.chat', password: 'x' };
+    device.guest = kept;
+    await act(async () => answer.resolve({ ...signUpAnswer, sessionToken: 'session-late' }));
+    await pass(5);
+    expect(device.guest).toBe(kept);
+    holds('session-new');
+  });
+
+  it('a lost answer: the retry signs in to the account that was made', async () => {
+    await start();
+    signUp.mockRejectedValueOnce(offline('sign-up'));
+    const first = tap();
+    await pass(5);
+    expect(first.error).toMatchObject({ status: 0 });
+    const { email, password } = signUp.mock.calls[0]![0];
+    tap();
+    await pass(5);
+    expect(signIn).toHaveBeenCalledExactlyOnceWith(email, password);
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(device.guest).toEqual({ email, password });
+    holds(`session-${email}`);
+  });
+
+  it('a retry that finds a guest another tab saved meanwhile uses that one', async () => {
+    await start();
+    signUp.mockRejectedValueOnce(offline('sign-up'));
+    tap();
+    await pass(5);
+    signIn.mockImplementationOnce(async () => {
+      device.guest = STORED_GUEST;
+      throw refused();
+    });
+    const retry = tap();
+    await pass(5);
+    expect(retry.guest?.sessionToken).toBe(GUEST);
+    holds(GUEST);
+    expect(signUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 409 for its own email signs in', async () => {
+    await start();
+    signUp.mockRejectedValueOnce(taken());
+    tap();
+    await pass(5);
+    const { email } = signUp.mock.calls[0]![0];
+    expect(signIn).toHaveBeenCalledTimes(1);
+    holds(`session-${email}`);
+    expect(device.guest?.email).toBe(email);
+  });
+
+  it('a 409 whose sign-in is refused: a fault with no loop, and new credentials for the next tap', async () => {
+    await start();
+    signUp.mockRejectedValueOnce(taken());
+    signIn.mockRejectedValueOnce(refused());
+    const ended = tap();
+    await pass(5);
+    expect(ended.error).toEqual(FAULT);
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(device.guest).toBeNull();
+    tap();
+    await pass(5);
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(accounts()).toBe(2);
+    holds('session-new');
+  });
+
+  it('credentials that cannot be saved: the storage error and no session; the retry saves the same account', async () => {
+    await start();
+    saveGuestMock.mockRejectedValueOnce(new StorageUnavailableError());
+    const ended = tap();
+    await pass(5);
+    expect(ended.error).toBeInstanceOf(StorageUnavailableError);
+    expect(authApi.session).toBeNull();
+    expect(mintJwt).not.toHaveBeenCalled();
+    tap();
+    await pass(5);
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(device.guest?.email).toBe(signUp.mock.calls[0]![0].email);
+    expect(authApi.isGuest).toBe(true);
+  });
+
+  it('a session that cannot be saved is undone, and the retry signs in to the same guest', async () => {
+    await start();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      device.session = session;
+      throw new StorageUnavailableError();
+    });
+    const ended = tap();
+    await pass(5);
+    expect(ended.error).toBeInstanceOf(StorageUnavailableError);
+    expect(authApi.session).toBeNull();
+    expect(device.session).toBeNull();
+    tap();
+    await pass(5);
+    expect(signUp).toHaveBeenCalledTimes(1);
+    expect(authApi.isGuest).toBe(true);
+  });
+
+  it('/token failing after the sign-up: the retry signs in to the same guest', async () => {
+    await start();
+    mintJwt.mockRejectedValueOnce(new AuthError('Sign-in is unavailable.', 503, 'token'));
+    const ended = tap();
+    await pass(5);
+    expect(ended.error).toMatchObject({ status: 503 });
+    tap();
+    await pass(5);
+    expect(signUp).toHaveBeenCalledTimes(1);
+    holds(`session-${device.guest!.email}`);
+  });
+
+  it('a save that ends after the 10 seconds is undone', async () => {
+    await start();
+    const saving = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await saving.promise;
+      device.session = session;
+    });
+    const ended = tap();
+    await pass(10_001);
+    expect(ended.error).toEqual(FAULT);
+    await act(async () => saving.resolve());
+    await pass(5);
+    expect(authApi.session).toBeNull();
+    expect(device.session).toBeNull();
+  });
+});
+
+describe('resumeGuest', () => {
+  it('answers none with no stored guest, and never signs one up', async () => {
+    await mount();
+    let answer = '';
+    await act(async () => void (answer = await authApi.resumeGuest()));
+    expect(answer).toBe('none');
+    expect(signIn).not.toHaveBeenCalled();
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it('answers failed when the credentials cannot be read, and keeps them', async () => {
+    await mount();
+    device.guest = STORED_GUEST;
+    loadGuestMock.mockRejectedValueOnce(new StorageUnavailableError());
+    let answer = '';
+    await act(async () => void (answer = await authApi.resumeGuest()));
+    expect(answer).toBe('failed');
+    expect(device.guest).toEqual(STORED_GUEST);
+  });
+});
+
+/** A guest in the middle of a conversation keeps it when its session expires. */
+describe('a session that dies', () => {
+  const dies = async () => {
+    mintJwt.mockRejectedValueOnce(new AuthError('Session ended.', 401, 'token'));
+    await act(async () => void (await handleUnauthorized()));
+    await waitFor(() => expect(authApi.resuming).toBe(false));
+  };
+  const guest = (sub: string): StoredSession =>
+    real({ accessToken: jwtOf(sub), sessionToken: 'old', firstName: 'Welcome', lastName: 'Guest', isGuest: true });
+
+  it("a guest's: signed back in to, once for each session; dead again at once, it stays signed out", async () => {
+    device = { session: guest('g1'), guest: STORED_GUEST };
+    await mount();
+    mintJwt.mockImplementation(async () => jwtOf('g1', 2));
+    await dies();
+    holds(GUEST);
+    expect(signIn).toHaveBeenCalledTimes(1);
+
+    await dies();
+    await staysSignedOut();
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(device.guest).toEqual(STORED_GUEST);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it('a revived guest whose session dies much later is revived again', async () => {
+    device = { session: guest('g1'), guest: STORED_GUEST };
+    await mount();
+    mintJwt.mockImplementation(async () => jwtOf('g1', 2));
+    await dies();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 61_000);
+    await dies();
+    clock.mockRestore();
+    holds(GUEST);
+    expect(signIn).toHaveBeenCalledTimes(2);
+  });
+
+  it('is never shown as signed out before it is shown as coming back', async () => {
+    device = { session: guest('g1'), guest: STORED_GUEST };
+    await mount();
+    mintJwt.mockImplementation(async () => jwtOf('g1', 2));
+    mintJwt.mockRejectedValueOnce(new AuthError('Session ended.', 401, 'token'));
+    signIn.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { ...signUpAnswer, sessionToken: GUEST };
+    });
+    seen.length = 0;
+    // Outside `act`, which would hold the renders back and hide a flash.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+    try {
+      await handleUnauthorized();
+      await waitFor(() => expect(seen.at(-1)).toBe('signedIn'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(seen).toContain('signedOut resuming');
+    expect(seen).not.toContain('signedOut');
+  });
+
+  it.each([
+    ['another account', jwtOf('someone-else')],
+    ['a token that cannot be read', 'not-a-jwt'],
+  ])('marked a guest, but the stored guest is %s: signed out', async (_label, minted) => {
+    device = { session: guest('real-person'), guest: STORED_GUEST };
+    await mount();
+    mintJwt.mockImplementation(async () => minted);
+    await dies();
+    await staysSignedOut();
+    expect(device.guest).toEqual(STORED_GUEST);
+  });
+
+  it('its own token cannot be read: signed out', async () => {
+    device = { session: { ...guest('g1'), accessToken: 'not-a-jwt' }, guest: STORED_GUEST };
+    await mount();
+    mintJwt.mockImplementation(async () => 'not-a-jwt');
+    await dies();
+    await staysSignedOut();
+  });
+
+  it("a real account's: signed out, and never swapped for the guest", async () => {
+    device = { session: real({ accessToken: jwtOf('r1') }), guest: STORED_GUEST };
+    await mount();
+    await dies();
+    await staysSignedOut();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('one that dies because it is being logged out does not come back', async () => {
+    device = { session: guest('g1'), guest: STORED_GUEST };
+    await mount();
+    const leaving = deferred<void>();
+    signOut.mockImplementationOnce(() => leaving.promise);
+    let out!: Promise<void>;
+    act(() => void (out = authApi.logout()));
+    mintJwt.mockImplementation(async () => jwtOf('g1', 2));
+    await dies();
+    await act(async () => {
+      leaving.resolve();
+      await out;
+    });
+    await staysSignedOut();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+});
+
+/** Another tab of the browser shares the storage and not the memory. */
+describe('readStoredSession', () => {
+  const read = async () => {
+    let held = false;
+    await act(async () => void (held = await authApi.readStoredSession()));
+    return held;
+  };
+
+  it("uses another tab's session, and clears the cached threads", async () => {
+    const queryClient = new QueryClient();
+    await mount(queryClient);
+    queryClient.setQueryData(['conversations'], [{ id: 'A-thread' }]);
+    device.session = real();
+    expect(await read()).toBe(true);
+    holds('real-session');
+    expect(queryClient.getQueryData(['conversations'])).toBeUndefined();
+  });
+
+  it('nothing stored: still signed out', async () => {
+    await mount();
+    expect(await read()).toBe(false);
+    await staysSignedOut();
+  });
+
+  it('never replaces the session that is held', async () => {
+    device.session = real();
+    await mount();
+    device.session = real({ sessionToken: 'other-tab' });
+    loadSessionMock.mockClear();
+    expect(await read()).toBe(true);
+    expect(loadSessionMock).not.toHaveBeenCalled();
+    expect(authApi.session?.sessionToken).toBe('real-session');
+  });
+
+  it('a log-in that started meanwhile wins', async () => {
+    await mount();
+    const reading = deferred<StoredSession | null>();
+    const minted = deferred<string>();
+    mintJwt.mockImplementationOnce(() => minted.promise);
+    loadSessionMock.mockImplementationOnce(() => reading.promise);
+    let held!: Promise<boolean>;
+    act(() => void (held = authApi.readStoredSession()));
+    let other!: Promise<void>;
+    act(() => void (other = authApi.login('amina@example.com', 'pw')));
+    await act(async () => {
+      reading.resolve(real());
+      expect(await held).toBe(false);
+      minted.resolve('jwt-amina');
+      await other;
+    });
+    holds(AMINA);
   });
 });
 
@@ -284,7 +994,7 @@ describe('refresh on 401 through /token', () => {
     expect(authApi.isGuest).toBe(false);
   });
 
-  it('401 from /token (dead session): signed out, then back to the guest', async () => {
+  it('401 from /token (a real account\'s dead session): signed out, and it stays so', async () => {
     await mountSignedIn();
     mintJwt.mockRejectedValueOnce(new AuthError('Session ended.', 401, 'token'));
 
@@ -294,8 +1004,7 @@ describe('refresh on 401 through /token', () => {
     });
 
     expect(result).toBeNull();
-    expect(clearSessionMock).toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
   });
 
   it.each([
@@ -330,79 +1039,6 @@ function deferred<T>() {
 }
 
 /**
- * Guest provisioning is atomic and single-flight (app architect, #309 review).
- * A new guest's credentials are stored the moment apps/auth creates it, before
- * `/token`, so a failed exchange never orphans it; and concurrent callers
- * share one attempt, so a device never signs up two guests at once.
- */
-describe('guest provisioning: atomic and single-flight', () => {
-  it('sign-up ok, /token 503: the guest is stored, and the retry signs back into it', async () => {
-    const stored: { email: string; password: string }[] = [];
-    saveGuestMock.mockImplementation(async (credentials) => {
-      stored.push(credentials);
-    });
-    loadGuestMock.mockImplementation(async () => stored.at(-1) ?? null);
-    mintJwt.mockRejectedValueOnce(new AuthError('Sign-in is unavailable.', 503, 'token'));
-    await mount();
-
-    // Startup: sign-up succeeded and the guest was stored, /token failed →
-    // signed out; the re-guest retry then signs back into THAT guest.
-    await waitFor(() => expect(authApi.status).toBe('signedIn'));
-    expect(stored).toHaveLength(1);
-    expect(signUp).toHaveBeenCalledTimes(1);
-    expect(signIn).toHaveBeenCalledWith(stored[0]!.email, stored[0]!.password);
-    expect(authApi.isGuest).toBe(true);
-
-    // A later "Continue as guest" reuses it too.
-    await act(async () => {
-      await authApi.loginAsGuest();
-    });
-    expect(signUp).toHaveBeenCalledTimes(1);
-    expect(saveGuestMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('the guest is stored BEFORE the /token exchange starts', async () => {
-    const order: string[] = [];
-    saveGuestMock.mockImplementation(async () => {
-      order.push('save guest');
-    });
-    mintJwt.mockImplementation(async (token: string) => {
-      order.push('token');
-      return `jwt-for-${token}`;
-    });
-    await mount();
-    expect(order).toEqual(['save guest', 'token']);
-  });
-
-  it('concurrent calls on a device with no stored guest sign up ONE guest', async () => {
-    const pendingSignUp = deferred<{ sessionToken: string; firstName: string; lastName: string }>();
-    signUp.mockImplementationOnce(() => pendingSignUp.promise);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AuthProvider>
-          <Probe />
-        </AuthProvider>
-      </QueryClientProvider>,
-    );
-    // Startup's attempt is in flight (sign-up pending); the sheet's
-    // "Continue as guest" and a second caller arrive meanwhile.
-    await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
-    let both!: Promise<unknown>;
-    act(() => {
-      both = Promise.all([authApi.loginAsGuest(), authApi.loginAsGuest()]);
-    });
-    await act(async () => {
-      pendingSignUp.resolve({ sessionToken: 'session-one', firstName: 'Welcome', lastName: 'Guest' });
-      await both;
-    });
-
-    expect(signUp).toHaveBeenCalledTimes(1);
-    expect(saveGuestMock).toHaveBeenCalledTimes(1);
-    expect(authApi.session?.sessionToken).toBe('session-one');
-  });
-});
-
-/**
  * refresh() must not write a result back over a principal change that landed
  * while `/token` was awaited (app architect, #309 review).
  */
@@ -435,7 +1071,7 @@ describe('refresh during a principal change', () => {
       expect(await refreshed).toBeNull();
     });
 
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
     const persisted = saveSessionMock.mock.calls.map(([session]) => session.sessionToken);
     expect(persisted).not.toContain('old-session');
     expect(authApi.session?.accessToken).not.toBe('jwt-for-the-old-session');
@@ -463,6 +1099,26 @@ describe('refresh during a principal change', () => {
       accessToken: 'jwt-for-session-b@example.com',
       isGuest: false,
     });
+  });
+
+  it('a sign-in being saved as the refresh ends: the old session is not saved over it', async () => {
+    await mountSignedIn();
+    const saving = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await saving.promise;
+      device.session = session;
+    });
+    let signedIn!: Promise<void>;
+    act(() => void (signedIn = authApi.login('b@example.com', 'pw')));
+    await settle();
+    let refreshed!: Promise<string | null>;
+    act(() => void (refreshed = handleUnauthorized()));
+    await settle();
+    await act(async () => {
+      saving.resolve();
+      await Promise.all([signedIn, refreshed]);
+    });
+    holds('session-b@example.com');
   });
 
   it('a 401 for the OLD session after a sign-in does not sign the new principal out', async () => {
@@ -529,7 +1185,7 @@ describe('checkSession', () => {
   });
 
   it('a guest is not checked', async () => {
-    await mount();
+    await mountGuest();
     mintJwt.mockClear();
     await act(async () => {
       await authApi.checkSession();
@@ -542,7 +1198,7 @@ describe('checkSession', () => {
  * Account deletion (#306): apps/api deletes the account (and apps/auth's
  * copy) with the JWT; the client then ends the session LOCALLY. The session
  * and JWT are dead, so no sign-out call and no refresh is attempted, and the
- * device returns to its guest.
+ * app stays signed out.
  */
 describe('deleteAccount', () => {
   async function mountReal() {
@@ -553,11 +1209,11 @@ describe('deleteAccount', () => {
       lastName: 'User',
       isGuest: false,
     });
-    loadGuestMock.mockResolvedValue(STORED_GUEST);
+    device.guest = STORED_GUEST;
     await mount();
   }
 
-  it('deletes through apps/api, ends the session locally, and returns to the stored guest', async () => {
+  it('deletes through apps/api, ends the session locally, and stays signed out with the guest kept', async () => {
     await mountReal();
     await act(async () => {
       await authApi.deleteAccount();
@@ -570,9 +1226,8 @@ describe('deleteAccount', () => {
     );
     expect(clearSessionMock).toHaveBeenCalled();
     expect(signOut).not.toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
-    expect(signIn).toHaveBeenLastCalledWith(STORED_GUEST.email, STORED_GUEST.password);
-    expect(clearGuestMock).not.toHaveBeenCalled();
+    await staysSignedOut();
+    expect(device.guest).toEqual(STORED_GUEST);
   });
 
   it('a failed delete keeps the account signed in, untouched', async () => {
@@ -588,7 +1243,7 @@ describe('deleteAccount', () => {
   });
 
   it('a guest cannot delete (no request is made)', async () => {
-    await mount(); // a fresh guest
+    await mountGuest();
     await expect(
       act(async () => {
         await authApi.deleteAccount();
@@ -625,7 +1280,7 @@ describe('deleteAccount', () => {
     expect(clearSessionMock).toHaveBeenCalled();
     expect(mintJwt.mock.calls.filter(([t]) => t === 'real-session')).toHaveLength(1);
     expect(signOut).not.toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
   });
 
   // Security review F3: the JWT lives 15 minutes and is refreshed only when a
@@ -648,8 +1303,7 @@ describe('deleteAccount', () => {
         await authApi.deleteAccount();
       });
       expect(sent).toEqual(['Bearer jwt-for-real-session']);
-      expect(clearSessionMock).toHaveBeenCalled();
-      await waitFor(() => expect(authApi.isGuest).toBe(true));
+      await staysSignedOut();
     } finally {
       vi.unstubAllGlobals();
       setBaseUrl(null);
@@ -770,7 +1424,7 @@ describe('sign-in, sign-up and sign-out', () => {
   });
 
   it('a failed sign-in rejects and leaves the guest session in place', async () => {
-    await mount();
+    await mountGuest();
     const guestSession = authApi.session;
     signIn.mockRejectedValueOnce(new AuthError('Invalid email or password', 401, 'sign-in'));
     await expect(
@@ -781,7 +1435,7 @@ describe('sign-in, sign-up and sign-out', () => {
     expect(authApi.session).toBe(guestSession);
   });
 
-  it('sign-out calls apps/auth with the session token, clears, and returns to the guest', async () => {
+  it('sign-out calls apps/auth with the session token, clears, and stays signed out', async () => {
     await mount();
     await act(async () => {
       await authApi.login('a@example.com', 'pw');
@@ -790,8 +1444,7 @@ describe('sign-in, sign-up and sign-out', () => {
       await authApi.logout();
     });
     expect(signOut).toHaveBeenCalledWith('session-a@example.com');
-    expect(clearSessionMock).toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
   });
 
   it('sign-out still clears locally when apps/auth is unreachable', async () => {
@@ -803,8 +1456,7 @@ describe('sign-in, sign-up and sign-out', () => {
     await act(async () => {
       await authApi.logout();
     });
-    expect(clearSessionMock).toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
   });
 });
 
@@ -814,10 +1466,58 @@ describe('sign-in, sign-up and sign-out', () => {
  * guest → register flow on one device). Without the `queryClient.clear()` in
  * `applySession`, both assertions below fail — the seeded data survives.
  */
+describe('a slow log-out', () => {
+  const AMINA_LOGS_IN = () => authApi.login('amina@example.com', 'password');
+  /** Logs out of the stored account; the answer comes when the test says so. */
+  async function startLogout() {
+    device.session = real();
+    await mount();
+    const answer = deferred<void>();
+    signOut.mockImplementationOnce(() => answer.promise);
+    let done!: Promise<void>;
+    act(() => void (done = authApi.logout()));
+    return () => act(async () => (answer.resolve(), await done));
+  }
+
+  it('a log-in that lands first stays, on screen and in storage', async () => {
+    const answered = await startLogout();
+    await act(AMINA_LOGS_IN);
+    holds(AMINA);
+    await answered();
+    holds(AMINA);
+    expect(authApi.status).toBe('signedIn');
+  });
+
+  it('a log-in still being saved when it answers stays too', async () => {
+    const answered = await startLogout();
+    const save = deferred<void>();
+    saveSessionMock.mockImplementationOnce(async (session) => {
+      await save.promise;
+      device.session = session;
+    });
+    act(() => void AMINA_LOGS_IN());
+    await settle();
+    const out = answered();
+    save.resolve();
+    await out;
+    await settle();
+    holds(AMINA);
+    expect(authApi.status).toBe('signedIn');
+  });
+
+  it('a refresh in that time does not keep the account signed in', async () => {
+    const answered = await startLogout();
+    await act(() => authApi.checkSession());
+    expect(authApi.session?.accessToken).toBe('jwt-for-real-session');
+    await answered();
+    await staysSignedOut();
+  });
+});
+
 describe('AuthProvider clears the query cache on principal transitions', () => {
   it('signing in as a real account wipes the guest cache', async () => {
     const queryClient = new QueryClient();
-    await mount(queryClient); // signed in as guest
+    await mountGuest(queryClient);
 
     queryClient.setQueryData(['conversations'], [{ id: 'A-thread', title: 'A secret' }]);
     expect(queryClient.getQueryData(['conversations'])).toBeTruthy();
@@ -831,7 +1531,7 @@ describe('AuthProvider clears the query cache on principal transitions', () => {
     expect(queryClient.getQueryData(['conversations'])).toBeUndefined();
   });
 
-  it('logging out of a real account wipes the cache and drops back to a guest', async () => {
+  it('logging out of a real account wipes the cache', async () => {
     const queryClient = new QueryClient();
     await mount(queryClient);
 
@@ -846,84 +1546,10 @@ describe('AuthProvider clears the query cache on principal transitions', () => {
       await authApi.logout();
     });
 
-    // logout clears the cache, then the app falls straight back to a guest.
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
-    expect(authApi.status).toBe('signedIn');
+    await staysSignedOut();
     expect(queryClient.getQueryData(['conversations'])).toBeUndefined();
   });
 });
-
-/**
- * Issue #307: a shared thread is public. A visitor with nothing stored who
- * opens one must not have a guest account minted for them by viewing it; the
- * provider holds at `loading` (the share page renders through it) and
- * provisions only once the visitor moves on into the app.
- */
-describe('AuthProvider defers the guest on a public page', () => {
-  function tree(queryClient: QueryClient, deferGuest: boolean) {
-    return (
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider deferGuest={deferGuest}>
-          <Probe />
-        </AuthProvider>
-      </QueryClientProvider>
-    );
-  }
-
-  it('mints no guest while deferred, then provisions once the page is left', async () => {
-    const queryClient = new QueryClient();
-    const { rerender } = render(tree(queryClient, true));
-    await waitFor(() => expect(loadSessionMock).toHaveBeenCalled());
-    await act(async () => {});
-
-    expect(authApi.status).toBe('loading');
-    expect(signUp).not.toHaveBeenCalled();
-
-    rerender(tree(queryClient, false));
-    await waitFor(() => expect(authApi.status).toBe('signedIn'));
-    expect(authApi.isGuest).toBe(true);
-    expect(signUp).toHaveBeenCalledTimes(1);
-  });
-
-  it('still restores a stored session while deferred', async () => {
-    loadSessionMock.mockResolvedValueOnce({
-      accessToken: 'real-access',
-      sessionToken: 'real-session',
-      firstName: 'Real',
-      lastName: 'User',
-      isGuest: false,
-    });
-    const queryClient = new QueryClient();
-    render(tree(queryClient, true));
-    await waitFor(() => expect(authApi.status).toBe('signedIn'));
-    expect(authApi.isGuest).toBe(false);
-    expect(signUp).not.toHaveBeenCalled();
-  });
-
-  it('a session lost on the public page is not replaced by a guest until it is left', async () => {
-    loadSessionMock.mockResolvedValueOnce({
-      accessToken: 'real-access',
-      sessionToken: 'real-session',
-      firstName: 'Real',
-      lastName: 'User',
-      isGuest: false,
-    });
-    const queryClient = new QueryClient();
-    const { rerender } = render(tree(queryClient, true));
-    await waitFor(() => expect(authApi.status).toBe('signedIn'));
-
-    await act(async () => {
-      await authApi.logout();
-    });
-    expect(authApi.status).toBe('signedOut');
-    expect(signUp).not.toHaveBeenCalled();
-
-    rerender(tree(queryClient, false));
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
-    expect(signUp).toHaveBeenCalledTimes(1);
-  });
-});
-
 
 describe("sign-out clears Google's remembered account (#466)", () => {
   async function mountSignedIn() {
@@ -952,8 +1578,7 @@ describe("sign-out clears Google's remembered account (#466)", () => {
     await act(async () => {
       await authApi.logout();
     });
-    expect(clearSessionMock).toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
   });
 
   it('a session that ends with a 401 (refresh) does not call it', async () => {
@@ -962,8 +1587,7 @@ describe("sign-out clears Google's remembered account (#466)", () => {
     await act(async () => {
       await handleUnauthorized();
     });
-    expect(clearSessionMock).toHaveBeenCalled();
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
     expect(clearGoogleAccount).not.toHaveBeenCalled();
   });
 });
@@ -1028,16 +1652,15 @@ describe('the interface language across sign-in and sign-out', () => {
     await act(async () => {
       await authApi.logout();
     });
-    await waitFor(() => expect(authApi.isGuest).toBe(true));
+    await staysSignedOut();
     expect(languageStorage.get(LANGUAGE_KEY)).toBe('ar');
     expect(i18n.language).toBe('ar');
   });
 
-  it('a guest session provisioned at first launch leaves them untouched too', async () => {
+  it('a new guest leaves them untouched too', async () => {
     expect(await saveLanguage('ar')).toBe(true);
     await i18n.changeLanguage('ar');
-    await mount();
-    expect(authApi.isGuest).toBe(true);
+    await mountGuest();
     expect(languageStorage.get(LANGUAGE_KEY)).toBe('ar');
     expect(i18n.language).toBe('ar');
   });

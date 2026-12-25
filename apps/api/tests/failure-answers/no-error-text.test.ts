@@ -76,6 +76,8 @@ describe('the failure texts table', () => {
       getSharedDocuments: 'Failed to get shared documents',
       getPreferences: 'Failed to get preferences',
       updatePreferences: 'Failed to update preferences',
+      getTermsAcceptance: 'Failed to get terms acceptance',
+      recordTermsAcceptance: 'Failed to record terms acceptance',
       submitFeedback: 'Failed to submit feedback',
       internalServerError: 'Internal server error',
       processChatMessage: 'Failed to process chat message',

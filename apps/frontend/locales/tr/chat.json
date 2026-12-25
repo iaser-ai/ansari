@@ -7,6 +7,7 @@
   "latest": "En son",
   "loadFailed": "Bu sohbet yüklenemedi. Bağlantınızı kontrol edin.",
   "loadRetry": "Bu sohbeti yeniden yüklemeyi deneyin",
+  "logInToSee": "Bu sohbeti görmek için giriş yapın",
   "notDelivered": "“{{question}}” iletilemedi. Bağlantınızı kontrol edip yeniden deneyin.",
   "notDeliveredTitle": "Cevap iletilemedi",
   "pageTitle": "{{title}} · Ansari",

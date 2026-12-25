@@ -102,7 +102,7 @@ const strip = ({ method, url, headers, body }: Recorded) => ({ method, url, head
 describe('the requests of a deletion', () => {
   it("with Apple: /token, the revoke with exactly {code, client}, /token, then apps/api's DELETE", async () => {
     const seen = await run('linked');
-    // After the DELETE the device returns to its guest, as today; not part of this.
+    // After the DELETE the device is signed out; not part of this.
     const upToDelete = seen.slice(0, seen.findIndex((r) => r.path === 'DELETE /api/v2/users/me') + 1);
     expect(upToDelete.map((r) => r.path)).toEqual([
       'GET /api/auth/token',

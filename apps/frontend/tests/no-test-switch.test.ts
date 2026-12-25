@@ -42,6 +42,14 @@ const ALLOWED: Record<string, string[]> = {
   // A development bundle lists the interface languages whose translations
   // are still drafts (#499): which languages the selector offers, nothing else.
   'lib/i18n/drafts.ts': ['__DEV__'],
+  // Error reporting (#468): whether errors are reported and under which
+  // labels. No value makes the app fail on purpose.
+  'lib/sentry/config.ts': [
+    'process.env.EXPO_PUBLIC_SENTRY_DSN',
+    'process.env.EXPO_PUBLIC_ENVIRONMENT',
+    'process.env.EXPO_PUBLIC_RELEASE',
+    '__DEV__',
+  ],
 };
 
 /**
@@ -110,7 +118,7 @@ describe('no test switch in the shipped app', () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
-    expect(allowed).toBe(2 + 4 + 2 + 2 + 1);
+    expect(allowed).toBe(2 + 4 + 2 + 2 + 1 + 4);
   });
 });
 

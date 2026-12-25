@@ -28,8 +28,8 @@ export class AccountDeleteNotSentError extends Error {
 }
 
 /**
- * The web has no `localStorage` (a locked-down browser), so a session
- * cannot be saved. Raised by `lib/auth/store.ts`; the sign-in sheet shows it.
+ * The device's storage cannot be used: no `localStorage` (a locked-down
+ * browser), a full one, or a phone's Keychain or Keystore failing. Raised by `lib/auth/store.ts`; the sign-in sheet shows it.
  */
 export class StorageUnavailableError extends Error {
   readonly name = 'StorageUnavailableError';

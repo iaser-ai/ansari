@@ -1,0 +1,20 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: The plan is thorough, but timeout handling, migration-conflict resolution, and mandatory platform validation need concrete correction before implementation.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- The proposed `apiFetch` change only checks whether the caller aborted **after** `handleUnauthorized()` resolves. Since the existing refresh handler can hang and does not accept an abort signal, this cannot satisfy the 10-second limit when refresh never answers. Specify an abort-aware race around refresh and test that the call settles at 10 seconds without retrying.
+- The #524 migration mitigation is incomplete. The repository currently ends at `0010_snapshot.json`, so this plan expects the next generated metadata file to be `0011_snapshot.json`. Another concurrently generated migration can conflict on that metadata even if its SQL tag is `0012`. “Keep both journal entries, then regenerate the snapshot” is not a safe resolution procedure; define the merge order and require the second migration to be rebased/regenerated from the first migration’s metadata.
+- Phase 5 weakens a specification success criterion. The approved spec requires checks on web, iOS, and Android, but the plan permits unavailable rows to be merely documented and explicitly rates Android possibly not being checked before merge. A3 must be a blocking prerequisite for completion, unless the owner formally waives or amends the criterion.
+- Minor: clarify whether the 10-second GET limit covers the entire React Query operation or each retry attempt. The current wording combines a per-request timeout with default retries and does not state the resulting maximum wait.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the codex review (#1649).
+A consultant reviews the tree; it must never write to it. 2 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

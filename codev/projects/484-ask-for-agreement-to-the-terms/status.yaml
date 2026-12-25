@@ -1,0 +1,107 @@
+id: '484'
+title: ask-for-agreement-to-the-terms
+protocol: spir
+phase: verified
+plan_phases:
+  - id: phase_1
+    title: The acceptance record and the terms version
+    status: complete
+  - id: phase_2
+    title: The two acceptance routes
+    status: complete
+  - id: phase_3
+    title: The app's agreement logic
+    status: complete
+  - id: phase_4
+    title: The agreement card over the app
+    status: complete
+  - id: phase_5
+    title: Platform check and docs
+    status: complete
+  - id: phase_6
+    title: The app without an account
+    status: complete
+  - id: phase_7
+    title: Ask, agree, send
+    status: complete
+  - id: phase_8
+    title: Platform check and docs for Amendment 1
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-12-24T08:43:20.198Z'
+    reviewers: 3 of 3 reviewers ran; changes still requested by gemini, codex, claude
+    pr: 537
+    approved_at: '2026-12-24T08:48:01.353Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-24T08:55:38.304Z'
+    reviewers: 3 of 3 reviewers ran; changes still requested by gemini, codex, claude
+    pr: 537
+    approved_at: '2026-12-24T09:01:23.096Z'
+  pr:
+    status: approved
+    requested_at: '2026-12-24T10:42:38.323Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 537
+    approved_at: '2026-12-25T03:53:40.904Z'
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-24T05:07:24.975Z'
+updated_at: '2026-12-25T03:54:26.194Z'
+phase_since: '2026-12-25T03:54:26.194Z'
+context_refreshes:
+  - boundary: enter:plan
+    offered_at: '2026-12-24T05:48:52.429Z'
+    acknowledged_at: '2026-12-24T05:49:37.628Z'
+  - boundary: enter:implement
+    offered_at: '2026-12-24T06:15:49.614Z'
+    acknowledged_at: '2026-12-24T06:16:30.126Z'
+  - boundary: plan-phase:phase_2
+    offered_at: '2026-12-24T06:25:56.502Z'
+    acknowledged_at: '2026-12-24T06:26:43.941Z'
+  - boundary: plan-phase:phase_3
+    offered_at: '2026-12-24T06:30:40.126Z'
+    acknowledged_at: '2026-12-24T06:31:21.525Z'
+  - boundary: plan-phase:phase_4
+    offered_at: '2026-12-24T06:38:05.202Z'
+    acknowledged_at: '2026-12-24T06:38:43.454Z'
+  - boundary: plan-phase:phase_5
+    offered_at: '2026-12-24T06:45:49.323Z'
+    acknowledged_at: '2026-12-24T06:46:27.826Z'
+  - boundary: enter:review
+    offered_at: '2026-12-24T07:15:44.988Z'
+    acknowledged_at: '2026-12-24T07:16:30.370Z'
+  - boundary: plan-phase:phase_6
+    offered_at: '2026-12-24T09:04:18.720Z'
+    acknowledged_at: '2026-12-24T09:05:20.698Z'
+  - boundary: plan-phase:phase_7
+    offered_at: '2026-12-24T09:22:47.264Z'
+    acknowledged_at: '2026-12-24T09:23:29.966Z'
+  - boundary: plan-phase:phase_8
+    offered_at: '2026-12-24T09:41:18.764Z'
+    acknowledged_at: '2026-12-24T09:42:12.156Z'
+pr_history:
+  - phase: review
+    pr_number: 537
+    branch: builder/spir-484
+    created_at: '2026-12-24T07:19:27.483Z'
+pr_ready_for_human: false
+prior_review_rounds:
+  plan: 1
+  review: 1
+  specify: 1
+force_advanced:
+  phase: plan
+  iteration: 1
+  max_iterations: 1
+  rebuttal_file: 484-plan-iter2-rebuttals.md
+  at: '2026-12-24T08:55:38.214Z'
+context:
+  verify_skip_reason: not requested

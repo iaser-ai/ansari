@@ -54,9 +54,11 @@ export const FAILURE_TEXTS = table({
   getSharedContent: 'Failed to get shared content',
   getSharedDocuments: 'Failed to get shared documents',
 
-  // Preferences, feedback and the rest
+  // Preferences, terms, feedback and the rest
   getPreferences: 'Failed to get preferences',
   updatePreferences: 'Failed to update preferences',
+  getTermsAcceptance: 'Failed to get terms acceptance',
+  recordTermsAcceptance: 'Failed to record terms acceptance',
   submitFeedback: 'Failed to submit feedback',
   internalServerError: 'Internal server error',
 

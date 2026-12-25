@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EFFECTIVE_DATE,
   PRIVACY,
+  PRIVACY_EFFECTIVE_DATE,
   TERMS,
   type LegalBlock,
   type LegalDoc,
@@ -11,9 +12,10 @@ import {
 } from '@/constants/legal';
 
 // Legal text is reproduced, not written (#241). The fixtures are the two
-// documents exactly as they were supplied in the issue — with the one
-// change made on instruction at review, the effective date moved from
-// 2026-10-07 to 2026-10-06 — and each page's data is read back into the
+// documents exactly as they were supplied in the issue — with two
+// changes made on instruction: the effective date moved from 2026-10-07
+// to 2026-10-06 at review, and the Privacy Policy's entry on crash
+// reports, with a date of its own (#468) — and each page's data is read back into the
 // same lines and must match them one for one.
 //
 // Two differences are allowed, and both are spelled out here rather than
@@ -72,10 +74,22 @@ describe('legal text is the supplied text, verbatim', () => {
     expect(fixture('terms.md').split(EDITOR_NOTE)).toHaveLength(2);
   });
 
-  it('is in force from 2026-10-06', () => {
+  // The Terms' date is the version a person agrees to: a change to the
+  // Privacy Policy alone must not move it.
+  it('has a date for each document: the Terms 2026-10-06, the Privacy Policy 2026-12-25', () => {
     expect(EFFECTIVE_DATE).toBe('2026-10-06');
+    expect(TERMS.effectiveDate).toBe('2026-10-06');
     expect(fixture('terms.md')).toContain('Effective Date: 2026-10-06');
-    expect(fixture('privacy.md')).toContain('Effective Date: 2026-10-06');
+    expect(PRIVACY_EFFECTIVE_DATE).toBe('2026-12-25');
+    expect(PRIVACY.effectiveDate).toBe('2026-12-25');
+    expect(fixture('privacy.md')).toContain('Effective Date: 2026-12-25');
+  });
+
+  it('says what a crash report holds, under Disclosure of Information (#468)', () => {
+    const entry =
+      '- Crash reports: when the app fails, it sends a technical report to Sentry, the service we use to find and fix faults. The report contains the type of failure, when it happened, where in the app and its code, and the version of the app and of your device or browser. It does not contain your conversations, your name or your email address.';
+    const section = PRIVACY.sections.find((s) => s.heading === 'Disclosure of Information');
+    expect(section?.blocks.flatMap(blockLines)).toContain(entry);
   });
 
   // The comparison is only evidence if it can fail.

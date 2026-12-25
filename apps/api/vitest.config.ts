@@ -1,9 +1,19 @@
 import { defineConfig } from 'vitest/config';
+import { readFileSync } from 'node:fs';
 import path from 'path';
+import { parseEnv } from 'node:util';
+
+// #514: Vitest does not load `.env` into process.env, so a run from a plain
+// shell had none of the variables lib/config.ts requires. The committed dummy
+// env supplies the ones the shell has not set. `test.env` overrides
+// process.env, so a variable the shell did set (even to '') is left out.
+const ciEnv = parseEnv(readFileSync(path.resolve(__dirname, '.env.ci'), 'utf8'));
+const missingEnv = Object.fromEntries(Object.entries(ciEnv).filter(([name]) => process.env[name] === undefined));
 
 export default defineConfig({
   test: {
     environment: 'node',
+    env: missingEnv,
     include: ['**/*.test.ts', '**/*.test.tsx'],
     // The bare 'node_modules' matches only the top level, so a leftover CORS
     // copy (tests/cors/next-server.ts, #449) would collect its linked dependencies.

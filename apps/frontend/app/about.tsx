@@ -14,6 +14,7 @@ import Head from 'expo-router/head';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { fonts } from '@/constants/colors';
@@ -190,6 +191,7 @@ function FeedbackLink({ children }: { children?: React.ReactNode }) {
  * bibliography has always managed it.
  */
 export default function AboutScreen() {
+  const pageEnter = useEntrance(PAGE_ENTER);
   const colors = useColors();
   const t = useT();
   const direction = useInterfaceDirection();
@@ -238,7 +240,7 @@ export default function AboutScreen() {
           ]}
           scrollIndicatorInsets={{ top: desktop ? 0 : barHeight }}
         >
-          <Animated.View entering={PAGE_ENTER}>
+          <Animated.View entering={pageEnter}>
             {/* The title page: the mark, the name, and one line saying
                 what the thing is. Centred, and the only centred type on
                 the page — everything below it is read, not presented. */}

@@ -31,6 +31,7 @@ vi.mock('react-native-reanimated', async () => {
     default: { View, Text },
     FadeIn: chain(),
     ReduceMotion: { System: 'system' },
+    useReducedMotion: () => false,
     Easing: { bezier: () => () => 0 },
     cubicBezier: () => 'ease-out',
     useAnimatedStyle: (fn: () => object) => fn(),
@@ -89,7 +90,6 @@ vi.mock('@/components/Sheet', () => ({
 const auth = vi.hoisted(() => ({
   login: vi.fn(async () => {}),
   register: vi.fn(async () => {}),
-  loginAsGuest: vi.fn(async () => {}),
   submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }));

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnsariWordmark } from '@/components/AnsariWordmark';
 import { PressableScale } from '@/components/PressableScale';
@@ -14,7 +13,7 @@ import { useT } from '@/lib/i18n';
 /**
  * What stands in place of the app (#530): a required update, whose one way
  * on is the store, or maintenance, which closes by itself and can be asked
- * about at once. It brings its own status bar, since the app's is unmounted.
+ * about at once. The status bar is the root layout's, which stays mounted.
  */
 export function BlockingScreen({ kind }: { kind: Blocking }) {
   const colors = useColors();
@@ -45,7 +44,6 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.background }]} testID={`blocking-${kind}`}>
-      <StatusBar style="auto" />
       <ScrollView
         contentContainerStyle={[
           styles.page,

@@ -2,6 +2,18 @@
 # Build context is the REPO ROOT (pnpm workspace needs the root lockfile):
 #   docker build -f apps/frontend/Dockerfile.web .
 
+# --- Upload token check ---
+# With a Sentry DSN the image must be able to upload its source maps (#468).
+# The token is declared here and in the `maps` stage only: an ARG is in the
+# environment of every later RUN of its stage, so the install and the export
+# must never share a stage with it. Railway has no secret mounts for
+# Dockerfile builds.
+FROM node:22-alpine AS token-check
+ARG EXPO_PUBLIC_SENTRY_DSN
+ARG SENTRY_AUTH_TOKEN
+COPY apps/frontend/scripts/check-upload-token.mjs /tmp/check-upload-token.mjs
+RUN node /tmp/check-upload-token.mjs && touch /tmp/token-checked
+
 # --- Build stage ---
 FROM node:22-alpine AS builder
 
@@ -13,7 +25,7 @@ WORKDIR /repo
 # EXPO_PUBLIC_* values are baked into the JS bundle at export time.
 # Railway service variables arrive here as build args. EXPO_PUBLIC_API_URL and
 # EXPO_PUBLIC_AUTH_URL are the app's two REQUIRED variables (lib/api/config.ts);
-# the two web sign-in ids below are optional. The URLs are required in every
+# the other variables below are optional. The URLs are required in every
 # environment (#317): the staging defaults in lib/api/config.ts are for local
 # `expo start`/`expo export` only, and an image must never fall back to them.
 # The guard below fails the build, naming the variable, when either is unset
@@ -31,6 +43,14 @@ ARG EXPO_PUBLIC_AUTH_URL
 # first without the second (tests/web-image.test.ts).
 ARG EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
 ARG EXPO_PUBLIC_APPLE_SERVICES_ID
+# Error reporting (#468), optional: no DSN, no reporting and no upload. With a
+# DSN the guard below also requires EXPO_PUBLIC_ENVIRONMENT.
+ARG EXPO_PUBLIC_SENTRY_DSN
+ARG EXPO_PUBLIC_ENVIRONMENT
+# Copied so the check stage always runs (an unused stage is skipped).
+COPY --from=token-check /tmp/token-checked /tmp/token-checked
+# The install and the export must not see the upload token.
+RUN if [ -n "$SENTRY_AUTH_TOKEN" ]; then echo "SENTRY_AUTH_TOKEN reached the build stage." >&2; exit 1; fi
 # A declared ARG is visible as an env var to RUN steps in this stage, so the
 # args above reach the guard and the export below without re-exporting via ENV.
 COPY apps/frontend/scripts/check-web-env.mjs /tmp/check-web-env.mjs
@@ -50,13 +70,28 @@ COPY apps/frontend apps/frontend
 
 ENV EXPO_NO_TELEMETRY=1
 
-RUN pnpm --filter ansari-frontend run build:web
+# The commit, for the release name. Below the install on purpose: it changes
+# on every deploy, and an ARG is part of the cache key of each later RUN.
+ARG EXPO_PUBLIC_RELEASE
+RUN pnpm --filter ansari-frontend run build:web --source-maps external
+RUN node apps/frontend/scripts/web-source-maps.mjs prepare apps/frontend/dist
+
+# --- Source map stage ---
+# Uploads the maps when there is a DSN, then deletes them, DSN or not.
+FROM builder AS maps
+ARG EXPO_PUBLIC_SENTRY_DSN
+ARG SENTRY_AUTH_TOKEN
+# Self-hosters only; unset, the committed organization, project and address.
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
+ARG SENTRY_URL
+RUN node apps/frontend/scripts/web-source-maps.mjs upload apps/frontend/dist
 
 # --- Serve stage ---
 FROM caddy:2-alpine
 
 COPY apps/frontend/Caddyfile /etc/caddy/Caddyfile
-COPY --from=builder /repo/apps/frontend/dist /usr/share/caddy
+COPY --from=maps /repo/apps/frontend/dist /usr/share/caddy
 
 # Railway provides PORT; the Caddyfile falls back to 8080 locally.
 EXPOSE 8080

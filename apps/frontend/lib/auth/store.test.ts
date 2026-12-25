@@ -9,6 +9,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(),
 }));
 
+import { StorageUnavailableError } from '@/lib/auth/errors';
 import {
   clearSession,
   loadSession,
@@ -57,7 +58,8 @@ describe('saveSession — web storage failures are loud', () => {
       getItem: () => null,
       removeItem: () => {},
     };
-    await expect(saveSession(session)).rejects.toThrow(/quota/i);
+    // The fixed storage error, never the platform's own text.
+    await expect(saveSession(session)).rejects.toThrow(new StorageUnavailableError());
   });
 
   it('(c) resolves and persists when localStorage works', async () => {

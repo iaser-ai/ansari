@@ -208,7 +208,8 @@ jobs:
   # Repo-wide source scans (issue #458: apps/repo-scans). Rules over the whole
   # tracked tree, or over every app and package: no RAILWAY_* read in code, the
   # removed leaderboard variable named nowhere current, no image or video under
-  # codev/ over 300 KiB or over 2 MiB in all (#507). No other job reaches
+  # codev/ over 300 KiB or over 2 MiB in all (#507), the terms' version, date
+  # and text in agreement (#484). No other job reaches
   # the package, since nothing depends on it. Its `test` task is `cache: false`
   # (apps/repo-scans/turbo.json), so it always runs against the tree as it is.
   # The suite needs no env and no secrets; it asks git for the tracked files,
@@ -304,8 +305,17 @@ jobs:
       # means "both apps", so this enforces that rather than merely claiming it.
       # expo export already runs in Dockerfile.web at deploy time, so this moves
       # an existing failure mode earlier rather than inventing a new one.
+      # The source maps are for the next step, and stay on the runner. Turbo
+      # hashes arguments after `--`, so a cached export without maps is no hit.
+      # The arguments go to every build task in the filter: the first package
+      # under packages/ that gets a build script will receive them too.
       - name: Build
-        run: pnpm exec turbo run build --filter ansari-frontend...
+        run: pnpm exec turbo run build --filter ansari-frontend... -- --source-maps external
+
+      # Session replay, the feedback widget and web vitals must stay out of the
+      # site (#468). Reads the export on disk only; no maps is a failure.
+      - name: Check what is in the web bundle
+        run: node apps/frontend/scripts/check-web-bundle.mjs apps/frontend/dist
 
   gitleaks:
     name: gitleaks (secret scan)

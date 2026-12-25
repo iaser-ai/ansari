@@ -45,6 +45,7 @@ import {
   rubberband,
 } from '@/constants/motion';
 import { tapHaptic } from '@/lib/haptics';
+import { useTermsCovered } from '@/lib/termsCover';
 import { RADIUS, rounded, roundedTop } from '@/constants/radius';
 
 /**
@@ -85,7 +86,7 @@ const RADIUS_RESTING = RADIUS.xl;
 const RADIUS_FREE = RADIUS.xxl;
 
 export function Sheet({
-  open,
+  open: asked,
   onClose,
   onExited,
   onDismissed,
@@ -96,6 +97,7 @@ export function Sheet({
   accessibilityLabel,
   accessibilityViewIsModal,
   fitToShell = false,
+  aboveCover = false,
 }: {
   /** Whether the sheet should be on screen. */
   open: boolean;
@@ -127,7 +129,19 @@ export function Sheet({
    * that holds fields; a no-op on native.
    */
   fitToShell?: boolean;
+  /** Present even while the agreement step covers the app (#484). */
+  aboveCover?: boolean;
 }) {
+  // While the app is covered its sheets do not present, and one that is up
+  // closes through its own `onClose`: its store is cleared with it, so it does
+  // not come back once the cover has gone.
+  const blocked = useTermsCovered() && !aboveCover;
+  const open = asked && !blocked;
+  useEffect(() => {
+    if (asked && blocked) onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, blocked]);
+
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();

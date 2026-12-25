@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath } from '@/lib/public-paths';
+import { isPublicPath, isTermsStepFreePath } from '@/lib/public-paths';
 
 describe('isPublicPath', () => {
   it('matches a shared thread, the two reset pages and account deletion', () => {
@@ -13,5 +13,31 @@ describe('isPublicPath', () => {
     for (const path of ['/', '/chat/x', '/share', '/delete-account-x', '/reset-password-x', '/forgot', '/login', '/about']) {
       expect(isPublicPath(path)).toBe(false);
     }
+  });
+});
+
+describe('isTermsStepFreePath (#484)', () => {
+  it('matches every public page, the terms and the Privacy Policy', () => {
+    for (const path of [
+      '/share/d4757c81-660b-47f1-b178-095492dc2920',
+      '/forgot-password',
+      '/reset-password',
+      '/delete-account',
+      '/terms',
+      '/privacy',
+    ]) {
+      expect(isTermsStepFreePath(path)).toBe(true);
+    }
+  });
+
+  it('matches nothing else (near-misses included)', () => {
+    for (const path of ['/', '/chat/x', '/about', '/login', '/terms-x', '/privacy/x', '/share']) {
+      expect(isTermsStepFreePath(path)).toBe(false);
+    }
+  });
+
+  it('the terms and the Privacy Policy are not public pages: they show the rail and the account corner', () => {
+    expect(isPublicPath('/terms')).toBe(false);
+    expect(isPublicPath('/privacy')).toBe(false);
   });
 });

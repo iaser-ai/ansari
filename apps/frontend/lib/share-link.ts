@@ -1,8 +1,7 @@
 /**
  * A shared thread (`/share/<id>`, the path apps/api hands out in
  * `share_url`) is the one page that needs no identity: it is read without
- * a bearer, renders while the session is still being restored, and must
- * not provision a guest for a visitor who only came to read it.
+ * a bearer, and renders while the session is still being restored.
  *
  * The route is enough on a cold start from a tapped link: expo-router
  * builds its first state from the launch URL (synchronously on iOS; on

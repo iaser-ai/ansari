@@ -1,6 +1,6 @@
 # Ansari Privacy Policy
 
-Effective Date: 2026-10-06
+Effective Date: 2026-12-25
 
 This Privacy Policy describes how Ansari collects, uses, and discloses your information.
 
@@ -31,6 +31,7 @@ We will not disclose your information to any third party except in the following
 - Anonymized examples for presentation and research purposes.
 - Additional web services: we may derive requests to other web services for retrieval augmentation (e.g. for Qur'an or Hadith search).
 - Safety resources: Ansari may display crisis helpline information or other safety resources during a session. If this involves a request to an external helpline directory, only a country code is transmitted. No user identifiers or conversation content are shared.
+- Crash reports: when the app fails, it sends a technical report to Sentry, the service we use to find and fix faults. The report contains the type of failure, when it happened, where in the app and its code, and the version of the app and of your device or browser. It does not contain your conversations, your name or your email address.
 
 ## What We Do Not Do
 
