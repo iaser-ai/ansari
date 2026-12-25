@@ -286,9 +286,13 @@ describe('stored messages read back in the order they were sent', () => {
 
   it.each(ROUTES)('$name: the same with every write in one millisecond', async ({ send, sent }) => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+    const now = Date.parse('2026-12-01T10:00:00.000Z');
+    vi.setSystemTime(now);
     expect((await send()).status).toBe(200);
     await expectSendOrder(sent);
+    // Every row, the answer included, takes its time from the request's clock, not the database's.
+    const times = (await storedThread()).map((row) => row.createdAt!.getTime());
+    expect(times).toEqual(Array.from({ length: sent.length + 1 }, (_, i) => now + i));
   });
 });
 
