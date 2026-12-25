@@ -1,0 +1,15 @@
+id: '30'
+title: extend-executor-pattern-to-sha
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T06:01:19.939Z'
+updated_at: '2026-12-25T06:01:19.990Z'
+phase_since: '2026-12-25T06:01:19.990Z'
