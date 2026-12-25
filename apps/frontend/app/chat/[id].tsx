@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Head from 'expo-router/head';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -198,6 +198,7 @@ export default function ChatScreen() {
   const colors = useColors();
   const t = useT();
   const screenLandmark = useScreenLandmark();
+  const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   // Without a session nothing here is read, sent or shown (#484): a
@@ -504,8 +505,11 @@ export default function ChatScreen() {
   // Send the question in the address, exactly once, and only if the conversation
   // is still empty: at once when home let it through, else through the gate.
   // Marked before that wait, so a refetch meanwhile does not begin a second one.
+  // Only while this is the screen on show: it stays mounted under a pushed one,
+  // and its question then waits for the reader to come back.
   useEffect(() => {
     if (
+      focused &&
       !autoSent.current &&
       carried &&
       !signedOut &&
@@ -517,7 +521,7 @@ export default function ChatScreen() {
       else void askAgain(carried, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carried, signedOut, conversationQuery.data]);
+  }, [focused, carried, signedOut, conversationQuery.data]);
 
   // Arriving from the home screen the question is already in hand, so it
   // goes on the paper at once — no spinner standing in for it. The pure
