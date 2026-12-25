@@ -225,6 +225,15 @@ export function threadContentTop(
     : safeAreaTop + CHROME_TOP + CHROME_BUTTON + CHROME_CLEARANCE;
 }
 
+/** Air between the update notice and what it stands off: the sides, a bar. */
+export const NOTICE_INSET = 12;
+
+/** Where a phone's update notice stands: just under what the page has at its top (`phoneTopOf`). */
+export function noticeTop(pageTop: 'bar' | 'disc' | 'bare', safeAreaTop: number): number {
+  if (pageTop === 'bar') return headerBarHeight(false, safeAreaTop) + NOTICE_INSET;
+  return pageTop === 'bare' ? safeAreaTop + CHROME_TOP : threadContentTop(false, safeAreaTop);
+}
+
 /**
  * Padding below the composer, on both screens, with the keyboard away.
  *
