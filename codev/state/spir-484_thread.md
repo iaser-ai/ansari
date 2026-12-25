@@ -320,3 +320,16 @@ the conversation is being made. Suite 2078 of 2078.
 
 Left to #535: `refresh()`, a dead session and a log-out writing to shared storage without looking; the moment
 between the read and the save; a limit on making a conversation; what a dropped guest leaves behind.
+
+## A question sent from a conversation nobody is looking at
+
+A screen under a pushed one stays mounted. A conversation opened with a question in its address, and then left for
+About, sent that question from there once the reader signed in or its read landed (reproduced in Chrome, three
+ways). The effect now also asks whether its screen is focused, for a question home let through as well, so it waits
+for the reader to come back, and sends once. A test router that calls every screen focused could not have shown
+this: `SignedOut.test.tsx`'s now knows which screen is on show, and keeps each screen's own parameters.
+
+From security's read: home carried the account in one ref for all the conversations being made. It now travels with
+each one. Each rule was removed in turn and a test failed. Suite 2083 of 2083; the walks were run again.
+
+The owner's word is that the terms table is on staging (main-20, 2026-12-25 03:25 UTC).
