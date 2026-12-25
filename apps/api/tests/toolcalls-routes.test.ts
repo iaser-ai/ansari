@@ -11,7 +11,7 @@ import { NextRequest } from 'next/server';
  *    NO assistant row, ONE tool_call_orphans row with the records and reason;
  *  - the next turn's history replay is unaffected by orphan rows;
  *  - the SSE wire output of the chat route is byte-identical for a given event
- *    sequence (no record data crosses the stream);
+ *    sequence (of a record, only its `status` crosses the stream, #109);
  *  - mcp-complete's facilitator-error contract (500 + facilitator message) is
  *    unchanged across the throw→return refactor.
  */

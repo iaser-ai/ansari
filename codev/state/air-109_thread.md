@@ -31,3 +31,10 @@ the raw-text route, which sends no tool frames; WhatsApp uses `/v2/chat/complete
 message order sometimes comes back wrong. Seen on develop's copy of the file too (2 of 15
 runs). Likely cause, not proven: two messages stored in the same millisecond, so the order
 falls to the random id. Left running.
+
+## PR review (#563)
+
+Gemini, Codex and Claude all approved. Applied from their notes: `resultCount` is counted
+from the stored record too, not only `status`; the `degraded` wording in `arch.md` no longer
+contradicts itself; a stale test comment. Nothing in `apps/frontend` displays `resultCount`
+today: it is stored in the trace but never read.

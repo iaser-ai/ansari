@@ -346,24 +346,20 @@ function buildToolResultRecord(
 }
 
 /**
- * The wire-facing `tool_result` event for one requested call (issue #109). `status` is
- * read off the persisted record, so the frame and the stored outcome cannot disagree;
- * nothing else of the record crosses the stream. `resultCount` counts the citable
+ * The wire-facing `tool_result` event for one requested call (issue #109). `status` and
+ * `resultCount` are read off the persisted record, so the frame and the stored outcome
+ * cannot disagree; nothing else of the record crosses the stream. `resultCount` counts the citable
  * documents only: a notice ("no results", "temporarily unavailable", "limit reached",
  * "unknown tool") is a document to the model but not a result. `status: 'ok'` with a
  * count of 0 is therefore a search that ran and found nothing.
  */
-function toolResultEvent(
-  call: GeminiToolCall,
-  result: ToolResult,
-  record: ToolResultRecord
-): FacilitatorStreamEvent {
+function toolResultEvent(call: GeminiToolCall, record: ToolResultRecord): FacilitatorStreamEvent {
   return {
     type: 'tool_result',
     data: JSON.stringify({
       tool: call.name,
       query: call.args.query,
-      resultCount: citabilityOf(result).filter((c) => c.enabled).length,
+      resultCount: (record.citations ?? []).filter((c) => c.enabled).length,
       status: record.status,
     }),
   };
@@ -1032,7 +1028,7 @@ export async function* runFacilitator(
             citations: citabilityOf(skipped),
           };
           recordToolResult(skippedRecord);
-          yield toolResultEvent(tc, skipped, skippedRecord);
+          yield toolResultEvent(tc, skippedRecord);
           responseParts.push({
             functionResponse: {
               name: tc.name,
@@ -1049,7 +1045,7 @@ export async function* runFacilitator(
         const geminiResponse = formatToolResultForGemini(tc.name, result);
         const record = buildToolResultRecord(toolId, geminiResponse, outcome, result, durationMs);
         recordToolResult(record);
-        yield toolResultEvent(tc, result, record);
+        yield toolResultEvent(tc, record);
 
         responseParts.push({
           functionResponse: {
