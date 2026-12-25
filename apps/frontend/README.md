@@ -40,7 +40,8 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
 - **Sign-in is at `apps/auth`** (`lib/auth/api.ts`, spec 300): sign-in,
   sign-up and sign-out go to `EXPO_PUBLIC_AUTH_URL`, and the session token
   they return is exchanged at `/api/auth/token` for the JWT `apps/api`
-  accepts. One bearer transport on web, iOS and Android, no cookies
+  accepts. The sign-in started last wins, and a log-out signs out at the tap
+  (#535, see "Auth & token storage"). One bearer transport on web, iOS and Android, no cookies
   (`credentials: 'omit'` on every request); the JWT is attached only to
   `apps/api` requests. A 401 from `apps/api` mints a new JWT from the session
   (single-flight); only a 401 from `/token` signs the device out.
@@ -222,12 +223,22 @@ real account comes in. Tokens are held in `expo-secure-store` on native and
 the request is sent again only if the fresh token belongs to the account it was
 first sent from (`lib/api/http.ts`, `lib/api/streaming.ts`). If
 that finds the session dead, a guest is signed back in to, once, and its
-conversation stays on the page meanwhile; a real account is signed out. Every
-save and clear of the session goes through one queue, so a guest that arrives
-late never overwrites a log-in. The guest's email + password persist across
+conversation stays on the page meanwhile; a real account is signed out.
+
+The sign-in a person started last wins (#535): a late answer to an earlier one is
+not applied, and its session is ended at `apps/auth`. `session-storage.ts` is the
+only file that reads or writes the stored session. It does so one step at a time,
+gives a step up after 15 seconds, and looks first at whose session is stored: only
+a person's own sign-in replaces somebody else's. The tabs of a browser share a lock for that, and a session
+ended in one tab signs out the others that hold it (`session-notice.ts`). A
+log-out waits for neither the server nor the storage. Never make a request inside
+a step of that queue.
+
+The guest's email + password persist across
 log-out (`store.ts`), so a device keeps one guest account. See
 `lib/auth/context.tsx`, `lib/auth/useGuestSession.ts` (the guest) and
-`lib/auth/context.test.tsx`, which covers both.
+`lib/auth/context.test.tsx`, which covers both; `last-started.test.tsx` has each
+way of signing in against each later one, and `tabs.test.tsx` two tabs.
 
 ## Source + SHA
 

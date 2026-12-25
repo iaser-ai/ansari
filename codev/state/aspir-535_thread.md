@@ -34,3 +34,5 @@
   4. The service stopped: signed out about 40 ms after the tap, also after a reload.
   5. The sign-out held, the tab closed, then let go: it completes and the session is gone. The same when its CORS preflight was the part held.
 - The same script on an export of the code before this work: 14 of its checks fail, across cases 1, 2, 3 and 5. Case 4 passes there too, since a stopped service refused at once; it is the late one that kept the person waiting, about six seconds.
+- Safari: not run so far. It takes commands from a script only with "Allow remote automation" on in its Developer settings, which is the owner's to turn on. Asked through the architect; the work goes on meanwhile. If it stays off, the two-tab cases in Safari join the list to try on staging, and the pull request says so.
+- Documentation: `arch.md` has a paragraph on the session in the app, and its parts on the agreement step, Google and Apple, and deletion say what is true now. The app's README and `lessons-learned.md` follow, and the two maps of the always-on files point to them.
