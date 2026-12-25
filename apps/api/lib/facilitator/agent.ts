@@ -25,6 +25,7 @@ import { config } from '../config';
 import { createToolMap, getGeminiToolDescriptions } from '../tools';
 import { citabilityOf, type ToolResult } from '../tools/types';
 import { unavailableResult, reportDegradedTool, toolLabel } from '../tools/resilience';
+import { citableResultCount } from '@/db/schema/messages';
 import type {
   ContentBlock,
   ModelProvenance,
@@ -343,6 +344,26 @@ function buildToolResultRecord(
   if (detail?.attempts !== undefined) record.attempts = detail.attempts;
   if (detail?.status !== undefined) record.http_status = detail.status;
   return record;
+}
+
+/**
+ * The wire-facing `tool_result` event for one requested call (issue #109). `status` and
+ * `resultCount` are read off the persisted record, so the frame and the stored outcome
+ * cannot disagree; nothing else of the record crosses the stream. `resultCount` counts the citable
+ * documents only: a notice ("no results", "temporarily unavailable", "limit reached",
+ * "unknown tool") is a document to the model but not a result. `status: 'ok'` with a
+ * count of 0 is therefore a search that ran and found nothing.
+ */
+function toolResultEvent(call: GeminiToolCall, record: ToolResultRecord): FacilitatorStreamEvent {
+  return {
+    type: 'tool_result',
+    data: JSON.stringify({
+      tool: call.name,
+      query: call.args.query,
+      resultCount: citableResultCount(record),
+      status: record.status,
+    }),
+  };
 }
 
 /** Token usage of one request, summed across every model call of its tool loop. */
@@ -989,10 +1010,6 @@ export async function* runFacilitator(
         }
 
         if (shortCircuitTrigger) {
-          yield {
-            type: 'tool_result',
-            data: JSON.stringify({ tool: tc.name, query: tc.args.query, resultCount: 0 }),
-          };
           const skipped: ToolResult = {
             content: 'Skipped: request time budget reached before this tool was called.',
             documents: [],
@@ -1001,7 +1018,7 @@ export async function* runFacilitator(
           // Never executed, recorded anyway (spec 73): a skipped call belongs in the
           // reliability denominator, distinguishable by status + which trigger skipped it.
           const skippedId = recordToolUse(tc.name, tc.args);
-          recordToolResult({
+          const skippedRecord: ToolResultRecord = {
             type: 'tool_result',
             tool_use_id: skippedId,
             content: skippedResponse,
@@ -1010,7 +1027,9 @@ export async function* runFacilitator(
             skip_trigger: shortCircuitTrigger,
             // No documents were produced, so none are citable (spec 168).
             citations: citabilityOf(skipped),
-          });
+          };
+          recordToolResult(skippedRecord);
+          yield toolResultEvent(tc, skippedRecord);
           responseParts.push({
             functionResponse: {
               name: tc.name,
@@ -1025,16 +1044,9 @@ export async function* runFacilitator(
         const { result, outcome } = await processToolCall(tc.name, tc.args, tracker, toolId);
         const durationMs = Date.now() - dispatchedAt;
         const geminiResponse = formatToolResultForGemini(tc.name, result);
-        recordToolResult(buildToolResultRecord(toolId, geminiResponse, outcome, result, durationMs));
-
-        yield {
-          type: 'tool_result',
-          data: JSON.stringify({
-            tool: tc.name,
-            query: tc.args.query,
-            resultCount: result.documents.length,
-          }),
-        };
+        const record = buildToolResultRecord(toolId, geminiResponse, outcome, result, durationMs);
+        recordToolResult(record);
+        yield toolResultEvent(tc, record);
 
         responseParts.push({
           functionResponse: {
