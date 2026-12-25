@@ -218,7 +218,9 @@ for the device's storage and never for the network. With no stored session the
 app is signed out, and a stored guest is signed back in to in the background (see
 "Current state" above); the sign-in sheet (`components/AuthSheet.tsx`) is how a
 real account comes in. Tokens are held in `expo-secure-store` on native and
-`localStorage` on web; a 401 mid-request triggers one single-flight refresh. If
+`localStorage` on web; a 401 mid-request triggers one single-flight refresh, and
+the request is sent again only if the fresh token belongs to the account it was
+first sent from (`lib/api/http.ts`, `lib/api/streaming.ts`). If
 that finds the session dead, a guest is signed back in to, once, and its
 conversation stays on the page meanwhile; a real account is signed out. Every
 save and clear of the session goes through one queue, so a guest that arrives
