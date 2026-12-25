@@ -16,6 +16,10 @@
  *     with an empty host, and would slip past the pair check.)
  *   - A production api host and the production auth host only come as a
  *     pair: one without the other fails, showing both values.
+ *   - Error reporting (#468) is optional. With EXPO_PUBLIC_SENTRY_DSN set, it
+ *     must be a DSN, EXPO_PUBLIC_ENVIRONMENT must be one of the three names,
+ *     and `production` must go with a production api host, both ways. The app
+ *     itself would only stay silent on a wrong value (`lib/sentry/config.ts`).
  *
  * Plain Node, no dependencies: the image installs with
  * `--filter ansari-frontend`, so root devDependencies are absent.
@@ -32,6 +36,10 @@ export const PRODUCTION_AUTH_HOST = 'auth.askansari.ai';
  */
 export const STAGING_API_HOST = 'api-staging.askansari.ai';
 
+/** The rules of `lib/sentry/config.ts`; a test keeps the two equal. */
+const ENVIRONMENTS = ['development', 'staging', 'production'];
+const DSN = /^(?:https:\/\/[A-Za-z0-9]+@[A-Za-z0-9.-]+|http:\/\/[A-Za-z0-9]+@(?:localhost|127\.0\.0\.1))(?::\d+)?(?:\/[A-Za-z0-9._-]+)*\/\d+$/;
+
 const REQUIRED = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_AUTH_URL'];
 
 /** The URL's hostname, or null unless it is an http(s) URL with a host. */
@@ -44,6 +52,30 @@ function hostOf(value) {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   return url.hostname || null;
+}
+
+/** The problems with the error reporting variables; none without a DSN. */
+function reportingProblems(env, apiIsProd) {
+  const dsn = env.EXPO_PUBLIC_SENTRY_DSN?.trim();
+  if (!dsn) return [];
+  const errors = [];
+  // The value is not shown: a secret pasted into the wrong field would be.
+  if (!DSN.test(dsn)) errors.push('EXPO_PUBLIC_SENTRY_DSN is not a Sentry DSN (https://<key>@<host>/<project>).');
+  const environment = env.EXPO_PUBLIC_ENVIRONMENT?.trim() ?? '';
+  if (!ENVIRONMENTS.includes(environment)) {
+    errors.push(
+      `EXPO_PUBLIC_ENVIRONMENT must be one of ${ENVIRONMENTS.join(', ')} when EXPO_PUBLIC_SENTRY_DSN is set; ` +
+        `it is ${JSON.stringify(environment)}.`,
+    );
+  } else if ((environment === 'production') !== apiIsProd) {
+    errors.push(
+      `EXPO_PUBLIC_ENVIRONMENT and EXPO_PUBLIC_API_URL name different environments: "production" and a ` +
+        `production api host (${PRODUCTION_API_HOSTS.join(', ')}) must be set together.\n` +
+        `  EXPO_PUBLIC_ENVIRONMENT=${environment}\n` +
+        `  EXPO_PUBLIC_API_URL=${env.EXPO_PUBLIC_API_URL.trim()}`,
+    );
+  }
+  return errors;
 }
 
 /**
@@ -84,7 +116,7 @@ export function checkWebEnv(env) {
         `  EXPO_PUBLIC_AUTH_URL=${auth}`,
     );
   }
-  return errors;
+  return [...errors, ...reportingProblems(env, apiIsProd)];
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

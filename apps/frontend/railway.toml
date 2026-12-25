@@ -20,6 +20,19 @@
 # EXPO_PUBLIC_API_V2_URL, no such guard; neither variable below is needed on it.
 #   EXPO_PUBLIC_API_URL   https://api.askansari.ai   (staging: https://api-staging.askansari.ai)
 #   EXPO_PUBLIC_AUTH_URL  https://auth.askansari.ai  (staging: https://auth-staging.askansari.ai)
+#
+# Error reporting (#468), optional: without the DSN the site reports nothing and
+# the build uploads nothing. With it, the next two are required and the build
+# fails without them. SENTRY_AUTH_TOKEN is the only secret here: an organization
+# token made for this service and used nowhere else. The build declares it in two
+# small stages, never in the one that installs packages or exports the site.
+#   EXPO_PUBLIC_SENTRY_DSN   the DSN of the Sentry project ansari-app (public: it ships in the bundle)
+#   EXPO_PUBLIC_ENVIRONMENT  production              (staging: staging)
+#   SENTRY_AUTH_TOKEN        secret; uploads the source maps
+#   EXPO_PUBLIC_RELEASE      optional: a reference to the platform's commit variable,
+#                            for the release name
+#   SENTRY_ORG, SENTRY_PROJECT, SENTRY_URL  self-hosters only; unset, the values in
+#                            scripts/web-source-maps.mjs
 
 [build]
 builder = "dockerfile"

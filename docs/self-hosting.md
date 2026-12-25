@@ -50,7 +50,7 @@ calling its account endpoints with the user's own JWT.
 | `DATABASE_URL` | Postgres connection string |
 | `KALEMAT_API_KEY` | Non-empty required — see caveat above |
 | `USUL_API_TOKEN` | Non-empty required — see caveat above |
-| `ENVIRONMENT` | The deployment label (#314 Amendment 3): `development`, `staging` or `production`, the same vocabulary as `apps/auth`, named after the legacy frontend's `EXPO_PUBLIC_ENVIRONMENT` (apps/frontend has no such variable). It is the Sentry environment. **No default** (owner, 2026-11-12): local and CI processes set `development` (the `.env.example` and `.env.ci` files do). When `NODE_ENV=production` it must be `staging` or `production`: a production boot without it, or labelled `development`, fails the boot check. `NODE_ENV` keeps its own jobs (test detection, production hardening) |
+| `ENVIRONMENT` | The deployment label (#314 Amendment 3): `development`, `staging` or `production`, the same vocabulary as `apps/auth` and as `apps/frontend`'s `EXPO_PUBLIC_ENVIRONMENT` (below). It is the Sentry environment. **No default** (owner, 2026-11-12): local and CI processes set `development` (the `.env.example` and `.env.ci` files do). When `NODE_ENV=production` it must be `staging` or `production`: a production boot without it, or labelled `development`, fails the boot check. `NODE_ENV` keeps its own jobs (test detection, production hardening) |
 
 ### Auth service (`apps/auth`; required when `NODE_ENV=production`)
 
@@ -186,6 +186,30 @@ Trimmed; a blank value counts as unset. There is no default for any of them.
 
 Setting up the Google and Apple accounts these come from, and the release order, are in
 [`docs/social-sign-in-runbook.md`](social-sign-in-runbook.md).
+
+### The app's error reporting (`apps/frontend`, optional, #468)
+
+On the web, the app can report its own failures to Sentry: unhandled errors, unhandled
+rejections, and errors caught by its `ErrorBoundary`. **Without a DSN it reports nothing, and
+the web image uploads nothing and needs none of the variables below.** A report holds an
+error's type, code and call sites, the page as a pattern (`/chat/[id]`) and the release; never
+a message, an address, a person or a token. The iOS and Android apps do not report yet (#534).
+
+These are build arguments of the web image (`Dockerfile.web`), so a change needs a new build.
+
+| Variable | Notes |
+|----------|-------|
+| `EXPO_PUBLIC_SENTRY_DSN` | Turns reporting on. The project's DSN; public, it ships in the bundle |
+| `EXPO_PUBLIC_ENVIRONMENT` | Required with a DSN: `development`, `staging` or `production`. `production` goes with a production API host, and only with one |
+| `SENTRY_AUTH_TOKEN` | Required with a DSN, and a secret: uploads the source maps, without which the reports are unreadable. An organization token made for this service and used nowhere else; the host's build cache can keep a build argument |
+| `EXPO_PUBLIC_RELEASE` | Optional: the commit, for the release name `ansari-web@<version>+<commit>`. Point it at your platform's commit variable |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Read only by the image build, so they are not in `turbo.json`. Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-app`, in `scripts/web-source-maps.mjs`), and your upload is refused |
+
+With a DSN, the image build fails when a required value is missing or malformed, when the
+environment and the API host disagree, and when Sentry refuses the upload. The source maps are
+deleted from the image after the upload, with or without a DSN. In Sentry, turn on *Prevent
+Storing of IP Addresses* for the project: the app asks Sentry not to infer one, but any server
+sees the address that connects to it.
 
 ### Provisioning admins
 

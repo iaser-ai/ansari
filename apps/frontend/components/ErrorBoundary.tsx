@@ -1,5 +1,6 @@
 import React, { Component, ComponentType, PropsWithChildren } from 'react';
 import { ErrorFallback, ErrorFallbackProps } from '@/components/ErrorFallback';
+import { reportCaught } from '@/lib/sentry/report';
 
 export type ErrorBoundaryProps = PropsWithChildren<{
   FallbackComponent?: ComponentType<ErrorFallbackProps>;
@@ -29,6 +30,8 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: { componentStack: string }): void {
+    // Here, not through `onError`: every boundary reports, whoever mounts it (#468).
+    reportCaught(error);
     if (typeof this.props.onError === 'function') {
       this.props.onError(error, info.componentStack);
     }

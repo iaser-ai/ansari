@@ -720,6 +720,43 @@ never reads it; do not drop it. While the previous frontend runs nobody is asked
 recorded. When the release returns, those who had agreed are not asked again. An account deleted
 in the meantime still takes its rows with it, because the database does the cascade.
 
+## The web error reporting release (#468)
+
+The web app reports its own failures to Sentry. **No migration and no server change**, and the
+iOS and Android `fingerprint` runtime versions do not change. Without a DSN the site builds and
+runs as before, so the merge alone turns nothing on. The variables are in `docs/self-hosting.md`
+("The app's error reporting").
+
+**The order, once per environment** (staging first):
+
+1. In the Sentry project **`ansari-app`** (the new app's own; `ansari-frontend` is the legacy app's),
+   turn on **Prevent Storing of IP Addresses** (Settings → Security & Privacy), before any build
+   carries the DSN.
+2. Make an **organization token for this web service only**, used nowhere else.
+3. On the web service set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
+   `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
+   `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
+4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
+
+**The check on staging.** No trigger ships in the app. In the browser's console, a built-in
+function that the app calls is replaced by one that throws, for that tab only, so the error starts
+inside the shipped bundle and its stack shows whether the source maps work. Open the site on a
+wide window, so the rail with *About* is showing. **Reload before each line**, paste it, then
+click *About*:
+
+```js
+Event.prototype.stopPropagation = () => { throw new TypeError('468 staging check') }  // unhandled error
+history.pushState = () => { throw new RangeError('468 staging check') }               // unhandled rejection
+String.prototype.matchAll = () => { throw new SyntaxError('468 staging check') }      // ErrorBoundary: the error screen shows
+```
+
+In `ansari-app`, within a minute or so: three events, a `TypeError`, a `RangeError` and a `SyntaxError`,
+with environment `staging`, release `ansari-web@…`, the tag `route` as a pattern (`/`), and stack
+frames that name source files and lines rather than `index-….js`. The words "468 staging check"
+are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
+
+**Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

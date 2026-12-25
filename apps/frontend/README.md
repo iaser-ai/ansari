@@ -105,8 +105,8 @@ run it through turbo, or run `pnpm gen:types` first from this directory.
 `lib/api/config.ts` defaults the API and auth base URLs to staging
 (`https://api-staging.askansari.ai`, `https://auth-staging.askansari.ai`);
 override them together with `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_AUTH_URL`
-in `.env.local` (see `.env.local.example`). Those are the app's only
-environment variables. Since SDK 58 (#428), a development bundle
+in `.env.local` (see `.env.local.example`, which also lists the optional
+sign-in ids and error reporting). Since SDK 58 (#428), a development bundle
 (`expo start`) reads the `.env*` files at runtime and lets them win over
 variables set in the shell, even with `EXPO_NO_DOTENV=1`: to point a dev
 build somewhere else, edit `.env.local` rather than prefixing the command.
@@ -306,8 +306,34 @@ at its guard (`scripts/check-web-env.mjs`) when either is unset or when only one
 names production (the staging defaults serve local builds only); changing
 either requires a redeploy. The image also takes two optional sign-in ids,
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID` (#466), and
-never the two iOS-only ones. Its Caddyfile answers `/auth/apple`, Apple's return
+never the two iOS-only ones, and the error reporting variables (below). Its Caddyfile answers `/auth/apple`, Apple's return
 URL, with a fixed page that only closes itself.
+
+## Error reporting (web, #468)
+
+`lib/sentry/` sends three kinds of failure to Sentry: unhandled errors, unhandled
+rejections, and what `ErrorBoundary` catches. It is off without
+`EXPO_PUBLIC_SENTRY_DSN` and in `expo start`. The variables are in
+`docs/self-hosting.md` ("The app's error reporting"), the design in
+`codev/resources/arch.md` ("Error reporting (apps/frontend)"). iOS and Android
+follow in #534.
+
+**What may leave** is an allowlist, `lib/sentry/scrub.ts`: the event is rebuilt
+from named fields, and an error's message is never one of them. To see an
+error's own words, reproduce it; do not add a field. A new screen needs its
+pattern in `lib/sentry/route.ts` (a test says so).
+
+**The check in a real browser.** Run it by hand after a change to `lib/sentry/`,
+`metro.config.js`, the Sentry packages or Expo; CI does not run it:
+
+```bash
+node scripts/check-sentry-web.mjs   # needs Chrome and Node 22.18+; about ten seconds on a warm Metro cache
+```
+
+It exports the app as the image does, drives Chrome, and reads the bytes a local
+collector received: each failure once, nothing planted in the errors, addresses
+or headers among them, stack frames that the source map resolves, and nothing at
+all without a DSN. It also holds the size of the SDK's file.
 
 ## Layout
 
@@ -322,6 +348,7 @@ apps/frontend/
   lib/                       design helpers (ambientNight, hijri, haptics, toast, ...)
   lib/api/                   the apps/api adapter (imported from screens as @/lib/api)
   lib/auth/                  token store, session context, auth API, guest accounts
+  lib/sentry/                error reporting on the web: listeners, scrub, transport
   lib/askGate.ts             the one question that waits for an account and its agreement
   lib/chat-reconcile.ts,     the PIR #65 streaming reconciler, wired into
   lib/chat-trace.ts          app/chat/[id].tsx
