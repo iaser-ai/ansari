@@ -1,4 +1,5 @@
-import { it, expect, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 /**
@@ -11,8 +12,8 @@ import { NextRequest } from 'next/server';
  *
  *   pnpm vitest run --reporter=default --config scripts/vitest.bench.config.ts bench-share-get
  *
- * Runs on pglite, or on a real server when BENCH_POSTGRES_URL is set. That must
- * name a throwaway, EMPTY database: the tables are created in it and left there.
+ * Runs on pglite, or on a real server when POSTGRES_TEST_URL is set, in a
+ * database of its own that is dropped at the end.
  */
 
 const h = vi.hoisted(() => ({ db: null as unknown }));
@@ -51,15 +52,24 @@ const SETUP = [
   `INSERT INTO threads (id, user_id, name) VALUES ('${THREAD_ID}', '${USER_ID}', 'bench')`,
 ];
 
-function connect() {
-  const url = process.env.BENCH_POSTGRES_URL;
-  if (url) {
-    const pool = new Pool({ connectionString: url });
+async function connect() {
+  const serverUrl = process.env.POSTGRES_TEST_URL;
+  if (serverUrl) {
+    const database = `bench_share_get_${randomUUID().replaceAll('-', '')}`;
+    const server = new Pool({ connectionString: serverUrl, max: 1 });
+    await server.query(`CREATE DATABASE ${database}`);
+    const url = new URL(serverUrl);
+    url.pathname = `/${database}`;
+    const pool = new Pool({ connectionString: url.toString() });
     return {
       engine: 'postgres',
       db: drizzlePg(pool, { schema }),
       query: async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows,
-      close: () => pool.end(),
+      close: async () => {
+        await pool.end();
+        await server.query(`DROP DATABASE IF EXISTS ${database}`);
+        await server.end();
+      },
     };
   }
   const client = new PGlite();
@@ -72,8 +82,15 @@ function connect() {
   };
 }
 
+let connection: Awaited<ReturnType<typeof connect>> | undefined;
+// Also after a failed run, so no database is left on the server.
+afterAll(async () => {
+  await connection?.close();
+});
+
 it('share GET with and without the documents copied into its snapshot', async () => {
-  const { engine, db, query, close } = connect();
+  connection = await connect();
+  const { engine, db, query } = connection;
   h.db = db;
   for (const statement of SETUP) await query(statement);
   await seedBenchThread(THREAD_ID);
@@ -156,5 +173,4 @@ it('share GET with and without the documents copied into its snapshot', async ()
     ).toFixed(3),
   };
   console.log(`BENCH ${JSON.stringify(report, null, 2)}`);
-  await close();
 });

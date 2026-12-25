@@ -20,6 +20,9 @@ export async function findShareById(id: string, exec: Executor = db): Promise<Sh
  * REPEATABLE READ because the default level gives each statement its own view:
  * a message or rename committed between the reads would then be mixed into a
  * share that matches no moment of the thread.
+ *
+ * Always opens its own transaction and takes no `exec`: never call it inside
+ * another one, because a savepoint cannot be given an isolation level.
  */
 export async function createThreadSnapshot(
   threadId: string,

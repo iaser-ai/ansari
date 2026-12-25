@@ -16,6 +16,7 @@ vi.mock('@/lib/db/index', () => ({
   get db() {
     return h.db;
   },
+  closeDb: async () => {},
 }));
 // Runs the other connection's writes right after the snapshot's first read.
 vi.mock('@/lib/db/threads', async (original) => {

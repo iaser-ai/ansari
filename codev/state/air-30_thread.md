@@ -49,3 +49,11 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
   versions: the insert's foreign key check fails with 40001 (serialization failure) here and 23503 (foreign key
   violation) on develop. Either way no share is left and both share routes answer the same fixed 500; the next
   request gets 404. Only the SQLSTATE in the error report differs.
+
+## Last review items (2026-12-25T06:18Z)
+- `createThreadSnapshot`'s doc now says it must not be called inside another transaction.
+- The share GET benchmark makes and drops a database of its own, so it can be re-run, and it takes
+  `POSTGRES_TEST_URL` like the integration tests.
+- Re-runs after that change, on a quieter machine: handler median 1.39 and 1.48 ms with documents, 0.40 and
+  0.45 ms without, on PostgreSQL 18; 1.42 against 0.39 ms on pglite. The difference is about +1.0 ms, so the
+  honest summary of all runs is +1.0 to +1.1 ms on PostgreSQL: at the "sub-millisecond" line, not clearly past it.
