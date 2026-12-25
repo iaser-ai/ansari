@@ -54,7 +54,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-25T03:54:26.194Z'
+updated_at: '2026-12-25T04:18:50.133Z'
 phase_since: '2026-12-25T03:54:26.194Z'
 context_refreshes:
   - boundary: enter:plan
@@ -92,6 +92,10 @@ pr_history:
     pr_number: 537
     branch: builder/spir-484
     created_at: '2026-12-24T07:19:27.483Z'
+  - phase: verified
+    pr_number: 545
+    branch: builder/spir-484-frontend-url
+    created_at: '2026-12-25T04:18:50.079Z'
 pr_ready_for_human: false
 prior_review_rounds:
   plan: 1
