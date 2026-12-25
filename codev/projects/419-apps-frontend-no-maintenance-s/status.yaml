@@ -1,26 +1,29 @@
 id: '419'
 title: apps-frontend-no-maintenance-s
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: app_check_on_web
     title: The web app asks app-check and shows the maintenance screen
-    status: in_progress
+    status: complete
   - id: web_server_page
     title: The web server answers 503 with a static page
     status: skipped
     skip_reason: 'dropped by the owner, app-21: only the API''s switch reaches the web'
     skipped_at: '2026-12-25T21:04:20.250Z'
-current_plan_phase: app_check_on_web
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:30.000Z'
-updated_at: '2026-12-25T21:22:26.776Z'
-phase_since: '2026-12-25T07:40:57.600Z'
+updated_at: '2026-12-25T21:22:30.551Z'
+phase_since: '2026-12-25T21:22:30.551Z'
+context_refreshes:
+  - boundary: enter:review
+    offered_at: '2026-12-25T21:22:30.502Z'
