@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: session_storage
     title: 'Session storage: whole records, guarded writes, a limit and a lock'
-    status: in_progress
+    status: complete
   - id: last_started_wins
     title: The attempt started last wins, and a log-out always ends
-    status: pending
+    status: in_progress
   - id: tabs
     title: A log-out reaches the other tabs
     status: pending
@@ -24,16 +24,19 @@ plan_phases:
   - id: trial_and_docs
     title: Two real tabs of the built app, and the documentation
     status: pending
-current_plan_phase: session_storage
+current_plan_phase: last_started_wins
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T08:02:56.957Z'
-phase_since: '2026-12-25T07:46:39.159Z'
+updated_at: '2026-12-25T08:03:32.449Z'
+phase_since: '2026-12-25T08:03:32.449Z'
+context_refreshes:
+  - boundary: plan-phase:last_started_wins
+    offered_at: '2026-12-25T08:03:32.402Z'
