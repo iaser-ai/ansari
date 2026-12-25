@@ -25,3 +25,13 @@ also reads more: every tracked source file of every app, where it used to miss `
 commit; with an explicit release, that one and not the commit. mcp's container check passes with
 its release arriving under Railway's name. The new tests fail with the two Dockerfiles reverted.
 Staging is still to be proven after the merge, by the architect.
+
+**Checks.** Porch's test check failed twice for reasons outside the change, then passed. First,
+`NODE_ENV=test` had leaked from the shell that ran it: mcp's packaging test then fails every time,
+because the card is built with React's development bundle. Do not export the `.env.ci` files before
+`porch done`; the check loads them itself. Second, 20 tests of `apps/auth/tests/client-ip.test.ts`
+got an answer (`not found`) that apps/auth does not send. It passed three times alone and in the
+next full run. Likely another local process on the same port: the test server listens on every
+address, and the requests go to 127.0.0.1. Not proven.
+
+Merged develop at `e8b4d0d3` before opening the PR.
