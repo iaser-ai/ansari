@@ -96,6 +96,9 @@ export function upload(dist, env) {
     });
   }
   for (const path of serverFiles(dist)) if (path.endsWith('.map')) rmSync(path);
+  // A map elsewhere (a browser map, say) was neither prepared nor uploaded, and would be served.
+  const left = readdirSync(dist, { recursive: true }).map(String).filter((name) => name.endsWith('.map') && !/^cache[\\/]/.test(name));
+  if (left.length > 0) throw new Error(`${left.length} source map(s) left outside server/, such as ${left[0]}.`);
   return dsn ? 'uploaded the source maps, and deleted them' : 'no SENTRY_DSN: deleted the source maps without an upload';
 }
 

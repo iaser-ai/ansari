@@ -274,7 +274,10 @@ Any host that runs a Next.js server works (`pnpm build` && `pnpm start` from
 `apps/api/`), as does any Docker host via `apps/api/Dockerfile` (build from the
 repo root: `docker build -f apps/api/Dockerfile .` — the image builds with the
 committed dummy `apps/api/.env.ci`; real environment variables are injected at
-runtime).
+runtime). If you set `SENTRY_DSN` at runtime, also pass `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`,
+`SENTRY_ORG` and `SENTRY_PROJECT` (and `SENTRY_URL` if it is not sentry.io) as build arguments:
+without them the build uploads no source maps, and the stack traces name bundled files.
+Build arguments stay in the build host's cache, so keep that host private.
 
 The production instance runs on **Railway**: a dockerfile build from
 `apps/api/Dockerfile`, healthcheck on `/api/health`, restart on failure.

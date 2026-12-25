@@ -30,8 +30,7 @@ function write(path: string, text: string) {
 const read = (path: string) => readFileSync(join(dist, path), 'utf8');
 const maps = () => readdirSync(dist, { recursive: true }).filter((name) => String(name).endsWith('.map'));
 
-beforeEach(() => {
-  dist = mkdtempSync(join(tmpdir(), 'api-source-maps-'));
+function build() {
   write(MANIFEST, 'globalThis.__RSC_MANIFEST={};');
   SCRIPTS.forEach((path, i) => {
     const name = path.split('/').at(-1);
@@ -41,6 +40,11 @@ beforeEach(() => {
       JSON.stringify({ version: 3, file: name, sources: [`webpack://ansari-api/lib/s${i}.ts`], sourcesContent: ['x'], names: [], mappings: 'AAAA' })
     );
   });
+}
+
+beforeEach(() => {
+  dist = mkdtempSync(join(tmpdir(), 'api-source-maps-'));
+  build();
 });
 
 afterEach(async () => {
@@ -164,6 +168,18 @@ describe('source-maps.mjs upload', () => {
     const { status, output } = await run('upload');
     expect(status).toBe(1);
     expect(output).toContain('its map has no debug id');
+  });
+
+  it('fails when a map is left outside the server files, the build cache aside', async () => {
+    write('cache/webpack/x.js.map', '{}');
+    await prepared();
+    expect((await run('upload')).status).toBe(0);
+    write('static/chunks/page.js.map', '{}');
+    build();
+    await prepared();
+    const { status, output } = await run('upload');
+    expect(status).toBe(1);
+    expect(output).toMatch(/1 source map\(s\) left outside server\/, such as static.chunks.page\.js\.map/);
   });
 
   it('without a DSN sends nothing, token or not, and still deletes the maps', async () => {
