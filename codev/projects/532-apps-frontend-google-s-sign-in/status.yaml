@@ -1,7 +1,7 @@
 id: '532'
 title: apps-frontend-google-s-sign-in
 protocol: pir
-phase: review
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -23,8 +23,8 @@ iteration: 1
 build_complete: true
 history: []
 started_at: '2026-12-24T05:22:22.517Z'
-updated_at: '2026-12-25T02:35:47.620Z'
-phase_since: '2026-12-24T18:54:29.988Z'
+updated_at: '2026-12-25T02:35:49.299Z'
+phase_since: '2026-12-25T02:35:49.299Z'
 pr_history:
   - phase: review
     pr_number: 541
