@@ -105,8 +105,8 @@ No review ran per implementation phase, which is the protocol's default. Every a
 - **Concern**: the kept address has no reset → **Addressed**, as above
 - **Concern**: the README should say that only automatic asks are spaced → **Addressed**
 - **Concern**: going back under the screen does not change the address bar → **N/A**: intended, noted here
-- **Concern**: a comment in `apps/api/tests/cutover-docs.test.ts` is out of date for staging → **N/A**: outside this project's
-  files, named under Follow-up Items
+- **Concern**: a comment in `apps/api/tests/cutover-docs.test.ts` is out of date for staging → **Addressed**, with
+  its owner's wording
 
 ### Review Phase (Round 2)
 
@@ -197,6 +197,5 @@ No flaky tests encountered.
 
 ## Follow-up Items
 
-- A comment in `apps/api/tests/cutover-docs.test.ts` says that the API's flag does nothing for web. It means legacy web.
 - A page served by the web server would cover an API or database that is already down. Dropped for now; the spec keeps two
   findings for whoever builds it.
