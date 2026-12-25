@@ -29,27 +29,36 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 5. A beaten attempt ends quietly: its promise resolves, and nothing is shown. An attempt that failed for its own reason still rejects.
 6. If the last attempt started fails, an earlier one it beat does not come back. Whoever was signed in stays so.
 7. The automatic resume of a stored guest takes no number, and never wins over an attempt a person started (`guestCheck`, unchanged).
-8. With nothing else started, a session still lands after the sheet is closed, as #466 decided. A late success from a closed card does not close a card opened since.
+8. **A log-out always finishes for the session it was started for**, even when a later sign-in has started: that session is signed out and cleared if it is still held. It never touches another session. So a later sign-in that fails leaves the device signed out, not signed in to a session the server has ended.
+9. The order is by start inside one tab. Across tabs there is no common order of starts: storage keeps what was saved last.
+10. `readStoredSession` takes no number (it already gives way to one started since). Neither does a deletion or a session found dead: those are held to the session they are about.
+11. With nothing else started, a session still lands after the sheet is closed, as #466 decided. A late success from a closed card does not close a card opened since.
 
 ### 2. Saving and applying are one step
 
 1. The check, the save and the change on screen happen in one step of `inOrder`, for every way of signing in. No network request runs inside a step.
-2. A refreshed JWT is used, and saved, only if the session held is still the one it was refreshed for. If it cannot be saved it is still used in memory: the stored copy is the same session with an older JWT.
-3. A log-out, an ended session and a deleted account sign the screen out even when the storage cannot be cleared. This tab then never picks that stored session up again; a restart could, and apps/auth refuses it if the sign-out reached the server.
+2. A refreshed JWT is used, and saved, only if the session held is still the one it was refreshed for. If it cannot be saved it is still used in memory.
+3. A log-out, an ended session and a deleted account sign the screen out at once. Clearing storage follows as its own step, and the screen does not wait for it.
+4. If that clearing fails, this tab treats the stored session as absent from then on: it is not picked up again, by a question or by a guest, and the next sign-in or guest may replace it.
+5. **A record is whole or it is nothing.** The three stored parts are checked against each other when read. Parts of two sessions read as "no session", never as a session. Records saved before this change have no check and are read as today.
 
 ### 3. Storage that does not answer
 
 **The rule: a step is given up 15 seconds after it starts, and the queue goes on.**
 
-- The caller gets the existing storage error. A sign-in is not applied; a log-out signs the screen out all the same.
-- A given-up step starts no further write.
-- A write already begun cannot be cancelled. When it completes late, one more step puts storage right: it saves the session held, or, with nobody signed in, clears what the late write left.
+- The caller gets the existing storage error. A sign-in is not applied.
+- A given-up step starts no further write, other than the one below.
+- A write already begun cannot be cancelled. Once it settles, by completing or by failing, one step puts storage right: it saves the session held, or, with nobody signed in, clears what the late write left. The same holds for a step given up between its save and its undo.
+- Putting right is tried once for each given-up write and never leads to another, so it cannot loop. If it fails too, the tab treats that session as absent (2.4), and a restart finds whatever the storage kept.
+- The read before a write is part of the step. If it fails, a sign-in ends in the storage error and writes nothing. A log-out clears all the same, since only a phone's read can fail and a phone's storage has no other tab.
 - 15 seconds, because a guest's own 10-second wait must end first (a case #484 tests).
-- At launch, storage that does not answer opens the app signed out after the limit, as storage that cannot be read does today. Nothing is cleared.
+- At launch the session and the guest are read in one step, so the limit covers both. Storage that does not answer opens the app signed out after it, as storage that cannot be read does today. Nothing is cleared.
 
 ### 4. Limits on requests
 
 - **Posting a provider's token: 60 seconds in all**, on the web and on phones: the post, `/token` and the save together. At the limit the promise rejects with the existing "couldn't reach" text, which frees the sheet, and the requests are aborted. The abort is final: an answer, or a save that completes, after it is never applied.
+- These limits run side by side and the first to pass decides: a save that hangs shows the storage error after its 15 seconds, without waiting for the 60.
+- Email log-in and sign-up get no new limit on their requests. They are not asked for here, and Close always frees the sheet.
 - **Log-out: the app stops waiting after 5 seconds** and signs the device out. The sign-out request is not aborted: it is left to finish by itself (`keepalive` on the web), and its answer is ignored. Its token lives only in the request already sent.
 - **Where a log-out does not hold:** if the request never reaches the server and the storage cannot be cleared either, the session is still stored and still valid. The person sees the app signed out, and signed in again after a restart.
 
@@ -61,7 +70,7 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 2. A **log-out**, an **ended session** and a **deletion** clear storage only if the stored session is the one that ended. This tab is signed out either way.
 3. A **sign-in** a person makes replaces whatever is stored: it is the newest choice in this browser. Other tabs keep the session they hold until they are reloaded.
 4. A guest never replaces a stored session (#484). A guest whose own session died takes a stored session only if it belongs to the same account; otherwise the tab stays signed out until its user asks something.
-5. **Reading the stored session never clears it.** An empty or partial read answers "none" and removes nothing. The one exception is the upgrade from the old sign-in: when the old refresh token is present and there is no apps/auth session, the old pair is deleted, as today.
+5. **Reading the stored session never clears it.** An empty or partial read answers "none" and removes nothing. The one exception is the upgrade from the old sign-in: when the old refresh token is present and there is no apps/auth session, the session's four keys are deleted, as today. Any other leftover part stays, unread, until the next save or log-out.
 6. Reading and writing are one step across tabs, by a lock shared between them (Web Locks).
 7. **A log-out reaches the other tabs.** When a session is logged out, deleted or found dead in one tab, that tab leaves a notice in the browser's storage, naming the session by a hash and never by its token. A tab that holds that same session signs itself out, on hearing the notice or on coming back to the front. A tab that holds any other session does nothing.
    - A notice only ever signs out. No tab takes a session on, or changes account, because of what another tab stored.
@@ -79,20 +88,25 @@ So a tab may hold a session that differs from the stored one, but only because a
 2. Every `apiFetch` request carries the token read when it was made, by value, and its one retry after a 401 carries the refreshed token that was checked.
 3. These name their account: reading and recording the agreement, creating a conversation, sending a question. The deletion of an account carries the JWT minted for it, by value.
 4. A token whose account cannot be read matches nothing but the identical token, by value.
-5. Creating a conversation takes an abort signal. This builds on what home already has (`stillAsked`, and its takeover listener from #530). Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
+   A retry after a 401 stays as strict as today: never when either token cannot be read. With nobody signed in, a request that names an account is not sent.
+5. **A deletion belongs to the account that confirmed it**, from the tap to the end, Apple's part and a retry included. If another session is held by then, nothing is disconnected or deleted.
+6. A request that is not sent shows what its failure shows today: the question goes back to the composer (a new conversation), the thread offers to send it again (a follow-up), the card says it was not recorded (an agreement), the page says the session has ended (a deletion).
+7. Creating a conversation takes an abort signal. This builds on what home already has (`stillAsked`, and its takeover listener from #530). Home aborts it when a log-out starts, when the account changes, and when the update or maintenance screen takes over. The question goes back to the composer as today. A conversation the server had already made stays there, empty.
 
 ### 7. The session layer knows no screen
 
-`auth-bridge` gains one notice, "who is signed in is changing": `leaving` when a log-out starts, `changed` when a different session or nobody is put in place. The gate subscribes and drops its waiting question on `leaving`. Nothing under `lib/auth/` imports `lib/askGate`.
+`auth-bridge` gains one notice, "who is signed in is changing": `leaving` when a log-out starts, `changed` when a different session or nobody is put in place. The gate drops its waiting question on `leaving`; home cancels a conversation being made on either. Nothing under `lib/auth/` imports `lib/askGate`.
 
 ### 8. What a dropped sign-in leaves behind
 
 | What | On the device | On the server |
 |---|---|---|
-| A person's beaten attempt | nothing | its session is **revoked** by a sign-out, best effort: a failure is ignored and the session then expires |
-| An attempt aborted before its session was known | nothing | **only forgotten**: the session, if one was made, expires |
+| A person's attempt whose session is known and is not applied: beaten, over the 60 seconds, `/token` failed, or the save failed | nothing | its session is **revoked** by a sign-out, best effort: a failure is ignored |
+| An attempt given up before its session was known | nothing | **only forgotten**: the session, if one was made, expires |
 | A dropped guest's session | nothing | **only forgotten**: it expires. It is not revoked, because one sign-up may be shared by two taps, and the second may still be using it |
 | A dropped guest's credentials and account | **kept** as the device's one guest, and used the next time a guest is needed. Deleted only when apps/auth refuses them, as today | the account stays, and is that same guest |
+
+A session at apps/auth expires after 30 days; that is the most a forgotten one lives.
 
 The credentials are kept because they are the only way back to that account. They hold nothing until the guest asks a question.
 
@@ -114,8 +128,14 @@ A phone has one copy of the app and so no tabs.
 - [ ] The same with a log-out between two sign-ins.
 - [ ] A stored guest being signed back in never wins over any of them.
 - [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that does not change who a restart would sign in.
-- [ ] A log-out whose request never settles signs the device out after 5 seconds.
-- [ ] A provider post, `/token` or save that never settles frees the sheet at 60 seconds, and a later answer is not applied.
+- [ ] A log-out whose request never settles signs the screen out after 5 seconds, also behind a stuck step.
+- [ ] A provider post or `/token` that never settles frees the sheet at 60 seconds, a save that never settles at its 15, and nothing that answers later is applied.
+- [ ] A log-out followed by a sign-in that fails ends signed out.
+- [ ] A log-out whose clearing fails or hangs signs the screen out, and no later question or guest brings that session back in this tab.
+- [ ] Stored parts of two sessions never read as a session.
+- [ ] A guest whose session died does not take on another account's stored session.
+- [ ] A late success from a closed card does not close a card opened since.
+- [ ] A deletion confirmed for one account never deletes, or disconnects, another.
 - [ ] Two tabs over one storage: a log-out, a refresh and an ended session in one do not change what the other holds or what is stored, unless it was the same session.
 - [ ] Two tabs holding the same session: a log-out in one signs the other out, also when storage holds a third session by then. A tab holding another session is untouched, and no tab ever takes a session on from a notice.
 - [ ] The sign-out request is not aborted at the limit.
@@ -124,7 +144,8 @@ A phone has one copy of the app and so no tabs.
 - [ ] A test fails if `lib/auth/` comes to import the gate.
 - [ ] An empty or partial read of storage removes nothing.
 - [ ] A beaten attempt's session is signed out at apps/auth; the winner's never is.
-- [ ] Each race is tested against the real storage module, and tabs as two copies of the app. Each such test has been seen to fail on the code before this change.
+- [ ] Each race is tested against the real storage module, and tabs as two copies of the app. Each test of a fault named here has been seen to fail on the code before this change; the cases that already held are marked as such.
+- [ ] Before the merge, the built app has been tried in two real tabs of one browser.
 - [ ] #484's guest cases and #532's sheet cases pass unedited.
 
 ## Constraints
@@ -168,7 +189,8 @@ Clearer in principle, but it rewrites the guest's part, which must keep its test
 5. Two tabs as two copies of the app over one `localStorage` and one lock, with and without the lock.
 6. A request naming account A while B is held is not sent; a 401 retry carries the checked token.
 7. A log-out drops the waiting question through the notice.
-8. **On staging after the merge:** email log-in, log-out, a returning guest, Google and Apple, and two tabs.
+8. **Before the merge, by the builder:** the built app in two real tabs.
+9. **On staging after the merge:** email log-in, log-out, a returning guest, Google and Apple, and two tabs.
 
 ## Risks and Mitigation
 
