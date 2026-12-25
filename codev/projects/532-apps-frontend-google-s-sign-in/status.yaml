@@ -14,19 +14,20 @@ gates:
     requested_at: '2026-12-24T18:54:12.660Z'
     approved_at: '2026-12-24T18:54:29.764Z'
   pr:
-    status: pending
+    status: approved
     requested_at: '2026-12-24T19:03:50.923Z'
     reviewers: 3 of 3 reviewers ran
     pr: 541
+    approved_at: '2026-12-25T02:35:47.536Z'
 iteration: 1
 build_complete: true
 history: []
 started_at: '2026-12-24T05:22:22.517Z'
-updated_at: '2026-12-24T19:03:50.988Z'
+updated_at: '2026-12-25T02:35:47.620Z'
 phase_since: '2026-12-24T18:54:29.988Z'
 pr_history:
   - phase: review
     pr_number: 541
     branch: builder/pir-532
     created_at: '2026-12-24T18:56:11.074Z'
-pr_ready_for_human: true
+pr_ready_for_human: false
