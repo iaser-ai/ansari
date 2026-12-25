@@ -40,3 +40,12 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
   that ignores `tx` fails the pglite test.
 - Vitest 5 may hide `console.log` from a passing test, so the benchmarks printed nothing until run with
   `--reporter=default`. Their headers now say so.
+
+## Architect's review of PR 561 (2026-12-25T06:13Z), two changes
+- **Ownership fails closed.** `findThreadById` drops its owner condition when `userId` is falsy, so the first
+  version would have shared anyone's thread for an empty user id. No route passes one, but develop refused it.
+  The explicit `thread.userId !== userId` check is back; the empty and undefined cases failed before the fix.
+- **Thread deleted from another connection mid-snapshot.** Measured on PostgreSQL 18, same scenario on both
+  versions: the insert's foreign key check fails with 40001 (serialization failure) here and 23503 (foreign key
+  violation) on develop. Either way no share is left and both share routes answer the same fixed 500; the next
+  request gets 404. Only the SQLSTATE in the error report differs.

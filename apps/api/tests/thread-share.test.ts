@@ -130,6 +130,17 @@ describe('POST /api/v2/threads/[id]/share', () => {
   });
 });
 
+describe('ownership fails closed', () => {
+  // findThreadById drops its owner condition when the user id is falsy.
+  it.each([['empty', ''], ['undefined', undefined as unknown as string], ["another user's", OTHER_USER_ID]])(
+    'an %s user id gets no share',
+    async (_name, userId) => {
+      expect(await createThreadSnapshot(THREAD_ID, userId)).toBeUndefined();
+      expect(await shareRows()).toBe(0);
+    }
+  );
+});
+
 describe('the snapshot is one transaction', () => {
   it('reads and writes only through its transaction, never the module-level db', async () => {
     const real = h.db as ReturnType<typeof drizzle>;

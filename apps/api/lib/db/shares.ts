@@ -36,7 +36,8 @@ async function copyThreadIntoShare(
   tx: Executor
 ): Promise<Share | undefined> {
   const thread = await findThreadById(threadId, userId, tx);
-  if (!thread) return undefined;
+  // Compared here too: findThreadById drops its owner condition when userId is falsy.
+  if (!thread || thread.userId !== userId) return undefined;
 
   // Not findMessagesByThread, which selects raw_payload: explicit projection of ONLY the snapshot's fields.
   // tool_calls / raw_payload are internal columns that must never enter a
