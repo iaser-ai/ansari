@@ -27,3 +27,5 @@
 - The three GitHub links became one, to `https://github.com/iaser-ai/ansari`, on the project's name. "backend" and
   "frontend" stay as plain words, so no sentence changes in any language. One commit of its own, to drop if the owner
   meant otherwise.
+- Fourth run of porch's checks passed, so the PR opens with the flaky tests named. Issue 558 still goes first.
+- The GitHub link seen in the web export in Chrome, English and Arabic: one link in the sentence, opening the repository.
