@@ -24,11 +24,12 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 
 1. A log-in, a sign-up, a provider sign-in and a log-out each take the next number of `attempts` when they start. There is no second counter.
 2. A result is applied only if its number is still the latest. This is asked after the sign-in answer (before `/token`), again inside the storage step before saving, and again after the save.
-3. An attempt beaten during its own save is undone in the same step: storage goes back to what it held when the step began. So a losing session is never applied and never left saved. It can be in storage for the length of that one step; an app killed in that moment would restore it.
-4. A beaten attempt ends quietly: its promise resolves, and nothing is shown. An attempt that failed for its own reason still rejects.
-5. If the last attempt started fails, an earlier one it beat does not come back. Whoever was signed in stays so.
-6. The automatic resume of a stored guest takes no number, and never wins over an attempt a person started (`guestCheck`, unchanged).
-7. With nothing else started, a session still lands after the sheet is closed, as #466 decided. A late success from a closed card does not close a card opened since.
+3. An attempt beaten during its own save is undone in the same step: storage goes back to what it held when the step began. So a losing session is never applied, and is never what storage holds once its step has ended.
+4. A beaten attempt that a person started has its new session ended at apps/auth, once and without waiting (section 8).
+5. A beaten attempt ends quietly: its promise resolves, and nothing is shown. An attempt that failed for its own reason still rejects.
+6. If the last attempt started fails, an earlier one it beat does not come back. Whoever was signed in stays so.
+7. The automatic resume of a stored guest takes no number, and never wins over an attempt a person started (`guestCheck`, unchanged).
+8. With nothing else started, a session still lands after the sheet is closed, as #466 decided. A late success from a closed card does not close a card opened since.
 
 ### 2. Saving and applying are one step
 
@@ -59,9 +60,10 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 2. A **log-out**, an **ended session** and a **deletion** clear storage only if the stored session is the one that ended. This tab is signed out either way.
 3. A **sign-in** a person makes replaces whatever is stored: it is the newest choice in this browser. Other tabs keep the session they hold until they are reloaded.
 4. A guest never replaces a stored session (#484). A guest whose own session died takes a stored session only if it belongs to the same account; otherwise the tab stays signed out until its user asks something.
-5. Reading and writing are one step across tabs, by a lock shared between them (Web Locks). Tabs do not follow storage events: that would sign a tab in or out as something its user did not choose there.
-6. Without Web Locks (Safari before 15.4, or a plain-http page that is not localhost) the checks above still run, but two tabs acting in the same instant can still cross.
-7. A tab still running an older version of the app has none of this until it is reloaded.
+5. **Reading the stored session never clears it.** An empty or partial read answers "none" and removes nothing. The one exception is the upgrade from the old sign-in: when the old refresh token is present and there is no apps/auth session, the old pair is deleted, as today.
+6. Reading and writing are one step across tabs, by a lock shared between them (Web Locks). Tabs do not follow storage events: that would sign a tab in or out as something its user did not choose there.
+7. **Fallback.** Where a browser has no Web Locks (Safari before 15.4, or a plain-http page that is not localhost), every check above still runs, immediately before its write. What is lost is only that the check and the write are one step across tabs.
+8. A tab still running an older version of the app has none of this until it is reloaded.
 
 So a tab may hold a session that differs from the stored one, but only because another tab stored it.
 
@@ -77,11 +79,28 @@ So a tab may hold a session that differs from the stored one, but only because a
 
 `auth-bridge` gains one notice, "who is signed in is changing": `leaving` when a log-out starts, `changed` when a different session or nobody is put in place. The gate subscribes and drops its waiting question on `leaving`. Nothing under `lib/auth/` imports `lib/askGate`.
 
-### 8. What a dropped guest leaves behind
+### 8. What a dropped sign-in leaves behind
 
-- **On the device:** its credentials are kept, as the device's one guest. The next question asked with nobody signed in signs in to that guest instead of making another account. They are deleted, as today, only when apps/auth refuses them. No session of it is kept.
-- **On the server:** the empty account stays, and is the one reused. The unheld session expires.
-- Deleting the credentials was rejected: each drop would then lead to one more unused account.
+| What | On the device | On the server |
+|---|---|---|
+| A person's beaten attempt | nothing | its session is **revoked** by a sign-out, best effort: a failure is ignored and the session then expires |
+| An attempt aborted before its session was known | nothing | **only forgotten**: the session, if one was made, expires |
+| A dropped guest's session | nothing | **only forgotten**: it expires. It is not revoked, because one sign-up may be shared by two taps, and the second may still be using it |
+| A dropped guest's credentials and account | **kept** as the device's one guest, and used the next time a guest is needed. Deleted only when apps/auth refuses them, as today | the account stays, and is that same guest |
+
+The credentials are kept because they are the only way back to that account. They hold nothing until the guest asks a question.
+
+### 9. What each rule means on a phone
+
+A phone has one copy of the app and so no tabs.
+
+| Rule | On a phone |
+|---|---|
+| The last one started wins; one step; limits; requests by account; the notice | the same |
+| Whose session is stored, before a write or a clear | the same check, which there guards against the app's own late writes |
+| The lock across tabs, and its fallback | not used: `inOrder` alone orders the steps |
+| Storage that does not answer | mostly a phone's case: the Keychain or Keystore can be slow, and a write cannot be cancelled |
+| Reading never clears | the same |
 
 ## Success Criteria
 
@@ -95,15 +114,18 @@ So a tab may hold a session that differs from the stored one, but only because a
 - [ ] An agreement, a new conversation, a question or a deletion is never sent with another account's token.
 - [ ] A conversation being made is aborted on a log-out, a change of account and a takeover.
 - [ ] A test fails if `lib/auth/` comes to import the gate.
+- [ ] An empty or partial read of storage removes nothing.
+- [ ] A beaten attempt's session is signed out at apps/auth; the winner's never is.
+- [ ] Each race is tested against the real storage module, and tabs as two copies of the app. Each such test has been seen to fail on the code before this change.
 - [ ] #484's guest cases and #532's sheet cases pass unedited.
 
 ## Constraints
 
 - `useAuth()` keeps `status`, `session`, `isGuest`, `logout`, `loginAsGuest`, `resumeGuest`, `resuming` and `readStoredSession` as they are. A refresh keeps `session.sessionToken`, on which the terms card is keyed.
 - One counter (`attempts`) and one queue (`inOrder`).
-- The app only: no change to `apps/auth` or `apps/api`, no new interface text, no new dependency.
+- The app only: no change to what `apps/auth` or `apps/api` accept, no new interface text, no new dependency.
 - Tokens are never logged.
-- The security architect reviews in full before the merge.
+- The security architect reads the plan before anything is built, and the whole change before the merge.
 
 ## Assumptions
 
@@ -127,7 +149,7 @@ Clearer in principle, but it rewrites the guest's part, which must keep its test
 ## Open Questions
 
 - **Critical, Important:** none.
-- **Nice-to-know:** whether a beaten attempt should also end its session on the server. Not done: no device holds its token, and it expires.
+- **Nice-to-know:** none.
 
 ## Test Scenarios
 
