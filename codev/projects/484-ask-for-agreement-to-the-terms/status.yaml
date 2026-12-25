@@ -1,7 +1,7 @@
 id: '484'
 title: ask-for-agreement-to-the-terms
 protocol: spir
-phase: verify
+phase: verified
 plan_phases:
   - id: phase_1
     title: The acceptance record and the terms version
@@ -54,8 +54,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:07:24.975Z'
-updated_at: '2026-12-25T03:53:43.031Z'
-phase_since: '2026-12-25T03:53:43.031Z'
+updated_at: '2026-12-25T03:54:26.194Z'
+phase_since: '2026-12-25T03:54:26.194Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-24T05:48:52.429Z'
@@ -103,3 +103,5 @@ force_advanced:
   max_iterations: 1
   rebuttal_file: 484-plan-iter2-rebuttals.md
   at: '2026-12-24T08:55:38.214Z'
+context:
+  verify_skip_reason: not requested
