@@ -55,3 +55,12 @@ on the shell lacking it.
 plain shell. The two `service-verify.test.ts` failures in the issue appear when
 `ENVIRONMENT=staging` is exported: `here` is read while tests are collected, before
 the setup sets `development`.
+
+## PR (2026-12-25)
+
+PR #543. Review verdicts: gemini, codex and claude all APPROVE. Two of claude's
+non-blocking notes were taken: `apps/api/AGENTS.md` now says a test that needs one of
+the `.env.ci` variables absent must unset it itself, and the `.env.ci` header says to
+keep values plain. Gemini and claude both note that merging closes the issue while the
+`apps/auth` `service-verify.test.ts` fault stays; the architect was asked where it
+should go.

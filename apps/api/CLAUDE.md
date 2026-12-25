@@ -61,5 +61,6 @@ database; generate + migrate.
   direct `console.*` or `Sentry.capture*` call fails
   `tests/source-scan/reporting-scan.test.ts`.
 - Tests accompany every behavior change; suite must stay green with only the
-  dummy env in `.env.ci`.
+  dummy env in `.env.ci`. Every run has those variables, so a test that needs one
+  absent unsets it itself (`vi.stubEnv(name, undefined)`).
 - Stage files explicitly in commits (no `git add -A`).
