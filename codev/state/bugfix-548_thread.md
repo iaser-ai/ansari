@@ -34,4 +34,4 @@ got an answer (`not found`) that apps/auth does not send. It passed three times 
 next full run. Likely another local process on the same port: the test server listens on every
 address, and the requests go to 127.0.0.1. Not proven.
 
-Merged develop at `e8b4d0d3` before opening the PR.
+Merged develop at `570f41fa` (#544, #545, #547) before opening the PR.
