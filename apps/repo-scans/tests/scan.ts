@@ -3,27 +3,13 @@
 // numbers here continue theirs.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
 export const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 const SOURCE_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
-
-/** A repo-relative path with `/` separators, whatever the platform's separator is. */
-export const repoPath = (...segments: string[]): string => path.join(...segments).split(path.sep).join('/');
-
-/** Every source file under `dir` (repo-relative), skipping build output and dependencies. Its twin is in apps/api/tests/source-scan/scan.ts: change both. */
-export function sourceFiles(dir: string): string[] {
-  const abs = path.join(REPO_ROOT, dir);
-  return readdirSync(abs).flatMap((name) => {
-    if (name === 'node_modules' || name === 'dist' || name.startsWith('.next')) return [];
-    const rel = repoPath(dir, name);
-    if (statSync(path.join(REPO_ROOT, rel)).isDirectory()) return sourceFiles(rel);
-    return SOURCE_FILE.test(name) ? [rel] : [];
-  });
-}
 
 export function readSource(rel: string): string {
   return readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -38,11 +24,12 @@ export function codeWithoutComments(source: string): string {
 // ── Scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12) ──
 
 /**
- * Our code reads only our own names; the hosting platform's are mapped in its
- * dashboard (owner, 2026-11-12, via main, #314). Any `RAILWAY_*` name in code
- * counts, whatever the access path (`process.env.X`, `process.env['X']`, or a
- * helper taking the name as a string, as apps/mcp's `setting(env, 'X')` does);
- * comments do not, since docs explaining the rule name the variables.
+ * Our code reads only our own names (owner, 2026-11-12, via main, #314). Any
+ * `RAILWAY_*` name in code counts, whatever the access path (`process.env.X`,
+ * `process.env['X']`, or a helper taking the name as a string, as apps/mcp's
+ * `setting(env, 'X')` does); comments do not, since docs explaining the rule
+ * name the variables. Deployment files are the exception (owner, 2026-12-25,
+ * #548): RAILWAY_DEPLOYMENT_FILES.
  */
 const RAILWAY_NAME = /\bRAILWAY_[A-Z0-9_]+\b/g;
 
@@ -52,24 +39,43 @@ export function railwayEnvHits(source: string): string[] {
 }
 
 /**
- * The trees scan 6 covers (#377): every app's `src/` and `lib/`, and every
- * package under `packages/`. A directory that does not exist is skipped, so
- * a new app or package joins the scan without an edit here.
+ * The deployment files that may name the platform's variables, and exactly the
+ * ones each names: they map the commit to our own name, because Railway
+ * resolves a dashboard reference to it as an empty string (#548).
  */
-export function railwayScanDirs(): string[] {
-  const dirs = (parent: string) =>
-    readdirSync(path.join(REPO_ROOT, parent))
-      .map((name) => repoPath(parent, name))
-      .filter((rel) => statSync(path.join(REPO_ROOT, rel)).isDirectory());
-  const apps = dirs('apps').flatMap((app) => [repoPath(app, 'src'), repoPath(app, 'lib')]);
-  return [...apps, ...dirs('packages')].filter((rel) => existsSync(path.join(REPO_ROOT, rel)));
+export const RAILWAY_DEPLOYMENT_FILES: Readonly<Record<string, readonly string[]>> = {
+  'apps/frontend/Dockerfile.web': ['RAILWAY_GIT_COMMIT_SHA'],
+  'apps/mcp/Dockerfile': ['RAILWAY_GIT_COMMIT_SHA'],
+};
+
+const DOCKERFILE = /(^|\/)Dockerfile[^/]*$/;
+const APP_TEST = /^apps\/(?:[^/]+\/tests?\/|.*\.test\.[a-z]+$)/;
+
+/**
+ * What scan 6 reads (#377, #548): every tracked source file and Dockerfile
+ * under `apps/` and `packages/`, so a new app or directory joins without an
+ * edit here. An app's tests are left out: they name the variables to prove
+ * that nothing reads them.
+ */
+export function railwayScanFiles(): string[] {
+  return trackedFiles().filter(
+    (file) => /^(apps|packages)\//.test(file) && (SOURCE_FILE.test(file) || DOCKERFILE.test(file)) && !APP_TEST.test(file) && existsSync(path.join(REPO_ROOT, file)),
+  );
 }
 
-/** Each file whose code names a RAILWAY_* variable, with the names it names. No file is exempt. */
+/** The distinct RAILWAY_* names a Dockerfile's instructions mention; its comments do not count. */
+export function railwayDockerfileNames(source: string): string[] {
+  return [...new Set(source.replace(/^\s*#.*$/gm, '').match(RAILWAY_NAME) ?? [])];
+}
+
+/** A dashboard reference to the platform's git variables, which Railway leaves empty (#548). */
+export const RAILWAY_GIT_REFERENCE = /\$\{\{\s*(?:[\w-]+\.)?RAILWAY_GIT_/;
+
+/** Each file that names a RAILWAY_* variable, with the names it names. No file is left out: the caller compares with the exception. */
 export function railwayTreeHits(files: readonly { path: string; source: string }[]): Record<string, string[]> {
   const hits: Record<string, string[]> = {};
   for (const file of files) {
-    const found = railwayEnvHits(file.source);
+    const found = DOCKERFILE.test(file.path) ? railwayDockerfileNames(file.source) : railwayEnvHits(file.source);
     if (found.length > 0) hits[file.path] = found;
   }
   return hits;
