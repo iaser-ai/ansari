@@ -38,3 +38,6 @@
   takes over and stays closed; the Play install-referrer permission that `expo-application` brings is blocked.
 - Both checked on an Android release build. The merged permissions differ by that one line, and the app
   still sends its build number. The sheet, open at the takeover, does not come back.
+- PR #544 opened. Review found that the language sheet, the message menu and the drawer came back too (fixed), and that a
+  question asked just as maintenance starts can be sent after it clears. The architect's order: #484 merges
+  first, then that fix is made on its home screen together with `onAppBlocked`.

@@ -20,7 +20,7 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
 ### Two changes made after the owner's try-out
 
-1. **The sign-in sheet no longer comes back after a blocking screen clears.** It is closed when the screen takes over. `lib/authSheet.ts` itself is unchanged.
+1. **An open sheet no longer comes back after a blocking screen clears.** The sign-in sheet, the language sheet, the message menu and the phone's side menu are closed when the screen takes over. Their own files are unchanged.
 2. **Google Play's install-referrer permission is removed.** `expo-application`, which reads the build number, brings it in, and the app does not use it. It is blocked in `app.json` (`android.blockedPermissions`). Permissions of the built Android app, before and after:
 
    ```diff
@@ -39,6 +39,10 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
    The app built without it still sent its build number (120).
 
+### Still owed before the merge
+
+**A question asked just as maintenance starts can be sent by itself once the app is back.** If the screen takes over while the home screen is creating the conversation, the navigation to it is still queued, and the chat screen then sends the question. Found by reading the code, in review. #484 rewrites the home screen, so this PR merges after #484 and makes the fix there: taken over means the question is dropped and nothing navigates, with a test.
+
 ## Files Changed
 
 - **The check:** `apps/frontend/lib/app-check/` (`binary.ts`, `check.ts`, `state.ts`, `store-link.ts`), `hooks/useAppCheck.ts`
@@ -51,6 +55,9 @@ The iOS and Android app now asks `POST /api/v2/app-check` when it starts and eac
 
 ## Commits
 
+- `a513b99c` [PIR #530] A takeover listener that fails holds nothing else back
+- `553f987b` [PIR #530] The side menu stays closed after a takeover too
+- `f922c4b4` [PIR #530] The language sheet and the message menu stay closed after a takeover too
 - `61d8dcc8` [PIR #530] Drop the Play install-referrer permission that expo-application adds
 - `cafa3e25` [PIR #530] The sign-in sheet stays closed after a blocking screen clears
 - `deaff8ee` [PIR #530] No fixed line heights: Android cut descenders at large text
@@ -63,10 +70,10 @@ The rest are the plan, thread and porch records.
 
 ## Test Results
 
-- **With `develop` merged in:** all 1766 frontend tests pass and the type check is clean. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the two later changes.
-- **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving the sign-in sheet open each made tests fail.
+- **With `develop` merged in:** all 1772 frontend tests pass and the type check is clean. The build and the whole repository's tests passed at the `dev-approval` check, before that merge and the two later changes.
+- **The tests were tested.** Covering the app instead of replacing it, ignoring the channel rule, ignoring the response status, and leaving any one of the four sheets and menus open each made tests fail.
 - **On release builds, against the real route run locally** (iOS Simulator and Android emulator): each of the three answers, an API that is down and one that never answers, a sheet open at the takeover, a preview build under the same minimum, Arabic, dark mode and large text. On Android, Back leaves the app from a blocking screen.
-- **After the two later changes:** only Android was rebuilt and run. The sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only.
+- **After the two later changes:** only Android was rebuilt and run. The sign-in sheet, open when maintenance took over, stayed closed after it cleared. On iOS that change is covered by the tests only, and so are the other three on both platforms.
 - The owner tried the app and approved `dev-approval`, before those two changes.
 
 ### Not tested
@@ -92,11 +99,17 @@ The rest are the plan, thread and porch records.
 
 ## Things to Look At During PR Review
 
-- **`app/_layout.tsx`:** the gate must stay directly inside the auth provider and around everything else. A test pins this. #484 changes the same lines, so whichever merges second has a small conflict.
-- **#484's waiting question.** `onAppBlocked` fires once per takeover, before the app unmounts. Whichever merges second should use it to drop the question waiting behind the terms card, so that it is not sent after the screen clears. That is one line.
+- **`app/_layout.tsx`:** the gate must stay directly inside the auth provider and around everything else. A test pins this. #484 changes the same lines, so a small conflict is expected when it is taken in.
+- **#484's waiting question.** `onAppBlocked` fires once per takeover, before the app unmounts. After #484 merges, this PR uses it to drop the question waiting behind the terms card, together with the fix owed above.
 - **What a takeover costs the reader:** an unsent draft is lost, and the app comes back on its home screen.
 - **The app shows for a moment before a blocking screen at start**, while the first check is running. Waiting for the check would delay every start.
 - **Turn maintenance on before the database goes down.** The switch is a server setting, so it needs a deployment, and that has to pass a health check that includes the database. `RELEASE.md` says so.
+
+- **The three reviews.** Claude approved, Gemini approved with comments, Codex asked for changes.
+  - Fixed: the language sheet, the message menu and the phone's side menu came back after a takeover, as the sign-in sheet had.
+  - Fixed: a failing `onAppBlocked` listener would have left "Try again" stuck on "Checking…". No listener exists yet; #484's will be the first.
+  - Owed: the question that can still be sent, above.
+  - Left: on Android, changing between light and dark while a screen is up does not restyle the navigation buttons until the app is back. On the About, Terms and Privacy pages the update notice sits at the height used where the app's top buttons are shown.
 
 ## How to Test Locally
 

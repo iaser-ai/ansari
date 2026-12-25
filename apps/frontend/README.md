@@ -287,7 +287,7 @@ background, with no token and a 5 second limit (`lib/app-check/`).
 - **The blocking screens replace the app** (`components/AppCheckGate.tsx`), so
   no sheet or notice can be on top; an unsent draft is lost. State kept outside
   the tree that could still be sent is dropped through `onAppBlocked`. An open
-  sign-in sheet is closed, and stays closed once the screen clears.
+  sheet is closed, and stays closed once the screen clears.
 - **`expo-application` also brings Google Play's install-referrer permission.**
   The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
 - **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).
