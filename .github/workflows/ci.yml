@@ -306,6 +306,8 @@ jobs:
       # an existing failure mode earlier rather than inventing a new one.
       # The source maps are for the next step, and stay on the runner. Turbo
       # hashes arguments after `--`, so a cached export without maps is no hit.
+      # The arguments go to every build task in the filter: the first package
+      # under packages/ that gets a build script will receive them too.
       - name: Build
         run: pnpm exec turbo run build --filter ansari-frontend... -- --source-maps external
 
