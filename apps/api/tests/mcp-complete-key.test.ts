@@ -701,6 +701,7 @@ describe('the mismatch warning is sent once per key per 5 minutes', () => {
   });
 
   it('the two keyed routes share one map: a key id reported by one is quiet on the other, and each has its own title', async () => {
+    // As above: this route too reads the body after its gate, so bad JSON is a cheap 400 that has passed it.
     const completions = async () =>
       expect(
         (
