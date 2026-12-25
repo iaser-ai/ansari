@@ -188,13 +188,21 @@ describe('onAppBlocked', () => {
     unmounted.mockReset();
   });
 
-  it('a listener that throws does not keep the app up', async () => {
-    await start('ok');
+  it('a listener that throws holds back neither the screen, nor the next listener, nor "Try again"', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const next = vi.fn();
     onAppBlocked(() => {
       throw new Error('listener');
     });
-    ask.mockResolvedValue('maintenance');
-    await act(() => expect(runAppCheck()).rejects.toThrow('listener'));
+    onAppBlocked(next);
+    await start('ok');
+    await answer('maintenance');
     expect(shown()).toEqual([]);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    fireEvent.click(screen.getByText('Try again'));
+    await act(async () => {});
+    expect(screen.getByText('Try again')).toBeTruthy();
   });
 });

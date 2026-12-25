@@ -67,21 +67,20 @@ export function onAppBlocked(listener: () => void): () => void {
 
 function apply(verdict: Verdict) {
   const blocking = verdict === 'maintenance' || verdict === 'update-required' ? verdict : null;
-  const next = { blocking, offerUpdate: verdict === 'update-available' && !declined };
-  try {
-    if (blocking && !state.blocking) {
-      // These sheets and the drawer keep "open" outside the tree too: left so, they would come back with
-      // the app. Not the share sheet: its host on the chat screen closes it on unmount (`hostShareSheet`).
-      closeAuthSheet();
-      closeLanguageSheet();
-      closeMessageActions();
-      closeSidebarDrawer();
-      for (const listener of blockedListeners) listener();
+  if (blocking && !state.blocking) {
+    // These sheets and the drawer keep "open" outside the tree too: left so, they would come back with
+    // the app. Not the share sheet: its host on the chat screen closes it on unmount (`hostShareSheet`).
+    const onTakeover = [closeAuthSheet, closeLanguageSheet, closeMessageActions, closeSidebarDrawer, ...blockedListeners];
+    for (const run of onTakeover) {
+      try {
+        run();
+      } catch (error) {
+        // One that fails must not hold back the others, the screen, or "Try again".
+        console.warn('app-check: a takeover listener failed', error instanceof Error ? error.name : 'unknown');
+      }
     }
-  } finally {
-    // Whatever a listener does, the screen goes up.
-    publish(next);
   }
+  publish({ blocking, offerUpdate: verdict === 'update-available' && !declined });
 }
 
 /** Ask now. A check still running is given up, so an older answer never lands on a newer one. */
