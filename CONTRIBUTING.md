@@ -125,18 +125,12 @@ repo-wide source scans (`apps/repo-scans`), which read the whole tree and so run
 every time; they take a few seconds.
 
 CI runs the same tasks (with `test:coverage` for the api) using the dummy env in
-`apps/api/.env.ci` — no secrets needed. `pnpm build` needs no env at all. The
-api test suite does: load that env the way CI does before testing the api:
-
-```bash
-set -a && . ./apps/api/.env.ci && set +a
-pnpm test
-```
-
-Without it the api tests fail with `Environment validation failed`: `apps/api`
-Zod-validates its configuration on first use, and Turborepo's strict env mode
-only forwards variables declared in `turbo.json`. The build never touches the
-config, so it passes either way (the database handle is created lazily, #260).
+`apps/api/.env.ci` — no secrets needed. Locally, neither `pnpm build` nor the api
+tests need any env loaded. `apps/api` Zod-validates its configuration on first
+use, and its `vitest.config.ts` supplies the values in `.env.ci` for the variables
+your shell has not set (#514); a variable you export wins, and `apps/api/.env` is
+not read by the tests. The build never touches the config (the database handle is
+created lazily, #260).
 
 You can still target one package directly — `pnpm api lint`, `pnpm frontend web`,
 `pnpm api db:migrate` — which is the right thing for scripts Turbo does not model.
@@ -216,8 +210,8 @@ papercuts:
   `codev/state/<id>_thread.md` with your PR. They are expected, not noise:
   builder thread files are versioned on purpose.
 - In a fresh worktree, porch's `build` check passes with no env loaded
-  ([#260](https://github.com/iaser-ai/ansari/issues/260)). Running the api tests
-  still needs the dummy env first: `set -a && . ./apps/api/.env.ci && set +a`.
+  ([#260](https://github.com/iaser-ai/ansari/issues/260)), and so do the api
+  tests ([#514](https://github.com/iaser-ai/ansari/issues/514)).
 - Porch gate approvals recorded in your fork are your own state, not maintainer
   approval. Maintainers review and merge (with merge commits, never squash).
 - Sync your fork's `develop` with upstream before branching. A stale base means
