@@ -26,7 +26,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 | Nothing sent with another account's token; a conversation cancelled | `lib/api/http.test.ts`, `streaming.test.ts`, `terms.test.ts`, `components/SignedOut.test.tsx` |
 | A deletion and its account | `components/DeleteAccountScreen.account.test.tsx` |
 | No import of the gate; one writer of the stored session, which makes no request | `tests/session-layer-imports.test.ts`, `tests/session-writes.test.ts` |
-| The built app in two real tabs | Chrome, below. **Safari was not run** |
+| The built app in two real tabs | Chrome and Safari, below |
 
 ## Deliberate changes of behaviour
 
@@ -103,7 +103,7 @@ A guest account made on the server and then dropped, because a person signed in 
 
 ## Tried
 
-**Chrome 159, two real tabs**, the web export against `apps/auth` run from this branch, with a stand-in for `apps/api` only: every case passed. The same script on the code before this work fails 14 checks.
+**Chrome 159, two real tabs**, the web export against `apps/auth` run from this branch, with a stand-in for `apps/api` only: every case passed, and again on a build of `78aa424f`, after the review's corrections. The same script on the code before this work fails 14 checks.
 
 1. One account in two tabs, logged out in one: the other signs out untouched, also after a reload.
 2. Two accounts in two tabs: a refresh, a log-out and an ended session in one leave the other as it was, also after a reload.
@@ -111,12 +111,17 @@ A guest account made on the server and then dropped, because a person signed in 
 4. The sign-in service stopped: signed out about 40 ms after the tap.
 5. The sign-out held, the tab closed, then let go: it completes. The same with its preflight held.
 
-**Safari: not run.** It takes commands from a script only with a developer setting on that is off on this Mac, and changing it is the owner's choice. The unit tests cover a browser with no lock and one whose lock does not come in time; the two-tab cases in Safari itself are on the staging list below.
+**Safari 27.3.1, two real tabs**, driven by a script, with the build and the services of the Chrome run: every case passed.
+
+1. One account in two tabs, logged out in one: the other signs out untouched, also after a reload.
+2. Two accounts in two tabs: a refresh, a log-out and an ended session in the first leave the second as it was, also after a reload.
+3. The sign-out held, the tab closed, then let go: it completes. The same with its preflight held.
+
+The script's first attempt failed at the log-in, before any of these: it typed while the sheet was still opening. Only the script was changed.
 
 ### Owed
 
 - **On staging, after the merge:** email log-in, log-out, a returning guest, Google and Apple, and two tabs.
-- **In Safari, two tabs:** a log-out with one account in both, two accounts, and a log-out followed at once by closing the tab.
 - **Before testers get a phone build**, on a real phone or an emulator: the app killed during a sign-in's save and during a refresh's save, then opened again. Phones are covered by tests only.
 
 ## Architecture Updates
@@ -170,7 +175,7 @@ Gemini, Codex and Claude each asked for changes. All are in the spec.
 Gemini, Codex and Claude each asked for changes.
 
 - **Gemini:** the text for a provider sign-in whose save fails; applying after a step was given up → **Addressed**. A third deletion test → **Addressed**: it stays unedited.
-- **Codex:** records saved by an older version; answering only when all writes have settled; one ended session hiding another → **Addressed**. The Safari trial could be optional → kept in the plan, because the lock and `keepalive` are the browser's own, but not run in the end (see "Tried").
+- **Codex:** records saved by an older version; answering only when all writes have settled; one ended session hiding another → **Addressed**. The Safari trial could be optional → kept in the plan, because the lock and `keepalive` are the browser's own.
 - **Claude:** tokens with no name entry, the test doubles, a refresh whose save fails → **Addressed**. A phase that was too large → **Addressed**, split into three.
 
 ### Implement Phases
