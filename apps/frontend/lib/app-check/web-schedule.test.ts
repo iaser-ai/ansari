@@ -12,7 +12,7 @@ vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
 
 import { getAppCheckState, resetAppCheck, runAppCheck } from './state';
-import { startWebAsking } from './web-schedule';
+import { startWebAsking, WEB_GAP_MS, WEB_INTERVAL_MS, WEB_MAINTENANCE_SPREAD_MS } from './web-schedule';
 
 const S = 1_000;
 let hidden = false;
@@ -50,11 +50,11 @@ describe('while the app is up', () => {
   it('asks at load, then every 5 minutes', async () => {
     await start();
     expect(asks()).toBe(1);
-    await wait(300 * S - 1);
+    await wait(WEB_INTERVAL_MS - 1);
     expect(asks()).toBe(0);
     await wait(1);
     expect(asks()).toBe(1);
-    await wait(300 * S);
+    await wait(WEB_INTERVAL_MS);
     expect(asks()).toBe(1);
   });
 
@@ -62,7 +62,7 @@ describe('while the app is up', () => {
     await start();
     asks();
     await show(false);
-    await wait(3600 * S);
+    await wait(60 * 60 * S);
     expect(asks()).toBe(0);
     await show(true);
     expect(asks()).toBe(1);
@@ -71,7 +71,7 @@ describe('while the app is up', () => {
   it('loaded in the background, waits until it is shown', async () => {
     hidden = true;
     await start();
-    await wait(3600 * S);
+    await wait(60 * 60 * S);
     expect(asks()).toBe(0);
     await show(true);
     expect(asks()).toBe(1);
@@ -84,14 +84,14 @@ describe('while the app is up', () => {
     await show(false);
     await show(true);
     expect(asks()).toBe(1);
-    await wait(300 * S);
+    await wait(WEB_INTERVAL_MS);
     expect(asks()).toBe(1);
   });
 
   it('a clock set back does not hold asks up', async () => {
     await start();
     asks();
-    vi.setSystemTime(Date.now() - 24 * 3600 * S);
+    vi.setSystemTime(Date.now() - 24 * 60 * 60 * S);
     await show(true);
     expect(asks()).toBe(1);
   });
@@ -99,8 +99,8 @@ describe('while the app is up', () => {
 
 describe('under the maintenance screen', () => {
   it.each([
-    [0, 60 * S],
-    [0.999999, 90 * S],
+    [0, WEB_GAP_MS],
+    [0.999999, WEB_GAP_MS + WEB_MAINTENANCE_SPREAD_MS],
   ])('random %d: asks again after %d ms, not at 30 seconds', async (random, ms) => {
     vi.mocked(Math.random).mockReturnValue(random);
     await start('maintenance');
@@ -116,9 +116,9 @@ describe('under the maintenance screen', () => {
     await start('maintenance');
     asks();
     vi.mocked(Math.random).mockReturnValue(0.5);
-    await wait(60 * S);
+    await wait(WEB_GAP_MS);
     expect(asks()).toBe(1);
-    await wait(74 * S);
+    await wait(WEB_GAP_MS + WEB_MAINTENANCE_SPREAD_MS / 2 - 1 * S);
     expect(asks()).toBe(0);
     await wait(1 * S);
     expect(asks()).toBe(1);
@@ -128,10 +128,10 @@ describe('under the maintenance screen', () => {
     await start('maintenance');
     asks();
     ask.mockResolvedValue('ok');
-    await wait(60 * S);
+    await wait(WEB_GAP_MS);
     expect(asks()).toBe(1);
     expect(getAppCheckState().blocking).toBeNull();
-    await wait(299 * S);
+    await wait(WEB_INTERVAL_MS - 1 * S);
     expect(asks()).toBe(0);
     await wait(1 * S);
     expect(asks()).toBe(1);
@@ -145,7 +145,7 @@ describe('under the maintenance screen', () => {
     expect(asks()).toBe(1);
     await wait(10 * S);
     expect(asks()).toBe(0);
-    await wait(60 * S);
+    await wait(WEB_GAP_MS);
     expect(asks()).toBe(1);
   });
 
@@ -158,7 +158,7 @@ describe('under the maintenance screen', () => {
     await wait(0);
     expect(getAppCheckState().blocking).toBe('maintenance');
     asks();
-    await wait(3600 * S);
+    await wait(60 * 60 * S);
     expect(asks()).toBe(0);
   });
 });
@@ -172,6 +172,81 @@ it('a check that failed, as on a 429, is not repeated within a minute, and askin
     await show(true);
   }
   expect(asks()).toBe(0);
-  await wait(300 * S);
+  await wait(WEB_INTERVAL_MS);
   expect(asks()).toBe(1);
+});
+
+describe('a check that comes back without a verdict after 4 seconds', () => {
+  const slow = (verdict: Verdict | null) =>
+    ask.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(verdict), 4 * S)));
+  const shownAgain = async () => {
+    await show(false);
+    await show(true);
+  };
+
+  it('the tab shown again: nothing until a minute after the refusal', async () => {
+    slow(null);
+    stop = startWebAsking();
+    await wait(2 * S);
+    await shownAgain();
+    expect(asks()).toBe(1);
+    await wait(WEB_GAP_MS + 2 * S - 1);
+    // 63.999 seconds after it went out, 59.999 after it came back.
+    await shownAgain();
+    expect(asks()).toBe(0);
+    await wait(1);
+    await shownAgain();
+    expect(asks()).toBe(1);
+    await wait(4 * S);
+  });
+
+  it('"Try again" refused: the same', async () => {
+    await start('maintenance');
+    await wait(10 * S);
+    asks();
+    slow(null);
+    void runAppCheck();
+    await wait(WEB_GAP_MS + 4 * S - 1);
+    expect(asks()).toBe(1);
+    await shownAgain();
+    expect(asks()).toBe(0);
+    await wait(1);
+    await shownAgain();
+    expect(asks()).toBe(1);
+    await wait(4 * S);
+  });
+
+  it('under the screen, the next ask is a minute after it, not two', async () => {
+    await start('maintenance');
+    asks();
+    slow(null);
+    await wait(WEB_GAP_MS);
+    expect(asks()).toBe(1);
+    await wait(WEB_GAP_MS + 4 * S - 1);
+    expect(asks()).toBe(0);
+    await wait(1);
+    expect(asks()).toBe(1);
+    await wait(4 * S);
+  });
+
+  it('one that answered counts from when it went out', async () => {
+    slow('ok');
+    stop = startWebAsking();
+    await wait(WEB_GAP_MS - 1);
+    asks();
+    await shownAgain();
+    expect(asks()).toBe(0);
+    await wait(1);
+    await shownAgain();
+    expect(asks()).toBe(1);
+    await wait(4 * S);
+  });
+
+  it('nothing is armed when it comes back after asking has stopped', async () => {
+    slow(null);
+    const end = startWebAsking();
+    end();
+    await wait(4 * S);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

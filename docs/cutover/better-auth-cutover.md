@@ -712,7 +712,8 @@ the window. A sign-up before the copy is copied; **any sign-up between the copy 
   `git grep -n -i -E "app-check|app_check" <ref> -- legacy/frontend-web` prints nothing for
   `origin/develop` or `origin/main`. The same pattern on `legacy/frontend-app` finds its call
   (`src/services/ApiService.ts:181`), so the scan can match. `backend`'s flag therefore does
-  nothing for web.
+  nothing for legacy web, which is production's web app. `apps/frontend`, staging's web app, follows
+  it (#419).
 - **Legacy web's own flag (production).** The legacy web service's `MAINTENANCE_MODE` reaches the
   build as `EXPO_PUBLIC_MAINTENANCE_MODE` (`legacy/frontend-web/Dockerfile:18,30`) and is on for
   `true`, `True` or `1` only (`src/utils/getEnv.ts`, `parseMaintenanceMode`). When it is on, the
@@ -1171,9 +1172,13 @@ service.
 answer, step 3) and the alerts are still silenced (until step 16). Step 14's smoke test runs
 alongside real users.
 
-> **OPEN POINT: order to be changed by the main architect, #419.** On staging, the web checks
-> between this step and step 15 meet the maintenance screen: the staging web app (`apps/frontend`)
-> follows `backend`'s `MAINTENANCE_MODE`, which is still `true` here.
+> **Staging: run step 15 before step 14 (#419).** The staging web app (`apps/frontend`) follows
+> `backend`'s `MAINTENANCE_MODE`, which is still `true` here, so step 14's flows would meet the
+> maintenance screen. On staging only: set `backend`'s flag off (step 15), see its `app-check` probe
+> print `false`, then run step 14. Production keeps the order 13, 14, 15: legacy web never asks
+> `app-check`, and `backend`'s flag keeps the released phone apps out until the smoke tests have
+> passed. A window that puts `apps/frontend` on the production web domain needs an order of its own
+> (#305): this one does not carry over to it.
 
 **Check:** production: step 3's OFF check prints `web-flag-OFF`, and a fresh private window on
 the web domain shows legacy web's app, not the maintenance screen; staging: the web domain serves
@@ -1231,15 +1236,17 @@ delete, a sign-in with that account **fails**. The page alone does not show the 
 succeeded: legacy web's delete page goes to `/welcome` even when the `DELETE` failed (the thunk is
 dispatched without `.unwrap()`, `src/hooks/useDeleteAccount.ts:12`;
 `src/app/(app)/delete-account.tsx:34-35`). On staging, step 14 runs on the staging web service
-(`apps/frontend`). Legacy web against the new `apps/api` has not been run on staging (#416,
+(`apps/frontend`), after step 15 (see step 13). Legacy web against the new `apps/api` has not been run on staging (#416,
 evidence still blank).
 **Abort:** follow [`rollback.md`](rollback.md).
 
 ## 15. Maintenance mode off
 
 Set `MAINTENANCE_MODE=false` on `backend` (Railway redeploys the current deployment with it).
-Apps that showed the maintenance screen show it until they are relaunched. Web is not affected:
-legacy web never asks `app-check` (step 3), and its own flag went off at step 13.
+Apps that showed the maintenance screen show it until they are relaunched. Production
+web is not affected: legacy web never asks `app-check` (step 3), and
+its own flag went off at step 13. Staging web (`apps/frontend`) does follow this flag (#419), which
+is why staging runs this step before step 14.
 
 **Check:** step 3's `app-check` probe prints `false` on both domains, and a released mobile
 build, relaunched, signs in through `/v2/users/login` (the compatibility layer) and loads its

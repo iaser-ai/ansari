@@ -67,7 +67,7 @@ All in `apps/frontend` unless noted.
 | A3 | `useAppCheck.test.tsx` and `AppCheckGate.test.tsx` on the web |
 | A4 | `check.test.ts`: all four combinations of the update fields, with maintenance on and off |
 | A5 | `check.test.ts`: network error, 429, 500, malformed, stall. `AppCheckGate.test.tsx`: each with the screen down and up |
-| A6 (amended after the build: `/chat/<id>` keeps its address too, without the question; see the spec) | `takeover-navigation.test.tsx`, real expo-router: `/share/<id>` returns to its address, drawn or not yet drawn, the root layout not mounted once more than today; `/chat/<id>?q=…` goes home and is not opened again; a second takeover, on home, does not bring the shared page back; `/share/a/b` goes home |
+| A6 (amended after the build: `/chat/<id>` keeps its address too, without the question; see the spec) | `takeover-navigation.test.tsx`, real expo-router: `/share/<id>` returns to its address, drawn or not yet drawn, the root layout not mounted once more than today; `/chat/<id>?q=…` comes back as `/chat/<id>` and its question is not sent again; a second takeover, on home, does not bring the shared page back; `/share/a/b` goes home |
 | A6b | `AppCheckGate.test.tsx`: a token handed over and not yet taken is gone after a takeover |
 | A7 | The existing phone tests pass unedited, except the one that says the web never asks, which this replaces. `takeover-navigation.test.tsx` runs as the web, so it now asks once when mounted: its mocked answer is reset before each test and no timer is left behind |
 

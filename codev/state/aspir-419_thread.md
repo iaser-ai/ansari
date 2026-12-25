@@ -49,3 +49,8 @@
   question in its address, and a page that goes home.
 - The documents' owner agreed to the edits: `RELEASE.md`, and four places in `docs/cutover/` that said this app has no
   switch. The runbook now carries a marked open point about the order of its steps, which is not ours to change.
+- PR #569. Three reviews and the architect's own. Fixed: the minute after a refusal runs from the refusal; Home was painted for
+  about 40 ms before a conversation came back (seen frame by frame), now a blank moment. Back after the return leads
+  home, in Chrome and Safari. I first "fixed" that from reading the code; the browser's own history list showed there was nothing to
+  fix, and the change was taken out.
+- The release documents have their owner's wording: staging runs the runbook's step 15 before step 14.

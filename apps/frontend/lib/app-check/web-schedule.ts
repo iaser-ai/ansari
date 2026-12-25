@@ -8,8 +8,9 @@ import { getAppCheckState, lastAskedAt, runAppCheck, subscribeAppCheck } from '@
  *
  * Requests without a token share one allowance per address at the API, with
  * sign-in and registration, so a tab is sparing: nothing while hidden, and no
- * automatic ask within a minute of the last one, whoever asked it. That minute
- * is also the longest the API can tell a refused caller to wait; its
+ * automatic ask within a minute of the last one, whoever asked it, counted from
+ * its return if it failed. That minute is also the longest the API can tell a
+ * refused caller to wait; its
  * `Retry-After` is not readable from another origin.
  */
 
@@ -31,10 +32,11 @@ function askedRecently(): boolean {
 /** Starts asking, and returns what stops it. */
 export function startWebAsking(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
 
   const arm = () => {
     clearTimeout(timer);
-    if (!visible()) return;
+    if (stopped || !visible()) return;
     const wait =
       getAppCheckState().blocking === 'maintenance'
         ? WEB_GAP_MS + Math.random() * WEB_MAINTENANCE_SPREAD_MS
@@ -43,7 +45,8 @@ export function startWebAsking(): () => void {
   };
   // Arms again even when the ask is held back: otherwise the tab would never ask again.
   const askOrWait = () => {
-    if (visible() && !askedRecently()) void runAppCheck();
+    // Again once it is back: a slow failure moves the minute, and a timer set before it would be held back.
+    if (visible() && !askedRecently()) void runAppCheck().then(arm);
     arm();
   };
 
@@ -51,6 +54,7 @@ export function startWebAsking(): () => void {
   const subscription = AppState.addEventListener('change', askOrWait);
   const unsubscribe = subscribeAppCheck(arm);
   return () => {
+    stopped = true;
     clearTimeout(timer);
     subscription?.remove();
     unsubscribe();

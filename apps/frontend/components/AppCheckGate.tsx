@@ -1,8 +1,10 @@
-import React, { useEffect } from 'react';
-import { Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { router, useCanDismiss, usePathname, type Href } from 'expo-router';
 import { BlockingScreen } from '@/components/BlockingScreen';
 import { useAppCheck } from '@/hooks/useAppCheck';
+import { useColors } from '@/hooks/useColors';
+import { isConversationPath } from '@/lib/share-link';
 import { onAppBlocked, useAppCheckState, type Blocking } from '@/lib/app-check/state';
 
 /**
@@ -26,8 +28,6 @@ function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
   useKeptAddress();
   return <BlockingScreen kind={kind} />;
 }
-
-const CONVERSATION = /^\/(share|chat)\/[^/]+\/?$/;
 
 /**
  * On the web a conversation, shared or the reader's own, keeps its address
@@ -69,19 +69,50 @@ function useKeptAddress() {
   }, [landed, path]);
 }
 
-function useKeptPageBack(blocking: Blocking | null) {
+/** For tests: a test that ends under the screen must not send the next one to its page. */
+export function forgetKeptPage() {
+  keptPage = null;
+}
+
+/** Longer than the router needs, even on a slow phone. The paper must never stay. */
+export const RETURN_LIMIT_MS = 1_000;
+
+/**
+ * Goes back to the kept page once the screen has cleared. Answers whether the
+ * router is still on its way: the app comes back at home first, for a frame or
+ * two, and a reader of a shared conversation must not see that.
+ */
+function useKeptPageBack(blocking: Blocking | null): boolean {
+  const [returning, setReturning] = useState(() => keptPage !== null);
+  const path = usePathname();
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     return onAppBlocked(() => {
       const path = window.location.pathname;
-      keptPage = CONVERSATION.test(path) ? path : null;
+      keptPage = isConversationPath(path) ? path : null;
+      setReturning(keptPage !== null);
     });
   }, []);
   useEffect(() => {
     if (blocking || !keptPage) return;
+    // The router went home in the browser's current entry, so what was behind the page still is.
     router.replace(keptPage as Href);
     keptPage = null;
+    const timer = setTimeout(() => setReturning(false), RETURN_LIMIT_MS);
+    return () => clearTimeout(timer);
   }, [blocking]);
+  // There: a visit to home straight afterwards must not find the paper again.
+  const arrived = returning && !blocking && path !== '/';
+  useEffect(() => {
+    if (arrived) setReturning(false);
+  }, [arrived]);
+  return returning && !blocking && path === '/';
+}
+
+/** The page's own colour over the app: a blank moment rather than a wrong page. */
+function Paper() {
+  const { background } = useColors();
+  return <View style={[StyleSheet.absoluteFill, styles.paper, { backgroundColor: background }]} testID="returning" />;
 }
 
 /**
@@ -99,6 +130,16 @@ function useKeptPageBack(blocking: Blocking | null) {
 export function AppCheckGate({ children }: { children: React.ReactNode }) {
   useAppCheck();
   const { blocking } = useAppCheckState();
-  useKeptPageBack(blocking);
-  return blocking ? <InPlaceOfTheApp kind={blocking} /> : <>{children}</>;
+  const returning = useKeptPageBack(blocking);
+  if (blocking) return <InPlaceOfTheApp kind={blocking} />;
+  return (
+    <>
+      {children}
+      {returning ? <Paper /> : null}
+    </>
+  );
 }
+
+const styles = StyleSheet.create({
+  paper: { zIndex: 1 },
+});

@@ -34,7 +34,8 @@ Criteria B1 to B8 and C3 belonged to the web server's page and were dropped with
   lost its link. On the architect's word the address now stays, for the reader's own conversations too. The question a
   conversation's address may carry is left out, which removes the reason they went home before. The tests of #530 for a
   conversation opened around a takeover had run as the web; they now run as a phone, whose behaviour they describe.
-- **At review:** `RELEASE.md` and four places in `docs/cutover/` were corrected, with their owner's agreement and wording.
+- **At review:** `RELEASE.md` and four places in `docs/cutover/` were corrected, with their owner's agreement and wording. Staging now
+  runs the runbook's step 15 before step 14.
 - **Phase 2:** not built, by the owner's ruling of 2026-12-25.
 
 **Known limits**
@@ -88,6 +89,32 @@ No review ran per implementation phase, which is the protocol's default. Every a
 - **Concern**: the takeover test runs as the web → **Addressed**
 - **Concern**: documentation split and the web server's details → **N/A**: page dropped
 
+### Review Phase (Round 1)
+
+#### Gemini (APPROVE)
+- **Concern**: the kept address is module state that tests do not clear → **Addressed**: `forgetKeptPage`, used by both suites
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: the minute after a refusal ran from when the check went out, so a slow 429 could be followed too early →
+  **Addressed**: a check without a verdict counts from its return, tested with a refusal that takes 4 seconds
+- **Concern**: the plan's A6 row still said that a conversation goes home → **Addressed**
+
+#### Claude (APPROVE)
+- **Concern**: a tab hidden and shown again and again would never ask → **Rebutted**: the minute runs from the last ask, not from
+  the last time the tab was shown, so the first showing after a minute asks
+- **Concern**: the kept address has no reset → **Addressed**, as above
+- **Concern**: the README should say that only automatic asks are spaced → **Addressed**
+- **Concern**: going back under the screen does not change the address bar → **N/A**: intended, noted here
+- **Concern**: a comment in `apps/api/tests/cutover-docs.test.ts` is out of date for staging → **N/A**: outside this project's
+  files, named under Follow-up Items
+
+### Architect's Review
+
+- **Home showed for a moment before a conversation came back** → **Addressed**, see "How It Was Checked"
+- **Does Back leave the app after the return?** → **N/A**: no. The router goes home by rewriting the browser's current entry, so
+  what was behind the conversation still is. Shown in Chrome and Safari, and pinned by a test
+- **What a conversation's path looks like is known in one place** → **Addressed**: `isConversationPath` in `lib/share-link.ts`
+
 ## Lessons Learned
 
 ### What Went Well
@@ -123,6 +150,11 @@ No review ran per implementation phase, which is the protocol's default. Every a
   reloaded under the screen, and cleared. The first two kept their address throughout, without the question; the third went
   home. Six changes to its rules were tried, and five made a test fail. The sixth is writing the address again after each
   navigation, a second safeguard beside `popstate`.
+- **The return, frame by frame** in Chrome with the processor slowed 4 times: Home was painted for two frames (about 40 ms, and
+  about 20 ms at full speed) before the conversation. It is now one blank frame or two of the page's own colour.
+- **Back, and a reload under the screen,** in Chrome and Safari with a local stand-in for the API: Back leads home, and the
+  reloaded page keeps its address and comes back. Both also have a test against the real router. Nothing rests on the browser
+  trial alone, but an expo-router upgrade that breaks those tests is a reason to repeat it.
 - **Cost of one visible tab:** 2 asks in 10 minutes, and 4 in 5 minutes under the screen.
 - **Not run on a phone.** The phones' path changes only by the dropped reset token, which tests cover.
 
@@ -152,7 +184,6 @@ No flaky tests encountered.
 
 ## Follow-up Items
 
-- On staging, the cutover's web checks between steps 13 and 15 now meet the maintenance screen. It is marked as an open point
-  in the runbook; the order of its steps is its owner's to change.
+- A comment in `apps/api/tests/cutover-docs.test.ts` says that the API's flag does nothing for web. It means legacy web.
 - A page served by the web server would cover an API or database that is already down. Dropped for now; the spec keeps two
   findings for whoever builds it.

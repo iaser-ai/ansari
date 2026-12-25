@@ -31,7 +31,10 @@ const START: AppCheckState = { blocking: null, offerUpdate: false };
 
 let state = START;
 let running: AbortController | null = null;
-/** When the last check went out, whoever asked. The web spaces its own by it. */
+/**
+ * When the last check went out, whoever asked, or came back if it got no
+ * verdict: a refusal's wait runs from the refusal. The web spaces its own by it.
+ */
 let askedAt: number | null = null;
 /** For this start of the app: an offer declined is not made again. */
 let declined = false;
@@ -117,6 +120,7 @@ export async function runAppCheck(): Promise<void> {
   const verdict = await askAppCheck(own.signal);
   if (running !== own) return;
   running = null;
+  if (verdict === null) askedAt = Date.now();
   if (verdict) apply(verdict);
 }
 

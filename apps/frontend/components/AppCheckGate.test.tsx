@@ -23,7 +23,11 @@ vi.mock('react-native-reanimated', () => ({
   cubicBezier: () => '',
 }));
 vi.mock('@/lib/haptics', () => ({ doneHaptic: () => {}, failedHaptic: () => {} }));
-vi.mock('expo-router', () => ({ router: {}, useCanDismiss: () => false, usePathname: () => '/' }));
+vi.mock('expo-router', () => ({
+  router: { replace: () => {} },
+  useCanDismiss: () => false,
+  usePathname: () => '/',
+}));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
   const { Pressable } = await import('react-native');
@@ -33,7 +37,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-import { AppCheckGate } from './AppCheckGate';
+import { AppCheckGate, forgetKeptPage } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
 import { closeSidebarDrawer, dragSidebarDrawer, openSidebarDrawer, useSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
@@ -80,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetAppCheck();
+  forgetKeptPage();
   Platform.OS = webOS;
 });
 

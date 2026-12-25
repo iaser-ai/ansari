@@ -63,7 +63,7 @@ vi.mock('@/hooks/useSidebarDrawer', () => ({ settleSidebarDrawer: () => {} }));
 vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));
 
 import * as expoRouter from 'expo-router';
-import { AppCheckGate } from '@/components/AppCheckGate';
+import { AppCheckGate, forgetKeptPage, RETURN_LIMIT_MS } from '@/components/AppCheckGate';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 
 const { ExpoRoot, Slot, router, useLocalSearchParams } = expoRouter as typeof expoRouter & {
@@ -94,6 +94,10 @@ let root: ReturnType<typeof createRoot>;
 const box = () => document.getElementById('root')!;
 async function start(address = '/', first = 'HOME') {
   window.history.replaceState(null, '', address);
+  await mount(address);
+  expect(box().textContent).toBe(first);
+}
+async function mount(address: string) {
   const files: Record<string, object> = {
     './_layout.tsx': { default: Layout },
     './index.tsx': { default: () => 'HOME' },
@@ -108,7 +112,6 @@ async function start(address = '/', first = 'HOME') {
   });
   root = createRoot(box());
   await act(async () => root.render(<ExpoRoot context={context} location={new URL(address, 'http://localhost')} />));
-  expect(box().textContent).toBe(first);
 }
 const push = () => router.push({ pathname: '/chat/[id]', params: { id: '1', q: 'zakat' } });
 const answer = (verdict: 'ok' | 'maintenance') => {
@@ -130,6 +133,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   resetAppCheck();
+  forgetKeptPage();
   vi.unstubAllGlobals();
 });
 
@@ -249,11 +253,15 @@ describe('a conversation on the web (#419)', () => {
     expect(opened).toEqual([undefined]);
   });
 
-  it('opened from home, where the router goes back in the browser history: the same', async () => {
+  it('opened from home: the same, and Back still leads home', async () => {
+    // What the browser had before the app, so that leaving it can be told from going home.
+    window.history.replaceState(null, '', '/share/before-the-app');
+    window.history.pushState(null, '', '/');
     await start();
     await act(async () => push());
     await act(settled);
     expect(address()).toBe('/chat/1?q=zakat');
+    const entries = window.history.length;
     opened = [];
     await block();
     expect(address()).toBe('/chat/1');
@@ -261,6 +269,32 @@ describe('a conversation on the web (#419)', () => {
     expect(box().textContent).toBe('CHAT undefined');
     expect(address()).toBe('/chat/1');
     expect(opened).toEqual([undefined]);
+    // Back leads home, as it did before the takeover, and not out of the app.
+    expect(window.history.length).toBe(entries);
+    await act(async () => window.history.back());
+    await act(settled);
+    expect(box().textContent).toBe('HOME');
+    expect(address()).toBe('/');
+  });
+
+  it.each(['/share/abc', '/chat/1'])('%s: reloaded under the screen, where the browser entry is the router\'s home', async (at) => {
+    await start(at, at === '/chat/1' ? 'CHAT undefined' : 'SHARED abc');
+    await block();
+    const left = window.history.state;
+    expect(left).toHaveProperty('id');
+    // What a reload does: everything in memory goes, the browser's entry stays.
+    await act(async () => root.unmount());
+    resetAppCheck();
+    forgetKeptPage();
+    window.history.replaceState(left, '', at);
+    await mount(at);
+    await act(settled);
+    await act(settled);
+    expect(box().textContent).toBe('BLOCKED');
+    expect(address()).toBe(at);
+    await clear();
+    expect(box().textContent).toBe(at === '/chat/1' ? 'CHAT undefined' : 'SHARED abc');
+    expect(address()).toBe(at);
   });
 
   it('a navigation carried out under the screen changes neither the address nor where it comes back', async () => {
@@ -286,6 +320,59 @@ describe('a conversation on the web (#419)', () => {
     await clear();
     expect(box().textContent).toBe('HOME');
     expect(address()).toBe('/');
+  });
+
+  describe('home on the way back', () => {
+    const paper = () => document.querySelector('[data-testid="returning"]') !== null;
+    /** What a reader could see at each change of the page: `true` where home is in it with no paper over it. */
+    const watch = () => {
+      const bare: boolean[] = [];
+      const observer = new MutationObserver(() => bare.push(box().textContent === 'HOME' && !paper()));
+      observer.observe(box(), { childList: true, subtree: true, characterData: true });
+      return bare;
+    };
+
+    it.each(['/share/abc', '/chat/1'])('%s: is under paper until the conversation is there', async (at) => {
+      await start(at, at === '/chat/1' ? 'CHAT undefined' : 'SHARED abc');
+      await block();
+      expect(paper()).toBe(false);
+      const bare = watch();
+      await clear();
+      expect(bare.length).toBeGreaterThan(0);
+      expect(bare).not.toContain(true);
+      expect(address()).toBe(at);
+      expect(paper()).toBe(false);
+    });
+
+    it('from a page that comes back at home: no paper, and home at once', async () => {
+      await start();
+      await block();
+      const bare = watch();
+      await clear();
+      expect(bare).toContain(true);
+      expect(paper()).toBe(false);
+    });
+
+    it('going home straight after the return finds no paper there', async () => {
+      await start('/share/abc', 'SHARED abc');
+      await block();
+      await clear();
+      await act(async () => router.replace('/'));
+      expect(box().textContent).toBe('HOME');
+      expect(paper()).toBe(false);
+    });
+
+    it('the paper goes even if the router never gets there', async () => {
+      await start('/share/abc', 'SHARED abc');
+      await block();
+      const stuck = vi.spyOn(router, 'replace').mockImplementation(() => {});
+      await act(() => answer('ok'));
+      expect(paper()).toBe(true);
+      await act(() => new Promise((resolve) => setTimeout(resolve, RETURN_LIMIT_MS + 50)));
+      expect(paper()).toBe(false);
+      expect(box().textContent).toBe('HOME');
+      stuck.mockRestore();
+    });
   });
 
   it('only that exact address does: one below it goes home', async () => {

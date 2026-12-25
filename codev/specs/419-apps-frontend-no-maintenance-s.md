@@ -55,7 +55,8 @@ So the flag has to be on before the API or its database goes down, as for the ph
       timer is replaced by one of a random 60 to 90 seconds, drawn anew each time, so that tabs do not all
       ask in the same second after a deployment. A hidden tab does not ask, also when the page was loaded
       in the background; it asks when it becomes visible.
-- [ ] A2b. An automatic ask goes out only if 60 seconds have passed since this tab's last ask of any kind;
+- [ ] A2b. An automatic ask goes out only if 60 seconds have passed since this tab's last ask of any kind (since
+      its return, if it got no answer that could be read);
       otherwise the running timer asks next. So a page-load ask and a tab-visible ask that fall together are
       one request. "Try again" always asks.
 - [ ] A3. `maintenance_mode: true` puts the existing maintenance screen in place of the app, and

@@ -65,8 +65,9 @@ code. Auto-deploy comes back only when the branch carries a revert PR or the for
 ## 1. Maintenance mode on, web off
 
 The window's step 3: `MAINTENANCE_MODE=true` on `backend`, and web offline. `backend`'s flag only
-changes the `app-check` answer, and legacy web never asks it (the window's step 3 gives the
-evidence), so web needs its own action:
+changes the `app-check` answer, and legacy web, production's web app, never asks it (the
+window's step 3 gives the evidence), so production web needs its own action; staging web follows the
+flag (#419), and its domain is detached as well:
 - **Production:** `MAINTENANCE_MODE=true` on the legacy web service (its service variable; it is
   already `true` if the rollback starts before window step 13). Each change is a full image
   rebuild, so steps 1 and 4 add two builds. The name is `MAINTENANCE_MODE`,
