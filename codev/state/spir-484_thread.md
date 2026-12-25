@@ -356,3 +356,14 @@ the one made from this head, and the two services' code has not changed since th
 a real iPhone. They stay on the staging list in the review.
 
 Last entry: what follows is porch's record and the merge.
+
+## Merged develop with #536 (crash reporting) and #543
+
+#536 merged first, so the approved head conflicted, and nothing was merged. Five documents were resolved with both
+sides kept: `RELEASE.md`, `apps/frontend/README.md`, `arch-critical.md`, `arch.md`, `lessons-critical.md`. No code of
+this project changed: every code file is the one approved or develop's own, except two that git combined from both,
+`constants/legal.ts` (here a comment, there the Privacy Policy's date and paragraph) and `ci.yml`.
+
+Suites: frontend 2311, `apps/api` 2269 with 13 skipped, repo scans 33. Walked in Chrome with crash reporting on and a
+collector on this machine: the earlier walks again, and a crash provoked while the terms card was up. It was
+reported, the question stayed, and "I agree" then sent it once. No report held a question, an email or a token.
