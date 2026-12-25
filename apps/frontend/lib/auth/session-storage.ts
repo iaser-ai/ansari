@@ -154,17 +154,21 @@ export function createSessionStorage(held: () => StoredSession | null) {
 
   /**
    * Looks at what is stored and does what `decide` answers, if anything. Looks
-   * again if another tab has written in between.
+   * again if another tab has written in between. A save `whileHeld` is begun only
+   * while its session is still the one held: a log-out does not wait for a step.
    */
   async function change(
     wanted: Wanted,
-    decide: (stored: StoredSession | null) => Promise<{ save: StoredSession } | 'clear' | null>,
+    decide: (stored: StoredSession | null) => Promise<{ save: StoredSession; whileHeld?: true } | 'clear' | null>,
     round?: number,
   ): Promise<void> {
     for (let look = 0; look < LOOKS; look += 1) {
       const wants = await decide(await load(wanted));
       if (!wants || !wanted()) return;
-      const options = { ifUnchanged: true, wanted };
+      const mayWrite = () =>
+        wanted() &&
+        (wants === 'clear' || !wants.whileHeld || held()?.sessionToken === wants.save.sessionToken);
+      const options = { ifUnchanged: true, wanted: mayWrite };
       const result = await write(
         wanted,
         () => (wants === 'clear' ? clearSession(options) : saveSession(wants.save, options)),
@@ -193,13 +197,13 @@ export function createSessionStorage(held: () => StoredSession | null) {
         change(
           wanted,
           async (stored) => {
+            const own = stored === null || stored.sessionToken === held()?.sessionToken;
+            if (!own && (await mayAdopt(stored))) return null;
+            // Read after that wait: a log-out may have come in it.
             const now = held();
-            const foreign =
-              stored !== null && stored.sessionToken !== now?.sessionToken && (await mayAdopt(stored));
-            if (foreign) return null;
             if (!now) return 'clear';
             const same = stored?.sessionToken === now.sessionToken && stored.accessToken === now.accessToken;
-            return same ? null : { save: now };
+            return same ? null : { save: now, whileHeld: true };
           },
           round,
         ),
@@ -324,7 +328,7 @@ export function createSessionStorage(held: () => StoredSession | null) {
         change(wanted, async (stored) => {
           const now = held();
           const same = stored?.sessionToken === session.sessionToken && now?.sessionToken === session.sessionToken;
-          return same ? { save: now } : null;
+          return same ? { save: now, whileHeld: true } : null;
         }),
       ),
 

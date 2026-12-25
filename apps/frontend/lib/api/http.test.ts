@@ -36,9 +36,11 @@ afterEach(() => {
 describe('a session without a JWT', () => {
   it('has one minted before the request goes, once', async () => {
     held = null;
-    setUnauthorizedHandler(async () => (held = 'minted'));
+    const mint = vi.fn(async () => (held = 'minted'));
+    setUnauthorizedHandler(mint);
     await apiFetch('/api/v2/threads');
     expect(sent).toEqual(['Bearer minted']);
+    expect(mint).toHaveBeenCalledTimes(1);
   });
 });
 

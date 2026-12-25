@@ -86,6 +86,8 @@ All of them carry the token read when they began, and a retry goes only to the s
 
 - **The app is closed after a late write landed and before the step that puts it right:** it opens with what the write left.
 - **On a phone, one entry of a save or clear never settles, and another of the same round lands after somebody else has signed in:** nothing is put right, the record is a mixture, which reads as no session, and a restart opens signed out. It takes storage that hangs for good on one entry and answers late on another.
+- **A session held without a JWT while `/token` cannot be reached:** a question ends as failed though somebody is signed in. It could not have been sent anyway.
+- **"Log in" tapped while the first read of storage is still slow:** the stored account is shown until the sign-in lands, which then wins.
 - **Two tabs of a first-time visitor that make a guest at the same moment:** one guest may be in use while the other's credentials are stored. It was so before this work: issue 567.
 
 ## What a log-out does not reach
@@ -189,7 +191,7 @@ The project's own round and the architect's review of the same commit, taken tog
 
 - **A second reading, after those corrections,** found that a late write could still come back after a log-out, and that a step that was given up still began its second round of writes → **Addressed** by two rules. A step that was given up begins no write. And a session that a sign-in in this tab replaced is remembered here as one never to take up again. The other way was to have the repair overwrite whatever a late write had saved; it was dropped, because it could clear a session another tab had stored. The memory is this tab's alone, so a tab that still holds the session is not touched, and there is no case in which this one must take it up again.
 - **Small points** → **Addressed**: a request not sent for somebody else is an error of its own name; a question refused that way is offered again in the thread, and a test holds that no toast says it failed; the test fixtures check themselves; comments on the listeners and on `logout`.
-- **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows.
+- **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows. A log-out in the short wait before a save, when storage is put right or a renewed JWT is saved, no longer lets that save begin.
 
 Each fault that was corrected has a test that failed before it.
 

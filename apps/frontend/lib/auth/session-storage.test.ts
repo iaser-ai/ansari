@@ -32,8 +32,8 @@ let data: Map<string, string>;
 /** Asked before each call a phone's storage gets: it may hold it, or throw. */
 let gate: (op: 'get' | 'set' | 'delete', key: string) => Promise<void> | void;
 let digests: boolean;
-/** Holds the digest of one value while it is set. */
-let digestGate: { of: string | null; until: Promise<void> } | undefined;
+/** Holds the digest of one value while it is set, but for the first `skip` times it is asked. */
+let digestGate: { of: string | null; until: Promise<void>; skip?: number } | undefined;
 let held: StoredSession | null;
 
 const never = () => new Promise<never>(() => {});
@@ -55,7 +55,7 @@ async function start(os: 'web' | 'ios') {
   }));
   vi.doMock('@/lib/auth/crypto', () => ({
     sha256Hex: async (value: string) => (
-      digestGate?.of === value && (await digestGate.until), digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' }
+      digestGate?.of === value && !(digestGate.skip && digestGate.skip--) && (await digestGate.until), digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' }
     ),
   }));
   store = await import('@/lib/auth/store');
@@ -533,6 +533,45 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toEqual(holds);
   });
 
+  /** Storage is being put right for Y, who is signed in over a late X. */
+  const puttingRight = async () => {
+    held = sessionOf('x', 2);
+    const late = hold('set', NAME);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    late.ignoreNew();
+    await signIn(Y);
+    await store.saveSession(X);
+    return late.release;
+  };
+  const renewing = async () => {
+    await signIn(Y);
+    held = sessionOf('y', 2);
+    return () => void caught(storage.renew(held!));
+  };
+  it.each([
+    ['put right, as what is stored is looked up', puttingRight, X.sessionToken, 1],
+    ['put right, just before the save', puttingRight, Y.accessToken, 0],
+    ['saved with a renewed JWT', renewing, sessionOf('y', 2).accessToken, 0],
+  ])('a log-out while the session is being %s: it is not saved', async (_label, arrange, of, skip) => {
+    await put(X, 'ios');
+    const go = await arrange();
+    let answer!: () => void;
+    digestGate = { of, skip, until: new Promise((resolve) => (answer = resolve)) };
+    go();
+    await settle();
+    const save = vi.spyOn(data, 'set');
+    const ended = held!;
+    held = null;
+    const cleared = storage.end(ended, 'out');
+    digestGate = undefined;
+    answer();
+    await pass(0);
+    await cleared;
+    expect(save).not.toHaveBeenCalled();
+    expect(await afterRestart('ios')).toBeNull();
+  });
+
   it.each(['web', 'ios'] as const)('a save whose digest is late writes nothing once it is given up on, on %s', async (os) => {
     await put(X, os);
     held = sessionOf('x', 2);
@@ -778,6 +817,7 @@ describe("the tabs' lock", () => {
     const during: number[] = [];
     await storage.read(() => void during.push(locks.held()));
     await signIn(X, () => (during.push(locks.held()), true));
+    expect(during.length).toBeGreaterThanOrEqual(3);
     expect(during.every((count) => count === 1)).toBe(true);
     await settle();
     expect(locks.held()).toBe(0);
