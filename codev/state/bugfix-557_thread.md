@@ -23,3 +23,7 @@
 - Both read a question and its answer back in the wrong order. Messages are ordered by `created_at, id`; the likely cause
   is two rows sharing pglite's millisecond, which leaves the order to a random UUID. Not proven by a forced tie.
 - Everything else in the check passed, apps/frontend included (2416 tests). Waiting for the architect.
+- Architect's ruling: the two flaky apps/api tests are fixed under issue 558, which merges first; no apps/api edit here.
+- The three GitHub links became one, to `https://github.com/iaser-ai/ansari`, on the project's name. "backend" and
+  "frontend" stay as plain words, so no sentence changes in any language. One commit of its own, to drop if the owner
+  meant otherwise.
