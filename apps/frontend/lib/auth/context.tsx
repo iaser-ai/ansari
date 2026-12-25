@@ -78,17 +78,21 @@ interface AuthContextValue {
    * Checks a real account's session against apps/auth now (one `/token`):
    * a dead session (a reset elsewhere, a ban) is dropped locally at once.
    * Does nothing for a guest or with no session.
+   *
+   * This and the two below take the session a person acted for (#535). With
+   * another one held by then nothing is sent, and the two end as
+   * `AccountSessionEndedError`. Without it they mean the session held at the call.
    */
-  checkSession: () => Promise<void>;
+  checkSession: (sessionToken?: string) => Promise<void>;
   /** Deletes the signed-in (non-guest) account. The app is then signed out. */
-  deleteAccount: () => Promise<void>;
+  deleteAccount: (sessionToken?: string) => Promise<void>;
   /**
    * A JWT minted now for the signed-in (non-guest) account, for the account
    * endpoints at apps/auth (#466: `apple_linked`, Apple revocation). It fails
    * as the deletion does: `AccountSessionEndedError` when the session is dead
    * (ended locally), `AccountDeleteNotSentError` when it could not be minted.
    */
-  freshAccountToken: () => Promise<string>;
+  freshAccountToken: (sessionToken?: string) => Promise<string>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -411,11 +415,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await cleared;
   }, [endOnServer, signOutHere]);
 
-  const checkSession = useCallback(async () => {
+  // The account's session, if it is the one meant (#535): `sessionToken`, or with
+  // none given whoever is held now. Null for a guest, who has no account.
+  const accountHeld = useCallback((sessionToken?: string): StoredSession | null => {
     const current = sessionRef.current;
-    if (!current || current.isGuest) return;
-    await refresh();
-  }, [refresh]);
+    if (!current || current.isGuest) return null;
+    return sessionToken === undefined || current.sessionToken === sessionToken ? current : null;
+  }, []);
+
+  const checkSession = useCallback(
+    async (sessionToken?: string) => {
+      if (accountHeld(sessionToken)) await refresh();
+    },
+    [accountHeld, refresh],
+  );
 
   // The account is gone once apps/api answers 2xx: its session and JWT are
   // dead (the JWT gets 401 on data routes at once). So the session is ended
@@ -431,7 +444,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // - any other `/token` failure: nothing is sent and the session is kept.
   // - DELETE 401 with the fresh JWT: only the tombstone answers that (an
   //   earlier confirm committed and its response was lost): it ends locally.
-  // Single-flight: a double tap shares one attempt.
+  // Single-flight for one session: a double tap shares one attempt, and another
+  // account's deletion is its own.
   // One JWT minted now for the account (the deletion and the account
   // endpoints share it). `refresh` answers null both for a dead session
   // (cleared) and for a transient failure (kept), so the session is re-read
@@ -444,28 +458,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { token, fresh };
   }, [refresh]);
 
-  const freshAccountToken = useCallback(async (): Promise<string> => {
-    const current = sessionRef.current;
-    if (!current || current.isGuest) throw new AccountSessionEndedError();
-    return (await mintForAccount()).token;
-  }, [mintForAccount]);
+  const freshAccountToken = useCallback(
+    async (sessionToken?: string): Promise<string> => {
+      if (!accountHeld(sessionToken)) throw new AccountSessionEndedError();
+      return (await mintForAccount()).token;
+    },
+    [accountHeld, mintForAccount],
+  );
 
-  const deleteInFlight = useRef<Promise<void> | null>(null);
-  const deleteAccount = useCallback((): Promise<void> => {
-    if (deleteInFlight.current) return deleteInFlight.current;
-    const current = sessionRef.current;
-    if (!current || current.isGuest) {
-      return Promise.reject(new Error('Sign in to the account you want to delete.'));
+  const deleteInFlight = useRef<{ sessionToken: string; done: Promise<void> } | null>(null);
+  const deleteAccount = useCallback((confirmed?: string): Promise<void> => {
+    const current = accountHeld(confirmed);
+    if (!current) {
+      return Promise.reject(
+        confirmed === undefined
+          ? new Error('Sign in to the account you want to delete.')
+          : new AccountSessionEndedError(),
+      );
     }
-    deleteInFlight.current = (async () => {
+    const { sessionToken } = current;
+    if (deleteInFlight.current?.sessionToken === sessionToken) return deleteInFlight.current.done;
+    const done = (async () => {
       // The DELETE goes out only with the JWT just minted, never a stale one.
-      const { fresh } = await mintForAccount();
+      const { token, fresh } = await mintForAccount();
       const endLocally = async () => {
         // A sign-out or sign-in during the request already left this account.
         if (sessionRef.current?.sessionToken === fresh.sessionToken) await signOutHere(fresh, 'out');
       };
       try {
-        await deleteAccountRequest();
+        await deleteAccountRequest(token);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           await endLocally();
@@ -478,10 +499,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // next Google tap shows the chooser. Not awaited.
       clearGoogleAccount().catch(() => {});
     })().finally(() => {
-      deleteInFlight.current = null;
+      if (deleteInFlight.current?.sessionToken === sessionToken) deleteInFlight.current = null;
     });
-    return deleteInFlight.current;
-  }, [mintForAccount, signOutHere]);
+    deleteInFlight.current = { sessionToken, done };
+    return done;
+  }, [accountHeld, mintForAccount, signOutHere]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
