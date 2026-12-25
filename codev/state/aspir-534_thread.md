@@ -24,3 +24,12 @@ Review round: three reviewers asked for changes, and the architect and the secur
 - A second client key for the phones, so they can be switched off without silencing the web.
 - `scrub.ts` drops the addresses of native frames that carry no `platform`. To be corrected.
 - The envelope headers of a native crash are held by a list that fails on any other name.
+
+## Plan (2026-12-25)
+
+Built a prototype in a throwaway copy first: our native start and scrub, release builds of both systems, and one real iOS crash read at a local collector. What it changed:
+
+- The SDK's documented iOS start crashes the app at launch when no `sentry.options.json` is in the app. It compiled without a word. We use the public steps underneath it.
+- Expo 58 renames Java and Kotlin code in release builds, so the mapping file is a fifth upload.
+- The raw iOS report holds full paths (container id, the Mac's user name) and a hash that identifies the app on the device. The allowlist leaves both out.
+- Whether an EAS update job can read a *secret* variable: Expo's pages say secrets are for jobs on its servers and do not name the update job. Probably yes, proven only by the first `preview` update, which fails if not. The fallback is *sensitive*.

@@ -20,7 +20,8 @@ The app carries religious questions and their answers, email addresses, tokens a
 
 Read in the source of the pinned versions (`@sentry/react-native` 8.28.1, with sentry-cocoa 9.29.3 and sentry-android 8.57.0):
 
-- The SDK's entry point for starting from native code (`RNSentrySDK`) accepts a `beforeSend` of ours on both systems. It is public and documented, and its source marks it experimental. Android's own automatic start is off in the package's manifest.
+- The SDK's entry point for starting from native code (`RNSentrySDK`) accepts a `beforeSend` of ours on both systems. It is public and documented, and its source marks it experimental. **Measured on iOS: without a `sentry.options.json` in the app it crashes the app at launch.** The public steps underneath it (`RNSentryStart`) work with options made in code, and are used there.
+- Expo SDK 58 shrinks and renames Java and Kotlin code in Android release builds (R8). Android's own automatic start is off in the package's manifest.
 - The SDK's Expo plugin only **warns** when it cannot insert the native start, and the start it inserts has no `beforeSend`.
 - On iOS, the build step that uploads debug symbols prints an error when the upload fails, but does not itself exit with a failure. The step for source maps does.
 - Both apps have the same app id, so the new one installs over the old one and finds its files. On both systems the SDK keeps waiting reports and replays in a folder named after the DSN, so those of the old app are not picked up. **iOS crash records are the exception**: their folder does not depend on the DSN, so an unsent crash of the old app would be read by the new one.
@@ -36,7 +37,7 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 
 | Failure | Caught by | Sent |
 |---|---|---|
-| Unhandled JavaScript error | JavaScript | at once; stored by the native SDK first, so it survives the app closing |
+| Unhandled JavaScript error | JavaScript | Android: at once. iOS: at the next launch, because the app is closing |
 | Unhandled promise rejection | JavaScript | at once |
 | `ErrorBoundary` error | JavaScript | at once |
 | iOS: Mach exception, signal, `NSException`, C++ exception | sentry-cocoa's crash handler | at the next launch |
@@ -73,6 +74,7 @@ The native crash handler records more than we send. The raw record stays in the 
 | Operating system name, version and build | Yes |
 | Device: processor architecture, and whether it is a simulator | Yes |
 | **Device: model, maker, brand, family** | **No** (below) |
+| App: a hash that identifies the app on this device, name, start time, in the foreground or not | **No** |
 | Device: name, memory, storage, battery, screen, orientation, language, time zone, boot time, network state, rooted or jailbroken | **No** |
 | Running update: id, channel, runtime version, as tags and in the `ota_updates` context | Yes; for a native crash only the context, and only if JavaScript had started |
 | Installation id, user, IP address | **No** |
@@ -148,6 +150,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 |---|---|---|
 | iOS and Android source maps | the SDK's step in the native release build | the build fails |
 | iOS debug symbols | the SDK's build phase in the release build | the build fails |
+| Android: the mapping file that gives Java and Kotlin code its names back | a step in the release build | the build fails |
 | Android symbols of the C and C++ libraries in the app | a step in the release build | the build fails |
 | Source maps of an over-the-air update | the EAS update job, `upload_sentry_sourcemaps: true` | the job fails; the update is already published, and a re-run publishes and uploads again |
 
@@ -218,7 +221,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 - [ ] P3 (merge). In the bytes the collector received for P1 and P2: none of the planted markers (the #468 list, planted in messages, exception reasons, names, codes, causes, thread names, tags, user and breadcrumbs); no path of more than one component, container id or Mac user name; no installation id; no device model, maker or name; and no field outside the table and the envelope description above. **For each crash kind of P2 on its own**, and for JavaScript on each system: with the scrub removed, the same search finds the markers in that kind's bytes, which shows that the scrub ran on it. The check fails on any envelope header name not on the list.
 - [ ] P4 (merge). With the SDK's own dropping of the second report defeated, a fatal JavaScript error with a marker in its message arrives as a native crash without the marker, named `Error`, on both systems.
 - [ ] P4b (merge). A name outside the list arrives as `Error` with `name_withheld`, from JavaScript and from native code; a listed one arrives as itself without the tag. The JavaScript and native lists are equal.
-- [ ] P5 (merge). The JavaScript scrub and both native scrubs give the same answer for one shared set of cases. The cases hold only what a system can produce, and each says which scrubs it applies to (threads: native only). They include private text inside allowed fields. When a native scrub fails, the event is dropped. The native scrubs are compiled and run on a Simulator and an emulator by a script that is run by hand, and nothing of it ships.
+- [ ] P5 (merge). The JavaScript scrub and both native scrubs give the same answer for one shared set of cases. The cases hold only what a system can produce, and each says which scrubs it applies to (threads: native only). They include private text inside allowed fields. When a native scrub fails, the event is dropped. The native scrubs are compiled and run against the real SDK's own event types by a script that is run by hand, and nothing of it ships.
 - [ ] P6 (merge). Generated iOS and Android projects contain the native start, the scrub and every switch in *What is reported* with a DSN, and neither them nor an upload without one. A malformed DSN, an unknown environment and a native start that cannot be inserted each fail. Generating twice gives the same project.
 - [ ] P7 (merge). With no DSN, the release builds run on both systems and send nothing.
 - [ ] P8 (merge). Uploads, against a local server: a release build on each system sends source maps and symbols whose debug ids match those in the events of P1 and P2; it fails when the server refuses and when there is no token. The app that was built contains neither the token nor a source map. `upload_sentry_sourcemaps: true` is in the update workflow, and nothing sets `SENTRY_ALLOW_FAILURE`.
@@ -248,7 +251,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 ## Assumptions
 
 - PR #552 merges before this work is ready.
-- Expo's update job uploads with the organization and project given by the config, as its documentation says. This is seen working only in P9.
+- Expo's update job uploads with the organization and project given by the config, and can read a *secret* variable. Its documentation says that secrets are for Build and Workflows jobs on its servers, and does not name the update job; the plan has the fallback. This is seen working only in P9.
 - `RELEASE.md`'s location rule and stored-event check come with PR #552. If it does not merge, this work adds them.
 - The privacy page's words need no change: the table sends less than they allow.
 
