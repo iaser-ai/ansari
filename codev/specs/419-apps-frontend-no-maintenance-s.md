@@ -56,19 +56,25 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 - [ ] A1. The web app sends `POST /api/v2/app-check` with `platform: "web"` and empty version fields, no
       bearer and no cookies, under the existing 5-second limit.
 - [ ] A2. It asks at page load, when a hidden tab becomes visible again, and every 5 minutes while the tab
-      is visible. While the screen is up it asks every 30 seconds. A hidden tab does not ask. The 5 minutes
-      are provisional: the API's owner is checking them against its per-IP cap for requests without a bearer.
+      is visible. While the screen is up it asks after a random 60 to 90 seconds, drawn anew each time, so
+      that tabs do not all ask in the same second after a deployment. A hidden tab does not ask.
+- [ ] A2b. Automatic asks from one tab are at least 60 seconds apart, whatever prompts them. So the
+      page-load ask and a tab-visible ask that fall together are one request. "Try again" always asks.
 - [ ] A3. `maintenance_mode: true` puts the existing maintenance screen in place of the app, and
       `maintenance_mode: false` removes it.
 - [ ] A4. On the web no other field has any effect: an answer with either update field `true` changes nothing.
-- [ ] A5. A failed, refused, malformed or slow check changes nothing: it neither raises nor removes the screen.
+- [ ] A5. A check that fails is no news: the last known state stays. This covers a network failure, a
+      timeout, a malformed body, **a 429** and every other refusal. None is read as maintenance on or off.
+- [ ] A5b. After a 429 no automatic ask goes out for 60 seconds, which A2b already ensures. The API's
+      `Retry-After` is never longer than its 60-second window, and a browser cannot read the header here:
+      the API does not list it in `Access-Control-Expose-Headers`. The fixed wait honours it unread.
 - [ ] A6. After the screen clears, a shared conversation (`/share/<id>`) is shown again at its own address:
       its visitor may have nothing but that link. Everyone else is on the home screen, **including a reader
       who had one of their own conversations open**; it is still in their list, one tap away. The reason is
       that a conversation's address can carry a question, which opening it sends, so returning there could
       ask it a second time. This is the phones' rule (#530). An unsent draft is lost.
-- [ ] A7. The phones behave as before: when they ask, what they send and what they show. The 5-minute timer
-      is web only.
+- [ ] A7. The phones behave as before: when they ask, what they send and what they show. The 5-minute timer,
+      the 60-second gap and the random spread are web only, and phones keep their 30 seconds.
 
 **B. The web server answers**
 
@@ -82,7 +88,7 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 - [ ] B6. The page loads no other file and contacts no other origin. Its text is the app's
       `maintenanceTitle`, `maintenanceBody` and `tryAgain` in English. It follows light and dark, and is
       usable by keyboard and screen reader.
-- [ ] B7. Every 30 seconds while visible, the page asks for its own address and reloads once the answer is
+- [ ] B7. Every 60 to 90 seconds (random) while visible, the page asks for its own address and reloads once the answer is
       no longer 503, keeping the address. A failed request leaves it as it is. "Try again" reloads at once
       and works without JavaScript.
 - [ ] B8. A test fails if the page's text differs from the catalogue, or if a second language is offered
@@ -182,8 +188,8 @@ font loader is left alone: `legacy/` is out of scope, and this app's web build n
 1. **Request:** exact body on the web; no bearer even when signed in; phone bodies unchanged.
 2. **Meaning:** on the web, maintenance and nothing else, with every combination of the update fields.
 3. **Failure:** network error, 429, 500, malformed body, 5-second stall; with the screen down and up.
-4. **Timing:** load; hidden then visible; 5 minutes visible; hidden for longer (no request); 30 seconds
-   under the screen; phones never on the 5-minute timer.
+4. **Timing:** load; hidden then visible; 5 minutes visible; hidden for longer (no request); 60 to 90
+   seconds under the screen; load and visible together are one request; visible again soon after a 429; phones never on the 5-minute timer.
 5. **Two checks at once:** the older answer is dropped (existing rule, now with the timer too).
 6. **Address, against the real router:** takeover and return on `/share/<id>`, on `/chat/<id>?q=…` and on `/`.
    A reset link's token is not kept: the reader opens the link from the email again.
@@ -201,7 +207,7 @@ font loader is left alone: `legacy/` is out of scope, and this app's web build n
 | B is left on after the work | Low | High | RELEASE.md's steps end with turning it off and loading the app |
 | Whoever runs the release sets the wrong switch, such as `MAINTENANCE_MODE` on this service | Medium | Medium | Distinct names; one table in RELEASE.md: which service, what it shows, when |
 | An open tab loses an unsent draft at a takeover | Medium | Low | Accepted for the phones in #530; same rule |
-| More requests to the API: one per visible tab every 5 minutes | High | Low | Bearer-less, so counted per IP against a default cap of 600 a minute; a 429 changes nothing |
+| Many readers behind one address use up its shared allowance (600 bearer-less requests a minute per API instance), which sign-in and registration also draw on | Low | Medium | A2 and A2b: at most one automatic ask a minute per tab, spread at random; a 429 changes nothing. The API's owner has agreed to these rates |
 | An expo-router upgrade changes how the address is kept | Low | Medium | Test against the real router |
 
 ## References
