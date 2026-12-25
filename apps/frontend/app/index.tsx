@@ -81,6 +81,7 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { onSignedInChange } from '@/lib/api/auth-bridge';
 import { useAuth } from '@/lib/auth/context';
 import { holderOf, type Holder } from '@/lib/auth/jwt-sub';
 import { useT } from '@/lib/i18n';
@@ -420,9 +421,26 @@ export default function HomeScreen() {
   // A blocking screen took the app's place (#530). What this home still had on
   // its way outlives it, and must neither open a page nor say that it failed.
   const takenOver = useRef(false);
-  useEffect(() => onAppBlocked(() => void (takenOver.current = true)), []);
-  /** Whether a conversation being made is still wanted here. */
-  const stillAsked = (holder: Holder) => !takenOver.current && isStillHeld(holder);
+  // The conversation being made. It is given up on then, and when who is signed in
+  // changes (#535): one the server had already made stays there, empty.
+  const making = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const offBlocked = onAppBlocked(() => {
+      takenOver.current = true;
+      making.current?.abort();
+    });
+    const offChange = onSignedInChange(() => making.current?.abort());
+    return () => {
+      offBlocked();
+      offChange();
+    };
+  }, []);
+  /**
+   * Whether a conversation being made is still wanted here. One given up on stays
+   * so, though the same account may be signed in again by the time it answers.
+   */
+  const stillAsked = ({ holder, signal }: { holder: Holder; signal?: AbortSignal }) =>
+    !takenOver.current && !signal?.aborted && isStillHeld(holder);
   /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
   const stay = () => {
     setPendingQuestion(null);
@@ -442,7 +460,7 @@ export default function HomeScreen() {
         });
         const question = variables.data.title ?? '';
         const push = () => {
-          if (!stillAsked(variables.holder)) return giveBack(question);
+          if (!stillAsked(variables)) return giveBack(question);
           // It has been through the gate, so the thread sends it at once.
           openedFor(conversation.id, question, variables.holder);
           router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
@@ -453,7 +471,7 @@ export default function HomeScreen() {
       },
       onError: (_error, variables) => {
         const question = variables.data.title ?? '';
-        if (!stillAsked(variables.holder)) return giveBack(question);
+        if (!stillAsked(variables)) return giveBack(question);
         stay();
         startFailed(question);
       },
@@ -483,7 +501,8 @@ export default function HomeScreen() {
     // has to hear about the exit from here — its fade runs against the
     // glide rather than starting late, at the cut.
     setAskExit(true);
-    createConversation.mutate({ data: { title: question }, holder });
+    making.current = new AbortController();
+    createConversation.mutate({ data: { title: question }, holder, signal: making.current.signal });
   };
 
   const conclude = (question: string, verdict: Verdict, holder: Holder): Verdict => {

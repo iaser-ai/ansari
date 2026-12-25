@@ -107,17 +107,20 @@ type CreateConversationVariables = {
   data: CreateConversationRequest;
   /** Whom it is made for: it is not sent as anybody else (#535). */
   holder: Holder;
+  /** Aborted once the conversation is no longer wanted. */
+  signal?: AbortSignal;
 };
 
 export function useCreateConversation(
   options?: MutationHookOptions<Conversation, CreateConversationVariables>,
 ): UseMutationResult<Conversation, Error, CreateConversationVariables> {
   return useMutation({
-    mutationFn: async ({ data, holder }) => {
+    mutationFn: async ({ data, holder, signal }) => {
       const raw = await apiFetch<unknown>('/api/v2/threads', {
         method: 'POST',
         body: JSON.stringify({ name: data.title }),
         holder,
+        signal,
       });
       return decodeConversation(raw);
     },

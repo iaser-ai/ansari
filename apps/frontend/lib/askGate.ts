@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { accessTokenNow } from '@/lib/api/auth-bridge';
+import { accessTokenNow, onSignedInChange } from '@/lib/api/auth-bridge';
 import { owesAgreement } from '@/lib/api/terms';
 import type { WireTermsAcceptance } from '@/lib/api/wire-schemas';
 import { holderOf, jwtSub, type Holder } from '@/lib/auth/jwt-sub';
@@ -214,6 +214,12 @@ export function mayAsk(question: Question, accounts: Accounts, approve?: Approve
 export function dropQuestion() {
   if (waiting) finish(waiting, 'keep');
 }
+
+// Only a log-out. Another session may be the one a question waits for: the guest
+// "I agree" makes, or "Log in" on the card. `lookAgain` tells those apart.
+onSignedInChange((change) => {
+  if (change === 'leaving') dropQuestion();
+});
 
 /**
  * A blocking screen takes the app's place (#530). Nothing asked before it comes

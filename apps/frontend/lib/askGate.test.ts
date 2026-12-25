@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 import { TERMS } from '@/constants/legal';
-import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
+import { setAccessTokenGetter, tellSignedInChange } from '@/lib/api/auth-bridge';
 import * as gate from '@/lib/askGate';
 import { closeAuthSheet, isAuthSheetOpen, openAuthSheet } from '@/lib/authSheet';
 
@@ -604,5 +604,33 @@ describe('a blocking screen takes the app\'s place (#530)', () => {
     expect(gate.wasOpenedFor('c1', HOME.text)).toBe(true);
     gate.putAwayQuestion();
     expect(gate.wasOpenedFor('c1', HOME.text)).toBe(false);
+  });
+});
+
+describe('who is signed in is changing (#535)', () => {
+  it('a log-out drops the question, on the card and while its status is waited for', async () => {
+    const onCard = guestAsks();
+    tellSignedInChange('leaving');
+    await settle();
+    expect(onCard.verdict).toBe('keep');
+    gate.resetAskGateForTests();
+    signIn('guest');
+    const waits = ask();
+    tellSignedInChange('leaving');
+    await settle();
+    expect(waits.verdict).toBe('keep');
+  });
+
+  it('another session alone does not: it may be the one the question waits for', async () => {
+    const end = await visitorAsks();
+    gate.logInFromCard();
+    signIn('amina');
+    tellSignedInChange('changed');
+    await settle();
+    expect(end.verdict).toBeUndefined();
+    gate.lookAgain();
+    gate.noteStatus('amina', AGREED);
+    await settle();
+    expect(end.verdict).toBe('send');
   });
 });

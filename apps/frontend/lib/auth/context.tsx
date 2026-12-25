@@ -13,13 +13,13 @@ import { setAuthTokenGetter } from '@/vendor/api-client-react/custom-fetch';
 import {
   setAccessTokenGetter,
   setUnauthorizedHandler,
+  tellSignedInChange,
 } from '@/lib/api/auth-bridge';
 import { onSessionsEnded, type HowEnded } from '@/lib/auth/session-notice';
 import { createSessionStorage } from '@/lib/auth/session-storage';
 import { loadGuestCredentials, type StoredSession } from '@/lib/auth/store';
 import { AuthError, noAnswerError, type AuthSession, type RegisterInput } from '@/lib/auth/api';
 import { authApi } from '@/lib/auth/client';
-import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
@@ -127,10 +127,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // principal and deliberately does NOT go through here.)
   const applySession = useCallback(
     (next: StoredSession | null) => {
-      queryClient.clear();
+      const before = sessionRef.current;
       sessionRef.current = next;
+      queryClient.clear();
       setSession(next);
       setStatus(next ? 'signedIn' : 'signedOut');
+      if (before?.sessionToken !== next?.sessionToken) tellSignedInChange('changed');
     },
     [queryClient],
   );
@@ -142,7 +144,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const signOutHere = useCallback(
     (ended: StoredSession, how: HowEnded | null): Promise<void> => {
-      sessionRef.current = null;
       applySession(null);
       // Storage that fails keeps nobody signed in: the session is not adopted again.
       return storage.end(ended, how).catch(() => {});
@@ -403,7 +404,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     attempts.current += 1;
     // A question waiting on the agreement step must not go out meanwhile.
-    dropQuestion();
+    tellSignedInChange('leaving');
     const current = sessionRef.current;
     if (!current) return;
     const cleared = signOutHere(current, 'out');

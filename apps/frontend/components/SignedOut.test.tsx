@@ -184,7 +184,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
-import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
+import { onSignedInChange, setAccessTokenGetter } from '@/lib/api/auth-bridge';
 import { openedFor, resetAskGateForTests, wasOpenedFor } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { holderOf } from '@/lib/auth/jwt-sub';
@@ -963,6 +963,168 @@ describe('a blocking screen takes the app\u2019s place (#530)', () => {
     await back();
     atRest();
     expect(created()).toEqual([]);
+  });
+});
+
+describe('a conversation that is given up on while it is being made (#535)', () => {
+  /** The request for it, which ends as a real one does when it is aborted. */
+  let request: AbortSignal | null;
+  let answer: () => void;
+  const making = async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    request = null;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const reply = await server(url, init);
+      if (calls.at(-1)?.route !== CREATE) return reply;
+      const signal = init.signal!;
+      request = signal;
+      return new Promise<Response>((resolve, reject) => {
+        answer = () => resolve(reply);
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    });
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(leaving()).toBe(true);
+    expect(request!.aborted).toBe(false);
+  };
+  /** At once, and not when an answer would have come. */
+  const isBack = () => {
+    expect(request!.aborted).toBe(true);
+    expect(route.get().path).toBe('/');
+    expect(leaving()).toBe(false);
+    expect(field().value).toBe(ZAKAT);
+    expect(sending()).toBe(false);
+    expect(getToasts()).toEqual([]);
+  };
+  const asGuestAgain = async () => {
+    await auth.logout();
+    await auth.resumeGuest();
+  };
+
+  it.each([
+    ['a log-out', () => auth.logout()],
+    ['another account signed in', () => auth.login('amina@x.org', 'password')],
+    ['a log-out, and the same guest again', asGuestAgain],
+  ])('%s: the request is aborted, and the question is back with no notice', async (_label, change) => {
+    await making();
+    await act(change);
+    await pass();
+    isBack();
+    // Nothing is asked for again, and a late answer opens nothing.
+    answer();
+    await pass(2_000);
+    isBack();
+    expect(created()).toHaveLength(1);
+  });
+
+  it('a blocking screen: the request is aborted, and home comes back at rest', async () => {
+    await making();
+    appCheck.verdict = 'maintenance';
+    await act(() => runAppCheck());
+    expect(request!.aborted).toBe(true);
+    await pass(1_000);
+    expect(getToasts()).toEqual([]);
+    appCheck.verdict = 'ok';
+    await act(() => runAppCheck());
+    await pass(1_000);
+    expect(route.get().path).toBe('/');
+    expect(field().value).toBe('');
+  });
+
+  it('left alone, or with its token refreshed: it is not aborted, and is handed off', async () => {
+    await making();
+    await act(() => auth.checkSession());
+    await pass();
+    expect(request!.aborted).toBe(false);
+    answer();
+    await pass(2_000);
+    expect(route.get().path).toBe(`/chat/${ID}`);
+  });
+
+  it('made, and the same guest signed in again during the exit: nothing opens', async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await show(<Home />);
+    fireEvent.change(field(), { target: { value: ZAKAT } });
+    fireEvent.click(screen.getByTestId('send'));
+    await pass(5);
+    expect(created()).toHaveLength(1);
+    await act(asGuestAgain);
+    await pass(2_000);
+    expect(auth.status).toBe('signedIn');
+    expect(route.get().path).toBe('/');
+    expect(field().value).toBe(ZAKAT);
+  });
+
+  it('one given up on does not end the next one', async () => {
+    await making();
+    await act(asGuestAgain);
+    await pass();
+    const first = request;
+    await click('send');
+    expect(created()).toHaveLength(2);
+    expect(request).not.toBe(first);
+    expect(request!.aborted).toBe(false);
+    answer();
+    await pass(2_000);
+    expect(route.get().path).toBe(`/chat/${ID}`);
+  });
+});
+
+describe('who is told that the session is changing (#535)', () => {
+  let told: string[];
+  let off: () => void;
+  beforeEach(() => {
+    told = [];
+    off = onSignedInChange((change) => void told.push(`${change} ${auth?.session?.sessionToken ?? 'nobody'}`));
+  });
+  afterEach(() => off());
+  /** What was told since the last look. */
+  const since = () => told.splice(0).map((line) => line.split(' ')[0]);
+
+  it('a start with nobody signed in, a refresh and a repeated log-out are no change', async () => {
+    await show(null);
+    expect(since()).toEqual([]);
+    await act(() => auth.login('amina@x.org', 'password'));
+    expect(since()).toEqual(['changed']);
+    const sent = calls.length;
+    await act(() => auth.checkSession());
+    expect(calls).toHaveLength(sent + 1);
+    expect(since()).toEqual([]);
+    await act(() => auth.logout());
+    expect(since()).toEqual(['leaving', 'changed']);
+    await act(() => auth.logout());
+    expect(since()).toEqual(['leaving']);
+  });
+
+  it('a session restored at the start, and one found dead: each is a change, and nobody is leaving', async () => {
+    signedInGuest('amina');
+    await show(null);
+    expect(since()).toEqual(['changed']);
+    replies[TOKEN] = async () => json({}, 401);
+    await act(() => auth.checkSession());
+    expect(since()).toEqual(['changed']);
+    expect(auth.session).toBeNull();
+  });
+
+  it('one that fails holds back neither the others nor the log-out', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await show(null);
+    await act(() => auth.login('amina@x.org', 'password'));
+    off();
+    const offFailing = onSignedInChange(() => {
+      throw new TypeError('private');
+    });
+    off = onSignedInChange((change) => void told.push(change));
+    since();
+    await act(() => auth.logout());
+    expect(since()).toEqual(['leaving', 'changed']);
+    expect(auth.status).toBe('signedOut');
+    expect(warned.mock.calls.flat().join(' ')).not.toContain('private');
+    offFailing();
+    warned.mockRestore();
   });
 });
 

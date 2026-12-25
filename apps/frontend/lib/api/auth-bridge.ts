@@ -46,3 +46,34 @@ export async function handleUnauthorized(): Promise<string | null> {
   if (!_unauthorizedHandler) return null;
   return _unauthorizedHandler();
 }
+
+/**
+ * `leaving`: a person logs out, told before anything else is done about it.
+ * `changed`: another session is held now, or none. A refresh is neither.
+ */
+export type SignedInChange = 'leaving' | 'changed';
+
+const signedInListeners = new Set<(change: SignedInChange) => void>();
+
+/**
+ * Told, in the same turn, when who is signed in is changing (#535). So a screen's
+ * flow follows the session, and the session layer knows no screen.
+ */
+export function onSignedInChange(listener: (change: SignedInChange) => void): () => void {
+  signedInListeners.add(listener);
+  return () => {
+    signedInListeners.delete(listener);
+  };
+}
+
+/** For the AuthProvider alone. */
+export function tellSignedInChange(change: SignedInChange): void {
+  for (const listener of signedInListeners) {
+    try {
+      listener(change);
+    } catch (error) {
+      // A screen that fails must not hold back a log-out, nor the other listeners.
+      console.warn('auth-bridge: a listener failed', error instanceof Error ? error.name : 'unknown');
+    }
+  }
+}
