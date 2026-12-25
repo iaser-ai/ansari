@@ -31,6 +31,8 @@ No phase starts before the security architect has read this plan.
 - **Without the lock,** the same checks run. Undo and putting right (3, 6, 7) then leave another tab's session alone too, because they look again before they write.
 - **A failed read** (a phone only): writes 1 to 4 do not happen and a sign-in ends in the storage error; the clear (5) is made all the same.
 - **What is atomic:** on the web, a step, by the lock. On a phone no write of three items is atomic, so the record carries a check: the name entry gains a short non-secret checksum over the two tokens. A record whose parts do not match reads as no session. Records without a checksum are read as today.
+- **An older build reading a new record** (a rollback, or a tab not yet reloaded) works as it does today. The three entries keep their names and their formats; the name entry only gains one field, `check`, in its JSON. Today's `loadSession` takes `firstName`, `lastName` and `isGuest` from that JSON and ignores the rest, so the person stays signed in. It does not get the protection against mixed parts.
+- **Back on the new build:** the old one writes all three entries at every save, without `check`, so its record loads as an old record. If one of its saves stopped partway and left a `check` that no longer matches, the record reads as no session: the person signs in again, and is never signed in as a mixture. The notice of Phase 3 is an entry of its own that an older build never reads.
 - **After a restart** in the middle of a step, storage holds the old session, the new one, or none, never a mixture.
 
 ### The revoke can never name the winner
@@ -94,6 +96,7 @@ One place that reads, saves and clears the stored session, safely across steps, 
 #### Acceptance Criteria
 
 - [ ] The queue never waits more than 15 seconds for one step.
+- [ ] A record written by the new code loads in the `loadSession` of before this change (run from a copy kept as a test fixture), and one written by the old code loads in the new.
 - [ ] A read removes nothing, a mixed record reads as none, and an old record without a checksum still loads.
 - [ ] `context.test.tsx` passes, with the one edit named under "Existing tests".
 
