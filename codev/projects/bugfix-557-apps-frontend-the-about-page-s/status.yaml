@@ -1,0 +1,25 @@
+id: bugfix-557
+title: apps-frontend-the-about-page-s
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-25T06:11:18.318Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 559
+    approved_at: '2026-12-25T21:22:05.629Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T05:53:51.289Z'
+updated_at: '2026-12-25T21:22:06.638Z'
+phase_since: '2026-12-25T21:22:06.638Z'
+pr_history:
+  - phase: pr
+    pr_number: 559
+    branch: builder/bugfix-557
+    created_at: '2026-12-25T06:06:51.970Z'
+pr_ready_for_human: false
