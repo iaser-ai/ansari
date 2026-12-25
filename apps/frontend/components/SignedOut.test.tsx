@@ -166,7 +166,7 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
-import { openedFor, resetAskGateForTests } from '@/lib/askGate';
+import { openedFor, resetAskGateForTests, wasOpenedFor } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import { closeAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { getToasts, removeToast } from '@/lib/toast';
@@ -688,6 +688,71 @@ describe('a question asked at home', () => {
     expect(created()).toEqual([]);
     expect(field().value).toBe(ZAKAT);
     expect(sending()).toBe(false);
+  });
+});
+
+describe('another account signed in while the conversation is being made', () => {
+  const switched = async (ends: () => Response, meanwhile: () => Promise<void>) => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    replies[CREATE] = async () => {
+      await answered;
+      return ends();
+    };
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(leaving()).toBe(true);
+    await act(meanwhile);
+    await pass();
+    answer();
+    await pass(2_000);
+  };
+  const logIn = () => auth.login('amina@x.org', 'password');
+
+  it.each([
+    ['made', () => json({ thread_id: ID }), logIn],
+    ['refused', () => json({ detail: 'down' }, 503), logIn],
+    ['refused as expired', () => json({ detail: 'expired' }, 401), logIn],
+    ['made, after a log-out', () => json({ thread_id: ID }), () => auth.logout()],
+  ])('%s: the page stays, with the question in the composer, and no hand-off', async (_label, ends, meanwhile) => {
+    await switched(ends, meanwhile);
+    expect(route.get().path).toBe('/');
+    expect(leaving()).toBe(false);
+    expect(field().value).toBe(ZAKAT);
+    expect(getToasts()).toEqual([]);
+    expect(wasOpenedFor(ID, ZAKAT)).toBe(false);
+    // The question went out once, as the guest.
+    expect(calls.filter((call) => call.route === CREATE).map((call) => call.bearer)).toEqual([`Bearer ${jwtOf('guest')}`]);
+  });
+
+  it('refused as expired: the account that signed in stays signed in, on screen and in storage', async () => {
+    await switched(() => json({ detail: 'expired' }, 401), logIn);
+    expect(auth.status).toBe('signedIn');
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(localStorage.getItem('ansari.sessionToken')).toBe('amina');
+    expect(routes()).not.toContain('POST /api/auth/sign-out');
+  });
+
+  it('signed in during the exit, after it was made: the same', async () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+    await show(<Home />);
+    fireEvent.change(field(), { target: { value: ZAKAT } });
+    fireEvent.click(screen.getByTestId('send'));
+    await pass(5);
+    expect(created()).toHaveLength(1);
+    expect(route.get().path).toBe('/');
+    await act(logIn);
+    await pass(2_000);
+    expect(route.get().path).toBe('/');
+    expect(field().value).toBe(ZAKAT);
+  });
+
+  it('the same account: handed off', async () => {
+    await switched(() => json({ thread_id: ID }), async () => {});
+    expect(route.get().path).toBe(`/chat/${ID}`);
   });
 });
 

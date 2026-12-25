@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
-import { setUnauthorizedHandler } from '@/lib/api/auth-bridge';
+import { setAccessTokenGetter, setUnauthorizedHandler } from '@/lib/api/auth-bridge';
 import { apiFetch } from '@/lib/api/http';
 import { acceptTerms, fetchTermsStatus, TERMS_REQUEST_LIMIT_MS } from '@/lib/api/terms';
 import { ApiError, setAuthTokenGetter, setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
@@ -15,6 +15,13 @@ const ANSWER = { current_version: '2026-10-06', accepted: false, accepted_at: nu
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/** A token of an account; `turn` tells one refresh's from the next. */
+const jwtOf = (account: string, turn = 0) => `h.${btoa(JSON.stringify({ sub: account, turn }))}.s`;
+const FIRST = jwtOf('amina');
+const FRESH = jwtOf('amina', 1);
+/** The token the app holds, as both ways to it answer. */
+let token = FIRST;
+
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const never = () => new Promise<never>(() => {});
 const headersOf = (call: number) => new Headers(fetchMock.mock.calls[call]![1].headers);
@@ -22,7 +29,9 @@ const headersOf = (call: number) => new Headers(fetchMock.mock.calls[call]![1].h
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   setBaseUrl('https://api.test');
-  setAuthTokenGetter(() => 'jwt');
+  token = FIRST;
+  setAuthTokenGetter(() => token);
+  setAccessTokenGetter(() => token);
 });
 
 afterEach(() => {
@@ -31,6 +40,7 @@ afterEach(() => {
   fetchMock.mockReset();
   setBaseUrl(null);
   setAuthTokenGetter(null);
+  setAccessTokenGetter(null);
   setUnauthorizedHandler(null);
 });
 
@@ -40,7 +50,7 @@ describe('the two terms requests', () => {
     await expect(fetchTermsStatus(new AbortController().signal)).resolves.toEqual(ANSWER);
     expect(fetchMock.mock.calls[0]![0]).toBe(URL_);
     expect(fetchMock.mock.calls[0]![1].method).toBe('GET');
-    expect(headersOf(0).get('authorization')).toBe('Bearer jwt');
+    expect(headersOf(0).get('authorization')).toBe(`Bearer ${FIRST}`);
     expect(headersOf(0).has('x-ansari-client')).toBe(false);
   });
 
@@ -102,7 +112,7 @@ describe('the two terms requests', () => {
     acceptTerms('v', new AbortController().signal).catch(outcome);
     await vi.advanceTimersByTimeAsync(TERMS_REQUEST_LIMIT_MS);
     expect(outcome).toHaveBeenCalledTimes(1);
-    answerRefresh('fresh');
+    answerRefresh(FRESH);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -135,17 +145,18 @@ describe('apiFetch and a caller that has aborted', () => {
     ['no signal', undefined],
     ['a signal not aborted', new AbortController().signal],
   ])('with %s it refreshes and retries once, as before', async (_label, signal) => {
-    const refresh = vi.fn(async () => 'fresh');
+    const refresh = vi.fn(async () => (token = FRESH));
     setUnauthorizedHandler(refresh);
     fetchMock.mockImplementationOnce(unauthorized).mockResolvedValueOnce(json({ ok: true }));
     await expect(apiFetch('/x', { signal })).resolves.toEqual({ ok: true });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect([0, 1].map((call) => headersOf(call).get('authorization'))).toEqual([`Bearer ${FIRST}`, `Bearer ${FRESH}`]);
   });
 
   it('aborted before the 401 is handled: no refresh, no retry', async () => {
     const caller = new AbortController();
-    const refresh = vi.fn(async () => 'fresh');
+    const refresh = vi.fn(async () => (token = FRESH));
     setUnauthorizedHandler(refresh);
     fetchMock.mockImplementation(async () => {
       caller.abort();
@@ -160,10 +171,68 @@ describe('apiFetch and a caller that has aborted', () => {
     const caller = new AbortController();
     setUnauthorizedHandler(async () => {
       caller.abort();
-      return 'the next account';
+      return FRESH;
     });
     fetchMock.mockImplementation(unauthorized);
     await expect(apiFetch('/x', { signal: caller.signal })).rejects.toBeInstanceOf(ApiError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('apiFetch and a change of account while the request is in the air', () => {
+  /** Answers 401 to everything, once `meanwhile` has happened. */
+  const refused = (meanwhile: () => void = () => {}) =>
+    fetchMock.mockImplementation(async () => {
+      meanwhile();
+      return json({ detail: 'expired' }, 401);
+    });
+  const send = () => apiFetch('/x', { method: 'POST', body: '{"name":"a question"}' }).catch((error: unknown) => error);
+
+  it('the same account: sent again once, and a second 401 is thrown', async () => {
+    refused();
+    const refresh = vi.fn(async () => (token = FRESH));
+    setUnauthorizedHandler(refresh);
+    expect(await send()).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['signed in at once, before anything has answered', FIRST, () => {}, true],
+    ['signed in before the 401', FIRST, () => void (token = jwtOf('bilal')), false],
+    ['when its own token cannot be read', 'opaque', () => void (token = FRESH), false],
+    ['when the fresh one cannot be read', FIRST, () => void (token = 'opaque'), false],
+    ['when neither can be read, though they are alike', 'opaque', () => {}, false],
+  ])('another account, %s: the 401 as it came, one refresh, no second request', async (_label, sent, meanwhile, atOnce) => {
+    token = sent;
+    refused(meanwhile);
+    const refresh = vi.fn(async () => token);
+    setUnauthorizedHandler(refresh);
+    const sending = send();
+    // The request has its token already, though it has not gone out.
+    if (atOnce) token = jwtOf('bilal');
+    const error = await sending;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, data: { detail: 'expired' } });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(headersOf(0).get('authorization')).toBe(`Bearer ${sent}`);
+  });
+
+  it('a fresh token of another account, while the first is still held: no second request', async () => {
+    refused();
+    setUnauthorizedHandler(async () => jwtOf('bilal'));
+    expect(await send()).toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('another account put in place as the refresh answers for the first: no second request', async () => {
+    refused();
+    setUnauthorizedHandler(async () => {
+      token = jwtOf('bilal');
+      return FRESH;
+    });
+    expect(await send()).toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

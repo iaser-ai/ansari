@@ -57,6 +57,10 @@ const sent = (route: string) => calls.filter((call) => call.route === route);
 
 const GET = 'GET /api/v2/terms/acceptance';
 const POST = 'POST /api/v2/terms/acceptance';
+/** Two tokens of one account, as a refresh gives them. */
+const jwtOf = (turn: number) => `h.${btoa(JSON.stringify({ sub: 'amina', turn }))}.s`;
+const JWT_FIRST = jwtOf(0);
+const JWT_FRESH = jwtOf(1);
 const TOKEN = 'GET /api/auth/token';
 const SIGN_IN = 'POST /api/auth/sign-in/email';
 const SIGN_UP = 'POST /api/auth/sign-up/email';
@@ -72,7 +76,7 @@ beforeEach(() => {
   replies = {
     [GET]: [json(NOT_AGREED)],
     [POST]: [json(AGREED)],
-    [TOKEN]: [json({ token: 'jwt-fresh' })],
+    [TOKEN]: [json({ token: JWT_FRESH })],
     [SIGN_UP]: [account('guest')],
     [SIGN_IN]: [account('second')],
     [SIGN_OUT]: [json({ success: true })],
@@ -96,7 +100,7 @@ beforeEach(() => {
     });
   });
   vi.mocked(loadSession).mockResolvedValue({
-    accessToken: 'jwt-first',
+    accessToken: JWT_FIRST,
     sessionToken: 'first',
     firstName: 'A',
     lastName: 'B',
@@ -201,7 +205,7 @@ describe('whether the step is needed', () => {
     await pass();
     expect(step.needed).toBe(true);
     expect(sent(GET)).toHaveLength(1);
-    expect(sent(GET)[0]!.bearer).toBe('jwt-first');
+    expect(sent(GET)[0]!.bearer).toBe(JWT_FIRST);
   });
 
   it('agreed: not needed, and not asked again on return', async () => {
@@ -396,7 +400,7 @@ describe('I agree', () => {
     replies[POST] = [json({ detail: 'expired' }, 401), json(AGREED)];
     await open();
     await tap();
-    expect(sent(POST).map((call) => call.bearer)).toEqual(['jwt-first', 'jwt-fresh']);
+    expect(sent(POST).map((call) => call.bearer)).toEqual([JWT_FIRST, JWT_FRESH]);
     expect(step).toMatchObject({ needed: false, failed: false });
     // The refresh is not a change of account.
     expect(mounted).toEqual(['first']);
@@ -542,7 +546,7 @@ describe('when the account changes', () => {
     const refreshes = sent(TOKEN).length;
     answer.release();
     await pass(30_000);
-    expect(sent(POST).map((call) => call.bearer)).toEqual(['jwt-first']);
+    expect(sent(POST).map((call) => call.bearer)).toEqual([JWT_FIRST]);
     expect(sent(TOKEN)).toHaveLength(refreshes);
   });
 
@@ -556,7 +560,7 @@ describe('when the account changes', () => {
     expect(auth.session?.accessToken).toBe('jwt-second');
     refresh.release();
     await pass(30_000);
-    expect(sent(POST).map((call) => call.bearer)).toEqual(['jwt-first']);
+    expect(sent(POST).map((call) => call.bearer)).toEqual([JWT_FIRST]);
   });
 
   it('a token refresh keeps the step mounted, with its error', async () => {
@@ -564,7 +568,7 @@ describe('when the account changes', () => {
     await open();
     await tap();
     await during(() => void auth.checkSession());
-    expect(auth.session?.accessToken).toBe('jwt-fresh');
+    expect(auth.session?.accessToken).toBe(JWT_FRESH);
     expect(mounted).toEqual(['first']);
     expect(step).toMatchObject({ needed: true, failed: true });
   });

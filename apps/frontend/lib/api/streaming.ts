@@ -8,6 +8,7 @@ import {
   type ChatStreamEvent,
 } from '@/lib/api/chat-stream';
 import { getAccessToken, handleUnauthorized } from '@/lib/api/auth-bridge';
+import { sameAccount } from '@/lib/auth/jwt-sub';
 
 export type { ChatStreamEvent } from '@/lib/api/chat-stream';
 export { ChatStreamError } from '@/lib/api/chat-stream';
@@ -41,7 +42,8 @@ export interface StreamChatParams {
  * exposes no streaming body, we consume the RESPONSE ALREADY IN HAND
  * (`response.text()`) — we never re-send the request (a second POST would
  * duplicate the user's message and re-invoke the model). A 401 before the stream
- * opens triggers one refresh + retry.
+ * opens triggers one refresh, and one retry if the fresh token is the same
+ * account's: the message is not sent again as somebody else (#484).
  */
 export async function streamChat(params: StreamChatParams): Promise<string> {
   const token = await getAccessToken();
@@ -50,7 +52,7 @@ export async function streamChat(params: StreamChatParams): Promise<string> {
   } catch (error) {
     if (error instanceof UnauthorizedStreamError) {
       const refreshed = await handleUnauthorized();
-      if (refreshed) return runStream(params, refreshed);
+      if (sameAccount(token, refreshed)) return runStream(params, refreshed);
     }
     throw error;
   }

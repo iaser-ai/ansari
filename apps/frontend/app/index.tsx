@@ -55,7 +55,7 @@ import {
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
 import { setAskExit } from '@/lib/askExit';
-import { mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
+import { accountNow, isHeld, mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
 import { shelfCollapse, shelfHeight } from '@/lib/shelf-collapse';
@@ -415,6 +415,19 @@ export default function HomeScreen() {
 
   const { readStoredSession, resumeGuest } = useAuth();
   const askedAt = useRef(0);
+  /** Who the question on its way was let through for. */
+  const askedAs = useRef<string | null>(null);
+  /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
+  const stay = () => {
+    setPendingQuestion(null);
+    inHand.current = false;
+    setAskExit(false);
+  };
+  /** Somebody else is signed in by now, or nobody: it is theirs to ask, or not. */
+  const giveBack = (question: string) => {
+    stay();
+    setRestored({ question, sent: false });
+  };
   const createConversation = useCreateConversation({
     mutation: {
       onSuccess: (conversation, variables) => {
@@ -423,6 +436,7 @@ export default function HomeScreen() {
         });
         const question = variables.data.title ?? '';
         const push = () => {
+          if (!isHeld(askedAs.current)) return giveBack(question);
           // It has been through the gate, so the thread sends it at once.
           openedFor(conversation.id, question);
           router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
@@ -432,12 +446,10 @@ export default function HomeScreen() {
         else setTimeout(push, MIN_EXIT_MS - seen);
       },
       onError: (_error, variables) => {
-        setPendingQuestion(null);
-        inHand.current = false;
-        // The hand-off is off: the page is staying here, so the grain
-        // and the shadow come back with the greeting.
-        setAskExit(false);
-        startFailed(variables.data.title ?? '');
+        const question = variables.data.title ?? '';
+        if (!isHeld(askedAs.current)) return giveBack(question);
+        stay();
+        startFailed(question);
       },
     },
   });
@@ -460,6 +472,7 @@ export default function HomeScreen() {
     // — the composer would drop the keyboard's height at the cut.
     closeKeyboard();
     askedAt.current = Date.now();
+    askedAs.current = accountNow();
     setPendingQuestion(question);
     // The ambient shadow lives on the paper, above the screens, so it
     // has to hear about the exit from here — its fade runs against the
