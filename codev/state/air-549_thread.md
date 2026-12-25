@@ -9,3 +9,6 @@
   production build does not offer, so `locales/offered.json` was changed for those builds only and never committed.
 - Found on the iPhone at the largest text size: the title in the back bar had no size cap, outgrew the bar and pushed the
   back button under the notice. Capped at 1.4x.
+- PR #565. The owner approved the `pr` gate (2026-12-25, 21:30 UTC). `develop` with #559 (the About page's addresses) was merged
+  in first: no conflict in `app/about.tsx`, and the frontend tests and type check pass with both changes. Merged last, from
+  porch's merge task.
