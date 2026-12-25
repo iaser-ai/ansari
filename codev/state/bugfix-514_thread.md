@@ -32,4 +32,26 @@ runs above 214 (26 failures once, 1 once; 503 or 401 where 200 was expected). Bo
 were in runs sharing the machine with two other suites. Seed 514 failed once and
 passed once, so it is not file order alone.
 
-Waiting for the architect's decision on what, if anything, to change.
+The architect was asked what, if anything, to change.
+
+## Fix (2026-12-25)
+
+The architect chose to supply the variables from the test config.
+`apps/api/vitest.config.ts` parses `.env.ci` and gives the tests only the variables
+the shell has not set. `apps/api/tests/vitest-env.test.ts` loads the config itself,
+because in CI the variables are already exported and a check of `process.env` would
+pass with the loading removed. Removing the loading fails 4 of its 4 tests; dropping
+the "shell wins" filter fails 3.
+
+Plain shell, 2232 tests, 5 skipped: 0 failed in default order and in two shuffled
+file orders (seeds 514, 99). `tests/cors/cors.test.ts` alone, before the fix, failed
+the same 66 as in the full run, so all 18 files are accounted for.
+
+**Tests that need one of these variables absent:** `boot-check`, `config`,
+`db-lazy-init` and `gemini` tests. Each deletes the variable itself, so none depends
+on the shell lacking it.
+
+**Other apps, not changed:** `apps/auth` (1024) and `apps/whatsapp` (860) pass from a
+plain shell. The two `service-verify.test.ts` failures in the issue appear when
+`ENVIRONMENT=staging` is exported: `here` is read while tests are collected, before
+the setup sets `development`.
