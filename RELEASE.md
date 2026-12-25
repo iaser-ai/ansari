@@ -197,8 +197,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 
 1. **CI green** on the `develop` tip you intend to ship.
 2. **Pre-promotion local smoke test passes** (next section) on that same tip.
-3. **Explicit human go.** A human says "release" — green CI alone is never a
-   reason to promote.
+3. **Explicit human go**, once what the release's own section below asks for before the
+   promotion (a migration, a setting) is done in production. A human says "release" — green CI
+   alone is never a reason to promote.
 4. **Promote (fast-forward only):**
 
    ```bash
@@ -619,7 +620,7 @@ promotion that carries it):
    read the boot log (the runbook says what each warning means).
 2. **The web build.** Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID`
    on the web service, and redeploy it (the values are baked in at build time).
-3. **The store builds.** Set the four `EXPO_PUBLIC_*` sign-in variables in the EAS environment
+3. **The store builds.** Set the three `EXPO_PUBLIC_*` sign-in variables in the EAS environment
    (`docs/social-sign-in-runbook.md`, section 3), then build. The iOS
    build ships Google and Apple together, never Google alone. **The new native modules change the
    `fingerprint` runtime version**: binaries released before this build stop receiving
@@ -679,6 +680,30 @@ production web image never does.
 
 **Rollback:** revert the merge commit and ship a store build. A saved choice stays on the device
 (`ansari-language`) and is ignored by an older build.
+
+## The share link release (#319)
+
+`backend` builds the link to a shared conversation itself, `<FRONTEND_URL>/share/<id>`. **No
+migration.** One setting is now required on `backend`, in staging and in production:
+
+- **`FRONTEND_URL` on `backend`**: the public address of the web app in that environment, `http(s)`
+  with no path. Without it, or with a path in it, the new `backend` **does not start**, and every
+  client depends on `backend`: the new app, legacy web and the released mobile app.
+
+**Before the promotion that carries it**, look at the production `backend` service's variables. The
+variable may be there already, since the code before the auth cutover used it. Check the value, and
+set it if it is missing. Staging needed it before #319 merged.
+
+**`auth` has a `FRONTEND_URL` of its own**, on its own service. It is used only for the link in the
+password reset email, `<FRONTEND_URL>/reset-password?token=…`. Setting one does not set the other.
+Each must be its own environment's web address: on staging both are staging's, or a reset asked for on
+staging sends the person to production.
+
+**Check after the deploy:** `/api/health` answers 200. Share a conversation: the link starts with that
+environment's web address and opens. Ask for a password reset: so does the link in the email.
+
+**Rollback:** redeploy the previous commit and leave the variable set. Links already shared keep
+working, and the legacy clients build their own links from the `id` in the answer.
 
 ## The terms agreement release (#484)
 
