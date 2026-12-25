@@ -14,6 +14,14 @@ const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | nu
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
 const openStore = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/lib/app-check/store-link', () => ({ openStore }));
+// The drawer's own store is real; only the spring under it stands still here.
+vi.mock('react-native-reanimated', () => ({
+  makeMutable: (value: number) => ({ get: () => value, set: (next: number) => void (value = next) }),
+  withSpring: (to: number) => to,
+  ReduceMotion: { System: 'system' },
+  Easing: { bezier: () => null, linear: null },
+  cubicBezier: () => '',
+}));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
@@ -26,6 +34,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { AppCheckGate } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
+import { closeSidebarDrawer, openSidebarDrawer, useSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet, openLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
@@ -128,9 +137,10 @@ describe('a sheet whose state is outside the tree', () => {
       open: () => openMessageActions({ kind: 'answer', text: 'words', onSelectText: () => {} }),
       close: closeMessageActions,
     },
+    drawer: { open: openSidebarDrawer, close: closeSidebarDrawer },
   };
   function Sheets() {
-    const open = { auth: useAuthSheet(), language: useLanguageSheet(), message: useMessageActions() };
+    const open = { auth: useAuthSheet(), language: useLanguageSheet(), message: useMessageActions(), drawer: useSidebarDrawer() };
     return <Text testID="open">{Object.entries(open).filter(([, up]) => up).map(([name]) => name).join()}</Text>;
   }
   const open = () => screen.queryByTestId('open')?.textContent;

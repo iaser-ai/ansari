@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { closeSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { askAppCheck, type Verdict } from '@/lib/app-check/check';
 import { closeAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet } from '@/lib/languageSheet';
@@ -69,11 +70,12 @@ function apply(verdict: Verdict) {
   const next = { blocking, offerUpdate: verdict === 'update-available' && !declined };
   try {
     if (blocking && !state.blocking) {
-      // These sheets keep "open" outside the tree too: left so, they would come back with the app. The
-      // share sheet is not here: its host on the chat screen closes it on unmount (`hostShareSheet`).
+      // These sheets and the drawer keep "open" outside the tree too: left so, they would come back with
+      // the app. Not the share sheet: its host on the chat screen closes it on unmount (`hostShareSheet`).
       closeAuthSheet();
       closeLanguageSheet();
       closeMessageActions();
+      closeSidebarDrawer();
       for (const listener of blockedListeners) listener();
     }
   } finally {

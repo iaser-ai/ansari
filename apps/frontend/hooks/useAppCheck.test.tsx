@@ -6,6 +6,7 @@ import type { Verdict } from '@/lib/app-check/check';
 
 /** When the app asks (#530). Only the request itself is mocked; the store is the real one. */
 const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
+vi.mock('@/hooks/useSidebarDrawer', () => ({ closeSidebarDrawer: () => {} }));
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
 
 import { MAINTENANCE_POLL_MS, useAppCheck } from './useAppCheck';
