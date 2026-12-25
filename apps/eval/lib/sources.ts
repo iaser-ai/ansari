@@ -8,7 +8,7 @@
  * `Quran 2:255` with content `{"ar": …, "en": …}`; search_hadith ends its title with
  * `(LK id …)` and carries `{"ar", "en", "grade", "collection", "chapter", "lk_id"}`.
  */
-import type { ToolCallRecord } from '@/db/schema/messages';
+import { citableResultCount, type ToolCallRecord } from '@/db/schema/messages';
 
 export type ToolResultRecord = Extract<ToolCallRecord, { type: 'tool_result' }>;
 export type ToolUseRecord = Extract<ToolCallRecord, { type: 'tool_use' }>;
@@ -111,7 +111,7 @@ export function turnSources(records: ToolCallRecord[] | null | undefined): TurnS
       status: record.status,
       durationMs: record.duration_ms,
       // Citable results: a "no results" or "unavailable" notice is not one (spec 168).
-      resultCount: (record.citations ?? []).filter((c) => c.enabled).length,
+      resultCount: citableResultCount(record),
     });
   }
   return out;

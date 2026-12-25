@@ -25,6 +25,7 @@ import { config } from '../config';
 import { createToolMap, getGeminiToolDescriptions } from '../tools';
 import { citabilityOf, type ToolResult } from '../tools/types';
 import { unavailableResult, reportDegradedTool, toolLabel } from '../tools/resilience';
+import { citableResultCount } from '@/db/schema/messages';
 import type {
   ContentBlock,
   ModelProvenance,
@@ -359,7 +360,7 @@ function toolResultEvent(call: GeminiToolCall, record: ToolResultRecord): Facili
     data: JSON.stringify({
       tool: call.name,
       query: call.args.query,
-      resultCount: (record.citations ?? []).filter((c) => c.enabled).length,
+      resultCount: citableResultCount(record),
       status: record.status,
     }),
   };
