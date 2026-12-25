@@ -52,3 +52,10 @@
 - The bundle check runs in CI now, on the export the `frontend` job already made: `check-web-bundle.mjs` needs no Chrome. Without the Metro rule it finds 33 files. The maps add one comment line to each script and nothing else. Locally, empty `dist` first: Turbo restores a cached export over what is there.
 - Tries for the SDK are at least 10 seconds apart while failures wait, so a page that fails in a loop offline does not ask in a loop.
 - 2026-12-25: the owner ruled that the PR merges (app-12). The privacy page's date moves to the day of the merge, 2026-12-25; the terms' date stays. `develop` was merged in after #541, #542 and #543; only the map line in `lessons-critical.md` conflicted, and it keeps both additions.
+
+## Verify (2026-12-25, before the merge)
+
+- The owner's approval was relayed and recorded; the human verify gate was not asked for.
+- Ran on the PR's head, `6bbbce56`: `node scripts/check-sentry-web.mjs` in `apps/frontend`, which exports the app as the image does, serves it and drives Chrome. It passed. The three provoked failures arrived once each, with the right environment, release and debug id, and their maps name the source lines. No planted marker was in the bytes, and nothing was sent without a DSN. With the scrub cut out, the same search found every marker.
+- Then a plain export with no DSN, opened in headless Chrome: the home page renders, `/privacy` shows "Effective Date: 2026-12-25" and `/terms` shows 2026-10-06.
+- Left for after the merge: the staging check in `RELEASE.md`, which needs the DSN and the upload token on the staging web service. iOS and Android are #534.
