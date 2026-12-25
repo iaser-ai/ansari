@@ -1,0 +1,24 @@
+id: bugfix-558
+title: apps-api-history-limit-thread-
+protocol: bugfix
+phase: pr
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+    requested_at: '2026-12-25T06:24:54.269Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 562
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T06:01:32.930Z'
+updated_at: '2026-12-25T06:24:54.314Z'
+phase_since: '2026-12-25T06:18:28.648Z'
+pr_history:
+  - phase: pr
+    pr_number: 562
+    branch: builder/bugfix-558
+    created_at: '2026-12-25T06:24:54.110Z'
+pr_ready_for_human: true
