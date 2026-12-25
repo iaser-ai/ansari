@@ -1,7 +1,7 @@
 id: '535'
 title: apps-frontend-the-sign-in-star
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: session_storage
     title: 'Session storage: whole records, guarded writes, a limit and a lock'
@@ -23,20 +23,20 @@ plan_phases:
     status: complete
   - id: trial_and_docs
     title: Two real tabs of the built app, and the documentation
-    status: in_progress
-current_plan_phase: trial_and_docs
+    status: complete
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T08:36:25.553Z'
-phase_since: '2026-12-25T08:31:23.038Z'
+updated_at: '2026-12-25T08:36:56.653Z'
+phase_since: '2026-12-25T08:36:56.653Z'
 context_refreshes:
   - boundary: plan-phase:last_started_wins
     offered_at: '2026-12-25T08:03:32.402Z'
@@ -56,3 +56,5 @@ context_refreshes:
   - boundary: plan-phase:trial_and_docs
     offered_at: '2026-12-25T08:31:22.992Z'
     acknowledged_at: '2026-12-25T08:34:34.599Z'
+  - boundary: enter:review
+    offered_at: '2026-12-25T08:36:56.607Z'
