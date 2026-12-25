@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AccountChrome } from '@/components/AccountChrome';
+import { AppCheckGate } from '@/components/AppCheckGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AmbientVideo } from '@/components/AmbientVideo';
 import { MessageActionSheet } from '@/components/MessageActionSheet';
@@ -19,6 +20,7 @@ import { SidebarDrawer } from '@/components/SidebarDrawer';
 import { TermsStepHost } from '@/components/TermsStep';
 import { ToastStack } from '@/components/ToastStack';
 import { UnderCover } from '@/components/UnderCover';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { useLanguageBoot } from '@/hooks/useLanguageBoot';
 import { useLanguage } from '@/lib/i18n';
@@ -254,6 +256,8 @@ function AppFrame({ children }: { children: React.ReactNode }) {
           identity, which a visitor may not have (see `isPublicPath`). */}
       {!isPublicPath(path) && (desktop ? <Sidebar /> : <SidebarDrawer />)}
       {!isPublicPath(path) && desktop && <AccountChrome />}
+      {/* In the frame, not a toast: under anything that covers the app. */}
+      <UpdateNotice />
     </PaperBackground>
   );
 }
@@ -353,42 +357,47 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
+          {/* The window's own colours, status bar and navigation bar: above
+              the gate, so they follow the mode under a blocking screen too
+              (#530). */}
+          <WebManners />
+          <NativeChrome />
           {/* Owns the tokens and registers the transport bridges (bearer
               attach + 401 refresh) for both `custom-fetch` and the SSE
               path. Inside the query client because a principal change
               clears its cache. */}
           <AuthProvider>
-            <GestureHandlerRootView {...rootLocale}>
-              <KeyboardProvider>
-                <WebManners />
-                <NativeChrome />
-                <UnderCover>
-                  <AuthGate>
-                    <AppFrame>
-                      <RootLayoutNav />
-                    </AppFrame>
-                  </AuthGate>
-                </UnderCover>
-                {/* Agreement to the terms (#484): over the whole app, and
-                    under the notices. */}
-                <TermsStepHost />
-                {/* Mounted once, over every screen and every piece of
-                    floating chrome: a notice belongs to the app, not to
-                    the page that happened to raise it. */}
-                <ToastStack />
-                {/* Likewise the menu a held message raises: the press
-                    comes from a row inside a virtualized thread, and a
-                    sheet per message would be a modal in every row for
-                    the sake of the one being held. */}
-                <MessageActionSheet />
-                {/* And signing in: a sheet over whatever the reader was
-                    looking at, raised from the account corner, the
-                    rail, or a `/login` / `/register` link. */}
-                <AuthSheet />
-                {/* And the language selector, raised from the rail's footer. */}
-                <LanguageSheet />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
+            <AppCheckGate>
+              <GestureHandlerRootView {...rootLocale}>
+                <KeyboardProvider>
+                  <UnderCover>
+                    <AuthGate>
+                      <AppFrame>
+                        <RootLayoutNav />
+                      </AppFrame>
+                    </AuthGate>
+                  </UnderCover>
+                  {/* Agreement to the terms (#484): over the whole app, and
+                      under the notices. */}
+                  <TermsStepHost />
+                  {/* Mounted once, over every screen and every piece of
+                      floating chrome: a notice belongs to the app, not to
+                      the page that happened to raise it. */}
+                  <ToastStack />
+                  {/* Likewise the menu a held message raises: the press
+                      comes from a row inside a virtualized thread, and a
+                      sheet per message would be a modal in every row for
+                      the sake of the one being held. */}
+                  <MessageActionSheet />
+                  {/* And signing in: a sheet over whatever the reader was
+                      looking at, raised from the account corner, the
+                      rail, or a `/login` / `/register` link. */}
+                  <AuthSheet />
+                  {/* And the language selector, raised from the rail's footer. */}
+                  <LanguageSheet />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </AppCheckGate>
           </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>

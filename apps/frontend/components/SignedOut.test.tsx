@@ -45,6 +45,7 @@ vi.mock('expo-router', async () => {
       return own.current.params;
     },
     useGlobalSearchParams: () => useRoute().params,
+    useCanDismiss: () => false,
     // On arrival, and on each return to the screen's own address.
     useFocusEffect: (effect: () => void | (() => void)) => {
       const { path } = useRoute();
@@ -125,6 +126,10 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('expo-secure-store', () => ({}));
+/** What the next app check answers (#530); null is a check that failed. */
+const appCheck = vi.hoisted(() => ({ verdict: null as 'ok' | 'maintenance' | null }));
+vi.mock('@/lib/app-check/check', () => ({ askAppCheck: async () => appCheck.verdict }));
+vi.mock('@/lib/app-check/store-link', () => ({ openStore: async () => {} }));
 vi.mock('expo/fetch', () => ({ fetch: (url: string, init: RequestInit) => fetch(url, init) }));
 vi.mock('react-native-svg', () => {
   const none = () => null;
@@ -173,13 +178,17 @@ import ResetPassword from '@/app/reset-password';
 import Share from '@/app/share/[id]';
 import Terms from '@/app/terms';
 import { AccountChrome } from '@/components/AccountChrome';
+import { AppCheckGate } from '@/components/AppCheckGate';
 import { AuthSheet } from '@/components/AuthSheet';
 import { Sidebar } from '@/components/Sidebar';
 import { TermsStepHost } from '@/components/TermsStep';
 import { TERMS } from '@/constants/legal';
+import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { openedFor, resetAskGateForTests, wasOpenedFor } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
-import { closeAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { closeAuthSheet, isAuthSheetOpen, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { setDraftsShown } from '@/lib/i18n/languages';
+import { closeLanguageSheet, isLanguageSheetOpen } from '@/lib/languageSheet';
 import { getToasts, removeToast } from '@/lib/toast';
 import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
@@ -258,9 +267,11 @@ async function show(node: React.ReactNode, path = '/', params: Record<string, st
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider>
         <Probe />
-        {node}
-        <TermsStepHost />
-        <AuthSheet />
+        <AppCheckGate>
+          {node}
+          <TermsStepHost />
+          <AuthSheet />
+        </AppCheckGate>
       </AuthProvider>
     </QueryClientProvider>,
   );
@@ -286,6 +297,9 @@ afterEach(() => {
   act(() => closeAuthSheet());
   cleanup();
   resetAskGateForTests();
+  resetAppCheck();
+  appCheck.verdict = null;
+  setDraftsShown(false);
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -791,6 +805,142 @@ describe('another account signed in while the conversation is being made', () =>
   it('the same account: handed off', async () => {
     await switched(() => json({ thread_id: ID }), async () => {});
     expect(route.get().path).toBe(`/chat/${ID}`);
+  });
+});
+
+describe('a blocking screen takes the app\u2019s place (#530)', () => {
+  const answers = (verdict: 'ok' | 'maintenance') => {
+    appCheck.verdict = verdict;
+    return act(() => runAppCheck());
+  };
+  /** Maintenance ends, and a good while passes. */
+  const back = async () => {
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    expect(field()).toBeNull();
+    await answers('ok');
+    await pass(12_000);
+  };
+  /** Home as at a fresh start, and nothing on its way. */
+  const atRest = () => {
+    expect(route.get()).toEqual({ path: '/', params: {} });
+    expect(leaving()).toBe(false);
+    expect(field().value).toBe('');
+    expect(sending()).toBe(false);
+    expect(card()).toBeNull();
+    expect(getToasts()).toEqual([]);
+    expect(wasOpenedFor(ID, ZAKAT)).toBe(false);
+  };
+  const agreedGuest = () => {
+    signedInGuest();
+    agreed.add(`Bearer ${jwtOf('guest')}`);
+  };
+
+  it.each([
+    ['made', () => json({ thread_id: ID })],
+    ['refused', () => json({ detail: 'down' }, 503)],
+  ])('while the conversation is being made, which is then %s: nothing opens, no notice', async (_label, ends) => {
+    for (const late of [false, true]) {
+      agreedGuest();
+      let answer!: () => void;
+      replies[CREATE] = () => new Promise((resolve) => (answer = () => resolve(ends())));
+      await show(<Home />);
+      await type(ZAKAT);
+      expect(leaving()).toBe(true);
+      await answers('maintenance');
+      // The answer comes under the screen, or once the app is back.
+      if (!late) answer();
+      await pass(1_000);
+      expect(route.get().path).toBe('/');
+      expect(getToasts()).toEqual([]);
+      await back();
+      if (late) answer();
+      await pass(2_000);
+      atRest();
+      expect(created()).toEqual([{ name: ZAKAT }]);
+      cleanup();
+      calls = [];
+    }
+  });
+
+  it('during the exit, once it was made: nothing opens', async () => {
+    agreedGuest();
+    await show(<Home />);
+    fireEvent.change(field(), { target: { value: ZAKAT } });
+    fireEvent.click(screen.getByTestId('send'));
+    await pass(5);
+    expect(created()).toHaveLength(1);
+    await answers('maintenance');
+    await pass(1_000);
+    expect(route.get().path).toBe('/');
+    await back();
+    atRest();
+  });
+
+  it('on a visitor\u2019s card: no card and nothing sent, and the next question is asked about afresh', async () => {
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(card()).not.toBeNull();
+    await answers('maintenance');
+    await back();
+    atRest();
+    expect(routes()).toEqual([]);
+    await type(ZAKAT);
+    expect(card()).not.toBeNull();
+    await click('terms-agree');
+    expect(created()).toEqual([{ name: ZAKAT }]);
+  });
+
+  it('while "I agree" is being answered: nothing sent, and the sign-in sheet can open again', async () => {
+    let answer!: () => void;
+    replies[AGREE] = () => new Promise((resolve) => (answer = () => resolve(json({ detail: 'down' }, 503))));
+    await show(<Home />);
+    await type(ZAKAT);
+    await click('terms-agree');
+    expect(routes()).toEqual([SIGN_UP, TOKEN, AGREE]);
+    await answers('maintenance');
+    act(() => openAuthSheet('login'));
+    expect(sheet).toBe('login');
+    act(closeAuthSheet);
+    answer();
+    await back();
+    atRest();
+    expect(created()).toEqual([]);
+  });
+
+  // The side menu opens these a moment after it has begun to close.
+  it.each([
+    ['Log in', isAuthSheetOpen],
+    ['Language', isLanguageSheetOpen],
+  ])('between a tap on "%s" in the side menu and its sheet: the sheet does not come back', async (name, isOpen) => {
+    setDraftsShown(true);
+    await show(<Sidebar drawer onNavigate={() => {}} />);
+    const tap = () => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
+    // Left alone, it opens.
+    tap();
+    expect(isOpen()).toBe(false);
+    await pass(300);
+    expect(isOpen()).toBe(true);
+    act(closeAuthSheet);
+    act(closeLanguageSheet);
+
+    tap();
+    await answers('maintenance');
+    await pass(300);
+    await answers('ok');
+    await pass(300);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('while the status is awaited: nothing sent', async () => {
+    signedInGuest();
+    replies[STATUS] = () => new Promise(() => {});
+    await show(<Home />);
+    await type(ZAKAT);
+    expect(sending()).toBe(true);
+    await answers('maintenance');
+    await back();
+    atRest();
+    expect(created()).toEqual([]);
   });
 });
 

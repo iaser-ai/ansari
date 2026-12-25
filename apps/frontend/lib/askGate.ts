@@ -201,6 +201,18 @@ export function dropQuestion() {
   if (waiting) finish(waiting, 'keep');
 }
 
+/**
+ * A blocking screen takes the app's place (#530). Nothing asked before it comes
+ * back with the app: not the question that waits, nor one on its way to the
+ * home composer, nor home's mark on a conversation that was not opened yet.
+ */
+export function putAwayQuestion() {
+  dropQuestion();
+  moved = null;
+  opened = null;
+  publish();
+}
+
 /** The screen on show. */
 export function nowAt(next: string) {
   path = next;

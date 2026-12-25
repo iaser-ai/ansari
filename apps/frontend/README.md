@@ -290,6 +290,38 @@ eas submit --platform android --profile production   # reaches real users — do
 `eas submit` (Play Store) needs `google-service-account/service-account.json`
 locally — gitignored, never committed.
 
+### Required update and maintenance (iOS and Android, #530)
+
+The app asks `POST /api/v2/app-check` at start and on each return from the
+background, with no token and a 5 second limit (`lib/app-check/`).
+
+| Answer | Shown |
+|---|---|
+| `maintenance_mode` | A maintenance screen. It asks again every 30 seconds, and at once on "Try again", and clears by itself |
+| `force_update_required` | A screen whose one button opens the store |
+| `update_available` | A notice, once per start of the app |
+
+- **A failed check changes nothing.** It never puts a screen up, and it leaves
+  one that is up. Nothing is saved, so a restart begins with the app.
+- **The number compared is the binary's store build number**
+  (`CFBundleVersion` / `versionCode`, assigned by EAS), not the app version. An
+  over-the-air update does not change it.
+- **Only builds on the `production` update channel obey the build numbers.**
+  That includes `production-internal` builds. Development, preview and local
+  builds are never told to update. Every build
+  obeys maintenance, which is about the API it talks to.
+- **The blocking screens replace the app** (`components/AppCheckGate.tsx`), so
+  no sheet or notice can be on top; an unsent draft is lost. Open
+  sheets, the side menu and notices are put away, and stay away once the screen
+  clears. A question on its way is dropped, and the app comes back at home.
+  `onAppBlocked` is where anything else kept outside the tree is told of the
+  takeover.
+- **`expo-application` also brings Google Play's install-referrer permission.**
+  The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
+- **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).
+
+The web does not ask; its maintenance switch is #419.
+
 ### Web
 
 `pnpm build:web` exports a static SPA to `dist/` (`expo export`), using the

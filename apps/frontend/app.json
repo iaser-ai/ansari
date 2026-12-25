@@ -25,7 +25,8 @@
         "backgroundImage": "./assets/images/adaptive-icon-background.png",
         "backgroundColor": "#E7E5E4"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"]
     },
     "web": {
       "bundler": "metro",
