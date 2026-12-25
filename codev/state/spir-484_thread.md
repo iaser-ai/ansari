@@ -272,3 +272,25 @@ Asked for by the person reading the PR. The guest part of `lib/auth/context.tsx`
 changes. The scan for who makes a guest now names the new file and checks that neither auth file calls
 `loginAsGuest` itself. Suite 1968 of 1968, types and lint clean, web export builds. Not walked in a browser yet.
 The `db:generate` note in `apps/api` now says what "the contract PR" is. Both wait locally for the next push.
+
+## Merged develop with #532 and #540
+
+`AuthSheet.tsx`: #532's lock and its attempt numbers are kept whole. The guest button and its handler stay removed,
+with the test steps that pressed it. The sheet's two entrances go through `useEntrance`, and the scan has no
+exceptions left. Suite 2050 of 2050, types and lint clean.
+
+How the lock and the card's "Log in" behave together (four new tests in `TermsStep.test.tsx`, and walked in Chrome):
+the lock belongs to the sheet, and the question waits on the card beneath it with no time limit.
+
+- The window ends in an account: the sheet goes; the question goes from that account, after its own card if it owes one.
+- They come back without one: after a second the sheet is free. The question still waits, and email or another try sends it.
+- They close the sheet while the window is open: the card answers again, and that window can sign nobody in any more.
+- They close it while the credential is being posted: the session still lands. The question is not sent; it stays in
+  the composer, and the account gets its own card.
+
+Walked in Chrome on the merged build, with the guest's code in its new file: open and leave, Not now, "I agree", ask
+again, reload, sign up, log out and ask again, log in from the card (agreed before, and not), `?q=` by hand, and a
+guest whose session died. All pass. Google's library and its answer were stand-ins, and the page's focus was
+simulated; the pop-up was a real one. Apple's button needs https, so it was not walked here.
+A first run failed because Chrome refuses calls to local services from a page whose files are injected by the test
+driver. Serve the build from a real port instead.
