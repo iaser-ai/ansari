@@ -31,7 +31,10 @@ export function matching(value: unknown, shape: RegExp): string | undefined {
 const NAMES: ReadonlySet<string> = new Set([
   // JavaScript.
   'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SuppressedError', 'SyntaxError', 'TypeError', 'URIError', 'InternalError',
-  // The browser: every name in Web IDL, and those that other standards add.
+  // The browser: every name in Web IDL's table of DOMException names (checked
+  // 2026-12-26; three are above), then WebAssembly's and a few of other
+  // standards. Those of WebGPU, WebRTC and WebTransport are not here: the app
+  // does not use them.
   'DOMException', 'AbortError', 'ConstraintError', 'DataCloneError', 'DataError', 'EncodingError', 'HierarchyRequestError',
   'IndexSizeError', 'InUseAttributeError', 'InvalidAccessError', 'InvalidCharacterError', 'InvalidModificationError', 'InvalidNodeTypeError',
   'InvalidStateError', 'NamespaceError', 'NetworkError', 'NoModificationAllowedError', 'NotAllowedError', 'NotFoundError',

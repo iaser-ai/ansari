@@ -56,3 +56,7 @@ Same calls (play, pause, play) and the same intervals in both.
   putting the thrown error last and its causes directly before it, which the tests on the bytes sent
   would show changing.
 - Left for #534: native names, and a mark on a report whose name was dropped.
+- 2026-12-26: the browser names were written from knowledge, and the comment claimed more than had been
+  checked. Compared with the Web IDL specification: every name in its table is on the list. Other
+  standards define more (WebGPU, WebRTC, WebTransport), which the app does not use. Only the comment
+  changed.
