@@ -2,17 +2,19 @@
 // reads a RAILWAY_* variable; the Dockerfiles that map the commit are the one
 // exception. It walks every app and every package, so it lives here and runs
 // uncached (issue #458) rather than in apps/api's cached test tasks.
+import { statSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   RAILWAY_DEPLOYMENT_FILES,
   RAILWAY_GIT_REFERENCE,
   REMOVED_VARIABLE_RECORD_DIRS,
+  REPO_ROOT,
   railwayDockerfileNames,
   railwayEnvHits,
   railwayScanFiles,
   railwayTreeHits,
   readSource,
-  removedVariableReads,
   trackedFiles,
 } from './scan';
 
@@ -68,12 +70,12 @@ describe('scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12
 
   it('fails on a planted read: in code, in another Dockerfile, or of another name in an exempt one', () => {
     const planted = [
-      { path: 'apps/mcp/src/planted.ts', source: 'export const sha = process.env.RAILWAY_GIT_COMMIT_SHA;\n' },
-      { path: 'apps/api/Dockerfile', source: 'ARG RAILWAY_GIT_COMMIT_SHA\n' },
-      { path: 'apps/mcp/Dockerfile', source: 'ARG RAILWAY_GIT_COMMIT_SHA RAILWAY_ENVIRONMENT\n' },
+      { path: 'apps/mcp/src/planted.ts', source: 'export const sha = process.env.RAILWAY_GIT_COMMIT_SHA;\n', names: ['RAILWAY_GIT_COMMIT_SHA'] },
+      { path: 'apps/api/Dockerfile', source: 'ARG RAILWAY_GIT_COMMIT_SHA\n', names: ['RAILWAY_GIT_COMMIT_SHA'] },
+      { path: 'apps/mcp/Dockerfile', source: 'ARG RAILWAY_GIT_COMMIT_SHA RAILWAY_ENVIRONMENT\n', names: ['RAILWAY_GIT_COMMIT_SHA', 'RAILWAY_ENVIRONMENT'] },
     ];
-    for (const file of planted) {
-      expect(railwayTreeHits([...tree().filter((one) => one.path !== file.path), file]), file.path).not.toEqual(RAILWAY_DEPLOYMENT_FILES);
+    for (const { names, ...file } of planted) {
+      expect(railwayTreeHits([...tree().filter((one) => one.path !== file.path), file]), file.path).toEqual({ ...RAILWAY_DEPLOYMENT_FILES, [file.path]: names });
     }
   });
 
@@ -88,10 +90,9 @@ describe('scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12
     for (const bad of [`${open}RAILWAY_GIT_COMMIT_SHA}}`, `${open} RAILWAY_GIT_BRANCH }}`, `${open}mcp.RAILWAY_GIT_COMMIT_SHA}}`]) expect(bad).toMatch(RAILWAY_GIT_REFERENCE);
     for (const fine of ['${RAILWAY_GIT_COMMIT_SHA}', `${open}backend.RAILWAY_PUBLIC_DOMAIN}}`]) expect(fine).not.toMatch(RAILWAY_GIT_REFERENCE);
 
-    // Records of past work (codev/) keep what was true when written.
-    const files = trackedFiles().filter(
-      (file) => removedVariableReads(file) && !REMOVED_VARIABLE_RECORD_DIRS.some((dir) => file.startsWith(dir)) && /\.(md|toml|example|ts|tsx|mjs|jsonc?|ya?ml|html)$/.test(file),
-    );
+    // Every tracked file, whatever its type. Records of past work (codev/) keep what was true when written, and no check reads legacy/.
+    const outside = ['legacy/', ...REMOVED_VARIABLE_RECORD_DIRS];
+    const files = trackedFiles().filter((file) => !outside.some((dir) => file.startsWith(dir)) && statSync(path.join(REPO_ROOT, file), { throwIfNoEntry: false })?.isFile());
     for (const file of ['RELEASE.md', 'apps/mcp/README.md', 'apps/mcp/.env.example', 'apps/frontend/railway.toml', 'docs/self-hosting.md']) expect(files).toContain(file);
     expect(files.filter((file) => RAILWAY_GIT_REFERENCE.test(readSource(file)))).toEqual([]);
   });

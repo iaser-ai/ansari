@@ -47,3 +47,9 @@ not show that a Dockerfile build gets it; the web image rests on Railway's docum
 servers report the bare commit. Spec 468 set it on purpose; the servers' is only the SDK's default.
 The web version means something to people, and Sentry shares release names across an organization's
 projects, so the prefix keeps the web's apart. The commit's first 12 characters match one to the other.
+
+**Review.** gemini, codex and claude all approve. Four of claude's small points taken: a comment that
+still said the commit maps through the dashboard, the reference check now reads every tracked file
+type, its own path filter, and exact assertions for the planted reads. Not changed: scan 6 leaves
+out app test files, on purpose, since tests name the variables to prove that nothing reads them.
+A deploy without a commit still reports as `ansari-web@<version>`; that is expected, not a regression.
