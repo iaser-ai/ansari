@@ -1,7 +1,7 @@
 id: '468'
 title: apps-frontend-add-sentry-error
 protocol: aspir
-phase: verify
+phase: verified
 plan_phases:
   - id: event_scrub
     title: 'The event allowlist: scrub, route pattern, limits, configuration'
@@ -30,8 +30,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-24T05:09:03.037Z'
-updated_at: '2026-12-25T03:52:35.038Z'
-phase_since: '2026-12-25T03:52:35.038Z'
+updated_at: '2026-12-25T03:53:56.478Z'
+phase_since: '2026-12-25T03:53:56.478Z'
 context_refreshes:
   - boundary: plan-phase:web_reporting
     offered_at: '2026-12-24T05:36:39.024Z'
@@ -51,3 +51,5 @@ pr_history:
     branch: builder/aspir-468
     created_at: '2026-12-24T06:19:30.519Z'
 pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested
