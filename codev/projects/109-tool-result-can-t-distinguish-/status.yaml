@@ -1,7 +1,7 @@
 id: '109'
 title: tool-result-can-t-distinguish-
 protocol: air
-phase: implement
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T06:34:16.811Z'
-updated_at: '2026-12-25T06:34:16.862Z'
-phase_since: '2026-12-25T06:34:16.862Z'
+updated_at: '2026-12-25T06:38:56.817Z'
+phase_since: '2026-12-25T06:38:56.817Z'
