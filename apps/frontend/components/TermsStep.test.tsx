@@ -79,9 +79,17 @@ vi.mock('@/components/PressableScale', async () => {
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
 vi.mock('@/components/BrandMarks', () => ({ AppleMark: () => null, GoogleMark: () => null }));
 vi.mock('@/lib/auth/providers/apple', () => ({ prepareAppleSignIn: () => {}, startAppleSignIn: vi.fn() }));
+/** Google's button on the sheet: what it reports is called by the test. */
+const google = vi.hoisted(() => ({ button: null as GoogleRenderedButtonProps | null }));
 vi.mock('@/lib/auth/providers/google', () => ({
   clearGoogleAccount: async () => {},
-  googleSignIn: { kind: 'rendered', Button: () => null },
+  googleSignIn: {
+    kind: 'rendered',
+    Button: (props: GoogleRenderedButtonProps) => {
+      google.button = props;
+      return null;
+    },
+  },
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
@@ -95,6 +103,7 @@ import { UnderCover } from '@/components/UnderCover';
 import { TERMS } from '@/constants/legal';
 import { mayAsk, resetAskGateForTests, takeMovedQuestion, type Question } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
+import type { GoogleRenderedButtonProps } from '@/lib/auth/providers/types';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
 import { hostShareSheet, leaveShareSheet, openShareSheet, shareSheetExited } from '@/lib/shareSheet';
 import { getToasts, removeToast } from '@/lib/toast';
@@ -280,6 +289,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   setBaseUrl(null);
 });
 
@@ -1063,5 +1073,74 @@ describe('with the sign-in sheet', () => {
     await pass();
     await click('rail-log-in');
     expect(at('email-input')).not.toBeNull();
+  });
+});
+
+/** #532's lock is the sheet's, and the question waits on the card beneath it. */
+describe('with a provider’s window open from the card’s "Log in"', () => {
+  const SOCIAL = 'POST /api/auth/sign-in/social';
+  const credential = { token: 'google.token', nonce: 'n' };
+  const locked = () => at('auth-submit')!.getAttribute('aria-disabled') === 'true';
+
+  beforeEach(async () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', 'web.apps.googleusercontent.com');
+    await start();
+    await click('ask');
+    await click('terms-log-in');
+    await during(() => google.button!.onAttemptStart());
+    expect(locked()).toBe(true);
+  });
+
+  it('it ends in an account: the sheet goes, and the question goes from that account', async () => {
+    agreed.add('google');
+    await pass(30_000);
+    expect(verdicts).toEqual([]);
+    await during(() => google.button!.onCredential(credential), 1_000);
+    expect(at('email-input')).toBeNull();
+    expect(at('terms-card')).toBeNull();
+    expect(auth.session?.sessionToken).toBe('google');
+    expect(verdicts).toEqual(['send']);
+    expect(count(SIGN_UP)).toBe(0);
+  });
+
+  it('they come back without one: the sheet is free, the question still waits, and email then sends it', async () => {
+    agreed.add('amina');
+    await during(() => google.button!.onAttemptEnd('returned'));
+    expect(locked()).toBe(false);
+    expect(at('terms-card')).not.toBeNull();
+    expect(verdicts).toEqual([]);
+    fireEvent.change(at('email-input')!, { target: { value: 'amina@x.org' } });
+    fireEvent.change(at('password-input')!, { target: { value: 'password' } });
+    await click('auth-submit');
+    await pass(1_000);
+    expect(verdicts).toEqual(['send']);
+  });
+
+  it('they close the sheet: the card answers again, and that window can no longer sign anyone in', async () => {
+    const old = google.button!;
+    press('Escape');
+    await pass(1_000);
+    expect(at('email-input')).toBeNull();
+    await during(() => old.onCredential(credential));
+    expect(count(SOCIAL)).toBe(0);
+    await click('terms-agree');
+    expect(auth.isGuest).toBe(true);
+    expect(verdicts).toEqual(['send']);
+  });
+
+  it('they close it while the credential is being posted: signed in, and the question is kept, not sent', async () => {
+    let answer!: () => void;
+    held[SOCIAL] = new Promise((resolve) => (answer = resolve));
+    await during(() => google.button!.onCredential(credential));
+    press('Escape');
+    await pass(1_000);
+    expect(at('terms-not-now')).not.toBeNull();
+    answer();
+    await pass();
+    expect(auth.session?.sessionToken).toBe('google');
+    expect(verdicts).toEqual(['keep']);
+    // Its own card, which is an account's.
+    expect(at('terms-log-out')).not.toBeNull();
+    expect(at('terms-not-now')).toBeNull();
   });
 });

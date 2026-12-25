@@ -55,6 +55,8 @@ async function answerScript(ok: boolean) {
 let mod: typeof import('./google.web');
 const onCredential = vi.fn();
 const onUnavailable = vi.fn();
+const onAttemptStart = vi.fn();
+const onAttemptEnd = vi.fn();
 
 function mount(props: Partial<GoogleRenderedButtonProps> = {}) {
   const { googleSignIn } = mod;
@@ -63,8 +65,9 @@ function mount(props: Partial<GoogleRenderedButtonProps> = {}) {
   return render(
     <Button
       clientId="web.apps.googleusercontent.com"
-      dark={false}
       disabled={false}
+      onAttemptStart={onAttemptStart}
+      onAttemptEnd={onAttemptEnd}
       onCredential={onCredential}
       onUnavailable={onUnavailable}
       {...props}
@@ -104,7 +107,7 @@ describe('the script', () => {
   it('importing the module requests nothing; the button requests GIS from Google when it mounts', async () => {
     expect(gisScript()).toBeNull();
     mount();
-    expect(gisScript()?.src).toBe(mod.GIS_URL);
+    expect(gisScript()?.src).toBe(`${mod.GIS_URL}?hl=en`);
     expect(new URL(mod.GIS_URL).origin).toBe('https://accounts.google.com');
   });
 
@@ -135,7 +138,7 @@ describe('the script', () => {
 
 describe('the button', () => {
   it('initialises with the web client id and a fresh nonce, renders the button, and never calls prompt()', async () => {
-    mount({ dark: true });
+    mount();
     await answerScript(true);
     expect(inits).toHaveLength(1);
     expect(inits[0]).toMatchObject({
@@ -144,7 +147,15 @@ describe('the button', () => {
       auto_select: false,
     });
     expect(renders).toHaveLength(1);
-    expect(renders[0]?.options).toMatchObject({ type: 'standard', theme: 'filled_black', text: 'continue_with', locale: 'en' });
+    expect(renders[0]?.options).toMatchObject({
+      type: 'standard',
+      // The size at which Google never shows its personalised form, in white (#532).
+      size: 'medium',
+      theme: 'outline',
+      shape: 'pill',
+      text: 'continue_with',
+      locale: 'en',
+    });
     expect(prompt).not.toHaveBeenCalled();
     expect(onUnavailable).not.toHaveBeenCalled();
   });
@@ -154,7 +165,7 @@ describe('the button', () => {
     async (dark) => {
       document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
       try {
-        mount({ dark });
+        mount();
         await answerScript(true);
         expect(renders).toHaveLength(1);
         expect(renders[0]?.parent.style.colorScheme).toBe('light');
@@ -200,7 +211,7 @@ describe('the button', () => {
     const { i18n } = await import('@/lib/i18n');
     await i18n.changeLanguage('ar');
     try {
-      mount({ dark: false });
+      mount();
       await answerScript(true);
       expect(renders[0]?.options).toMatchObject({ locale: 'ar' });
     } finally {
@@ -210,7 +221,7 @@ describe('the button', () => {
 
   it('a language change with the button drawn redraws it in the new language, without re-initialising (#509 review)', async () => {
     const { i18n } = await import('@/lib/i18n');
-    mount({ dark: false });
+    mount();
     await answerScript(true);
     expect(renders).toHaveLength(1);
     try {
@@ -227,24 +238,6 @@ describe('the button', () => {
     }
   });
 
-  it('a theme or width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {
-    const view = mount();
-    await answerScript(true);
-    const nonce = inits[0]?.nonce as string;
-    const { googleSignIn } = mod;
-    if (googleSignIn.kind !== 'rendered') throw new Error('expected the rendered button');
-    const Button = googleSignIn.Button;
-    view.rerender(
-      <Button clientId="web.apps.googleusercontent.com" dark disabled={false} onCredential={onCredential} onUnavailable={onUnavailable} />,
-    );
-    expect(inits).toHaveLength(1);
-    expect(renders).toHaveLength(2);
-    expect(renders[1]?.options).toMatchObject({ theme: 'filled_black' });
-    const token = credential(nonce, 'in-flight');
-    act(() => lastCallback()?.({ credential: token }));
-    expect(onCredential).toHaveBeenCalledWith({ token, nonce });
-  });
-
   it('a new client id re-initialises', async () => {
     const view = mount();
     await answerScript(true);
@@ -252,7 +245,7 @@ describe('the button', () => {
     if (googleSignIn.kind !== 'rendered') throw new Error('expected the rendered button');
     const Button = googleSignIn.Button;
     view.rerender(
-      <Button clientId="other.apps.googleusercontent.com" dark={false} disabled={false} onCredential={onCredential} onUnavailable={onUnavailable} />,
+      <Button clientId="other.apps.googleusercontent.com" disabled={false} onAttemptStart={onAttemptStart} onAttemptEnd={onAttemptEnd} onCredential={onCredential} onUnavailable={onUnavailable} />,
     );
     await act(async () => {});
     expect(inits.map((init) => init.client_id)).toEqual([
@@ -306,6 +299,178 @@ describe('the button', () => {
     expect(frame.getAttribute('aria-disabled')).toBe('true');
     expect(getComputedStyle(frame).pointerEvents).toBe('none');
   });
+
+  it('disabled: the keyboard cannot reach it either; enabled again, it can (#532)', async () => {
+    const view = mount({ disabled: true });
+    await answerScript(true);
+    const host = renders[0]?.parent as HTMLElement;
+    expect(host.hasAttribute('inert')).toBe(true);
+    const { googleSignIn } = mod;
+    if (googleSignIn.kind !== 'rendered') throw new Error('expected the rendered button');
+    view.rerender(
+      <googleSignIn.Button clientId="web.apps.googleusercontent.com" disabled={false} onAttemptStart={onAttemptStart} onAttemptEnd={onAttemptEnd} onCredential={onCredential} onUnavailable={onUnavailable} />,
+    );
+    expect(host.hasAttribute('inert')).toBe(false);
+  });
+});
+
+describe('the language GIS is loaded in (#532)', () => {
+  it.each(['en', 'ar', 'ur', 'ta', 'tr', 'bs', 'id', 'fr'])('%s is added; nothing else of the address changes', (code) => {
+    const url = new URL(mod.gisUrl(code));
+    expect(`${url.origin}${url.pathname}`).toBe(mod.GIS_URL);
+    expect([...url.searchParams]).toEqual([['hl', code]]);
+  });
+
+  it.each(['de', '', 'en-US', 'en&client_id=x', '../evil'])('an unknown value %j adds no parameter', (code) => {
+    expect(mod.gisUrl(code)).toBe(mod.GIS_URL);
+  });
+
+  it('a language change, and the button mounted again after it, never add a second copy', async () => {
+    const { i18n } = await import('@/lib/i18n');
+    const copies = () => document.head.querySelectorAll('script[src*="accounts.google.com"]').length;
+    const first = mount();
+    await answerScript(true);
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('ar');
+      });
+      expect(copies()).toBe(1);
+      first.unmount();
+      mount();
+      await act(async () => {});
+      expect(copies()).toBe(1);
+      expect(gisScript()?.src).toBe(`${mod.GIS_URL}?hl=en`);
+      expect(renders.at(-1)?.options).toMatchObject({ locale: 'ar' });
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
+
+  it('after a failed load, the next try uses the language of that moment', async () => {
+    const { i18n } = await import('@/lib/i18n');
+    const first = mount();
+    await answerScript(false);
+    first.unmount();
+    await i18n.changeLanguage('ar');
+    try {
+      mount();
+      expect(gisScript()?.src).toBe(`${mod.GIS_URL}?hl=ar`);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
+});
+
+describe('an attempt (#532)', () => {
+  let focused: boolean;
+  beforeEach(() => {
+    focused = true;
+    vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Google's own click: its window is asked for, then the listener runs. */
+  const click = () => act(() => (renders.at(-1)?.options.click_listener as () => void)());
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  async function drawn() {
+    const view = mount();
+    await answerScript(true);
+    vi.useFakeTimers();
+    return view;
+  }
+
+  it('starts with the click, before any credential', async () => {
+    await drawn();
+    expect(onAttemptStart).not.toHaveBeenCalled();
+    click();
+    expect(onAttemptStart).toHaveBeenCalledTimes(1);
+    expect(onAttemptEnd).not.toHaveBeenCalled();
+  });
+
+  it('its end re-initialises and redraws nothing, and a credential with the same nonce still counts', async () => {
+    await drawn();
+    click();
+    focused = false;
+    wait(5000);
+    focused = true;
+    wait(2000);
+    expect(onAttemptEnd.mock.calls).toEqual([['returned']]);
+    expect(inits).toHaveLength(1);
+    expect(renders).toHaveLength(1);
+    const token = credential(inits[0]?.nonce);
+    act(() => lastCallback()?.({ credential: token }));
+    expect(onCredential).toHaveBeenCalledWith({ token, nonce: inits[0]?.nonce });
+  });
+
+  it('the limit and a blocked window re-initialise nothing either', async () => {
+    await drawn();
+    click();
+    wait(3000);
+    click();
+    focused = false;
+    wait(61_000);
+    expect(onAttemptEnd.mock.calls).toEqual([['not-opened'], ['limit']]);
+    expect(inits).toHaveLength(1);
+  });
+
+  it('a redraw while waiting (a language change) keeps the nonce and the wait', async () => {
+    const { i18n } = await import('@/lib/i18n');
+    await drawn();
+    click();
+    focused = false;
+    wait(1000);
+    try {
+      await act(async () => {
+        await i18n.changeLanguage('ar');
+      });
+      expect(renders).toHaveLength(2);
+      expect(inits).toHaveLength(1);
+      focused = true;
+      wait(2000);
+      expect(onAttemptEnd.mock.calls).toEqual([['returned']]);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
+
+  it('a credential ends the wait: no end is reported after it', async () => {
+    await drawn();
+    click();
+    act(() => lastCallback()?.({ credential: credential(inits[0]?.nonce) }));
+    wait(70_000);
+    expect(onCredential).toHaveBeenCalledTimes(1);
+    expect(onAttemptEnd).not.toHaveBeenCalled();
+  });
+
+  it('a second click starts one new wait, not two', async () => {
+    await drawn();
+    click();
+    wait(1000);
+    click();
+    wait(70_000);
+    expect(onAttemptStart).toHaveBeenCalledTimes(2);
+    expect(onAttemptEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('unmounted (the card closed), it reports nothing, and a late click starts nothing', async () => {
+    const view = await drawn();
+    click();
+    view.unmount();
+    wait(70_000);
+    expect(onAttemptEnd).not.toHaveBeenCalled();
+    click();
+    expect(onAttemptStart).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the native placeholder (google.ts)', () => {
@@ -315,5 +480,87 @@ describe('the native placeholder (google.ts)', () => {
     if (native.googleSignIn.kind !== 'promise') return;
     expect(await native.googleSignIn.start({} as never)).toEqual({ kind: 'unavailable' });
     expect(gisScript()).toBeNull();
+  });
+});
+
+describe('the space the button takes (#532)', () => {
+  // react-native-web makes one observer for every `onLayout` and keeps it, so
+  // the stand-in outlives each case.
+  const observers: { callback: ResizeObserverCallback; targets: Set<Element> }[] = [];
+  class StandInObserver {
+    private targets = new Set<Element>();
+    constructor(callback: ResizeObserverCallback) {
+      observers.push({ callback, targets: this.targets });
+    }
+    observe(target: Element) {
+      this.targets.add(target);
+    }
+    unobserve(target: Element) {
+      this.targets.delete(target);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+  }
+
+  /** Tells every observer that its elements may have a new size. */
+  const measure = () =>
+    act(async () => {
+      for (const { callback, targets } of observers)
+        callback(
+          [...targets].map((target) => ({ target }) as unknown as ResizeObserverEntry),
+          {} as ResizeObserver,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  it.each([
+    ['a label that fits: the shared height', 190, 46],
+    ['a label too long: as low as the button was made', 250, 32 * (278 / 250)],
+  ])('%s', async (_name, drawn, height) => {
+    vi.stubGlobal('ResizeObserver', StandInObserver);
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'auth-google-web' ? 278 : drawn;
+      });
+    try {
+      const { getByTestId } = mount();
+      await answerScript(true);
+      await measure();
+      // The widths were really read: Google was asked for this one.
+      expect(renders.at(-1)?.options.width).toBe(193);
+      expect(parseFloat(getByTestId('auth-google-web').style.height)).toBeCloseTo(height, 3);
+    } finally {
+      offsetWidth.mockRestore();
+    }
+  });
+
+  it('a width change redraws the button without re-initialising: the nonce in flight stays valid', async () => {
+    vi.stubGlobal('ResizeObserver', StandInObserver);
+    let room = 278;
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'auth-google-web' ? room : 190;
+      });
+    try {
+      mount();
+      await answerScript(true);
+      await measure();
+      const before = renders.length;
+      const nonce = inits[0]?.nonce as string;
+      expect(renders.at(-1)?.options.width).toBe(193);
+      room = 362;
+      await measure();
+      expect(renders).toHaveLength(before + 1);
+      expect(renders.at(-1)?.options.width).toBe(251);
+      expect(inits).toHaveLength(1);
+      const token = credential(nonce, 'in-flight');
+      act(() => lastCallback()?.({ credential: token }));
+      expect(onCredential).toHaveBeenCalledWith({ token, nonce });
+    } finally {
+      offsetWidth.mockRestore();
+    }
   });
 });

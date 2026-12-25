@@ -457,6 +457,12 @@ export function AmbientVideo({ dismissed }: { dismissed: boolean }) {
         Platform.OS === 'web' && !desktop ? edgeFade : null,
         layerFade,
       ]}
+      // Fade the layer as one picture. Android otherwise hands this
+      // opacity to each child separately, and a TextureView is opaque by
+      // default: its draw replaces what is under it instead of blending,
+      // so the paper is erased and the shadow lands on black (#540).
+      // Android only; iOS and the web always composite the group.
+      needsOffscreenAlphaCompositing
       pointerEvents="none"
     >
       {/* The masking drift (see MASK_* above). Wrapping the poster as

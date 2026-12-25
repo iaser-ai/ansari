@@ -315,7 +315,7 @@ The Postgres integration tests skip on a machine without a test database and fai
 
 **Elsewhere**
 
-- `AuthSheet`'s two entrances move to `useEntrance`. #532 changes that file too, so whichever of the two merges second does it.
+- Done in the merge of develop with #532: `AuthSheet`'s two entrances go through `useEntrance`, and the scan has no exceptions.
 - #530's gate, which unmounts the app, has to drop a waiting question. Whoever merges second adds that line.
 - Other headings with a tight line height probably clip Arabic on iOS too. Passed to the architect.
 - Log out has no time limit of its own (#535).
