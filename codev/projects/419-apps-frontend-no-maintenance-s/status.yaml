@@ -1,0 +1,18 @@
+id: '419'
+title: apps-frontend-no-maintenance-s
+protocol: aspir
+phase: specify
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-25T07:23:30.000Z'
+updated_at: '2026-12-25T07:23:30.050Z'
+phase_since: '2026-12-25T07:23:30.050Z'
