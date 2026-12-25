@@ -4,27 +4,14 @@
 
 ## Executive Summary
 
-Two phases, one per switch. They share no code, file of code, test or variable, so either can be dropped whole. Each carries
-its own documentation. The two phases touch the same three documents only in separate paragraphs.
+Let the web through the phones' existing check, with its own timing, and put a shared conversation's address back afterwards.
 
-- **Phase 1, the app asks (A):** let the web through the existing check, with its own timing, and put a shared
-  conversation's address back afterwards.
-- **Phase 2, the web server answers (B):** a static page and one block in the Caddyfile, switched by `WEB_MAINTENANCE_PAGE`.
+**Phase 2, the web server's own page, was dropped by the owner's ruling of 2026-12-25:** only the API's switch reaches the web.
+It could come later, for an API or database that is already down; it shares no code with phase 1. Its entry stays in the list
+below because porch keeps it, marked as skipped.
 
-**No building starts before the owner has chosen between A and B and A alone, and the architect has read this plan.** If the
-owner chooses A alone, phase 2 is not built, and spec items B1 to B8 and C3 are struck. C1 then asks only for what phase 1 writes (README and RELEASE.md: this app follows
-the API's flag), and C2 only for the browser run. The architect has approved phase 1 for
-building once the owner has answered. Phase 2 is not approved, and the architect recommends phase 1 alone for now.
-
-Tried in throwaway form before planning, nothing kept:
-
-| Question | Result |
-|---|---|
-| Can Caddy (2.11.9, the image in use) serve a file with 503 to every method? | Yes, with `respond` and the `{file.…}` placeholder. GET, POST and DELETE got the page, HEAD the headers. Text in braces inside the page is left as it is |
-| Is the health check host matched with a port and in capitals? | Yes, by Caddy's `host` matcher; `xhealthcheck.railway.app` is not matched |
-| Does `/auth/apple` keep its answer by order alone? | Yes, GET gives 200; `/auth/apple/` and a POST give 503 |
-| Which values are on? | `true`, `True`, `1`; not `false`, empty, unset, `yes` or `TRUE` |
-| Can expo-router return to `/share/<id>`? | Yes, with `router.replace` after the screen clears. The address must be read before the app unmounts; by the time the screen is up the router has gone home |
+Tried in throwaway form before planning: expo-router can return to `/share/<id>` with `router.replace` after the screen clears.
+The address must be read before the app unmounts; by the time the screen is up the router has gone home.
 
 ## Phases (Machine Readable)
 
@@ -61,9 +48,8 @@ All in `apps/frontend` unless noted.
 | `components/AppCheckGate.tsx` | On the web, read the address in `onAppBlocked`, before the app unmounts, and hold it in the gate. If it is `/share/` and one segment, `router.replace` it after the screen clears. Each takeover sets it anew, to nothing on any other page, and it is dropped once used. The path only, never a query |
 | `lib/app-check/check.test.ts`, `lib/app-check/web-schedule.test.ts` (new), `hooks/useAppCheck.test.tsx`, `components/AppCheckGate.test.tsx`, `tests/takeover-navigation.test.tsx` | Below |
 | `README.md` | "Required update and maintenance" covers the web |
-| `/RELEASE.md` | One added paragraph: this web app follows the API's flag, which goes off before the web app is tested |
 
-`app/_layout.tsx`, `BlockingScreen.tsx`, the locales and `apps/api` do not change.
+`app/_layout.tsx`, `BlockingScreen.tsx`, the locales, `apps/api`, RELEASE.md and the web server's files do not change.
 
 #### Deliverables
 
@@ -85,8 +71,7 @@ All in `apps/frontend` unless noted.
 | A6b | `AppCheckGate.test.tsx`: a token handed over and not yet taken is gone after a takeover |
 | A7 | The existing phone tests pass unedited, except the one that says the web never asks, which this replaces. `takeover-navigation.test.tsx` runs as the web, so it now asks once when mounted: its mocked answer is reset before each test and no timer is left behind |
 
-Each new rule is removed once to see its test fail. Build, type check, lint and tests pass, the `apps/api` suite included, since
-its `cutover-docs.test.ts` reads RELEASE.md.
+Each new rule is removed once to see its test fail. Build, type check, lint and tests pass.
 
 
 #### Test Plan
@@ -104,63 +89,17 @@ is amended before the PR.
 
 ### Phase 2: The web server answers 503 with a static page
 
-**Dependencies**: None on phase 1.
-
-#### Objective
-
-With `WEB_MAINTENANCE_PAGE` on, the web container tells readers about the maintenance with nothing else running.
-
-#### Files to Create / Modify
-
-| File | Change |
-|---|---|
-| `maintenance.html` (new) | One self-contained page: inline style and script, the wordmark inline, an empty inline favicon, light and dark from the system setting. "Try again" is a link to the page's own address, so it needs no JavaScript |
-| `Caddyfile` | One named matcher, `@maintenance`: an `expression` on the placeholder `{env.WEB_MAINTENANCE_PAGE}` and `not host healthcheck.railway.app`. The placeholder is read per request as a value. Never `{$WEB_MAINTENANCE_PAGE}`, which is pasted into the file, so that a quote in it could stop the container from starting. One `handle` block, after `/auth/apple` and before the app: 503, the page, the headers of B2. `/share/*` also keeps its `noindex` header under maintenance, since Caddy applies it first; that is wanted, as these pages are never to be indexed |
-| `Dockerfile.web` | One `COPY` of the page to `/usr/share/caddy-maintenance/`, outside the served folder. No `ARG`: the value is read when the container runs |
-| `tests/maintenance-page.test.ts` (new) | Below |
-| `scripts/check-maintenance-image.sh` (new) | Runs a given image with the switch at each value and checks B1 to B5. Run by hand, since CI builds no image here |
-| `railway.toml` | In the commented record: the three switches in short, this one optional, read at start, a service variable; `MAINTENANCE_MODE` on this service does nothing |
-| `README.md` | "Web": the switch, and how to run the script |
-| `/RELEASE.md` | An added block: the three switches, when to use which, how to turn this one on and off, and the staging proof (C3) with its sign of failure. Existing sentences stay, `apps/api/tests/cutover-docs.test.ts` pins some |
-| `/docs/self-hosting.md` | One entry, since it lists this image's variables. **Outside `apps/frontend`: needs the architect's word; left out without it** |
-
-`turbo.json` does not change: no build task reads the variable.
-
-#### Deliverables
-
-- [ ] B1 to B8 as in the spec
-- [ ] Tests for this phase, and the image script
-- [ ] Its part of C1, and the written step for C3
-
-#### Acceptance Criteria
-
-| Criterion | Decisive test |
-|---|---|
-| B1 to B5 | `check-maintenance-image.sh` on the image built from `Dockerfile.web`: one image, each value, `"true"` with its quotes included (off, and the container starts); an unknown path, `/share/<id>`, a real file, `/auth/apple`, `/auth/apple/`, a POST to it; GET, HEAD, POST; the health check host plain, with a port, in capitals. For B5 the same exported files are served with `develop`'s Caddyfile and with the new one, switch off, and status, headers without `Date`, and body are equal. In CI, `maintenance-page.test.ts` pins the matcher, the headers and the order of the blocks |
-| B6 | `maintenance-page.test.ts`: no `src`, no outside `href`, no `url(`, no import; the wordmark's paths equal `constants/ansariMark.ts`. In a browser: one request on load; keyboard, large text and screen reader names |
-| B7 | `maintenance-page.test.ts` runs the page's own script in jsdom with fake timers: asks `/` with `credentials: 'omit'` and `cache: 'no-store'`; the two ends of the random range; gives up at 5 seconds; reloads on 200 and 204; stays on 503, 502, 504, 404 and a network error; one request at a time; nothing while hidden or loaded hidden, and at once when shown. In a browser: the switch goes off and the tab returns to its address; a stored 200 does not reload it; "Try again" with JavaScript off |
-| B7b | `maintenance-page.test.ts`: `token` leaves the address and the history entry on `/reset-password`, other parameters and the hash stay, other paths are not touched. In a browser: neither "Try again" nor the automatic return brings the token back. Removing it needs JavaScript; without it the address stays as the reader opened it |
-| B8 | `maintenance-page.test.ts`: the text equals `locales/en/common.json`, and `offered.json` offers English only |
-
-Every scan is run against a planted fault. Build, type check, lint and tests pass, including `web-image.test.ts` and
-`apple-return-page.test.ts` unedited, and the `apps/api` suite, whose `cutover-docs.test.ts` reads RELEASE.md.
-
-#### Test Plan
-
-- **Automated and image:** as above. The image is built with placeholder addresses and no upload token.
-- **C3 is after the merge**, on staging, by someone with access to the service. The builder writes the step and does not run it.
+Dropped by the owner's ruling of 2026-12-25. Not built.
 
 ## Risks and Mitigation
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| The platform's health check does not carry the documented host | Low | High | C3 on staging before production relies on B |
 | The home screen shows for a moment before a shared conversation comes back | Medium | Low | Looked for in the browser; reported to the architect if visible |
-| Another branch edits `README.md` or `RELEASE.md` | Medium | Low | Added paragraphs only; `develop` merged in before each phase and before the PR |
-| A later Caddy version changes `respond` or the placeholder | Low | Medium | The image script; the README says to run it after a Caddy upgrade |
+| Another branch edits `README.md` | Medium | Low | One section only; `develop` merged in before the PR |
 
 ## Documentation Updates
 
-- With each phase: `apps/frontend/README.md`, `RELEASE.md`; with phase 2 also `railway.toml` and, if agreed, `docs/self-hosting.md`.
+- With the phase: `apps/frontend/README.md`. A line for RELEASE.md is proposed to the architect.
 - At review: `codev/resources/arch.md`, whose app-check section says "native only", and `lessons-learned.md`.
 - The cutover runbook is not changed; its order is its owner's.
