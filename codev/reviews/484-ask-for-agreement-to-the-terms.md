@@ -319,4 +319,5 @@ The Postgres integration tests skip on a machine without a test database and fai
 - #530's gate, which unmounts the app, has to drop a waiting question. Whoever merges second adds that line.
 - Other headings with a tight line height probably clip Arabic on iOS too. Passed to the architect.
 - Log out has no time limit of its own (#535).
+- Two tabs share one storage with no lock: `refresh()`, a dead session and a log-out still write to it without looking (#535). A guest no longer does.
 - #524 takes a migration number and journal `idx` after this one.

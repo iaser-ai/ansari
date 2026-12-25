@@ -294,3 +294,29 @@ guest whose session died. All pass. Google's library and its answer were stand-i
 simulated; the pop-up was a real one. Apple's button needs https, so it was not walked here.
 A first run failed because Chrome refuses calls to local services from a page whose files are injected by the test
 driver. Serve the build from a real port instead.
+
+## Two findings about a change of account (review of the merged head)
+
+Both were older than the refactor, and both were reproduced before anything was built.
+
+- **A guest over another tab's account.** The visitor's card is up, another tab signs in, "I agree": the guest was
+  written over the stored account. Now the tap reads the stored session first and hands the question to that account,
+  which is asked for itself; the tap records nothing for it. The save of a guest reads storage again in the same
+  ordered step, since requests lie between the two; that also covers a guest being resumed. If the account appears
+  only while the guest is being made, the question stays in the composer.
+- **A question sent again as the next account.** A 401 that arrived after a change of account was retried with the
+  new account's token. Now `apiFetch` and `streamChat` retry only when the fresh token has the `sub` of the one the
+  request was sent with, and a token that cannot be read is no match. Home hands a new conversation on only to the
+  account the question was let through for; otherwise the question returns to the composer, unsent.
+  The harm was a write as the wrong account and a card that did not come, not a leak.
+
+Every rule was removed in turn, and a test failed for each. Two had no test at first. One of them, "the tap is not
+that account's agreement", was hidden by a second protection: the card's request is aborted when the card goes.
+
+Walked in Chrome on the build of these commits, all pass: every guest path again, the provider's window again, two
+real tabs (an account that has agreed, and one that has not), a token the server refuses (the request is refused,
+the token renewed, the request sent once more, for a conversation and for a message), and a change of account while
+the conversation is being made. Suite 2078 of 2078.
+
+Left to #535: `refresh()`, a dead session and a log-out writing to shared storage without looking; the moment
+between the read and the save; a limit on making a conversation; what a dropped guest leaves behind.
