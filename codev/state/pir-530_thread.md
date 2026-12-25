@@ -45,3 +45,11 @@
   on a takeover (during creation, during the navigation delay, on a late creation failure, while agreement is
   awaited), with #484's `dropQuestion` on `onAppBlocked` and a test for each; move `NativeChrome` and
   `WebManners` above the gate if that is small, so Android's navigation buttons follow the theme.
+- #484 merged; `develop` is in, with the gate around the terms step. A question on its way is dropped at a takeover, and the
+  home screen opens nothing afterwards.
+- Surprise: a navigation asked for just before the takeover does arrive after it. expo-router's queue is above the root layout,
+  and the late push even mounted the root layout a second time. The gate dismisses what lands; a test runs the real router.
+- `putAwayQuestion` is in the `PUT_AWAY` list rather than registered through `onAppBlocked`: same loop, and it cannot be missed
+  because a component was not mounted. The home screen does use `onAppBlocked`.
+- Android release build: maintenance with the terms card up, and with the conversation being made, both end at home with nothing
+  sent. Bars follow dark under the screen.
