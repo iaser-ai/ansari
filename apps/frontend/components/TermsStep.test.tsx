@@ -925,6 +925,106 @@ describe('two tabs over one storage', () => {
     expect(agreed).toEqual(new Set(['amina']));
     expect(verdicts).toEqual(['send']);
   });
+
+  /** What the other tab stores, and what this one's storage must still hold afterwards. */
+  const signInThere = () => {
+    restore({ token: 'amina' });
+    localStorage.setItem('ansari.accessToken', jwtOf('amina'));
+    return stored();
+  };
+  const stored = () => ['accessToken', 'sessionToken', 'userName'].map((key) => localStorage.getItem(`ansari.${key}`));
+
+  it('signed in there once the card is up, and it has not agreed: "I agree" makes no guest and is not its agreement', async () => {
+    await start();
+    await click('ask');
+    expect(at('terms-not-now')).not.toBeNull();
+    const theirs = signInThere();
+    await click('terms-agree');
+    expect(count(SIGN_UP) + count(SIGN_IN) + count(POST)).toBe(0);
+    expect(stored()).toEqual(theirs);
+    expect(agreed).toEqual(new Set());
+    expect(verdicts).toEqual([]);
+    // Its own card, which it can answer, and the sheet can open again.
+    expect(at('terms-log-out')).not.toBeNull();
+    await click('terms-agree');
+    expect(agreed).toEqual(new Set(['amina']));
+    expect(verdicts).toEqual(['send']);
+    await click('rail-log-in');
+    expect(at('email-input')).not.toBeNull();
+  });
+
+  it('that holds by itself, not because the visitor\u2019s card is gone and its request aborted', async () => {
+    await start();
+    await click('ask');
+    signInThere();
+    vi.spyOn(AbortController.prototype, 'abort').mockImplementation(() => {});
+    await click('terms-agree');
+    expect(at('terms-log-out')).not.toBeNull();
+    expect(count(POST)).toBe(0);
+  });
+
+  it('signed in there once the card is up, and it has agreed: the question goes from it', async () => {
+    agreed.add('amina');
+    await start();
+    await click('ask');
+    const theirs = signInThere();
+    await click('terms-agree');
+    expect(count(SIGN_UP) + count(SIGN_IN) + count(POST)).toBe(0);
+    expect(stored()).toEqual(theirs);
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(at('terms-card')).toBeNull();
+    expect(verdicts).toEqual(['send']);
+  });
+
+  it('a follow-up then goes home, unsent', async () => {
+    agreed.add('amina');
+    await start('/chat/1');
+    await click('follow-up');
+    signInThere();
+    await click('terms-agree');
+    expect(route.get()).toBe('/');
+    expect(verdicts).toEqual(['keep']);
+    expect(takeMovedQuestion()).toBe('And on gold?');
+  });
+
+  it('signed in there while the guest is being made: the guest is dropped, nothing recorded, nothing sent', async () => {
+    let answer!: () => void;
+    held[SIGN_UP] = new Promise((resolve) => (answer = resolve));
+    await start();
+    await click('ask');
+    await click('terms-agree');
+    expect(count(SIGN_UP)).toBe(1);
+    const theirs = signInThere();
+    answer();
+    await pass();
+    expect(stored()).toEqual(theirs);
+    expect(auth.session?.sessionToken).toBe('amina');
+    expect(count(POST)).toBe(0);
+    expect(verdicts).toEqual(['keep']);
+    // The account is then asked for itself.
+    expect(at('terms-log-out')).not.toBeNull();
+  });
+
+  it.each([
+    ['somebody else', 'amina', 'failed'],
+    ['the same guest', 'guest', 'resumed'],
+  ])('signed in there while the stored guest is resumed, as %s: that session is used, not written over', async (_l, token, ends) => {
+    let answer!: () => void;
+    held[SIGN_IN] = new Promise((resolve) => (answer = resolve));
+    storeGuest();
+    await start();
+    let ended = '';
+    void auth.resumeGuest().then((how) => (ended = how));
+    restore({ token, isGuest: token === 'guest' });
+    localStorage.setItem('ansari.accessToken', jwtOf(token));
+    localStorage.setItem('ansari.sessionToken', `${token}-there`);
+    const theirs = stored();
+    answer();
+    await pass();
+    expect(stored()).toEqual(theirs);
+    expect(auth.session?.sessionToken).toBe(`${token}-there`);
+    expect(ended).toBe(ends);
+  });
 });
 
 describe('with the sign-in sheet', () => {

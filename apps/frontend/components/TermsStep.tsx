@@ -29,6 +29,7 @@ import {
   beginAgreeing,
   dropQuestion,
   forgetStatus,
+  foundAccount,
   isWaiting,
   letThrough,
   logInFromCard,
@@ -163,7 +164,7 @@ const LIMIT_WAIT_SECONDS = 60;
  * ONLY place that asks for a guest to be made.
  */
 function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds: number) => void }) {
-  const { loginAsGuest } = useAuth();
+  const { loginAsGuest, readStoredSession } = useAuth();
   const asked = useAskCard();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -171,9 +172,16 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
   const attempt = useRef<AbortController | null>(null);
   useEffect(() => () => attempt.current?.abort(), []);
 
-  /** Puts the guest in place for the question. */
-  const makeGuest = async (question: Waiting): Promise<Problem | null> => {
+  /**
+   * Puts the guest in place for the question. `found`: another tab has signed
+   * someone in since the card came, so no guest is made and nothing is agreed to.
+   */
+  const makeGuest = async (question: Waiting): Promise<Problem | 'found' | null> => {
     try {
+      if (await readStoredSession()) {
+        foundAccount(question);
+        return 'found';
+      }
       const guest = await loginAsGuest();
       // Null: somebody has signed in, or started to, since the tap.
       if (guest) actAs(question, jwtSub(guest.accessToken));
@@ -213,6 +221,8 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
     setBusy(true);
     setProblem(null);
     let met = question.account === null ? await makeGuest(question) : null;
+    // This tap is not that account's agreement: `record` must not run.
+    if (met === 'found') return clearTimeout(timer);
     if (!met && isWaiting(question)) met = await record(question, controller.signal);
     clearTimeout(timer);
     setBusy(false);

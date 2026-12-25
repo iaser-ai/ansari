@@ -27,6 +27,7 @@ import { dropQuestion } from '@/lib/askGate';
 import { deleteAccountRequest } from '@/lib/auth/delete-account';
 import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/errors';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
+import { sameAccount } from '@/lib/auth/jwt-sub';
 import type { ProviderIdToken, ProviderName } from '@/lib/auth/providers/types';
 import { clearGoogleAccount } from '@/lib/auth/providers/google';
 import { useGuestSession, type GuestCheck } from '@/lib/auth/useGuestSession';
@@ -50,8 +51,9 @@ interface AuthContextValue {
   /**
    * Puts a guest in place: the device's stored one, or a new one when it has
    * none. The ONLY path that signs a guest up. Answers with the guest it put in
-   * place, or null when it was dropped because someone is signed in, or has
-   * started to sign in or out, since the tap. Fails within 10 seconds.
+   * place, or null when it was dropped because someone is signed in, here or in
+   * the device's storage, or has started to sign in or out, since the tap. Fails
+   * within 10 seconds.
    */
   loginAsGuest: () => Promise<StoredSession | null>;
   /**
@@ -155,6 +157,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return inOrder(async () => {
         // First, so a dropped guest never writes over what is stored.
         if (!mayApply(accessToken)) return null;
+        // Nor over what another tab has stored since: that session is used here.
+        const stored = isGuest ? await loadSession() : null;
+        if (stored) {
+          if (!mayApply(accessToken)) return null;
+          applySession(stored);
+          return sameAccount(stored.accessToken, accessToken) ? stored : null;
+        }
         try {
           await saveSession(next);
         } catch (error) {

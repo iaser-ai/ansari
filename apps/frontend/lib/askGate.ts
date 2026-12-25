@@ -84,7 +84,10 @@ function held(): { account: string | null } | null {
   return token === null ? null : { account: jwtSub(token) };
 }
 
-const isHeld = (account: string | null) => account !== null && held()?.account === account;
+/** The account signed in now; null with nobody, or when it cannot be read. */
+export const accountNow = (): string | null => held()?.account ?? null;
+
+export const isHeld = (account: string | null) => account !== null && held()?.account === account;
 
 /** Whether whoever is signed in is still who the question waits for. */
 const unchanged = (w: Waiting) => (w.account === null ? held() === null : isHeld(w.account));
@@ -242,19 +245,36 @@ export function lookAgain() {
   // The guest this card is making. `actAs` says when it is in place.
   // Skipping here relies on `actAs` checking that the guest is still who is held: keep that check.
   if (phase === 'agreeing' && w.account === null) return;
-  const account = held()?.account ?? null;
+  const account = accountNow();
   if (!w.signingIn || account === null) {
     finish(w, 'keep');
     return;
   }
+  goOnAs(w, account);
+}
+
+/** The question goes on with another account, which is asked for itself. */
+function goOnAs(w: Waiting, account: string) {
   if (w.followUp) {
     // The conversation belongs to the account that was left.
     moved = w.text;
     finish(w, 'keep');
     return;
   }
-  Object.assign(w, { account, visitor: false, signingIn: false });
+  w.releaseSheet?.();
+  Object.assign(w, { account, visitor: false, signingIn: false, releaseSheet: undefined });
   awaitStatus(w);
+}
+
+/**
+ * "I agree" on a visitor's card found a session that another tab has stored
+ * since. That tap was not this account's, so nothing is recorded for it.
+ */
+export function foundAccount(w: Waiting) {
+  if (waiting !== w) return;
+  const account = accountNow();
+  if (account === null) finish(w, 'keep');
+  else goOnAs(w, account);
 }
 
 /** "Log in" on the card. */
@@ -316,7 +336,7 @@ let opened: { conversation: string; question: string; account: string } | null =
 
 /** Home made this conversation for a question that went through the gate there. */
 export function openedFor(conversation: string, question: string) {
-  const account = held()?.account ?? null;
+  const account = accountNow();
   opened = account === null ? null : { conversation, question, account };
 }
 

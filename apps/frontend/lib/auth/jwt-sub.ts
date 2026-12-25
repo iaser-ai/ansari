@@ -9,3 +9,9 @@ import { stringClaim } from '@/lib/auth/providers/jwt';
 export function jwtSub(token: string): string | null {
   return stringClaim(token, 'sub') || null;
 }
+
+/** Whether two tokens are readable and belong to one account. */
+export function sameAccount(one: string | null, other: string | null): boolean {
+  const account = one && jwtSub(one);
+  return !!account && !!other && jwtSub(other) === account;
+}
