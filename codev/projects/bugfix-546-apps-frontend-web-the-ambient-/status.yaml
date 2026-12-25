@@ -1,0 +1,15 @@
+id: bugfix-546
+title: apps-frontend-web-the-ambient-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T05:12:55.202Z'
+updated_at: '2026-12-25T05:12:55.249Z'
+phase_since: '2026-12-25T05:12:55.249Z'
