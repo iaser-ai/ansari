@@ -16,10 +16,10 @@ gates:
   pr:
     status: pending
 iteration: 1
-build_complete: false
+build_complete: true
 history: []
 started_at: '2026-12-24T09:49:27.089Z'
-updated_at: '2026-12-25T03:08:18.289Z'
+updated_at: '2026-12-25T03:08:20.117Z'
 phase_since: '2026-12-25T03:01:02.517Z'
 pr_history:
   - phase: review
