@@ -14,29 +14,29 @@ plan_phases:
     status: complete
   - id: account_requests
     title: A request belongs to its account
-    status: in_progress
+    status: complete
   - id: deletion
     title: A deletion belongs to the account that confirmed it
-    status: pending
+    status: in_progress
   - id: change_notice
     title: The session layer knows no screen, and a conversation being made is cancelled
     status: pending
   - id: trial_and_docs
     title: Two real tabs of the built app, and the documentation
     status: pending
-current_plan_phase: account_requests
+current_plan_phase: deletion
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:20.770Z'
-updated_at: '2026-12-25T08:21:04.173Z'
-phase_since: '2026-12-25T08:14:59.539Z'
+updated_at: '2026-12-25T08:21:29.879Z'
+phase_since: '2026-12-25T08:21:29.879Z'
 context_refreshes:
   - boundary: plan-phase:last_started_wins
     offered_at: '2026-12-25T08:03:32.402Z'
@@ -47,3 +47,5 @@ context_refreshes:
   - boundary: plan-phase:account_requests
     offered_at: '2026-12-25T08:14:59.491Z'
     acknowledged_at: '2026-12-25T08:15:52.404Z'
+  - boundary: plan-phase:deletion
+    offered_at: '2026-12-25T08:21:29.832Z'
