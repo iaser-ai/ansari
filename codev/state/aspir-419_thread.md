@@ -11,3 +11,11 @@
 - The architect reads the spec before the plan starts.
 - The web server's switch is `WEB_MAINTENANCE_PAGE`, not `MAINTENANCE_MODE`: the API and legacy web already use that name for
   two different effects (decision of the maintainer of RELEASE.md).
+- Reviews of the spec: two asked for changes, one approved. Main fixes: the static page asks for `/` and never its own address
+  (a reset link carries a token there), it reloads only on a 2xx, and a tab loaded in the background does not ask.
+
+## Plan (2026-12-25)
+
+- Two phases, one per switch, sharing no code. Building waits for the owner's choice and the architect's read of the plan.
+- Tried first: Caddy's `file_server` is not needed, `respond` with a file placeholder gives 503 to every method. expo-router
+  goes home on its own at a takeover but accepts a shared conversation's address again once the screen has cleared.
