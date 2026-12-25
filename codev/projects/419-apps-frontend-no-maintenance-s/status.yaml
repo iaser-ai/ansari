@@ -1,18 +1,24 @@
 id: '419'
 title: apps-frontend-no-maintenance-s
 protocol: aspir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: app_check_on_web
+    title: The web app asks app-check and shows the maintenance screen
+    status: in_progress
+  - id: web_server_page
+    title: The web server answers 503 with a static page
+    status: pending
+current_plan_phase: app_check_on_web
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:30.000Z'
-updated_at: '2026-12-25T07:34:40.705Z'
-phase_since: '2026-12-25T07:32:42.484Z'
+updated_at: '2026-12-25T07:40:57.600Z'
+phase_since: '2026-12-25T07:40:57.600Z'
