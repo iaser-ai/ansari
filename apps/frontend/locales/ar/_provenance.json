@@ -945,6 +945,9 @@
     "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle",
     "value": "لا يمكن تغيير اللغة"
   },
+  "common:checkingAgain": {
+    "source": "draft"
+  },
   "common:clearSearch": {
     "source": "draft"
   },
@@ -982,6 +985,12 @@
     "ref": "common.logout",
     "value": "تسجيل الخروج"
   },
+  "common:maintenanceBody": {
+    "source": "draft"
+  },
+  "common:maintenanceTitle": {
+    "source": "draft"
+  },
   "common:menu": {
     "source": "draft"
   },
@@ -1018,6 +1027,24 @@
     "value": "شروط الاستخدام"
   },
   "common:tryAgain": {
+    "source": "draft"
+  },
+  "common:updateAvailableBody": {
+    "source": "draft"
+  },
+  "common:updateAvailableTitle": {
+    "source": "draft"
+  },
+  "common:updateLater": {
+    "source": "draft"
+  },
+  "common:updateNow": {
+    "source": "draft"
+  },
+  "common:updateRequiredBody": {
+    "source": "draft"
+  },
+  "common:updateRequiredTitle": {
     "source": "draft"
   },
   "errors:closeErrorDetails": {

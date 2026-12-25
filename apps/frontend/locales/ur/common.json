@@ -5,6 +5,7 @@
   "cancel": "منسوخ کریں",
   "cantChangeLanguageWhileAnsariWritingAlertMessage": "آپ زبان تبدیل نہیں کرسکتے جب تک کہ انصاری کا جواب نہ ملے",
   "cantChangeLanguageWhileAnsariWritingAlertTitle": "زبان تبدیل کرنا ممکن نہیں",
+  "checkingAgain": "جانچ ہو رہی ہے…",
   "clearSearch": "تلاش صاف کریں",
   "close": "بند کریں",
   "copy": "کاپی",
@@ -14,6 +15,8 @@
   "languageNotSaved": "زبان اس ڈیوائس پر محفوظ نہیں ہو سکی، اس لیے تبدیل نہیں کی گئی۔",
   "logIn": "لاگ ان",
   "logOut": "لاگ آؤٹ",
+  "maintenanceBody": "ہم انصاری کو دوبارہ فعال کرنے پر کام کر رہے ہیں۔ تیار ہونے پر یہ اسکرین خود بند ہو جائے گی۔",
+  "maintenanceTitle": "انصاری کی دیکھ بھال جاری ہے",
   "menu": "مینو",
   "ok": "ٹھیک ہے",
   "privacy": "رازداری کی پالیسی",
@@ -23,5 +26,11 @@
   "share": "شیئر کریں",
   "signUp": "رجسٹر",
   "terms": "استعمال کے شرائط",
-  "tryAgain": "دوبارہ کوشش کریں"
+  "tryAgain": "دوبارہ کوشش کریں",
+  "updateAvailableBody": "نئی خصوصیات اور بہتریوں کے ساتھ انصاری کا نیا ورژن دستیاب ہے۔",
+  "updateAvailableTitle": "اپڈیٹ دستیاب ہے",
+  "updateLater": "بعد میں",
+  "updateNow": "ابھی اپڈیٹ کریں",
+  "updateRequiredBody": "انصاری کو استعمال کرنے کے لیے نیا ورژن درکار ہے۔ براہ کرم ابھی اپڈیٹ کریں۔",
+  "updateRequiredTitle": "اپڈیٹ ضروری ہے"
 }

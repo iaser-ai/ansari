@@ -18,6 +18,7 @@ const ROOT = resolve(__dirname, '..');
 const SHIPPED = ['app', 'components', 'constants', 'hooks', 'lib', 'src', 'vendor', 'index.ts'];
 export const NATIVE_PACKAGES = [
   'expo-apple-authentication',
+  'expo-application',
   'expo-crypto',
   'expo-localization',
   'react-native-nitro-google-signin',
@@ -61,12 +62,12 @@ describe('native sign-in modules are loaded lazily', () => {
     for (const path of shippedFiles()) {
       const source = readFileSync(path, 'utf8');
       for (const hit of eagerLoads(source)) hits.push(`${relative(ROOT, path)}: ${hit}`);
-      lazy += (source.match(/await import\(\s*['"](expo-apple-authentication|expo-crypto|expo-localization|react-native-nitro-google-signin)['"]\s*\)/g) ?? []).length;
+      lazy += (source.match(/await import\(\s*['"](expo-apple-authentication|expo-application|expo-crypto|expo-localization|react-native-nitro-google-signin)['"]\s*\)/g) ?? []).length;
     }
     expect(hits).toEqual([]);
-    // Not vacuous: Apple, crypto, Google and the device's locales (#499)
-    // are each loaded with import().
-    expect(lazy).toBe(4);
+    // Not vacuous: Apple, crypto, Google, the device's locales (#499) and
+    // the binary's build number (#530) are each loaded with import().
+    expect(lazy).toBe(5);
   });
 
   it.each([

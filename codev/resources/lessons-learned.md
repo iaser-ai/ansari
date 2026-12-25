@@ -363,6 +363,17 @@ See `codev/reviews/532-apps-frontend-google-s-sign-in.md` for the full context.
 - **[From 532] A release build of the app shows only the offered languages, and falls back to English silently.** A first run "in seven languages" was English seven times. Read back a translated label in every run, and use a preview-channel build for drafts. Applies when checking draft languages natively; not on a localhost web build, which shows them. (went wrong)
 - **[From 532] jsdom does not resolve react-native-web's `gap` or font sizes.** Computed style is empty, so a comparison of two of them passes on nothing. Read the rule of the element's atomic class from the style sheets, and assert the value itself. Applies when testing sizes set in a `StyleSheet`; not for inline styles. (went wrong)
 
+## Required update and maintenance screens — frontend (issue #530)
+
+See `codev/reviews/530-apps-frontend-required-update-.md` for the full context.
+
+- **[From 530] To block the whole app, replace it; do not cover it.** A native `Modal` is presented above any `zIndex`, and one opened later lands above a covering modal. Applies when nothing of the app may stay reachable; not for a notice the reader can dismiss. (went right: decided in the plan)
+- **[From 530] State kept in a module store outlives the tree it was shown in.** The sign-in sheet came back after a blocking screen cleared, because its store still said "open". When a tree is unmounted on purpose, list the stores outside it and decide each one. Applies to any gate that unmounts the app; not to a change of route. (went wrong: found in the try-out)
+- **[From 530] Unmounting the app does not stop its router.** expo-router's queue and state are above the root layout, so a navigation asked for just before the app was unmounted was carried out after it, and mounted the root layout a second time. A mocked router hid this; loading the real one in a test showed it. Applies to a gate inside the root layout; not to a navigation between mounted screens.
+- **[From 530] An Expo package can bring an Android permission no config mentions.** `expo-application` pulls in Google Play's install-referrer library, whose own manifest adds one. Compare `aapt dump permissions` of the built APK before and after adding a native package; the generated source manifest does not show it. Applies when adding any native module; not to JavaScript-only packages. (went wrong: noticed only after the build was up for review)
+- **[From 530] Android scales a fixed `lineHeight` less than the text at large font sizes**, which cut descenders at 2x while iOS looked right. Leave it out where the text may grow, and look at the largest size on both platforms. Applies to text with no cap on its scale; not to text held at its size. (went wrong)
+- **[From 530] `uiautomator dump` fails without a word while anything on screen moves**, and the file read back is then the previous screen. Set the animation scales to 0, delete the old file before each dump, and restore the scales. Applies to the home screen with its ambient video; not to still screens. (went wrong)
+
 ## Error reporting (issue #479)
 
 See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.

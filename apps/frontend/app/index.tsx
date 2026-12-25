@@ -54,6 +54,7 @@ import {
   threadContentTop,
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
+import { onAppBlocked } from '@/lib/app-check/state';
 import { setAskExit } from '@/lib/askExit';
 import { accountNow, isHeld, mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
@@ -415,13 +416,19 @@ export default function HomeScreen() {
 
   const { readStoredSession, resumeGuest } = useAuth();
   const askedAt = useRef(0);
+  // A blocking screen took the app's place (#530). What this home still had on
+  // its way outlives it, and must neither open a page nor say that it failed.
+  const takenOver = useRef(false);
+  useEffect(() => onAppBlocked(() => void (takenOver.current = true)), []);
+  /** Whether a conversation being made is still wanted here. */
+  const stillAsked = (account: string | null) => !takenOver.current && isHeld(account);
   /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
   const stay = () => {
     setPendingQuestion(null);
     inHand.current = false;
     setAskExit(false);
   };
-  /** Somebody else is signed in by now, or nobody: it is theirs to ask, or not. */
+  /** Somebody else is signed in by now, or nobody: it is theirs to ask, or not. Or this home has gone. */
   const giveBack = (question: string) => {
     stay();
     setRestored({ question, sent: false });
@@ -434,7 +441,7 @@ export default function HomeScreen() {
         });
         const question = variables.data.title ?? '';
         const push = () => {
-          if (!isHeld(variables.account)) return giveBack(question);
+          if (!stillAsked(variables.account)) return giveBack(question);
           // It has been through the gate, so the thread sends it at once.
           openedFor(conversation.id, question);
           router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
@@ -445,7 +452,7 @@ export default function HomeScreen() {
       },
       onError: (_error, variables) => {
         const question = variables.data.title ?? '';
-        if (!isHeld(variables.account)) return giveBack(question);
+        if (!stillAsked(variables.account)) return giveBack(question);
         stay();
         startFailed(question);
       },

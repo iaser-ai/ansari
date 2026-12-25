@@ -842,6 +842,13 @@ channel also names the EAS environment and the GitHub Environment.
   is tracked in #267. An Expo SDK upgrade is always such a change: SDK 57 → 58
   changed both the iOS and the Android fingerprint (#428), so an update built
   on the new SDK never reaches a binary built on the old one.
+- **Raising the required build.** `apps/api`'s `IOS_MINIMUM_BUILD_VERSION` and
+  `ANDROID_MINIMUM_BUILD_VERSION` are compared with the binary's store build number, in both
+  this app and the released 3.5.0. Raise one only once that build is live in that store, and
+  never above it: everyone below it is locked out until they update. Lowering it lets them back
+  in the next time they open the app.
+- **Turn `MAINTENANCE_MODE` on before the database goes down.** It takes a deployment of
+  `apps/api`, whose health check answers 503 without the database, so a later one never goes live.
 - **Concurrent dispatches queue, they never cancel** (`queue: max`, so every
   pending run is kept). **Build** serializes the *dispatch* per
   profile/platform pair, not the EAS build. The dispatcher does not wait, so

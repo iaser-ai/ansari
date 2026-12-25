@@ -873,6 +873,9 @@
     "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle",
     "value": "Impossible de changer de langue"
   },
+  "common:checkingAgain": {
+    "source": "draft"
+  },
   "common:clearSearch": {
     "source": "draft"
   },
@@ -910,6 +913,12 @@
     "ref": "common.logout",
     "value": "Déconnexion"
   },
+  "common:maintenanceBody": {
+    "source": "draft"
+  },
+  "common:maintenanceTitle": {
+    "source": "draft"
+  },
   "common:menu": {
     "source": "draft"
   },
@@ -946,6 +955,24 @@
     "value": "Conditions d'utilisation"
   },
   "common:tryAgain": {
+    "source": "draft"
+  },
+  "common:updateAvailableBody": {
+    "source": "draft"
+  },
+  "common:updateAvailableTitle": {
+    "source": "draft"
+  },
+  "common:updateLater": {
+    "source": "draft"
+  },
+  "common:updateNow": {
+    "source": "draft"
+  },
+  "common:updateRequiredBody": {
+    "source": "draft"
+  },
+  "common:updateRequiredTitle": {
     "source": "draft"
   },
   "errors:closeErrorDetails": {
