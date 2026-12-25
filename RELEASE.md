@@ -620,7 +620,7 @@ promotion that carries it):
    read the boot log (the runbook says what each warning means).
 2. **The web build.** Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` and `EXPO_PUBLIC_APPLE_SERVICES_ID`
    on the web service, and redeploy it (the values are baked in at build time).
-3. **The store builds.** Set the four `EXPO_PUBLIC_*` sign-in variables in the EAS environment
+3. **The store builds.** Set the three `EXPO_PUBLIC_*` sign-in variables in the EAS environment
    (`docs/social-sign-in-runbook.md`, section 3), then build. The iOS
    build ships Google and Apple together, never Google alone. **The new native modules change the
    `fingerprint` runtime version**: binaries released before this build stop receiving
