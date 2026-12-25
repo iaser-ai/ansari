@@ -28,6 +28,8 @@ import { AppCheckGate } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { closeLanguageSheet, openLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
+import { closeMessageActions, openMessageActions, useMessageActions } from '@/lib/messageActions';
 
 const unmounted = vi.fn();
 /** An app with everything that could stand in the way: a cover at 500, an open modal, a notice at 1000. */
@@ -118,23 +120,38 @@ describe('a blocking screen', () => {
   });
 });
 
-describe('the sign-in sheet', () => {
-  const Sheet = () => <Text testID="auth">{useAuthSheet() ?? 'closed'}</Text>;
-  const sheet = () => screen.queryByTestId('auth')?.textContent;
-  afterEach(closeAuthSheet);
+describe('a sheet whose state is outside the tree', () => {
+  const SHEETS = {
+    auth: { open: () => openAuthSheet('login'), close: closeAuthSheet },
+    language: { open: openLanguageSheet, close: closeLanguageSheet },
+    message: {
+      open: () => openMessageActions({ kind: 'answer', text: 'words', onSelectText: () => {} }),
+      close: closeMessageActions,
+    },
+  };
+  function Sheets() {
+    const open = { auth: useAuthSheet(), language: useLanguageSheet(), message: useMessageActions() };
+    return <Text testID="open">{Object.entries(open).filter(([, up]) => up).map(([name]) => name).join()}</Text>;
+  }
+  const open = () => screen.queryByTestId('open')?.textContent;
+  afterEach(() => Object.values(SHEETS).forEach(({ close }) => close()));
 
-  it.each(['maintenance', 'update-required'] as const)('open when %s takes over, stays closed once it clears', async (verdict) => {
+  it.each(
+    (['maintenance', 'update-required'] as const).flatMap((verdict) =>
+      (Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map((name) => [name, verdict] as const),
+    ),
+  )('%s: open when %s takes over, stays closed once it clears', async (name, verdict) => {
     ask.mockResolvedValue('ok');
-    await act(async () => void render(<AppCheckGate><Sheet /></AppCheckGate>));
-    act(() => openAuthSheet('login'));
+    await act(async () => void render(<AppCheckGate><Sheets /></AppCheckGate>));
+    act(SHEETS[name].open);
     // Only a takeover closes it.
     for (const harmless of ['ok', 'update-available', null] as const) await answer(harmless);
-    expect(sheet()).toBe('login');
+    expect(open()).toBe(name);
 
     await answer(verdict);
-    expect(sheet()).toBeUndefined();
+    expect(open()).toBeUndefined();
     await answer('ok');
-    expect(sheet()).toBe('closed');
+    expect(open()).toBe('');
   });
 });
 

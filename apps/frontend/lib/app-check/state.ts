@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { askAppCheck, type Verdict } from '@/lib/app-check/check';
 import { closeAuthSheet } from '@/lib/authSheet';
+import { closeLanguageSheet } from '@/lib/languageSheet';
+import { closeMessageActions } from '@/lib/messageActions';
 
 /**
  * What the last answered check said (#530). A module store, like the
@@ -67,8 +69,11 @@ function apply(verdict: Verdict) {
   const next = { blocking, offerUpdate: verdict === 'update-available' && !declined };
   try {
     if (blocking && !state.blocking) {
-      // Its store is outside the tree too: left open, the sheet would come back with the app.
+      // These sheets keep "open" outside the tree too: left so, they would come back with the app. The
+      // share sheet is not here: its host on the chat screen closes it on unmount (`hostShareSheet`).
       closeAuthSheet();
+      closeLanguageSheet();
+      closeMessageActions();
       for (const listener of blockedListeners) listener();
     }
   } finally {
