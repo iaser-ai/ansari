@@ -229,9 +229,12 @@ conversation stays on the page meanwhile; a real account is signed out.
 The sign-in a person started last wins (#535): a late answer to an earlier one is
 not applied, and its session is ended at `apps/auth`. `session-storage.ts` is the
 only file that reads or writes the stored session. It does so one step at a time,
-gives a step up after 15 seconds (a write that lands after that is put right by a
-later step, if the app is still open), and looks first at whose session is stored: only
-a person's own sign-in replaces somebody else's. The tabs of a browser share a
+gives a step up after 15 seconds, and looks first at whose session is stored: only
+a person's own sign-in replaces somebody else's. A write that lands after its step
+was given up is put right by a later step. Two cases are not covered: the app is
+closed before that step, and opens with what the write left; or, on a phone, one
+entry of a write never settles while another lands late, and a restart may then
+open signed out. The tabs of a browser share a
 lock for that, and a session ended in one tab signs out the others that hold it
 (`session-notice.ts`). A log-out waits for neither the server nor the storage.
 Never make a request inside a step of that queue.

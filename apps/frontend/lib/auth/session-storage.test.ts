@@ -713,6 +713,17 @@ describe('a storage that fails', () => {
     expect(await readNow()).toBeNull();
   });
 
+  it("a browser's read that fails: an end removes nothing, since what is stored may be another tab's", async () => {
+    await put(Y, 'web');
+    held = X;
+    const works = globalThis.localStorage;
+    vi.stubGlobal('localStorage', { ...works, getItem: throws });
+    held = null;
+    await expect(storage.end(X, 'out')).rejects.toMatchObject({ name: 'StorageUnavailableError' });
+    vi.stubGlobal('localStorage', works);
+    expect(await afterRestart('web')).toEqual(Y);
+  });
+
   it("a phone's read that fails: a sign-in writes nothing, an end clears all the same", async () => {
     await put(X, 'ios');
     gate = (op) => (op === 'get' ? throws() : undefined);

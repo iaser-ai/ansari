@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { sha256Hex } from '@/lib/auth/crypto';
 import { StorageUnavailableError } from '@/lib/auth/errors';
 import { howEnded, noteEnded, type HowEnded } from '@/lib/auth/session-notice';
@@ -343,9 +345,10 @@ export function createSessionStorage(held: () => StoredSession | null) {
               : null,
           );
         } catch (error) {
-          // A read that fails says nothing about another session, and only a
-          // phone's can fail alone. It has no other tab, so the clear is made.
-          if (!wanted()) throw error;
+          // A read that fails does not say whose session is stored. In a browser it
+          // may be another tab's, so it is left: the one that ended is on the list,
+          // and is not adopted here. A phone has no other tab: the clear is made.
+          if (!wanted() || Platform.OS === 'web') throw error;
           await write(wanted, () => clearSession({ wanted }));
         }
       });
