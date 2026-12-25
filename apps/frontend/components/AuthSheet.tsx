@@ -6,6 +6,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -33,6 +35,13 @@ import {
 } from '@/lib/auth/providers/config';
 import { prepareAppleSignIn, startAppleSignIn } from '@/lib/auth/providers/apple';
 import { googleSignIn } from '@/lib/auth/providers/google';
+import {
+  labelScale,
+  WEB_BUTTON_HEIGHT,
+  WEB_BUTTONS_MAX_WIDTH,
+  WEB_LABEL_SIZE,
+} from '@/lib/auth/providers/web-button';
+import { WAIT_LIMIT_MS, type WaitEnd } from '@/lib/auth/providers/window-return';
 import type {
   ProviderIdToken,
   ProviderName,
@@ -65,8 +74,18 @@ const LABEL: Record<ProviderName, Provider> = { apple: 'Apple', google: 'Google'
 export const unavailableCopy = (provider: ProviderName) =>
   translate('auth:providerUnavailable', { provider: LABEL[provider] });
 
-/** What an attempt is busy with; one at a time, sheet-wide. */
-type Busy = null | 'email' | 'guest' | ProviderName;
+/**
+ * What an attempt is busy with; one at a time, sheet-wide. `google-waiting`
+ * is Google's window on the web, before any credential; `google` there is a
+ * credential being posted.
+ */
+type Busy = null | 'email' | 'guest' | 'google-waiting' | ProviderName;
+
+const WEB = Platform.OS === 'web';
+/** Between the card's rows: Google's and Apple's buttons as much as the fields. */
+const ROW_GAP = 12;
+/** Apple's mark on the web, in the same proportion to its label as on a phone. */
+const APPLE_WEB_MARK_SIZE = Math.round((WEB_LABEL_SIZE * 18) / 15.5);
 
 /** The page's protocol on the web; Apple JS needs https. */
 function pageProtocol(): string | undefined {
@@ -85,6 +104,33 @@ function submitFailureCopy(error: unknown): string {
     if (error.status === 429) return translate('auth:tooMany');
   }
   return translate('auth:unreachable');
+}
+
+/**
+ * A button's content. On the web the labels are larger, and some languages' do
+ * not fit a narrow phone: there it stays on one line and is scaled to fit, as
+ * Google's button is.
+ */
+function ButtonContent({
+  style,
+  children,
+}: {
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const [room, setRoom] = useState(0);
+  const [needed, setNeeded] = useState(0);
+  if (!WEB) return <View style={style}>{children}</View>;
+  return (
+    <View style={styles.contentRoom} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      <View
+        style={[style, { flexShrink: 0, transform: [{ scale: labelScale(room, needed) }] }]}
+        onLayout={(event) => setNeeded(event.nativeEvent.layout.width)}
+      >
+        {children}
+      </View>
+    </View>
+  );
 }
 
 /**
@@ -145,16 +191,20 @@ function ProviderButton({
         },
       ]}
     >
-      <View style={styles.providerMark}>
-        {busy ? (
-          <ActivityIndicator size="small" color={look.ink} />
-        ) : provider === 'Apple' ? (
-          <AppleMark size={18} color={look.ink} />
-        ) : (
-          <GoogleMark size={18} />
-        )}
-      </View>
-      <Text style={[styles.providerText, { color: look.ink }]}>{label}</Text>
+      <ButtonContent style={styles.providerContent}>
+        <View style={styles.providerMark}>
+          {busy ? (
+            <ActivityIndicator size="small" color={look.ink} />
+          ) : provider === 'Apple' ? (
+            <AppleMark size={WEB ? APPLE_WEB_MARK_SIZE : 18} color={look.ink} />
+          ) : (
+            <GoogleMark size={18} />
+          )}
+        </View>
+        <Text numberOfLines={WEB ? 1 : undefined} style={[styles.providerText, { color: look.ink }]}>
+          {label}
+        </Text>
+      </ButtonContent>
     </PressableScale>
   );
 }
@@ -202,9 +252,13 @@ function KeyboardFoot() {
  * - A button renders only when its provider is configured for this
  *   platform (`offeredProviders`); with none, the rule goes too.
  * - On the web, Google's own rendered button stands in for ours: Google
- *   draws it and reports only a credential.
+ *   draws it and reports only a click and a credential. Google's, Apple's and
+ *   the submit button share one height there (`web-button.ts`, #532).
  * - One attempt at a time: while one is in flight every other control is
- *   disabled (closing excepted), and a second tap starts nothing.
+ *   disabled (closing excepted), and a second tap starts nothing. On the web
+ *   an attempt starts with the click, and waiting for a provider's window
+ *   ends by itself after `WAIT_LIMIT_MS` at most (#532). A result that comes
+ *   after that is used only if nothing else is in flight.
  * - A cancel shows nothing; anything else shows fixed copy, never a server
  *   or library message.
  * - If the card is closed while an attempt is in flight, a result that
@@ -220,7 +274,6 @@ export function AuthSheet() {
   const mode = useAuthSheet();
   const open = mode !== null;
   const { login, register, loginAsGuest, submitProviderToken } = useAuth();
-  const dark = useScheme() === 'dark';
   const ids: ProviderIds = providerIds();
   const offered = offeredProviders(ids, { os: Platform.OS, protocol: pageProtocol() });
 
@@ -245,6 +298,14 @@ export function AuthSheet() {
   const setBusy = (next: Busy) => {
     busyRef.current = next;
     setBusyState(next);
+  };
+  // Every attempt's own number. A provider's name cannot tell a late result
+  // from a second attempt with the same provider.
+  const lastAttempt = useRef(0);
+  const lastApple = useRef(0);
+  const begin = (next: Exclude<Busy, null>): number => {
+    setBusy(next);
+    return ++lastAttempt.current;
   };
   // Each time the card goes away its epoch moves on. An attempt compares
   // the epoch it started in (mirrored into `generation` for callbacks), and a
@@ -310,7 +371,8 @@ export function AuthSheet() {
       setError(t('auth:passwordLength'));
       return;
     }
-    setBusy('email');
+    const started = generation.current;
+    begin('email');
     try {
       if (isRegister) {
         await register({
@@ -324,6 +386,8 @@ export function AuthSheet() {
       }
       closeAuthSheet();
     } catch (e) {
+      // A card that is gone must not unlock, or mark, the one open now.
+      if (started !== generation.current) return;
       setError(authErrorText(e, t('auth:unexpectedError')));
       setBusy(null);
     }
@@ -333,7 +397,7 @@ export function AuthSheet() {
   // card that is gone touches nothing here (a session is still applied by
   // the auth context).
   const submitToken = async (provider: ProviderName, idToken: ProviderIdToken, started: number) => {
-    setBusy(provider);
+    begin(provider);
     try {
       await submitProviderToken(provider, idToken);
     } catch (e) {
@@ -352,16 +416,40 @@ export function AuthSheet() {
     const started = generation.current;
     setError(null);
     setProviderNote(null);
-    setBusy(provider);
+    const attempt = begin(provider);
+    if (provider === 'apple') lastApple.current = attempt;
+    // Apple JS answers for a closed or blocked window. Should it never answer,
+    // the card is freed all the same. A phone's own sheet always answers.
+    const limit = WEB
+      ? setTimeout(() => {
+          if (started === generation.current && attempt === lastAttempt.current) setBusy(null);
+        }, WAIT_LIMIT_MS)
+      : undefined;
     let result: ProviderResult;
-    if (provider === 'apple') {
-      result = await startAppleSignIn(ids);
-    } else if (googleSignIn.kind === 'promise') {
-      result = await googleSignIn.start(ids);
-    } else {
+    try {
+      if (provider === 'apple') {
+        result = await startAppleSignIn(ids);
+      } else if (googleSignIn.kind === 'promise') {
+        result = await googleSignIn.start(ids);
+      } else {
+        result = { kind: 'unavailable' };
+      }
+    } catch {
+      // A provider's start never throws (`types.ts`). Should one, the card is
+      // freed as for any other failure, by the rules below.
       result = { kind: 'unavailable' };
+    } finally {
+      clearTimeout(limit);
     }
     if (started !== generation.current) return;
+    // Something else was started after the limit freed the card. Its lock is
+    // not this result's to open, and a token is used only if nothing is in
+    // flight. A second Apple attempt always rules this one out: Apple JS has
+    // one nonce at a time.
+    if (attempt !== lastAttempt.current) {
+      if (result.kind !== 'token' || busyRef.current) return;
+      if (provider === 'apple' && attempt !== lastApple.current) return;
+    }
     if (result.kind === 'canceled') {
       setBusy(null);
       return;
@@ -372,17 +460,43 @@ export function AuthSheet() {
       return;
     }
     const { token, nonce, user } = result;
+    setError(null);
+    setProviderNote(null);
     await submitToken(provider, { token, nonce, ...(user ? { user } : {}) }, started);
   };
 
-  // Google on the web: Google's button reports a credential, and the card
-  // turns busy only then. The button stays mounted while the card leaves,
-  // so a credential is taken only while the card is open, in the epoch the
-  // button was drawn for. Closing moves the epoch on, which remounts the
+  // Google on the web: the card locks when Google's window is asked for, and
+  // is freed when the wait ends without a credential.
+  const onGoogleStart = (drawnIn: number) => {
+    if (drawnIn !== generation.current || busyRef.current) return;
+    setError(null);
+    setProviderNote(null);
+    begin('google-waiting');
+  };
+  const onGoogleEnd = (reason: WaitEnd, drawnIn: number) => {
+    if (drawnIn !== generation.current || busyRef.current !== 'google-waiting') return;
+    if (reason === 'not-opened') setProviderNote(unavailableCopy('google'));
+    setBusy(null);
+  };
+  // Google's button gives way to a line of text, and the watcher that would
+  // have ended a wait goes with it (a redraw can fail while waiting).
+  const onGoogleUnavailable = (drawnIn: number) => {
+    if (drawnIn !== generation.current) return;
+    setGoogleWebUnavailable(true);
+    if (busyRef.current === 'google-waiting') setBusy(null);
+  };
+
+  // A credential is taken while waiting, or after that wait ended if nothing
+  // else is in flight. Google does not say which click it answers: one from an
+  // earlier window is taken during a second wait too, as the person has just
+  // finished it and its nonce is current. The button stays mounted while the
+  // card leaves, so a credential is taken only while the card is open, in the
+  // epoch the button was drawn for. Closing moves the epoch on, which remounts the
   // button (`key`) then, while the card is still leaving: the old instance,
   // and any popup it opened, can no longer deliver.
   const onGoogleCredential = (idToken: ProviderIdToken, drawnIn: number) => {
-    if (drawnIn !== generation.current || busyRef.current) return;
+    if (drawnIn !== generation.current) return;
+    if (busyRef.current && busyRef.current !== 'google-waiting') return;
     setError(null);
     setProviderNote(null);
     void submitToken('google', idToken, drawnIn);
@@ -402,11 +516,13 @@ export function AuthSheet() {
   const continueAsGuest = async () => {
     if (busyRef.current) return;
     setError(null);
-    setBusy('guest');
+    const started = generation.current;
+    begin('guest');
     try {
       await loginAsGuest();
       closeAuthSheet();
     } catch (e) {
+      if (started !== generation.current) return;
       setError(authErrorText(e, t('auth:guestFailed')));
       setBusy(null);
     }
@@ -478,14 +594,15 @@ export function AuthSheet() {
             <googleSignIn.Button
               key={epoch}
               clientId={ids.googleWebClientId ?? ''}
-              dark={dark}
               disabled={locked}
+              onAttemptStart={() => onGoogleStart(epoch)}
+              onAttemptEnd={(reason) => onGoogleEnd(reason, epoch)}
               onCredential={
                 open
                   ? (idToken) => onGoogleCredential(idToken, epoch)
                   : dropCredential
               }
-              onUnavailable={() => setGoogleWebUnavailable(true)}
+              onUnavailable={() => onGoogleUnavailable(epoch)}
             />
           )
         ) : (
@@ -656,11 +773,14 @@ export function AuthSheet() {
           {busy === 'email' ? (
             <ActivityIndicator color={colors.primaryForeground} />
           ) : (
-            <Text
-              style={[styles.buttonText, { color: colors.primaryForeground }]}
-            >
-              {isRegister ? t('auth:createAccount') : t('logIn')}
-            </Text>
+            <ButtonContent>
+              <Text
+                numberOfLines={WEB ? 1 : undefined}
+                style={[styles.buttonText, { color: colors.primaryForeground }]}
+              >
+                {isRegister ? t('auth:createAccount') : t('logIn')}
+              </Text>
+            </ButtonContent>
           )}
         </PressableScale>
 
@@ -743,9 +863,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   body: {
-    gap: 12,
+    gap: ROW_GAP,
     paddingTop: 6,
     paddingBottom: 4,
+    // Google's button has a widest size; the others keep to it (#532).
+    ...(WEB ? { width: '100%', maxWidth: WEB_BUTTONS_MAX_WIDTH, alignSelf: 'center' } : null),
   },
   header: {
     flexDirection: 'row',
@@ -792,24 +914,34 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.pill),
   },
   providers: {
-    gap: 10,
+    gap: ROW_GAP,
+  },
+  contentRoom: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'center',
   },
   provider: {
-    minHeight: 50,
+    minHeight: WEB ? WEB_BUTTON_HEIGHT : 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    ...rounded(RADIUS.pill),
+  },
+  providerContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    borderWidth: 1,
-    ...rounded(RADIUS.pill),
   },
   providerMark: {
-    width: 20,
+    width: WEB ? APPLE_WEB_MARK_SIZE + 2 : 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   providerText: {
-    fontSize: 15.5,
+    fontSize: WEB ? WEB_LABEL_SIZE : 15.5,
     fontFamily: fonts.bodyMedium,
   },
   note: {
@@ -855,14 +987,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   button: {
-    minHeight: 50,
+    minHeight: WEB ? WEB_BUTTON_HEIGHT : 50,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
     ...rounded(RADIUS.md),
   },
   buttonText: {
-    fontSize: 15.5,
+    fontSize: WEB ? WEB_LABEL_SIZE : 15.5,
     fontFamily: fonts.bodySemiBold,
   },
   footer: {
