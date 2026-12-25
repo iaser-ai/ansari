@@ -6,7 +6,8 @@ import type { Verdict } from '@/lib/app-check/check';
 
 /** The offer of an update that is not required (#530). */
 const ask = vi.hoisted(() => vi.fn<() => Promise<Verdict | null>>());
-vi.mock('@/hooks/useSidebarDrawer', () => ({ closeSidebarDrawer: () => {} }));
+vi.mock('@/hooks/useSidebarDrawer', () => ({ settleSidebarDrawer: () => {} }));
+vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
 const openStore = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/lib/app-check/store-link', () => ({ openStore }));

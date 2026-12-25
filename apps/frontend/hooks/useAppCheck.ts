@@ -15,12 +15,13 @@ export const MAINTENANCE_POLL_MS = 30_000;
  */
 export function useAppCheck(): void {
   const maintenance = useAppCheckState().blocking === 'maintenance';
-  const [away, setAway] = useState(false);
+  const [away, setAway] = useState(() => AppState.currentState === 'background');
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
     void runAppCheck();
-    let left = false;
+    // A start in the background counts as away: the first time in front is a return.
+    let left = AppState.currentState === 'background';
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'background') {
         left = true;

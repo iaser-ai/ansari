@@ -6,7 +6,8 @@ import type { Verdict } from '@/lib/app-check/check';
 
 /** When the app asks (#530). Only the request itself is mocked; the store is the real one. */
 const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
-vi.mock('@/hooks/useSidebarDrawer', () => ({ closeSidebarDrawer: () => {} }));
+vi.mock('@/hooks/useSidebarDrawer', () => ({ settleSidebarDrawer: () => {} }));
+vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
 
 import { MAINTENANCE_POLL_MS, useAppCheck } from './useAppCheck';
@@ -56,6 +57,16 @@ describe('when it asks', () => {
     await go('inactive', 'active');
     await wait(10 * MAINTENANCE_POLL_MS);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('again on first coming to the front, when started in the background', async () => {
+    vi.spyOn(AppState, 'currentState', 'get').mockReturnValue('background');
+    ask.mockResolvedValue('maintenance');
+    await start();
+    await wait(2 * MAINTENANCE_POLL_MS);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await go('active');
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 
   it('never on the web', async () => {

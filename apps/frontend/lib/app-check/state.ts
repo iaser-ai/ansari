@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import { closeSidebarDrawer } from '@/hooks/useSidebarDrawer';
+import { settleSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { askAppCheck, type Verdict } from '@/lib/app-check/check';
 import { closeAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions } from '@/lib/messageActions';
+import { clearToasts } from '@/lib/toast';
 
 /**
  * What the last answered check said (#530). A module store, like the
@@ -65,13 +66,24 @@ export function onAppBlocked(listener: () => void): () => void {
   };
 }
 
+/**
+ * What keeps its state outside the tree and is drawn inside it: left alone, it
+ * would come back with the app. Not the share sheet, whose host on the chat
+ * screen closes it on unmount (`hostShareSheet`).
+ */
+const PUT_AWAY: (() => void)[] = [
+  closeAuthSheet,
+  closeLanguageSheet,
+  closeMessageActions,
+  // Not `closeSidebarDrawer`: a swipe abandoned halfway is "closed" already, with the panel partly out.
+  () => settleSidebarDrawer(false, 0),
+  clearToasts,
+];
+
 function apply(verdict: Verdict) {
   const blocking = verdict === 'maintenance' || verdict === 'update-required' ? verdict : null;
   if (blocking && !state.blocking) {
-    // These sheets and the drawer keep "open" outside the tree too: left so, they would come back with
-    // the app. Not the share sheet: its host on the chat screen closes it on unmount (`hostShareSheet`).
-    const onTakeover = [closeAuthSheet, closeLanguageSheet, closeMessageActions, closeSidebarDrawer, ...blockedListeners];
-    for (const run of onTakeover) {
+    for (const run of [...PUT_AWAY, ...blockedListeners]) {
       try {
         run();
       } catch (error) {

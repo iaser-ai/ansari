@@ -22,6 +22,7 @@ vi.mock('react-native-reanimated', () => ({
   Easing: { bezier: () => null, linear: null },
   cubicBezier: () => '',
 }));
+vi.mock('@/lib/haptics', () => ({ doneHaptic: () => {}, failedHaptic: () => {} }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
@@ -34,11 +35,12 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { AppCheckGate } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
-import { closeSidebarDrawer, openSidebarDrawer, useSidebarDrawer } from '@/hooks/useSidebarDrawer';
+import { closeSidebarDrawer, dragSidebarDrawer, openSidebarDrawer, useSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet, openLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions, openMessageActions, useMessageActions } from '@/lib/messageActions';
+import { clearToasts, getToasts, pauseToastTimers, toast } from '@/lib/toast';
 
 const unmounted = vi.fn();
 /** An app with everything that could stand in the way: a cover at 500, an open modal, a notice at 1000. */
@@ -162,6 +164,40 @@ describe('a sheet whose state is outside the tree', () => {
     expect(open()).toBeUndefined();
     await answer('ok');
     expect(open()).toBe('');
+  });
+});
+
+describe('what else is left behind', () => {
+  it('a drawer let go halfway goes all the way back', async () => {
+    await start('ok');
+    dragSidebarDrawer().set(0.4);
+    await answer('ok');
+    expect(dragSidebarDrawer().get()).toBe(0.4);
+    await answer('maintenance');
+    expect(dragSidebarDrawer().get()).toBe(0);
+  });
+
+  it('notices are gone, even one that waits, and the next one still leaves by itself', async () => {
+    await start('ok');
+    vi.useFakeTimers();
+    try {
+      toast.error('Could not start that question', { duration: Infinity, action: { label: 'Try again', onPress: () => {} } });
+      toast('Copied');
+      pauseToastTimers();
+      await answer('ok');
+      expect(getToasts()).toHaveLength(2);
+      await answer('maintenance');
+      expect(getToasts()).toEqual([]);
+
+      await answer('ok');
+      toast('Copied');
+      expect(getToasts()).toHaveLength(1);
+      vi.advanceTimersByTime(20_000);
+      expect(getToasts()).toEqual([]);
+    } finally {
+      clearToasts();
+      vi.useRealTimers();
+    }
   });
 });
 
