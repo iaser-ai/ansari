@@ -56,13 +56,17 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 - [ ] A1. The web app sends `POST /api/v2/app-check` with `platform: "web"` and empty version fields, no
       bearer and no cookies, under the existing 5-second limit.
 - [ ] A2. It asks at page load, when a hidden tab becomes visible again, and every 5 minutes while the tab
-      is visible. While the screen is up it asks every 30 seconds. A hidden tab does not ask.
+      is visible. While the screen is up it asks every 30 seconds. A hidden tab does not ask. The 5 minutes
+      are provisional: the API's owner is checking them against its per-IP cap for requests without a bearer.
 - [ ] A3. `maintenance_mode: true` puts the existing maintenance screen in place of the app, and
       `maintenance_mode: false` removes it.
 - [ ] A4. On the web no other field has any effect: an answer with either update field `true` changes nothing.
 - [ ] A5. A failed, refused, malformed or slow check changes nothing: it neither raises nor removes the screen.
-- [ ] A6. After the screen clears, a shared conversation (`/share/<id>`) is shown again at its own address.
-      Every other address returns to home, as on the phones, and no question from an address is sent.
+- [ ] A6. After the screen clears, a shared conversation (`/share/<id>`) is shown again at its own address:
+      its visitor may have nothing but that link. Everyone else is on the home screen, **including a reader
+      who had one of their own conversations open**; it is still in their list, one tap away. The reason is
+      that a conversation's address can carry a question, which opening it sends, so returning there could
+      ask it a second time. This is the phones' rule (#530). An unsent draft is lost.
 - [ ] A7. The phones behave as before: when they ask, what they send and what they show. The 5-minute timer
       is web only.
 
@@ -90,6 +94,11 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
       and that B is a service variable of the web service, never a shared one.
 - [ ] C2. B1 to B5 are shown on the real image, with the switch on, off and unset. A3, A5 and A6 are shown
       in a real browser against the real route.
+- [ ] C3. **Before production uses B, it is proven on staging**, as a written step in RELEASE.md: turn the
+      switch on for the staging web service; the deployment goes live, `/` answers 503 with the page, and the
+      service is still healthy after 10 minutes; turn it off and the app is back. Until this has passed,
+      RELEASE.md says B is unproven and that the sign of failure is a failed deployment with the app still
+      showing. It needs someone with access to the service, after the merge; it does not hold up the merge.
 
 ## Constraints
 
@@ -105,8 +114,8 @@ For planned work, turn on A. When the API will be or already is down, turn on B 
 ## Assumptions
 
 - Railway's checks carry `healthcheck.railway.app` as the Host header. Its documentation names the hostname
-  but not the header. This is confirmed on staging before production relies on it. If it is wrong, the
-  maintenance deployment fails its check and the running one is expected to stay: the switch has no effect.
+  but not the header. **If this is wrong, turning B on does nothing:** the maintenance deployment fails its
+  check, the running one is expected to stay, and readers go on seeing the app. C3 proves it on staging.
 - Changing a service variable on Railway takes effect with a deployment of that service. Whether it rebuilds
   the image is not documented; the design does not depend on it.
 - The API's CORS rules already allow this app's origin, as for every other request it makes.
@@ -184,7 +193,7 @@ font loader is left alone: `legacy/` is out of scope, and this app's web build n
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| The health check fails under B, so the switch does nothing | Low | High | B3, tested on the image; tried on staging before production |
+| The health check fails under B, so the switch does nothing | Low | High | B3, tested on the image; C3, proven on staging before production uses it |
 | B is left on, or on as a shared variable that also sets the API's flag | Low | High | Documented as a service variable; the page is visible to everyone at once |
 | Whoever runs the release confuses the two variables | Medium | Medium | One table in RELEASE.md: which service, what it shows, when |
 | An open tab loses an unsent draft at a takeover | Medium | Low | Accepted for the phones in #530; same rule |
