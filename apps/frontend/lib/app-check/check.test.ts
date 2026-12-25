@@ -130,7 +130,6 @@ describe.each(['ios', 'web'] as const)('a failed check on %s is null', (os) => {
     Platform.OS = os;
   });
 
-
   it('when the network fails', async () => {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'));
     expect(await ask()).toBeNull();

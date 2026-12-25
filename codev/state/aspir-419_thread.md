@@ -35,3 +35,10 @@
   clock fired the check's own 5-second limit; it was corrected and run again.
 - Known limit: while the screen is up the address bar shows `/`. A reload at that moment loses a shared link; waiting or
   "Try again" does not.
+
+## Review (2026-12-26)
+
+- Read the whole diff again against the spec: nothing to change in the code. `develop` had not moved.
+- `arch.md` said the check was native only; it now covers the web. Three lessons added, tagged `[From 419]`.
+- `docs/cutover/` says in a few places that this app has no maintenance switch, and `RELEASE.md` does not say that it follows
+  the API's. Both belong to someone else, so the change is proposed through the architect.
