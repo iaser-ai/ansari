@@ -23,7 +23,7 @@ vi.mock('react-native-reanimated', () => ({
   cubicBezier: () => '',
 }));
 vi.mock('@/lib/haptics', () => ({ doneHaptic: () => {}, failedHaptic: () => {} }));
-vi.mock('expo-router', () => ({ router: { dismissAll: () => {} }, useCanDismiss: () => false }));
+vi.mock('expo-router', () => ({ router: {}, useCanDismiss: () => false, usePathname: () => '/' }));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
   const { Pressable } = await import('react-native');
@@ -168,6 +168,15 @@ describe('a sheet whose state is outside the tree', () => {
 });
 
 describe('what else is left behind', () => {
+  it('a notice raised under the screen is gone when it clears', async () => {
+    await start('ok');
+    await answer('maintenance');
+    toast.error('late');
+    expect(getToasts()).toHaveLength(1);
+    await answer('ok');
+    expect(getToasts()).toEqual([]);
+  });
+
   it('a drawer let go halfway goes all the way back', async () => {
     await start('ok');
     dragSidebarDrawer().set(0.4);

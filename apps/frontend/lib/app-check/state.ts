@@ -82,18 +82,23 @@ const PUT_AWAY: (() => void)[] = [
   clearToasts,
 ];
 
-function apply(verdict: Verdict) {
-  const blocking = verdict === 'maintenance' || verdict === 'update-required' ? verdict : null;
-  if (blocking && !state.blocking) {
-    for (const run of [...PUT_AWAY, ...blockedListeners]) {
-      try {
-        run();
-      } catch (error) {
-        // One that fails must not hold back the others, the screen, or "Try again".
-        console.warn('app-check: a takeover listener failed', error instanceof Error ? error.name : 'unknown');
-      }
+function runAll(listeners: Iterable<() => void>) {
+  for (const run of listeners) {
+    try {
+      run();
+    } catch (error) {
+      // One that fails must not hold back the others, the screen, or "Try again".
+      console.warn('app-check: a takeover listener failed', error instanceof Error ? error.name : 'unknown');
     }
   }
+}
+
+function apply(verdict: Verdict) {
+  const blocking = verdict === 'maintenance' || verdict === 'update-required' ? verdict : null;
+  if (blocking && !state.blocking) runAll([...PUT_AWAY, ...blockedListeners]);
+  // Again before the app is back: a timer or a request it left behind may have
+  // opened one of these meanwhile, as the side menu does once it has closed.
+  if (!blocking && state.blocking) runAll(PUT_AWAY);
   publish({ blocking, offerUpdate: verdict === 'update-available' && !declined });
 }
 

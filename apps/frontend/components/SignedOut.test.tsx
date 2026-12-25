@@ -186,7 +186,9 @@ import { TERMS } from '@/constants/legal';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { openedFor, resetAskGateForTests, wasOpenedFor } from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
-import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { closeAuthSheet, isAuthSheetOpen, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
+import { setDraftsShown } from '@/lib/i18n/languages';
+import { closeLanguageSheet, isLanguageSheetOpen } from '@/lib/languageSheet';
 import { getToasts, removeToast } from '@/lib/toast';
 import { setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
@@ -297,6 +299,7 @@ afterEach(() => {
   resetAskGateForTests();
   resetAppCheck();
   appCheck.verdict = null;
+  setDraftsShown(false);
   for (const { id } of getToasts()) removeToast(id);
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -902,6 +905,30 @@ describe('a blocking screen takes the app\u2019s place (#530)', () => {
     await back();
     atRest();
     expect(created()).toEqual([]);
+  });
+
+  // The side menu opens these a moment after it has begun to close.
+  it.each([
+    ['Log in', isAuthSheetOpen],
+    ['Language', isLanguageSheetOpen],
+  ])('between a tap on "%s" in the side menu and its sheet: the sheet does not come back', async (name, isOpen) => {
+    setDraftsShown(true);
+    await show(<Sidebar drawer onNavigate={() => {}} />);
+    const tap = () => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
+    // Left alone, it opens.
+    tap();
+    expect(isOpen()).toBe(false);
+    await pass(300);
+    expect(isOpen()).toBe(true);
+    act(closeAuthSheet);
+    act(closeLanguageSheet);
+
+    tap();
+    await answers('maintenance');
+    await pass(300);
+    await answers('ok');
+    await pass(300);
+    expect(isOpen()).toBe(false);
   });
 
   it('while the status is awaited: nothing sent', async () => {

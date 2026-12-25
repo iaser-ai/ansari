@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { router, useCanDismiss } from 'expo-router';
+import { router, useCanDismiss, usePathname } from 'expo-router';
 import { BlockingScreen } from '@/components/BlockingScreen';
 import { useAppCheck } from '@/hooks/useAppCheck';
 import { useAppCheckState, type Blocking } from '@/lib/app-check/state';
@@ -7,14 +7,21 @@ import { useAppCheckState, type Blocking } from '@/lib/app-check/state';
 /**
  * The router is above the gate and goes on without the app: a navigation asked
  * for just before the takeover is carried out after it, and would open that
- * page, with the question in its address, when the app is back. So whatever
- * lands here is dismissed, and the app comes back at home.
+ * page, with the question in its address, when the app is back. So would the
+ * address the app was started on, if no screen had been drawn yet. Whatever is
+ * here is left, and the app comes back at home.
+ *
+ * A turn later, because the router itself goes home when the app's screens
+ * unmount; leaving a page it has already left would mount the root layout anew.
  */
 function InPlaceOfTheApp({ kind }: { kind: Blocking }) {
   const landed = useCanDismiss();
+  const path = usePathname();
   useEffect(() => {
-    if (landed) router.dismissAll();
-  }, [landed]);
+    if (!landed && path === '/') return;
+    const timer = setTimeout(() => (landed ? router.dismissAll() : router.replace('/')));
+    return () => clearTimeout(timer);
+  }, [landed, path]);
   return <BlockingScreen kind={kind} />;
 }
 

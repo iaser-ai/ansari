@@ -66,7 +66,7 @@ import { AppCheckGate } from '@/components/AppCheckGate';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 
 const { ExpoRoot, Slot, router, useLocalSearchParams } = expoRouter as typeof expoRouter & {
-  ExpoRoot: React.ComponentType<{ context: unknown }>;
+  ExpoRoot: React.ComponentType<{ context: unknown; location: URL }>;
 };
 
 /** The questions a conversation has been opened with, which it would send. */
@@ -76,16 +76,22 @@ function Chat() {
   useEffect(() => void opened.push(q), [q]);
   return `CHAT ${q}`;
 }
+/** As `AuthGate` does while the device's session is read: no navigator yet. */
+let reading = false;
+let layouts = 0;
+const App = () => (reading ? 'READING' : <Slot />);
 function Layout() {
+  useEffect(() => void (layouts += 1), []);
   return (
     <AppCheckGate>
-      <Slot />
+      <App />
     </AppCheckGate>
   );
 }
 let root: ReturnType<typeof createRoot>;
 const box = () => document.getElementById('root')!;
-async function start() {
+async function start(address = '/', first = 'HOME') {
+  window.history.replaceState(null, '', address);
   const files: Record<string, object> = {
     './_layout.tsx': { default: Layout },
     './index.tsx': { default: () => 'HOME' },
@@ -97,8 +103,8 @@ async function start() {
     id: 'app',
   });
   root = createRoot(box());
-  await act(async () => root.render(<ExpoRoot context={context} />));
-  expect(box().textContent).toBe('HOME');
+  await act(async () => root.render(<ExpoRoot context={context} location={new URL(address, 'http://localhost')} />));
+  expect(box().textContent).toBe(first);
 }
 const push = () => router.push({ pathname: '/chat/[id]', params: { id: '1', q: 'zakat' } });
 const answer = (verdict: 'ok' | 'maintenance') => {
@@ -110,8 +116,9 @@ const turn = () => new Promise((resolve) => setTimeout(resolve));
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '<div id="root"></div>';
-  window.history.replaceState(null, '', '/');
   opened = [];
+  layouts = 0;
+  reading = false;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -129,6 +136,7 @@ describe('a conversation opened around a takeover', () => {
   it.each(MOMENTS)('%s: the app comes back at home, with nothing behind it', async (_label, moment) => {
     await start();
     await moment();
+    await act(turn);
     expect(box().textContent).toBe('BLOCKED');
     await act(() => answer('ok'));
     await act(turn);
@@ -142,9 +150,33 @@ describe('a conversation opened around a takeover', () => {
     await act(async () => push());
     expect(box().textContent).toBe('CHAT zakat');
     await act(() => answer('maintenance'));
+    await act(turn);
     await act(() => answer('ok'));
     expect(box().textContent).toBe('HOME');
     expect(opened).toEqual(['zakat']);
+    // The providers, and with them the session, were never remounted.
+    expect(layouts).toBe(1);
+  });
+
+  // A phone opens the app on such an address through its own scheme.
+  it.each([
+    ['on show', false, 'CHAT zakat'],
+    ['not drawn yet, while the session is read', true, 'READING'],
+  ])('the app was started on it, %s: the app comes back at home', async (_label, early, first) => {
+    reading = early;
+    await start('/chat/1?q=zakat', first);
+    await act(() => answer('maintenance'));
+    await act(turn);
+    expect(box().textContent).toBe('BLOCKED');
+    opened = [];
+    reading = false;
+    await act(() => answer('ok'));
+    await act(turn);
+    expect(box().textContent).toBe('HOME');
+    expect(router.canGoBack()).toBe(false);
+    expect(opened).toEqual([]);
+    // A page that had been drawn is left by the router itself.
+    if (!early) expect(layouts).toBe(1);
   });
 
   it('after it: opens as ever', async () => {
