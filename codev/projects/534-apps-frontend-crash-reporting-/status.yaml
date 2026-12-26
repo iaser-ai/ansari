@@ -32,7 +32,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T02:46:03.134Z'
+updated_at: '2026-12-26T02:46:59.251Z'
 phase_since: '2026-12-26T02:46:03.134Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
@@ -49,3 +49,4 @@ context_refreshes:
     acknowledged_at: '2026-12-26T02:05:52.386Z'
   - boundary: plan-phase:phone_proof
     offered_at: '2026-12-26T02:46:03.086Z'
+    acknowledged_at: '2026-12-26T02:46:59.203Z'
