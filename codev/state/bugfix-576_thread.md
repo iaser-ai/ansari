@@ -70,3 +70,14 @@
   drawer's rows and swipe at the default size only.
 - **English before and after:** ten screens and a notice, the same but for an Arabic name, now whole.
 - **Found, there before:** at the largest text size a source number's disc is empty (fixed 17 points, scaled figure).
+
+## Before the merge
+
+- **The web, production exports of develop and of the head:** no difference in the sources' fold, the notices and the
+  drawer, at phone and desktop width. The swipe is for the phone apps only, so `SwipeToReveal` never mounts on the web.
+  The page's paper has up to 2 levels of noise, so a pixel count needs develop against itself as its floor.
+- **Android was not looked at again** after the last changes.
+- The owner approved the `pr` gate on 2026-12-26, 21:37 UTC. This merges last of three, after #577 and #579. Develop
+  came in with no conflicts; the scan for React Native's own `Text` passes over the merged code.
+- **Left for their own work:** Android's cut first line (before Arabic is switched on), and at the largest text size the
+  drawer's fixed rows and the empty source discs.
