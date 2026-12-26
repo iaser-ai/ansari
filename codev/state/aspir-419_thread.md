@@ -57,3 +57,17 @@
 - Second round of reviews: all three approve. Next is the `pr` gate.
 - At the gate, a person asked for the hook that decides when to ask to be split by platform file, as the app does elsewhere:
   `useAppCheck.ts` for the phones, `useAppCheck.web.ts` for the web. Behaviour is the same.
+
+## Verify, before the merge (2026-12-26)
+
+- The owner approved the PR. The app's code at the head is that of `4e8a188d`.
+- Ran a fresh production web build of the head in Chrome against the real app-check route, run locally with a dummy
+  environment: a shared conversation, a conversation with a question in its address, and the About page. Each was blocked at
+  load, reloaded under the screen, and cleared. The conversations kept their address, the question was dropped and never sent,
+  and About came back at home. An open tab was taken over too, with its address kept.
+- The first run had two failures. The script moved the browser's clock while a request was in flight, which fired the check's own
+  5-second limit. With each request's outcome logged, the failing case showed an aborted request; waiting for each request, all pass.
+- Ran the same build in Chrome and Safari against a stand-in for the API: Back after the screen clears leads home, and a page
+  reloaded under the screen comes back. All pass.
+- Not run on a phone or on staging. After the merge, turning the switch on and off once on staging is worthwhile.
+- Last entry before the merge.
