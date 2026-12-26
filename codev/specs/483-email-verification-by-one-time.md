@@ -94,7 +94,7 @@ Rules:
 - **A taken address still gets the 409.** With verification required the library would hide it, but the service's own check on sign-up runs before the library's and answers first, as today. D4 therefore stays a free choice.
 - `EMAIL_NOT_VERIFIED` is not a failed sign-in: it does not count towards the lock on an address or the failed-sign-in alert. Otherwise asking for a few new codes would lock the person out.
 - A guest's sign-up also answers without a session while the rule is on. The guest is already verified, so the app logs it in straight away.
-- **A first verification ends the account's other sessions,** through the library's callback after verification. Otherwise a session of whoever registered the address first would live on inside a proven account. A JWT already issued works for up to 15 minutes more. A person verifying in the new app is signed out of their old client once.
+- **A first verification ends the account's other sessions,** just before the address is marked: the code is accepted, the sessions end, the mark is written. If they cannot be ended, the address stays unproven and the person asks for a new code. An account that is already verified loses no session. Otherwise a session of whoever registered the address first would live on inside a proven account. A JWT already issued works for up to 15 minutes more. A person verifying in the new app is signed out of their old client once. *Changed at the plan, 2026-12-26:* the sessions ended after the mark, so a failure could leave one inside a proven account.
 - A sign-up that gets no session never subscribes the address to the mailing list. The new app offers no such choice today.
 - The verify route follows the one-spelling, CORS and client-IP rules of the routes around them.
 
@@ -123,7 +123,7 @@ The limit on verify attempts is better-auth's own route limit with our number; t
 - *What clears it earlier:* only a completed password reset, never a request for one.
 - *The cost:* a stranger can run it up on purpose and leave the owner only Forgot password.
 
-**Where the counts are kept.** All limits per address, and the per-IP ones, are kept in the existing `auth.rate_limit` table, like the service's other limits. They survive a restart and hold across instances, and no table or column is added for them. Old rows in that table are then kept for 30 days instead of one hour.
+**Where the counts are kept.** All limits per address, and the per-IP ones, are kept in the existing `auth.rate_limit` table, like the service's other limits. They survive a restart and hold across instances, and no table or column is added for them. Only the rows that count a window longer than an hour are kept longer, until that window ends; they are keyed by the address's hash. *Changed at the plan, 2026-12-26:* every old row would have been kept for 30 days, client IP addresses included.
 
 Limits that exist already: resets, 3 an hour per address and 30 a minute overall; sign-ups, 3 a minute per address and 30 a minute overall. Sign-ups have no per-IP limit, and cannot while the layer shares one address (`arch.md`); one becomes possible with #318.
 
@@ -138,9 +138,9 @@ Limits that exist already: resets, 3 an hour per address and 30 a minute overall
 A migration of the auth database sets `email_verified = false` on every account that has it true and has no Google or Apple identity. That is the copied accounts, administrators included. It then sets the mark to true on every guest address, copied or made since. It changes no other column of the account and no session. It is generated as a custom migration, reviewed, and applied by a person by RELEASE.md's method.
 
 - **Before it runs,** the person sees four counts: the accounts it will clear, how many of those have no password (expected to be zero in production; if it is not, the person decides before anything is changed), the guests it will mark, and the accounts that have both a password and a Google or Apple identity, which it leaves alone.
-- **It can be undone, while the rule is off.** It writes the ids it cleared to a table of its own in the auth database, ids and time only. The undo is a script run in the service's own environment. It refuses unless the setting there is `false`, and it restores the mark only on accounts that are in the record and still unverified. It does not unmark guests. Deleting an account deletes its row there. The table goes when the layer goes (#318).
+- **It keeps a record and has no undo.** It writes the ids it cleared to a table of its own in the auth database, ids and time only, so that a reversal can be written and reviewed by hand if one is ever needed. Going back is the switch alone. Deleting an account deletes its row there. The table goes when the layer goes (#318). *Changed at the plan, 2026-12-26:* there was an undo script. It is out, because the rule turned on again after an undo would leave every restored mark standing for good.
 - **A second run is refused loudly** and changes nothing, because that table exists.
-- **Marking guests again is a separate script,** not a second run of the migration. The old service does not mark guests made between the migration and the deploy, so the script is run once more just before the switch goes on. It only turns false to true on guest addresses, may be run any number of times, and records nothing, since guest marks are never undone.
+- **Marking guests again is a separate script,** not a second run of the migration. The old service does not mark guests made between the migration and the deploy, so the script is run once more just before the switch goes on. It only turns false to true on guest addresses, may be run any number of times, and records nothing.
 
 **When:** in each environment, before the new `apps/auth` is deployed there. Sign-in does not read the mark while the rule is off, so nobody notices. It could be applied at any time up to the switch, but the new service marks an address as proven at a password reset even while the rule is off, and a later migration would clear those marks too. The only reader before the switch is `grant-admin.ts`, whose warning then also appears for copied accounts, correctly.
 
@@ -159,7 +159,7 @@ A completed reset sets `email_verified`, whichever client asked for it and wheth
 2. The new phone app is released to everyone in both stores, as the update of the 3.x app.
 3. The existing version check (`/v2/app-check`) tells 3.x phones that they must update.
 
-**The switch.** `EMAIL_VERIFICATION_REQUIRED` on `apps/auth`, `true` or `false`. In production mode the service refuses to start without one of the two, so the rule is never off by oversight; the host then keeps the previous deployment running. The service logs the state at start. Changing it needs a restart and no code change, and setting it back to `false` is the rollback.
+**The switch.** `EMAIL_VERIFICATION_REQUIRED` on `apps/auth`, `true` or `false`. In production mode the service refuses to start without one of the two, so the rule is never off by oversight; the host then keeps the previous deployment running. The service logs the state at start. With `true`, it also refuses to start when the database says that the migration's table is missing, since copied accounts would then count as proven. (*Added at the plan, 2026-12-26.*) Changing it needs a restart and no code change, and setting it back to `false` is the rollback.
 
 - **Staging:** `true` as soon as the work is deployed there.
 - **Production:** `false` until public launch. On that day the owner sets it to `true`, or has an operator do so.
@@ -182,7 +182,7 @@ Removing the layer itself stays with #318.
 - [ ] Every way `apps/auth` creates a session is listed in a test, which fails when a new one appears without a stated verification rule.
 - [ ] With the rule off, the frozen fixtures and assertions pass with their hashes unmoved.
 - [ ] With the rule on, the layer answers the 403 above for an unverified account, on log-in and on registration. A guest registers and logs in through it as today.
-- [ ] In production mode the service does not start when the setting is missing or is anything but `true` or `false`.
+- [ ] In production mode the service does not start when the setting is missing or is anything but `true` or `false`, nor when it is `true` and the migration's table is missing (*the second added at the plan, 2026-12-26*).
 - [ ] A wrong password on an unverified account gives the same bytes as on a verified one and on an unknown address, with the rule on.
 - [ ] The verify route returns no token and sets no cookie, and a test fails if `autoSignInAfterVerification` is turned on. The log-in that follows gives the session.
 - [ ] A code is sent at a sign-up and at a sign-in with the right password, and in no other way: not for a wrong password, an unknown address or a guest.
@@ -193,7 +193,7 @@ Removing the layer itself stays with #318.
 - [ ] No mail contains a verification link.
 - [ ] `grant-admin.ts` warns about a guest address although it is marked verified.
 - [ ] A code starting with 0 works.
-- [ ] A first verification ends the account's other sessions.
+- [ ] A first verification ends the account's other sessions before the address is marked; if that fails, the address is not marked. An account already verified keeps its sessions. (*Changed at the plan, 2026-12-26.*)
 - [ ] After a reset, a session made between the library's clean-up and the new password is gone.
 - [ ] A pending reset link still works after a verification and a resend.
 - [ ] A forged `X-Forwarded-For` or a second IP header changes no per-IP count.
@@ -205,7 +205,7 @@ Removing the layer itself stays with #318.
 - [ ] Each new limit is shown to bind, and to release after its window.
 - [ ] A stored code cannot be matched by hashing all million codes without the service's secret. No code appears in captured logs or Sentry events, from the service or the app.
 - [ ] The route inventory test covers every route the instance mounts, the plugin's nine and the library's own two for links included. All of these but the verify route answer 404 in every spelling, and so does the verify route while the rule is off. No public route but a sign-up and a sign-in with the right password causes a code.
-- [ ] The migration, run on a real Postgres engine, clears copied accounts, marks every guest, and leaves accounts with a Google or Apple identity as they were. It shows its four counts, the one of accounts without a password included, and a second run fails and changes nothing. The undo refuses while the rule is on, restores exactly the recorded accounts that are still unverified, and leaves guests marked. Marking guests again works any number of times. New, WhatsApp and service accounts were false and stay so.
+- [ ] The migration, run on a real Postgres engine, clears copied accounts, marks every guest, and leaves accounts with a Google or Apple identity as they were. It shows its four counts, the one of accounts without a password included, and a second run fails and changes nothing. It records the accounts it cleared. Marking guests again works any number of times. New, WhatsApp and service accounts were false and stay so. (*Changed at the plan, 2026-12-26: the undo and its criterion are out.*)
 - [ ] A reset sets the mark, by the direct route and through the layer, with the rule on and off.
 - [ ] Guests sign up and return in the new app with no code, with the rule on and off. Near-miss addresses (nine characters, another domain, a suffix, a look-alike letter from another alphabet) are not marked.
 - [ ] Sign-up, log-in, resend, expiry and reload have been run on web, an iPhone and an Android phone against a real mailbox.

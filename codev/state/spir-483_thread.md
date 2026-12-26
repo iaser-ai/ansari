@@ -36,3 +36,4 @@
 - The guest predicate moves to `packages/types`, because the old clients' layer needs it and may not import the auth package. The layer logs in by itself only for a guest address.
 - Races that rest on the database's atomicity run on a real Postgres in CI: one pglite connection puts requests in a row, so such a test would prove nothing.
 - With the rule on, the start-up check refuses only when the table is definitely missing; without an answer it asks again and reports.
+- The specification is amended to match the plan, with a dated note at each place: no undo, sessions ended before the mark, the long windows, the start-up check.

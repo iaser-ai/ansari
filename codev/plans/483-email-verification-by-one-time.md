@@ -13,9 +13,9 @@ Nine phases, each one commit, all in **one pull request**. A second, small one f
 - Phase 6 is the old clients' layer; 7 and 8 are the app.
 - Phase 9 is the production-shaped run and the documents.
 
-### Where this departs from the spec
+### Where this departs from the spec as first approved
 
-Each is from a review or from the architect, and is part of what is being approved here.
+Each is from a review or from the architect, and is part of what is being approved here. The spec's text was amended to match on 2026-12-26, with a dated note at each place; the first column is what the owner approved before that.
 
 | The spec says | This plan does | Why |
 |---|---|---|
