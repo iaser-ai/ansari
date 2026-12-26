@@ -16,6 +16,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'turbo.json'
+      - '.nvmrc'
       - '.github/workflows/frontend-e2e.yml'
   push:
     branches: [main, develop]
