@@ -118,3 +118,11 @@ PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
 - Result, each in one run on the final code: iOS 129 checks, Android 112, none failed. Without a DSN both apps run, send nothing and leave nothing of Sentry on the phone.
 - On Android the SDK deletes the file of a report that our scrub dropped only after 15 seconds. If the app closes sooner, the next launch drops it again.
 - For the check a system image without the Play Store was downloaded into a temporary folder (2 GB), since only that kind lets a script read the app's private files.
+
+## Review (2026-12-26)
+
+`develop` taken in (merge commit b8da5bad is in it: the change of sign-in, and the maintenance switch).
+
+- The sign-in change added an error name, `AnotherHolderError`, to the list in `fields.ts`. Here the list is `names.json`, so it went there, and `check-native-scrub.mjs` ran again: no difference between the three scrubs.
+- Does Sentry count a report once when Android sends it twice? Read in its source: it lists the event once, because events with the same id and day are one. The issue's counter goes up before that, so it can say 2 if the second arrives more than an hour later. The check on a phone in `RELEASE.md` says so.
+- `check-sentry-phone.mjs ios` ran again on the merged code: 120 checks, none failed. The upgrade over the old app was not repeated, since its build had been deleted. Android runs again before the merge.

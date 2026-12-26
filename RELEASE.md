@@ -836,7 +836,8 @@ never merged, with failures planted (`apps/frontend/scripts/sentry-phone/` has t
 On a real iPhone and a real Android phone, cause a JavaScript error and each kind of native crash, and
 open the app again after each. In `ansari-app`:
 
-- each arrives once, with environment `staging` and a stack trace that names our files or functions;
+- each arrives once, with environment `staging` and a stack trace that names our files or functions (on
+  Android the issue's counter can say 2 for one event: a report sent again has the same event id);
 - none of the planted text is in it, and the stored event's JSON has no IP address and no location.
 
 Then publish **one update to `preview`** and read the log of its EAS job. It uploads the source maps, which
