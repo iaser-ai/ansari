@@ -52,3 +52,7 @@
   the Simulator: four links in a heading, a two-line paragraph and a verse each opened their own address (read
   from the mock's log), and the terms card's links again in both languages. Copying such a text also copies the
   blank line.
+- **Final verdicts:** Gemini and Claude approve, Codex comments, nothing blocking. CI is green on that head. Known
+  limits, none live today: an `Animated.Text` that holds a link gets no room above, and a wrapper with
+  `overflow: 'hidden'` sized to a text cuts the marks again, as the home disclaimer's did.
+- Waiting at the `pr` gate for the owner's approval.
