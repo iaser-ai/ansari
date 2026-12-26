@@ -212,8 +212,10 @@ take web offline (the runbook's step 3):
   time, so setting it rebuilds the service, and web is offline only when that deployment is live.
   A tab loaded before then keeps working against the api until reloaded (owner-accepted; a detach
   would not stop it either).
-- **Staging:** detach the web domain from the staging web service (`apps/frontend` has no switch,
-  #419).
+- **Staging:** detach the web domain from the staging web service. `apps/frontend` follows
+  `backend`'s `MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from this step until
+  `backend`'s flag goes off at step 10 (the runbook's steps 3 to 15), the staging web app shows the maintenance
+  screen even with its domain attached.
 
 Each web flag change is a full image rebuild (minutes). Define the runbook step 3 web flag checks
 in this shell, then wait until both are live, **before** taking `CUTOVER_AT`:
@@ -378,7 +380,11 @@ curl -s -o /dev/null -w '%{http_code}' $AUTH/api/account/me                     
   prints `web-sources-match`. If the rebuild
   fails or hangs, the maintenance build keeps serving: retry once, then set the variable back to
   `true` and tell the security architect. **Staging:** re-attach the web domain to the same web
-  service it was detached from in step 2. There is no web swap. If legacy web fails against the
+  service it was detached from in step 2, then **run step 10's flag change before the smoke test
+  below** (#419): `apps/frontend` follows `backend`'s `MAINTENANCE_MODE`, so the smoke test would
+  meet the maintenance screen. On staging only: set `backend`'s flag off (step 10), see its
+  `app-check` probe print `false`, then run the smoke test. Production keeps the order written here.
+  There is no web swap. If legacy web fails against the
   new `apps/api`, production: `MAINTENANCE_MODE=true` on the legacy web service (offline only once
   that rebuild is live), then [`rollback.md`](rollback.md).
 - Smoke test, in a private window: **production** on legacy web (runbook step 14 lists each

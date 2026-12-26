@@ -101,7 +101,9 @@ import { AuthSheet } from '@/components/AuthSheet';
 import { TermsStepHost } from '@/components/TermsStep';
 import { UnderCover } from '@/components/UnderCover';
 import { TERMS } from '@/constants/legal';
+import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
 import { mayAsk, resetAskGateForTests, takeMovedQuestion, type Question } from '@/lib/askGate';
+import * as gate from '@/lib/askGate';
 import { AuthProvider, useAuth } from '@/lib/auth/context';
 import type { GoogleRenderedButtonProps } from '@/lib/auth/providers/types';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
@@ -891,6 +893,67 @@ describe('a visitor who asks', () => {
     await click('ask');
     expect(verdicts).toEqual(['send']);
     expect(at('terms-card')).not.toBeNull();
+  });
+});
+
+describe('an agreement is recorded for the account whose card was pressed (#535)', () => {
+  /** Somebody else is held from this moment, and nothing has been drawn since. */
+  const nowHeld = (account: string) => setAccessTokenGetter(() => jwtOf(account));
+  /** The terms have changed on the server, and the account here by the time it says so. */
+  const changedMeanwhile = () => {
+    refuse = async () => {
+      nowHeld('bilal');
+      return json({ detail: 'version' }, 409);
+    };
+  };
+
+  it("an account's card, with another held before the request goes: nothing is recorded", async () => {
+    restore({ token: 'amina' });
+    await start();
+    expect(at('terms-card')).not.toBeNull();
+    await during(() => {
+      fireEvent.click(screen.getByTestId('terms-agree'));
+      expect(count(POST)).toBe(0);
+      nowHeld('bilal');
+    });
+    expect(count(POST)).toBe(0);
+    expect(agreed).toEqual(new Set());
+  });
+
+  it("an account's card, with another held after the first request: no status is read as theirs", async () => {
+    restore({ token: 'amina' });
+    await start();
+    changedMeanwhile();
+    const before = count(GET);
+    await click('terms-agree');
+    expect(count(POST)).toBe(1);
+    expect(count(GET)).toBe(before);
+  });
+
+  it("a visitor's card, with another held after the first request: the same", async () => {
+    await start();
+    await click('ask');
+    changedMeanwhile();
+    await click('terms-agree');
+    expect(count(POST)).toBe(1);
+    expect(count(GET)).toBe(0);
+    expect(agreed).toEqual(new Set());
+  });
+
+  it("a visitor's card: the guest just made is whose agreement it is, with another held before it goes", async () => {
+    await start();
+    await click('ask');
+    // The guest is held for the gate's own look at it, and somebody else after that.
+    const { actAs } = gate;
+    vi.spyOn(gate, 'actAs').mockImplementation((...args) => {
+      const kept = actAs(...args);
+      nowHeld('bilal');
+      return kept;
+    });
+    await click('terms-agree');
+    expect(gate.actAs).toHaveBeenCalledTimes(1);
+    expect(count(POST)).toBe(0);
+    expect(agreed).toEqual(new Set());
   });
 });
 

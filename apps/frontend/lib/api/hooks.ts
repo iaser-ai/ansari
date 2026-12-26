@@ -17,6 +17,7 @@ import {
   decodeDeleteResult,
   decodeHealth,
 } from '@/lib/api/decode';
+import type { Holder } from '@/lib/auth/jwt-sub';
 import { suggestedTopics } from '@/lib/suggested-topics';
 import { useLanguage } from '@/lib/i18n';
 import type {
@@ -104,18 +105,22 @@ export function useGetConversation(
 
 type CreateConversationVariables = {
   data: CreateConversationRequest;
-  /** Whom it is made for. For the caller's own callbacks; never sent. */
-  account: string | null;
+  /** Whom it is made for: it is not sent as anybody else (#535). */
+  holder: Holder;
+  /** Aborted once the conversation is no longer wanted. */
+  signal?: AbortSignal;
 };
 
 export function useCreateConversation(
   options?: MutationHookOptions<Conversation, CreateConversationVariables>,
 ): UseMutationResult<Conversation, Error, CreateConversationVariables> {
   return useMutation({
-    mutationFn: async ({ data }) => {
+    mutationFn: async ({ data, holder, signal }) => {
       const raw = await apiFetch<unknown>('/api/v2/threads', {
         method: 'POST',
         body: JSON.stringify({ name: data.title }),
+        holder,
+        signal,
       });
       return decodeConversation(raw);
     },
@@ -145,6 +150,8 @@ export function useDeleteConversation(
 type SendMessageVariables = {
   conversationId: string;
   data: SendMessageRequest;
+  /** Who asks: it is not sent as anybody else (#535). */
+  holder: Holder;
 };
 
 type SendMessageOptions = MutationHookOptions<MessageExchange, SendMessageVariables> & {
@@ -163,11 +170,12 @@ export function useSendMessage(
   options?: SendMessageOptions,
 ): UseMutationResult<MessageExchange, Error, SendMessageVariables> {
   return useMutation({
-    mutationFn: async ({ conversationId, data }) => {
+    mutationFn: async ({ conversationId, data, holder }) => {
       const answer = await streamChat({
         baseUrl: resolveBaseUrl(),
         threadId: conversationId,
         message: data.content,
+        holder,
         onEvent: options?.onEvent,
       });
       // The chat screen ignores this return value (it invalidates the detail

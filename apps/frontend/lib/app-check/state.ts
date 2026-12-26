@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { settleSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { askAppCheck, type Verdict } from '@/lib/app-check/check';
 import { putAwayQuestion } from '@/lib/askGate';
+import { takeResetToken } from '@/lib/auth/reset-token';
 import { closeAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions } from '@/lib/messageActions';
@@ -30,6 +31,11 @@ const START: AppCheckState = { blocking: null, offerUpdate: false };
 
 let state = START;
 let running: AbortController | null = null;
+/**
+ * When the last check went out, whoever asked, or came back if it got no
+ * verdict: a refusal's wait runs from the refusal. The web spaces its own by it.
+ */
+let askedAt: number | null = null;
 /** For this start of the app: an offer declined is not made again. */
 let declined = false;
 const listeners = new Set<() => void>();
@@ -41,7 +47,7 @@ function publish(next: AppCheckState) {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeAppCheck(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -49,9 +55,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 export const getAppCheckState = () => state;
+export const lastAskedAt = () => askedAt;
 
 export function useAppCheckState(): AppCheckState {
-  return useSyncExternalStore(subscribe, getAppCheckState, getAppCheckState);
+  return useSyncExternalStore(subscribeAppCheck, getAppCheckState, getAppCheckState);
 }
 
 /**
@@ -80,6 +87,8 @@ const PUT_AWAY: (() => void)[] = [
   // Not `closeSidebarDrawer`: a swipe abandoned halfway is "closed" already, with the panel partly out.
   () => settleSidebarDrawer(false, 0),
   clearToasts,
+  // A password reset link whose page had not taken it yet: the app comes back at home, without that page.
+  takeResetToken,
 ];
 
 function runAll(listeners: Iterable<() => void>) {
@@ -107,9 +116,11 @@ export async function runAppCheck(): Promise<void> {
   running?.abort();
   const own = new AbortController();
   running = own;
+  askedAt = Date.now();
   const verdict = await askAppCheck(own.signal);
   if (running !== own) return;
   running = null;
+  if (verdict === null) askedAt = Date.now();
   if (verdict) apply(verdict);
 }
 
@@ -122,6 +133,7 @@ export function declineUpdate() {
 export function resetAppCheck() {
   running?.abort();
   running = null;
+  askedAt = null;
   declined = false;
   blockedListeners.clear();
   publish(START);

@@ -196,6 +196,9 @@ export function headerBarHeight(desktop: boolean, safeAreaTop: number): number {
   return desktop ? 64 : safeAreaTop + 50;
 }
 
+/** The bar's height is fixed, so its title stops growing before it outgrows the bar and pushes the back button out. */
+export const BAR_TITLE_MAX_SCALE = 1.4;
+
 /** Where a page that does sit under that bar begins. */
 export function barContentTop(desktop: boolean, safeAreaTop: number): number {
   return (
@@ -223,6 +226,15 @@ export function threadContentTop(
   return desktop
     ? headerBarHeight(true, safeAreaTop) + THREAD_TOP_PAD.desktop
     : safeAreaTop + CHROME_TOP + CHROME_BUTTON + CHROME_CLEARANCE;
+}
+
+/** Air between the update notice and what it stands off: the sides, a bar. */
+export const NOTICE_INSET = 12;
+
+/** Where a phone's update notice stands: just under what the page has at its top (`phoneTopOf`). */
+export function noticeTop(pageTop: 'bar' | 'disc' | 'bare', safeAreaTop: number): number {
+  if (pageTop === 'bar') return headerBarHeight(false, safeAreaTop) + NOTICE_INSET;
+  return pageTop === 'bare' ? safeAreaTop + CHROME_TOP : threadContentTop(false, safeAreaTop);
 }
 
 /**

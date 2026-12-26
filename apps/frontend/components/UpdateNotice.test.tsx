@@ -16,8 +16,11 @@ vi.mock('@/components/PressableScale', async () => {
   return { PressableScale: Pressable };
 });
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ top: 47, bottom: 0, left: 0, right: 0 }),
 }));
+
+const route = vi.hoisted(() => ({ path: '/' }));
+vi.mock('expo-router', () => ({ usePathname: () => route.path }));
 
 import { UpdateNotice } from './UpdateNotice';
 import { resetAppCheck, runAppCheck } from '@/lib/app-check/state';
@@ -26,11 +29,13 @@ const answer = (verdict: Verdict | null) => {
   ask.mockResolvedValue(verdict);
   return act(() => runAppCheck());
 };
+let rendered: ReturnType<typeof render>;
 const notice = () => screen.queryByTestId('update-notice');
 
 beforeEach(() => {
+  route.path = '/';
   openStore.mockClear();
-  render(<UpdateNotice />);
+  rendered = render(<UpdateNotice />);
 });
 afterEach(() => {
   cleanup();
@@ -57,6 +62,19 @@ describe('the update notice', () => {
     expect(openStore).toHaveBeenCalledTimes(opened);
     await answer('update-available');
     expect(notice()).toBeNull();
+  });
+
+  it('stands just under what each page has at its top, public pages included', async () => {
+    await answer('update-available');
+    const topOn = (path: string) => {
+      route.path = path;
+      rendered.rerender(<UpdateNotice />);
+      return Number.parseFloat(getComputedStyle(notice()!).top);
+    };
+    // The safe area is 47: the disc ends at 103, the bar at 97.
+    for (const path of ['/', '/chat/x']) expect(topOn(path)).toBe(117);
+    for (const path of ['/about', '/terms', '/privacy', '/reset-password']) expect(topOn(path)).toBe(109);
+    expect(topOn('/share/x')).toBe(57);
   });
 
   it('stands over the page (25) and under the rail (29) and any cover', async () => {

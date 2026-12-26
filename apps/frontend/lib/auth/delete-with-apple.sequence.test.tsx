@@ -70,6 +70,8 @@ function Probe() {
 }
 
 async function mounted() {
+  // Each run is a browser of its own: the session of the last one has ended (#535).
+  localStorage.clear();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AuthProvider>

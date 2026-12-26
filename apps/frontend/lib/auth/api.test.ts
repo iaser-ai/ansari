@@ -140,6 +140,14 @@ describe('what each call sends', () => {
     expect(init.headers.get('x-ansari-client')).toBe('askansari-ios');
   });
 
+  it('a provider post and /token end with the signal they are given (#535)', async () => {
+    const { signal } = new AbortController();
+    await api.signInWithProvider('google', { token: 't', nonce: 'n' }, signal);
+    reply = () => json(200, { token: 'fresh-jwt' });
+    await api.mintJwt('session-abc', signal);
+    expect(calls.map(({ init }) => init.signal)).toEqual([signal, signal]);
+  });
+
   it('sign-out: POST with the session token as the bearer', async () => {
     reply = () => json(200, { success: true });
     await api.signOut('session-abc');
@@ -147,6 +155,8 @@ describe('what each call sends', () => {
     expect(url).toBe(`${AUTH}/api/auth/sign-out`);
     expect(init.method).toBe('POST');
     expect(init.headers.get('authorization')).toBe('Bearer session-abc');
+    // It outlives the page: nobody waits for it at a log-out (#535).
+    expect(init.keepalive).toBe(true);
   });
 
   it('request-password-reset: POST the email, no bearer', async () => {

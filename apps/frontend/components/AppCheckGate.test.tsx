@@ -12,6 +12,13 @@ import type { Verdict } from '@/lib/app-check/check';
  */
 const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
+// Vitest loads the plain file; a build picks one of the two. Here, the one for the platform a test runs as.
+vi.mock('@/hooks/useAppCheck', async (original) => {
+  const { Platform } = await import('react-native');
+  const phone = await original<typeof import('@/hooks/useAppCheck')>();
+  const web = await import('@/hooks/useAppCheck.web');
+  return { ...phone, useAppCheck: () => (Platform.OS === 'web' ? web : phone).useAppCheck() };
+});
 const openStore = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/lib/app-check/store-link', () => ({ openStore }));
 // The drawer's own store is real; only the spring under it stands still here.
@@ -23,7 +30,11 @@ vi.mock('react-native-reanimated', () => ({
   cubicBezier: () => '',
 }));
 vi.mock('@/lib/haptics', () => ({ doneHaptic: () => {}, failedHaptic: () => {} }));
-vi.mock('expo-router', () => ({ router: {}, useCanDismiss: () => false, usePathname: () => '/' }));
+vi.mock('expo-router', () => ({
+  router: { replace: () => {} },
+  useCanDismiss: () => false,
+  usePathname: () => '/',
+}));
 vi.mock('@/components/AnsariWordmark', () => ({ AnsariWordmark: () => null }));
 vi.mock('@/components/PressableScale', async () => {
   const { Pressable } = await import('react-native');
@@ -33,13 +44,14 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-import { AppCheckGate } from './AppCheckGate';
+import { AppCheckGate, forgetKeptPage } from './AppCheckGate';
 import { UpdateNotice } from './UpdateNotice';
 import { closeSidebarDrawer, dragSidebarDrawer, openSidebarDrawer, useSidebarDrawer } from '@/hooks/useSidebarDrawer';
 import { onAppBlocked, resetAppCheck, runAppCheck } from '@/lib/app-check/state';
 import { closeAuthSheet, openAuthSheet, useAuthSheet } from '@/lib/authSheet';
 import { closeLanguageSheet, openLanguageSheet, useLanguageSheet } from '@/lib/languageSheet';
 import { closeMessageActions, openMessageActions, useMessageActions } from '@/lib/messageActions';
+import { handOverResetToken, peekResetToken } from '@/lib/auth/reset-token';
 import { clearToasts, getToasts, pauseToastTimers, toast } from '@/lib/toast';
 
 const unmounted = vi.fn();
@@ -79,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetAppCheck();
+  forgetKeptPage();
   Platform.OS = webOS;
 });
 
@@ -131,6 +144,26 @@ describe('a blocking screen', () => {
   });
 });
 
+describe('on the web', () => {
+  beforeEach(() => {
+    Platform.OS = 'web';
+  });
+
+  it('maintenance takes the place of the app, a failed check changes nothing, and it clears', async () => {
+    await start(null);
+    expect(shown()).toEqual(PARTS);
+    await answer('maintenance');
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    expect(shown()).toEqual([]);
+    await answer(null);
+    expect(screen.getByTestId('blocking-maintenance')).toBeTruthy();
+    await answer('ok');
+    expect(shown()).toEqual(PARTS);
+    await answer(null);
+    expect(shown()).toEqual(PARTS);
+  });
+});
+
 describe('a sheet whose state is outside the tree', () => {
   const SHEETS = {
     auth: { open: () => openAuthSheet('login'), close: closeAuthSheet },
@@ -168,6 +201,17 @@ describe('a sheet whose state is outside the tree', () => {
 });
 
 describe('what else is left behind', () => {
+  it.each(['web', 'ios', 'android'] as const)('%s: a reset token its page had not taken yet is dropped', async (os) => {
+    Platform.OS = os;
+    await start('ok');
+    handOverResetToken('secret');
+    await answer('ok');
+    await answer(null);
+    expect(peekResetToken()).toBe('secret');
+    await answer('maintenance');
+    expect(peekResetToken()).toBeNull();
+  });
+
   it('a notice raised under the screen is gone when it clears', async () => {
     await start('ok');
     await answer('maintenance');

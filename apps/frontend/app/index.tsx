@@ -56,7 +56,7 @@ import {
 import { withAlpha } from '@/lib/color';
 import { onAppBlocked } from '@/lib/app-check/state';
 import { setAskExit } from '@/lib/askExit';
-import { accountNow, isHeld, mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
+import { isStillHeld, mayAsk, openedFor, takeMovedQuestion, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { tickHaptic } from '@/lib/haptics';
 import { shelfCollapse, shelfHeight } from '@/lib/shelf-collapse';
@@ -81,7 +81,9 @@ import {
   useListSuggestedQuestions,
 } from '@/lib/api';
 import { RADIUS, rounded } from '@/constants/radius';
+import { onSignedInChange } from '@/lib/api/auth-bridge';
 import { useAuth } from '@/lib/auth/context';
+import { holderOf, type Holder } from '@/lib/auth/jwt-sub';
 import { useT } from '@/lib/i18n';
 
 // The ask is a single move, so the thread must not arrive before the
@@ -419,9 +421,26 @@ export default function HomeScreen() {
   // A blocking screen took the app's place (#530). What this home still had on
   // its way outlives it, and must neither open a page nor say that it failed.
   const takenOver = useRef(false);
-  useEffect(() => onAppBlocked(() => void (takenOver.current = true)), []);
-  /** Whether a conversation being made is still wanted here. */
-  const stillAsked = (account: string | null) => !takenOver.current && isHeld(account);
+  // The conversation being made. It is given up on then, and when who is signed in
+  // changes (#535): one the server had already made stays there, empty.
+  const making = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const offBlocked = onAppBlocked(() => {
+      takenOver.current = true;
+      making.current?.abort();
+    });
+    const offChange = onSignedInChange(() => making.current?.abort());
+    return () => {
+      offBlocked();
+      offChange();
+    };
+  }, []);
+  /**
+   * Whether a conversation being made is still wanted here. One given up on stays
+   * so, though the same account may be signed in again by the time it answers.
+   */
+  const stillAsked = ({ holder, signal }: { holder: Holder; signal?: AbortSignal }) =>
+    !takenOver.current && !signal?.aborted && isStillHeld(holder);
   /** The hand-off is off: the page is staying here, so the grain and the shadow come back with the greeting. */
   const stay = () => {
     setPendingQuestion(null);
@@ -441,9 +460,9 @@ export default function HomeScreen() {
         });
         const question = variables.data.title ?? '';
         const push = () => {
-          if (!stillAsked(variables.account)) return giveBack(question);
+          if (!stillAsked(variables)) return giveBack(question);
           // It has been through the gate, so the thread sends it at once.
-          openedFor(conversation.id, question);
+          openedFor(conversation.id, question, variables.holder);
           router.push({ pathname: '/chat/[id]', params: { id: conversation.id, q: question } });
         };
         const seen = Date.now() - askedAt.current;
@@ -452,7 +471,7 @@ export default function HomeScreen() {
       },
       onError: (_error, variables) => {
         const question = variables.data.title ?? '';
-        if (!stillAsked(variables.account)) return giveBack(question);
+        if (!stillAsked(variables)) return giveBack(question);
         stay();
         startFailed(question);
       },
@@ -470,7 +489,7 @@ export default function HomeScreen() {
         : undefined,
     });
 
-  const start = (question: string) => {
+  const start = (question: string, holder: Holder) => {
     // Let the keyboard go before the exit begins. The thread arrives
     // with nothing focused, so leaving it up here would mean handing
     // over between a keyboard-raised composer and a keyboard-down one
@@ -482,12 +501,12 @@ export default function HomeScreen() {
     // has to hear about the exit from here — its fade runs against the
     // glide rather than starting late, at the cut.
     setAskExit(true);
-    // With whom it was let through for: an earlier one may still be on its way.
-    createConversation.mutate({ data: { title: question }, account: accountNow() });
+    making.current = new AbortController();
+    createConversation.mutate({ data: { title: question }, holder, signal: making.current.signal });
   };
 
-  const conclude = (question: string, verdict: Verdict): Verdict => {
-    if (verdict === 'send') start(question);
+  const conclude = (question: string, verdict: Verdict, holder: Holder): Verdict => {
+    if (verdict === 'send') start(question, holder);
     else {
       inHand.current = false;
       if (verdict === 'failed') startFailed(question);
@@ -500,14 +519,20 @@ export default function HomeScreen() {
   const ask = (question: string): Verdict | Promise<Verdict> => {
     if (inHand.current) return 'keep';
     inHand.current = true;
-    const verdict = mayAsk({ text: question, followUp: false }, { readStoredSession, resumeGuest });
-    if (typeof verdict === 'string') return conclude(question, verdict);
+    // Whom the gate lets it through for. Nobody until it says so.
+    let holder = holderOf(null);
+    const verdict = mayAsk(
+      { text: question, followUp: false },
+      { readStoredSession, resumeGuest },
+      (approved) => (holder = approved),
+    );
+    if (typeof verdict === 'string') return conclude(question, verdict, holder);
     waiting.current = true;
     setChecking(true);
     return verdict.then((answer) => {
       waiting.current = false;
       setChecking(false);
-      return conclude(question, answer);
+      return conclude(question, answer, holder);
     });
   };
 

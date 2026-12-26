@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 import { TERMS } from '@/constants/legal';
-import { setAccessTokenGetter } from '@/lib/api/auth-bridge';
+import { setAccessTokenGetter, tellSignedInChange } from '@/lib/api/auth-bridge';
 import * as gate from '@/lib/askGate';
 import { closeAuthSheet, isAuthSheetOpen, openAuthSheet } from '@/lib/authSheet';
 
@@ -478,6 +478,53 @@ describe('only ever from the account the wait ended with', () => {
   });
 });
 
+describe('whom a question goes from is said with its "send" (#535)', () => {
+  /** Asks, and gives everyone it was approved for, as whether that is `account`. */
+  function askAs(account: string) {
+    const approved: boolean[] = [];
+    const jwt = (name: string) => `h.${Buffer.from(JSON.stringify({ sub: name, n: 9 })).toString('base64url')}.s`;
+    const answer = gate.mayAsk(HOME, accounts, (holder) => approved.push(holder.is(jwt(account))));
+    return { approved, answer };
+  }
+
+  it('sent at once: approved by the time it answers, once', () => {
+    signIn('amina');
+    gate.noteStatus('amina', AGREED);
+    expect(askAs('amina')).toEqual({ approved: [true], answer: 'send' });
+    expect(askAs('bilal')).toEqual({ approved: [false], answer: 'send' });
+  });
+
+  it('after a wait: whoever is held at the verdict, though another has signed in before it is heard', async () => {
+    signIn('guest');
+    const { approved, answer } = askAs('guest');
+    expect(approved).toEqual([]);
+    gate.noteStatus('guest', AGREED);
+    signIn('amina');
+    expect(approved).toEqual([true]);
+    await expect(answer).resolves.toBe('send');
+  });
+
+  it.each([
+    ['dropped', () => gate.dropQuestion()],
+    ['of an account that has gone', () => (signIn('amina'), gate.noteStatus('guest', AGREED))],
+  ])('one that is %s is approved for nobody', async (_label, end) => {
+    signIn('guest');
+    const { approved, answer } = askAs('guest');
+    end();
+    await expect(answer).resolves.toBe('keep');
+    expect(approved).toEqual([]);
+  });
+
+  it('a second question that is not taken does not disturb the first', async () => {
+    signIn('guest');
+    const first = askAs('guest');
+    expect(askAs('guest')).toEqual({ approved: [], answer: 'keep' });
+    gate.noteStatus('guest', AGREED);
+    await first.answer;
+    expect(first.approved).toEqual([true]);
+  });
+});
+
 describe('"I agree" and the sign-in sheet exclude each other', () => {
   it('while it is answered, the sheet does not open, and "Not now" and "Log in" do nothing', async () => {
     const end = await visitorAsks();
@@ -557,5 +604,33 @@ describe('a blocking screen takes the app\'s place (#530)', () => {
     expect(gate.wasOpenedFor('c1', HOME.text)).toBe(true);
     gate.putAwayQuestion();
     expect(gate.wasOpenedFor('c1', HOME.text)).toBe(false);
+  });
+});
+
+describe('who is signed in is changing (#535)', () => {
+  it('a log-out drops the question, on the card and while its status is waited for', async () => {
+    const onCard = guestAsks();
+    tellSignedInChange('leaving');
+    await settle();
+    expect(onCard.verdict).toBe('keep');
+    gate.resetAskGateForTests();
+    signIn('guest');
+    const waits = ask();
+    tellSignedInChange('leaving');
+    await settle();
+    expect(waits.verdict).toBe('keep');
+  });
+
+  it('another session alone does not: it may be the one the question waits for', async () => {
+    const end = await visitorAsks();
+    gate.logInFromCard();
+    signIn('amina');
+    tellSignedInChange('changed');
+    await settle();
+    expect(end.verdict).toBeUndefined();
+    gate.lookAgain();
+    gate.noteStatus('amina', AGREED);
+    await settle();
+    expect(end.verdict).toBe('send');
   });
 });

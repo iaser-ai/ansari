@@ -53,6 +53,6 @@
   "sectionWho": "Qui le développe",
   "termsDescription": "Les conditions dans lesquelles Ansari, un assistant IA pour découvrir l'islam, est proposé.",
   "termsPageTitle": "Conditions d'utilisation · Ansari",
-  "touch": "Corrections, erreurs et suggestions sont à envoyer à <0>{{email}}</0>, consulté chaque jour. La version complète de tout ceci, y compris tout ce qu'Ansari sait faire et l'ensemble des résultats des tests, se trouve sur <1>docs.ansari.chat</1>.",
+  "touch": "Corrections, erreurs et suggestions sont à envoyer à <0>{{email}}</0>, consulté chaque jour. La version complète de tout ceci, y compris tout ce qu'Ansari sait faire et l'ensemble des résultats des tests, se trouve sur <1>{{docs}}</1>.",
   "whatIs": "Ansari répond aux questions sur l'islam. Interrogez-le sur un verset, un hadith, une invocation (du'a) pour un moment précis ou un point de fiqh : il répond à partir du Coran et de la Sunna et cite ce qu'il a utilisé, afin que vous puissiez ouvrir le texte original et le lire vous-même. Son nom signifie « celui qui aide » en arabe."
 }

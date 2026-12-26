@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { fetchTermsStatus, owesAgreement, recordAgreement } from '@/lib/api/terms';
 import type { WireTermsAcceptance } from '@/lib/api/wire-schemas';
+import type { Holder } from '@/lib/auth/jwt-sub';
 
 /** After this many failed tries the step closes: our failure locks nobody out. */
 export const MAX_FAILURES = 2;
@@ -20,13 +21,16 @@ let mounts = 0;
  *
  * `onGaveUp` runs when a second failed try closes the step. The next status
  * read that answers opens it again. `initial` is an answer the server has
- * already given for this account, so it is not asked for again.
+ * already given for this account, so it is not asked for again. `holder` is the
+ * account as it is now: both requests are for it alone (#535).
  */
 export function useTermsStep({
   onGaveUp,
   initial,
+  holder,
 }: {
   onGaveUp: () => void;
+  holder?: Holder;
   initial?: WireTermsAcceptance;
 }): {
   /** The server's last answer. */
@@ -57,7 +61,7 @@ export function useTermsStep({
 
   const { data, refetch } = useQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchTermsStatus(signal),
+    queryFn: ({ signal }) => fetchTermsStatus(signal, holder),
     initialData: initial,
     // Asked again only by the effect below.
     staleTime: Infinity,
@@ -104,7 +108,7 @@ export function useTermsStep({
 
     // An older "not accepted" must not land on top of the result.
     await queryClient.cancelQueries({ queryKey });
-    const { settled, status } = await recordAgreement(signal);
+    const { settled, status } = await recordAgreement(signal, holder);
     if (signal.aborted) return false;
     if (status) queryClient.setQueryData(queryKey, status);
     attempt.current = null;
@@ -121,7 +125,7 @@ export function useTermsStep({
     failures.current = 0;
     setClosedOn({ status: queryClient.getQueryData<WireTermsAcceptance>(queryKey) });
     return false;
-  }, [queryClient, queryKey]);
+  }, [queryClient, queryKey, holder]);
 
   const read = useCallback(
     async () => (await refetch({ cancelRefetch: false })).data !== undefined,

@@ -16,7 +16,7 @@ const SOURCE_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
 /** A repo-relative path with `/` separators, whatever the platform's separator is. */
 export const repoPath = (...segments: string[]): string => path.join(...segments).split(path.sep).join('/');
 
-/** Every source file under `dir` (repo-relative), skipping build output and dependencies. Its twin is in apps/repo-scans/tests/scan.ts: change both. */
+/** Every source file under `dir` (repo-relative), skipping build output and dependencies. */
 export function sourceFiles(dir: string): string[] {
   const abs = path.join(REPO_ROOT, dir);
   return readdirSync(abs).flatMap((name) => {

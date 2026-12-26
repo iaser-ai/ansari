@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 import type { Verdict } from '@/lib/app-check/check';
 
-/** When the app asks (#530). Only the request itself is mocked; the store is the real one. */
+/** When a phone asks (#530); the web's version is in `useAppCheck.web.test.tsx`. Only the request itself is mocked; the store is the real one. */
 const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
 vi.mock('@/hooks/useSidebarDrawer', () => ({ settleSidebarDrawer: () => {} }));
 vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));
@@ -67,13 +67,6 @@ describe('when it asks', () => {
     expect(ask).toHaveBeenCalledTimes(1);
     await go('active');
     expect(ask).toHaveBeenCalledTimes(2);
-  });
-
-  it('never on the web', async () => {
-    Platform.OS = 'web';
-    await start();
-    await wait(MAINTENANCE_POLL_MS);
-    expect(ask).not.toHaveBeenCalled();
   });
 });
 

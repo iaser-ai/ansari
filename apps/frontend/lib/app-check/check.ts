@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { z } from 'zod';
 import { resolveBaseUrl } from '@/lib/api/config';
-import { readBinary, readChannel } from '@/lib/app-check/binary';
+import { readBinary, readChannel, type Binary } from '@/lib/app-check/binary';
 
 /**
  * One question to `POST /api/v2/app-check` (#530): must this binary be
@@ -46,8 +46,16 @@ export function verdictOf(answer: AppCheckAnswer, channel: string | null): Verdi
   return answer.update_available ? 'update-available' : 'ok';
 }
 
+/**
+ * A web page has no build to update (#419): the route wants the two version
+ * fields but not their values, and without the store channel an answer can
+ * only mean maintenance or nothing.
+ */
+const WEB: [Binary, null] = [{ version: '', build: '' }, null];
+
 async function ask(signal: AbortSignal): Promise<Verdict | null> {
-  const [binary, channel] = await Promise.all([readBinary(), readChannel()]);
+  const [binary, channel] =
+    Platform.OS === 'web' ? WEB : await Promise.all([readBinary(), readChannel()]);
   if (!binary || signal.aborted) return null;
   const response = await fetch(`${resolveBaseUrl()}/api/v2/app-check`, {
     method: 'POST',

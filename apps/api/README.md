@@ -57,6 +57,7 @@ Errors use the `{ "detail": "..." }` shape:
 
 | Status | When |
 |--------|------|
+| `400` | Body is not valid JSON |
 | `401` | Missing or invalid JWT |
 | `422` | Body fails validation (for example, empty `message`) |
 | `500` | The model returned an empty answer, invalid JSON, a response that does not match `{ messages: string[] }`, or a facilitator error |

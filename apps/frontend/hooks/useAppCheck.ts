@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { runAppCheck, useAppCheckState } from '@/lib/app-check/state';
 
 /** How often the maintenance screen asks whether it can go. */
 export const MAINTENANCE_POLL_MS = 30_000;
 
 /**
- * When the app asks (#530): at start, on each return from the background,
+ * When a phone asks (#530): at start, on each return from the background,
  * and every 30 seconds while the maintenance screen is up and the app is in
- * front. Never on the web, whose maintenance switch is #419.
+ * front. The web has its own version, `useAppCheck.web.ts` (#419).
  *
  * iOS passes through `inactive` for Control Centre and system dialogs;
  * coming back from that alone is not a return.
@@ -18,7 +18,6 @@ export function useAppCheck(): void {
   const [away, setAway] = useState(() => AppState.currentState === 'background');
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
     void runAppCheck();
     // A start in the background counts as away: the first time in front is a return.
     let left = AppState.currentState === 'background';

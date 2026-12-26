@@ -256,7 +256,7 @@ export async function createToolCallOrphan(
 export async function persistOrphanToolCalls(data: {
   threadId: string;
   reason: NewToolCallOrphan['reason'];
-  source: NewToolCallOrphan['source'];
+  source: string;
   client: string | null;
   toolCalls: ToolCallRecord[] | undefined;
   // Required key (not optional) so no persist site can forget it (issue #99);

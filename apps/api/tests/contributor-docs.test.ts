@@ -59,9 +59,9 @@ const REQUIRED_ON_DEVELOP = [
   'repo scans (lint, typecheck, test)',
   'whatsapp service (lint, typecheck, test, build)',
 ];
-// `mcp.yml`'s one job. It runs only on pull requests that touch its paths; a
+// The one job of `mcp.yml` and of `api-image.yml`. Each runs only on pull requests that touch its paths; a
 // required check that never reports would leave every other pull request pending.
-const RUN_BUT_NOT_REQUIRED = ['MCP application'];
+const RUN_BUT_NOT_REQUIRED = ['MCP application', 'API image (upload stage reaches Sentry)'];
 // Both documents also say this of the required checks; the CI workflows block
 // below checks that it is true.
 const EVERY_JOB_OF_CI = /which are every job of\s+`\.github\/workflows\/ci\.yml`/;
@@ -76,7 +76,7 @@ const triggers = (on: unknown): string[] => {
 };
 
 // The name of every job a pull request can start: the jobs of each workflow
-// with a `pull_request` trigger (today ci.yml and mcp.yml; the EAS workflows
+// with a `pull_request` trigger (today ci.yml, mcp.yml and api-image.yml; the EAS workflows
 // are started by hand).
 const emittedChecks = (): string[] => {
   const dir = resolve(repoRoot, '.github/workflows');

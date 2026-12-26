@@ -79,7 +79,7 @@
   // DERIVED, NOT GUESSED. To re-derive, ALL FOUR of these are required. Each was
   // added because skipping it lost a real variable: step 3 is how
   // FACILITATOR_REQUEST_BUDGET_MS / FACILITATOR_SYNTHESIS_RESERVE_MS were missed,
-  // and step 4 is how SENTRY_AUTH_TOKEN was missed:
+  // and step 4 is how SENTRY_AUTH_TOKEN was missed while `next build` read it:
   //   1. The Zod schemas: apps/api/lib/config.ts AND packages/auth/src/env.ts
   //      (apps/auth's env; apps/auth reads nothing else).
   //   2. STATIC reads:  grep -rn "process\.env\.[A-Z]" apps packages
@@ -92,10 +92,12 @@
   //   4. DOCUMENTED env our source never names — cross-check the
   //      docs/self-hosting.md env table and apps/api/.env.example against this
   //      list. Some variables are consumed by DEPENDENCIES at build time and
-  //      appear nowhere in our code: SENTRY_AUTH_TOKEN is read by
-  //      withSentryConfig for source-map uploads during `next build`, so steps
-  //      1-3 are all blind to it by construction. Documentation is the
-  //      authority for this class.
+  //      appear nowhere in our code, so steps 1-3 are all blind to them by
+  //      construction. Documentation is the authority for this class.
+  // NOT here, on purpose: SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT and
+  // SENTRY_URL. Only the image builds read them (apps/api/Dockerfile #469,
+  // apps/frontend/Dockerfile.web #468), in a script run outside turbo; no task
+  // does, and undeclared, strict mode keeps the token out of every task.
   // Plus the frontend's EXPO_PUBLIC_*, which Dockerfile.web bakes into the JS
   // bundle at export time — they MUST be in the cache key or a cached build can
   // ship the wrong API URL while reporting a cache hit.
@@ -185,10 +187,6 @@
     "APPLE_TEAM_ID",
     "APPLE_KEY_ID",
     "APPLE_PRIVATE_KEY",
-    // Build-time only, consumed by withSentryConfig (not by our source) for
-    // source-map uploads during `next build`. Documented in
-    // docs/self-hosting.md; invisible to any grep of our own code.
-    "SENTRY_AUTH_TOKEN",
     "VITEST",
     // Read dynamically via process.env[name] in lib/facilitator/agent.ts —
     // invisible to a static process.env.X grep.

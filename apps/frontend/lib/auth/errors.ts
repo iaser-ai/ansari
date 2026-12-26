@@ -38,3 +38,15 @@ export class StorageUnavailableError extends Error {
     super('Local storage is unavailable; the session cannot be saved.');
   }
 }
+
+/**
+ * A request made for somebody who is no longer the one signed in: it was not
+ * sent, on purpose (#535). Nobody is shown the text. A question goes back to
+ * where it can be asked again, as whoever is signed in then.
+ */
+export class AnotherHolderError extends Error {
+  readonly name = 'AnotherHolderError';
+  constructor() {
+    super('request:another-holder');
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -47,7 +47,7 @@ import {
 import { AuthError } from '@/lib/auth/api';
 import { useAuth } from '@/lib/auth/context';
 import { StorageUnavailableError } from '@/lib/auth/errors';
-import { jwtSub } from '@/lib/auth/jwt-sub';
+import { holderOf, jwtSub, type Holder } from '@/lib/auth/jwt-sub';
 import { holdAuthSheet, isAuthSheetOpen, useAuthSheet } from '@/lib/authSheet';
 import { t as translate, Trans, useT } from '@/lib/i18n';
 import { openEmail } from '@/lib/link';
@@ -93,17 +93,22 @@ export function TermsStepHost() {
   if (visitor) return <VisitorStep limited={limited} onLimit={onLimit} />;
   if (!session) return null;
   return (
-    <AccountStep key={session.sessionToken} account={jwtSub(session.accessToken)} isGuest={isGuest} />
+    <AccountStep key={session.sessionToken} accessToken={session.accessToken} isGuest={isGuest} />
   );
 }
 
 /** The step of whoever is signed in. */
-function AccountStep({ account, isGuest }: { account: string | null; isGuest: boolean }) {
+function AccountStep({ accessToken, isGuest }: { accessToken: string | null; isGuest: boolean }) {
+  const account = jwtSub(accessToken);
+  // A session whose JWT was lost cannot be named yet. Reading its status is what
+  // has one minted, so there is one by the time a card can be pressed.
+  const holder = useMemo(() => (accessToken === null ? undefined : holderOf(accessToken)), [accessToken]);
   const asked = useAskCard();
   const wanted = useStatusWanted(account);
   const [initial] = useState(() => statusOf(account));
   const { status, needed, busy, failed, agree, read, forgetFailures } = useTermsStep({
     initial,
+    holder,
     onGaveUp: () => {
       toast.error(translate('account:termsNotRecorded'));
       letThrough();
@@ -170,6 +175,8 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
   const [problem, setProblem] = useState<Problem | null>(null);
   const failures = useRef(0);
   const attempt = useRef<AbortController | null>(null);
+  /** The guest this card has put in place: whose agreement it records, also when tried again. */
+  const guestHeld = useRef<Holder>(holderOf(null));
   useEffect(() => () => attempt.current?.abort(), []);
 
   /**
@@ -184,8 +191,10 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
       }
       const guest = await loginAsGuest();
       // Null: somebody has signed in, or started to, since the tap.
-      if (guest) actAs(question, jwtSub(guest.accessToken));
-      else if (isWaiting(question)) dropQuestion();
+      if (guest) {
+        guestHeld.current = holderOf(guest.accessToken);
+        actAs(question, jwtSub(guest.accessToken));
+      } else if (isWaiting(question)) dropQuestion();
       return null;
     } catch (error) {
       if (error instanceof StorageUnavailableError) return 'storage';
@@ -197,7 +206,7 @@ function VisitorStep({ limited, onLimit }: { limited: boolean; onLimit: (seconds
 
   /** Records the agreement, for the account the question now goes from. */
   const record = async (question: Waiting, signal: AbortSignal): Promise<Problem | null> => {
-    const { settled, status } = await recordAgreement(signal);
+    const { settled, status } = await recordAgreement(signal, guestHeld.current);
     if (!isWaiting(question)) return null;
     // An answer that settles it lets the question go.
     if (status) noteStatus(question.account, status);

@@ -72,8 +72,13 @@ ENV EXPO_NO_TELEMETRY=1
 
 # The commit, for the release name. Below the install on purpose: it changes
 # on every deploy, and an ARG is part of the cache key of each later RUN.
+# Railway passes its own commit variable only under its own name, and only to
+# the build and the container: a dashboard variable referring to it is empty
+# (#548). So it is mapped to our name here; the app's code never reads it.
+# EXPO_PUBLIC_RELEASE wins when set; with neither, the release has no commit.
 ARG EXPO_PUBLIC_RELEASE
-RUN pnpm --filter ansari-frontend run build:web --source-maps external
+ARG RAILWAY_GIT_COMMIT_SHA
+RUN EXPO_PUBLIC_RELEASE="${EXPO_PUBLIC_RELEASE:-$RAILWAY_GIT_COMMIT_SHA}" pnpm --filter ansari-frontend run build:web --source-maps external
 RUN node apps/frontend/scripts/web-source-maps.mjs prepare apps/frontend/dist
 
 # --- Source map stage ---

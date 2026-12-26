@@ -29,6 +29,7 @@ import { heading } from '@/lib/semantics';
 import { useAuth } from '@/lib/auth/context';
 import { AuthError } from '@/lib/auth/api';
 import { authErrorText } from '@/lib/auth/error-text';
+import { StorageUnavailableError } from '@/lib/auth/errors';
 import {
   offeredProviders,
   providerIds,
@@ -104,6 +105,7 @@ function submitFailureCopy(error: unknown): string {
     if (error.endpoint === 'sign-in-social') return authErrorText(error, error.message);
     if (error.status === 429) return translate('auth:tooMany');
   }
+  if (error instanceof StorageUnavailableError) return authErrorText(error, error.message);
   return translate('auth:unreachable');
 }
 
@@ -386,7 +388,8 @@ export function AuthSheet() {
       } else {
         await login(trimmedEmail, password);
       }
-      closeAuthSheet();
+      // A late success puts away its own card, never one opened since.
+      if (started === generation.current) closeAuthSheet();
     } catch (e) {
       // A card that is gone must not unlock, or mark, the one open now.
       if (started !== generation.current) return;

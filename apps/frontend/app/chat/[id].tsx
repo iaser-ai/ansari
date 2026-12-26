@@ -88,8 +88,8 @@ import {
 import { reconcileThread } from '@/lib/chat-reconcile';
 import { answerWait } from '@/lib/chat-wait';
 import { useAuth } from '@/lib/auth/context';
-import { jwtSub } from '@/lib/auth/jwt-sub';
-import { mayAsk, takeOpened, useFollowUpLeaving, wasOpenedFor, type Verdict } from '@/lib/askGate';
+import { holderOf, jwtSub, type Holder } from '@/lib/auth/jwt-sub';
+import { mayAsk, openedBy, takeOpened, useFollowUpLeaving, type Verdict } from '@/lib/askGate';
 import type { Settled } from '@/lib/composer-restore';
 import { openAuthSheet } from '@/lib/authSheet';
 import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
@@ -217,8 +217,10 @@ export default function ChatScreen() {
   // The question in the address opens the thread when home let it through, or
   // when the thread already holds messages. An address opened by hand has it asked
   // about first (#484), and until then nothing is drawn of it.
+  // Whom home let it through for: it goes from them, or not at all (#535).
+  const [askedBy] = useState(() => openedBy(conversationId, carried));
   const [opening, setOpening] = useState<'yes' | 'no' | 'undecided'>(() =>
-    wasOpenedFor(conversationId, carried) ? 'yes' : 'undecided',
+    askedBy ? 'yes' : 'undecided',
   );
   useEffect(() => takeOpened(conversationId), [conversationId]);
   const q = !signedOut && opening === 'yes' ? carried : undefined;
@@ -439,7 +441,7 @@ export default function ChatScreen() {
   // Which is which cannot be inferred from the thread's contents — by
   // the time the carried-in question is sent it has already been drawn,
   // so the thread is not empty. Only the caller knows.
-  const send = (content: string, opening = false): boolean => {
+  const send = (content: string, holder: Holder, opening = false): boolean => {
     // Require the detail query to have RESOLVED: the reconciler's baseline
     // is the persisted message count at send, and without loaded data we
     // cannot capture a real one (`?? 0` would read an unloaded thread as
@@ -465,7 +467,10 @@ export default function ChatScreen() {
     // still turns busy off.
     setAnswerStreaming(true);
     setSendStarted(true);
-    sendMessage.mutate({ conversationId, data: { content } }, { onSettled: () => setSendStarted(false) });
+    sendMessage.mutate(
+      { conversationId, data: { content }, holder },
+      { onSettled: () => setSendStarted(false) },
+    );
     // Scrolling now would race the waiting line's own layout. The
     // thread follows instead: each size the list reports from here —
     // the question, the waiting line, every chunk of the answer — is
@@ -482,13 +487,19 @@ export default function ChatScreen() {
   const latestSend = useRef(send);
   latestSend.current = send;
   const ask = (content: string, opens = false): Verdict | Promise<Verdict> => {
+    // Whom the gate lets it through for. Nobody until it says so.
+    let holder = holderOf(null);
     const conclude = (verdict: Verdict): Verdict => {
       if (verdict !== 'send') return verdict;
-      if (!latestSend.current(content, opens)) return 'keep';
+      if (!latestSend.current(content, holder, opens)) return 'keep';
       if (opens) setOpening('yes');
       return 'send';
     };
-    const verdict = mayAsk({ text: content, followUp: true }, { readStoredSession, resumeGuest });
+    const verdict = mayAsk(
+      { text: content, followUp: true },
+      { readStoredSession, resumeGuest },
+      (approved) => (holder = approved),
+    );
     if (typeof verdict === 'string') return conclude(verdict);
     setChecking(true);
     return verdict.then((answer) => {
@@ -517,7 +528,7 @@ export default function ChatScreen() {
       conversationQuery.data.messages.length === 0
     ) {
       autoSent.current = true;
-      if (q) send(q, true);
+      if (q && askedBy) send(q, askedBy, true);
       else void askAgain(carried, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

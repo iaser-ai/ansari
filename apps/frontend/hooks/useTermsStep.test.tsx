@@ -69,6 +69,8 @@ const SIGN_OUT = 'POST /api/auth/sign-out';
 const account = (token: string): Reply => json({ token, user: { id: token } });
 
 beforeEach(() => {
+  // The browser remembers the sessions that ended (#535), and each case is a browser of its own.
+  localStorage.clear();
   vi.useFakeTimers();
   setBaseUrl('https://api.test');
   calls = [];

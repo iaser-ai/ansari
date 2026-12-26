@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     // The scans here read files all over the repository: scan 7 every file git
-    // tracks, scan 6 every app's src/ and lib/ and every package. A cached task
+    // tracks, scan 6 the code of every app and package. A cached task
     // is only honest when every file it reads is in its hash, and for these that
     // is the whole tree: a list of globs that has to stay exhaustive, and a hash
     // that moves on nearly every commit anyway (issue #458, where that list sat

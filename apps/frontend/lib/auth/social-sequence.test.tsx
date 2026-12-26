@@ -102,6 +102,7 @@ describe('a social sign-in', () => {
     });
     expect(vi.mocked(saveSession)).toHaveBeenLastCalledWith(
       expect.objectContaining({ sessionToken: 'social-session', isGuest: false }),
+      expect.anything(),
     );
   });
 });

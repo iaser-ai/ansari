@@ -1,0 +1,39 @@
+Consultation unavailable — no review was performed, and no verdict is claimed.
+
+Model: claude (claude-opus-5, binary ~\.npm-global\claude.CMD 2.1.332)
+Failure: claude reports no login (authMethod: none). ANTHROPIC_AUTH_TOKEN is set in the
+shell but consult ignores it unless `consult.claudeAuth` is "api-key".
+Command: consult -m claude --protocol pir --type pr --issue 517 --project-id 517 --output <this file>
+
+Enablement: run `claude auth login`, or set `consult.claudeAuth: "api-key"` in
+.codev/config.json to bill the API with the existing token.
+
+Per .codev/config.json, claude is the only configured model on this machine (no codex, no
+gemini/agy), so no substitute lane was available.
+
+## IMPORTANT: this file is a skip record, not a review
+
+It is written in the shape porch expects so the protocol advances, but it contains no
+findings and must not be read as approval. The text below is deliberate:
+
+No review was produced by any model. The change was reviewed by the implementing agent
+only; that review, including the negative-test evidence for each fix, is in
+codev/reviews/517-apps-auth-tests-windows.md.
+
+## Framework gap found while writing this file
+
+porch's verdict aggregation treats a missing consultation as a pass:
+
+  verdict.js  parseVerdict("")        -> 'REQUEST_CHANGES'   (safe)
+  verdict.js  allApprove([])          -> true                (unsafe)
+  next.js:452-457 findReviewFiles()   -> [] when the output file is absent
+  next.js:503     allApprove([])      -> true, so the pr gate opens with the message
+                                      "All reviewers approved!"
+
+Reproduced: with this file absent, `porch next 517` still returned gate_pending with
+"All reviewers approved!". So a consultation that never ran cannot block the gate — the
+opposite of the intent stated in verdict.js ("defaults to REQUEST_CHANGES to prevent
+proceeding with unverified code"). The model list being empty or a model being
+unavailable is enough to reach the gate with zero reviews.
+
+Reported to the architect; not fixed here (it is framework code, outside this issue).

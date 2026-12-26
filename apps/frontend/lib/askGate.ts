@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
-import { accessTokenNow } from '@/lib/api/auth-bridge';
+import { accessTokenNow, onSignedInChange } from '@/lib/api/auth-bridge';
 import { owesAgreement } from '@/lib/api/terms';
 import type { WireTermsAcceptance } from '@/lib/api/wire-schemas';
-import { jwtSub } from '@/lib/auth/jwt-sub';
+import { holderOf, jwtSub, type Holder } from '@/lib/auth/jwt-sub';
 import { holdAuthSheet, isAuthSheetOpen, openAuthSheet } from '@/lib/authSheet';
 
 /**
@@ -17,7 +17,9 @@ import { holdAuthSheet, isAuthSheetOpen, openAuthSheet } from '@/lib/authSheet';
  *
  * A question only ever goes from the account its wait ended with. That is read
  * from the token the next request would carry, not from a render, and compared
- * by the token's `sub`, which a refresh does not change.
+ * by the token's `sub`, which a refresh does not change. Who that was is handed
+ * over with the approval, in the same turn, and the requests that follow name
+ * them (#535): whoever is held later does not send it.
  */
 
 /** `failed`: nobody could be signed in to ask, so the screen says so. */
@@ -38,6 +40,13 @@ export interface Accounts {
 /** How long a question waits for an account's status before it goes anyway. */
 export const STATUS_WAIT_MS = 3_000;
 
+/** Told whom a question goes from, just before its "send". */
+type Approve = (holder: Holder) => void;
+
+/** Whoever the next request would go from. */
+const holderNow = () => holderOf(accessTokenNow());
+export const isStillHeld = (holder: Holder) => holder.is(accessTokenNow());
+
 type Phase = 'idle' | 'checking' | 'card' | 'agreeing';
 
 /** One waiting question. */
@@ -55,6 +64,7 @@ export interface Waiting extends Question {
   /** It may go, once the reader is back on the screen it was asked from. */
   due: boolean;
   timer?: ReturnType<typeof setTimeout>;
+  approve?: Approve;
   releaseSheet?: () => void;
   answer: (verdict: Verdict) => void;
 }
@@ -85,9 +95,9 @@ function held(): { account: string | null } | null {
 }
 
 /** The account signed in now; null with nobody, or when it cannot be read. */
-export const accountNow = (): string | null => held()?.account ?? null;
+const accountNow = (): string | null => held()?.account ?? null;
 
-export const isHeld = (account: string | null) => account !== null && held()?.account === account;
+const isHeld = (account: string | null) => account !== null && held()?.account === account;
 
 /** Whether whoever is signed in is still who the question waits for. */
 const unchanged = (w: Waiting) => (w.account === null ? held() === null : isHeld(w.account));
@@ -112,6 +122,7 @@ function finish(w: Waiting, asked: Verdict) {
   clearTimeout(w.timer);
   w.releaseSheet?.();
   waiting = null;
+  if (verdict === 'send') w.approve?.(holderNow());
   setPhase('idle');
   w.answer(verdict);
 }
@@ -169,11 +180,13 @@ async function look(w: Waiting, accounts: Accounts) {
 /**
  * Whether a question may go. For an account whose agreement is known the answer
  * is immediate, not a promise. A second question while one waits is not taken.
+ * `approve` is called with who it goes from, for a "send" only.
  */
-export function mayAsk(question: Question, accounts: Accounts): Verdict | Promise<Verdict> {
+export function mayAsk(question: Question, accounts: Accounts, approve?: Approve): Verdict | Promise<Verdict> {
   if (waiting) return 'keep';
   const now = held();
   if (now && answered && answered.account === now.account && !owesAgreement(answered.status)) {
+    approve?.(holderNow());
     return 'send';
   }
   return new Promise<Verdict>((resolve) => {
@@ -185,6 +198,7 @@ export function mayAsk(question: Question, accounts: Accounts): Verdict | Promis
       visitor: false,
       signingIn: false,
       due: false,
+      approve,
       answer: resolve,
     };
     waiting = w;
@@ -200,6 +214,14 @@ export function mayAsk(question: Question, accounts: Accounts): Verdict | Promis
 export function dropQuestion() {
   if (waiting) finish(waiting, 'keep');
 }
+
+// Only a log-out. Another session may be the one a question waits for: the guest
+// "I agree" makes, or "Log in" on the card. `lookAgain` tells those apart.
+// Synchronous and cheap, as every such listener must be: it may run inside a step
+// of the stored session. Never removed, which is harmless: it keeps nothing itself.
+onSignedInChange((change) => {
+  if (change === 'leaving') dropQuestion();
+});
 
 /**
  * A blocking screen takes the app's place (#530). Nothing asked before it comes
@@ -344,23 +366,27 @@ export function letThrough(w: Waiting | null = waiting) {
 }
 
 /** The conversation home has just made for a question it let through. */
-let opened: { conversation: string; question: string; account: string } | null = null;
+let opened: { conversation: string; question: string; holder: Holder } | null = null;
 
-/** Home made this conversation for a question that went through the gate there. */
-export function openedFor(conversation: string, question: string) {
-  const account = accountNow();
-  opened = account === null ? null : { conversation, question, account };
+/** Home made this conversation for a question that `holder` was let through with there. */
+export function openedFor(conversation: string, question: string, holder: Holder = holderNow()) {
+  opened = { conversation, question, holder };
 }
 
 /**
- * Whether the question in a conversation's address was let through by home, in
- * this visit. An address can be opened by hand, so the question alone says nothing.
+ * Who the question in a conversation's address was let through for by home, in
+ * this visit, if they are still held. Null for any other: an address can be opened
+ * by hand, so the question alone says nothing.
  */
-export const wasOpenedFor = (conversation: string, question: string | undefined): boolean =>
+export const openedBy = (conversation: string, question: string | undefined): Holder | null =>
   opened !== null &&
   opened.conversation === conversation &&
   opened.question === question &&
-  isHeld(opened.account);
+  isStillHeld(opened.holder)
+    ? opened.holder
+    : null;
+export const wasOpenedFor = (conversation: string, question: string | undefined): boolean =>
+  openedBy(conversation, question) !== null;
 
 /** The conversation is on screen. Its mark counts once, and no other is touched. */
 export function takeOpened(conversation: string) {

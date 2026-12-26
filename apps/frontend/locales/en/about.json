@@ -53,6 +53,6 @@
   "sectionWho": "Who builds it",
   "termsDescription": "The terms on which Ansari, an AI assistant for learning about Islam, is offered.",
   "termsPageTitle": "Terms of Service · Ansari",
-  "touch": "Corrections, mistakes and suggestions go to <0>{{email}}</0>, which is read daily. The long version of all of this, including everything Ansari can do and the full results behind the testing, is at <1>docs.ansari.chat</1>.",
+  "touch": "Corrections, mistakes and suggestions go to <0>{{email}}</0>, which is read daily. The long version of all of this, including everything Ansari can do and the full results behind the testing, is at <1>{{docs}}</1>.",
   "whatIs": "Ansari answers questions about Islam. Ask it about a verse, a hadith, a du'a for a particular moment, or a point of fiqh, and it replies from the Qur'an and the Sunnah and cites what it used, so you can open the original text and read it yourself. The name means “helper” in Arabic."
 }

@@ -67,6 +67,11 @@ jobs:
       - name: Build
         run: pnpm exec turbo run build --filter ansari-api...
 
+      # As apps/api/Dockerfile does after its build (#469): fails when a server
+      # file has no source map or would not carry its map's debug id. No upload.
+      - name: Check the source maps
+        run: node apps/api/scripts/source-maps.mjs prepare apps/api/.next
+
       # The committed dummy env (apps/api/.env.ci) is the single no-secrets env
       # source — every value is deliberately fake. No repository secrets are
       # used anywhere in this workflow.

@@ -13,3 +13,12 @@ export function isSharePath(path: string): boolean {
   return path.startsWith('/share/');
 }
 
+/**
+ * The page of one conversation, shared (`/share/<id>`) or the reader's own
+ * (`/chat/<id>`), and nothing below it. These are the addresses the web keeps
+ * under the maintenance screen (#419), so a renamed route has to change here.
+ */
+export function isConversationPath(path: string): boolean {
+  return /^\/(share|chat)\/[^/]+\/?$/.test(path);
+}
+

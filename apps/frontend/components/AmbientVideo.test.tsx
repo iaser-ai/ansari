@@ -88,6 +88,49 @@ class FakePlayer {
   }
 }
 
+/**
+ * A player over a real `<video>`, as on the web: it drops the promise that the
+ * element's `play()` gives. Playback never begins by itself, as on a slow
+ * device, so a pause rejects that promise.
+ */
+class ElementPlayer extends FakePlayer {
+  readonly calls: string[] = [];
+  /** Promises rejected with nobody listening: the browser reports these. */
+  unhandled = 0;
+  readonly element = document.createElement('video');
+
+  constructor() {
+    super();
+    let reject: (() => void) | null = null;
+    this.element.play = () => {
+      this.calls.push('play');
+      super.play();
+      let handled = false;
+      reject = () => {
+        if (!handled) this.unhandled += 1;
+      };
+      return {
+        catch: () => {
+          handled = true;
+          return Promise.resolve();
+        },
+      } as unknown as Promise<void>;
+    };
+    this.element.pause = () => {
+      this.calls.push('pause');
+      reject?.();
+      reject = null;
+      super.pause();
+    };
+  }
+  override play() {
+    void this.element.play();
+  }
+  override pause() {
+    this.element.pause();
+  }
+}
+
 let player: FakePlayer;
 let reducedMotion = false;
 /** The props of every animated view rendered, in order. */
@@ -101,7 +144,13 @@ vi.mock('expo-video', () => ({
     });
     return p;
   },
-  VideoView: () => null,
+  VideoView: () => (
+    <div
+      ref={(host) => {
+        if (host && player instanceof ElementPlayer) host.append(player.element);
+      }}
+    />
+  ),
 }));
 vi.mock('expo', () => ({
   useEvent: (p: FakePlayer, name: string, initial: object) => {
@@ -338,6 +387,49 @@ describe('AmbientVideo — arrival (issue #254)', () => {
     expect(layerOpacity(container)).toBe(0);
     await advance(UNTIL_READY);
     expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+  });
+});
+
+describe('AmbientVideo — a play that is cut short (issue #546)', () => {
+  it('is not left unhandled when the clip is rewound before playback began', async () => {
+    const slow = new ElementPlayer();
+    player = slow;
+    const { container } = render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY - 10);
+    // The warm-up was cut short, which rejects its promise, and the rejection
+    // was handled.
+    expect(slow.calls).toEqual(['play', 'pause']);
+    expect(slow.unhandled).toBe(0);
+
+    // And the clip arrives as it always did.
+    expect(layerOpacity(container)).toBe(0);
+    await advance(10);
+    expect(slow.calls).toEqual(['play', 'pause', 'play']);
+    expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+    expect(videoOpacity(container)).toBe(1);
+  });
+
+  it('is not left unhandled by the watchdog, a tap or a dismissal either', async () => {
+    const slow = new ElementPlayer();
+    player = slow;
+    const { rerender } = render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY);
+
+    // The system stops the clip; the watchdog starts it again.
+    await act(async () => slow.pause());
+    await advance(260);
+    expect(slow.calls.slice(3)).toEqual(['pause', 'play']);
+    // Stopped again, and a tap comes first.
+    await act(async () => slow.pause());
+    await act(async () => {
+      document.dispatchEvent(new Event('pointerdown'));
+    });
+    expect(slow.calls.slice(5)).toEqual(['pause', 'play']);
+
+    rerender(<AmbientVideo dismissed />);
+    await advance(10);
+    expect(slow.calls.at(-1)).toBe('pause');
+    expect(slow.unhandled).toBe(0);
   });
 });
 
