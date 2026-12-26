@@ -442,9 +442,9 @@ const styles = StyleSheet.create({
     paddingStart: 17,
     paddingEnd: 9,
     ...rounded(RADIUS.lg),
+    // Nothing in the card reaches its corners, and a clip here would cut the
+    // marks Arabic draws past its line at the largest text sizes (#576).
     borderWidth: StyleSheet.hairlineWidth,
-    // Keeps anything the card holds inside its own corners.
-    overflow: 'hidden',
   },
   copy: {
     flex: 1,

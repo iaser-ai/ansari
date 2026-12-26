@@ -30,6 +30,21 @@ import {
  * places there with nothing to press above a text make room themselves
  * (`TermsStep`, `BlockingScreen`).
  *
+ * What this rests on, which no test here can see. Look at Arabic on iOS after
+ * an upgrade of React Native:
+ *
+ * - The blank line above a text with a link is a paragraph of its own, ended by
+ *   its newline. That is what keeps its line height from setting the text's.
+ * - iOS scales a line height with the text, so the blank line stays as tall as
+ *   the negative margin that takes it back.
+ *
+ * What to know when using it, on iOS:
+ *
+ * - A view with `overflow: 'hidden'` close around a text cuts the marks again.
+ *   Leave its overflow visible at rest, or give it room as `SwipeToReveal` does.
+ * - `onLayout` on a text reports the box with its room.
+ * - A `hitSlop` given to a text with room is replaced.
+ *
  * A row aligned by `baseline` needs texts of one size: Yoga takes the padding
  * for part of the text, and the room differs with the size.
  */
@@ -130,38 +145,54 @@ export function arabicRoom(style: StyleProp<TextStyle>, scale: number, link = fa
 
 type RoomProps = Pick<TextProps, 'style' | 'children' | 'maxFontSizeMultiplier' | 'allowFontScaling'>;
 
-function useRoom({ style, children, maxFontSizeMultiplier, allowFontScaling }: RoomProps): Room {
+/** Room is a length, which the system does not scale with the text. */
+function useTextScale({ maxFontSizeMultiplier, allowFontScaling }: Omit<RoomProps, 'children'>): number {
   const { fontScale } = useWindowDimensions();
-  if (!I18nManager.isRTL && !mayHoldArabic(children)) return NONE;
-  // Room is a length, which the system does not scale with the text.
-  const scale = allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || Infinity);
-  if (!mayHoldLink(children)) return arabicRoom(style, scale);
-  // Only where there is Arabic to see: a blank line is not for a text that may have none.
-  return I18nManager.isRTL || showsArabic(children) ? arabicRoom(style, scale, true) : NONE;
+  return allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || Infinity);
+}
+
+function usePlainRoom(props: RoomProps & { children: string }): Omit<Room, 'lead'> {
+  const scale = useTextScale(props);
+  return I18nManager.isRTL || mayHoldArabic(props.children) ? arabicRoom(props.style, scale) : NONE;
 }
 
 /**
  * The room as props, for a text that cannot be this `Text` (Reanimated's
- * `Animated.Text`): spread them, then give `style={[own, room.style]}`.
+ * `Animated.Text`): spread them, then give `style={[own, room.style]}`. For a
+ * plain string only: a text that holds a link needs a line that props cannot
+ * give, so it has to be a `Text`.
  */
-export const useArabicRoom: (props: RoomProps) => Room = CLIPS ? useRoom : () => NONE;
+export const useArabicRoom: typeof usePlainRoom = CLIPS ? usePlainRoom : () => NONE;
 
-/** Whether this is inside another text: a run of its paragraph, with no box of its own to make room in. */
+/**
+ * Whether this is inside another text: a run of its paragraph, with no box of
+ * its own to make room in. It follows the React tree and not the native boxes,
+ * so a text in a view inside a text (a citation chip's figure) gets no room.
+ */
 const InsideText = React.createContext(false);
 
-function RoomyText(props: React.ComponentProps<typeof NativeText>) {
-  const inside = React.useContext(InsideText);
-  const { lead, ...room } = useRoom(props);
-  if (inside) return <NativeText {...props} />;
+type NativeTextProps = React.ComponentProps<typeof NativeText>;
+
+function RoomyText(props: NativeTextProps) {
+  return React.useContext(InsideText) ? <NativeText {...props} /> : <Paragraph {...props} />;
+}
+
+function Paragraph(props: NativeTextProps) {
+  const { style, children, numberOfLines } = props;
+  const scale = useTextScale(props);
+  const link = mayHoldLink(children);
+  // A blank line is only for a text whose Arabic can be seen, not for one that may have some.
+  const arabic = I18nManager.isRTL || (link ? showsArabic(children) : mayHoldArabic(children));
+  const { lead, ...room } = arabic ? arabicRoom(style, scale, link) : NONE;
   return (
     <NativeText
       {...props}
       {...room}
-      numberOfLines={lead && props.numberOfLines ? props.numberOfLines + 1 : props.numberOfLines}
-      style={room.style ? [props.style, room.style] : props.style}
+      numberOfLines={lead && numberOfLines ? numberOfLines + 1 : numberOfLines}
+      style={room.style ? [style, room.style] : style}
     >
       {lead ? <NativeText style={{ fontSize: 1, lineHeight: lead }}>{'\n'}</NativeText> : null}
-      <InsideText.Provider value>{props.children}</InsideText.Provider>
+      <InsideText.Provider value>{children}</InsideText.Provider>
     </NativeText>
   );
 }

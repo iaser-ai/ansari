@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -58,6 +58,7 @@ export function SwipeToReveal({
   children: React.ReactNode;
 }) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   /**
    * How far the row has been carried toward the start, in points: negative
    * is toward the start (leftwards in LTR, rightwards in RTL, #499). The
@@ -148,8 +149,16 @@ export function SwipeToReveal({
 
   if (!enabled) return <>{children}</>;
 
+  // The clip is for the sides only. On iOS it would also cut the marks Arabic
+  // draws past the row's line (`components/Text.tsx`), so it stands this much
+  // taller, takes the space back, and takes no touch there itself.
+  const past = Platform.OS === 'ios' ? Math.ceil(16 * fontScale) : 0;
+
   return (
-    <View style={styles.clip}>
+    <View
+      style={[styles.clip, past > 0 && { paddingVertical: past, marginVertical: -past }]}
+      pointerEvents="box-none"
+    >
       <GestureDetector gesture={pan}>
         <Animated.View style={rowStyle}>
           {children}

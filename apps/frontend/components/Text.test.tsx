@@ -95,6 +95,22 @@ describe('Text on iOS', () => {
     expect(native.drawn.map((props) => props.children)).toContain('\n');
   });
 
+  it('the hook for an animated text gives padding and never the line a link needs', async () => {
+    const { useArabicRoom } = await load();
+    let room: object = {};
+    const Probe = () => {
+      room = useArabicRoom({ style: { fontSize: 20 }, children: 'أمر' });
+      return null;
+    };
+    render(<Probe />);
+    expect(room).toEqual({
+      style: { paddingTop: 22, paddingBottom: 11, marginTop: -22, marginBottom: -11 },
+      hitSlop: { top: -22, bottom: -11 },
+    });
+    // @ts-expect-error only a plain string: a text with a link has to be a `Text`.
+    void (() => useArabicRoom({ children: <b>أمر</b> }));
+  });
+
   it('leaves a text inside a text alone, and keeps the lines a text is limited to', async () => {
     const { Text } = await load();
     render(<Text numberOfLines={2}>أمر <Text style={{ fontSize: 9 }}>إلى <Text onPress={() => {}}>أ</Text></Text></Text>);

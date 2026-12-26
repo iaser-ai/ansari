@@ -56,3 +56,17 @@
   limits, none live today: an `Animated.Text` that holds a link gets no room above, and a wrapper with
   `overflow: 'hidden'` sized to a text cuts the marks again, as the home disclaimer's did.
 - Waiting at the `pr` gate for the owner's approval.
+
+## The architect's review, 2026-12-26
+
+- **Changed:** the hook for `Animated.Text` takes a plain string and can no longer return the link form; a run
+  inside a text returns before any work; the blocking screen's own padding is off on iOS; `Text.tsx` names what
+  it rests on. A test lists the files that both clip and draw a text.
+- **Clips looked at:** the notice card (its clip is gone, nothing reaches the corners), the sources' fold (clips
+  only while folded, at the next row's ring), the drawer's rows (`SwipeToReveal`, taller by the room), the home
+  screen, the drawer, the error screen's details.
+- **Taps on the final code**, Arabic, default and largest size, each at the edge nearest its neighbour: terms and
+  privacy links, "I agree", both password pages' buttons and links, three source numbers. All landed. The
+  drawer's rows and swipe at the default size only.
+- **English before and after:** ten screens and a notice, the same but for an Arabic name, now whole.
+- **Found, there before:** at the largest text size a source number's disc is empty (fixed 17 points, scaled figure).

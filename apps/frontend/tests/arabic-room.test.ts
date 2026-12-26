@@ -125,6 +125,25 @@ describe('Arabic on iOS', () => {
     expect(strays("import { TextInput, type TextStyle } from 'react-native'; import { Text } from '@/components/Text';")).toEqual([]);
   });
 
+  /**
+   * A clip close around a text cuts what its room lets out. These files clip and
+   * draw texts, and were looked at on iOS (#576). Look at a new one there, with
+   * Arabic at the largest text size, before adding it.
+   */
+  it('no file clips and draws a text but the ones looked at', () => {
+    const both = (source: string) => /overflow:[^,\n]*'hidden'/.test(source) && /<(?:Animated\.)?Text\b/.test(source);
+    expect(files.filter((file) => both(readFileSync(join(ROOT, file), 'utf8'))).sort()).toEqual([
+      'app/index.tsx',
+      'components/ErrorFallback.tsx',
+      'components/FootnoteGroup.tsx',
+      'components/Sidebar.tsx',
+      'components/SwipeToReveal.tsx',
+    ]);
+    expect(both("<Text>a</Text> const s = { overflow: 'hidden' }")).toBe(true);
+    expect(both("<TextInput /> const s = { overflow: 'hidden' }")).toBe(false);
+    expect(both("<Text>a</Text> const s = { overflow: 'visible' }")).toBe(false);
+  });
+
   const lines = files.flatMap((file) => ratios(readFileSync(join(ROOT, file), 'utf8')));
 
   it.each(FACES)('%s is whole at every line height the app sets', (...face) => {

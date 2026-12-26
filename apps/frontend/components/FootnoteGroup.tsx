@@ -75,11 +75,13 @@ export function FootnoteGroup({
       </Text>
       <View
         style={[
-          styles.clip,
+          // Clipped only while it holds a fold, and then at the ring of the
+          // first hidden row and not at the last shown one: the marks Arabic
+          // draws under a line can reach out of a pill (#576).
           foldTop !== null
-            ? { height: foldTop - PILL_GAP }
+            ? { overflow: 'hidden', height: foldTop - 1, marginBottom: 1 - PILL_GAP }
             : !measured && !expanded
-              ? { maxHeight: UNMEASURED_FOLD }
+              ? { overflow: 'hidden', maxHeight: UNMEASURED_FOLD }
               : null,
         ]}
       >
@@ -268,11 +270,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.displayMedium,
     textTransform: 'uppercase',
     letterSpacing: 1,
-  },
-  // Holds the fold. The pills' own rings sit inside their boxes, so a
-  // clip at the top of a row cuts nothing that is still showing.
-  clip: {
-    overflow: 'hidden',
   },
   // Pills flow side by side and wrap; a long one takes a row to itself.
   row: {
