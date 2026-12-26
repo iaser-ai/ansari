@@ -14,26 +14,26 @@ plan_phases:
     status: complete
   - id: native_scrub
     title: Native scrub in Swift and Kotlin, held equal to the JavaScript one
-    status: in_progress
+    status: complete
   - id: uploads
     title: Source maps, symbols and the upload token
-    status: pending
+    status: in_progress
   - id: phone_proof
     title: Proof on Simulator and emulator, and documents
     status: pending
-current_plan_phase: native_scrub
+current_plan_phase: uploads
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T02:04:54.662Z'
-phase_since: '2026-12-26T01:46:39.183Z'
+updated_at: '2026-12-26T02:05:00.228Z'
+phase_since: '2026-12-26T02:05:00.228Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -44,3 +44,5 @@ context_refreshes:
   - boundary: plan-phase:native_scrub
     offered_at: '2026-12-26T01:46:39.133Z'
     acknowledged_at: '2026-12-26T01:47:34.252Z'
+  - boundary: plan-phase:uploads
+    offered_at: '2026-12-26T02:05:00.180Z'
