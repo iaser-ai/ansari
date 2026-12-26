@@ -26,7 +26,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-26T11:38:46.039Z'
+updated_at: '2026-12-26T11:40:30.060Z'
 phase_since: '2026-12-26T11:32:49.221Z'
 context_refreshes:
   - boundary: plan-phase:desktop_flows
@@ -41,3 +41,8 @@ context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-26T11:32:49.171Z'
     acknowledged_at: '2026-12-26T11:38:45.991Z'
+pr_history:
+  - phase: review
+    pr_number: 584
+    branch: builder/aspir-263
+    created_at: '2026-12-26T11:40:30.013Z'
