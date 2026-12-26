@@ -39,3 +39,10 @@
 - The specification is amended to match the plan, with a dated note at each place: no undo, sessions ended before the mark, the long windows, the start-up check.
 - For the pull request: the start-up refusal is shown in a production-shaped run, and its output goes there. By the record the host retries a failed start three times and then stops, so the refusal also goes to Sentry before the exit. The owner confirms the policy on the dashboard.
 - Read on the host: the sign-in service has no health check and 10 restart retries, in staging and production. The repository records a check and 3. Without the check, a deployment that refuses to start may already have replaced the working one, so the status command before the switch matters more. The owner decides about the check.
+- Does the host check a service only while it starts? No, also afterwards. Read on 2026-12-27 at https://docs.railway.com/deployments/healthchecks:
+  > "Railway keeps running the healthcheck after the deployment is live."
+  > "Railway keeps checking each replica after the deployment goes live. A replica that repeatedly fails is marked Unresponsive."
+  > "An unresponsive replica is restarted according to your restart policy."
+
+  And at https://docs.railway.com/deployments/restart-policy: "The restart policy also applies to replicas that stop responding to continuous healthchecks." The page does not say how many failures make "repeatedly", nor in so many words that these restarts count towards the 10. So the cost of a check on `/health`, which fails with the database, is real but its size is not known.
+- The spec's section 7 is corrected: the host does not keep the previous deployment for a service without a health check.
