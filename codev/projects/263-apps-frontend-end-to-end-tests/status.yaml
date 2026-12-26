@@ -19,6 +19,9 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-26T22:40:26.852Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 584
   verify-approval:
     status: pending
 iteration: 1
@@ -26,7 +29,7 @@ build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-26T22:22:07.745Z'
+updated_at: '2026-12-26T22:40:26.901Z'
 phase_since: '2026-12-26T11:32:49.221Z'
 context_refreshes:
   - boundary: plan-phase:desktop_flows
@@ -46,3 +49,4 @@ pr_history:
     pr_number: 584
     branch: builder/aspir-263
     created_at: '2026-12-26T11:40:30.013Z'
+pr_ready_for_human: true
