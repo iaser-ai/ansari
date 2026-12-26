@@ -1,0 +1,35 @@
+# bugfix-576: Arabic text clipped on iOS where the line height is tight
+
+## Investigate, 2026-12-26
+
+- **Reproduced** on an iOS Simulator (iPhone 17e, iOS 27.3), with each text style drawn as shipped beside
+  the same text with ample padding.
+- **Cause.** React Native on iOS draws a text into a layer the size of its own box. A line height below the
+  face's own (Noto Naskh needs 1.70 of the font size, Noto Sans 2.11; ours are 1.2 to 1.5) moves the
+  letters up past the top of that box, and what is outside is not drawn. Only the first and last lines
+  lose anything: lines inside one text do not cut each other.
+- **Wider than the issue.** The bottom is cut too, where the style's face has no Arabic and iOS falls back
+  to a system one: Arabic titles and answers in the English interface lose a kasra under a descender
+  today. Styles with no line height lose stacked marks as well.
+- **The terms card's 8 points do not grow with the text size**, so they are too few at the large sizes.
+- **Plan.** One `Text` for the app that gives the room on iOS, scaled with the text, in place of a fix per
+  style. Android and the web keep React Native's own `Text`.
+
+## Fix, 2026-12-26
+
+- **`components/Text.tsx` is the app's `Text`**, and a scan in `tests/arabic-room.test.ts` refuses React
+  Native's own anywhere else. On iOS it adds 1.1 of the font size above and 0.55 below as padding, takes it
+  back as margin, scales it with the text size, and shrinks the touch area by the same amount.
+- **The disclaimer under the home composer had a second clip**: its wrapper cut it to its height at rest. It
+  now cuts only while it collapses.
+- **Android clips too.** I read React Native's source as saying it does not, took out the terms card's own
+  padding, and the emulator showed "أمر" without its hamza. The padding is back in the card and the blocking
+  screen, so Android is as it was. The general fix cannot go there: Android's text views take every touch
+  in their box, and one link's room would take the taps of the link above. Reported to the architect.
+- **Checked** on an iOS Simulator at the default and the largest text size, Arabic and English, before and
+  after; English differs only where an Arabic mark that was cut is now whole. Android and the web compared
+  pixel by pixel. No real iPhone.
+- **Found, not fixed:** at the largest text size the drawer's fixed-height rows cut "Ask Ansari" and overlap,
+  in English as well.
+- For whoever tests against a mock: `expo start` puts `.env.local` over the shell's variables in a development
+  bundle, and `EXPO_NO_DOTENV` does not stop it. Check the addresses in the bundle first.
