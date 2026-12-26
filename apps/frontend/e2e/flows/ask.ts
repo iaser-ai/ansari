@@ -3,6 +3,8 @@ import type { Answer } from '../servers/backend';
 import type { App } from '../test';
 
 export const FINISHED = 'the answer is finished';
+export const AS_ASKED = 'the question arrives as it was written';
+export const AGREED = 'the agreement is recorded';
 export const CITED = 'the answer carries its citation';
 
 /** The composer on screen. The ask stays mounted under a thread, with one of its own. */
@@ -34,11 +36,14 @@ export async function ask(app: App, end = (answer: Answer) => answer.finish(REPL
   await page.getByTestId('terms-not-now').click();
   await app.check('the card goes', page.getByTestId('terms-card')).toHaveCount(0);
   await app.check('"Not now" keeps the question', composer(app)).toHaveValue(QUESTION);
-  await app.poll('"Not now" makes no account', () => backend.routes()).toEqual([]);
 
   await page.getByTestId('chat-send').filter({ visible: true }).click();
+  await app.check('sending again brings the card again', page.getByTestId('terms-agree')).toBeVisible();
+  await app.poll('"Not now" makes no account', () => backend.routes()).toEqual([]);
   await page.getByTestId('terms-agree').click();
   const answer = await nextAnswer(app, 0);
+  await app.poll(AS_ASKED, () => answer.question).toBe(QUESTION);
+  await app.poll(AGREED, () => answer.account.agreed).toBe(true);
   answer.search('prayer');
   answer.say(FIRST_WORDS);
   await app.check('the first words show while the answer is still being written', page.getByText(FIRST_WORDS)).toBeVisible();

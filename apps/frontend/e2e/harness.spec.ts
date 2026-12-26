@@ -38,10 +38,26 @@ test('a request to anywhere else is blocked, and noted', async ({ app }) => {
   app.unseen.outside.length = 0;
 });
 
+test('a web socket is blocked, and noted', async ({ app }) => {
+  await app.page.goto('/');
+  await app.page.evaluate(
+    () => new Promise((resolve) => new WebSocket('wss://api-staging.askansari.ai/socket').addEventListener('close', resolve)),
+  );
+  expect(noneUnseen(app).outside).toEqual(['wss://api-staging.askansari.ai/socket']);
+  app.unseen.outside.length = 0;
+});
+
 test('a request the mock does not know is a 501, and noted', async ({ app }) => {
   await app.page.goto('/');
   expect(await from(app, `${AUTH}/api/auth/not-mocked`)).toBe(501);
   expect(noneUnseen(app).unmocked).toEqual(['auth: GET /api/auth/not-mocked']);
+  app.backend.unexpected.length = 0;
+});
+
+test('a request the mock breaks on is a 500, and noted', async ({ app }) => {
+  await app.page.goto('/');
+  expect(await from(app, `${AUTH}/api/auth/sign-in/email`, { method: 'POST', body: 'not JSON' })).toBe(500);
+  expect(noneUnseen(app).unmocked).toEqual([expect.stringContaining('auth: POST /api/auth/sign-in/email: SyntaxError')]);
   app.backend.unexpected.length = 0;
 });
 

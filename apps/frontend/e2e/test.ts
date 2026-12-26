@@ -11,7 +11,7 @@ const AT_THE_FAULT = 3_000;
 
 /** What went wrong in a test without anything on the page showing it. */
 interface Unseen {
-  /** Requests to anywhere but this suite's own servers. They are blocked. */
+  /** Requests to anywhere but this suite's own servers, and every web socket: the app has none. They are blocked. */
   outside: string[];
   pageErrors: string[];
 }
@@ -107,6 +107,14 @@ export const test = base.extend<{ app: App }, { servers: Servers }>({
       (route) => {
         unseen.outside.push(route.request().url());
         return route.abort();
+      },
+    );
+    // Web sockets do not go through `route`.
+    await context.routeWebSocket(
+      () => true,
+      (socket) => {
+        unseen.outside.push(socket.url());
+        return socket.close();
       },
     );
     page.on('pageerror', (error) => unseen.pageErrors.push(error.message));

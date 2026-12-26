@@ -57,6 +57,8 @@ export interface Faults {
   signIn?: 'refuse-all' | 'refuse-new';
   thread?: 'fail';
   documents?: 'none';
+  /** An agreement is answered as one, and not kept. */
+  terms?: 'forgotten';
 }
 
 /** An answer being streamed. The test decides what is sent and when. */
@@ -226,8 +228,8 @@ export class Backend {
           return [200, terms()];
         case 'POST /api/v2/terms/acceptance':
           if (body.version !== EFFECTIVE_DATE) return [409, { detail: 'Not the current version' }];
-          account.agreed = true;
-          return [200, terms()];
+          account.agreed = this.faults.terms !== 'forgotten';
+          return [200, { ...terms(), accepted: true, accepted_at: now() }];
         case 'GET /api/v2/threads':
           return [200, account.threads.map(summary)];
         case 'POST /api/v2/threads':
@@ -239,7 +241,11 @@ export class Backend {
       const thread = account.threads.find((one) => one.id === id);
       if (!thread) return [404, { detail: 'Thread not found' }];
       if (wanted === 'POST /chat') {
-        const question = String(body.message);
+        const question = body.message;
+        if (typeof question !== 'string' || question === '') {
+          this.unexpected.push(`${route} with no question`);
+          return [400, { detail: 'message is required' }];
+        }
         this.addMessage(thread, 'user', question);
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
         // Sent now, so the app has its response before the first word.
@@ -286,12 +292,19 @@ export class Backend {
       response.writeHead(204).end();
       return;
     }
-    let text = '';
-    for await (const chunk of request.setEncoding('utf8')) text += chunk;
     const route = `${request.method} ${new URL(request.url ?? '/', 'http://mock').pathname}`;
     const account = holders.get(bearer(request) ?? '') ?? null;
-    this.asked.push({ service, route, account });
-    const result = answer(route, account, text ? (JSON.parse(text) as Record<string, unknown>) : {});
+    let result: ReturnType<typeof answer>;
+    try {
+      let text = '';
+      for await (const chunk of request.setEncoding('utf8')) text += chunk;
+      this.asked.push({ service, route, account });
+      result = answer(route, account, text ? (JSON.parse(text) as Record<string, unknown>) : {});
+    } catch (error) {
+      // A red test, not a dead process.
+      this.unexpected.push(`${service}: ${route}: ${String(error)}`);
+      result = [500, { detail: 'The mock failed' }];
+    }
     if (result === 'answered') return;
     if (result === null) this.unexpected.push(`${service}: ${route}`);
     const [status, body] = result ?? [501, { detail: 'The mock has no answer for this' }];

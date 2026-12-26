@@ -18,6 +18,15 @@ const TYPES: Record<string, string> = {
   '.webm': 'video/webm',
 };
 
+/** An address with a broken escape is no file's name, and is left as it is. */
+function decoded(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
 /**
  * The exported site: its files, and `index.html` for every other address. It
  * stands in for the image's Caddy, whose own rules (`/auth/apple`, the header on
@@ -39,8 +48,9 @@ export class Site {
       response.writeHead(404).end();
       return;
     }
-    const asked = path.join(this.dir, path.normalize(decodeURIComponent(pathname)));
-    const file = existsSync(asked) && statSync(asked).isFile() ? asked : path.join(this.dir, 'index.html');
+    const asked = path.join(this.dir, decoded(pathname));
+    const ours = asked.startsWith(this.dir + path.sep) && existsSync(asked) && statSync(asked).isFile();
+    const file = ours ? asked : path.join(this.dir, 'index.html');
     const content = readFileSync(file);
     response.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
     response.setHeader('accept-ranges', 'bytes');
