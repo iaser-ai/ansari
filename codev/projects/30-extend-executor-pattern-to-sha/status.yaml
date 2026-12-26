@@ -1,7 +1,7 @@
 id: '30'
 title: extend-executor-pattern-to-sha
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T06:01:19.939Z'
-updated_at: '2026-12-26T21:04:40.788Z'
-phase_since: '2026-12-25T06:11:30.743Z'
+updated_at: '2026-12-26T21:04:41.851Z'
+phase_since: '2026-12-26T21:04:41.851Z'
 pr_history:
   - phase: pr
     pr_number: 561
