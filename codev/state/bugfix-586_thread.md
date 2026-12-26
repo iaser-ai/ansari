@@ -42,3 +42,8 @@ report "ResizeObserver loop completed with undelivered notifications" on the pag
 is scaled down. The unfixed page had none. Only the clip and the tint, which change no size, are now applied
 before the paint; width and height follow in a plain update, as they did before this fix. No such error in
 any of the nine configurations, all run again on the final build.
+
+**Second review round, on the changed code.** gemini, codex and claude APPROVE. From claude's notes, at the
+architect's word: the flush before the paint now runs only when the clip or the tint really changed, so a
+callback that brings only a width goes through a plain update. Three configurations looked at again after
+that: the swap is clean and the page reports no error.
