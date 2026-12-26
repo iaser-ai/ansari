@@ -30,3 +30,15 @@ stand-in's, so the button gets up to 2 px lower in height. Neither can be hidden
 
 **A trap.** A `requestAnimationFrame` logger reads the page before `ResizeObserver` callbacks run in the
 same frame, so it logs the clip one frame late. Judge by painted frames.
+
+**PR #587, review.** codex APPROVE. gemini and claude REQUEST_CHANGES, both for what the architect's own
+review found: any excess of the host over the iframe counted as a second button, so a pixel or two of
+spacing or zoom rounding would have cut the final button away for good. Now it counts only from half the
+iframe's height; a doubtful case cuts nothing. (claude also saw failing tests: it read the tree while the
+old rule was put back on purpose, to prove the new cases fail on it.)
+
+**A second one, from claude's note.** Changing the frame's height inside the `ResizeObserver` made Chrome
+report "ResizeObserver loop completed with undelivered notifications" on the page at 320 px, where the label
+is scaled down. The unfixed page had none. Only the clip and the tint, which change no size, are now applied
+before the paint; width and height follow in a plain update, as they did before this fix. No such error in
+any of the nine configurations, all run again on the final build.
