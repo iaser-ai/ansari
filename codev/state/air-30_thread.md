@@ -57,3 +57,7 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
 - Re-runs after that change, on a quieter machine: handler median 1.39 and 1.48 ms with documents, 0.40 and
   0.45 ms without, on PostgreSQL 18; 1.42 against 0.39 ms on pglite. The difference is about +1.0 ms, so the
   honest summary of all runs is +1.0 to +1.1 ms on PostgreSQL: at the "sub-millisecond" line, not clearly past it.
+
+## Merged develop (2026-12-27)
+- 253 commits behind; merged with no conflicts. Nothing there changes the share API, `shares.ts` or a migration.
+- Rechecked on the merge: `apps/api` build, typecheck and lint pass; tests 2319 passed, 3 skipped, 0 failed, Postgres tests on.
