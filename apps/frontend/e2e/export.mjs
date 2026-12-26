@@ -1,6 +1,7 @@
 /**
- * Exports the web app for the end-to-end suite: the same `expo export` as
- * `build:web` and the web image, with the suite's own addresses baked in.
+ * Exports the web app for the end-to-end suite: the `expo export` of `build:web`,
+ * with the suite's own addresses baked in. The web image's differs in one flag: it
+ * adds `--source-maps external`, which writes maps beside the same bundle.
  *
  * It builds the environment itself, because a shell assignment can set a variable
  * but not remove one. A developer's own ids, error reporting or addresses must not

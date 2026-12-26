@@ -12,8 +12,8 @@ test('fault: a question that is changed on its way is seen', async ({ app }) => 
   await app.stopsAt(AS_ASKED, ask);
 });
 
-test('fault: an agreement that is not recorded is seen', ({ app }) => {
-  app.backend.faults.terms = 'forgotten';
+test('fault: an agreement recorded only after the question is seen', ({ app }) => {
+  app.backend.faults.terms = 'late';
   return app.stopsAt(AGREED, ask);
 });
 

@@ -4,7 +4,7 @@ import type { App } from '../test';
 
 export const FINISHED = 'the answer is finished';
 export const AS_ASKED = 'the question arrives as it was written';
-export const AGREED = 'the agreement is recorded';
+export const AGREED = 'the agreement was recorded before the question arrived';
 export const CITED = 'the answer carries its citation';
 
 /** The composer on screen. The ask stays mounted under a thread, with one of its own. */
@@ -43,7 +43,7 @@ export async function ask(app: App, end = (answer: Answer) => answer.finish(REPL
   await page.getByTestId('terms-agree').click();
   const answer = await nextAnswer(app, 0);
   await app.poll(AS_ASKED, () => answer.question).toBe(QUESTION);
-  await app.poll(AGREED, () => answer.account.agreed).toBe(true);
+  await app.poll(AGREED, () => answer.agreed).toBe(true);
   answer.search('prayer');
   answer.say(FIRST_WORDS);
   await app.check('the first words show while the answer is still being written', page.getByText(FIRST_WORDS)).toBeVisible();

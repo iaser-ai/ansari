@@ -140,7 +140,12 @@ does not repeat a pass until something changes; `--force` makes it. With the
 export in place, run one file from this directory with
 `pnpm exec playwright test ask`; after a change to the app, export again first
 (`node e2e/export.mjs`). `pnpm exec playwright show-report` opens the last report.
-Ports 4730 to 4732 must be free.
+Ports 4730 to 4732 must be free. The servers listen on 127.0.0.1 and the pages
+use `localhost`, which the app needs for a secure context.
+
+Playwright's version is exact, the one `apps/mcp` uses. After changing it, run
+`pnpm exec playwright test harness` first: `App.stopsAt`, which every fault test
+goes through, reads the first line of Playwright's error text.
 
 - **Nothing leaves the machine.** A request to any other address is blocked and
   fails the test. So does a request the mock does not know, one it refuses that
@@ -160,6 +165,8 @@ What a pass does not show:
 - **The real API.** The mock (`e2e/servers/backend.ts`) is written by hand and can
   drift from `apps/api` and `apps/auth`. When an endpoint the app uses changes,
   change it there too.
+- **Error reporting.** The export has no `EXPO_PUBLIC_*` value but its two
+  addresses, so the Sentry client never loads and its global handlers never run.
 - **iOS and Android builds.**
 
 ### Uniwind: installed, not wired, unused

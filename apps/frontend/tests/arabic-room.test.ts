@@ -13,7 +13,22 @@ import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
  */
 const ROOT = resolve(__dirname, '..');
 // Every folder but the ones that ship no source of ours, so a new one is held to it.
-const SKIPPED = ['node_modules', 'dist', 'ios', 'android', 'assets', 'public', 'scripts', 'src', 'tests', 'vendor'];
+const SKIPPED = [
+  'node_modules',
+  'dist',
+  // What the end-to-end suite writes (#263).
+  'dist-e2e',
+  'playwright-report',
+  'test-results',
+  'ios',
+  'android',
+  'assets',
+  'public',
+  'scripts',
+  'src',
+  'tests',
+  'vendor',
+];
 const folders = readdirSync(ROOT, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !SKIPPED.includes(entry.name))
   .map((entry) => entry.name);

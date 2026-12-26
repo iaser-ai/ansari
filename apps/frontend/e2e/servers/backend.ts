@@ -57,18 +57,23 @@ export interface Faults {
   signIn?: 'refuse-all' | 'refuse-new';
   thread?: 'fail';
   documents?: 'none';
-  /** An agreement is answered as one, and not kept. */
-  terms?: 'forgotten';
+  /** An agreement is answered as one, and recorded only once a question has arrived. */
+  terms?: 'late';
 }
 
 /** An answer being streamed. The test decides what is sent and when. */
 export class Answer {
+  /** Whether its account had agreed to the terms when the question arrived. */
+  readonly agreed: boolean;
+
   constructor(
     private readonly response: ServerResponse,
     private readonly keep: (reply: Reply) => void,
     readonly account: Account,
     readonly question: string,
-  ) {}
+  ) {
+    this.agreed = account.agreed;
+  }
 
   get open(): boolean {
     return !this.response.writableEnded && !this.response.destroyed;
@@ -228,7 +233,7 @@ export class Backend {
           return [200, terms()];
         case 'POST /api/v2/terms/acceptance':
           if (body.version !== EFFECTIVE_DATE) return [409, { detail: 'Not the current version' }];
-          account.agreed = this.faults.terms !== 'forgotten';
+          account.agreed = this.faults.terms !== 'late';
           return [200, { ...terms(), accepted: true, accepted_at: now() }];
         case 'GET /api/v2/threads':
           return [200, account.threads.map(summary)];
@@ -253,6 +258,7 @@ export class Backend {
         this.answers.push(
           new Answer(response, (reply) => this.addMessage(thread, 'assistant', reply.text, reply.documents), account, question),
         );
+        if (this.faults.terms === 'late') account.agreed = true;
         return 'answered';
       }
       if (wanted === 'GET /documents') {

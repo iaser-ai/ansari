@@ -45,7 +45,8 @@ test('fault: a field that loses focus is seen', async ({ app }) => {
   await app.page.addInitScript(() => {
     window.addEventListener('focusin', (event) => {
       const field = event.target as HTMLElement;
-      if (field.dataset.testid === 'chat-input') setTimeout(() => field.blur());
+      // At once, inside the focus itself: a timer could end after the flow has looked.
+      if (field.dataset.testid === 'chat-input') field.blur();
     });
   });
   await app.stopsAt(HELD, tapUnderAnswer);
