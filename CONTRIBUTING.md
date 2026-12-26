@@ -160,9 +160,24 @@ The CORS suite boots a real Next dev server on a temporary copy of `apps/api`.
 The copy is made beside the app, not in `%TEMP%`, because Next cannot load its
 own client entry points from a copy on another drive (#449).
 
-Verified on Windows for `apps/api` and `apps/repo-scans`. `apps/auth` also spawns
-bash in its tests (`tests/cutover/copy.test.ts`, which uses the Unix-only
-`script`), and has not been checked on Windows.
+Verified on Windows for `apps/api`, `apps/auth` and `apps/repo-scans`.
+
+`apps/auth`'s cutover tests run the real scripts in `apps/auth/scripts/cutover` through
+**Git Bash**, never through a bare `bash`: on a stock Windows machine `bash` on `PATH` is WSL,
+which cannot see `C:\` paths at all. The bash is resolved from `ANSARI_TEST_BASH`, then
+`windows.gitBashPath` in `.codev/config.json`, then Git for Windows' default install path
+(`C:\Program Files\Git\bin\bash.exe`) — so a fresh clone with Git for Windows installed needs
+no setup, and the config file is only for unusual installs. A bash that is WSL is refused with
+a message naming the fix, and so is an `ANSARI_TEST_BASH` that names a file that does not exist.
+`ANSARI_TEST_BASH` reaches the tests under `pnpm test` (it is a `passThroughEnv` of the test task
+in `apps/auth/turbo.json`) but is not part of the cache key: after changing it, run with
+`--force`, or Turborepo may replay the earlier result.
+
+Seven cases in `tests/cutover/copy.test.ts` are skipped on Windows: they need a real terminal
+(`script`), which Git for Windows does not ship, and `winpty` cannot give a Node child a pty.
+The refusal branch they share — "stdout redirected" — is covered by the non-tty cases in the
+same file, which run everywhere. The positive branch is exercised by the operator on the real
+machine at cutover time, which is the only place it matters.
 
 ## Pull requests
 
