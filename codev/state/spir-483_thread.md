@@ -37,3 +37,4 @@
 - Races that rest on the database's atomicity run on a real Postgres in CI: one pglite connection puts requests in a row, so such a test would prove nothing.
 - With the rule on, the start-up check refuses only when the table is definitely missing; without an answer it asks again and reports.
 - The specification is amended to match the plan, with a dated note at each place: no undo, sessions ended before the mark, the long windows, the start-up check.
+- For the pull request: the start-up refusal is shown in a production-shaped run, and its output goes there. By the record the host retries a failed start three times and then stops, so the refusal also goes to Sentry before the exit. The owner confirms the policy on the dashboard.

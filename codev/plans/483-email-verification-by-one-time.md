@@ -318,7 +318,7 @@ Existing accounts stop claiming a proof nobody gave, in a way that can be counte
 | The database answers | At start | Later |
 |---|---|---|
 | The table can be read, empty or not | Starts | No more checks |
-| `42P01`, undefined table | **Refuses to start** | Reported through the service's reporter, and logged. The service goes on, since stopping would take all sign-in down |
+| `42P01`, undefined table | **Refuses to start**: logged, sent to Sentry and flushed before the process exits, so that it is seen even if the host stops trying | Reported through the service's reporter, and logged. The service goes on, since stopping would take all sign-in down |
 | `42501`, permission denied | Starts; logged and reported. The table is not missing, and the service never reads it | No more checks |
 | Anything else, or no answer | Starts, as today. The check is made again every 30 seconds until one of the rows above is the answer | |
 
@@ -455,12 +455,21 @@ Show it in the shape it will run in, and write down what a person does and when.
 
 #### Files to Create / Modify
 
-- `apps/auth/scripts/probes/environment-boot-probe.ts`: the setting `true`, `false`, missing, empty and misspelt, each as a real process with `NODE_ENV=production`; and `true` without `0002`, which must refuse.
+- `apps/auth/scripts/probes/environment-boot-probe.ts`: the setting `true`, `false`, missing, empty and misspelt, each as a real process with `NODE_ENV=production`; and `true` without `0002`, which must refuse with its log line and a failing exit code, then `true` with `0002` applied to the same database, which must start. The build it runs is made with turbo's cache off (`--force`). **Its output goes into the pull request**, with the outage probe's.
 - `apps/auth/scripts/probes/verification-outage-probe.ts` (new), on the pattern of the exchange's: the rule on, a real Postgres, stopped under the running service. Sign-in and verify give the fixed error, never a session, and work again when it is back.
-- `RELEASE.md`: *The email verification release (#483)*, below.
+- `RELEASE.md`: a section of its own, *The email verification release (#483)*, below. The hub reads that file at the pull request.
 - `docs/self-hosting.md`, `packages/auth/README.md` (the table, `0002`, how long windows are stamped), `docs/cutover/service-keys-runbook.md` where it lists the journal, if it does.
 - `codev/resources/arch.md` and `arch-critical.md`: the switch; that before launch signed in does not mean verified; that the mark is never proof for #475 or for an administrator; the second per-IP rule on `apps/auth`. The always-read file is full, so existing facts are edited, not added to.
 - Pinned text in `apps/api/tests/self-hosting-docs.test.ts`, if the documents move it.
+
+#### What the host does with a refusal
+
+From the record, `apps/auth/railway.toml` and `RELEASE.md`'s deploy settings: restart `ON_FAILURE`, at most **3** retries, and a health check on `/health` with 300 seconds. `docs/self-hosting.md` says that a deployment that fails its health check leaves the previous one serving. A refusal exits with a failure, so it is tried three more times and then the host stops.
+
+- **In a new deployment** that never becomes healthy, the previous one should go on serving.
+- **In a restart of the running service**, there is nothing behind it: after the third retry all sign-in is down until someone acts.
+
+**To be confirmed by the owner on the dashboard**, which is the live configuration while the file is only its record: the policy and its number, and which of the two a changed variable causes. The release section carries this as a line to tick before step 8. Until it is confirmed, step 8 assumes the worse case.
 
 #### The release section, in order
 
@@ -476,7 +485,7 @@ Before the switch goes on in production, on launch day:
 5. The owner names the shared accounts (D5), or says there are none. Each of those and each administrator resets its password; `grant-admin.ts <email>` shows the mark.
 6. Check that marketing mail does not use the address codes come from. If it does, change the constant first.
 7. Compare the number `end-sessions` shows with the mail service's daily limit: the limit must be at least twice that. **What the number is:** unverified password accounts with a live session. An account whose session has already run out also gets a code at its next log-in, on any later day, and is not in it. The factor of two is the room for those. Send a test mail.
-8. `mark-guests`. Then **`status`, in the service's own shell, before the variable is touched**: it must say that the table is there, and its row count must be the number cleared, less accounts deleted since. If not, stop. Changing the variable restarts the running service; one that then refuses to start, under a host that gives up after some restarts, takes down all sign-in, Google, Apple and refresh included.
+8. `mark-guests`. Then **`status`, in the service's own shell, before the variable is touched**: it must say that the table is there, and its row count must be the number cleared, less accounts deleted since. If not, stop. Changing the variable may restart the running service (above); one that then refuses to start, under a host that gives up after 3 retries, takes down all sign-in, Google, Apple and refresh included.
 9. Set `true`, and the three checks: an old client is refused with the right text, a new sign-up gets its code, an administrator logs in.
 10. `end-sessions --confirm`, at once or in batches over some days (D3), until it shows none.
 
@@ -486,7 +495,8 @@ Going back: set `false`, and nothing else. Marks stay cleared, earned ones stay 
 
 #### Acceptance Criteria
 
-- [ ] Both probes pass, and their output is in the thread.
+- [ ] Both probes pass, and their output is in the pull request and the thread.
+- [ ] The release section names the restart policy, marked as confirmed by the owner or as still to be confirmed.
 - [ ] `porch`'s build and test checks pass on the whole repository.
 - [ ] No document still says that Ansari verifies no address. Found by a search, with the hits listed.
 
