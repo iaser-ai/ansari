@@ -9,12 +9,14 @@ import { answerDirection } from '@/lib/script';
  * The thread-history warning on the screen (issue #400).
  *
  * apps/api adds a notice to the answers of a long thread, as ordinary answer
- * text. This app cuts the last "Citations", "References" or "Sources" heading
- * and everything after it from what it shows, so a notice placed after the answer was removed from every answer
- * that cited a source, live and on re-read. apps/api therefore sends it as the
- * answer's FIRST paragraph. These tests put that text through the functions the
- * chat screen and the mappers really use, and pin the old placement as lost, so
- * the method is shown to see the loss.
+ * text. This app cuts the source list that closes an answer, and a list closes
+ * it only when nothing else follows (`lib/citations.ts`). A notice placed after
+ * the answer therefore breaks every answer that cites a source: the raw list
+ * stays on screen and its markers resolve to nothing. (Before #160 the notice
+ * was cut along with the list.) apps/api sends it as the answer's FIRST
+ * paragraph. These tests put that text through the functions the chat screen
+ * and the mappers really use, and pin the old placement as broken, so the
+ * method is shown to see it.
  *
  * The sentence is apps/api's HISTORY_WARNING_MESSAGE
  * (apps/api/lib/facilitator/history-limit.ts); apps/api/tests/history-limit.test.ts
@@ -108,12 +110,18 @@ describe('a warned answer with a Citations section keeps its warning', () => {
   });
 });
 
-describe('the placement it replaced: a warning after the Citations section is cut with it', () => {
+describe('the placement it replaced: a warning after the Citations section spoils the list', () => {
   it('on every display path', () => {
-    expect(resolveCitations(WARNED_AFTER, [Q_20_14, H_528], 'm1').content).not.toContain(WARNING);
-    expect(mapMessage(stored(WARNED_AFTER), 'c1', [Q_20_14, H_528])?.content).not.toContain(WARNING);
-    expect(stripUnbackedCitations(WARNED_AFTER)).not.toContain(WARNING);
-    expect(stripStreamingCitations(WARNED_AFTER)).not.toContain(WARNING);
+    for (const shown of [
+      resolveCitations(WARNED_AFTER, [Q_20_14, H_528], 'm1').content,
+      mapMessage(stored(WARNED_AFTER), 'c1', [Q_20_14, H_528])?.content,
+      stripUnbackedCitations(WARNED_AFTER),
+      stripStreamingCitations(WARNED_AFTER),
+    ]) {
+      expect(shown).toContain(WARNING);
+      expect(shown).toContain('**Citations**:');
+      expect(shown).not.toMatch(/\[\d\]/);
+    }
   });
 });
 

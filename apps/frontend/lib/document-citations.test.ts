@@ -325,6 +325,17 @@ describe('resolving the model\'s inline markers', () => {
   );
 
   it.each([
+    ['prose', '## Sources\nThe Qur\'an (20:14), then the Sunnah.'],
+    ['prose, then later sections', '## Sources\nThe Qur\'an.\n\n## Rulings\nPrayer is due.'],
+    ['a bulleted list', '**References**\n- The Qur\'an, as in 20:14\n- The Sunnah'],
+    ['numbered content, then a later section', '## Sources\n1. The Qur\'an, as in 20:14\n2. The Sunnah\n\n## Rulings\nPrayer is due.'],
+  ])('keeps the answer\'s own section titled like a source list: %s', (_, section) => {
+    const { content, citations } = resolveCitations(`Remember.\n\n${section}`, [Q_20_14], 'm');
+    expect(content).toBe(`Remember.\n\n${section}`);
+    expect(citations.map((c) => c.id)).toEqual(['m-doc-0']);
+  });
+
+  it.each([
     'Remember.\n\n## Sources of Islamic law\nThe Qur\'an, then the Sunnah.',
     'The jurists rank their sources: the Qur\'an, then the Sunnah.',
   ])('keeps a near-miss of a source-list heading: %j', (answer) => {

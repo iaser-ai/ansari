@@ -62,7 +62,7 @@ describe('stripUnbackedCitations', () => {
     const body = `${pad}Sources${pad}\nReal content.\n${pad}Sources${pad}x${pad}.`;
     const started = performance.now();
     expect(stripUnbackedCitations(`${body}\n\nReferences:\n1. Qur'an 20:14`)).toBe(body);
-    expect(stripStreamingCitations(body)).toBe('');
+    expect(stripStreamingCitations(body)).toBe(body);
     // No whole heading here, so the unfinished-heading pattern sees the padding too.
     const unfinished = `Prose.\n${pad}**${pad}Sourc${pad}`;
     expect(stripStreamingCitations(`${unfinished}x`)).toBe(`${unfinished}x`);
@@ -170,6 +170,68 @@ const EVIDENCE_ANSWER =
   '[1] Sahih al-Bukhari, Hadith 5861 (LK id 1_77_43_5861)\n' +
   '[2] Sunan Abi Dawud, Hadith 1807 (LK id 2_6_30_1807)\n' +
   '[3] Sunan Ibn Majah, Hadith 4298 (LK id 4_37_-1_4298)\n';
+
+/** Answers whose OWN section has the title of a source list (PR #579 review). */
+const CONTENT_SECTIONS: [string, string][] = [
+  ['prose', '## Sources\nIslamic law rests on four sources, first the Qur\'an.'],
+  ['prose, then later sections', '## Sources\n\nThe Qur\'an, then the Sunnah.\n\n## Rulings\n\nPrayer is due five times a day.'],
+  ['a bulleted list', '**References**\n- **The Qur\'an**: the word of Allah.\n- **The Sunnah**: the example of the Prophet.'],
+  ['numbered content, then a later section', '## Sources\n1. The Qur\'an\n2. The Sunnah\n\n## Rulings\nPrayer is due.'],
+  ['numbered content, then a section with no blank line', '## Sources\n1. The Qur\'an\n2. The Sunnah\n**Rulings**\nPrayer is due.'],
+  ['numbered content, then prose', 'Sources:\n1. The Qur\'an\n2. The Sunnah\n\nThe jurists add consensus and analogy.'],
+  ['prose that opens with a number', '## Sources\n4 are agreed upon by the jurists.'],
+];
+
+/** Source lists in the shapes the prompt asks for and recorded answers have. */
+const SOURCE_LISTS: [string, string][] = [
+  ['[N] with indented texts', "[1] Quran 2:153\n    Arabic: …\n    English: O you who believe.\n[2] Sahih Bukhari, Hadith 1302\n    Arabic: …"],
+  ['blank lines around and between', "\n[1] Quran 2:286\n    English: Allah does not require.\n\n[2] Tafsir Encyclopedia, Volume 4, Page 731\n\n    Arabic: …\n"],
+  ['texts not indented', "[1] Quran 2:153\nArabic: …\nEnglish: O you who believe.\n\n**Arabic:** …\n\n[2] Quran 20:14"],
+  ['N. and N)', "1. Quran 2:153\n2) Quran 20:14"],
+  ['bulleted or bold numbers', "- [1] Quran 2:153\n**[2]** Quran 20:14"],
+  ['a title wrapped onto the next line', "[1] Sahih Bukhari, Book of Funerals,\nHadith 1302"],
+  ['nothing yet', ''],
+];
+
+describe('a section titled like a source list is cut only when it is one', () => {
+  it.each(CONTENT_SECTIONS)('keeps the answer\'s own section: %s', (_, section) => {
+    const answer = `${PROSE}\n\n${section}`;
+    expect(stripUnbackedCitations(answer)).toBe(answer);
+  });
+
+  it.each(SOURCE_LISTS)('cuts a source list: %s', (_, list) => {
+    for (const heading of ['**Citations**:', '## Sources', 'References:']) {
+      expect(stripUnbackedCitations(`${PROSE}\n\n${heading}\n${list}`)).toBe(PROSE);
+    }
+  });
+
+  it.each(CONTENT_SECTIONS)('streams the answer\'s own section, whole at the end: %s', (_, section) => {
+    const answer = `${PROSE}\n\n${section}`;
+    for (const size of [1, 3, 7, 16]) {
+      const shown = frames(answer, size);
+      expect(shown.at(-1)).toBe(answer);
+      // Everything shown is a beginning of the answer: held back at most, never altered.
+      for (const frame of shown) expect(answer.startsWith(frame)).toBe(true);
+    }
+  });
+
+  it.each(SOURCE_LISTS)('never flashes a source list while it streams: %s', (_, list) => {
+    const answer = `${PROSE}\n\n## Sources\n${list}`;
+    for (const size of [1, 3, 7, 16]) {
+      for (const frame of frames(answer, size)) expect(PROSE.startsWith(frame)).toBe(true);
+      expect(frames(answer, size).at(-1)).toBe(PROSE);
+    }
+  });
+
+  it('holds a heading back until its first line tells, then shows it', () => {
+    const heading = `${PROSE}\n\n## Sources`;
+    for (const tail of ['', '\n', '\n\n', '\n[', '\n[1', '\n1', '\n- ', '\n**']) {
+      expect(stripStreamingCitations(heading + tail)).toBe(PROSE);
+    }
+    expect(stripStreamingCitations(`${heading}\nThe`)).toBe(`${heading}\nThe`);
+    expect(stripStreamingCitations(`${heading}\n- The`)).toBe(`${heading}\n- The`);
+  });
+});
 
 describe('stripInlineCitationMetadata', () => {
   it('scrubs every LK id from the screenshot answer, -1 segment included', () => {

@@ -34,22 +34,74 @@ const HEADING_LINE = new RegExp(
   'gim',
 );
 
+/** A line that starts a list entry: `[1] …`, `1. …`, `1) …`, bold or bulleted. */
+export const ENTRY_START =
+  /^[ \t]*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[(\d{1,4})\]|(\d{1,4})[.)])(?:\*\*|__)?[ \t]*(.*)$/;
+
+/** The line under an entry that carries its text: `Arabic: …`, `English: …`. */
+const ENTRY_TEXT = /^(?:[-*][ \t]+)?(?:\*\*|__)?(?:arabic|english)\b/i;
+
+/** A title inside the answer: an ATX heading, or a line that is only bold text. */
+const TITLE = /^(?:#{1,6}[ \t]|(?:\*\*|__)[^*_]+(?:\*\*|__)[ \t]*:?[ \t]*$)/;
+
+/** The beginning of an entry or of its text line, while it is still streaming. */
+const PENDING_ENTRY =
+  /^(?:[-*][ \t]*)?[*_]{0,2}(?:\[\d{0,4}|\d{1,4}|a(?:r(?:a(?:b(?:i)?)?)?)?|e(?:n(?:g(?:l(?:i(?:s)?)?)?)?)?)?$/i;
+
 /**
- * Where the model's source list starts: the LAST such heading, or null. The
- * list closes the answer, so an earlier heading of the same shape is part of
+ * Whether the text under a heading is the model's source list: numbered
+ * entries and the lines that belong to them, and nothing else to the end of
+ * the answer. "Sources" and "References" are also ordinary section titles, so
+ * prose, a bulleted list or a later section means the text is the answer's own.
+ *
+ * A line belongs to the entry above it when it is indented, carries the
+ * entry's Arabic or English text, or follows with no blank line between. An
+ * empty section is a list with nothing in it. While streaming, a last line
+ * that may still become an entry gets the benefit of the doubt.
+ */
+function isSourceList(section: string, streaming: boolean): boolean {
+  const lines = section.split('\n');
+  let inEntry = false; // false before the first entry and after a blank line
+  let entries = 0;
+  for (const [i, line] of lines.entries()) {
+    const unfinished = streaming && i === lines.length - 1;
+    if (line.trim() === '') {
+      inEntry = false;
+    } else if (ENTRY_START.test(line)) {
+      inEntry = true;
+      entries += 1;
+    } else if (unfinished && PENDING_ENTRY.test(line.trimStart())) {
+      return true;
+    } else if (entries === 0) {
+      return false;
+    } else if (/^[ \t]/.test(line) || ENTRY_TEXT.test(line)) {
+      inEntry = true;
+    } else if (!inEntry || (TITLE.test(line) && !unfinished)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Where the model's source list starts, or null. The list closes the answer,
+ * so only the LAST such heading can open it, and only when a source list is
+ * what follows (`isSourceList`); any other heading of that shape is part of
  * the answer itself.
  */
-export function citationsSectionStart(content: string): number | null {
-  let start: number | null = null;
-  for (const match of content.matchAll(HEADING_LINE)) start = match.index;
-  return start;
+export function citationsSectionStart(content: string, streaming = false): number | null {
+  let last: RegExpExecArray | null = null;
+  for (const match of content.matchAll(HEADING_LINE)) last = match;
+  if (last === null) return null;
+  const section = content.slice(last.index + last[0].length);
+  return isSourceList(section, streaming) ? last.index : null;
 }
 
 /** A bare `[N]` marker, with the space before it, so no gap is left. */
 const MARKER = / ?\[\d+\]/g;
 
-export function stripUnbackedCitations(content: string): string {
-  const start = citationsSectionStart(content);
+export function stripUnbackedCitations(content: string, streaming = false): string {
+  const start = citationsSectionStart(content, streaming);
   const body = start === null ? content : content.slice(0, start).trimEnd();
   return stripInlineCitationMetadata(body).replace(MARKER, '');
 }
@@ -108,7 +160,8 @@ export function stripInlineCitationMetadata(body: string): string {
  * heading (`**Citat`) or an LK id (`(LK id 1_77`). Neither matches yet, so each would flash on screen for
  * a frame before the next chunk completes it and it is stripped. The tail is
  * withheld instead: a trailing `[`/`[N` with no close, a last line that so
- * far reads as the start of a source-list heading, a translation's footnote mark
+ * far reads as the start of a source-list heading, such a heading until what
+ * follows it shows whether it opens a source list, a translation's footnote mark
  * (`lib/translation-notes.ts`), or a trailing `L`/`LK id …`
  * (held off the raw text, so its bracket is held with it). Anything that turns out to
  * be ordinary prose is shown a chunk later. Streaming only — a persisted
@@ -128,7 +181,7 @@ const PENDING_HEADING = new RegExp(
 );
 
 export function stripStreamingCitations(raw: string): string {
-  return stripUnbackedCitations(holdPendingNote(raw).replace(PENDING_LK_ID, ''))
+  return stripUnbackedCitations(holdPendingNote(raw).replace(PENDING_LK_ID, ''), true)
     .replace(PENDING_MARKER, '')
     .replace(PENDING_HEADING, '$1')
     .trimEnd();

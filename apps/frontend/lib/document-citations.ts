@@ -2,6 +2,7 @@ import type { Citation } from '@/lib/api/types';
 import type { WireDocument } from '@/lib/api/wire-schemas';
 import {
   citationsSectionStart,
+  ENTRY_START,
   LK_ID,
   stripInlineCitationMetadata,
   stripUnbackedCitations,
@@ -266,10 +267,6 @@ function withoutNotes(fields: CitationFields): CitationFields {
 
 // --- Resolving the model's markers ------------------------------------------
 
-/** A line that starts a list entry: `[1] …`, `1. …`, `1) …`, bold or bulleted. */
-const ENTRY_START =
-  /^[ \t]*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[(\d{1,4})\]|(\d{1,4})[.)])(?:\*\*|__)?[ \t]*(.*)$/;
-
 /** The model's source list as `N → entry text` (continuation lines joined). */
 function parseCitationEntries(section: string): Map<number, string> {
   const entries = new Map<number, string>();
@@ -368,8 +365,9 @@ function numbered(
  *   renumbered 1..k by first appearance; the pills share those numbers.
  * - Unresolved markers are removed individually.
  * - Documents no marker cites follow as pills k+1..n, in document order.
- * - The model's source list ("Citations:", "References:" or "Sources:", the last
- *   such heading) is always removed — the pills replace it.
+ * - The model's source list (numbered entries under a last "Citations:",
+ *   "References:" or "Sources:" heading) is removed — the pills replace it. A
+ *   section with such a title but other content stays.
  * - If nothing resolves (no section, or none of it matches), every marker is
  *   removed and every document is listed in document order.
  */
