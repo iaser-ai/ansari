@@ -9,3 +9,5 @@ Checked before relying on it: Playwright's WebKit with an iPhone profile reports
 Found in the app, not changed: a guest who signs in while their own just-asked question is open sees that question in the new account's list (its title comes from the address) and "This conversation didn't load" on the page, until they go elsewhere.
 
 **2026-12-26, turbo task, CI and docs.** From a cold cache the one command takes 1 min 49 s on a Mac, and a rerun is a cache hit; an edit to an app file changes the hash. The suite then ran 20 times in a row, 32 tests each: 20 passed, 0 failed, about 97 s a run. That is macOS only. The CI run on the pull request is the first on Linux.
+
+**2026-12-26, review.** The review document is written and the pull request follows. No app source file changed on this branch. The bug above is #583, filed and not fixed here; the session flow steps around it.
