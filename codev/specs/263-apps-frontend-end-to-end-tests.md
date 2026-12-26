@@ -36,11 +36,25 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
    - **Reading pages**: About, Terms and Privacy render when opened by address.
 5. **Mobile-web project** (WebKit, iPhone viewport with touch):
    - Tapping the composer in a thread keeps the field focused and the newest lines in view (#202).
-   - Focusing the composer shortens the shell, and leaving it gives the height back.
-   - The sign-in sheet stands inside the shell while one of its fields has focus (`fitToShell`, #245).
+   - Focusing the composer shortens the shell at once. With the visible area faked smaller, it stays short past the app's 0.7 s "no keyboard came" limit, and only leaving the field gives the height back.
+   - The sign-in sheet stands inside the **shortened** shell while one of its fields has focus (`fitToShell`, #245).
    - **What these three do not show:** this is WebKit at an iPhone's size, not Safari on a phone. No keyboard exists there, so the test focuses the field by touch and fakes the smaller visible area a keyboard would leave. They guard our own code (it makes room, keeps focus, keeps the newest lines and the sheet in view). They cannot show that iOS holds still, how the change looks, or how smooth it is. The Simulator and device checks are still needed.
    - The Ask flow and opening a past thread from the drawer also run here.
-6. **Every flow is proven able to fail.** For each one, the suite runs it against a deliberately broken mock and requires it to fail at the named step. This runs every time, not once by hand.
+6. **Every flow is proven able to fail.** Each has a counterpart that runs the same steps with one deliberate fault, and passes only if the flow stops at the assertion meant to catch that fault. Failing anywhere else, or not failing, is red. These run every time, not once by hand. The faults come from the mock, the static server or a script the harness puts in the page, never from a change to the app. They run in one project only, since the steps are the same code.
+
+   | Flow | Fault |
+   |---|---|
+   | Open | a page script sends a sign-up at load |
+   | Ask | the stream closes without `done`; the stream stays open; the answer has no documents |
+   | Past thread | thread GET answers 500 |
+   | Sign-in sheet | the corner's tap is swallowed; `/login` is not served |
+   | Log in | sign-in is refused |
+   | Log out, then ask | the guest's sign-in is refused, so the app makes a second guest |
+   | Reading pages | the static server's fallback is off |
+   | Composer tap | the field loses focus as it is tapped; the thread is scrolled away from its foot |
+   | Shell | the page reports a mouse, so the shim never engages |
+   | Sheet in the shell | the same |
+
 7. A CI job in a workflow file of its own, **not a required check** and not inside `frontend (lint, typecheck)`. Browsers are installed only there.
 
 **Not in this change**
@@ -55,8 +69,13 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 | Thing | Shape |
 |---|---|
 | `pnpm --filter ansari-frontend test:e2e` | Makes the export, checks it was built for the harness, then runs Playwright. Exits non-zero if any of the three fails. |
-| The export | The production web export into `apps/frontend/dist-e2e/` (gitignored), with the API and auth addresses set to two fixed local ports, every other `EXPO_PUBLIC_*` removed and `.env*` files not read. |
+| The export | The production web export into `apps/frontend/dist-e2e/` (gitignored), with the API and auth addresses set to two fixed local ports, every other `EXPO_PUBLIC_*` and `SENTRY_*` removed and `.env*` files not read. A small Node script builds that environment, because a shell assignment can set a variable but not remove one. |
 | turbo `test:e2e` | Depends on `gen:types`; default inputs; `CI` is in its key, and the browsers' location is passed through. The only task in `apps/frontend/turbo.json`. |
+| `apps/frontend/turbo.json` outputs | None. The export is remade by the task, and a cached pass restores nothing. |
+| Mock authorization | Every API route but app-check needs a bearer the mock issued, and answers with that account's data only. Anything else is a 401. The mock records who asked what, so a test can say which account a question came from. |
+| Terms version | Read from `constants/legal.ts`, so a new version of the terms does not break the suite. |
+| Ignored by git and ESLint | `dist-e2e/`, `playwright-report/`, `test-results/` |
+| CI workflow | On pull requests, and pushes to `develop` and `main`, that touch the app, `packages/`, the lockfile or the workflow. Read-only permissions, actions pinned by commit, a time limit, superseded runs cancelled. The report is kept as an artifact when a run fails. |
 | App, API and auth origins | Three different `localhost` ports, so requests are cross-origin as in production and the mock answers CORS. |
 
 **Why `dist-e2e/` and not `dist/`.** The two addresses are baked in at export time. `dist/` carries whatever the last build was given: staging by default, or a developer's own `.env.local`. The suite would then depend on who built it, and an unmatched request could reach a live service. `dist-e2e/` is the same export command with dummy addresses, just as the image is that command with its own addresses.
@@ -65,6 +84,7 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 
 - A request to any origin but those three is blocked, and fails the test that made it.
 - A request the mock has no answer for gets a 501, and fails the test that made it. So does an uncaught page error.
+- The servers listen on the loopback interface only, and the block on other origins is in place before the first page opens.
 - A port already in use fails the run with a message naming the port. Nothing is reused, so a stale server cannot answer.
 - Each test starts with a fresh browser context and fresh mock state. Tests run one at a time, because the baked ports are shared.
 - No automatic retry: a flaky test shows as a failure.
@@ -73,10 +93,11 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 
 - [ ] `pnpm exec turbo run test:e2e --filter ansari-frontend...` passes locally and in CI from a cold checkout with the browsers installed.
 - [ ] Every flow in scope items 4 and 5 passes in its project.
-- [ ] Every flow has a broken-mock counterpart that fails at the named step; for Ask, this includes an SSE stream that ends without `done` and one that stays open.
+- [ ] Every row of the fault table is a test, and each passes only on the assertion it names.
+- [ ] A request with no token, or another account's, gets no data from the mock; the question after a log-out is shown to come from the first guest.
 - [ ] A test proves a request to an outside origin is blocked and reported, and one that an unmocked path is reported.
-- [ ] With staging unreachable the suite still passes: no request leaves the machine.
-- [ ] `apps/frontend/turbo.json` declares the task; editing an app source file changes the `test:e2e` hash. No new environment variable is read by the app or needed by the suite.
+- [ ] No request leaves the machine: every test fails on any request outside the three local origins.
+- [ ] `apps/frontend/turbo.json` declares the task; editing an app source file changes the `test:e2e` hash. The app reads no new environment variable, and the suite needs none set.
 - [ ] The CI job is in its own workflow, installs the browsers itself, is not required, and no other job waits on it. `ci.yml` is unchanged.
 - [ ] The full suite is run 20 times in a row locally before the PR; the number of failures and the CI job's time are reported in the PR.
 - [ ] The repository's secret scan passes on the branch's commits before the first push.
@@ -96,6 +117,12 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 ## Assumptions
 
 - `expo export` lets the shell's `EXPO_PUBLIC_*` values win and skips `.env*` files under `EXPO_NO_DOTENV=1` (checked on this branch: the exported bundle carries the dummy addresses and none from the local env file).
+- Playwright 1.66.1's WebKit with an iPhone profile reports a coarse pointer, which is what makes the keyboard shim listen (checked on this branch: a tap shortens the shell from 659 to 343 points; with no viewport change it lets go by itself; with the visible area faked at 400 it holds at 400 until blur). The CI run shows whether Linux agrees.
+- `?kb=`, the app's own way to stand in its keyboard shape, is not used: with it the shim never listens for the field being left.
+- `localhost` is a secure context in both browsers, which Web Crypto and the tab lock need (checked).
+- The harness's static server stands in for Caddy. The Caddyfile's own rules (`/auth/apple`, the `/share/*` header) are not covered.
+- On a `localhost` page the app lists draft languages. No flow opens the language list.
+- Existing `testID`s and accessible names are enough. If one is missing, adding a `testID` is allowed, since it changes nothing for a reader.
 - GitHub's Ubuntu runners can install Playwright's Chromium and WebKit with their system packages.
 
 ## Solution Approaches
@@ -129,7 +156,7 @@ The harness runs two small Node servers for API and auth, beside a static server
 ## Test Scenarios
 
 1. **Happy paths:** the flows in scope items 4 and 5.
-2. **Broken mock, one or more per flow:** stream ends without `done`; stream stays open; no documents for the answer; thread GET fails; sign-in refused; an account's threads still served after log-out; an account request at launch; the shell not shortened; the reading page missing.
+2. **Faults:** each row of the fault table in the scope.
 3. **Harness:** blocked outside origin reported; unmocked path reported; export missing or built for other addresses refused.
 4. **Task graph:** a cold run, a warm run (cached), and a source edit (not cached).
 
@@ -140,7 +167,7 @@ The harness runs two small Node servers for API and auth, beside a static server
 | Read as proof of iOS keyboard behaviour | Medium | High | Stated in the scope, the README and the PR: these guard our code only. The README says a real device or Simulator is still needed for #202-type changes. |
 | Mock drifts from the real API | Medium | Medium | The app validates every response with its zod schemas, so a mock of the wrong shape fails. A server change the mock does not know about is not caught; the README says so. |
 | Flakiness from animation and timing | Medium | Medium | Wait on what is visible, never on fixed sleeps; tests control the stream; no retries, so flakiness is seen. 20 full runs before the PR. |
-| A broken-mock test passes for the wrong reason | Medium | Medium | Each must fail at a named step, not merely fail. |
+| A fault test passes for the wrong reason | Medium | Medium | Each must stop at the assertion it names, not merely fail. |
 | Lockfile conflict with the change in flight | High | Low | Regenerate from `develop`, whichever merges second. |
 | Browser install slows CI | Low | Low | Only in the new, non-required job. |
 
