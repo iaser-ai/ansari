@@ -567,7 +567,8 @@ describe('the space the button takes (#532)', () => {
   describe('while Google swaps its stand-in for its iframe (#586)', () => {
     // As Google's library lays them out: one wrapper, the stand-in, then the
     // iframe below it, larger than its button by negative margins.
-    const plant = (host: HTMLElement, { standIn, iframe }: { standIn: number; iframe: number }) => {
+    const plant = (host: HTMLElement, { standIn, iframe, spacing = 0 }: { standIn: number; iframe: number; spacing?: number }) => {
+      host.dataset.spacing = String(spacing);
       host.innerHTML =
         `<div>${standIn ? `<div data-h="${standIn}"></div>` : ''}` +
         `<iframe data-h="${iframe && iframe + 12}" style="margin: ${iframe ? '-6px -10px' : '0'}"></iframe></div>`;
@@ -584,7 +585,7 @@ describe('the space the button takes (#532)', () => {
           // The host: its buttons stacked, an iframe without its overhang.
           return [...this.querySelectorAll<HTMLElement>('[data-h]')].reduce(
             (sum, el) => sum + Math.max(0, Number(el.dataset.h) - (el.tagName === 'IFRAME' ? 12 : 0)),
-            0,
+            Number(this.dataset.spacing ?? 0),
           );
         }),
       ];
@@ -639,6 +640,15 @@ describe('the space the button takes (#532)', () => {
       // Google's focus ring reaches outside its button, so no clip is left.
       expect(host.style.clipPath).toBe('none');
       expect(parseFloat(frame.style.height)).toBeCloseTo((iframe * 46) / 32, 3);
+    });
+
+    it('a little spacing around the final button is not a second button: full height, nothing cut', async () => {
+      const { frame, host } = await drawn();
+      plant(host, { standIn: 0, iframe: 32, spacing: 2 });
+      await measure();
+      expect(host.offsetHeight).toBe(34);
+      expect(host.style.clipPath).toBe('none');
+      expect(parseFloat(frame.style.height)).toBeCloseTo((34 * 46) / 32, 3);
     });
 
     it('until Google has drawn something its place is a flat tint, which offers nothing to press', async () => {
