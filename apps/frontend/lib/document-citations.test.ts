@@ -296,6 +296,107 @@ describe('resolving the model\'s inline markers', () => {
     expect(content).not.toMatch(/citations/i);
   });
 
+  // Issue #160: the same headings as an answer without documents.
+  it.each(['References:', '**Sources:**', '## Sources', 'REFERENCES'])(
+    'resolves markers from a "%s" list and removes it',
+    (heading) => {
+      const { content, citations } = resolveCitations(
+        `Remember [1]. Succeed [2].\n\n${heading}\n[1] Qur'an 23:1\n[2] Qur'an 20:14\n`,
+        [Q_20_14, Q_23_1],
+        'm',
+      );
+      expect(content).toBe('Remember [1]. Succeed [2].');
+      expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+    },
+  );
+
+  it.each(['Citations', 'References', 'Sources'])(
+    'cuts a closing sentence along with a "%s" list, and still resolves its markers',
+    (word) => {
+      const { content, citations } = resolveCitations(
+        `Remember [1].\n\n**${word}**:\n[1] Qur'an 20:14\n\nAnd Allah knows best.`,
+        [Q_23_1, Q_20_14],
+        'm',
+      );
+      expect(content).toBe('Remember [1].');
+      expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+    },
+  );
+
+  // The prose is numbered against the first list: from the second, `[1]` would open 23:1.
+  it.each(['Citations', 'Sources'])(
+    'opens the first list\'s source when a second list, titled "%s", follows',
+    (second) => {
+      const { content, citations } = resolveCitations(
+        `Remember [1].\n\nCitations:\n[1] Qur'an 20:14\n\n${second}:\n[1] Qur'an 23:1`,
+        [Q_23_1, Q_20_14],
+        'm',
+      );
+      expect(content).toBe('Remember [1].');
+      expect(citations[0]).toMatchObject({ marker: 1, reference: "Qur'an Taha 20:14" });
+    },
+  );
+
+  it.each([
+    ['1)', "1) Qur'an 20:14"],
+    ['a numbered link', "[1](https://quran.com/20/14) Qur'an 20:14"],
+  ])('resolves markers from a "Citations" list numbered with %s', (_, list) => {
+    const { content, citations } = resolveCitations(
+      `Remember [1].\n\nCitations:\n${list}`,
+      [Q_23_1, Q_20_14],
+      'm',
+    );
+    expect(content).toBe('Remember [1].');
+    expect(citations[0]).toMatchObject({ marker: 1, reference: "Qur'an Taha 20:14" });
+  });
+
+  it('reads the real list when a like-titled content section follows it', () => {
+    const { content, citations } = resolveCitations(
+      "Remember [1].\n\nCitations:\n[1] Qur'an 20:14\n\n## Sources\nThe Qur'an, then the Sunnah.",
+      [Q_23_1, Q_20_14],
+      'm',
+    );
+    expect(content).toBe('Remember [1].');
+    expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+  });
+
+  it.each([
+    ['Citations', "The Qur'an, as in 23:1, comes first."],
+    ['Sources', "1. The Qur'an, as in 23:1, comes first."],
+  ])(
+    'reads the list, keeping real content under an earlier "%s" heading',
+    (first, line) => {
+      const body = `Remember [1].\n\n## ${first}\n${line}\n\nThen the Sunnah.`;
+      const { content, citations } = resolveCitations(
+        `${body}\n\n**Citations:**\n[1] Qur'an 20:14\n`,
+        [Q_23_1, Q_20_14],
+        'm',
+      );
+      expect(content).toBe(body);
+      expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+    },
+  );
+
+  it.each([
+    ['prose', '## Sources\nThe Qur\'an (20:14), then the Sunnah.'],
+    ['prose, then later sections', '## Sources\nThe Qur\'an.\n\n## Rulings\nPrayer is due.'],
+    ['a bulleted list', '**References**\n- The Qur\'an, as in 20:14\n- The Sunnah'],
+    ['numbered content that ends the answer', '## Sources\n1. The Qur\'an, as in 20:14\n2. The Sunnah'],
+    ['a numbered link', '## Sources\n[1](https://quran.com) Read more.\n\n## Rulings\nPrayer is due.'],
+    ['numbered content, then a later section', '## Sources\n1. The Qur\'an, as in 20:14\n2. The Sunnah\n\n## Rulings\nPrayer is due.'],
+  ])('keeps the answer\'s own section titled like a source list: %s', (_, section) => {
+    const { content, citations } = resolveCitations(`Remember.\n\n${section}`, [Q_20_14], 'm');
+    expect(content).toBe(`Remember.\n\n${section}`);
+    expect(citations.map((c) => c.id)).toEqual(['m-doc-0']);
+  });
+
+  it.each([
+    'Remember.\n\n## Sources of Islamic law\nThe Qur\'an, then the Sunnah.',
+    'The jurists rank their sources: the Qur\'an, then the Sunnah.',
+  ])('keeps a near-miss of a source-list heading: %j', (answer) => {
+    expect(resolveCitations(answer, [Q_20_14], 'm').content).toBe(answer);
+  });
+
   it('falls back when there is no Citations list: every marker removed, document order', () => {
     const { content, citations } = resolveCitations(
       'Remember [1]. Wash [2].',
