@@ -24,3 +24,9 @@ first. With the fix: sign-in to the first guest, sign-out of the second, and the
 stored guest's. With the comparison in `keepNewGuest` patched out of the served bundle: the issue as
 reported. Chrome queues two identical cacheable `GET`s, so a stub that holds one `/token` answer holds
 the other tab's too, unless the cache is off.
+
+**Review.** Gemini and Claude approved; Codex asked for changes, and was right. In a browser without
+the Web Lock both tabs could look before either wrote, and the second save went over the first. The
+save in `store.ts` now looks again in the turn it writes in, as the session's save does. The tests now
+also let both sign-ups answer at once, hold the replacement guest's token too, and check the fault a
+tap is given.

@@ -297,10 +297,13 @@ export function createSessionStorage(held: () => StoredSession | null) {
      */
     saveGuest: (credentials: GuestCredentials): Promise<GuestCredentials> =>
       inOrder(async (wanted) => {
-        const kept = await loadGuestCredentials();
-        if (kept) return kept;
-        if (wanted()) await saveGuestCredentials(credentials);
-        return credentials;
+        for (let look = 0; look < LOOKS; look += 1) {
+          const kept = await loadGuestCredentials();
+          if (kept) return kept;
+          if (!wanted()) break;
+          if ((await saveGuestCredentials(credentials)) !== 'changed') return credentials;
+        }
+        throw new StorageUnavailableError();
       }),
 
     /** Forgets a guest that apps/auth refused, unless another has replaced it. */
