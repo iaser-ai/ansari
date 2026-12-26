@@ -144,8 +144,12 @@ async function readEntries(): Promise<Entries> {
   return { name, jwt, session };
 }
 
-/** What the last read of the session found, for `ifUnchanged`. */
+/**
+ * What the last read of the session found, for `ifUnchanged`. In a browser only,
+ * and empty once it was cleared: no token is kept here after a log-out.
+ */
 let lastRead: Entries | null = null;
+export const lastReadForTests = () => lastRead;
 
 export interface WriteOptions {
   /**
@@ -210,7 +214,7 @@ function parseName(raw: string | null): NameEntry | null {
  */
 export async function loadSession(options?: Pick<WriteOptions, 'wanted'>): Promise<StoredSession | null> {
   const entries = await readEntries();
-  lastRead = entries;
+  if (isWeb) lastRead = entries;
   const { session: sessionToken, jwt } = entries;
   if (!sessionToken) {
     // The upgrade across the apps/auth cutover: the legacy apps/api refresh
@@ -299,6 +303,7 @@ export async function clearSession(options?: WriteOptions): Promise<WriteResult>
     return onWeb((storage) => {
       if (changedSinceRead(storage, options)) return 'changed';
       for (const key of [SESSION_KEY, ACCESS_KEY, LEGACY_REFRESH_KEY, NAME_KEY]) storage.removeItem(key);
+      lastRead = { name: null, jwt: null, session: null };
     });
   }
   const session = deleteItem(SESSION_KEY);

@@ -9,7 +9,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 - **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
 - **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
 - **Posting a provider's token has 60 seconds**, the save included. What comes later is ended, not used.
-- **Storage that never answers** is given up after 15 seconds a step. It begins no write after that. A write that a phone had begun may still land late and is not repaired; a restart then opens signed out or, rarely, as a session that was ended at `apps/auth` ("What is not covered").
+- **Storage that never answers** is given up after 15 seconds a step. It begins no write after that, but for the notice to other tabs that a session ended. A write that a phone had begun may still land late and is not repaired; a restart then opens signed out or, rarely, as a session that was ended at `apps/auth` ("What is not covered").
 - **Two tabs of one browser:** a log-out, a refresh or an ended session in one changes the other only if it holds the same session. Then the other signs out too.
 - **A request belongs to the account it was made for.** A question, a new conversation, an agreement or a deletion is not sent once somebody else is signed in. A conversation still being made is cancelled.
 - **The session layer no longer knows the question gate.** The gate listens to it.

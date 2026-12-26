@@ -55,6 +55,9 @@ export async function noteEnded(sessionToken: string, how: HowEnded): Promise<vo
   if (!isWeb) return;
   const digest = await sha256Hex(sessionToken);
   if (digest.kind !== 'digest') return;
+  // The one write a step that was given up still makes: the session did end here,
+  // the notice only signs out tabs that hold that same one, and without it another
+  // tab would go on with a logged-out session until its next refresh.
   // From here on in one turn, for a browser without the lock.
   const list = readList();
   const known = list.find((one) => one.hash === digest.hex);

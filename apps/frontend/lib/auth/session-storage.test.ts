@@ -327,6 +327,36 @@ describe.each(['web', 'ios'] as const)('one record or none, on %s', (os) => {
   });
 });
 
+describe('what is remembered of the last read', () => {
+  it.each(['web', 'ios'] as const)('no token once its session was logged out, on %s', async (os) => {
+    await put(X, os);
+    expect(await readNow()).toEqual(X);
+    held = null;
+    await storage.end(X, 'out');
+    expect(JSON.stringify(store.lastReadForTests())).not.toContain('session-');
+    expect(JSON.stringify(store.lastReadForTests())).not.toContain(X.accessToken!);
+  });
+
+  it('a phone, which has no other writer, remembers nothing', async () => {
+    await put(X, 'ios');
+    expect(await readNow()).toEqual(X);
+    expect(store.lastReadForTests()).toBeNull();
+  });
+
+  it("a browser still sees another tab's save after a clear, and its own empty storage as unchanged", async () => {
+    await put(X, 'web');
+    await store.loadSession();
+    await store.clearSession({ ifUnchanged: true });
+    putOld(Y);
+    expect(await store.saveSession(Z, { ifUnchanged: true })).toBe('changed');
+    expect(await store.clearSession({ ifUnchanged: true })).toBe('changed');
+    expect(data.get(SESSION)).toBe(Y.sessionToken);
+    data.clear();
+    expect(await store.saveSession(Z, { ifUnchanged: true })).toBeUndefined();
+    expect(data.get(SESSION)).toBe(Z.sessionToken);
+  });
+});
+
 describe('a record saved without a digest', () => {
   it('a phone, whose saves are cut short, does not take it for a whole one', async () => {
     digests = false;
@@ -523,6 +553,21 @@ describe('storage that does not answer', () => {
     await pass(0);
     expect(write).not.toHaveBeenCalled();
     expect(await afterRestart(os)).toBeNull();
+  });
+
+  it('a log-out whose digest is late: the other tabs are told all the same, and nothing else is written', async () => {
+    await put(X, 'web');
+    let answer!: () => void;
+    digestGate = { of: X.sessionToken, until: new Promise((resolve) => (answer = resolve)) };
+    void caught(storage.end(X, 'out'));
+    await pass(LIMIT);
+    digestGate = undefined;
+    const write = vi.spyOn(data, 'set');
+    const remove = vi.spyOn(data, 'delete');
+    answer();
+    await pass(0);
+    expect(write).toHaveBeenCalledExactlyOnceWith('ansari.endedSessions', expect.stringContaining(hash(X.sessionToken)));
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('a log-out while a renewed JWT is being saved: it is not saved, and a restart opens signed out', async () => {

@@ -21,7 +21,8 @@ import {
  * token.
  *
  * - A step is given up after 15 seconds and the queue goes on: a phone's secure
- *   storage may never answer. It begins no write after that. One it had begun
+ *   storage may never answer. It begins no write after that, but for the notice
+ *   of an ended session (`session-notice.ts`). One it had begun
  *   cannot be called back, and nothing repairs storage if it lands late. The
  *   record's check then reads the mixture as no session: somebody who signed in
  *   meanwhile, and stays signed in while the app runs, is signed out by a restart,
