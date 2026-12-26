@@ -1,13 +1,12 @@
-import { execFile } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { GOOGLE_SIGN_IN_PODS, GOOGLE_SIGN_IN_PODS_TAG } from './app.config';
+import { BLANK_ENV, copyProject, prebuild } from './tests/fixtures/prebuild';
 
 /**
  * The app config (#466): `app.config.ts` over `app.json`, resolved by Expo's
@@ -32,6 +31,7 @@ const IOS_ID = '000-test.apps.googleusercontent.com';
 type Env = { ios?: string; apple?: string };
 
 function setEnv({ ios, apple }: Env) {
+  for (const [name, blank] of Object.entries(BLANK_ENV)) vi.stubEnv(name, blank);
   vi.stubEnv('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID', ios ?? '');
   vi.stubEnv('EXPO_PUBLIC_APPLE_SIGN_IN', apple ?? '');
 }
@@ -179,32 +179,16 @@ describe('the Sign in with Apple entitlement', () => {
 });
 
 describe("the Google library's Podfile lines, in every iOS build", () => {
-  const run = promisify(execFile);
-
   /** The generated block in ios/Podfile after a real prebuild in a copy of this project. */
   async function podfileBlock(env: Record<string, string>): Promise<string[]> {
-    const project = mkdtempSync(join(tmpdir(), 'ansari-prebuild-'));
+    const { project, remove } = copyProject();
     try {
-      for (const file of ['app.json', 'app.config.ts', 'package.json']) copyFileSync(join(ROOT, file), join(project, file));
-      symlinkSync(join(ROOT, 'node_modules'), join(project, 'node_modules'), 'dir');
-      symlinkSync(join(ROOT, 'assets'), join(project, 'assets'), 'dir');
-      await run('npx', ['expo', 'prebuild', '--no-install', '--platform', 'ios'], {
-        cwd: project,
-        env: {
-          ...process.env,
-          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: '',
-          EXPO_PUBLIC_APPLE_SIGN_IN: '',
-          ...env,
-          EXPO_NO_TELEMETRY: '1',
-          CI: '1',
-        },
-        maxBuffer: 32 * 1024 * 1024,
-      });
+      await prebuild(project, 'ios', env);
       const podfile = readFileSync(join(project, 'ios', 'Podfile'), 'utf8');
       const begin = `# @generated begin ${GOOGLE_SIGN_IN_PODS_TAG}`;
       return podfile.split(begin).slice(1).map((rest) => begin + rest.split(`# @generated end ${GOOGLE_SIGN_IN_PODS_TAG}`)[0]);
     } finally {
-      rmSync(project, { recursive: true, force: true });
+      remove();
     }
   }
 
@@ -231,29 +215,14 @@ describe("the Google library's Podfile lines, in every iOS build", () => {
 });
 
 describe('right-to-left: the app, not the device, decides the direction (#499)', () => {
-  const run = promisify(execFile);
-
   /** The named files after a real prebuild of `platform` in a copy of this project. */
   async function prebuilt(platform: 'ios' | 'android', files: string[]): Promise<string[]> {
-    const project = mkdtempSync(join(tmpdir(), 'ansari-prebuild-'));
+    const { project, remove } = copyProject();
     try {
-      for (const file of ['app.json', 'app.config.ts', 'package.json']) copyFileSync(join(ROOT, file), join(project, file));
-      symlinkSync(join(ROOT, 'node_modules'), join(project, 'node_modules'), 'dir');
-      symlinkSync(join(ROOT, 'assets'), join(project, 'assets'), 'dir');
-      await run('npx', ['expo', 'prebuild', '--no-install', '--platform', platform], {
-        cwd: project,
-        env: {
-          ...process.env,
-          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: '',
-          EXPO_PUBLIC_APPLE_SIGN_IN: '',
-          EXPO_NO_TELEMETRY: '1',
-          CI: '1',
-        },
-        maxBuffer: 32 * 1024 * 1024,
-      });
+      await prebuild(project, platform);
       return files.map((file) => readFileSync(join(project, file), 'utf8'));
     } finally {
-      rmSync(project, { recursive: true, force: true });
+      remove();
     }
   }
 

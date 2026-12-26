@@ -1,0 +1,138 @@
+[
+  {
+    "origin": "JavaScript",
+    "source": "ECMAScript, and Hermes' InternalError",
+    "names": [
+      "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SuppressedError", "SyntaxError",
+      "TypeError", "URIError", "InternalError"
+    ]
+  },
+  {
+    "origin": "The browser",
+    "source": "Web IDL's table of DOMException names (read 2026-12-26; three are in the group above), then WebAssembly's and a few of other standards. Not WebGPU's, WebRTC's or WebTransport's: the app does not use them",
+    "names": [
+      "DOMException", "AbortError", "ConstraintError", "DataCloneError", "DataError", "EncodingError",
+      "HierarchyRequestError", "IndexSizeError", "InUseAttributeError", "InvalidAccessError", "InvalidCharacterError",
+      "InvalidModificationError", "InvalidNodeTypeError", "InvalidStateError", "NamespaceError", "NetworkError",
+      "NoModificationAllowedError", "NotAllowedError", "NotFoundError", "NotReadableError", "NotSupportedError",
+      "OperationError", "OptOutError", "QuotaExceededError", "ReadOnlyError", "SecurityError", "TimeoutError",
+      "TransactionInactiveError", "TypeMismatchError", "URLMismatchError", "UnknownError", "VersionError",
+      "WrongDocumentError", "OverconstrainedError", "IdentityCredentialError", "CompileError", "LinkError",
+      "RuntimeError"
+    ]
+  },
+  {
+    "origin": "This app and its API client",
+    "source": "fields.test.ts finds the ones that assign name = '…'",
+    "names": [
+      "AccountDeleteNotSentError", "AccountSessionEndedError", "AnotherHolderError", "ApiError", "AuthError",
+      "ChatStreamError", "ResponseParseError", "ShareNotFoundError", "StorageUnavailableError"
+    ]
+  },
+  {
+    "origin": "The libraries in the bundle",
+    "source": "Their own sources",
+    "names": [
+      "AsyncRequireError", "CancelledError", "ClipboardUnavailableException", "CodedError", "CopyFailureException",
+      "NoPermissionException", "PasteFailureException", "TranslationParserError", "UnavailabilityError",
+      "ValidationError", "ZodError"
+    ]
+  },
+  {
+    "origin": "The JavaScript SDK",
+    "source": "What it calls something thrown that is not an error",
+    "names": [
+      "UnhandledRejection", "ErrorEvent"
+    ]
+  },
+  {
+    "origin": "Signals, iOS and Android",
+    "source": "sentry-cocoa 9.29.3, SentryCrashSignalInfo.c; sentry-native 0.16.6 has all but SIGPIPE, SIGSYS and SIGTERM",
+    "names": [
+      "SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGPIPE", "SIGSEGV", "SIGSYS", "SIGTERM", "SIGTRAP"
+    ]
+  },
+  {
+    "origin": "iOS, Mach exceptions",
+    "source": "sentry-cocoa 9.29.3, sentrycrashmach_exceptionName; any other is reported as 'Mach Exception'",
+    "names": [
+      "EXC_ARITHMETIC", "EXC_BAD_ACCESS", "EXC_BAD_INSTRUCTION", "EXC_BREAKPOINT", "EXC_CRASH", "EXC_EMULATION",
+      "EXC_MACH_SYSCALL", "EXC_RPC_ALERT", "EXC_SOFTWARE", "EXC_SYSCALL"
+    ]
+  },
+  {
+    "origin": "iOS, the SDK's own names",
+    "source": "sentry-cocoa 9.29.3, SentryCrashReportConverter.m",
+    "names": [
+      "C++ Exception", "Mach Exception", "NSException", "Signal Exception", "Unknown Exception",
+      "User Reported Exception"
+    ]
+  },
+  {
+    "origin": "iOS, NSException",
+    "source": "The values of the constants in Foundation and UIKit, read from the system on 2026-12-26. Four differ from the constant's name: NSArchiverArchiveInconsistency, NSUnknownKeyException and the two of UIKit",
+    "names": [
+      "NSArchiverArchiveInconsistency", "NSCharacterConversionException", "NSDecimalNumberDivideByZeroException",
+      "NSDecimalNumberExactnessException", "NSDecimalNumberOverflowException", "NSDecimalNumberUnderflowException",
+      "NSDestinationInvalidException", "NSFileHandleOperationException", "NSGenericException",
+      "NSInternalInconsistencyException", "NSInvalidArchiveOperationException", "NSInvalidArgumentException",
+      "NSInvalidUnarchiveOperationException", "NSInvocationOperationCancelledException",
+      "NSInvocationOperationVoidResultException", "NSMallocException", "NSObjectInaccessibleException",
+      "NSObjectNotAvailableException", "NSOldStyleException", "NSParseErrorException", "NSPortTimeoutException",
+      "NSRangeException", "NSUnknownKeyException", "UIApplicationInvalidInterfaceOrientation",
+      "UIViewControllerHierarchyInconsistency"
+    ]
+  },
+  {
+    "origin": "Android, Java",
+    "source": "The java.* classes of android.jar 37 that a crash can end in, without their package, as sentry-android 8.57.0 sends them. Classes of the app and its libraries, Kotlin's included, are renamed in a release build and are not here",
+    "names": [
+      "Exception", "Throwable", "AbstractMethodError", "ArithmeticException", "ArrayIndexOutOfBoundsException",
+      "ArrayStoreException", "AssertionError", "BootstrapMethodError", "ClassCastException", "ClassCircularityError",
+      "ClassFormatError", "ClassNotFoundException", "CloneNotSupportedException", "EnumConstantNotPresentException",
+      "ExceptionInInitializerError", "IllegalAccessError", "IllegalAccessException", "IllegalArgumentException",
+      "IllegalMonitorStateException", "IllegalStateException", "IllegalThreadStateException",
+      "IncompatibleClassChangeError", "IndexOutOfBoundsException", "InstantiationError", "InstantiationException",
+      "InterruptedException", "LinkageError", "NegativeArraySizeException", "NoClassDefFoundError",
+      "NoSuchFieldError", "NoSuchFieldException", "NoSuchMethodError", "NoSuchMethodException",
+      "NullPointerException", "NumberFormatException", "OutOfMemoryError", "ReflectiveOperationException",
+      "RuntimeException", "SecurityException", "StackOverflowError", "StringIndexOutOfBoundsException",
+      "TypeNotPresentException", "UnsatisfiedLinkError", "UnsupportedClassVersionError",
+      "UnsupportedOperationException", "VerifyError", "VirtualMachineError", "InvocationTargetException",
+      "UndeclaredThrowableException", "EOFException", "FileNotFoundException", "IOException", "IOError",
+      "InterruptedIOException", "InvalidClassException", "NotSerializableException", "StreamCorruptedException",
+      "UncheckedIOException", "UnsupportedEncodingException", "BindException", "ConnectException",
+      "MalformedURLException", "NoRouteToHostException", "ProtocolException", "SocketException",
+      "SocketTimeoutException", "URISyntaxException", "UnknownHostException", "SSLException", "SSLHandshakeException",
+      "SSLPeerUnverifiedException", "BufferOverflowException", "BufferUnderflowException", "ReadOnlyBufferException",
+      "ClosedChannelException", "CharacterCodingException", "FileSystemException", "NoSuchFileException",
+      "AccessDeniedException", "GeneralSecurityException", "InvalidKeyException", "KeyStoreException",
+      "NoSuchAlgorithmException", "UnrecoverableKeyException", "AEADBadTagException", "BadPaddingException",
+      "IllegalBlockSizeException", "DateTimeException", "DateTimeParseException", "CancellationException",
+      "CompletionException", "ExecutionException", "RejectedExecutionException", "TimeoutException",
+      "ConcurrentModificationException", "EmptyStackException", "IllegalFormatException", "InputMismatchException",
+      "MissingFormatArgumentException", "MissingResourceException", "NoSuchElementException",
+      "PatternSyntaxException", "UnknownFormatConversionException", "DataFormatException", "ZipException",
+      "JSONException"
+    ]
+  },
+  {
+    "origin": "Android, the system",
+    "source": "The android.* classes of android.jar 37 that the app and its libraries can meet",
+    "names": [
+      "ActivityNotFoundException", "AndroidException", "AndroidRuntimeException", "AuthenticationRequiredException",
+      "BackgroundServiceStartNotAllowedException", "BadParcelableException", "CursorIndexOutOfBoundsException",
+      "CursorWindowAllocationException", "DeadObjectException", "DeadSystemException", "ErrnoException",
+      "FileUriExposedException", "ForegroundServiceStartNotAllowedException", "Fragment$InstantiationException",
+      "InflateException", "KeyPermanentlyInvalidatedException", "MediaCodec$CodecException", "NetworkErrorException",
+      "NetworkOnMainThreadException", "OperationApplicationException", "OperationCanceledException",
+      "PackageManager$NameNotFoundException", "ParcelFormatException", "PendingIntent$CanceledException",
+      "ReceiverCallNotAllowedException", "RemoteException", "Resources$NotFoundException", "SQLException",
+      "SQLiteCantOpenDatabaseException", "SQLiteConstraintException", "SQLiteDatabaseCorruptException",
+      "SQLiteDatabaseLockedException", "SQLiteDiskIOException", "SQLiteException", "SQLiteFullException",
+      "SQLiteReadOnlyDatabaseException", "ServiceStartNotAllowedException", "StaleDataException",
+      "Surface$OutOfResourcesException", "SurfaceTexture$OutOfResourcesException", "TransactionTooLargeException",
+      "UserNotAuthenticatedException", "WindowManager$BadTokenException", "WindowManager$InvalidDisplayException"
+    ]
+  }
+]

@@ -388,14 +388,15 @@ either requires a redeploy. The image also takes two optional sign-in ids,
 never the two iOS-only ones, and the error reporting variables (below). Its Caddyfile answers `/auth/apple`, Apple's return
 URL, with a fixed page that only closes itself.
 
-## Error reporting (web, #468)
+## Error reporting (web #468, iOS and Android #534)
 
 `lib/sentry/` sends three kinds of failure to Sentry: unhandled errors, unhandled
-rejections, and what `ErrorBoundary` catches. It is off without
-`EXPO_PUBLIC_SENTRY_DSN` and in `expo start`. The variables are in
+rejections, and what `ErrorBoundary` catches. The phones also report native
+crashes, which `plugins/crash-reporting/` catches and scrubs in Swift and Kotlin.
+It is off without `EXPO_PUBLIC_SENTRY_DSN` (web) or
+`EXPO_PUBLIC_SENTRY_DSN_NATIVE` (phones) and in `expo start`. The variables are in
 `docs/self-hosting.md` ("The app's error reporting"), the design in
-`codev/resources/arch.md` ("Error reporting (apps/frontend)"). iOS and Android
-follow in #534.
+`codev/resources/arch.md` ("Error reporting (apps/frontend)").
 
 **What may leave** is an allowlist, `lib/sentry/scrub.ts`: the event is rebuilt
 from named fields, and an error's message is never one of them. To see an
@@ -414,6 +415,18 @@ collector received: each failure once, nothing planted in the errors, addresses
 or headers among them, stack frames that the source map resolves, and nothing at
 all without a DSN. It also holds the size of the SDK's file.
 
+**The checks on phones** need a Mac, and CI does not run them. Run them after a
+change to `lib/sentry/` or `plugins/`, or an upgrade of `@sentry/react-native` or Expo:
+
+```bash
+node scripts/check-native-scrub.mjs            # the Swift, Kotlin and JavaScript scrubs give the same answers; writes checked.json, which CI holds
+node scripts/check-phone-uploads.mjs           # release builds upload what makes a report readable, and fail when an upload fails
+node scripts/check-sentry-phone.mjs ios        # crashes release builds on Simulators of its own, and reads the bytes they send
+node scripts/check-sentry-phone.mjs android sdk=<path>   # the same on emulators of its own; the SDK needs a google_apis image
+```
+
+They build in throwaway copies in the system's temporary folder; the first run takes several minutes.
+
 ## Layout
 
 ```
@@ -427,7 +440,8 @@ apps/frontend/
   lib/                       design helpers (ambientNight, hijri, haptics, toast, ...)
   lib/api/                   the apps/api adapter (imported from screens as @/lib/api)
   lib/auth/                  token store, session context, auth API, guest accounts
-  lib/sentry/                error reporting on the web: listeners, scrub, transport
+  lib/sentry/                error reporting: listeners, scrub, transport
+  plugins/                   the phones' native crash reporting, written into the generated projects
   lib/askGate.ts             the one question that waits for an account and its agreement
   lib/chat-reconcile.ts,     the PIR #65 streaming reconciler, wired into
   lib/chat-trace.ts          app/chat/[id].tsx

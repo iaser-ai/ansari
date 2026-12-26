@@ -1,0 +1,64 @@
+id: '534'
+title: apps-frontend-crash-reporting-
+protocol: aspir
+phase: review
+plan_phases:
+  - id: phone_javascript
+    title: JavaScript errors on iOS and Android
+    status: complete
+  - id: shared_scrub
+    title: 'The shared scrub for native events: names, marker, frames, no device model'
+    status: complete
+  - id: native_start
+    title: 'Native start: the config plugin, the switches, the old app''s files'
+    status: complete
+  - id: native_scrub
+    title: Native scrub in Swift and Kotlin, held equal to the JavaScript one
+    status: complete
+  - id: uploads
+    title: Source maps, symbols and the upload token
+    status: complete
+  - id: phone_proof
+    title: Proof on Simulator and emulator, and documents
+    status: complete
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+    requested_at: '2026-12-26T05:12:38.213Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 575
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: true
+history: []
+opt_in_reviews: true
+started_at: '2026-12-25T07:23:39.618Z'
+updated_at: '2026-12-26T05:12:38.259Z'
+phase_since: '2026-12-26T04:53:10.170Z'
+context_refreshes:
+  - boundary: plan-phase:shared_scrub
+    offered_at: '2026-12-25T08:05:14.511Z'
+    acknowledged_at: '2026-12-25T08:06:16.770Z'
+  - boundary: plan-phase:native_start
+    offered_at: '2026-12-26T01:27:04.779Z'
+    acknowledged_at: '2026-12-26T01:28:02.505Z'
+  - boundary: plan-phase:native_scrub
+    offered_at: '2026-12-26T01:46:39.133Z'
+    acknowledged_at: '2026-12-26T01:47:34.252Z'
+  - boundary: plan-phase:uploads
+    offered_at: '2026-12-26T02:05:00.180Z'
+    acknowledged_at: '2026-12-26T02:05:52.386Z'
+  - boundary: plan-phase:phone_proof
+    offered_at: '2026-12-26T02:46:03.086Z'
+    acknowledged_at: '2026-12-26T02:46:59.203Z'
+  - boundary: enter:review
+    offered_at: '2026-12-26T04:53:10.118Z'
+    acknowledged_at: '2026-12-26T04:54:08.836Z'
+pr_history:
+  - phase: review
+    pr_number: 575
+    branch: builder/aspir-534
+    created_at: '2026-12-26T05:02:38.879Z'
+pr_ready_for_human: true

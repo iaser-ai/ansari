@@ -398,7 +398,7 @@ function readEnvelope(body) {
     ...extra(item, ['type', 'length']),
     ...(item.type === 'event' ? [] : [item.type]),
     ...extra(event, EVENT_FIELDS),
-    ...extra(event.tags, ['route']),
+    ...extra(event.tags, ['route', 'name_withheld']),
     ...event.exception.values.flatMap((value) => [
       ...extra(value, ['type', 'value', 'mechanism', 'stacktrace']),
       ...extra(value.mechanism, ['type', 'handled']),

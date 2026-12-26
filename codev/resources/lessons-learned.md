@@ -416,6 +416,17 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **Compute a fingerprint in a clean checkout.** A gitignored `.env.local` changed the Expo config, and so the hash, and looked like a regression of the branch. `git archive` of both commits, installed, settled it.
 - **Match on what identifies a file, not on a word in its path.** A search for "metro" in the fingerprint's sources hit pnpm's peer suffixes and named the wrong cause.
 
+## Error reporting on the phones (issue #534)
+
+See `codev/reviews/534-apps-frontend-crash-reporting-.md` for the full context.
+
+- **[From 534] Leaving out an SDK's default integrations drops what they did besides the obvious.** JavaScript events had no `platform`, because the SDK sets it in an integration that nobody would name. Every unit test passed; the bytes at the collector showed it. Compare a received event with one of the untouched SDK, field by field. Applies when an SDK is started with a list of parts chosen by name; not when its defaults are used. (went wrong)
+- **[From 534] Run each crash kind for real, and read what each one lacks.** Five kinds of iOS crash arrived with the crashed thread and the sixth, a C++ exception, without it. Applies to any reporter that has a handler per kind; not to one path for all. (went right)
+- **[From 534] A documented entry point can crash the app at launch.** The SDK's own iOS start does so without its options file, and it compiled without a word. Start a release build with the real configuration before planning around an entry point. (went right)
+- **[From 534] `expo/config-plugins` runs the last plugin's change first.** A plugin that checks or wraps what another adds must be listed before it. (went wrong)
+- **[From 534] Booting many Simulators at once ruins the result.** Seven drove the load above 600 and apps were too slow to report, which looked like lost events. Three, reused with a fresh install for each part, were reliable. Applies to checks that wait for an app; not to builds. (went wrong)
+- **[From 534] Under the iOS 27 SDK an app without the scene life cycle does not launch.** To run an old app built today, set the SDK version in its binary back with `vtool` and sign it again. Applies to a local test of an old app only. (went right)
+
 ## Agreement to the terms (issue #484)
 
 See `codev/reviews/484-ask-for-agreement-to-the-terms.md` for the full context.

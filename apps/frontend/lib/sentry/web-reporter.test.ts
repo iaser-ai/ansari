@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
+import BEFORE from '../../tests/fixtures/web-sent.json';
 import { ENVIRONMENTS, type ReportingConfig } from './config';
 import { MAX_REPORTS } from './limits';
 import { reportCaught, setReporter } from './report';
@@ -447,6 +448,56 @@ describe('the name of an error, in the bytes sent (#546)', () => {
         expect(bodies()[0]).toMatch(LEAK);
       });
     });
+  });
+});
+
+describe('the bytes sent, against those recorded before the phones shared the scrub (#534, P10)', () => {
+  /** Always at the same place, so that the bytes are the same in every run. */
+  const at = (line: number, name: string, extra: object = {}) =>
+    Object.assign(new Error('x'), { name, stack: `${name}: x\n    at run (${BUNDLE}:${line}:480)` }, extra);
+
+  const FAILURES: Record<string, () => unknown> = {
+    'a listed name and a code': () => throwIt(at(1, 'TypeError', { code: 'INVALID_TOKEN' })),
+    'a rejection with a status': () => rejectWith(at(2, 'ApiError', { status: 503 })),
+    'an ErrorBoundary error': () => reportCaught(at(3, 'ChatStreamError')),
+    'a listed cause with a code': () => throwIt(at(4, 'TypeError', { cause: at(5, 'RangeError', { code: 'INNER_CODE' }) })),
+    'a minified React error': () => {
+      const message = 'Minified React error #418; visit https://react.dev/errors/418';
+      throwIt(at(6, 'Error', { message, stack: `Error: ${message}\n    at run (${BUNDLE}:6:480)` }));
+    },
+    'text thrown': () => rejectWith('text'),
+    "a frame at the page's address": () =>
+      throwIt(at(7, 'TypeError', { stack: 'TypeError: x\n    at f (https://app.example/share/1:1:2)' })),
+    'an unlisted name': () => throwIt(at(8, 'MarkerError', { code: 'INVALID_TOKEN' })),
+    'an unlisted cause with a code': () => throwIt(at(9, 'TypeError', { cause: at(10, 'MarkerError', { code: 'INNER_CODE' }) })),
+    'an object thrown with an unlisted name': () => rejectWith({ name: 'MarkerError', code: 'USER_GONE' }),
+    // The SDK does not follow a cause that is no Error, so the listed error
+    // stands where that cause would.
+    'two unlisted names at one place': () =>
+      throwIt(at(11, 'TypeError', { cause: { name: 'OneMarkerError', code: 'NOT_ITS_CODE' }, errors: [at(12, 'OtherMarkerError')] })),
+  };
+  /** All that may differ, as pairs: the text it was, and is. */
+  const TAG = ['"tags":{"route":"/"}', '"tags":{"route":"/","name_withheld":"true"}'];
+  const CHANGED: Record<string, string[][]> = {
+    'an unlisted name': [TAG],
+    'an unlisted cause with a code': [TAG],
+    'an object thrown with an unlisted name': [TAG],
+    'two unlisted names at one place': [TAG, [',"value":"NOT_ITS_CODE"', '']],
+  };
+  const fixed = (body: string) =>
+    body.replace(/"event_id":"[0-9a-f]{32}"/g, '"event_id":"<id>"').replace(/"sent_at":"[^"]+"/, '"sent_at":"<time>"');
+
+  it.each(Object.keys(FAILURES))('%s', async (label) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_790_000_000_000);
+    startWebReporting(window, CONFIG);
+    FAILURES[label]();
+    await arrived(1);
+    let expected = BEFORE[label as keyof typeof BEFORE];
+    for (const [before, after] of CHANGED[label] ?? []) {
+      expect(expected.split(before)).toHaveLength(2);
+      expected = expected.replace(before, after);
+    }
+    expect(fixed(bodies()[0])).toBe(expected);
   });
 });
 

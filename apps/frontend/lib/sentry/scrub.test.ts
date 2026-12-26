@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import cases from '../../tests/fixtures/scrub-cases.json';
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
 import { safeCode, safeName, safeValue } from './fields';
 import { safeFile, scrubEvent } from './scrub';
@@ -226,58 +227,60 @@ describe('files on the web', () => {
   ])('%s is %s', (file, expected) => expect(safeFile(file, 'web')).toBe(expected));
 });
 
-describe('a native crash', () => {
-  const CONTAINER = '/private/var/containers/Bundle/Application/6D0E2B1C-1111-4222-8333-444455556666/Ansari.app/Ansari';
-  const crash = {
-    platform: 'cocoa',
-    level: 'fatal',
-    release: 'chat.ansari.app@4.0.0+12',
-    dist: '12',
-    environment: 'production',
-    user: { id: 'installation-id' },
-    exception: {
-      values: [
-        {
-          type: 'EXC_BAD_ACCESS',
-          value: MARKERS.question,
-          thread_id: 0,
-          mechanism: { type: 'mach', handled: false, meta: { signal: { number: 11, name: 'SIGSEGV' }, mach_exception: { name: MARKERS.answer } } },
-          stacktrace: { frames: [{ platform: 'native', function: '-[Foo bar:]', package: CONTAINER, instruction_addr: '0x1041', image_addr: '0x1000', in_app: true }] },
-        },
-      ],
-    },
-    threads: { values: [{ id: 0, name: MARKERS.email, crashed: true, current: true, main: true }] },
-    debug_meta: { images: [{ type: 'macho', debug_id: DEBUG_ID, code_file: '/Users/someone/Library/Ansari.app/Ansari', image_addr: '0x1000', image_size: 4096, arch: 'arm64' }] },
-    contexts: { device: { model: 'iPhone17,1', id: 'installation-id', simulator: false }, os: { name: 'iOS', version: '27.3' }, ota_updates: { update_id: DEBUG_ID, channel: 'preview', emergency_launch_reason: MARKERS.answer } },
-    tags: { 'event.origin': 'ios' },
-  };
+/**
+ * The cases that every scrub must answer alike: this one, and the two in Swift
+ * and Kotlin. `on` says which scrubs a case is for. This one answers the
+ * native cases too, since it is what the other two are held to; but not the
+ * `native_only` ones. They are the rule that a crash of the old app is dropped,
+ * and JavaScript has no crash of an earlier app.
+ */
+describe('the shared cases', () => {
+  const mode = (on: string) => (on === 'web' ? 'web' : 'native');
+  const each = cases.filter((one) => !('native_only' in one)).flatMap(({ name, on, event, sent }) => [...new Set(on.map(mode))].map((platform) => ({ name, platform, event, sent }) as const));
 
-  it('keeps the signal, addresses and last path components only', () => {
-    expect(scrubEvent(crash, {}, 'native')).toEqual({
-      platform: 'cocoa',
-      level: 'fatal',
-      release: 'chat.ansari.app@4.0.0+12',
-      dist: '12',
-      environment: 'production',
-      exception: {
-        values: [
-          {
-            type: 'EXC_BAD_ACCESS',
-            thread_id: 0,
-            mechanism: { type: 'mach', handled: false, meta: { signal: { number: 11 } } },
-            stacktrace: { frames: [{ platform: 'native', function: '-[Foo bar:]', package: 'Ansari', instruction_addr: '0x1041', image_addr: '0x1000', in_app: true }] },
-          },
-        ],
-      },
-      threads: { values: [{ id: 0, crashed: true, current: true, main: true }] },
-      debug_meta: { images: [{ type: 'macho', debug_id: DEBUG_ID, code_file: 'Ansari', image_addr: '0x1000', image_size: 4096, arch: 'arm64' }] },
-      contexts: { device: { model: 'iPhone17,1', simulator: false }, os: { name: 'iOS', version: '27.3' }, ota_updates: { update_id: DEBUG_ID, channel: 'preview' } },
-      tags: { 'event.origin': 'ios' },
-    });
+  it.each(each)('$name ($platform)', ({ platform, event, sent }) => {
+    expect(scrubEvent(event, {}, platform)).toEqual(sent);
   });
 
-  it("keeps the SDK's fixed name for the JavaScript bundle", () => {
-    expect(safeFile('app:///main.jsbundle', 'native')).toBe('app:///main.jsbundle');
-    expect(safeFile('C:\\Users\\someone\\x.dll', 'native')).toBe('x.dll');
+  it('name only scrubs that there are, and all of them', () => {
+    expect([...new Set(cases.flatMap(({ on }) => on))].sort()).toEqual(['android', 'ios', 'phone-js', 'web']);
+  });
+
+  it.each(cases.filter(({ name }) => name.startsWith('a whole')))('$name, with an unknown field at every level', ({ event, sent }) => {
+    const plant = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(plant);
+      if (typeof value !== 'object' || value === null) return value;
+      return { zz_unknown: MARKERS.question, ...Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plant(inner)])) };
+    };
+    const planted = plant(event);
+    expect(JSON.stringify(planted).match(/zz_unknown/g)?.length).toBeGreaterThan(15);
+    expect(scrubEvent(planted, {}, 'native')).toEqual(sent);
+  });
+});
+
+describe('a name that is withheld, and the code of a cause', () => {
+  const named = (name: string, extra: object = {}) => Object.assign(new Error('x'), { name }, extra);
+  const scrub = (types: unknown[], thrown: unknown) =>
+    scrubEvent({ platform: 'javascript', exception: { values: types.map((type) => ({ type })) } }, { originalException: thrown }, 'native');
+
+  it('is told by the thrown error, where the SDK calls it Error', () => {
+    expect(scrub(['Error'], named('MarkerError'))).toMatchObject({ tags: { name_withheld: 'true' } });
+    expect(scrub(['Error'], named('AbortError'))).not.toHaveProperty('tags');
+    expect(scrub(['Error'], named('Error'))).not.toHaveProperty('tags');
+  });
+
+  it('is told by a cause', () => {
+    const thrown = named('TypeError', { cause: named('MarkerError') });
+    expect(scrub(['MarkerError', 'TypeError'], thrown)).toMatchObject({ tags: { name_withheld: 'true' } });
+  });
+
+  it('a cause gives its code to the exception with its own name only', () => {
+    const thrown = named('TypeError', { cause: named('OneMarkerError', { code: 'INNER_CODE' }) });
+    expect(values(scrub(['OneMarkerError', 'TypeError'], thrown))).toEqual([{ type: 'Error', value: 'INNER_CODE' }, { type: 'TypeError' }]);
+    expect(values(scrub(['OtherMarkerError', 'TypeError'], thrown))).toEqual([{ type: 'Error' }, { type: 'TypeError' }]);
+  });
+
+  it('something thrown without a name keeps its code', () => {
+    expect(scrub(['Error'], { code: 'USER_GONE' })).toEqual({ platform: 'javascript', exception: { values: [{ type: 'Error', value: 'USER_GONE' }] } });
   });
 });

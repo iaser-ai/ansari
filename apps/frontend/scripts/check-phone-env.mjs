@@ -18,6 +18,9 @@
  *   - Any other channel is held to the production rule, and a build whose
  *     profile is not known fails: the check never passes by not recognising
  *     what it is given.
+ *   - With EXPO_PUBLIC_SENTRY_DSN_NATIVE, nothing may turn off an upload of
+ *     source maps or symbols, or let one fail (#534): the build would pass, and
+ *     its crash reports could not be read.
  *   - No message shows a rejected value: a credential pasted into the wrong
  *     variable would land in the build log.
  *
@@ -51,6 +54,25 @@ const PRODUCTION = {
   EXPO_PUBLIC_API_URL: `https://${PRODUCTION_API_HOST}`,
   EXPO_PUBLIC_AUTH_URL: `https://${PRODUCTION_AUTH_HOST}`,
 };
+
+/** What the Sentry SDK's build steps read to skip an upload or to accept a failed one. */
+export const UPLOAD_SWITCHES = [
+  'SENTRY_ALLOW_FAILURE',
+  'SENTRY_DISABLE_AUTO_UPLOAD',
+  'SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD',
+  'SENTRY_DISABLE_XCODE_DEBUG_UPLOAD',
+];
+
+/**
+ * @param {Record<string, string | undefined>} env
+ * @returns {string[]}
+ */
+export function checkUploads(env) {
+  if (!env.EXPO_PUBLIC_SENTRY_DSN_NATIVE?.trim()) return [];
+  return UPLOAD_SWITCHES.filter((name) => env[name]?.trim()).map(
+    (name) => `${name} is set. With EXPO_PUBLIC_SENTRY_DSN_NATIVE every upload must happen. Remove it from the EAS environment.`,
+  );
+}
 
 const STAGING_CHANNELS = ['development', 'preview'];
 
@@ -115,7 +137,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let errors;
   try {
     channel = requestedChannel(process.argv.slice(2), process.env);
-    errors = checkPhoneEnv(process.env, channel);
+    errors = [...checkPhoneEnv(process.env, channel), ...checkUploads(process.env)];
   } catch (error) {
     errors = [error.message];
   }

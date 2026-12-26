@@ -1,0 +1,130 @@
+# aspir-534: crash reporting on iOS and Android
+
+## Specify (2026-12-25)
+
+Read #468's spec, plan and review, the shared code in `lib/sentry/`, and the source of the pinned phone SDK (8.28.1, sentry-cocoa 9.29.3, sentry-android 8.57.0).
+
+What changed since #468 wrote the phone rules:
+
+- The web moved to Sentry major 11, the phone SDK is on 10. Both stay, one per bundle.
+- The old and the new app share EAS variables. The phones get a DSN name of their own, `EXPO_PUBLIC_SENTRY_DSN_NATIVE`, so the old app's value is never touched.
+- Device model and maker are left out: the privacy page does not name them.
+- An Android emulator is available now, so both Android crash kinds can be run before the merge.
+
+Found in the SDK's source, to handle in the plan:
+
+- Its Expo plugin only warns when it cannot insert the native start, and inserts it without a `beforeSend`.
+- Its iOS script for debug symbols prints an error on a failed upload but does not exit with one.
+- A native crash's envelope headers cannot be rebuilt by us; `beforeSend` sees only the event.
+
+Review round: three reviewers asked for changes, and the architect and the security architect sent notes. One revision answers all. The main changes:
+
+- The new app installs over the old one. Waiting reports and replays are kept in a folder per DSN, but iOS crash records are not, so crashes of versions below 4.0.0 are dropped in native code.
+- A fatal JavaScript error becomes a native crash that holds the error's message (in the name on iOS). The SDK drops it; we test with that defeated.
+- A second client key for the phones, so they can be switched off without silencing the web.
+- `scrub.ts` drops the addresses of native frames that carry no `platform`. To be corrected.
+- The envelope headers of a native crash are held by a list that fails on any other name.
+
+## Plan (2026-12-25)
+
+Built a prototype in a throwaway copy first: our native start and scrub, release builds of both systems, and one real iOS crash read at a local collector. What it changed:
+
+- The SDK's documented iOS start crashes the app at launch when no `sentry.options.json` is in the app. It compiled without a word. We use the public steps underneath it.
+- Expo 58 renames Java and Kotlin code in release builds, so the mapping file is a fifth upload.
+- The raw iOS report holds full paths (container id, the Mac's user name) and a hash that identifies the app on the device. The allowlist leaves both out.
+- Whether an EAS update job can read a *secret* variable: Expo's pages say secrets are for jobs on its servers and do not name the update job. Probably yes, proven only by the first `preview` update, which fails if not. The fallback is *sensitive*.
+
+Plan review: three reviewers and the security architect. The security architect's answer is yes to building, with five additions, all in the plan. Worth knowing:
+
+- Android names its mapping file in an image's `uuid`, which our scrub dropped. Every Kotlin stack would have been unreadable.
+- A fault inside the SDK's iOS start cannot be caught in Swift. A guard skips the start after two that did not finish, so the app opens.
+- The old app's Sentry folders hold screen recordings of conversations. The new app deletes them at its first start.
+- An envelope from JavaScript goes out as given on both systems; it does not pass the native `beforeSend`.
+- CI cannot run the native scrubs, so it holds a record of the files they were last compared with.
+- The JavaScript part is the first phase now, because it does not touch the files of PR #552.
+
+## Implement
+
+- Phase 1, JavaScript errors on the phones: done. The tests drive the real SDK and read the bytes given to the native module.
+  - The SDK does not export its stack parser, so its `init` is used, without its default integrations. It is given a copy of each error with frames and no message, so no version of its parser can turn a line of a message into a frame.
+  - When the native SDK was not started, the client sends over the network itself. It asks the native module once per launch, and never starts it.
+  - The web's files are byte for byte the same with and without the Metro change. Replay and the feedback widget are left out of the phones' bundles too, about 190 kB before compression.
+  - `check-sentry-web.mjs` cannot run on `develop`: it expects two script files and there are four. PR #552 fixes it, so it runs in phase 2.
+
+## Phase 2: the shared scrub (2026-12-26)
+
+PR #552 merged, `develop` taken in.
+
+- The fixed list of names is now `lib/sentry/names.json`, grouped by origin, so that the native scrubs can be generated from it. The iOS values were read from the running system: four differ from their constant's name (`NSUndefinedKeyException` is reported as `NSUnknownKeyException`). `EXC_GUARD` and `EXC_RESOURCE` left the list, because the SDK never reports them.
+- On Android only the system's own classes are listed. Those of the app and its libraries are renamed in a release build, so they arrive as `Error` with `name_withheld`.
+- 89 shared cases in `tests/fixtures/scrub-cases.json`. The JavaScript scrub answers the native ones too: it is what Swift and Kotlin will be held to.
+- What the web sends is compared with bytes recorded from `develop`. The recording showed the fault this phase corrects: an error was given the code of another one, because both had unlisted names.
+- Trap: a test that records its own expectation overwrites it when it is run again. The bytes were recorded a second time, from `develop`'s files.
+- Owner's decision: the old app gets no further build or update, so the old DSN name is removed from EAS after the first new build is proven. Spec, plan and `RELEASE.md` say so.
+- Flaky, not from this work: `apps/api/tests/toolcalls-routes.test.ts`, "turn 2 history contains no document text…". Messages with the same `created_at` are sorted by a random id: the cause in issue 558, fixed by PR 562. Left running; run again when it fails.
+
+## Phase 3: the native start (2026-12-26)
+
+- `plugins/with-crash-reporting.js` writes a Swift and a Kotlin file into the generated projects and puts one line in each app's start. An anchor that is not there exactly once fails the prebuild; the SDK's own plugin would only warn.
+- `lib/sentry/dsn.ts` became `dsn.js`. Expo compiles `app.config.ts` itself, but not the files that it imports, and only newer versions of Node read TypeScript.
+- On Android the DSN is the last option that is set. The SDK logs an exception in the options and starts with what was set so far; without a DSN it does not start.
+- `expo prebuild` starts from an empty folder by default now. To show that a second run changes nothing, the test passes `--no-clean`.
+- Until phase 4 the native `beforeSend` drops everything.
+- Both generated projects compile in release. Run on an iOS Simulator with a local collector: a rejected promise arrives once per launch, without its message; the old app's two folders are deleted and a folder beside them stays; one unfinished start, or two of another build, do not stop the next one, and the counter is cleared after it; two of the same build skip the start, the app opens, and the error arrives over the network with `native_start` = `skipped`.
+- An event of a skipped launch has no operating system, app or device context: the SDK gives those only once it was started. Release, `dist`, the debug id and the update's id are there. For the PR body.
+- Not run yet on Android, and no real fault inside the start yet: phase 6.
+- A test in `apps/api` expects `app.config.ts` to read the four sign-in names and no other, and holds that each is in the documents. Two names for crash reporting broke it, so they are read in `plugins/crash-reporting/config.js`, and a test here holds that both are documented.
+- That test scans every file in `plugins/` for environment reads. A planted third name failed it (missing in all three documents), and it passed when restored.
+- It reads two documents outside the package, so `apps/frontend/turbo.json` adds them to the task's inputs. With a warm cache (`cache hit 54549876338771dd`), removing a row of `docs/self-hosting.md` gave `cache miss, executing 05aa68e8b582ff2e` and a failed test; restoring it gave `cache hit 54549876338771dd`. Without the new file the hash was the same before and after the edit. CI's frontend job runs the same tasks.
+
+## Phase 4: the native scrub (2026-12-26)
+
+- `EventScrub.swift` and `EventScrub.kt` build a new event from the spec's fields. The list of names in both is generated from `names.json`.
+- `scripts/check-native-scrub.mjs` runs the shared cases through both, with the SDKs' own event types, in about seven seconds: iOS 103 cases, Android 108, the JavaScript scrub 129, no difference. It alone writes `checked.json`, which CI holds against the files and the SDK's version.
+- To test the check, 159 faults were planted one at a time (a shape that takes anything, a value taken as it is, a field left out, a limit moved): 71 in Swift, 88 in Kotlin. At first 17 were not seen, so cases were added and two needless lines removed; then all were seen.
+- Found by the check: on Android the SDK writes a list of its own parts into every event whose `sdk` was made with the constructor. Ours is made in the way the SDK reads one, which leaves the list out.
+- Swift ends the app when it reads a value of another type than the property's, and the SDK fills its objects from a record on disk without checking. So every value is read untyped; eight damaged events are among the checks.
+- The version rule asks both the app version and the release. Each SDK gives a waiting record what it lacks from the running app, so one of them alone could be the new app's.
+- Both apps compile in release. On an iOS Simulator a real `SIGSEGV` arrived after the relaunch, once, as one `event` item, with 47 threads, and without a path, a device model or the app's hash. Android has not been run: phase 6, with the other crash kinds and the markers.
+
+## Phase 5: the uploads (2026-12-26)
+
+PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
+
+- With a DSN, a release build uploads its source map, the iOS symbols, and Android's mapping file and native symbols. Native source files are not sent. The update job uploads its source maps. `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` name another project for a self-hoster.
+- The SDK's iOS symbol step prints a refused upload and then ends as if it had worked. It is wrapped: it succeeds only when the SDK's step says that it uploaded, or that this build has nothing to upload. `sentry-cli` also reports success when it finds no symbols at all; the wrapper fails that too.
+- The SDK's config plugin only warns when it cannot add a step. Ours is listed before it, so that its changes run after the SDK's, and it fails the prebuild when a step is missing. In the other order the prebuild fails, and a test holds that.
+- `scripts/check-phone-uploads.mjs` makes real builds in a throwaway copy, against a stand-in server that can refuse one kind of upload alone, with a made-up token.
+- A trap in that server: it answered that a second source map was complete because the first one had been sent. The check of the update's two bundles found it. It now answers by the chunks it holds.
+- An Android build ran out of class memory in a Gradle process that had already built another copy of the app. A fresh process with the project's own limit was enough; the check gives its own process more.
+- `tests/eas-token.test.ts` holds that the EAS workflows, and the GitHub workflows that start them, begin by hand only. It reads files outside the package, so `apps/frontend/turbo.json` lists them: an edit to one moved the task's hash (`ca912bca4275bdd6` to `f68da4859e6e91e1`), and it came back when restored.
+- Result of the check, all cases passing: 19 for iOS, 16 for Android, 4 for the update. Each upload step fails its build when it is refused and when there is no token; the ids of the uploaded files are those in the built apps; neither app nor generated project holds the token or a source map, and the same search finds both when planted. iOS and the update were run in one go; Android was run again alone after a correction of the check. With all three side by side it takes about nine minutes.
+- What the check itself had wrong at first: an empty token is not a missing one, and the stand-in took it; an APK has names that differ only in case, so it cannot be unpacked on a Mac; Gradle does not send a mapping file again that it has sent before, so a refusal went unseen until the step was made to run again. On EAS every build starts clean.
+- Not shown here: that Expo's update job can read a secret variable. That needs the EAS account, and is the first `preview` update (P9).
+
+## Phase 6: proof on Simulators and emulators (2026-12-26)
+
+- `scripts/check-sentry-phone.mjs` builds the release app in a throwaway copy with failures and private text planted there, crashes it on Simulators or emulators of its own, and reads the bytes that arrive. Each kind of crash runs a second time with the scrub taken out, where the same search has to find all 12 markers.
+- The bytes showed four faults that no unit test had seen. All are fixed:
+  - JavaScript events from phones had no `platform`. The SDK sets it in one of the default integrations, which are not used here.
+  - On Android the system's build name holds the phone's model. It is left out there. iOS keeps it.
+  - Android lists the thrown exception first and its cause last; Sentry reads the last one as the thrown one.
+  - Crashes in C code on Android had no build number.
+- iOS adds three empty lists to the header of an envelope from JavaScript. The security architect allowed exactly that; anything in them, or the same names elsewhere, fails the check, and a test in CI plants each.
+- Known gap: an unhandled C++ exception on iOS arrives without the thread that threw. The SDK's option for it is experimental and hooks every C++ throw. The architect decided that it stays off.
+- The upgrade was run with the real 3.5.0 app, built from `legacy/frontend-app` in a temporary copy: it left reports, screen recordings and a crash, and none of them arrived, also with the deletion turned off. With every protection off they do arrive. To run it here: for iOS a newer deployment target, and the SDK version in its binary set back to 26, because an app built with the iOS 27 SDK must have the scene life cycle; for Android, Java 17.
+- Android had never run before this. Its parts: the native start takes about 30 ms on an emulator, on an iOS Simulator about 120 ms (medians).
+- Traps in the check itself: seven Simulators at once drove the load above 600 and apps were too slow to report, so there are three now. Hermes waits two seconds before it calls most rejections unhandled. An app reopened in the moment of its crash is killed with the old process on Android. An app that has not started yet looks like one that has crashed, so the start is read from the system's log.
+- Result, each in one run on the final code: iOS 129 checks, Android 112, none failed. Without a DSN both apps run, send nothing and leave nothing of Sentry on the phone.
+- On Android the SDK deletes the file of a report that our scrub dropped only after 15 seconds. If the app closes sooner, the next launch drops it again.
+- For the check a system image without the Play Store was downloaded into a temporary folder (2 GB), since only that kind lets a script read the app's private files.
+
+## Review (2026-12-26)
+
+`develop` taken in (merge commit b8da5bad is in it: the change of sign-in, and the maintenance switch).
+
+- The sign-in change added an error name, `AnotherHolderError`, to the list in `fields.ts`. Here the list is `names.json`, so it went there, and `check-native-scrub.mjs` ran again: no difference between the three scrubs.
+- Does Sentry count a report once when Android sends it twice? Read in its source: it lists the event once, because events with the same id and day are one. The issue's counter goes up before that, so it can say 2 if the second arrives more than an hour later. The check on a phone in `RELEASE.md` says so.
+- `check-sentry-phone.mjs ios` ran again on the merged code: 120 checks, none failed. The upgrade over the old app was not repeated, since its build had been deleted. Android runs again before the merge.
+- The secret scan in CI stopped at a made-up key in `check-sentry-phone.mjs`. The scan reads every commit, so the branch was rewritten once, on the architect's word: that one line differs between the old and the new head.
+- Reviews of the pull request: Gemini approved, Claude commented, Codex asked for changes. Changed: a message counts on a stack only where it ends its line; builds and updates on EAS refuse the variables that turn uploads off; `flush` keeps to its timeout. `check-sentry-phone.mjs` runs again on the final head for both systems, before the merge.

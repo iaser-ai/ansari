@@ -52,6 +52,8 @@ jobs:
     params:
       channel: ${{ inputs.channel }}
       platform: ${{ inputs.platform }}
-      # Once Sentry exists on the frontend (it does not today), enable:
-      #   upload_sentry_sourcemaps: true
-      # so a failed sourcemap upload fails this job instead of being swallowed.
+      # A failed upload of the source maps fails this job, after the update is
+      # published; run it again. It needs EXPO_PUBLIC_SENTRY_DSN_NATIVE and
+      # SENTRY_AUTH_TOKEN in this EAS environment (#534). Without crash
+      # reporting, remove this line.
+      upload_sentry_sourcemaps: true

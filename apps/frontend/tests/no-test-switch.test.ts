@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '..');
 // app.config.ts is read at build time, not shipped in the bundle, but what it
 // reads decides what the binary contains, so it is held to the same list.
-const SHIPPED = ['app', 'app.config.ts', 'components', 'constants', 'hooks', 'lib', 'src', 'vendor', 'index.ts'];
+const SHIPPED = ['app', 'app.config.ts', 'components', 'constants', 'hooks', 'lib', 'plugins', 'src', 'vendor', 'index.ts'];
 
 /** The only environment reads shipped code may make, file by file. */
 const ALLOWED: Record<string, string[]> = {
@@ -37,15 +37,25 @@ const ALLOWED: Record<string, string[]> = {
     'process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
     'process.env.EXPO_PUBLIC_APPLE_SIGN_IN',
   ],
+  // The native build too (#534): whether native crashes are reported and under which label, and the Sentry
+  // project that takes the source maps and symbols.
+  'plugins/crash-reporting/config.js': [
+    'process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE',
+    'process.env.EXPO_PUBLIC_ENVIRONMENT',
+    'process.env.SENTRY_ORG',
+    'process.env.SENTRY_PROJECT',
+    'process.env.SENTRY_URL',
+  ],
   // The error screen shows the error's details in a development build only.
   'components/ErrorFallback.tsx': ['__DEV__'],
   // A development bundle lists the interface languages whose translations
   // are still drafts (#499): which languages the selector offers, nothing else.
   'lib/i18n/drafts.ts': ['__DEV__'],
-  // Error reporting (#468): whether errors are reported and under which
+  // Error reporting (#468; the phones, #534, read three of these): whether errors are reported and under which
   // labels. No value makes the app fail on purpose.
   'lib/sentry/config.ts': [
     'process.env.EXPO_PUBLIC_SENTRY_DSN',
+    'process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE',
     'process.env.EXPO_PUBLIC_ENVIRONMENT',
     'process.env.EXPO_PUBLIC_RELEASE',
     '__DEV__',
@@ -118,7 +128,8 @@ describe('no test switch in the shipped app', () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
-    expect(allowed).toBe(2 + 4 + 2 + 2 + 1 + 4);
+    expect(files.map((path) => relative(ROOT, path))).toContain('plugins/with-crash-reporting.js');
+    expect(allowed).toBe(2 + 4 + 2 + 5 + 2 + 1 + 4 + 3);
   });
 });
 
