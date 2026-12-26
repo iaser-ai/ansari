@@ -92,7 +92,7 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 | Data Scrubber, default scrubbers | on |
 | Filter by release | `chat.ansari.app@1.*`, `chat.ansari.app@2.*`, `chat.ansari.app@3.*`: Sentry compares patterns, not numbers, and the old app is named so on both systems |
 
-- A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's settings through Sentry's API and compares all of them**: the deletion rules, the IP switch, the two scrubber switches, the location rule and the release filter. It is run before every release and after a change in the project.
+- A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's settings through Sentry's API and compares all of them**: the deletion rules, the IP switch, the two scrubber switches, the location rule and the release filter. It is run before every release, once a week, and after a change in the project.
 - The list holds the exact selectors. For a name with a space Sentry's grammar takes quotes. **`contexts.'user info'.**` alone is not enough: it empties the values and leaves their names**, which can hold text too. `contexts.'user info'`, without the stars, deletes both, and is on the list. Seen by running Sentry's published rule library (`sentry-relay` 0.8.45) on a captured report.
 - What is kept, and could hold text in theory: the name of an exception and of a thread, when code makes them up. None was seen.
 - Android's name for the system build holds the phone's model. It is kept or deleted with the model.
@@ -221,7 +221,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 2. *Settings → Inbound Filters*: filter the releases below 4.
 3. Make a second client key, for the phones, and an organization token for EAS that can only upload.
 4. A read-only token for the comparison script, kept by whoever runs it.
-5. The main architect reads who may change the project's settings, since the privacy of native crashes now rests on them.
+5. The main architect reads who may change the project's settings, since the privacy of native crashes now rests on them. **From then on, before every release and once a week:** the comparison script is run, and Sentry's audit log is read for changes to the project's settings.
 
 **In EAS:** read what the three environments hold, and who is a member; remove `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` if they are there; then set the DSN, the environment and the token in `preview`. No DSN in `development`.
 

@@ -96,7 +96,7 @@ Changed or new:
 #### Acceptance Criteria
 
 - [ ] **P9, over the real 3.5.0 app**, built from `legacy/frontend-app` in a temporary copy, never a stand-in. The old app leaves a waiting report, a recording and an unsent crash. They are listed before the upgrade. After it none arrives, and a new report does
-- [ ] P9, the controls, with the deletion off. (a) As in reality, with two DSNs: what arrives is written down with its release. The iOS crash is expected; on Android nothing is, since the SDK looks only in the folder of its own DSN. (b) With the old app's DSN given to the new one in the test build: whether the leftovers can arrive at all. Where nothing arrives in either, the folders are shown to exist before, to survive with the deletion off, and to be gone with it on. **A leak is not a condition for going on**
+- [ ] P9, the controls, with the deletion off. (a) As in reality, with two DSNs: what arrives is written down with its release. The iOS crash is expected, here and in (b), since crash records are in a folder that no DSN names. It is the case that the deletion exists for, so **if it does not arrive, the reason is found and written down**. On Android nothing is expected, since the SDK looks only in the folder of its own DSN. (b) With the old app's DSN given to the new one in the test build: whether the leftovers can arrive at all. Where nothing arrives in either, the folders are shown to exist before, to survive with the deletion off, and to be gone with it on. **A leak is not a condition for going on**
 - [ ] P9: a deletion that was cut off by the end of the process is finished at the next launch. A second launch deletes nothing, and the new app's own waiting report is still there and is sent
 - [ ] P10: in every launch the deletion ended before the native start, read from the log of the test build. With a deletion that fails (planted), nothing of Sentry starts and no Sentry folder is made
 - [ ] P10: a crash planted before the bundle loads leaves no record and no Sentry folder, on both systems
@@ -166,7 +166,7 @@ As in the first version, with the fixes of the last review round.
 
 #### If the update job cannot read a secret token
 
-Expo's pages do not name the update job among those that can read a *secret* variable. The first `preview` update shows it (P18), and fails if not. Then nothing is published to `production`, and the token's visibility is **not** changed before the architects and the owner agree. The way out is visibility *sensitive*, which lets members of the EAS account who may read variables read the token; it can only upload. `RELEASE.md` has the two messages of the log and this step already, and keeps them.
+Expo's pages do not name the update job among those that can read a *secret* variable. The first `preview` update shows it (P18), and fails if not. Then nothing is published to `production`, and the token's visibility is **not** changed before the architect, the security architect and the owner agree. The way out is visibility *sensitive*, which lets members of the EAS account who may read variables read the token; it can only upload. `RELEASE.md` has the two messages of the log and this step already, and keeps them.
 
 #### Test Plan
 
@@ -232,7 +232,7 @@ At most three own Simulators and one own emulator, only while the load of this M
 
 #### Files to Create / Modify
 
-- `RELEASE.md`: the owner's list of the specification with its proofs 6 to 8 before any tester's build, the comparison script before every release and after every change in the project's settings, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say; and that on a launch where the deletion fails nothing is reported at all, JavaScript errors included
+- `RELEASE.md`: the owner's list of the specification with its proofs 6 to 8 before any tester's build, the comparison script before every release, once a week and after every change in the project's settings, with Sentry's audit log read for such changes, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say; and that on a launch where the deletion fails nothing is reported at all, JavaScript errors included
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project
 - `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md`, `lessons-learned.md`; the two hot files only where a line is no longer true
