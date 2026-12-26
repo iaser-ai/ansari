@@ -1,0 +1,15 @@
+id: bugfix-580
+title: apps-auth-test-helper-listens-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-26T10:35:09.923Z'
+updated_at: '2026-12-26T10:35:09.981Z'
+phase_since: '2026-12-26T10:35:09.981Z'
