@@ -138,3 +138,11 @@ The owner read what the pull request holds and decided for Sentry's standard set
 - Private text planted in native crashes was in the message, and on iOS also in the extra data of an `NSException`, which gets a field of its own.
 - Android does not ask Sentry to leave out the IP address; iOS does. The installation id is sent on both.
 - The rule that deletes messages in the Sentry project acts on the web's reports as well, which hold the error's code in the same field. The code moves to a tag.
+
+## The plan again (2026-12-26)
+
+Six phases. The first one stops the project if the old app's files cannot be deleted from JavaScript before Sentry starts. Nothing is built before the owner's word.
+
+- Slip: `porch done` was run for this phase before the new plan was written, so porch counted the old plan as built. Its list of steps was still empty, so no step is marked done. The new plan was committed before its reviews ran.
+- The SDK's own iOS parser of options was run on a Mac: all the switches we need can be set from JavaScript, swizzling included.
+- Sentry publishes the library that applies its deletion rules (`sentry-relay`). Run on the captured reports, the rules delete what they should, with one mistake found: `contexts.'user info'.**` empties the values and leaves the names, which can hold text. The rule without the stars deletes both. The specification is corrected.
