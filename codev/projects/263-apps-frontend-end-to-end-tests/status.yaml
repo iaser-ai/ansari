@@ -5,26 +5,29 @@ phase: implement
 plan_phases:
   - id: harness
     title: 'Harness: export, servers, mock, guards and the Open flow'
-    status: in_progress
+    status: complete
   - id: desktop_flows
     title: Desktop flows and their faults
-    status: pending
+    status: in_progress
   - id: mobile_flows
     title: Mobile-web flows and their faults
     status: pending
   - id: task_ci_docs
     title: Turbo task, CI workflow and documentation
     status: pending
-current_plan_phase: harness
+current_plan_phase: desktop_flows
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-26T10:51:06.908Z'
-phase_since: '2026-12-26T10:42:54.714Z'
+updated_at: '2026-12-26T10:51:32.978Z'
+phase_since: '2026-12-26T10:51:32.978Z'
+context_refreshes:
+  - boundary: plan-phase:desktop_flows
+    offered_at: '2026-12-26T10:51:32.887Z'
