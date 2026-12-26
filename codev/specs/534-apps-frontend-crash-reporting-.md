@@ -114,6 +114,7 @@ The #468 rules hold as written: no message ever; a code only on its narrow shape
 | Where | Names |
 |---|---|
 | JavaScript envelope (rebuilt by our gate) | `event_id`, `sent_at`, `sdk` with `name`, `version` and `settings.infer_ip` = `never`; item: `type`, `length`, `content_type` |
+| JavaScript envelope, iOS only (agreed by the security architect, 2026-12-26) | in `sdk` also `packages`, `integrations` and `features`, each absent or an **empty** list: the iOS SDK adds them when it passes the envelope on |
 | Native envelope | the same, and in `sdk` also `packages`, `integrations`, `features`: names and versions of the SDK's own parts |
 | Native envelope, `trace` | `trace_id` (random), `public_key` and `org_id` (from the DSN), `release`, `environment`, `sample_rand`, `sampled` |
 
