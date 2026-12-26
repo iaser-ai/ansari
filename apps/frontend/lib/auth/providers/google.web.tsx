@@ -243,6 +243,7 @@ function GoogleWebButton({
   useEffect(() => {
     const element = host.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
+    let shown = { empty: true, second: 0 };
     const observer = new ResizeObserver(() => {
       const height = element.offsetHeight;
       const top = gisFirstHeight(height, iframeHeight(element));
@@ -250,10 +251,12 @@ function GoogleWebButton({
       const second = height - top;
       // Before the browser paints this: a plain update comes a frame late.
       // Only what changes no size. A size changed here would make the browser
-      // report a "ResizeObserver loop" error on the page.
-      flushSync(() =>
-        setLook((was) => (was.empty === empty && was.second === second ? was : { empty, second })),
-      );
+      // report a "ResizeObserver loop" error on the page. And only when one
+      // of them did change: a flush can take another pending update with it.
+      if (shown.empty !== empty || shown.second !== second) {
+        shown = { empty, second };
+        flushSync(() => setLook({ empty, second }));
+      }
       setDrawnWidth(element.offsetWidth);
       setFirst(top);
     });
