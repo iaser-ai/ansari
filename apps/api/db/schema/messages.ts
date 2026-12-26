@@ -14,6 +14,9 @@ export type ContentBlock =
 // the frozen mobile/web contract. Interleaved in dispatch order:
 // tool_use then its tool_result, correlated by loop-minted ids (Gemini
 // supplies none).
+//
+// The status values are also sent to clients, on the chat stream's `tool_result`
+// frame (#109): renaming or adding one is a wire change, not only a storage one.
 export const TOOL_RESULT_STATUSES = [
   // The tool executed and returned a normal result.
   'ok',
@@ -59,6 +62,16 @@ export type ToolCallRecord =
        */
       citations?: Array<{ enabled: boolean }>;
     };
+
+/**
+ * How many citable results a call returned: a notice ("no results", "unavailable",
+ * "limit reached") is not one. Sent to clients as the `tool_result` frame's
+ * `resultCount` (#109), and the count apps/eval reports. A record without `citations`
+ * counts 0 (fail closed, as above).
+ */
+export function citableResultCount(record: Extract<ToolCallRecord, { type: 'tool_result' }>): number {
+  return (record.citations ?? []).filter((c) => c.enabled).length;
+}
 
 /**
  * Normalize a terminal event's records for the `tool_calls` column: a no-tool
