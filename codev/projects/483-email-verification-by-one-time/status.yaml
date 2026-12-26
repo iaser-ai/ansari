@@ -1,0 +1,22 @@
+id: '483'
+title: email-verification-by-one-time
+protocol: spir
+phase: specify
+plan_phases: []
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: pending
+  plan-approval:
+    status: pending
+  pr:
+    status: pending
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-26T10:29:30.631Z'
+updated_at: '2026-12-26T10:29:30.693Z'
+phase_since: '2026-12-26T10:29:30.693Z'
