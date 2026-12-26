@@ -86,6 +86,7 @@ question → the card → "Not now" and the question is still there → send it 
 the answer streams in → open it from the sidebar → sign up from "Log in" → the card again, for the
 new account → the guest's questions are replaced by the new account's → log out → signed out, no card →
 ask: it goes from the device's guest, with no card → log back in → the account's thread is there.
+Much of this walk runs by itself: see "End-to-end tests".
 
 ## Development
 
@@ -120,6 +121,46 @@ ask a question and watch the answer stream in → open a past thread from the
 sidebar → sidebar collapses/expands (desktop) or opens as a drawer (narrow
 width) → open the source panel from a citation → "Log in" (rail or account
 corner) → About page.
+
+### End-to-end tests
+
+`e2e/` opens the production web export in real browsers and uses it as a person
+would (#263): a first visit, a first question with its agreement card, streamed
+answer and source, a past conversation, the sign-in sheet, logging in and out,
+and the reading pages. From the repo root:
+
+```bash
+pnpm --filter ansari-frontend exec playwright install chromium webkit  # once
+pnpm exec turbo run test:e2e --filter ansari-frontend...
+```
+
+The task makes an export of its own in `dist-e2e/`, with the addresses of the
+suite's mock API and auth service baked in, whatever `.env.local` says. Turbo
+does not repeat a pass until something changes; `--force` makes it. With the
+export in place, run one file from this directory with
+`pnpm exec playwright test ask`; after a change to the app, export again first
+(`node e2e/export.mjs`). `pnpm exec playwright show-report` opens the last report.
+Ports 4730 to 4732 must be free.
+
+- **Nothing leaves the machine.** A request to any other address is blocked and
+  fails the test. So does a request the mock does not know, one it refuses that
+  the test did not expect, and an error in the page.
+- **Every flow has faults.** The same flow runs against something broken, such as
+  a stream that never says `done`, and must stop at a named assertion. When you
+  add an assertion that matters, add the fault that it catches.
+- **In CI** it is a workflow of its own, `frontend end-to-end (Playwright)`, and not
+  a required check. A failed run keeps its report and traces for seven days.
+
+What a pass does not show:
+
+- **Safari on a phone.** The `phone` tests are desktop WebKit at an iPhone's size,
+  with touch and a faked keyboard. They show what our code does when the visible
+  area shrinks, not when iOS scrolls the page or how it moves. Check those on a
+  device or the iOS Simulator.
+- **The real API.** The mock (`e2e/servers/backend.ts`) is written by hand and can
+  drift from `apps/api` and `apps/auth`. When an endpoint the app uses changes,
+  change it there too.
+- **iOS and Android builds.**
 
 ### Uniwind: installed, not wired, unused
 
