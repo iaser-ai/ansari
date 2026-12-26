@@ -106,7 +106,7 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 
 ## Constraints
 
-- `@playwright/test` is a devDependency of `apps/frontend` only, at one exact version. If pnpm wants to move any other package, stop and ask.
+- `@playwright/test` is a devDependency of `apps/frontend` only, at one exact version: 1.64.0, the one `apps/mcp` already uses, so no package is added. If pnpm wants to move any other package, stop and ask.
 - If the crash reporting change merges first, the lockfile is regenerated from `develop`, never merged by hand.
 - The lockfile diff, the workflow file and the turbo configuration are each a commit of their own, shown to the architect before the PR goes to the owner.
 - Untouched: `app.config.ts`, `eas.json`, the plugins folder, `RELEASE.md`, `lib/sentry` and the Sentry packages, root `turbo.json`, everything under `legacy/`.
@@ -117,7 +117,7 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 ## Assumptions
 
 - `expo export` lets the shell's `EXPO_PUBLIC_*` values win and skips `.env*` files under `EXPO_NO_DOTENV=1` (checked on this branch: the exported bundle carries the dummy addresses and none from the local env file).
-- Playwright 1.66.1's WebKit with an iPhone profile reports a coarse pointer, which is what makes the keyboard shim listen (checked on this branch: a tap shortens the shell from 659 to 343 points; with no viewport change it lets go by itself; with the visible area faked at 400 it holds at 400 until blur). The CI run shows whether Linux agrees.
+- Playwright 1.64.0's WebKit with an iPhone profile reports a coarse pointer, which is what makes the keyboard shim listen (checked on this branch: a tap shortens the shell from 659 to 343 points; with no viewport change it lets go by itself; with the visible area faked at 400 it holds at 400 until blur). The CI run shows whether Linux agrees.
 - `?kb=`, the app's own way to stand in its keyboard shape, is not used: with it the shim never listens for the field being left.
 - `localhost` is a secure context in both browsers, which Web Crypto and the tab lock need (checked).
 - The harness's static server stands in for Caddy. The Caddyfile's own rules (`/auth/apple`, the `/share/*` header) are not covered.
