@@ -1,7 +1,7 @@
 id: bugfix-568
 title: apps-frontend-a-sheet-takes-fo
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-26T10:16:59.000Z'
-updated_at: '2026-12-26T10:16:59.054Z'
-phase_since: '2026-12-26T10:16:59.054Z'
+updated_at: '2026-12-26T10:18:23.658Z'
+phase_since: '2026-12-26T10:18:23.658Z'
