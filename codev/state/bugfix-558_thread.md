@@ -9,3 +9,4 @@
 - Cost of the seam, whole api suite, 4 interleaved pairs at 4 workers: median 39.2 s without, 41.1 s with (about 5%).
 - PR review: gemini APPROVE, claude APPROVE, codex COMMENT (no blocking issue; it asked for the "observed, not guaranteed" wording, done). The new test also counts distinct timestamps now.
 - Left alone: `packages/auth` has a pglite harness of its own without this seam. It has one read ordered by `(createdAt, id)`, whose order the claude review found no test asserting.
+- PR #562: CI green on the reviewed head; the human approved the `pr` gate. Merge follows from porch's merge task.
