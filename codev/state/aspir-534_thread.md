@@ -131,7 +131,7 @@ PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
 
 ## The specification again (2026-12-26)
 
-The owner read what the pull request holds and decided for Sentry's standard setup, without Swift or Kotlin of this project. He had not been shown the first specification: this protocol has no approval of it. The project went back to that phase. The pull request is a draft.
+The owner read what the pull request holds and decided for Sentry's standard setup, without Swift or Kotlin of this project. They had not been shown the first specification: this protocol has no approval of it. The project went back to that phase. The pull request is a draft.
 
 - Release builds with the standard setup were made in a throwaway copy, and the bytes were read on both systems. The full list is in the specification.
 - Good: a fatal JavaScript error gives one report, the scrubbed one. Its native copy, which would hold the whole message, does not arrive.
