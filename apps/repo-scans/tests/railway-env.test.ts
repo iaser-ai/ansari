@@ -13,7 +13,6 @@ const SCRIPTS_AND_CONFIG = [
   'apps/api/next.config.ts',
   'apps/api/drizzle.config.ts',
   'apps/api/sentry.server.config.ts',
-  'apps/api/sentry.client.config.ts',
 ];
 
 describe('scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12, #314, #377)', () => {

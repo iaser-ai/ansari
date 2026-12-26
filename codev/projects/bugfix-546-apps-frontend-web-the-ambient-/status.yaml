@@ -1,0 +1,25 @@
+id: bugfix-546
+title: apps-frontend-web-the-ambient-
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-25T05:44:19.088Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 552
+    approved_at: '2026-12-26T01:03:48.852Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T05:12:55.202Z'
+updated_at: '2026-12-26T01:04:02.053Z'
+phase_since: '2026-12-26T01:04:02.053Z'
+pr_history:
+  - phase: pr
+    pr_number: 552
+    branch: builder/bugfix-546
+    created_at: '2026-12-25T05:30:20.266Z'
+pr_ready_for_human: false

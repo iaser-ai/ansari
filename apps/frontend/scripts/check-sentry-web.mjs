@@ -116,13 +116,28 @@ const GONE = '<!doctype html><html></html>';
  * The exported site, with `index.html` for every other address, as the image
  * serves it. `sdkFile(source, n)` may change the SDK's file on its nth
  * request; null refuses it. `inline` is a script to add to the page.
+ * `videoDelay` holds the ambient clip back, as a network does, in milliseconds.
  */
-async function startSite(dist, { sdkFile = (source) => source, inline = '' } = {}) {
+async function startSite(dist, { sdkFile = (source) => source, inline = '', videoDelay = 0 } = {}) {
   let sdkRequests = 0;
-  const server = await listen((request, response) => {
+  const server = await listen(async (request, response) => {
     const path = join(dist, decodeURIComponent(new URL(request.url, 'http://site').pathname));
     const file = existsSync(path) && statSync(path).isFile() ? path : join(dist, 'index.html');
     let content = readFileSync(file);
+    if (/\.(mp4|webm)$/.test(file)) {
+      await sleep(videoDelay);
+      // In ranges and with a length, or the browser never holds the whole clip.
+      const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? [undefined, '0', ''];
+      const part = content.subarray(Number(from), to ? Number(to) + 1 : undefined);
+      return response
+        .writeHead(206, {
+          'content-type': `video/${extname(file).slice(1)}`,
+          'accept-ranges': 'bytes',
+          'content-range': `bytes ${from}-${Number(from) + part.length - 1}/${content.length}`,
+          'content-length': part.length,
+        })
+        .end(part);
+    }
     if (isSdk(file)) {
       sdkRequests += 1;
       content = sdkFile(content.toString('utf8'), sdkRequests);
@@ -153,8 +168,10 @@ function exportApp(dist, env) {
   prepare(dist, all);
   const files = readdirSync(join(dist, JS)).filter((name) => name.endsWith('.js'));
   const sdk = files.filter((name) => isSdk(join('/', name)));
-  if (files.length !== 2 || sdk.length !== 1) throw new Error(`expected the entry and the SDK's file, got ${files.join(', ')}`);
-  const entry = files.find((name) => name !== sdk[0]);
+  // Other files are the app's own dynamic imports; the page names its entry.
+  const entries = files.filter((name) => readFileSync(join(dist, 'index.html'), 'utf8').includes(`src="/${JS}/${name}"`));
+  if (entries.length !== 1 || sdk.length !== 1) throw new Error(`expected one entry and one file of the SDK, got ${files.join(', ')}`);
+  const [entry] = entries;
   return { entry, sdk: sdk[0], source: readFileSync(join(dist, JS, entry), 'utf8') };
 }
 
@@ -182,7 +199,7 @@ async function startChrome(profile) {
   if (!path || !existsSync(path)) throw new Error('Chrome was not found; set CHROME to its path. This check is not skipped.');
   const chrome = spawn(
     path,
-    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-background-networking', '--window-size=1280,900', 'about:blank'],
+    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-background-networking', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--window-size=1280,900', 'about:blank'],
     { stdio: 'ignore' },
   );
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
@@ -253,6 +270,9 @@ async function openPage(send, listeners) {
     requests,
     uncaught,
     run,
+    /** Runs before the page's own scripts, at every load. */
+    before: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }, sessionId),
+    slowDown: (rate) => send('Emulation.setCPUThrottlingRate', { rate }, sessionId),
     goto: (url) => send('Page.navigate', { url }, sessionId),
     /** A real click, in the middle of the first element the expression gives. */
     click: async (what, expression) => {
@@ -331,6 +351,37 @@ async function threeFailures(page, site, backend) {
 const appleAddress = (page, site) =>
   page.goto(`${site}/auth/apple/?code=${MARKERS.appleCode}&id_token=${MARKERS.appleIdToken}`);
 const FAILS_IN_PAGE = "setTimeout(() => { throw new TypeError('468') }, 1000)";
+
+/** Errors told apart by their name alone, and names that are not names (#546). */
+async function namedErrors(page, site) {
+  await page.goto(site);
+  await until('the app', () => page.run(`Boolean(${labelled('About')})`));
+  await page.run(`setTimeout(() => {
+    // The browser's own AbortError, which has no stack.
+    const video = document.createElement('video');
+    video.muted = true;
+    video.play();
+    video.pause();
+    Promise.reject(new DOMException(${JSON.stringify(LOADED)}, 'NotAllowedError'));
+    const cause = new DOMException(${JSON.stringify(LOADED)}, ${JSON.stringify(MARKERS.resetToken)});
+    Promise.reject(Object.assign(new Error(${JSON.stringify(LOADED)}, { cause }), { name: ${JSON.stringify(MARKERS.email)} }));
+  }, 0)`);
+}
+
+/** A cold load of the home screen on a slow device; says what was asked of the ambient clip. */
+const SLOW_LOADS = 10;
+async function slowHome(page, site) {
+  await page.before(`window.__clip = [];
+    for (const name of ['play', 'pause']) {
+      const real = HTMLMediaElement.prototype[name];
+      HTMLMediaElement.prototype[name] = function () { window.__clip.push(name); return real.call(this); };
+    }`);
+  await page.slowDown(8);
+  await page.goto(site);
+  // The clip is warmed up, stopped, and started again as the layer arrives.
+  await until('the ambient clip', () => page.run(`window.__clip?.join(' ').endsWith('play pause play')`));
+  return page.run(`document.querySelector('video').paused`);
+}
 
 // --- What an event may look like ---
 
@@ -447,6 +498,28 @@ async function main() {
       visit({ ...shared, dist, inline: SIGNED_IN, sdkFile: () => unscrubbed }, three, 3),
       visit({ ...shared, dist, inline: FAILS_IN_PAGE, sdkFile: () => unscrubbed }, appleAddress, 1),
     ]);
+
+    const [named, ...slow] = await Promise.all([
+      visit({ ...shared, dist }, namedErrors, 3),
+      // The clip is looked at every 200 ms: held back for just under that, it is
+      // complete before it plays, and the pause cuts its play() short.
+      ...Array.from({ length: SLOW_LOADS }, (_, n) => visit({ ...shared, dist, videoDelay: 180 + 2 * n }, slowHome, 0)),
+    ]);
+
+    console.log('\nErrors by name (#546)');
+    same(
+      'each arrives under its own name, or as Error, and with no message',
+      named.envelopes.map(({ event }) => event.exception.values.map(({ type, value }) => [type, value ?? null].join(':')).join(' < ')).sort(),
+      ['AbortError:', 'Error: < Error:', 'NotAllowedError:'],
+    );
+    same('no field outside the allowlist', named.envelopes.flatMap(({ unexpected }) => unexpected), []);
+    same('no marker in the bytes', markersIn(named.raw), []);
+    same('the browser saw all three unhandled', named.uncaught.length, 3);
+
+    console.log(`\n${SLOW_LOADS} cold loads of the home screen, with the CPU slowed 8 times (#546)`);
+    same('the clip plays in each', slow.map(({ result }) => result), slow.map(() => false));
+    same('nothing is left unhandled', slow.flatMap(({ uncaught }) => uncaught), []);
+    same(`reports from ${SLOW_LOADS} loads: none`, slow.flatMap(({ envelopes }) => envelopes.map(({ thrown }) => thrown.type)), []);
 
     console.log('\nThree failures on a thread (W1, W2, W3, W8)');
     same('each arrives once', all.envelopes.map(({ thrown }) => thrown.mechanism?.type).sort(), KINDS.map((kind) => kind.mechanism).sort());

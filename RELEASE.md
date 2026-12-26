@@ -758,7 +758,8 @@ runs as before, so the merge alone turns nothing on. The variables are in `docs/
    turn on **Prevent Storing of IP Addresses** (Settings → Security & Privacy), before any build
    carries the DSN.
 2. Make an **organization token for this web service only**, used nowhere else.
-3. On the web service set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
+3. **For production, first pass "The proof before production" below, on a staging report.** Then, on
+   the web service, set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
    `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
    `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
 4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
@@ -780,7 +781,56 @@ with environment `staging`, release `ansari-web@…`, the tag `route` as a patte
 frames that name source files and lines rather than `index-….js`. The words "468 staging check"
 are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
 
+**The proof before production.** Sentry adds a coarse location (country, region, city) to each event
+when it arrives, derived from the connection; the app sends none. The project `ansari-app` therefore
+carries an advanced data scrubbing rule that removes it (`relayPiiConfig`): type `anything`, method
+`remove`, on `$user.geo.**`. A project setting is invisible in code review and is lost when a project is
+made again, so prove it each time:
+
+> Before a project is given production values: provoke one report (the staging check above), open the
+> stored event's JSON, and confirm it holds no address (`ip_address` null) and no location (`user.geo`
+> empty, no country, region or city tag). If a location is there, add the rule above and repeat.
+
 **Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
+
+## The API source maps release (#469)
+
+The `backend` image uploads its source maps to the Sentry project **`ansari-api`**, so a server stack
+trace names source files and lines. **No migration.** `SENTRY_DSN` is already set on `backend` in both
+environments, and an image with a DSN and no upload token **fails its build**, so the token comes first.
+
+**The order, once per environment** (staging first):
+
+1. Make an **organization token for this API service only**, used nowhere else.
+2. **Before the merge (staging) or the release (production)**, set `SENTRY_AUTH_TOKEN` on `backend`.
+   It goes into Railway only, never into a file, a log or a comment.
+   Railway gives a service's variables to the running container as well as to the build, so the API
+   process holds this token too, although the image does not. That is why it must be a token that can
+   only upload, for this service only.
+3. Deploy. The build log says `source-maps: uploaded the source maps, and deleted them`.
+   If it says `no SENTRY_DSN` instead, the build did not get the DSN and nothing was uploaded, although
+   the running service still reports.
+
+If the build fails on the token or the upload, Railway keeps the previous deployment running. Fix the
+token and redeploy.
+
+**The check on staging.** No trigger ships in the service. A second copy of the shipped server is
+started inside the staging container, with a database address where nothing listens, and asked for a
+shared conversation. The public service is not touched. In the Railway shell of
+staging `backend`, in `/repo/apps/api`:
+
+```sh
+DATABASE_URL=postgresql://x:x@127.0.0.1:1/x node_modules/.bin/next start -H 127.0.0.1 -p 3999 & sleep 8
+node -e "fetch('http://127.0.0.1:3999/api/v2/share/[id]').then(r => console.log(r.status))"
+sleep 5; kill $!
+```
+
+It prints `500`. In `ansari-api`, within a minute or so: one event with environment `staging`, tagged
+`server-error: GET /api/v2/share/[id]`, whose stack names `lib/db/shares.ts` and
+the route's `route.ts` with their lines, rather than only `route.js` and `chunks/….js`.
+
+**Rollback:** redeploy the previous commit. To deploy with no upload, unset `SENTRY_DSN` too; the API
+then reports nothing.
 
 ## Rollback
 
