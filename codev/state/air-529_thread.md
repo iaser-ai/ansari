@@ -19,3 +19,6 @@
   the build log); the web check's messages are unchanged. RELEASE.md now asks for plain text variables
   (checked in Expo's documentation) and for finding the check's `ok` line in the EAS log of the first
   production-internal build and the first production update, because a check that never ran also fails nothing.
+- 2026-12-26: The staging hosts moved beside the production ones in `check-web-env.mjs`; `build.yml` says where
+  a build's addresses are checked. The owner approved the `pr` gate for PR #564; merging into `develop`.
+  Still to confirm on EAS: the `ok` line in the first production-internal build and the first production update.
