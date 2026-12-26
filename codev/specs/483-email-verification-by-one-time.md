@@ -127,7 +127,7 @@ Limits that exist already: resets, 3 an hour per address and 30 a minute overall
 
 A migration of the auth database sets `email_verified = false` on every account that has it true and has no Google or Apple identity. That is the copied accounts, administrators included. It then sets the mark to true on every guest address, copied or made since. It changes no other column of the account and no session. It is generated as a custom migration, reviewed, and applied by a person by RELEASE.md's method.
 
-- **Before it runs,** the person sees three counts: the accounts it will clear, the guests it will mark, and the accounts that have both a password and a Google or Apple identity, which it leaves alone.
+- **Before it runs,** the person sees four counts: the accounts it will clear, how many of those have no password (expected to be zero in production; if it is not, the person decides before anything is changed), the guests it will mark, and the accounts that have both a password and a Google or Apple identity, which it leaves alone.
 - **It can be undone.** It writes the ids it changed, and which way, to a table of its own in the auth database, ids and time only. Deleting an account deletes its row there. The table goes when the layer goes (#318).
 - **A second run is refused loudly** and changes nothing, because that table exists.
 - **Guests made between the migration and the deploy** are not marked by the old service. Marking guests again is a step of its own, safe to repeat, and is run once more just before the switch goes on.
@@ -192,7 +192,7 @@ Removing the layer itself stays with #318.
 - [ ] Each new limit is shown to bind, and to release after its window.
 - [ ] A stored code cannot be matched by hashing all million codes without the service's secret. No code appears in captured logs or Sentry events, from the service or the app.
 - [ ] The eight refused plugin routes answer 404 in every spelling, and so does the verify route while the rule is off. The route inventory test classifies all nine.
-- [ ] The migration, run on a real Postgres engine, clears copied accounts, marks every guest, and leaves accounts with a Google or Apple identity as they were. It shows its counts, its record restores exactly what it changed, and a second run fails and changes nothing. New, WhatsApp and service accounts were false and stay so.
+- [ ] The migration, run on a real Postgres engine, clears copied accounts, marks every guest, and leaves accounts with a Google or Apple identity as they were. It shows its four counts, the one of accounts without a password included, its record restores exactly what it changed, and a second run fails and changes nothing. New, WhatsApp and service accounts were false and stay so.
 - [ ] A reset sets the mark, by the direct route and through the layer, with the rule on and off.
 - [ ] Guests sign up and return in the new app with no code, with the rule on and off. Near-miss addresses (nine characters, another domain, a suffix, a look-alike letter from another alphabet) are not marked.
 - [ ] Sign-up, log-in, resend, expiry and reload have been run on web, an iPhone and an Android phone against a real mailbox.
