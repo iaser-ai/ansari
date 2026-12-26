@@ -45,6 +45,14 @@ export function gisScale(available: number, drawn: number): number {
   return Math.min(GIS_SCALE, available / drawn);
 }
 
+/**
+ * The height of the first button in Google's element: all of it, except while
+ * its iframe (`iframe` high) stands below the stand-in it is replacing.
+ */
+export function gisFirstHeight(total: number, iframe: number): number {
+  return iframe > 0 && total > iframe ? total - iframe : total;
+}
+
 /** The room a label leaves on each side of a button: Apple's 8% of its width. */
 const LABEL_MARGIN = 0.08;
 
