@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
+import { LINKED_LINE, ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
 
 /**
  * No Arabic is cut off on iOS (#576). Two rules: every text is the shared
@@ -12,7 +12,12 @@ import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
  * enough for every line height the app sets.
  */
 const ROOT = resolve(__dirname, '..');
-const files = ['app', 'components', 'hooks', 'lib', 'constants'].flatMap((dir) =>
+// Every folder but the ones that ship no source of ours, so a new one is held to it.
+const SKIPPED = ['node_modules', 'dist', 'ios', 'android', 'assets', 'public', 'scripts', 'src', 'tests', 'vendor'];
+const folders = readdirSync(ROOT, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !SKIPPED.includes(entry.name))
+  .map((entry) => entry.name);
+const files = folders.flatMap((dir) =>
   readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
     .filter((file) => /\.tsx?$/.test(file) && !/\.(test|test-d|d)\.tsx?$/.test(file))
     .map((file) => join(dir, file)),
@@ -103,6 +108,7 @@ function cut(line: number, [file, inkAbove, inkBelow]: (typeof FACES)[number], a
 describe('Arabic on iOS', () => {
   it('every text is the shared one', () => {
     const outside = files.filter((file) => file !== join('components', 'Text.tsx'));
+    expect(folders).toEqual(expect.arrayContaining(['app', 'components', 'hooks', 'lib', 'constants']));
     expect(outside.length).toBeGreaterThan(100);
     expect(
       outside.flatMap((file) => strays(readFileSync(join(ROOT, file), 'utf8')).map((what) => `${relative('.', file)}: ${what}`)),
@@ -127,5 +133,15 @@ describe('Arabic on iOS', () => {
     for (const line of [1.15, ...lines]) expect(cut(line, face, ROOM_ABOVE, ROOM_BELOW), `line height ${line}`).toBeLessThanOrEqual(0);
     // And without the room the sign-in title's line height cuts it.
     expect(cut(30 / 23, face, 0, 0)).toBeGreaterThan(0);
+  });
+
+  it('a text with a link shows "أُمَّة" whole by its line height alone, in the interface\'s Arabic faces', () => {
+    // How far "أُمَّة" reaches, measured with Core Text as above.
+    const naskh = FACES.find(([file]) => file.includes('NotoNaskhArabic_600'))!;
+    const sans = FACES.find(([file]) => file.includes('NotoSansArabic_600'))!;
+    for (const [[file], reach] of [[naskh, 1.158], [sans, 1.266]] as const) {
+      expect(cut(LINKED_LINE, [file, reach, 0], 0, 0)).toBeLessThanOrEqual(0);
+      expect(cut(23 / 15, [file, reach, 0], 0, 0)).toBeGreaterThan(0);
+    }
   });
 });

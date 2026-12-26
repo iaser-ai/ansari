@@ -68,6 +68,36 @@ describe('Text on iOS', () => {
     expect(style(native.drawn[0]).paddingTop).toBe(22);
   });
 
+  it('gives a text with a link no room above, which would move its taps, but a line height for the Arabic face', async () => {
+    const { Text } = await load();
+    native.rtl = true;
+    const Link = () => null;
+    const own = { fontSize: 15, lineHeight: 23, fontFamily: 'NotoSansArabic_400Regular' };
+    render(<><Text style={own}>أمر <Text onPress={() => {}}>إلى</Text></Text><Text style={own}><Link /></Text><Text style={{ ...own, fontFamily: 'Literata_300Light' }}><Link /></Text></>);
+    const texts = native.drawn.filter((props) => style(props).fontSize === 15);
+    expect(texts).toHaveLength(3);
+    for (const props of texts) {
+      expect(style(props)).toMatchObject({ paddingTop: 0, paddingBottom: 9, marginBottom: -9 });
+      expect(props.hitSlop).toEqual({ top: -0, bottom: -9 });
+    }
+    expect(texts.map((props) => Math.round(style(props).lineHeight))).toEqual([31, 31, 23]);
+  });
+
+  it('keeps the line height of a text with a link in a left-to-right interface', async () => {
+    const { Text } = await load();
+    const Link = () => null;
+    render(<Text style={{ fontSize: 15, lineHeight: 23, fontFamily: 'Inter_400Regular' }}>Read <Link /></Text>);
+    expect(style(native.drawn[0])).toMatchObject({ lineHeight: 23, paddingTop: 0 });
+  });
+
+  it('leaves a text that draws its own box, or has a fixed height', async () => {
+    const { Text } = await load();
+    native.rtl = true;
+    const boxes = [{ borderWidth: 1 }, { backgroundColor: 'red' }, { height: 20 }];
+    render(<>{boxes.map((box, i) => <Text key={i} style={box}>أ</Text>)}</>);
+    expect(native.drawn.map((props) => props.style)).toEqual(boxes);
+  });
+
   it('leaves a text whose margin is not a number', async () => {
     const { Text } = await load();
     render(<Text style={{ marginTop: 'auto' }}>أ</Text>);

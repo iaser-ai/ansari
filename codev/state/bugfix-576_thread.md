@@ -33,3 +33,15 @@
   in English as well.
 - For whoever tests against a mock: `expo start` puts `.env.local` over the shell's variables in a development
   bundle, and `EXPO_NO_DOTENV` does not stop it. Check the addresses in the bundle first.
+
+## Review, 2026-12-26
+
+- **Codex found a real fault: padding above a text moves its links' taps on iOS.** React Native looks a touch
+  up in the text without taking off the padding. In the reviewed version neither link of the English terms
+  card opened when tapped where it is drawn. My first check missed it, because the accessibility tree reports
+  the frame where a tap lands and not where the link is. A text with a link now gets no room above; in a
+  right-to-left interface its line height is raised. Tapped on the Simulator: both links, English at the default
+  size, Arabic at the default and the largest. The terms card's own 8 points had the same fault, smaller.
+- **Gemini found another:** the share sheet's address draws a border, which the padding would stretch in Arabic.
+  A text that draws a box or has a fixed height is left alone.
+- **Claude approved**, with notes: the baseline caveat is in `Text.tsx`, and the scan now reads every folder.

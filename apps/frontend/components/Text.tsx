@@ -29,6 +29,9 @@ import {
  * so the room of one link would take the taps of the link above it. The two
  * places there with nothing to press above a text make room themselves
  * (`TermsStep`, `BlockingScreen`).
+ *
+ * A row aligned by `baseline` needs texts of one size: Yoga takes the padding
+ * for part of the text, and the room differs with the size.
  */
 const CLIPS = Platform.OS === 'ios';
 
@@ -39,6 +42,11 @@ const CLIPS = Platform.OS === 'ios';
  */
 export const ROOM_ABOVE = 1.1;
 export const ROOM_BELOW = 0.55;
+/**
+ * The least line height, over the font size, of a text that holds a link and
+ * is set in one of the interface's Arabic faces: enough for "أُمَّة" whole.
+ */
+export const LINKED_LINE = 2.05;
 /** React Native's size for a text that names none. */
 const DEFAULT_SIZE = 14;
 
@@ -46,14 +54,28 @@ const NONE: Room = {};
 
 const ARABIC = /\p{Script=Arabic}/u;
 
-/** Whether a text's children hold Arabic script; true where that cannot be read from here. */
-export function mayHoldArabic(children: React.ReactNode): boolean {
-  if (typeof children === 'string') return ARABIC.test(children);
-  if (Array.isArray(children)) return children.some(mayHoldArabic);
-  if (!React.isValidElement<{ children?: React.ReactNode }>(children)) return false;
-  const known = children.type === Text || children.type === NativeText || children.type === React.Fragment;
-  return !known || mayHoldArabic(children.props.children);
+type Child = React.ReactElement<{ children?: React.ReactNode; onPress?: unknown }>;
+
+/**
+ * Whether any string or element among a text's children is a `hit`; true for
+ * a component of another kind, whose own children cannot be read from here.
+ */
+function someChild(children: React.ReactNode, hit: (child: string | Child) => boolean): boolean {
+  if (typeof children === 'string') return hit(children);
+  if (Array.isArray(children)) return children.some((child) => someChild(child, hit));
+  if (!React.isValidElement(children)) return false;
+  const child = children as Child;
+  const known = child.type === Text || child.type === NativeText || child.type === React.Fragment;
+  return !known || hit(child) || someChild(child.props.children, hit);
 }
+
+/** Whether a text may hold Arabic script. */
+export const mayHoldArabic = (children: React.ReactNode) =>
+  someChild(children, (child) => typeof child === 'string' && ARABIC.test(child));
+
+/** Whether a text may hold a link: a text inside it that can be pressed. */
+export const mayHoldLink = (children: React.ReactNode) =>
+  someChild(children, (child) => typeof child !== 'string' && Boolean(child.props.onPress));
 
 const firstOf = (...values: unknown[]) => values.find((value) => value !== undefined) ?? 0;
 
@@ -61,15 +83,23 @@ const firstOf = (...values: unknown[]) => values.find((value) => value !== undef
 export type Room = { style?: TextStyle; hitSlop?: Insets };
 
 /**
- * What gives `style` its room at this text scale; nothing where it cannot be
- * added. The room is for drawing only, so a touch in it is left to whatever
- * is beside the text.
+ * What gives `style` its room at this text scale. The room is for drawing
+ * only, so a touch in it is left to whatever is beside the text.
+ *
+ * Nothing for a text that draws a box of its own (a border, a ground) or has a
+ * fixed height, which the padding would stretch or fill, and nothing where a
+ * margin or padding is not a number.
+ *
+ * `linked` leaves out the room above: iOS looks a touch up in the text without
+ * taking the padding above it off, so a tap on one link would open the one on
+ * the line below. The interface's Arabic faces get a line height instead.
  */
-export function arabicRoom(style: StyleProp<TextStyle>, scale: number): Room {
+export function arabicRoom(style: StyleProp<TextStyle>, scale: number, linked = false): Room {
   const flat = StyleSheet.flatten(style) ?? {};
-  const size = (flat.fontSize ?? DEFAULT_SIZE) * scale;
-  const above = Math.ceil(size * ROOM_ABOVE);
-  const below = Math.ceil(size * ROOM_BELOW);
+  if (flat.borderWidth || flat.backgroundColor || flat.height !== undefined) return NONE;
+  const size = flat.fontSize ?? DEFAULT_SIZE;
+  const above = linked ? 0 : Math.ceil(size * scale * ROOM_ABOVE);
+  const below = Math.ceil(size * scale * ROOM_BELOW);
   const paddingTop = firstOf(flat.paddingTop, flat.paddingVertical, flat.padding);
   const paddingBottom = firstOf(flat.paddingBottom, flat.paddingVertical, flat.padding);
   const marginTop = firstOf(flat.marginTop, flat.marginVertical, flat.margin);
@@ -82,12 +112,14 @@ export function arabicRoom(style: StyleProp<TextStyle>, scale: number): Room {
   ) {
     return NONE;
   }
+  const tall = linked && flat.lineHeight && flat.fontFamily?.startsWith('Noto');
   return {
     style: {
       paddingTop: paddingTop + above,
       paddingBottom: paddingBottom + below,
       marginTop: marginTop - above,
       marginBottom: marginBottom - below,
+      ...(tall ? { lineHeight: Math.max(flat.lineHeight as number, size * LINKED_LINE) } : null),
     },
     hitSlop: { top: -above, bottom: -below },
   };
@@ -100,7 +132,7 @@ function useRoom({ style, children, maxFontSizeMultiplier, allowFontScaling }: R
   if (!I18nManager.isRTL && !mayHoldArabic(children)) return NONE;
   // Room is a length, which the system does not scale with the text.
   const scale = allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || Infinity);
-  return arabicRoom(style, scale);
+  return arabicRoom(style, scale, mayHoldLink(children));
 }
 
 /**
