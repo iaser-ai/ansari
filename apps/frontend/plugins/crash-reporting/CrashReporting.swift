@@ -28,8 +28,7 @@ enum CrashReporting {
     let options = Options()
     RNSentryStart.update(withReactDefaults: options)
 
-    // Until the native scrub exists, nothing native is sent.
-    options.beforeSend = { _ in nil }
+    options.beforeSend = { event in EventScrub.scrub(event) }
 
     options.sendDefaultPii = false
     options.enableAutoSessionTracking = false

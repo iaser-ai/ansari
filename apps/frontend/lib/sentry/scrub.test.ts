@@ -230,11 +230,13 @@ describe('files on the web', () => {
 /**
  * The cases that every scrub must answer alike: this one, and the two in Swift
  * and Kotlin. `on` says which scrubs a case is for. This one answers the
- * native cases too, since it is what the other two are held to.
+ * native cases too, since it is what the other two are held to; but not the
+ * `native_only` ones. They are the rule that a crash of the old app is dropped,
+ * and JavaScript has no crash of an earlier app.
  */
 describe('the shared cases', () => {
   const mode = (on: string) => (on === 'web' ? 'web' : 'native');
-  const each = cases.flatMap(({ name, on, event, sent }) => [...new Set(on.map(mode))].map((platform) => ({ name, platform, event, sent }) as const));
+  const each = cases.filter((one) => !('native_only' in one)).flatMap(({ name, on, event, sent }) => [...new Set(on.map(mode))].map((platform) => ({ name, platform, event, sent }) as const));
 
   it.each(each)('$name ($platform)', ({ platform, event, sent }) => {
     expect(scrubEvent(event, {}, platform)).toEqual(sent);

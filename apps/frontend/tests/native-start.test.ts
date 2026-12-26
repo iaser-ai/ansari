@@ -88,9 +88,20 @@ describe('the generated projects', () => {
     );
   });
 
-  it('the Swift file is compiled: the project lists it once in its sources', () => {
+  it.each(['CrashReporting', 'EventScrub'])('%s.swift is compiled: the project lists it once in its sources', (file) => {
     const project = generated.ios.on['Ansari.xcodeproj/project.pbxproj'];
-    expect(project.match(/CrashReporting\.swift in Sources \*\/,/g)).toHaveLength(1);
+    expect(project.match(new RegExp(`${file}\\.swift in Sources \\*/,`, 'g'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['ios', SWIFT, 'options.beforeSend = { event in EventScrub.scrub(event) }'],
+    ['android', KOTLIN, 'options.setBeforeSend { event, _ -> EventScrub.scrub(event) }'],
+  ] as const)('%s: every event goes through the scrub, which is there', (platform, file, line) => {
+    expect(generated[platform].on[file].match(/beforeSend\w*/gi)).toHaveLength(1);
+    expect(generated[platform].on[file]).toContain(`    ${line}\n`);
+    const scrub = generated[platform].on[file.replace('CrashReporting.', 'EventScrub.')];
+    expect(scrub).toContain('"SIGSEGV",');
+    expect(scrub).not.toMatch(/__[A-Z]+__/);
   });
 
   it.each([
@@ -113,7 +124,7 @@ describe('the generated projects', () => {
 
   it.each(PLATFORMS)('%s: without a DSN there is no start, no upload and no word of Sentry', (platform) => {
     expect(startsIn(generated[platform].off)).toEqual([]);
-    const named = Object.entries(generated[platform].off).filter(([, source]) => /sentry|CrashReporting/i.test(source));
+    const named = Object.entries(generated[platform].off).filter(([, source]) => /sentry|CrashReporting|EventScrub/i.test(source));
     expect(named.map(([file]) => file)).toEqual([]);
     // Not vacuous: with one, the upload steps are there.
     const step = { ios: 'sentry-xcode-debug-files.sh', android: 'sentry.gradle.kts' }[platform];
@@ -349,7 +360,13 @@ describe('the fingerprint (P11)', () => {
     expect(await differ({})).toEqual([true, true]);
     expect(await differ({ ...ENV, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN.replace('42', '43') })).toEqual([true, true]);
     expect(await differ({ ...ENV, EXPO_PUBLIC_ENVIRONMENT: 'production' })).toEqual([true, true]);
-    for (const file of ['crash-reporting/CrashReporting.swift', 'crash-reporting/CrashReporting.kt', 'with-crash-reporting.js']) {
+    for (const file of [
+      'crash-reporting/CrashReporting.swift',
+      'crash-reporting/CrashReporting.kt',
+      'crash-reporting/EventScrub.swift',
+      'crash-reporting/EventScrub.kt',
+      'with-crash-reporting.js',
+    ]) {
       expect(await differ(ENV, { file: `plugins/${file}`, text: '\n' }), file).toEqual([true, true]);
     }
     expect(await differ(ENV, { file: 'lib/sentry/names.json', text: '\n' })).toEqual([true, true]);

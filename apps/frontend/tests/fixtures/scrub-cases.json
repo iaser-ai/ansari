@@ -14,50 +14,50 @@
   {
     "name": "the name SIGSEGV stays",
     "on": ["ios"],
-    "event": {"platform": "cocoa", "exception": {"values": [{"type": "SIGSEGV"}]}},
-    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "SIGSEGV"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGSEGV"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGSEGV"}]}}
   },
   {
     "name": "the name EXC_BAD_ACCESS stays",
     "on": ["ios"],
-    "event": {"platform": "cocoa", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}},
-    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}}
   },
   {
     "name": "the name C++ Exception stays",
     "on": ["ios"],
-    "event": {"platform": "cocoa", "exception": {"values": [{"type": "C++ Exception"}]}},
-    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "C++ Exception"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "C++ Exception"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "C++ Exception"}]}}
   },
   {
     "name": "the name NSUnknownKeyException stays",
     "on": ["ios"],
-    "event": {"platform": "cocoa", "exception": {"values": [{"type": "NSUnknownKeyException"}]}},
-    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "NSUnknownKeyException"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "NSUnknownKeyException"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "NSUnknownKeyException"}]}}
   },
   {
     "name": "the name Mach Exception stays",
     "on": ["ios"],
-    "event": {"platform": "cocoa", "exception": {"values": [{"type": "Mach Exception"}]}},
-    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "Mach Exception"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Mach Exception"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Mach Exception"}]}}
   },
   {
     "name": "the name SIGABRT stays",
     "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "SIGABRT"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "SIGABRT"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGABRT"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGABRT"}]}}
   },
   {
     "name": "the name NullPointerException stays",
     "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "NullPointerException"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "NullPointerException"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "NullPointerException"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "NullPointerException"}]}}
   },
   {
     "name": "the name WindowManager$BadTokenException stays",
     "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}}
   },
   {
     "name": "the name TypeError stays",
@@ -74,8 +74,8 @@
   {
     "name": "a sentence as a name is withheld, from native code",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "What is zakat"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "What is zakat"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an email as a name is withheld, from JavaScript",
@@ -86,74 +86,74 @@
   {
     "name": "an email as a name is withheld, from native code",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "reader@example.org"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "reader@example.org"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a class that is not listed as a name is withheld",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "MarkerException"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "MarkerException"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a listed name in other letters as a name is withheld",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "sigsegv"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "sigsegv"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a listed name and a newline as a name is withheld",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "SIGSEGV\n"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGSEGV\n"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "React Native's name for a fatal JavaScript error as a name is withheld",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "RCTFatalException: Unhandled JS Exception: What is zakat"}]}},
-    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "RCTFatalException: Unhandled JS Exception: What is zakat"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "one name withheld among several is one tag",
     "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "MarkerException"}, {"type": "RuntimeException"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "Error"}, {"type": "RuntimeException"}]}, "tags": {"name_withheld": "true"}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "IOException"}, {"type": "MarkerException"}, {"type": "RuntimeException"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "IOException"}, {"type": "Error"}, {"type": "RuntimeException"}]}, "tags": {"name_withheld": "true"}}
   },
   {
     "name": "a missing name is Error, and not withheld",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"thread_id": 1}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "thread_id": 1}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"thread_id": 1}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "thread_id": 1}]}}
   },
   {
     "name": "only the last five exceptions",
-    "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "MarkerException"}, {"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}}
+    "on": ["ios", "android"],
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "MarkerException"}, {"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}}
   },
   {
     "name": "a tag that the SDK set for a withheld name is not taken over",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "tags": {"name_withheld": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"name_withheld": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a native crash has no value, whatever its reason looks like",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "SIGABRT", "value": "Minified React error #418; What is zakat"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "SIGABRT"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGABRT", "value": "Minified React error #418; What is zakat"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "SIGABRT"}]}}
   },
   {
     "name": "without an exception nothing is sent",
     "on": ["web", "phone-js", "ios", "android"],
-    "event": {"platform": "native", "level": "fatal", "message": "What is zakat"},
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "level": "fatal", "message": "What is zakat"},
     "sent": null
   },
   {
     "name": "a frame without a platform takes the event's: native",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}}
   },
   {
     "name": "a frame without a platform takes the event's: JavaScript",
@@ -164,146 +164,146 @@
   {
     "name": "a JavaScript frame in a native event keeps no address",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run"}]}}]}}
   },
   {
     "name": "a frame's platform that is not one is left out",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "zakat", "function": "run"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "zakat", "function": "run"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run"}]}}]}}
   },
   {
     "name": "a frame's library: a library in an apk",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "base.apk!libhermes.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "base.apk!libhermes.so"}]}}]}}
   },
   {
     "name": "a frame's file: a library in an apk",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so", "abs_path": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "base.apk!libhermes.so", "abs_path": "base.apk!libhermes.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so", "abs_path": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "base.apk!libhermes.so", "abs_path": "base.apk!libhermes.so"}]}}]}}
   },
   {
     "name": "a frame's library: a C++ library",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/system/lib64/libc++_shared.so"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "libc++_shared.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/system/lib64/libc++_shared.so"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "libc++_shared.so"}]}}]}}
   },
   {
     "name": "a frame's file: a C++ library",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/system/lib64/libc++_shared.so", "abs_path": "/system/lib64/libc++_shared.so"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "libc++_shared.so", "abs_path": "libc++_shared.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/system/lib64/libc++_shared.so", "abs_path": "/system/lib64/libc++_shared.so"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "libc++_shared.so", "abs_path": "libc++_shared.so"}]}}]}}
   },
   {
     "name": "a frame's library: a Windows path",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "C:\\Users\\someone\\x.dll"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "x.dll"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "C:\\Users\\someone\\x.dll"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "x.dll"}]}}]}}
   },
   {
     "name": "a frame's file: a Windows path",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "C:\\Users\\someone\\x.dll", "abs_path": "C:\\Users\\someone\\x.dll"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "x.dll", "abs_path": "x.dll"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "C:\\Users\\someone\\x.dll", "abs_path": "C:\\Users\\someone\\x.dll"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "x.dll", "abs_path": "x.dll"}]}}]}}
   },
   {
     "name": "a frame's library: a name with an at sign",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/reader@example.org"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/reader@example.org"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: a name with an at sign",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/reader@example.org", "abs_path": "/x/reader@example.org"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/reader@example.org", "abs_path": "/x/reader@example.org"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's library: a name with a colon",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/token:abc"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/token:abc"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: a name with a colon",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/token:abc", "abs_path": "/x/token:abc"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/token:abc", "abs_path": "/x/token:abc"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's library: letters outside ASCII",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/زكاة"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/زكاة"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: letters outside ASCII",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/زكاة", "abs_path": "/x/زكاة"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/زكاة", "abs_path": "/x/زكاة"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's library: 200 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
   },
   {
     "name": "a frame's file: 200 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
   },
   {
     "name": "a frame's library: 201 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: 201 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's library: a path that ends in a slash",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/var/mobile/"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/var/mobile/"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: a path that ends in a slash",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/var/mobile/", "abs_path": "/var/mobile/"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/var/mobile/", "abs_path": "/var/mobile/"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's library: a query",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so?token=abc"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "lib.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so?token=abc"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "lib.so"}]}}]}}
   },
   {
     "name": "a frame's file: a query",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so?token=abc", "abs_path": "/x/lib.so?token=abc"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "lib.so", "abs_path": "lib.so"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so?token=abc", "abs_path": "/x/lib.so?token=abc"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "lib.so", "abs_path": "lib.so"}]}}]}}
   },
   {
     "name": "a frame's library: two lines",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so\nzakat"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so\nzakat"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: two lines",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so\nzakat", "abs_path": "/x/lib.so\nzakat"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so\nzakat", "abs_path": "/x/lib.so\nzakat"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "the JavaScript bundle keeps the SDK's fixed name",
@@ -314,20 +314,20 @@
   {
     "name": "a native function on two lines",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run\nWhat is zakat"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run\nWhat is zakat"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
   },
   {
     "name": "a native function of 512 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}}
   },
   {
     "name": "a native function of 513 characters",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
   },
   {
     "name": "a JavaScript function that is text",
@@ -338,56 +338,56 @@
   {
     "name": "a module that is text",
     "on": ["android"],
-    "event": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "What is zakat"}]}}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "What is zakat"}]}}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "source lines and variables",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "context_line": "What is zakat", "pre_context": ["What is zakat"], "post_context": ["What is zakat"], "vars": {"q": "What is zakat"}}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "context_line": "What is zakat", "pre_context": ["What is zakat"], "post_context": ["What is zakat"], "vars": {"q": "What is zakat"}}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "an address that is text",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "What is zakat", "symbol_addr": "0x11111111111111111", "image_addr": "1041"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "What is zakat", "symbol_addr": "0x11111111111111111", "image_addr": "1041"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "an address of 16 digits",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}}
   },
   {
     "name": "a mechanism's own texts",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "description": "What is zakat", "help_link": "What is zakat", "data": {"q": "What is zakat"}, "meta": {"signal": {"number": 6, "name": "What is zakat"}}}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "meta": {"signal": {"number": 6}}}}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "description": "What is zakat", "help_link": "What is zakat", "data": {"q": "What is zakat"}, "meta": {"signal": {"number": 6, "name": "What is zakat"}}}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "meta": {"signal": {"number": 6}}}}]}}
   },
   {
     "name": "a mechanism whose type is text",
     "on": ["web", "phone-js", "ios", "android"],
-    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "What is zakat", "handled": false}}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "mechanism": {"type": "What is zakat", "handled": false}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "the id of a mapping file",
     "on": ["android"],
-    "event": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "the id of a mapping file that is text",
     "on": ["android"],
-    "event": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "reader@example.org"}]}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "java", "debug_meta": {"images": [{"type": "proguard"}]}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "proguard", "uuid": "reader@example.org"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "proguard"}]}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a uuid of any other image",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a uuid on the web",
@@ -398,86 +398,92 @@
   {
     "name": "an image's files and ids that are text",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "What is zakat", "debug_id": "What is zakat", "code_file": "/x/reader@example.org", "debug_file": "/x/reader@example.org", "arch": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf"}]}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf", "code_id": "What is zakat", "debug_id": "What is zakat", "code_file": "/x/reader@example.org", "debug_file": "/x/reader@example.org", "arch": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf"}]}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an image with everything",
     "on": ["ios", "android"],
-    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "/system/lib64/libart.so", "debug_file": "/x/libart.so", "image_addr": "0x7f00", "image_vmaddr": "0x0", "image_size": 4096, "arch": "arm64", "note": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "libart.so", "debug_file": "libart.so", "image_addr": "0x7f00", "image_vmaddr": "0x0", "image_size": 4096, "arch": "arm64"}]}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "/system/lib64/libart.so", "debug_file": "/x/libart.so", "image_addr": "0x7f00", "image_size": 4096, "arch": "arm64", "note": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "libart.so", "debug_file": "libart.so", "image_addr": "0x7f00", "image_size": 4096, "arch": "arm64"}]}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a uuid of an event, an exception, a frame or a thread",
     "on": ["android"],
-    "event": {"platform": "java", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "exception": {"values": [{"type": "Error", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "stacktrace": {"frames": [{"function": "f", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}}]}, "threads": {"values": [{"id": 1, "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}, "threads": {"values": [{"id": 1}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "exception": {"values": [{"type": "Error", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "stacktrace": {"frames": [{"function": "f", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}}]}, "threads": {"values": [{"id": 1, "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}, "threads": {"values": [{"id": 1}]}}
   },
   {
     "name": "the phone's model, maker, brand and family",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "contexts": {"device": {"model": "Pixel 9", "manufacturer": "Google", "brand": "google", "family": "Pixel"}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"model": "Pixel 9", "manufacturer": "Google", "brand": "google", "family": "Pixel"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a list of architectures, without text among them",
     "on": ["phone-js", "android"],
-    "event": {"platform": "java", "contexts": {"device": {"archs": ["arm64-v8a", "What is zakat", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "java", "contexts": {"device": {"archs": ["arm64-v8a", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"archs": ["arm64-v8a", "What is zakat", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"archs": ["arm64-v8a", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a list of architectures that is only text",
     "on": ["phone-js", "android"],
-    "event": {"platform": "java", "contexts": {"device": {"archs": ["What is zakat"]}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "java", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"archs": ["What is zakat"]}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an architecture that is text",
     "on": ["phone-js", "ios"],
-    "event": {"platform": "cocoa", "contexts": {"device": {"arch": "What is zakat", "simulator": true}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "cocoa", "contexts": {"device": {"simulator": true}}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"arch": "What is zakat", "simulator": true}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "cocoa", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"simulator": true}}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a system's and an app's fields that hold an email",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "contexts": {"os": {"name": "reader@example.org", "version": "reader@example.org", "build": "reader@example.org"}, "app": {"app_identifier": "reader@example.org", "app_version": "reader@example.org", "app_build": "reader@example.org"}}, "exception": {"values": [{"type": "Error"}]}},
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "reader@example.org", "version": "reader@example.org", "build": "reader@example.org"}, "app": {"app_identifier": "reader@example.org", "app_version": "4.0.0", "app_build": "reader@example.org"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}, "contexts": {"app": {"app_version": "4.0.0"}}}
+  },
+  {
+    "name": "an app's version that is an email",
+    "on": ["phone-js"],
+    "event": {"platform": "native", "contexts": {"app": {"app_version": "reader@example.org"}}, "exception": {"values": [{"type": "Error"}]}},
     "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an update's fields that are text",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "contexts": {"ota_updates": {"update_id": "What is zakat", "channel": "What is zakat", "runtime_version": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"ota_updates": {"update_id": "What is zakat", "channel": "What is zakat", "runtime_version": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "contexts of any other name",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "contexts": {"trace": {"trace_id": "00000000000000000000000000000000"}, "react_native_context": {"note": "What is zakat"}, "culture": {"locale": "ar"}, "NSException": {"q": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"trace": {"trace_id": "0123456789abcdef0123456789abcdef", "span_id": "0123456789abcdef", "op": "What is zakat"}, "react_native_context": {"note": "What is zakat"}, "culture": {"locale": "ar"}, "NSException": {"q": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "the origin ios",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "the origin android",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "the origin javascript",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an origin that is another word",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "tags": {"event.origin": "zakat"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"event.origin": "zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a launch without native reporting",
@@ -506,8 +512,8 @@
   {
     "name": "the route, on a phone",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "an update's tags",
@@ -518,19 +524,272 @@
   {
     "name": "labels that are text",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "native", "level": "zakat", "release": "What is zakat", "dist": "What is zakat", "environment": "zakat", "sdk": {"name": "What is zakat", "version": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "event": {"platform": "native", "level": "zakat", "release": "chat.ansari.app@4.0.0+1", "dist": "What is zakat", "environment": "zakat", "sdk": {"name": "What is zakat", "version": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a release that is text",
+    "on": ["phone-js"],
+    "event": {"platform": "native", "release": "What is zakat", "exception": {"values": [{"type": "Error"}]}},
     "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "a platform that is another word",
     "on": ["phone-js", "ios", "android"],
-    "event": {"platform": "zakat", "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"exception": {"values": [{"type": "Error"}]}}
+    "event": {"platform": "zakat", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
     "name": "threads of a page",
     "on": ["web"],
     "event": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}, "threads": {"values": [{"id": 1}]}},
     "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "only the newest hundred frames",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"lineno": 1}, {"lineno": 2}, {"lineno": 3}, {"lineno": 4}, {"lineno": 5}, {"lineno": 6}, {"lineno": 7}, {"lineno": 8}, {"lineno": 9}, {"lineno": 10}, {"lineno": 11}, {"lineno": 12}, {"lineno": 13}, {"lineno": 14}, {"lineno": 15}, {"lineno": 16}, {"lineno": 17}, {"lineno": 18}, {"lineno": 19}, {"lineno": 20}, {"lineno": 21}, {"lineno": 22}, {"lineno": 23}, {"lineno": 24}, {"lineno": 25}, {"lineno": 26}, {"lineno": 27}, {"lineno": 28}, {"lineno": 29}, {"lineno": 30}, {"lineno": 31}, {"lineno": 32}, {"lineno": 33}, {"lineno": 34}, {"lineno": 35}, {"lineno": 36}, {"lineno": 37}, {"lineno": 38}, {"lineno": 39}, {"lineno": 40}, {"lineno": 41}, {"lineno": 42}, {"lineno": 43}, {"lineno": 44}, {"lineno": 45}, {"lineno": 46}, {"lineno": 47}, {"lineno": 48}, {"lineno": 49}, {"lineno": 50}, {"lineno": 51}, {"lineno": 52}, {"lineno": 53}, {"lineno": 54}, {"lineno": 55}, {"lineno": 56}, {"lineno": 57}, {"lineno": 58}, {"lineno": 59}, {"lineno": 60}, {"lineno": 61}, {"lineno": 62}, {"lineno": 63}, {"lineno": 64}, {"lineno": 65}, {"lineno": 66}, {"lineno": 67}, {"lineno": 68}, {"lineno": 69}, {"lineno": 70}, {"lineno": 71}, {"lineno": 72}, {"lineno": 73}, {"lineno": 74}, {"lineno": 75}, {"lineno": 76}, {"lineno": 77}, {"lineno": 78}, {"lineno": 79}, {"lineno": 80}, {"lineno": 81}, {"lineno": 82}, {"lineno": 83}, {"lineno": 84}, {"lineno": 85}, {"lineno": 86}, {"lineno": 87}, {"lineno": 88}, {"lineno": 89}, {"lineno": 90}, {"lineno": 91}, {"lineno": 92}, {"lineno": 93}, {"lineno": 94}, {"lineno": 95}, {"lineno": 96}, {"lineno": 97}, {"lineno": 98}, {"lineno": 99}, {"lineno": 100}, {"lineno": 101}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"lineno": 2}, {"lineno": 3}, {"lineno": 4}, {"lineno": 5}, {"lineno": 6}, {"lineno": 7}, {"lineno": 8}, {"lineno": 9}, {"lineno": 10}, {"lineno": 11}, {"lineno": 12}, {"lineno": 13}, {"lineno": 14}, {"lineno": 15}, {"lineno": 16}, {"lineno": 17}, {"lineno": 18}, {"lineno": 19}, {"lineno": 20}, {"lineno": 21}, {"lineno": 22}, {"lineno": 23}, {"lineno": 24}, {"lineno": 25}, {"lineno": 26}, {"lineno": 27}, {"lineno": 28}, {"lineno": 29}, {"lineno": 30}, {"lineno": 31}, {"lineno": 32}, {"lineno": 33}, {"lineno": 34}, {"lineno": 35}, {"lineno": 36}, {"lineno": 37}, {"lineno": 38}, {"lineno": 39}, {"lineno": 40}, {"lineno": 41}, {"lineno": 42}, {"lineno": 43}, {"lineno": 44}, {"lineno": 45}, {"lineno": 46}, {"lineno": 47}, {"lineno": 48}, {"lineno": 49}, {"lineno": 50}, {"lineno": 51}, {"lineno": 52}, {"lineno": 53}, {"lineno": 54}, {"lineno": 55}, {"lineno": 56}, {"lineno": 57}, {"lineno": 58}, {"lineno": 59}, {"lineno": 60}, {"lineno": 61}, {"lineno": 62}, {"lineno": 63}, {"lineno": 64}, {"lineno": 65}, {"lineno": 66}, {"lineno": 67}, {"lineno": 68}, {"lineno": 69}, {"lineno": 70}, {"lineno": 71}, {"lineno": 72}, {"lineno": 73}, {"lineno": 74}, {"lineno": 75}, {"lineno": 76}, {"lineno": 77}, {"lineno": 78}, {"lineno": 79}, {"lineno": 80}, {"lineno": 81}, {"lineno": 82}, {"lineno": 83}, {"lineno": 84}, {"lineno": 85}, {"lineno": 86}, {"lineno": 87}, {"lineno": 88}, {"lineno": 89}, {"lineno": 90}, {"lineno": 91}, {"lineno": 92}, {"lineno": 93}, {"lineno": 94}, {"lineno": 95}, {"lineno": 96}, {"lineno": 97}, {"lineno": 98}, {"lineno": 99}, {"lineno": 100}, {"lineno": 101}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: new Foo.bar_$1 [as baz$]",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "new Foo.bar_$1 [as baz$]"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "new Foo.bar_$1 [as baz$]"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: async run",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "async run"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "async run"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: Object.<anonymous>",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "Object.<anonymous>"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "Object.<anonymous>"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: ?anon_0_",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?anon_0_"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?anon_0_"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: a[0]#b*",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "a[0]#b*"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "a[0]#b*"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: run\\n",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run\n"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: soruyu gönder",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "soruyu gönder"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: gönder",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "gönder"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame's function in a native event: run [as What is zakat]",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run [as What is zakat]"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "?"}]}}]}}
+  },
+  {
+    "name": "a frame's other shapes",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "a.bö", "package": "app:///x/Ansari", "filename": "<anonymous>", "instruction_addr": "0XAB", "symbol_addr": "0x1 ", "image_addr": "0x١"}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "app:///Ansari", "filename": "<anonymous>", "instruction_addr": "0XAB"}]}}]}}
+  },
+  {
+    "name": "only the first eight architectures",
+    "on": ["phone-js", "android"],
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"archs": ["arch-1", "arch-2", "arch-3", "arch-4", "arch-5", "arch-6", "arch-7", "arch-8", "arch-9"]}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"device": {"archs": ["arch-1", "arch-2", "arch-3", "arch-4", "arch-5", "arch-6", "arch-7", "arch-8"]}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "labels in any letters, of 80 characters",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "نظام (x), 1/2+3-4", "version": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "نظام (x), 1/2+3-4", "version": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a label and a newline, and one of 81 characters",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "iOS\n", "version": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a frame's line, column and module",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "a.B$c", "lineno": 3, "colno": 7}]}}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "a.B$c", "lineno": 3, "colno": 7}]}}]}}
+  },
+  {
+    "name": "the frames of a thread",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "threads": {"values": [{"id": 3, "stacktrace": {"frames": [{"function": "f", "filename": "/x/a.c"}]}}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "threads": {"values": [{"id": 3, "stacktrace": {"frames": [{"function": "f", "filename": "a.c"}]}}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an image's type and addresses that are text",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"type": "What is zakat", "image_addr": "What is zakat", "image_vmaddr": "What is zakat", "image_size": 1}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "debug_meta": {"images": [{"image_size": 1}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an empty name is Error, and not withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": ""}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a release of more than 100 characters",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@4.0.0+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the old app: 3.5.0",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@3.5.0+90", "contexts": {"app": {"app_version": "3.5.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "the old app, by its release alone",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@3.5.0+90", "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "the old app, by its version alone",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "contexts": {"app": {"app_version": "3.5.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "the old app's release, with the version of the app that is running",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@3.5.0+90", "contexts": {"app": {"app_version": "4.0.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "the old app's version, with the release of the app that is running",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": "3.99.99"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "no version and no release",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a version that is text",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a version that only begins like one",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": "4.0.0 zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a version and a newline",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": "4.0.0\n"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a version that is one number",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": "4"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a version that is empty",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "contexts": {"app": {"app_version": ""}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a release that is text, with a version",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "What is zakat", "contexts": {"app": {"app_version": "4.0.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a release without an app id",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "4.0.0+1", "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a release that has no number",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@zakat+1", "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "a release with 40 in the build and 3 in the version",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@3.0.0+40", "exception": {"values": [{"type": "Error"}]}},
+    "sent": null
+  },
+  {
+    "name": "4.0.0, by its version alone",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "contexts": {"app": {"app_version": "4.0.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "contexts": {"app": {"app_version": "4.0.0"}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "4.0, of two numbers",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0+1", "contexts": {"app": {"app_version": "4.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0+1", "contexts": {"app": {"app_version": "4.0"}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a release without a build",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@4.0.0", "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "10.0.0 is later than 4.0.0",
+    "on": ["ios", "android"],
+    "native_only": true,
+    "event": {"platform": "native", "release": "chat.ansari.app@10.0.0+1", "contexts": {"app": {"app_version": "10.0.0"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "release": "chat.ansari.app@10.0.0+1", "contexts": {"app": {"app_version": "10.0.0"}}, "exception": {"values": [{"type": "Error"}]}}
   }
 ]

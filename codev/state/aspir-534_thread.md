@@ -76,3 +76,13 @@ PR #552 merged, `develop` taken in.
 - A test in `apps/api` expects `app.config.ts` to read the four sign-in names and no other, and holds that each is in the documents. Two names for crash reporting broke it, so they are read in `plugins/crash-reporting/config.js`, and a test here holds that both are documented.
 - That test scans every file in `plugins/` for environment reads. A planted third name failed it (missing in all three documents), and it passed when restored.
 - It reads two documents outside the package, so `apps/frontend/turbo.json` adds them to the task's inputs. With a warm cache (`cache hit 54549876338771dd`), removing a row of `docs/self-hosting.md` gave `cache miss, executing 05aa68e8b582ff2e` and a failed test; restoring it gave `cache hit 54549876338771dd`. Without the new file the hash was the same before and after the edit. CI's frontend job runs the same tasks.
+
+## Phase 4: the native scrub (2026-12-26)
+
+- `EventScrub.swift` and `EventScrub.kt` build a new event from the spec's fields. The list of names in both is generated from `names.json`.
+- `scripts/check-native-scrub.mjs` runs the shared cases through both, with the SDKs' own event types, in about seven seconds: iOS 103 cases, Android 108, the JavaScript scrub 129, no difference. It alone writes `checked.json`, which CI holds against the files and the SDK's version.
+- To test the check, 159 faults were planted one at a time (a shape that takes anything, a value taken as it is, a field left out, a limit moved): 71 in Swift, 88 in Kotlin. At first 17 were not seen, so cases were added and two needless lines removed; then all were seen.
+- Found by the check: on Android the SDK writes a list of its own parts into every event whose `sdk` was made with the constructor. Ours is made in the way the SDK reads one, which leaves the list out.
+- Swift ends the app when it reads a value of another type than the property's, and the SDK fills its objects from a record on disk without checking. So every value is read untyped; eight damaged events are among the checks.
+- The version rule asks both the app version and the release. Each SDK gives a waiting record what it lacks from the running app, so one of them alone could be the new app's.
+- Both apps compile in release. On an iOS Simulator a real `SIGSEGV` arrived after the relaunch, once, as one `event` item, with 47 threads, and without a path, a device model or the app's hash. Android has not been run: phase 6, with the other crash kinds and the markers.

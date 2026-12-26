@@ -1,0 +1,11 @@
+{
+  "sdk": "8.28.1",
+  "files": {
+    "plugins/crash-reporting/CrashReporting.swift": "8854c80317cc95225fd39eb13a146c24d09b9144acbc5f81380f98b789a3cf00",
+    "plugins/crash-reporting/EventScrub.swift": "383d2927aabb84ae568afcb0a571f04ed6b3e22e9da8caa1b1aa1e8b9ece0972",
+    "plugins/crash-reporting/CrashReporting.kt": "877ce6104fef3dcf0acf753ae395be4c2b4e1e2e04a37839b3fb3139486fc686",
+    "plugins/crash-reporting/EventScrub.kt": "8bba66da4031727be4a30f9f67a71d3cd1749ab01657db7169b2d7f02610e4d8",
+    "lib/sentry/names.json": "f809b4888daedf707f60f3a1383cdaf8adbafe5dd73be06ba9db34bb4f834484",
+    "tests/fixtures/scrub-cases.json": "c911c5f307f7a26cdda4f68c7c72712dee8ac67ff76e6b199bf92527860414a2"
+  }
+}

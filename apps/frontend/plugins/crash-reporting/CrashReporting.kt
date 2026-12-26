@@ -37,8 +37,7 @@ object CrashReporting {
   }
 
   private fun configure(options: SentryAndroidOptions) {
-    // Until the native scrub exists, nothing native is sent.
-    options.setBeforeSend { _, _ -> null }
+    options.setBeforeSend { event, _ -> EventScrub.scrub(event) }
 
     options.isSendDefaultPii = false
     options.isEnableAutoSessionTracking = false

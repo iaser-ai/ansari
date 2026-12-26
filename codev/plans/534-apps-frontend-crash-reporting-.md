@@ -226,9 +226,9 @@ A native event leaves with the fields of the spec's table and no others, and thi
 
 #### Files to Create / Modify
 
-- `apps/frontend/plugins/crash-reporting/EventScrub.swift`, `EventScrub.kt`: build a **new** event and copy allowed fields into it, so a field nobody named cannot pass. Any failure returns nothing, and the event is dropped. A crash whose app version (`contexts.app.app_version`, else the release) is below 4.0.0, missing or unreadable is dropped
+- `apps/frontend/plugins/crash-reporting/EventScrub.swift`, `EventScrub.kt`: build a **new** event and copy allowed fields into it, so a field nobody named cannot pass. Any failure returns nothing, and the event is dropped. A crash whose app version (`contexts.app.app_version`) **or** release is below 4.0.0 or unreadable is dropped, and one with neither. Both are asked, not the first one found: each SDK fills in what a waiting record lacks from the app that is running, so one of the two alone can be the new app's
 - `apps/frontend/plugins/with-crash-reporting.js`: writes them, with the name list from `names.json`
-- `apps/frontend/scripts/check-native-scrub.mjs` and small runners beside it: runs the shared cases through the SDK's own event types. The Swift one is compiled for this Mac with the macOS part of the library that the pod downloads; the Kotlin one is a unit test in a generated project outside the repository. No device is needed
+- `apps/frontend/scripts/check-native-scrub.mjs` and small runners beside it: runs the shared cases through the SDK's own event types. The Swift one is compiled for this Mac with the macOS part of the library that the pod downloads; the Kotlin one in a small project outside the repository, with the SDK's plain Java library, which holds the event types. No device and no Android build is needed. Each value of a case must be seen in the SDK's event before the scrub, so that nothing passes because it was never there
 - `apps/frontend/plugins/crash-reporting/checked.json`: **written only by that script, when all three scrubs agreed.** The hashes of the four native files, `names.json` and `scrub-cases.json`, and the version of the SDK
 - `apps/frontend/tests/native-scrub-checked.test.ts`: runs in CI and fails when a hash or the installed SDK version differs from the record, naming the script to run
 

@@ -18,13 +18,15 @@ const {
 } = require('expo/config-plugins');
 
 const SOURCES = join(__dirname, 'crash-reporting');
-const SWIFT = ['CrashReporting.swift'];
-const KOTLIN = ['CrashReporting.kt'];
+const NAMES = join(__dirname, '..', 'lib', 'sentry', 'names.json');
+/** The native files, with the values that go into each. */
+const SWIFT = { 'CrashReporting.swift': ['DSN', 'ENVIRONMENT'], 'EventScrub.swift': ['NAMES'] };
+const KOTLIN = { 'CrashReporting.kt': ['PACKAGE', 'DSN', 'ENVIRONMENT'], 'EventScrub.kt': ['PACKAGE', 'NAMES'] };
 /** Everything the generated native code is made from. */
 const INPUTS = [
   __filename,
-  ...[...SWIFT, ...KOTLIN].map((file) => join(SOURCES, file)),
-  join(__dirname, '..', 'lib', 'sentry', 'names.json'),
+  ...Object.keys({ ...SWIFT, ...KOTLIN }).map((file) => join(SOURCES, file)),
+  NAMES,
 ];
 
 /**
@@ -35,6 +37,22 @@ function sourcesHash() {
   const hash = createHash('sha256');
   for (const file of INPUTS) hash.update(createHash('sha256').update(readFileSync(file)).digest());
   return hash.digest('hex');
+}
+
+/**
+ * What scripts/check-native-scrub.mjs compared when it wrote checked.json, as
+ * it is now: the hash of each file, and the version of the SDK.
+ */
+function checkedNow() {
+  const app = join(__dirname, '..');
+  const files = [
+    ...Object.keys({ ...SWIFT, ...KOTLIN }).map((file) => `plugins/crash-reporting/${file}`),
+    'lib/sentry/names.json',
+    'tests/fixtures/scrub-cases.json',
+  ];
+  const hash = (file) => createHash('sha256').update(readFileSync(join(app, file))).digest('hex');
+  const sdk = JSON.parse(readFileSync(join(app, 'node_modules/@sentry/react-native/package.json'), 'utf8'));
+  return { sdk: sdk.version, files: Object.fromEntries(files.map((file) => [file, hash(file)])) };
 }
 
 /** The source with each `__NAME__` replaced; each must be in it exactly once. */
@@ -67,12 +85,25 @@ const IOS_START = {
 };
 const ANDROID_START = { anchor: '    super.onCreate()', line: '    CrashReporting.start(this)' };
 
+/** The one list of names, as the lines of a Swift or Kotlin list. */
+function nameLines() {
+  const names = JSON.parse(readFileSync(NAMES, 'utf8')).flatMap((group) => group.names);
+  // Kotlin reads a dollar sign in a string; Swift does not know it escaped.
+  const wrong = names.filter((name) => !/^[A-Za-z0-9_$+ ]+$/.test(name));
+  if (names.length === 0 || wrong.length > 0) throw new Error(`Crash reporting: names.json has names that cannot be written: ${wrong.join(', ')}`);
+  return { swift: names.map((name) => `"${name}",`).join('\n    '), kotlin: names.map((name) => `"${name.replaceAll('$', '\\$')}",`).join('\n    ') };
+}
+
 function writeFiles(files, folder, values) {
   mkdirSync(folder, { recursive: true });
-  for (const file of files) {
-    writeFileSync(join(folder, file), fill(readFileSync(join(SOURCES, file), 'utf8'), values));
+  for (const [file, names] of Object.entries(files)) {
+    const own = Object.fromEntries(names.map((name) => [name, values[name]]));
+    writeFileSync(join(folder, file), fill(readFileSync(join(SOURCES, file), 'utf8'), own));
   }
 }
+
+const writeSwift = (folder, values) => writeFiles(SWIFT, folder, { ...values, NAMES: nameLines().swift });
+const writeKotlin = (folder, values) => writeFiles(KOTLIN, folder, { ...values, NAMES: nameLines().kotlin });
 
 function withCrashReporting(config, { dsn, environment }) {
   const values = { DSN: dsn, ENVIRONMENT: environment };
@@ -80,13 +111,13 @@ function withCrashReporting(config, { dsn, environment }) {
   config = withDangerousMod(config, [
     'ios',
     (mod) => {
-      writeFiles(SWIFT, join(mod.modRequest.platformProjectRoot, mod.modRequest.projectName), values);
+      writeSwift(join(mod.modRequest.platformProjectRoot, mod.modRequest.projectName), values);
       return mod;
     },
   ]);
   config = withXcodeProject(config, (mod) => {
     const group = mod.modRequest.projectName;
-    for (const file of SWIFT) {
+    for (const file of Object.keys(SWIFT)) {
       mod.modResults = IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
         filepath: `${group}/${file}`,
         groupName: group,
@@ -106,7 +137,7 @@ function withCrashReporting(config, { dsn, environment }) {
       const name = AndroidConfig.Package.getPackage(mod);
       if (!name) throw new Error('Crash reporting: the app config has no android.package.');
       const folder = join(mod.modRequest.platformProjectRoot, 'app/src/main/java', ...name.split('.'));
-      writeFiles(KOTLIN, folder, { ...values, PACKAGE: name });
+      writeKotlin(folder, { ...values, PACKAGE: name });
       return mod;
     },
   ]);
@@ -119,6 +150,9 @@ function withCrashReporting(config, { dsn, environment }) {
 module.exports = withCrashReporting;
 module.exports.ANDROID_START = ANDROID_START;
 module.exports.IOS_START = IOS_START;
+module.exports.checkedNow = checkedNow;
 module.exports.fill = fill;
 module.exports.insertLine = insertLine;
 module.exports.sourcesHash = sourcesHash;
+module.exports.writeKotlin = writeKotlin;
+module.exports.writeSwift = writeSwift;
