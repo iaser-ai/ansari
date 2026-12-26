@@ -135,6 +135,7 @@ The rule that deletes messages at Sentry takes nothing that we need.
 
 - [ ] P13: planted codes that are private (Apple's authorization code, a UUID, a short token) are in no event, on the web and the phones. Nothing is shortened to fit. An `error_code` that is already on an event is ignored: the tag comes from the errors alone
 - [ ] P20, planted in each text field: an email, a path, a question with its question mark, a text of 41 characters. In each number field: text, a number as text, a negative one, one beyond the safe range. All are left out, none is cut
+- [ ] P20, the source: the eight are read from the event's device context alone. With the SDK's device integration taken out, a report holds none of them. The same names planted in tags, extra data, other contexts and the hint do not arrive. That nothing of ours writes a context is held by P7
 - [ ] P20: no ninth field passes (`id`, `name`, `model_id`, `locale`, `timezone`, `battery_level`, `orientation`, `connection_type`, `boot_time`). Each real value seen on the two systems passes. A test holds that the web's scrub drops all eight, and the web's recorded bytes do not change by them
 - [ ] The web's bytes change only by the marker, the stricter pairing, the device fields, and the code in the tag
 - [ ] The web's checks pass: `check-web-bundle.mjs`, `check-sentry-web.mjs`, `bundle-providers.test.ts`, `web-image.test.ts`
@@ -185,7 +186,7 @@ The privacy of native crashes rests on settings in a website. The list of them i
 
 #### Files to Create / Modify
 
-- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept; one for each of language, time zone and permissions that the owner does not keep
+- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept; one for each of language, time zone and permissions that the owner does not keep; one for `contexts.device.boot_time`
 - `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions: which selector is deleted by which method, since Sentry gives each rule an id of its own. An entry that it does not know is a difference. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty (more than the specification asks: a name there would defeat a rule). It changes nothing, prints names and selectors, and fails when an answer lacks a setting that it expects. **The token** comes from the environment of that one run, never from a file in the repository and never from EAS. Nothing of it is printed, also not on an HTTP error
 - `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
 
