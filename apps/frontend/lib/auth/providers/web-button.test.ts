@@ -8,6 +8,7 @@ import {
   labelScale,
   WEB_BUTTON_HEIGHT,
   WEB_BUTTONS_MAX_WIDTH,
+  gisFirstHeight,
 } from './web-button';
 
 /** Google's button on the web, scaled to the height of ours (#532). */
@@ -44,5 +45,21 @@ describe('the shared web button size', () => {
     expect(labelScale(348, 220)).toBe(1);
     expect(278 * (1 - 0.16)).toBeCloseTo(290 * labelScale(278, 290));
     expect(labelScale(0, 0)).toBe(1);
+  });
+});
+
+describe('the first button in Google’s element (#586)', () => {
+  it.each([
+    ['nothing drawn yet', 0, 0, 0],
+    ['the stand-in alone', 32, 0, 32],
+    ['the stand-in above the iframe', 64, 32, 32],
+    ['the stand-in above a taller iframe', 76, 44, 32],
+    ['the iframe alone', 32, 32, 32],
+    ['the iframe with 2 px of spacing', 34, 32, 34],
+    ['the iframe with a fraction of a pixel', 32, 31.4, 32],
+    ['just under half: spacing', 47, 32, 47],
+    ['an iframe taller than its element', 32, 33, 32],
+  ])('%s', (_name, total, iframe, first) => {
+    expect(gisFirstHeight(total, iframe)).toBe(first);
   });
 });

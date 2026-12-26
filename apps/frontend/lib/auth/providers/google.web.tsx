@@ -20,18 +20,25 @@
  *   `unavailable`.
  * - The button is Google's `medium` one, scaled evenly to the height of ours
  *   (`web-button.ts`), white in both modes like Apple's at night.
+ * - Google's library shows a stand-in, puts its iframe under it, and removes
+ *   the stand-in a moment later. The first of the two keeps its place and the
+ *   second is cut off until then (#586). Before Google has drawn anything, its
+ *   place is a flat tint: a background of the frame itself, nothing to press.
  * - A callback that arrives after the sheet unmounted is ignored.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { StyleSheet, View } from 'react-native';
 
+import { RADIUS } from '@/constants/radius';
+import { useColors } from '@/hooks/useColors';
 import { i18n, useLanguage } from '@/lib/i18n';
 import { LANGUAGES } from '@/lib/i18n/languages';
 import { generateNonce } from '../crypto';
 import { nonceClaim } from './jwt';
 import { loadScript } from './load-script';
 import type { GoogleRenderedButtonProps, GoogleSignIn } from './types';
-import { GIS_MEDIUM_HEIGHT, gisScale, gisWidth } from './web-button';
+import { GIS_MEDIUM_HEIGHT, gisFirstHeight, gisScale, gisWidth } from './web-button';
 import { watchReturn } from './window-return';
 
 export const GIS_URL = 'https://accounts.google.com/gsi/client';
@@ -80,6 +87,17 @@ function gisId(): GisId | undefined {
   return (window as unknown as { google?: { accounts?: { id?: GisId } } }).google?.accounts?.id;
 }
 
+/**
+ * The height Google's iframe takes in the page, 0 while it has no size. The
+ * iframe is larger than its button, by negative margins, for the focus ring.
+ */
+function iframeHeight(host: HTMLElement): number {
+  const iframe = host.querySelector('iframe');
+  if (!iframe || iframe.offsetHeight === 0) return 0;
+  const { marginTop, marginBottom } = getComputedStyle(iframe);
+  return iframe.offsetHeight + (parseFloat(marginTop) || 0) + (parseFloat(marginBottom) || 0);
+}
+
 function GoogleWebButton({
   clientId,
   disabled,
@@ -90,7 +108,11 @@ function GoogleWebButton({
 }: GoogleRenderedButtonProps) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  // What Google drew, before scaling: its width, its first button's height (0
+  // before there is one), and the height of a second one below it.
   const [drawnWidth, setDrawnWidth] = useState(0);
+  const [first, setFirst] = useState(0);
+  const [look, setLook] = useState({ empty: true, second: 0 });
   const handlers = useRef({ onAttemptStart, onAttemptEnd, onCredential, onUnavailable });
   const hostWidth = useRef(width);
   useEffect(() => {
@@ -216,15 +238,33 @@ function GoogleWebButton({
     }
   }, [width, language]);
 
-  // How wide Google really drew it: a long label makes it wider than asked.
+  // How large Google really drew it: a long label makes it wider than asked,
+  // and while its library swaps the stand-in for the iframe there are two.
   useEffect(() => {
     const element = host.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setDrawnWidth(element.offsetWidth));
+    let shown = { empty: true, second: 0 };
+    const observer = new ResizeObserver(() => {
+      const height = element.offsetHeight;
+      const top = gisFirstHeight(height, iframeHeight(element));
+      const empty = top === 0;
+      const second = height - top;
+      // Before the browser paints this: a plain update comes a frame late.
+      // Only what changes no size. A size changed here would make the browser
+      // report a "ResizeObserver loop" error on the page. And only when one
+      // of them did change: a flush can take another pending update with it.
+      if (shown.empty !== empty || shown.second !== second) {
+        shown = { empty, second };
+        flushSync(() => setLook({ empty, second }));
+      }
+      setDrawnWidth(element.offsetWidth);
+      setFirst(top);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
+  const colors = useColors();
   const scale = gisScale(width, drawnWidth);
 
   return (
@@ -233,7 +273,12 @@ function GoogleWebButton({
       aria-disabled={disabled}
       // As tall as the button looks, so the gap below it stays the sheet's own
       // where a long label has made the button smaller.
-      style={[styles.frame, { height: GIS_MEDIUM_HEIGHT * scale }, disabled && { opacity: 0.6, pointerEvents: 'none' }]}
+      style={[
+        styles.frame,
+        { height: (first || GIS_MEDIUM_HEIGHT) * scale },
+        look.empty && { backgroundColor: colors.waitingFill, borderRadius: RADIUS.pill },
+        disabled && { opacity: 0.6, pointerEvents: 'none' },
+      ]}
       onLayout={(event) => {
         const next = Math.floor(event.nativeEvent.layout.width);
         if (next > 0 && next !== width) setWidth(next);
@@ -256,6 +301,11 @@ function GoogleWebButton({
           justifyContent: 'center',
           colorScheme: 'light',
           transform: `scale(${scale})`,
+          // From the top, so a second button below never moves the first.
+          transformOrigin: 'top',
+          // Only while there is a second one, and only from below: Google's
+          // focus ring is drawn outside its button's box.
+          clipPath: look.second > 0 ? `inset(-100vmax -100vmax ${look.second}px)` : 'none',
         }}
       />
     </View>
@@ -267,7 +317,7 @@ export const googleSignIn: GoogleSignIn = { kind: 'rendered', Button: GoogleWebB
 const styles = StyleSheet.create({
   frame: {
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
   },
 });
 
