@@ -23,3 +23,6 @@ the card, so it does not count as inside and Close still gets focus.
 
 **Not settled.** The single letter one Safari probe lost with focus still in the field. Safari was
 not run here; typing by hand there is the owner's.
+
+**2026-12-26, PR #578.** Reviews: gemini, codex and claude all APPROVE, no changes asked. One note
+for the owner: merging closes the issue while the Safari letter stays unexplained.
