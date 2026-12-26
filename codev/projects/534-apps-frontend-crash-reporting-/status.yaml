@@ -17,23 +17,23 @@ plan_phases:
     status: complete
   - id: uploads
     title: Source maps, symbols and the upload token
-    status: in_progress
+    status: complete
   - id: phone_proof
     title: Proof on Simulator and emulator, and documents
-    status: pending
-current_plan_phase: uploads
+    status: in_progress
+current_plan_phase: phone_proof
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T02:45:59.117Z'
-phase_since: '2026-12-26T02:05:00.228Z'
+updated_at: '2026-12-26T02:46:03.134Z'
+phase_since: '2026-12-26T02:46:03.134Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -47,3 +47,5 @@ context_refreshes:
   - boundary: plan-phase:uploads
     offered_at: '2026-12-26T02:05:00.180Z'
     acknowledged_at: '2026-12-26T02:05:52.386Z'
+  - boundary: plan-phase:phone_proof
+    offered_at: '2026-12-26T02:46:03.086Z'
