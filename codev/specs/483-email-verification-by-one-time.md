@@ -12,9 +12,9 @@ The owner's ruling of 26 December 2026 replaces the issue's title and three of i
 
 Ansari has never confirmed an email address. Anyone can register somebody else's, sign in at once and use the account. `email_verified` means nothing for a password account: it is false on accounts made since the Better Auth cutover, and true on the copied ones by decision, not by proof. Work that needs a proven address (#475, the warning in `grant-admin.ts`) has nothing to rest on.
 
-From this work on, a password account signs in only once its owner has typed a six-digit code sent to its address. The old clients cannot show a code screen, so they are exempt until public launch.
+Under this work's rule, a password account signs in only once its owner has typed a six-digit code sent to its address. The old clients cannot show a code screen, so they are exempt until public launch.
 
-**The hard question** is how the sign-in service (`apps/auth`) tells a call made for an old client from any other call. It is answered under Solution Approaches, together with what the answer cannot do.
+**The hard question** is how the sign-in service (`apps/auth`) tells a call made for an old client from any other call. The answer, under Solution Approaches, is that before launch telling them apart protects almost nothing. So the recommendation is not to: one switch turns the rule on for a whole environment, and in production that day is public launch. Sections 1 to 7 are written for that answer. What would differ under the main alternative is stated with it.
 
 ## Current State
 
@@ -54,14 +54,14 @@ The library's `requireEmailVerification` applies to a whole instance, so it woul
 
 ### 1. The rule, at the sign-in service
 
-`apps/auth` must give no session to an unverified password account, whoever calls, with two exceptions:
+One setting on `apps/auth` turns the rule on or off for its whole environment (section 7).
 
-1. **The legacy layer, until public launch**, recognised as D1 decides.
-2. **Guest addresses**: exactly `guest_`, ten of `a-z0-9`, then `@ansari.chat` or `@askansari.ai`, after lower-casing. Anyone can claim this one, and it is harmless: the claimant gets a guest account, which anyone can have already, and never an account under a person's address. No code is ever sent to these addresses.
+- **Off:** `apps/auth` answers every sign-up and sign-in as today.
+- **On:** it gives no session to an unverified password account, whoever calls. There is one exception, **guest addresses**: exactly `guest_`, ten of `a-z0-9`, then `@ansari.chat` or `@askansari.ai`, after lower-casing. Anyone can claim this one, and it is harmless: the claimant gets a guest account, which anyone can have already, and never an account under a person's address. No code is ever sent to these addresses.
 
-Google, Apple and WhatsApp sign-in do not change. A person already signed in stays so until that session ends; `/token` asks nothing new.
+Google, Apple and WhatsApp sign-in do not change. A person already signed in stays so until that session ends (but see D3); `/token` asks nothing new.
 
-### 2. What a person sees in the new app
+### 2. What a person sees in the new app, with the rule on
 
 - **Sign-up:** after the form, the sheet asks for the six-digit code sent to the address. The right code signs them in.
 - **Log-in, address not yet proven:** with the right password, the same step, with a line saying that Ansari now confirms addresses. With a wrong password, today's answer.
@@ -77,8 +77,8 @@ A correct password on an unverified account earns a **ticket**: a random 256-bit
 
 | Call | Answer |
 |---|---|
-| `POST /api/auth/sign-up/email`, not exempt | 200 `{token: null, user, verification}`; no session |
-| `POST /api/auth/sign-in/email`, right password, unverified, not exempt | 403 `{code: "EMAIL_NOT_VERIFIED", message, verification}`; no session |
+| `POST /api/auth/sign-up/email`, rule on, not a guest | 200 `{token: null, user, verification}`; no session |
+| `POST /api/auth/sign-in/email`, rule on, right password, unverified, not a guest | 403 `{code: "EMAIL_NOT_VERIFIED", message, verification}`; no session |
 | `POST /api/email-verification/confirm` `{ticket, code}` | 200 `{token, user}`, the shape sign-in gives |
 | `POST /api/email-verification/resend` `{ticket}` | 200 `{verification}` with the same ticket |
 
@@ -116,7 +116,7 @@ Rules:
 - Changes to one account's code take effect one after another. Of two right codes at once, one succeeds. A resend during a confirm cannot bring back an old code or its attempt count. If an answer is lost, logging in again works.
 - Codes and tickets belong to an account id, not an address. If an account is deleted and the address registered again, nothing issued for the first opens the second.
 - Codes and tickets are kept in the existing `auth.verification` table, so no table or column is added.
-- A sign-up that is not exempt never subscribes the address to the mailing list, since the address is unproven. The new app offers no such choice today. Through the layer nothing changes.
+- A sign-up that gets no session never subscribes the address to the mailing list, since the address is unproven. The new app offers no such choice today. With the rule off nothing changes.
 
 ### 4. Codes and limits
 
@@ -131,21 +131,23 @@ A code has six digits, lasts 10 minutes and allows 5 wrong attempts. It is store
 | Confirm attempts per client IP | 60 per minute | 429 |
 | Codes sent by the whole service | Alert at 30 per minute | Alert only: a cap would let one attacker stop everybody's sign-in |
 
-The per-IP limits count only what is not exempt, so before launch they see people's own addresses and never `apps/api`'s. Neither ever refuses a sign-up or a sign-in. The numbers live with the service's other limits. The IP figures allow for many phones behind one carrier address and are to be revisited with real traffic.
+Neither per-IP limit ever refuses a sign-up or a sign-in. Codes caused by calls through the layer all count against `apps/api`'s one address, so some of those mails may be held back. The numbers live with the service's other limits. The IP figures allow for many phones behind one carrier address and are to be revisited with real traffic.
 
 ### 5. Accounts that exist already
 
-A migration of the auth database sets `email_verified = false` on every account that has it true and has no Google or Apple identity. That is the copied accounts, administrators and copied guests included. A copied guest still signs in, by the form of its address. It touches no other column and no session. It is generated as a custom migration, reviewed, and applied by a person at deploy by RELEASE.md's method, before the new `apps/auth` is deployed. It is applied once: run again later, it would clear marks people had earned, and they would be asked once more.
+A migration of the auth database sets `email_verified = false` on every account that has it true and has no Google or Apple identity. That is the copied accounts, administrators and copied guests included. A copied guest still signs in, by the form of its address. It touches no other column and no session. It is generated as a custom migration, reviewed, and applied by a person by RELEASE.md's method.
+
+**When:** in each environment, before the new `apps/auth` is deployed there. Sign-in does not read the mark while the rule is off, so nobody notices. It could be applied at any time up to the switch, but the new service marks an address as proven at a password reset even while the rule is off, and a later migration would clear those marks too. It is applied once, for the same reason. The only reader before the switch is `grant-admin.ts`, whose warning then also appears for copied accounts, correctly.
 
 ### 6. Password reset
 
-A completed reset sets `email_verified`, whichever client asked for it, and removes the account's code and tickets. It is also the way back for someone whose address was registered by somebody else: it replaces the password and ends every session. A JWT already issued still works for up to 15 minutes, as after any reset.
+A completed reset sets `email_verified`, whichever client asked for it and whether the rule is on or off, and removes the account's code and tickets. It is also the way back for someone whose address was registered by somebody else: it replaces the password and ends every session. A JWT already issued still works for up to 15 minutes, as after any reset.
 
 - If the reset succeeds and the mark cannot be written, the reset stands and the person is asked for a code.
 - A ticket from before the reset is dead in every case, because it is bound to the old password.
 - A confirm that runs at the same moment as a reset leaves no working session from the old ticket. The library ends the sessions before it writes the new password, so this has to be built and tested, not assumed.
 
-### 7. Public launch, and the end of the exemption
+### 7. The switch, and public launch
 
 **The event (to confirm, D2).** Public launch is the day on which all three hold in production:
 
@@ -153,24 +155,29 @@ A completed reset sets `email_verified`, whichever client asked for it, and remo
 2. The new phone app is released to everyone in both stores, as the update of the 3.x app.
 3. The existing version check (`/v2/app-check`) tells 3.x phones that they must update.
 
-**The switch.** One setting on `apps/auth`: present, the exemption is on; absent, off. Under the recommended answer to D1 it is the public key itself. The owner removes it in production, or has an operator do so, and `apps/auth` restarts. No code changes. At start the service logs which state it is in. A missing or malformed value means off, so a mistake refuses old clients rather than opening the rule.
+**The switch.** `EMAIL_VERIFICATION_REQUIRED` on `apps/auth`, `true` or `false`. In production mode the service refuses to start without one of the two, so the rule is never off by oversight; the host then keeps the previous deployment running. The service logs the state at start. Changing it needs a restart and no code change, and setting it back to `false` is the rollback.
 
-**Afterwards**, for an unverified account:
+- **Staging:** `true` as soon as the work is deployed there.
+- **Production:** `false` until public launch. On that day the owner sets it to `true`, or has an operator do so.
 
-- Legacy log-in and registration get no session. The layer turns both of the service's new answers (the 403, and the 200 without a token) into a 403 with a `detail` telling the person to open the new Ansari app and confirm their email. This is a new answer that cannot occur before the switch, so the frozen contract stands.
-- To the service these are now ordinary direct calls. A registration creates the account and a code is mailed. The mail says to log in to the new Ansari app, which takes that code, or sends another if it has expired. They share `apps/api`'s address, so the per-IP limit may hold back some of those mails, but it refuses nobody.
-- `apps/api` goes on signing until #318. With the switch off its proofs are ignored silently, with no alert.
+**Once it is on**, for an unverified account:
+
+- Legacy log-in and registration get no session either. The layer turns the service's two new answers (the 403, and the 200 without a token) into a 403 with a `detail` telling the person to open the new Ansari app and confirm their email. This answer cannot occur while the rule is off, so the frozen contract stands.
+- A legacy registration creates the account and a code is mailed. The mail says to log in to the new Ansari app, which takes that code, or sends another if it has expired.
 - Verified accounts and legacy guests are unaffected. Refresh works while a session lives.
+
+The switch goes when the layer goes (#318), so that the rule can then no longer be turned off.
 
 Removing the layer itself stays with #318.
 
 ## Success Criteria
 
-- [ ] Called directly, sign-up and sign-in for an unverified account return no token and leave no session row.
-- [ ] A direct call dressed as the layer (its `Origin`, its headers, a forged, expired or altered proof, or a proof made for another request) is treated as a direct call.
+- [ ] With the rule on, sign-up and sign-in for an unverified account return no token and leave no session row, called directly or through the layer, whatever headers the call carries.
+- [ ] With the rule off, sign-up and sign-in answer exactly as today, called directly or through the layer.
 - [ ] Every way `apps/auth` creates a session is listed in a test, which fails when a new one appears without a stated verification rule.
-- [ ] With the exemption on, legacy sign-up, sign-in and refresh answer as today for an unverified account. The frozen fixtures and assertions pass with their hashes unmoved.
-- [ ] With the switch removed, the same layer calls for an unverified account give the 403 above and leave no session row, and raise no alert.
+- [ ] With the rule off, the frozen fixtures and assertions pass with their hashes unmoved.
+- [ ] With the rule on, the layer answers the 403 above for an unverified account, on log-in and on registration.
+- [ ] In production mode the service does not start when the setting is missing or is anything but `true` or `false`.
 - [ ] The right code signs in once. Wrong, expired, replaced, reused and spent codes do not, and a correct code after 5 wrong ones is refused.
 - [ ] Logging in again at 61 seconds, from another device, or after four wrong guesses keeps the live code and its attempt count.
 - [ ] A failed resend leaves the earlier code working.
@@ -182,15 +189,15 @@ Removing the layer itself stays with #318.
 - [ ] The stored value of a code cannot be matched by hashing all million codes without the service's key. No code or ticket appears in captured logs or Sentry events, from the service or the app.
 - [ ] The nine plugin paths answer 404, and the route inventory test is unchanged.
 - [ ] The migration, run on a real Postgres engine, clears copied accounts, copied guests included, and leaves Google and Apple accounts true. New, WhatsApp and service accounts were false and stay so.
-- [ ] A reset sets the mark, by the direct route and through the layer.
+- [ ] A reset sets the mark, by the direct route and through the layer, with the rule on and off.
 - [ ] Guests sign up and return in the new app with no code. Near-miss addresses (nine characters, another domain, a suffix) are not exempt.
 - [ ] Sign-up, log-in, resend, expiry and reload have been run on web, an iPhone and an Android phone against a real mailbox.
 
 ## Constraints
 
 - The issue has no Baked Decisions section. The owner's ruling above is fixed.
-- The owner's ruling of 17 October 2026 (no shared secret, no internal listener) stands unless the owner changes it. D1 asks.
-- Nothing changes under `legacy/`, nor in the `/v2/users` contract while the exemption is on.
+- The owner's ruling of 17 October 2026 (no shared secret, no internal listener) stands. The recommended answer to D1 does not touch it.
+- Nothing changes under `legacy/`, nor in the `/v2/users` contract while the rule is off.
 - An exemption never rests on a header, path or IP address that a caller can set.
 - Schema changes are applied by a person, never by `db:push`.
 - **Out of scope:** connecting Google or Apple (#475), sign-in by code, changing an address, removing the layer (#318), deleting accounts that were never verified.
@@ -199,11 +206,11 @@ Removing the layer itself stays with #318.
 
 - The mail service can carry a code for every returning person. Its sending limit must be checked before production.
 - Nobody receives mail at the two guest forms.
-- `apps/api` and `apps/auth` clocks agree to within a minute, well inside the proof's five.
-- **Order in each environment:** the services deploy at the same time from one merge, so one merge could switch the rule on before the old clients are exempt. The work therefore ships as **two pull requests**. The first carries the proof in `apps/api`, which the old service ignores, and the code step in the app, which must work with the old service and the new. Then come the migration and the switch. The second carries the rule in `apps/auth`.
-- **Straight after the rule goes on,** in staging and then in production, a person logs in through a real old client with an unverified account. Then administrators and the shared accounts of D5 verify in the new app; they cannot do it earlier.
-- Test builds of the new app from before the first pull request have no code step, so their unverified users cannot log in until they update.
-- **Rollback:** redeploy the previous `apps/auth`. It does not read the mark, so everyone signs in as before. The cleared marks stay cleared.
+- Before launch, nobody but testers uses the new app against production: the web site is still legacy web and the phone app is 3.x.
+- **Order in each environment:** the migration and the setting first, then the deploy. With the setting `false` the three services can deploy in any order: the app works with the old service and the new, and the layer's new answer is never needed. One pull request is enough. On staging the setting becomes `true` once all three are up.
+- **Straight after the rule goes on,** in staging and then in production, a person checks three things: a log-in through a real old client is refused with the right text, a new sign-up gets its code, and the administrators and shared accounts (D5) verify. They cannot verify earlier, except by a password reset.
+- Test builds of the new app from before this work have no code step. Once the rule is on, their unverified users cannot log in until they update.
+- **Rollback:** set the switch to `false`. Everyone signs in as before. The cleared marks stay cleared, and earned ones stay earned.
 
 ## Solution Approaches
 
@@ -211,32 +218,56 @@ Removing the layer itself stays with #318.
 
 **Until public launch, anyone who wants to skip verification can.** They call `/v2/users/register` or `/login` as an old client would. `apps/api` cannot tell a real old client from a script, because old clients hold nothing a script could not copy. The session they get works everywhere, the new app's API included.
 
-So telling the two services apart protects the direct door, not the side door. The rule covers everybody only when the switch is removed.
+So telling the two services apart protects the direct door, not the side door. The rule covers everybody only when the old clients' exemption ends.
 
 **What the skipper gains is small:** the use of an account whose address they never proved, as anyone has today. The account stays marked unverified, so nothing that relies on the mark is fooled. It gives them no way into anyone else's account or data, and no role: an administrator's account still needs its own password.
 
 ### The alternatives for D1
 
-The third column is what an attacker gains by imitating the layer, beyond what the open side door already gives.
+**S, one switch**, does not tell the callers apart at all. A to E do. The third column is what an attacker gains by imitating the layer, beyond what the open side door already gives.
 
-| Way of telling them apart | Can a caller fake it? | Gain from imitating it | Cost |
+| Way | Can a caller fake it? | Gain from imitating the layer | Cost |
 |---|---|---|---|
-| **A. A signed proof (recommended).** `apps/api` signs each legacy sign-up and sign-in with a private key; `apps/auth` holds only the public key | Not without the private key | None without the key. With a stolen key: the side door without its per-IP limits | A secret on `apps/api`. Not shared, but the first credential between the two services |
-| **B. A shared secret or a service key** | Not without the secret | The same as A | Reverses the October ruling outright. A service key would also spend a budget and write a row on every legacy sign-in |
-| **C. A call back.** `apps/auth` asks `apps/api`, at its public address, whether it made this request | No: only `apps/api` can say yes | None | No secret anywhere. But one more request and one more stored record per legacy sign-in, and a circle in which each service needs the other |
-| **D. A marker** (header, path, `Origin`) | Yes, by anyone | The side door without its per-IP limits, and the rule is void at the direct door too | None, but it is no rule |
+| **S. One switch (recommended).** The rule is off or on for a whole environment, and goes on in production at public launch | Nothing to fake | None: before launch there is no rule to skip, after it no exemption to claim | Before launch, sign-ups in the new app against production are not asked |
+| **A. A signed proof.** `apps/api` signs each legacy sign-up and sign-in with a private key; `apps/auth` holds only the public key | Not without the private key | None without the key. With a stolen key: the side door without its per-IP limits | A secret on `apps/api`; see below |
+| **B. A shared secret or a service key** | Not without the secret | The same as A | Reverses the October ruling outright |
+| **C. A call back.** `apps/auth` asks `apps/api`, at its public address, whether it made this request | No: only `apps/api` can say yes | None | No secret, but one more request and one more stored record per legacy sign-in, and each service needs the other |
+| **D. A marker** (header, path, `Origin`) | Yes, by anyone | The side door without its per-IP limits; the rule is void at the direct door too | It is no rule |
 | **E. `apps/api`'s outgoing IP address** | Not by setting a header, since the edge stamps it | Whatever else sends from that address is exempt. Whether ours is shared with other customers of the host has not been checked | Breaks silently when the address changes |
-| **F. No exemption: start the rule at public launch** | Nothing to fake | None | Until then new sign-ups are not verified, against the ruling |
 
-### Approach 1 (recommended): A, with our own two routes and code handling
+### S and A compared
 
-For each legacy sign-up and sign-in, `apps/api` sends a signature made for that one request: the action, a hash of the exact body, the service it is meant for, and an expiry five minutes ahead. A captured proof could only repeat the same sign-in within that time. Each environment has its own key pair. While the switch is on, a proof that is present but wrong counts as no proof and raises an alert, because it means old clients are being refused. They then see the 403 of section 7, not "Invalid email or password".
+| | **S. One switch** | **A. A signed proof** |
+|---|---|---|
+| New sign-ups in the new app, production, before launch | Not asked | Asked |
+| Someone who wants to skip before launch | Can | Can, through `/v2/users` |
+| From launch on | The rule covers everybody | The same |
+| Old clients on staging | Verified accounts and guests only, once the rule is on | Work as today |
+| Secret | None; the October ruling is untouched | A private key on `apps/api` in each environment. Not shared, but it changes what that ruling described |
+| Delivery | One pull request, services in any order | Two pull requests in a fixed order |
+| What can go wrong before launch | Nothing changes for anyone in production | A wrong key or clock refuses every unverified old client |
+| First real use in production | Launch day, for everybody at once | Testers first, then everybody on launch day |
 
-**Said plainly: A needs a secret.** It keeps the letter of the October ruling, since nothing is shared and `apps/auth` holds only a public key. It does change what that ruling described: `apps/api` would no longer be a caller like any other. What it buys is that the direct door is truly closed, the exemption sits in one place, and one switch ends it. Losing the key costs little, since the side door is open anyway.
+**What A buys before launch** comes to three things:
 
-If the owner wants no secret of any kind, **C** meets that at the price of more moving parts. **D** should not be chosen.
+1. Testers of the new app against production are verified early.
+2. Code mails run in production with a few people before the big day.
+3. It follows the words "every new signup" from its first day in production, not from launch.
 
-*Risk: medium. The signing is small; the care goes into the switch and the deploy order.*
+It buys no security, because of the side door. The second point is worth having, and S gets most of it from staging and from a test mail through production's mail service before launch.
+
+**S departs from the ruling's words in one respect, which the owner should accept knowingly:** until launch, a new sign-up in the new app against production is not asked. Those accounts are asked at their first log-in after launch.
+
+### Approach 1 (recommended): S, with our own two routes and code handling
+
+As sections 1 to 7 describe. *Risk: low before launch. On launch day the whole rule starts at once, so the mail service's limit and the switch back matter most.*
+
+**If the owner chooses A instead,** the routes, codes, limits and screens stay the same, and this changes:
+
+- `apps/api` signs each legacy sign-up and sign-in: the action, a hash of the exact body, the service it is meant for, and an expiry five minutes ahead. Each environment has its own key pair.
+- The switch becomes the public key on `apps/auth`: present, a call with a valid proof is exempt; absent or malformed, nobody is. Every other call is under the rule from the first day.
+- While the key is present, a wrong proof counts as none and raises an alert.
+- The work ships as two pull requests: the proof and the app's code step, then the rule.
 
 *Instead of a ticket,* the app could send the password again with the code. That stores nothing, but the app would have to hold the password through the step, and wrong codes would mix with the lock on wrong passwords. The ticket is cleaner.
 
@@ -252,14 +283,18 @@ No question of telling callers apart, but anyone calling the service directly sk
 
 ### Critical
 
-- **D1. May `apps/api` hold a private key to prove its legacy calls (A)?** Recommended: yes. The alternatives are C (no secret, more parts) and F (no rule until launch). Building waits for this.
+- **D1. One switch for everybody (S), or a signed proof that exempts only the old clients until launch (A)?** Recommended: S. It needs no secret, and before launch A would add no security. Its price is that sign-ups in the new app against production are not asked until launch. Building waits for this.
 
 ### Important
 
 - **D2. Is public launch the three conditions in section 7, and does the owner turn the switch?** Recommended: yes to both.
-- **D3. At launch, what of unverified people still signed in through an old client?** An active session renews itself and may never end, and that includes anyone who used the side door. Recommended: leave them, as the ruling on sessions says. The alternative is to end those sessions once, on that day, so everyone verifies.
+- **D3. When the rule goes on, what of unverified people who are already signed in?** A session lasts 30 days, and using it renews it for another 30, at most once a day. So a session used at least once in 30 days never ends. **"Leave them" therefore means that some existing accounts are never asked, which is not what the ruling says.** That includes anyone who signed up unverified before launch.
+  - *Whom it concerns:* people who go on using an old client, and people already signed in to the new app. Someone who moves from an old client to the new app logs in afresh and is asked, because the new app does not read an old client's stored session (seen in its code, not tried on a phone).
+  - *Leave them:* nobody is signed out.
+  - *End those sessions once,* on launch day or some days later to spread the mail: a person runs a script that ends the sessions of unverified password accounts, guests excepted. Everyone concerned is signed out within 15 minutes and is asked at the next log-in.
+  - Recommended: end them once, since only that makes "existing ones too" true.
 - **D4. Should sign-up go on saying that an address already has an account?** The issue asks for the same answer either way. The two new routes meet that, because they take no address. Sign-up itself says so today, in the new app and through the layer. Recommended: keep it until launch, since hiding it at one door while the other tells gains nothing and confuses people who forgot they had an account.
-- **D5. Which shared accounts must keep working,** such as one given to the app stores' reviewers? Each needs a mailbox somebody can read, and must be verified once before the rule reaches production.
+- **D5. Which shared accounts must keep working,** such as one given to the app stores' reviewers? Each needs a mailbox somebody can read, and must be verified as soon as the rule is on in production.
 
 ### Nice-to-know
 
@@ -282,11 +317,11 @@ No question of telling callers apart, but anyone calling the service directly sk
 11. A log-in started after the step, in the same tab: the last one started wins, as today.
 12. The new app against the old service: sign-up and log-in work without the step.
 
-**The exemption**
+**The switch**
 
-13. Each row of "dressed as the layer" in the criteria, on both sign-up and sign-in.
-14. The switch present, absent and malformed.
-15. One run in which an unverified legacy user logs in, the switch is removed, their refresh still works, and their next log-in is refused.
+13. Rule on: legacy log-in and registration with an unverified account, a verified one and a guest.
+14. The setting `true`, `false`, missing and misspelt.
+15. One run in which an unverified legacy user logs in, the rule goes on, their refresh still works, and their next log-in is refused; then the rule goes off and they log in again.
 
 **Failure**
 
@@ -298,10 +333,10 @@ No question of telling callers apart, but anyone calling the service directly sk
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| The rule is taken to be complete while the side door is open | Medium | Medium | Stated here and in `arch.md`; nothing may rely on "signed in" meaning "verified" before launch |
-| The exemption never ends | Medium | High | A named event, one switch, a test of the refusal, a release step |
-| Old clients refused by a wrong key or clock | Low | High | A real old-client log-in on staging and again in production, a start-up log line, an alert on a bad proof, a truthful message, rollback by redeploy |
-| Mail fails or is delayed, so unverified people cannot log in | Medium | High | `code: "not_sent"` tells the app; 10-minute codes; alert on volume; sending limit checked first; rollback |
+| The rule is taken to hold in production before launch | Medium | Medium | Stated here and in `arch.md`; nothing may rely on "signed in" meaning "verified" before launch |
+| The rule is never turned on in production | Medium | High | A named event, one switch, a step in the launch checklist, a test of the refusal |
+| Everybody is asked on one day, and the code mails overrun the mail service | Medium | High | Its limit checked and a test mail sent before launch; D3's sessions ended some days later; the alert on volume; the switch back |
+| Mail fails or is delayed, so unverified people cannot log in | Medium | High | `code: "not_sent"` tells the app; 10-minute codes; alert on volume; the switch back |
 | Someone no longer has the mailbox of an old account | Medium | Medium | No self-service way: a reset needs the same mailbox. Support decides case by case |
 | Codes sent to strangers by registering their address | Medium | Low | 10 a day per address, the per-IP limit, and a line in the mail saying to ignore it if unasked for |
 | An administrator is locked out at a bad moment | Low | Medium | Administrators verify on staging and first in production |
