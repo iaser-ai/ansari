@@ -23,8 +23,12 @@ import {
  * system one, the last line loses its marks at the bottom.
  *
  * Padding makes the box larger and an equal negative margin takes the space
- * back, so nothing moves. Android and the web draw past the box and keep
- * React Native's `Text` itself.
+ * back, so nothing moves. The web draws past the box and keeps React Native's
+ * `Text` itself. So does Android, though it cuts the first line as iOS does:
+ * its text views take every touch in their box (`hitSlop` cannot shrink them),
+ * so the room of one link would take the taps of the link above it. The two
+ * places there with nothing to press above a text make room themselves
+ * (`TermsStep`, `BlockingScreen`).
  */
 const CLIPS = Platform.OS === 'ios';
 

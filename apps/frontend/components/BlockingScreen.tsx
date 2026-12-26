@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnsariWordmark } from '@/components/AnsariWordmark';
 import { PressableScale } from '@/components/PressableScale';
@@ -20,6 +20,11 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const t = useT();
+  // Room above the first line for what Arabic writes over an alef, which
+  // Android would otherwise clip; the margin takes the space back. On iOS the
+  // shared `Text` gives it.
+  const headroom = 8 * useWindowDimensions().fontScale;
+  const roomy = { paddingTop: headroom, marginTop: -headroom };
   // Only for a check the reader asked for: the 30-second one is silent.
   const [asking, setAsking] = useState(false);
 
@@ -49,10 +54,10 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
       >
         <AnsariWordmark height={72} color={colors.strongForeground} />
         <View style={styles.copy}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.strongForeground }]}>
+          <Text accessibilityRole="header" style={[styles.title, roomy, { color: colors.strongForeground }]}>
             {title}
           </Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>{body}</Text>
+          <Text style={[styles.body, roomy, { color: colors.mutedForeground }]}>{body}</Text>
         </View>
         <PressableScale
           onPress={() => void (maintenance ? askAgain() : openStore())}

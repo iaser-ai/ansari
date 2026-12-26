@@ -553,6 +553,13 @@ function Card({
   );
 }
 
+/**
+ * Room for what Arabic writes above an alef, which Android cuts off at the
+ * text's box: the hamza of "أمر". The margin takes the space back. On iOS the
+ * shared `Text` gives every text its room, at every text size.
+ */
+const HEADROOM = { paddingTop: 8, marginTop: -8 };
+
 const styles = StyleSheet.create({
   // Over the rail (30) and under the notices (1000).
   cover: {
@@ -574,12 +581,14 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.xl),
   },
   title: {
+    ...HEADROOM,
     fontSize: 23,
     lineHeight: 30,
     fontFamily: fonts.display,
     textAlign: 'center',
   },
   sentence: {
+    ...HEADROOM,
     fontSize: 15,
     lineHeight: 23,
     fontFamily: fonts.body,
@@ -625,6 +634,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerText: {
+    ...HEADROOM,
     fontSize: 13,
     lineHeight: 19,
     fontFamily: fonts.body,
