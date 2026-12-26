@@ -8,7 +8,7 @@ One command exports the web app, serves it with a mock API and auth service on t
 
 ## Spec Compliance
 
-- [ ] **One command passes from a cold checkout** (Phase 4). Locally it does, from a cold turbo cache, in 1 min 49 s. **In CI not yet**: the first Linux run had 30 passes and 2 failures, both from #568, and waits for its fix (PR #578). The PR carries the later runs.
+- [ ] **One command passes from a cold checkout** (Phase 4). Locally it does, from a cold turbo cache, in 1 min 49 s. **In CI not yet**: the first Linux run had 30 passes and 2 failures, both from #568, and waits for a run with its fix (PR #578, merged). The PR carries the later runs.
 - [x] **Every flow passes in its project** (Phases 1 to 3): `open`, `ask`, `past-thread`, `sign-in-sheet`, `session` and `reading-pages` on the desktop, `phone` in WebKit.
 - [x] **Every row of the fault table is a test that passes only on the assertion it names** (Phases 1 to 3). 14 faults, 14 tests, through `App.stopsAt`.
 - [x] **No token, or another account's, gets no data; the question after a log-out comes from the first guest** (Phases 1 and 2): `harness.spec.ts`, `session.spec.ts`.
@@ -134,7 +134,7 @@ No flaky tests encountered. `apps/auth`'s body-size test fails on macOS every ti
 
 ## Follow-up Items
 
-- PR #578 (#568) merges first; this branch then takes `develop`, and its CI job runs several times on Linux.
+- #568 is fixed on `develop` by PR #578, which this branch has taken.
 - #583: a guest who logs in while their own question is open. When it is fixed, remove the step around it in `e2e/flows/session.ts`.
 - Maestro flows on iOS and Android, once there are development builds. #263 already names it as a separate issue.
 - Whether the check should become required, once it has a record. The owner's decision; it would need the path filters removed.
