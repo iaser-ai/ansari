@@ -1,7 +1,7 @@
 id: bugfix-567
 title: apps-frontend-two-tabs-of-a-fi
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-26T10:17:10.355Z'
-updated_at: '2026-12-26T10:17:10.417Z'
-phase_since: '2026-12-26T10:17:10.417Z'
+updated_at: '2026-12-26T10:17:55.330Z'
+phase_since: '2026-12-26T10:17:55.330Z'
