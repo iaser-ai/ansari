@@ -38,3 +38,4 @@
 - With the rule on, the start-up check refuses only when the table is definitely missing; without an answer it asks again and reports.
 - The specification is amended to match the plan, with a dated note at each place: no undo, sessions ended before the mark, the long windows, the start-up check.
 - For the pull request: the start-up refusal is shown in a production-shaped run, and its output goes there. By the record the host retries a failed start three times and then stops, so the refusal also goes to Sentry before the exit. The owner confirms the policy on the dashboard.
+- Read on the host: the sign-in service has no health check and 10 restart retries, in staging and production. The repository records a check and 3. Without the check, a deployment that refuses to start may already have replaced the working one, so the status command before the switch matters more. The owner decides about the check.
