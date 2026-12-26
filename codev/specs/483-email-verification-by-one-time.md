@@ -31,14 +31,17 @@ Under this work's rule, a password account signs in only once its owner has type
 Everything this work needs is there, and it is used as it is, by a direction given to the builder on 27 December 2026 ("stick to what's available in better-auth"):
 
 - **`requireEmailVerification`** refuses a sign-in to an unverified account, after the password check, and makes a sign-up answer without a session. It applies to every caller at once, which is what one switch wants.
-- **The `emailOTP` plugin** makes, stores, replaces, counts and checks codes. Its options set the length, lifetime, attempts and storage. By default codes are stored in plain text in `auth.verification`; its `"hashed"` option is used instead.
+- **The library sends by itself** at a sign-up (`sendOnSignUp`) and at a sign-in with the right password (`sendOnSignIn`), through one callback, which has the plugin issue and mail the code.
+- **The `emailOTP` plugin** makes, stores, replaces, counts and checks codes. Its options set the length, lifetime, attempts and storage. By default codes are stored in plain text in `auth.verification`; its option for a hash function is used instead.
+
+This was run against the installed 1.7.29 on 26 December 2026, with an in-memory database: the answers in section 3, no cookie and no session row before the log-in that follows, a code mailed while the send route itself answers 404, and a guest marked at creation.
 
 The plugin has eleven endpoints. Two are server-only; nine are HTTP routes:
 
 | Route | Decision |
 |---|---|
-| `/email-otp/send-verification-otp` | **Opens**, for the type `email-verification` only |
-| `/email-otp/verify-email` | **Opens** |
+| `/email-otp/send-verification-otp` | Refused: with it, anyone could mail an address at will, cancel its live code and use up its codes, with no password. The plugin's function behind it is called inside the service only |
+| `/email-otp/verify-email` | **Opens**, the only one |
 | `/email-otp/check-verification-otp` | Refused: nothing needs it |
 | `/sign-in/email-otp` | Refused: sign-in by code is out of scope |
 | `/email-otp/request-password-reset`, `/forget-password/email-otp`, `/email-otp/reset-password` | Refused: a second way to reset a password |
@@ -53,7 +56,7 @@ One setting on `apps/auth` turns the rule on or off for its whole environment (s
 - **Off:** `apps/auth` answers every sign-up and sign-in as today.
 - **On:** it gives no session to an unverified password account, whoever calls.
 
-**Guests** are password accounts with made-up addresses, so they are marked verified when they are created, whether the rule is on or off. A guest address is exactly `guest_`, ten of `a-z0-9`, then `@ansari.chat` or `@askansari.ai`, after lower-casing `A-Z` only, judged on the address being stored. Anyone can claim one, and it is harmless: they get a guest account, which anyone can have already, and never an account under a person's address. No code is ever sent to these addresses. The mark on a guest proves nothing, so work that relies on the mark (#475) must leave guest addresses out. A guest who signs up gets a new account today, which is asked like any other.
+**Guests** are password accounts with made-up addresses, so they are marked verified when they are created, whether the rule is on or off. A guest address is exactly `guest_`, ten of `a-z0-9`, then `@ansari.chat` or `@askansari.ai`, after lower-casing `A-Z` only, judged on the address being stored. Anyone can claim one, and it is harmless: they get a guest account, which anyone can have already, and never an account under a person's address. No code is ever sent to these addresses. The mark on a guest proves nothing, so the mark of a guest address is never proof: not for #475, and not for `grant-admin.ts`, which must go on warning about such an account. This is written into `arch.md`'s always-read facts together with the code. A guest who signs up gets a new account today, which is asked like any other.
 
 Google, Apple and WhatsApp sign-in do not change. A person already signed in stays so until that session ends (but see D3); `/token` asks nothing new.
 
@@ -73,47 +76,52 @@ All of these are better-auth's own routes and answers.
 
 | Call, with the rule on | Answer |
 |---|---|
-| `POST /api/auth/sign-up/email` | 200 `{token: null, user}` |
-| `POST /api/auth/sign-in/email`, right password, unverified | 403 `EMAIL_NOT_VERIFIED` |
-| `POST /api/auth/email-otp/send-verification-otp` `{email, type: "email-verification"}` | 200 `{success: true}`, whether or not the address has an account; 429 at a limit; 400 for any other `type` |
+| `POST /api/auth/sign-up/email` | 200 `{token: null, user}`, and a code is mailed. A taken address: 409, as today |
+| `POST /api/auth/sign-in/email`, right password, unverified | 403 `EMAIL_NOT_VERIFIED`, and a code is mailed |
 | `POST /api/auth/email-otp/verify-email` `{email, otp}` | 200 `{status: true, token: null, user}`; 400 `INVALID_OTP` or `OTP_EXPIRED`; 403 `TOO_MANY_ATTEMPTS` |
 
-**The app's sequence** is the same after a sign-up and after a refused log-in: ask for a code, send the code typed, then log in with the address and password still held in the sheet. It asks for the code itself, so there is one way in which codes are sent.
+**The app's sequence** is the same after a sign-up and after a refused log-in: send the code typed, then log in with the address and password still held in the sheet. "Send a new code" is that log-in made again. So only somebody who knows the password can cause a code to be sent.
 
 Rules:
 
-- **Verifying signs nobody in** (`autoSignInAfterVerification` stays off). A session still needs the password. So a guessed or leaked code never opens an account, and nothing has to tie the code to the password.
-- With the rule off, both code routes answer 404 and sign-up and sign-in answer as today.
+- **Verifying signs nobody in** (`autoSignInAfterVerification` stays off, pinned by a test, because everything here rests on it). A session still needs the password. So a guessed or leaked code never opens an account, and nothing has to tie the code to the password.
+- With the rule off, the verify route answers 404 and sign-up and sign-in answer as today.
 - A wrong password on an unverified account gets today's answer, byte for byte.
 - The two answers without a session carry no `Set-Cookie`, and no session row is written at any moment. The library decides before it makes one.
+- **A taken address still gets the 409.** With verification required the library would hide it, but the service's own check on sign-up runs before the library's and answers first, as today. D4 therefore stays a free choice.
+- `EMAIL_NOT_VERIFIED` is not a failed sign-in: it does not count towards the lock on an address or the failed-sign-in alert. Otherwise asking for a few new codes would lock the person out.
 - A guest's sign-up also answers without a session while the rule is on. The guest is already verified, so the app logs it in straight away.
 - **A first verification ends the account's other sessions,** through the library's callback after verification. Otherwise a session of whoever registered the address first would live on inside a proven account. A JWT already issued works for up to 15 minutes more. A person verifying in the new app is signed out of their old client once.
 - A sign-up that gets no session never subscribes the address to the mailing list. The new app offers no such choice today.
-- Both routes follow the one-spelling, CORS and client-IP rules of the routes around them.
+- The verify route follows the one-spelling, CORS and client-IP rules of the routes around them.
 
 ### 4. Codes and limits
 
-A code has six digits, lasts 10 minutes and allows 3 wrong attempts, the library's default. A new code replaces the old one. It is stored with the plugin's `"hashed"` option and appears in no log line and no Sentry event.
+A code has six digits, lasts 10 minutes and allows 3 wrong attempts, the library's default. A new code replaces the old one. It is stored as an HMAC under the service's own secret, through the plugin's option for a hash function, so the database alone does not give a code away. It appears in no log line and no Sentry event.
 
-It is sent through the mailer used for password resets, from an address that marketing mail does not use. Whether today's `feedback@askansari.ai` is such an address is to be checked before release. The mail says: this code confirms an address for an Ansari account; never share it; if you did not ask for it, ignore it, and Forgot password takes the address back. A failed mail is logged by name only and does not change the answer, as with resets, so the app offers "Send a new code" after a minute.
+It is sent through the mailer used for password resets, from an address that marketing mail does not use. Whether today's `feedback@askansari.ai` is such an address is to be checked before release. The mail says: this code confirms an address for an Ansari account; never share it; if you did not ask for it, ignore it, and Forgot password takes the address back. A failed mail is logged by name only and does not change the answer, as with resets, so the app offers "Send a new code" after a minute, and Forgot password beside it.
 
 | Limit | Value |
 |---|---|
 | Codes per address | 1 per 60 s, 5 per hour, 10 per day |
-| Code requests per client IP | 10 per minute |
+| Wrong codes per address | 100 in 30 days; after that no code is sent, and Forgot password is the way. A reset clears the count |
+| Codes caused per client IP | 60 per hour |
 | Verify attempts per client IP | 10 per minute |
 | Codes sent by the whole service | Alert at 30 per minute, no refusal |
 
-The per-IP limits are better-auth's own route limits with our numbers. They are safe, because the layer never calls these two routes. The limits per address sit beside the ones the service already has for resets, and count every request, known address or not. The client IP is the one the host's edge stamps (`X-Real-IP`), never a forwarded header.
+At a limit on codes, the sign-up or sign-in answers as usual, nothing is issued, and a live code goes on working. The limit is checked before a code is made, and after the password. The app is not told, so its text covers it: "If no code arrives, wait a minute and send a new one, or choose Forgot password."
+
+The limit on verify attempts is better-auth's own route limit with our number; the layer never calls that route. Codes caused through the layer count against `apps/api`'s one address, so some of those mails may be held back, but nobody is refused. The client IP is the one the host's edge stamps (`X-Real-IP`), never a forwarded header.
+
+**Why guesses are bounded over time.** Somebody who registered a stranger's address knows its password and could otherwise guess every day for ever. With the bound their chance is about 1 in 10,000 in a month. A mark won by guessing opens nothing today. But #475 may one day join a Google or Apple sign-in to an account because its address is proven, and a false mark would then put a stranger and the real owner in one account.
 
 Limits that exist already: resets, 3 an hour per address and 30 a minute overall; sign-ups, 3 a minute per address and 30 a minute overall. Sign-ups have no per-IP limit, and cannot while the layer shares one address (`arch.md`); one becomes possible with #318.
 
 **What is accepted by keeping to the library:**
 
-- The hash is a plain SHA-256, so someone who can read the database can work out a live code. That reader already sees pending reset links and session tokens as they are, and a code alone opens nothing.
-- A resend, or a new log-in, cancels the earlier code even if the new mail fails.
-- Anyone can ask for a code for an address. That can cancel a code in use, or use up the address's codes for the hour, as with password resets today.
-- Someone who registered a stranger's address could make 30 guesses a day, about 1 in 33,000, at having it marked as proven. They gain a mark, not access to anybody's account. The stranger takes the address back with Forgot password.
+- A new code cancels the earlier one, even if the new mail fails.
+- **Anybody who knows an address can spend the three tries of its live code** at the verify route, and so kill each code as it arrives, or run up the 100. The way out is Forgot password: its link cannot be guessed, and it proves the address too. The app offers it when it sees `TOO_MANY_ATTEMPTS`. The way out is bounded by the limits on reset requests, 3 an hour per address and 30 a minute overall. Someone can use up the 3 on purpose, but each of those requests mails the owner a working link, valid for an hour.
+- The library says `TOO_MANY_ATTEMPTS` once, on the try after the third wrong one, and `INVALID_OTP` after that. The app therefore keeps Forgot password in view from then on.
 
 ### 5. Accounts that exist already
 
@@ -149,7 +157,7 @@ A completed reset sets `email_verified`, whichever client asked for it and wheth
 **Once it is on**, for an unverified account:
 
 - Legacy log-in and registration get no session either. The layer turns the service's two new answers (the 403, and the 200 without a token) into a 403 with a `detail` telling the person to open the new Ansari app and confirm their email. This answer cannot occur while the rule is off, so the frozen contract stands.
-- A legacy registration creates the account and mails nothing. The person logs in to the new app, which sends the code.
+- A legacy registration or log-in with the right password also mails a code. The mail says to open the new Ansari app and log in there; that sends a new code, or within the same minute leaves the first one working.
 - Verified accounts and existing legacy guests are unaffected. A new guest cannot be started from an old client. Refresh works while a session lives.
 
 The switch goes when the layer goes (#318), so that the rule can then no longer be turned off.
@@ -165,8 +173,12 @@ Removing the layer itself stays with #318.
 - [ ] With the rule on, the layer answers the 403 above for an unverified account, on log-in and on registration.
 - [ ] In production mode the service does not start when the setting is missing or is anything but `true` or `false`.
 - [ ] A wrong password on an unverified account gives the same bytes as on a verified one and on an unknown address, with the rule on.
-- [ ] A right code marks the address and gives no session; the log-in that follows does.
-- [ ] A code request gives the same answer for a known and an unknown address, and is refused for any other type.
+- [ ] The verify route returns no token and sets no cookie, and a test fails if `autoSignInAfterVerification` is turned on. The log-in that follows gives the session.
+- [ ] A code is sent at a sign-up and at a sign-in with the right password, and in no other way: not for a wrong password, an unknown address or a guest.
+- [ ] At a limit on codes nothing is issued and the live code still works.
+- [ ] Ten log-ins that answer `EMAIL_NOT_VERIFIED` do not lock the address.
+- [ ] After 100 wrong codes in 30 days no code is sent; a reset proves the address and clears the count.
+- [ ] `grant-admin.ts` warns about a guest address although it is marked verified.
 - [ ] A code starting with 0 works.
 - [ ] A first verification ends the account's other sessions.
 - [ ] After a reset, a session made between the library's clean-up and the new password is gone.
@@ -175,11 +187,11 @@ Removing the layer itself stays with #318.
 - [ ] The mail carries the text of section 4 and comes from an address marketing mail does not use.
 - [ ] D3: if the sessions are to end, the script ends those of unverified password accounts and no guest's, verified, Google, Apple or WhatsApp account's. If they are to stay, a session from before the switch still refreshes after it.
 - [ ] The right code works once. Wrong, expired, replaced and reused codes do not, nor does a right code after 3 wrong ones.
-- [ ] A direct sign-up for a taken address still answers today's 409 (unless D4 changes it).
+- [ ] A sign-up for a taken address answers today's 409 with the rule on (unless D4 changes it).
 - [ ] Verifying changes only `email_verified` and `updated_at` on the user row.
 - [ ] Each new limit is shown to bind, and to release after its window.
-- [ ] No code is stored in plain text, and none appears in captured logs or Sentry events, from the service or the app.
-- [ ] The seven refused plugin routes answer 404 in every spelling, and so do the two open ones while the rule is off. The route inventory test classifies all nine.
+- [ ] A stored code cannot be matched by hashing all million codes without the service's secret. No code appears in captured logs or Sentry events, from the service or the app.
+- [ ] The eight refused plugin routes answer 404 in every spelling, and so does the verify route while the rule is off. The route inventory test classifies all nine.
 - [ ] The migration, run on a real Postgres engine, clears copied accounts, marks every guest, and leaves accounts with a Google or Apple identity, and accounts without a password, as they were. It shows its counts, its record restores exactly what it changed, and a second run fails and changes nothing. New, WhatsApp and service accounts were false and stay so.
 - [ ] A reset sets the mark, by the direct route and through the layer, with the rule on and off.
 - [ ] Guests sign up and return in the new app with no code, with the rule on and off. Near-miss addresses (nine characters, another domain, a suffix, a look-alike letter from another alphabet) are not marked.
@@ -279,7 +291,7 @@ No question of telling callers apart, but anyone calling the service directly sk
   - *Leave them:* nobody is signed out.
   - *End those sessions once,* on launch day or some days later to spread the mail: a person runs a script that ends the sessions of unverified password accounts, guests excepted. Everyone concerned is signed out within 15 minutes and is asked at the next log-in.
   - Recommended: end them once, since only that makes "existing ones too" true.
-- **D4. Should sign-up go on saying that an address already has an account?** The issue asks for the same answer either way. Asking for a code meets that. Sign-up itself says so today, in the new app and through the layer. Recommended: keep it until launch, since hiding it at one door while the other tells gains nothing and confuses people who forgot they had an account.
+- **D4. Should sign-up go on saying that an address already has an account?** The issue asks for the same answer either way. No route sends a code for an address alone, so the code routes meet that. Sign-up itself says so today, in the new app and through the layer. Recommended: keep it until launch, since hiding it at one door while the other tells gains nothing and confuses people who forgot they had an account.
 - **D5. Which shared accounts must keep working,** such as one given to the app stores' reviewers? Each needs a mailbox somebody can read, and earns the mark by a password reset before the switch goes on in production.
 
 ### Nice-to-know
@@ -302,7 +314,7 @@ No question of telling callers apart, but anyone calling the service directly sk
 10. A guest signs up: still a guest until the new account is signed in, also when they give up.
 11. A log-in started after the step, in the same tab: the last one started wins, as today.
 12. The new app against the old service: sign-up and log-in work without the step.
-13. A limit reached at the step: the app says when to try again.
+13. A stranger spends the three tries of a live code: the owner gets in through Forgot password.
 
 **The switch**
 
