@@ -5,7 +5,7 @@ never deployed, in no image.
 
 | Scan | Reads | Rule |
 |---|---|---|
-| `tests/railway-env.test.ts` (scan 6, #314, #377) | every app's `src/` and `lib/`, every package, the api and auth scripts and config files | no code reads a `RAILWAY_*` variable |
+| `tests/railway-env.test.ts` (scan 6, #314, #377, #548) | every tracked source file, shell script and Dockerfile under `apps/` and `packages/`, app tests aside; for the reference, every current tracked file | no code reads a `RAILWAY_*` variable; three files name one, the commit: the web and mcp Dockerfiles, to map it to our name, and `apps/mcp/scripts/verify-container.sh`, which sets it to stand in for Railway; no file prescribes a dashboard reference to a git variable, which Railway leaves empty |
 | `tests/removed-variable.test.ts` (scan 7, #441) | every file git tracks outside `legacy/` | the removed leaderboard secret's variable is named nowhere current |
 | `tests/codev-media.test.ts` (scan 8, #507) | the size of every file git tracks under `codev/` | no image or video (`png` `jpg` `jpeg` `gif` `webp` `mp4` `mov` `webm`) over 300 KiB, and 2 MiB at most in all; evidence screenshots go on a never-merged branch, linked from the PR |
 | `tests/terms-version.test.ts` (scan 9, #484) | the terms' text and date in `apps/frontend/constants/`, and `apps/api/lib/terms/version.ts` | the version people agree to is the date on the terms, and its recorded SHA-256 is that of the text |

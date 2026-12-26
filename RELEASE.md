@@ -103,7 +103,7 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | `ANSARI_API_BASE_URL` | `https://api-staging.askansari.ai` (the default is production) |
 > | `ANSARI_CLIENT` | `ansari-mcp-staging` |
 > | `ANSARI_API_AUTHORIZATION` | `Bearer ansari_mcp_staging_<64 letters>`: the staging key, made in the staging auth shell with `--client-id ansari-mcp-staging` and set **before** apps/api staging deploys #314 (`docs/cutover/service-keys-runbook.md`) |
-> | `ANSARI_RELEASE` | `${{RAILWAY_GIT_COMMIT_SHA}}`, a Railway reference variable: the commit is mapped here, in the dashboard, because the code reads no `RAILWAY_*` variable (#377). Unset, the release is the application version |
+> | `ANSARI_RELEASE` | **Not set; remove it if present.** `apps/mcp/Dockerfile` passes on the commit Railway gives the container, so `/health` names it. A dashboard variable that refers to the commit is always empty (#548). Set by hand, it wins; with no commit either, the release is the application version. The service must have **no custom start command**, which would replace the Dockerfile's: see "The release label release (#548)" |
 >
 > `MCP_ALLOWED_ORIGINS` is left unset at first: it defaults to the allowed hosts, and requests without an Origin
 > pass. The Cloudflare Workers path (`apps/mcp/wrangler.jsonc`) is not this deployment.
@@ -761,8 +761,9 @@ runs as before, so the merge alone turns nothing on. The variables are in `docs/
 2. Make an **organization token for this web service only**, used nowhere else.
 3. **For production, first pass "The proof before production" below, on a staging report.** Then, on
    the web service, set `EXPO_PUBLIC_SENTRY_DSN` (the DSN of `ansari-app`), `EXPO_PUBLIC_ENVIRONMENT` (`staging` or
-   `production`), `SENTRY_AUTH_TOKEN`, and `EXPO_PUBLIC_RELEASE` =
-   `${{RAILWAY_GIT_COMMIT_SHA}}`, a reference (the code reads no `RAILWAY_*` name, #377). Set them together: the build fails with a DSN and no environment or token.
+   `production`) and `SENTRY_AUTH_TOKEN`. Set them together: the build fails with a DSN and no environment or token.
+   Leave `EXPO_PUBLIC_RELEASE` unset, and remove it if present: `Dockerfile.web` passes on the commit Railway
+   gives the build. A dashboard variable that refers to the commit is always empty: see "The release label release (#548)".
 4. Redeploy. The build log says `web-source-maps: uploaded the source maps, and deleted them`.
 
 **The check on staging.** No trigger ships in the app. In the browser's console, a built-in
@@ -778,7 +779,7 @@ String.prototype.matchAll = () => { throw new SyntaxError('468 staging check') }
 ```
 
 In `ansari-app`, within a minute or so: three events, a `TypeError`, a `RangeError` and a `SyntaxError`,
-with environment `staging`, release `ansari-web@…`, the tag `route` as a pattern (`/`), and stack
+with environment `staging`, release `ansari-web@<version>+<first 12 characters of the commit>`, the tag `route` as a pattern (`/`), and stack
 frames that name source files and lines rather than `index-….js`. The words "468 staging check"
 are nowhere in them. `apps/frontend/scripts/check-sentry-web.mjs` runs the same three locally.
 
@@ -865,6 +866,34 @@ added to the list only when it is agreed that it may leave the phone.
 
 **Rollback:** turn off the phones' client key in Sentry; the web goes on reporting. An update cannot turn
 native reporting off, only a build made without the DSN can.
+
+## The release label release (#548)
+
+The web and mcp Dockerfiles name each deployment after its commit, which they take from Railway. No
+migration, and no variable to add. **Owner, once per environment** (staging first):
+
+1. **Before the deploy**, in the Railway dashboard:
+   - web service: delete `EXPO_PUBLIC_RELEASE` if it is there; mcp service: delete `ANSARI_RELEASE` if it is
+     there. A value left there wins over the commit; an empty one does no harm.
+   - mcp service: **no custom start command** (Settings → Deploy). One would replace the Dockerfile's, which
+     passes the commit on, and `/health` would go back to the application version with no error.
+2. **Deploy from GitHub** (staging: merge the PR). Railway gives a commit only to a deploy that a GitHub
+   push triggered. "Deploy Latest" or a redeploy, the one that changing a variable starts included, may have
+   none: it proves nothing either way.
+3. **Check** against the commit that Railway shows on each service's deployment:
+
+   ```bash
+   curl -fsS https://mcp-staging.askansari.ai/health   # "release" is the commit
+
+   web=https://<web domain> commit=<the full commit>
+   for js in $(curl -fsS "$web/" | grep -oE '/_expo/static/js/web/[^"]+\.js'); do curl -fsS "$web$js"; done | grep -c "$commit"   # 1 or more
+   ```
+
+   The bundle holds the full commit. The app shortens it when it reports, so one event in `ansari-app` (make
+   it as in the check of #468 above) has the release `ansari-web@<version>+<first 12 characters of the commit>`.
+
+A release that is only the version means the deploy had no commit, or step 1 was missed. Reports stay
+readable: source maps are not matched by release.
 
 ## The API source maps release (#469)
 

@@ -1,0 +1,25 @@
+id: bugfix-548
+title: release-label-carries-no-commi
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-25T05:15:33.783Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 550
+    approved_at: '2026-12-26T04:55:11.986Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T04:43:44.878Z'
+updated_at: '2026-12-26T04:55:13.332Z'
+phase_since: '2026-12-26T04:55:13.332Z'
+pr_history:
+  - phase: pr
+    pr_number: 550
+    branch: builder/bugfix-548
+    created_at: '2026-12-25T05:10:02.215Z'
+pr_ready_for_human: false

@@ -1,8 +1,10 @@
 // Run through docker exec: the container has no external network or mounted files.
+// EXPECTED_RELEASE is the release this container must report.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 const answer='3. Synthetic complete answer\n   1. Nested item\n\nالإجابة العربية\n\n*Answered by [Ansari](https://askansari.ai).*\n';
+const release=process.env.EXPECTED_RELEASE;assert.ok(release,'EXPECTED_RELEASE is set');
 let calls=0;
 const upstream=createServer(async(req,res)=>{
   const chunks=[]; for await(const chunk of req) chunks.push(chunk);
@@ -35,7 +37,7 @@ try {
     await delay(250);
   }
   assert.equal(health?.ok,true,'container did not become healthy');
-  assert.equal(health.release,'ci-public-smoke');
+  assert.equal(health.release,release);
   const tools=await rpc('tools/list');assert.deepEqual(tools.tools.map(t=>t.name),['answer_islamic_question']);
   const resources=await rpc('resources/list');assert.equal(resources.resources.length,1);
   const uri=resources.resources[0].uri;
@@ -48,7 +50,7 @@ try {
   const resource=await rpc('resources/read',{uri});const html=resource.contents[0].text;
   // The address names the card's compatibility line; the release stamp is in the bytes.
   assert.equal(uri,'ui://views/answer-card.v1.html');
-  assert.ok(html.includes('ci-public-smoke'));
+  assert.ok(html.includes(release));
   assert.ok(!html.includes('version https://git-lfs.github.com/spec/v1'));
   const failure=await rpc('tools/call',{name:'answer_islamic_question',arguments:{question:'fail'}});
   assert.equal(failure.isError,true);

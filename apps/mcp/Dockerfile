@@ -15,4 +15,9 @@ ENV NODE_ENV=production PORT=3000
 COPY --from=build /repo/apps/mcp/dist ./dist
 COPY --from=build /repo/apps/mcp/package.json ./package.json
 EXPOSE 3000
-CMD ["node", "dist/server/index.js"]
+# Railway gives the container its commit under its own name only; a dashboard
+# variable referring to it is empty (#548). So it is mapped to our name here,
+# and the code never reads it. ANSARI_RELEASE wins when set; with neither, the
+# release is the application version. `exec` keeps node the process that gets
+# SIGTERM.
+CMD ["sh", "-c", "export ANSARI_RELEASE=\"${ANSARI_RELEASE:-$RAILWAY_GIT_COMMIT_SHA}\"; exec node dist/server/index.js"]
