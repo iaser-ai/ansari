@@ -152,6 +152,8 @@ export type VerifyAlert = KeyAlert | { kind: 'client-id-invalid'; keyId: string;
 export type McpVerifyAlert = VerifyAlert;
 
 export const EXCHANGE_ALERT_MESSAGE = 'auth: WhatsApp exchange alert';
+/** The BSUID remap's own message and tag prefix (spec 359): its refusals must not read as the exchange's. */
+export const REMAP_ALERT_MESSAGE = 'auth: WhatsApp remap alert';
 export const MCP_VERIFY_ALERT_MESSAGE = 'auth: MCP key verify alert';
 export const API_VERIFY_ALERT_MESSAGE = 'auth: api key verify alert';
 
@@ -179,6 +181,13 @@ export function keyAlertSender<A extends { kind: string }>(message: string, tagP
 
 /** One Sentry event (plus a log line with the same fields). */
 export const sendExchangeAlert: (alert: ExchangeAlert) => void = keyAlertSender(EXCHANGE_ALERT_MESSAGE, 'whatsapp-exchange');
+
+/**
+ * The remap route's alerts (spec 359), under its own message and tag prefix. It
+ * shares the exchange's kinds and thresholds but not its label: a pre-rotation
+ * 401 storm at the remap must not read in Sentry as an attack on the exchange.
+ */
+export const sendRemapAlert: (alert: ExchangeAlert) => void = keyAlertSender(REMAP_ALERT_MESSAGE, 'whatsapp-remap');
 
 /** A service's verify alerts: one Sentry event each (plus a log line), under its message and `<tagPrefix>-<kind>`. */
 export function verifyAlertSender(service: serviceUsers.VerifiableServiceName): (alert: VerifyAlert) => void {
@@ -303,7 +312,11 @@ export type ExchangeAlertOptions = {
   now?: () => number;
 };
 
-/** The WhatsApp exchange's alerts (spec 329): its thresholds, message and `whatsapp-exchange-*` tags. */
+/**
+ * The WhatsApp exchange's alerts (spec 329): its thresholds, message and
+ * `whatsapp-exchange-*` tags. `send` is the one thing the remap route overrides
+ * (spec 359), so its events carry their own label.
+ */
 export function createExchangeAlerts({ send = sendExchangeAlert, now = Date.now }: ExchangeAlertOptions = {}): ExchangeAlerts {
   const core = createKeyAlerts<ExchangeAlert>({
     thresholds: {

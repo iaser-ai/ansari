@@ -24,6 +24,7 @@ import { createServiceUser } from '../src/service-users';
 import { isSessionLive } from '../src/users';
 import {
   issueWhatsappToken,
+  remapWhatsappUser,
   resolveOrCreateWhatsappUser,
   WHATSAPP_PROVIDER_ID,
   WHATSAPP_REGISTERED_VIA,
@@ -416,6 +417,99 @@ describe('eligibility: a row a person could not have made → ineligible, no tok
 
 });
 
+describe('remap a BSUID (spec 359)', () => {
+  it('moves the account row to the new BSUID and keeps the user id, so everything keyed by it stays', async () => {
+    const oldBsuid = newBsuid();
+    const { userId } = await resolveOrCreateWhatsappUser(db, oldBsuid);
+    const newBsuidValue = newBsuid();
+
+    expect(await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: newBsuidValue })).toEqual({
+      kind: 'remapped',
+      userId,
+    });
+
+    expect(await accountsOf(userId)).toEqual([{ provider_id: WHATSAPP_PROVIDER_ID, account_id: newBsuidValue }]);
+    // The user row is untouched: same id, same address, same name.
+    expect(await userRow(userId)).toEqual({
+      email: whatsappAddress(userId),
+      name: WHATSAPP_USER_NAME,
+      role: 'user',
+      registered_via: WHATSAPP_REGISTERED_VIA,
+    });
+    // The old BSUID now names nobody, and the new one names this user.
+    expect(await resolveOrCreateWhatsappUser(db, newBsuidValue)).toEqual({ userId, created: false });
+  });
+
+  it('keeps the session, so the person is not signed out by a rotation', async () => {
+    const oldBsuid = newBsuid();
+    const first = await exchange(oldBsuid);
+    await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: newBsuid() });
+    expect(await sessionsOf(first.userId)).toHaveLength(1);
+  });
+
+  it('a banned user remaps and stays banned', async () => {
+    const oldBsuid = newBsuid();
+    const { userId } = await resolveOrCreateWhatsappUser(db, oldBsuid);
+    await client.query(`UPDATE auth.users SET banned = true WHERE id = $1`, [userId]);
+
+    expect(await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: newBsuid() })).toEqual({
+      kind: 'remapped',
+      userId,
+    });
+    const { rows } = await client.query<{ banned: boolean }>(`SELECT banned FROM auth.users WHERE id = $1`, [userId]);
+    expect(rows[0]!.banned).toBe(true);
+  });
+
+  it('an old BSUID with no user is no-user, and nothing is written', async () => {
+    const before = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM auth.account`)).rows[0]!.n;
+    expect(await remapWhatsappUser(db, { fromBsuid: newBsuid(), toBsuid: newBsuid() })).toEqual({ kind: 'no-user' });
+    const after = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM auth.account`)).rows[0]!.n;
+    expect(after).toBe(before);
+  });
+
+  it('a new BSUID that already has a user is orphaned: nothing moves, and the old user id is named', async () => {
+    const oldBsuid = newBsuid();
+    const old = await resolveOrCreateWhatsappUser(db, oldBsuid);
+    const takenBsuid = newBsuid();
+    const taken = await resolveOrCreateWhatsappUser(db, takenBsuid);
+
+    expect(await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: takenBsuid })).toEqual({
+      kind: 'orphaned',
+      userId: old.userId,
+    });
+    // Both rows are exactly as they were.
+    expect(await accountsOf(old.userId)).toEqual([{ provider_id: WHATSAPP_PROVIDER_ID, account_id: oldBsuid }]);
+    expect(await accountsOf(taken.userId)).toEqual([{ provider_id: WHATSAPP_PROVIDER_ID, account_id: takenBsuid }]);
+  });
+
+  it('a duplicate delivery of the same notice is no-user the second time', async () => {
+    const oldBsuid = newBsuid();
+    const newBsuidValue = newBsuid();
+    await resolveOrCreateWhatsappUser(db, oldBsuid);
+    expect((await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: newBsuidValue })).kind).toBe('remapped');
+    expect(await remapWhatsappUser(db, { fromBsuid: oldBsuid, toBsuid: newBsuidValue })).toEqual({ kind: 'no-user' });
+  });
+
+  it('the orphaned path reports a null user id when the follow-up read fails, rather than throwing', async () => {
+    const oldBsuid = newBsuid();
+    await resolveOrCreateWhatsappUser(db, oldBsuid);
+    const takenBsuid = newBsuid();
+    await resolveOrCreateWhatsappUser(db, takenBsuid);
+
+    // A db whose update collides and whose select then fails: the outcome is already known, so it must not become a 500.
+    const failing = {
+      update: db.update.bind(db),
+      select: () => {
+        throw new Error('the follow-up read failed');
+      },
+    } as unknown as Db;
+    expect(await remapWhatsappUser(failing, { fromBsuid: oldBsuid, toBsuid: takenBsuid })).toEqual({
+      kind: 'orphaned',
+      userId: null,
+    });
+  });
+});
+
 describe('source level: what runs under the lock, and what does not', () => {
   const source = readFileSync(fileURLToPath(new URL('../src/whatsapp.ts', import.meta.url)), 'utf8');
 
@@ -437,6 +531,19 @@ describe('source level: what runs under the lock, and what does not', () => {
     }
     expect(locked.indexOf("set_config('lock_timeout'")).toBeLessThan(lockAt);
     expect(locked.indexOf("set_config('statement_timeout'")).toBeLessThan(lockAt);
+  });
+
+  // Spec 359: a crash between a delete and an insert would leave the user with no account row at all, which is worse
+  // than the orphan being fixed. A Drizzle spy would pass on a delete it does not see, so this reads the source.
+  it('the remap is one UPDATE: no delete, no insert, no transaction', () => {
+    const remap = body('remapWhatsappUser');
+    for (const forbidden of ['.delete(', '.insert(', 'db.transaction', 'DELETE FROM', 'INSERT INTO']) {
+      expect(remap, forbidden).not.toContain(forbidden);
+    }
+    expect(remap).toContain('.update(account)');
+    expect(remap).toContain('.set({ accountId: toBsuid })');
+    // One statement: exactly one `.update(` call, and no second write of any kind.
+    expect(remap.match(/\.update\(/g) ?? []).toHaveLength(1);
   });
 
   it('signJWT runs after the transaction, and consumeWindow is not in it', () => {

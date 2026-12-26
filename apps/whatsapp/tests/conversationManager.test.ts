@@ -151,8 +151,12 @@ function wrappedAnsari(inner: AnsariClient, overrides: Partial<AnsariClient>): A
 }
 
 /** The mock auth client, with the token exchange replaced. */
-function authAnswering(getToken: (bsuid: string) => Promise<string>, forget: (bsuid: string) => void = () => {}): AuthClient {
-  return { getToken, forget };
+function authAnswering(
+  getToken: (bsuid: string) => Promise<string>,
+  forget: (bsuid: string) => void = () => {},
+  remap: AuthClient['remap'] = async () => 'remapped',
+): AuthClient {
+  return { getToken, forget, remap };
 }
 
 describe('triage: what happens to a message', () => {
@@ -371,11 +375,17 @@ describe('dispatch: the non-text actions', () => {
     expect(t.replies()).toEqual([]);
   });
 
-  it.each(UNSUPPORTED_NOTICE_CASES.filter(([type]) => type !== ''))('tells the user about a "%s" message as Python did', async (type, python) => {
-    const t = setup();
-    await t.manager.dispatch(textMessage({ messageType: type }), 'unsupported');
-    expect(t.replies()).toEqual(python);
-  });
+  // `system` is filtered out: the fixture records what Python did with it, but since spec 359 the parser classifies a
+  // system message before `triage` ever sees it, so it can no longer reach `unsupported`. The row stays in the fixture
+  // because that file is a record of Python's behaviour, not a description of this service.
+  it.each(UNSUPPORTED_NOTICE_CASES.filter(([type]) => type !== '' && type !== 'system'))(
+    'tells the user about a "%s" message as Python did',
+    async (type, python) => {
+      const t = setup();
+      await t.manager.dispatch(textMessage({ messageType: type }), 'unsupported');
+      expect(t.replies()).toEqual(python);
+    },
+  );
 
   it('sends nothing for a message with an empty type, as Python did', async () => {
     const t = setup();
@@ -1150,6 +1160,155 @@ describe('a list reply: saving the chat expiry', () => {
       messageBody: { type: 'button_reply', button_reply: { id: 'x', title: 'y' } },
     });
     expect(t.manager.triage(button)).toBe('unsupported');
+  });
+});
+
+describe('a BSUID rotation notice (spec 359)', () => {
+  const OLD = 'US.11111111111111111111';
+  const NEW = 'US.22222222222222222222';
+
+  /** A system message as the parser hands it over. */
+  const notice = (overrides: Partial<{ newBsuid: string | null; previousBsuid: string | null }> = {}) => ({
+    kind: 'system' as const,
+    newBsuid: NEW,
+    previousBsuid: OLD,
+    systemType: 'user_changed_number',
+    ...overrides,
+  });
+
+  /** An auth client whose remap is scripted, recording every call. */
+  function remapScripted(answer: () => Promise<'remapped' | 'orphaned' | 'no-user'>) {
+    const calls: Array<[string, string]> = [];
+    const client = authAnswering(async () => 'token', () => {}, async (from, to) => {
+      calls.push([from, to]);
+      return answer();
+    });
+    return { client, calls };
+  }
+
+  it('calls the remap once with the old and new BSUID, and counts it', async () => {
+    const { client, calls } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(calls).toEqual([[OLD, NEW]]);
+    expect(t.manager.remapCounts).toEqual({ remapped: 1, orphaned: 0, failed: 0, unmappable: 0 });
+    expect(t.log.text()).toContain('remapped');
+  });
+
+  it('counts an orphan and logs the running totals', async () => {
+    const { client } = remapScripted(async () => 'orphaned');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 1, failed: 0, unmappable: 0 });
+    const text = t.log.text();
+    expect(text).toContain('orphaned');
+    expect(text).toContain('remapped=0');
+    expect(text).toContain('orphaned=1');
+  });
+
+  it('counts neither for no-user, which is a duplicate delivery or a user we never created', async () => {
+    const { client } = remapScripted(async () => 'no-user');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 0, unmappable: 0 });
+    expect(t.log.text()).toContain('no-user');
+  });
+
+  it('accumulates across notices, so the rate is readable from the logs', async () => {
+    const answers = ['remapped', 'remapped', 'orphaned', 'no-user'] as const;
+    let i = 0;
+    const { client } = remapScripted(async () => answers[i++]!);
+    const t = setup({ authClient: client });
+
+    for (let n = 0; n < answers.length; n += 1) await t.manager.handleSystem(notice());
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 2, orphaned: 1, failed: 0, unmappable: 0 });
+    expect(t.log.text()).toContain('remapped=2 orphaned=1 failed=0 unmappable=0');
+  });
+
+  it.each([
+    ['previous_user_id absent', { previousBsuid: null }],
+    ['user_id absent', { newBsuid: null }],
+    ['both absent', { newBsuid: null, previousBsuid: null }],
+  ])('calls nothing and logs unmappable when %s', async (_name, overrides) => {
+    const { client, calls } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice(overrides));
+
+    expect(calls).toEqual([]);
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 0, unmappable: 1 });
+    expect(t.log.text()).toContain('unmappable');
+  });
+
+  it('never throws when the remap fails, counts it as failed, and logs no BSUID', async () => {
+    const t = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
+      }),
+    });
+
+    await expect(t.manager.handleSystem(notice())).resolves.toBeUndefined();
+
+    expect(t.manager.remapCounts).toEqual({ remapped: 0, orphaned: 0, failed: 1, unmappable: 0 });
+    const text = t.log.text();
+    expect(text).toContain('AuthKeyRejectedError');
+    expect(text).toContain('failed=1');
+    // The error path is the one where a message could quote the request, so it is scanned too.
+    expect(text).not.toContain(OLD);
+    expect(text).not.toContain(NEW);
+  });
+
+  // A 401 is the expected pre-rotation state, so it is logged and not reported. Everything else is a fault an operator
+  // must see: Meta already has its 200, so the report is the only signal that this person's history was stranded.
+  it('reports a remap failure to the operator, except the expected pre-rotation 401', async () => {
+    const t = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthTokenError('apps/auth is down');
+      }),
+    });
+    await t.manager.handleSystem(notice());
+    expect(t.reportedAs()).toEqual(['whatsapp_remap_failure']);
+
+    const preRotation = setup({
+      authClient: authAnswering(async () => 'token', () => {}, async () => {
+        throw new AuthKeyRejectedError('BSUID remap failed: HTTP 401');
+      }),
+    });
+    await preRotation.manager.handleSystem(notice());
+    expect(preRotation.reportedAs()).toEqual([]);
+  });
+
+  it('never replies to the person and never signs anyone in', async () => {
+    let exchanges = 0;
+    const t = setup({
+      authClient: authAnswering(async () => {
+        exchanges += 1;
+        return 'token';
+      }),
+    });
+
+    await t.manager.handleSystem(notice());
+
+    expect(t.replies()).toEqual([]);
+    expect(exchanges).toBe(0);
+  });
+
+  it('never logs either BSUID', async () => {
+    const { client } = remapScripted(async () => 'remapped');
+    const t = setup({ authClient: client });
+
+    await t.manager.handleSystem(notice());
+
+    const text = t.log.text();
+    expect(text).not.toContain(OLD);
+    expect(text).not.toContain(NEW);
   });
 });
 

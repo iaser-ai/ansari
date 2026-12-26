@@ -550,9 +550,11 @@ describe('create-key', () => {
       refill_interval: INITIAL.refillInterval,
       expires_at: null,
     });
-    expect(JSON.parse(row!.permissions as string)).toEqual({ whatsapp: ['mint'] });
+    // Spec 359: the entry holds both actions, so a key the script issues today carries both.
+    expect(JSON.parse(row!.permissions as string)).toEqual({ whatsapp: ['mint', 'remap'] });
     expect(JSON.parse(row!.metadata as string)).toEqual({ clientId: 'wa-partner' });
     expect((await verify(key)).valid).toBe(true);
+    expect((await verify(key, { whatsapp: ['remap'] })).valid).toBe(true);
     // A whatsapp key is refused at another service's permission.
     expect((await verify(key, { mcp: ['complete'] })).valid).toBe(false);
   });
@@ -1027,7 +1029,7 @@ describe('list', () => {
       expect(text).not.toContain(key.slice(3, 20));
       expect(text).not.toContain((await keyRow(id))!.key as string);
     }
-    for (const field of ['name          wa-a', 'name          wa-b', 'prefix        ansari_wa_', 'permissions   {"whatsapp":["mint"]}', 'client_id     whatsapp', 'enabled       true', 'limits        60 per 60 s; budget 3000 per 24 h', 'created       20', 'last request  20', 'last request  never']) {
+    for (const field of ['name          wa-a', 'name          wa-b', 'prefix        ansari_wa_', 'permissions   {"whatsapp":["mint","remap"]}', 'client_id     whatsapp', 'enabled       true', 'limits        60 per 60 s; budget 3000 per 24 h', 'created       20', 'last request  20', 'last request  never']) {
       expect(text).toContain(field);
     }
     expect(text.match(WA_KEY)).toBeNull();
