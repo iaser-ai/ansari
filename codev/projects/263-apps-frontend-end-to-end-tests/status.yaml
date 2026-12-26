@@ -8,27 +8,29 @@ plan_phases:
     status: complete
   - id: desktop_flows
     title: Desktop flows and their faults
-    status: in_progress
+    status: complete
   - id: mobile_flows
     title: Mobile-web flows and their faults
-    status: pending
+    status: in_progress
   - id: task_ci_docs
     title: Turbo task, CI workflow and documentation
     status: pending
-current_plan_phase: desktop_flows
+current_plan_phase: mobile_flows
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-26T10:52:45.521Z'
-phase_since: '2026-12-26T10:51:32.978Z'
+updated_at: '2026-12-26T10:52:45.595Z'
+phase_since: '2026-12-26T10:52:45.595Z'
 context_refreshes:
   - boundary: plan-phase:desktop_flows
     offered_at: '2026-12-26T10:51:32.887Z'
     acknowledged_at: '2026-12-26T10:52:45.472Z'
+  - boundary: plan-phase:mobile_flows
+    offered_at: '2026-12-26T10:52:45.551Z'
