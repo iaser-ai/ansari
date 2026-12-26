@@ -175,10 +175,12 @@ bash in its tests (`tests/cutover/copy.test.ts`, which uses the Unix-only
   `frontend (lint, typecheck)`, `eval (lint, typecheck, test)` (the model
   evaluation harness, `apps/eval/`), `repo scans (lint, typecheck, test)` (the
   repo-wide source scans, `apps/repo-scans/`) and
-  `whatsapp service (lint, typecheck, test, build)` (`apps/whatsapp/`). One
-  more check is not required: `MCP application`, which runs only when a pull
-  request touches `apps/mcp/` or the shared files its workflow lists. Fix a
-  failure in it all the same; the branch protection rule just does not block
+  `whatsapp service (lint, typecheck, test, build)` (`apps/whatsapp/`). Two
+  more checks are not required: `MCP application`, which runs only when a pull
+  request touches `apps/mcp/` or the shared files its workflow lists, and
+  `API image (upload stage reaches Sentry)`, which runs only when one touches
+  the API image's upload of its source maps. Fix a
+  failure in either all the same; the branch protection rule just does not block
   the merge on it. No CI job builds, lints or tests the old projects under
   `legacy/`. The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
