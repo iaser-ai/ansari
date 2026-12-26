@@ -209,7 +209,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ### What the owner does
 
-**Decisions, before the build of this version starts:** the device's details, language with time zone and permissions, and the words of the privacy page.
+**Decisions, before the build of this version starts:** the device's details, and language with time zone and permissions. **Before the pull request leaves draft:** the words of the privacy page.
 
 **To declare:** the installation id leaves the phone on both systems and is deleted on arrival. Apple's label and Google's form ask what is collected, not what is kept, so a device id is declared in both.
 

@@ -16,7 +16,7 @@ JavaScript starts Sentry's native part with everything optional turned off. Befo
 |---|---|---|
 | Which device details are kept: the phone's model and maker with memory, storage, screen, processor and battery; and which of language, time zone and permissions. Android's name for the system build holds the model and goes with it | the owner | 1, as the specification asks; used in 4 and 6 |
 | The summary of the specification is agreed | the owner | 1 |
-| The words of the privacy page | the owner, through the architect | The specification asks for them before the build. Only 6 uses them, so the architect may let the build start without them |
+| The words of the privacy page | the owner, through the architect | 6. The build may start without them (the architect, 2026-12-26); the pull request stays a draft until they are there |
 | "Go" for the build | the architect | 1 |
 
 ## Measured before planning
