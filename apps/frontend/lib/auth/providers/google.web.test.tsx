@@ -689,5 +689,18 @@ describe('the space the button takes (#532)', () => {
       }
       expect(host.style.clipPath).toBe('inset(-100vmax -100vmax 32px)');
     });
+
+    it('a size never changes inside the observer: the browser would report a loop on the page', async () => {
+      const { frame, host } = await drawn();
+      plant(host, { standIn: 0, iframe: 44 });
+      const [height, transform] = [frame.style.height, host.style.transform];
+      await act(async () => {
+        for (const { callback, targets } of observers) {
+          if (targets.has(host)) callback([], {} as ResizeObserver);
+        }
+        expect([frame.style.height, host.style.transform]).toEqual([height, transform]);
+      });
+      expect(parseFloat(frame.style.height)).toBeCloseTo((44 * 46) / 32, 3);
+    });
   });
 });

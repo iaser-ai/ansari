@@ -479,7 +479,6 @@ describe('Google on the web (callback-shaped)', () => {
       '@/lib/auth/providers/google.web',
     );
     google.googleSignIn = real.googleSignIn as unknown as Record<string, unknown>;
-    configure();
     raise();
     expect(screen.getByTestId('auth-google-web').style.backgroundColor).not.toBe('');
     expect(screen.queryByTestId('auth-google-unavailable')).toBeNull();
