@@ -477,6 +477,102 @@ describe('a guest in two tabs', () => {
   });
 });
 
+describe.each([
+  ['with the lock', () => {}],
+  ['without the lock', withoutLock],
+])('a first question in two tabs at once, %s (#567)', (_lock, arrange) => {
+  beforeEach(arrange);
+
+  /** The email of the guest whose credentials the browser has. */
+  const kept = () => (JSON.parse(localStorage.getItem('ansari.guestCredentials')!) as { email: string }).email;
+  const accountOf = (token: string | null) => token?.split(':')[0];
+  /** Each tab signs up a guest of its own; the answers and the tokens are held. */
+  async function bothAsk() {
+    const emails: string[] = [];
+    const answers: (() => void)[] = [];
+    const tokens: (() => void)[] = [];
+    world.signUp.mockImplementation(async ({ email }: { email: string }) => {
+      const sessionToken = `${email}:up`;
+      emails.push(email);
+      tokens.push(hold(sessionToken));
+      answers.push(hold(`answer ${email}`));
+      await world.holds.get(`answer ${email}`);
+      return { sessionToken, ...nameOf('guest') };
+    });
+    world.signIn.mockImplementation(async (email: string) => ({
+      sessionToken: `${email}:in${(world.guests += 1)}`,
+      ...nameOf('guest'),
+    }));
+    const a = await openTab('A');
+    const b = await openTab('B');
+    const guests: (string | undefined)[] = [];
+    const ask = (tab: Tab, i: number) =>
+      tab.do(async (auth) => void (guests[i] = accountOf((await auth.loginAsGuest())?.sessionToken ?? null)));
+    await ask(a, 0);
+    await ask(b, 1);
+    expect(new Set(emails).size).toBe(2);
+    const release = async (go: () => void) => {
+      go();
+      await settle();
+    };
+    return { a, b, guests, emails, answer: (i: number) => release(answers[i]!), token: (i: number) => release(tokens[i]!) };
+  }
+
+  it.each([
+    ['the first', 0, [0, 1]],
+    ['the first', 0, [1, 0]],
+    ['the second', 1, [0, 1]],
+    ['the second', 1, [1, 0]],
+  ] as const)('%s sign-up answers first (tab %i), tokens in the order %j: one guest, the stored one', async (_label, first, order) => {
+    const { a, b, guests, emails, answer, token } = await bothAsk();
+    await answer(first);
+    await answer(1 - first);
+    for (const i of order) await token(i);
+    const winner = emails[first];
+    expect(kept()).toBe(winner);
+    expect(guests).toEqual([winner, winner]);
+    // The session of the guest that lost is ended, and no other.
+    expect(world.signOut.mock.calls).toEqual([[`${emails[1 - first]}:up`]]);
+    expect([a.holds(), b.holds(), stored()].map(accountOf)).toEqual([winner, winner, winner]);
+    // When the session ends, the device comes back to the same guest.
+    world.dead.add(b.holds()!);
+    await b.unauthorized();
+    expect(accountOf(b.holds())).toBe(winner);
+  });
+
+  it('the stored guest cannot be signed in to: a fault, and not the guest that lost', async () => {
+    const { b, emails, answer, token } = await bothAsk();
+    await answer(0);
+    const { AuthError } = await import('@/lib/auth/api');
+    world.signIn.mockRejectedValueOnce(new AuthError('later', 429, 'sign-in'));
+    await answer(1);
+    await token(1);
+    expect(world.signOut.mock.calls).toEqual([[`${emails[1]}:up`]]);
+    expect(b.holds()).toBeNull();
+    expect(stored()).toBeNull();
+    expect(kept()).toBe(emails[0]);
+    // The next tap is for the stored guest, with no other sign-up.
+    await b.do((auth) => auth.loginAsGuest());
+    expect(accountOf(b.holds())).toBe(emails[0]);
+    expect(world.signUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('the stored guest is refused: a fault with nobody signed in, and the next tap makes a new one', async () => {
+    const { b, emails, answer } = await bothAsk();
+    await answer(0);
+    // Refusals are told apart by class, so the error is tab B's own copy's.
+    const { AuthError } = await import('@/lib/auth/api');
+    world.signIn.mockRejectedValueOnce(new AuthError('gone', 401, 'sign-in'));
+    await answer(1);
+    expect(b.holds()).toBeNull();
+    expect(localStorage.getItem('ansari.guestCredentials')).toBeNull();
+    await b.do((auth) => auth.loginAsGuest());
+    expect(emails).toHaveLength(3);
+    await answer(2);
+    expect(kept()).toBe(emails[2]);
+  });
+});
+
 it('a page without a digest: no notice, and the other tab finds out at its next refresh', async () => {
   world.digests = false;
   const a = await tabHolding('A', X);

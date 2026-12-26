@@ -714,6 +714,24 @@ describe('one guest, however often it is tried', () => {
     expect(signUp).toHaveBeenCalledTimes(1);
   });
 
+  it('a retry whose own guest answers after another tab saved one uses the saved one, and ends its own (#567)', async () => {
+    await start();
+    signUp.mockRejectedValueOnce(offline('sign-up'));
+    tap();
+    await pass(5);
+    const { email } = signUp.mock.calls[0]![0];
+    signIn.mockImplementationOnce(async () => {
+      device.guest = STORED_GUEST;
+      return { ...signUpAnswer, sessionToken: `session-${email}` };
+    });
+    const retry = tap();
+    await pass(5);
+    expect(retry.guest?.sessionToken).toBe(GUEST);
+    holds(GUEST);
+    expect(device.guest).toEqual(STORED_GUEST);
+    expect(signOut).toHaveBeenCalledExactlyOnceWith(`session-${email}`);
+  });
+
   it('a 409 for its own email signs in', async () => {
     await start();
     signUp.mockRejectedValueOnce(taken());
