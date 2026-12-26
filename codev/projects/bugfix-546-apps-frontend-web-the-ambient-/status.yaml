@@ -1,7 +1,7 @@
 id: bugfix-546
 title: apps-frontend-web-the-ambient-
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T05:12:55.202Z'
-updated_at: '2026-12-26T01:03:48.923Z'
-phase_since: '2026-12-25T05:29:41.684Z'
+updated_at: '2026-12-26T01:04:02.053Z'
+phase_since: '2026-12-26T01:04:02.053Z'
 pr_history:
   - phase: pr
     pr_number: 552
