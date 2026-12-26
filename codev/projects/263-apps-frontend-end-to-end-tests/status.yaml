@@ -1,7 +1,7 @@
 id: '263'
 title: apps-frontend-end-to-end-tests
 protocol: aspir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -10,9 +10,9 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-26T10:20:42.575Z'
-phase_since: '2026-12-26T10:17:50.022Z'
+updated_at: '2026-12-26T10:27:29.662Z'
+phase_since: '2026-12-26T10:27:29.662Z'
