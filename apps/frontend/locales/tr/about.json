@@ -53,6 +53,6 @@
   "sectionWho": "Kimler geliştiriyor",
   "termsDescription": "İslam'ı öğrenmek için bir yapay zekâ yardımcısı olan Ansari'nin sunulduğu koşullar.",
   "termsPageTitle": "Kullanım Koşulları · Ansari",
-  "touch": "Düzeltme, hata bildirimi ve önerilerinizi her gün okunan <0>{{email}}</0> adresine gönderebilirsiniz. Ansari'nin yapabildiği her şey ve testlerin ayrıntılı sonuçları dahil olmak üzere tüm bunların uzun hâli <1>docs.ansari.chat</1> adresinde.",
+  "touch": "Düzeltme, hata bildirimi ve önerilerinizi her gün okunan <0>{{email}}</0> adresine gönderebilirsiniz. Ansari'nin yapabildiği her şey ve testlerin ayrıntılı sonuçları dahil olmak üzere tüm bunların uzun hâli <1>{{docs}}</1> adresinde.",
   "whatIs": "Ansari, İslam hakkındaki soruları cevaplar. Ona bir ayet, bir hadis, belirli bir an için okunacak bir dua ya da bir fıkıh meselesi hakkında sorun; Kur'an ve Sünnet'e dayanarak cevap verir ve kullandığı kaynakları gösterir, böylece asıl metni açıp kendiniz okuyabilirsiniz. Bu isim Arapçada “yardımcı” anlamına gelir."
 }

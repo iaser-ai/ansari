@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath, isTermsStepFreePath } from '@/lib/public-paths';
+import { ACCOUNT_PATHS, isPublicPath, isTermsStepFreePath, phoneTopOf } from '@/lib/public-paths';
 
 describe('isPublicPath', () => {
   it('matches a shared thread, the two reset pages and account deletion', () => {
@@ -13,6 +13,14 @@ describe('isPublicPath', () => {
     for (const path of ['/', '/chat/x', '/share', '/delete-account-x', '/reset-password-x', '/forgot', '/login', '/about']) {
       expect(isPublicPath(path)).toBe(false);
     }
+  });
+});
+
+describe('phoneTopOf (#549)', () => {
+  it('knows the pages with a back bar, the shared thread with nothing, and the disc elsewhere', () => {
+    for (const path of ['/about', '/terms', '/privacy', ...ACCOUNT_PATHS]) expect(phoneTopOf(path)).toBe('bar');
+    expect(phoneTopOf('/share/x')).toBe('bare');
+    for (const path of ['/', '/chat/x', '/chat/about', '/share']) expect(phoneTopOf(path)).toBe('disc');
   });
 });
 

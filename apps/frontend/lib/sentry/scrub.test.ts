@@ -204,6 +204,9 @@ describe('names', () => {
 
   it.each([
     'What is zakat', 'my secret Error', 'reader@example.org', `${'a'.repeat(60)}Error`, 'Type-Error', '4Error', '', undefined, 7,
+    // On the shape of a class name, and still not one.
+    'WhatBreaksTheFastError', 'MarkerException', 'SIGMARKER', 'EXC_MARKER', 'AbortError\n', 'aborterror', 'constructor',
+    MARKERS.email, 'https://app.example/share/x', MARKERS.resetToken,
   ])('%j becomes Error', (name) => expect(safeName(name)).toBe('Error'));
 });
 

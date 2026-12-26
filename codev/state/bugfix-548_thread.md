@@ -61,3 +61,8 @@ A deploy without a commit still reports as `ansari-web@<version>`; that is expec
 - The container check runs twice: Railway's commit alone, and with an explicit `ANSARI_RELEASE`, which wins.
 - The two tests that run a Dockerfile's shell line skip on Windows, with the reason in CONTRIBUTING.md, as #517 proposes for such tests. The skips were tried with the platform simulated, not on Windows.
 - Optional: the reference test's title, shared names for the record and `legacy/` directories, one reader (latin1) for both whole-tree scans, and a comment on distinct names against occurrences.
+
+**2026-12-26, develop merged at `af7b02a8` (#552, #559, #565).** One conflict, in RELEASE.md, step 3 of
+the web error reporting release. Kept both: #546's rule that production first passes the location
+proof, and this fix's instruction to leave `EXPO_PUBLIC_RELEASE` unset. Develop's side still
+prescribed the empty reference; that part is gone.

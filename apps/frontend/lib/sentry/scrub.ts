@@ -118,8 +118,11 @@ function exceptions(event: unknown, hint: unknown, platform: ScrubPlatform): Fie
   // themselves. It lists the causes first and the thrown error last.
   const errors = causes(read(hint, 'originalException'), MAX_EXCEPTIONS);
   return values.map((input, index) => {
-    const type = safeName(read(input, 'type'));
     const error = errors[values.length - 1 - index];
+    const given = safeName(read(input, 'type'));
+    // The SDK calls a DOMException without a stack `Error`, and puts its name
+    // only in the message. So the thrown error, the last one, is asked itself.
+    const type = given === 'Error' && index === values.length - 1 ? safeName(read(error, 'name')) : given;
     // An AggregateError lists others in between: only a matching type is it.
     const same = error !== undefined && safeName(read(error, 'name')) === type;
     return (
