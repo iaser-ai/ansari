@@ -241,15 +241,29 @@ describe('the values', () => {
 });
 
 describe('the documents', () => {
-  it('name every variable that the build reads for crash reporting', () => {
-    const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
-    const names = [...read('plugins/crash-reporting/config.js').matchAll(/process\.env\.(EXPO_PUBLIC_[A-Z0-9_]+)/g)].map((one) => one[1]);
-    expect(names.sort()).toEqual(['EXPO_PUBLIC_ENVIRONMENT', 'EXPO_PUBLIC_SENTRY_DSN_NATIVE']);
-    for (const name of names) {
-      expect(read('../../docs/self-hosting.md'), name).toContain(`\`${name}\``);
-      expect(read('.env.local.example'), name).toMatch(new RegExp(`^# ${name}=`, 'm'));
-      expect(read('../../RELEASE.md'), name).toContain(`\`${name}\``);
-    }
+  const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+  /** Every variable that a file in plugins/ reads, and anything it reads that has no plain name. */
+  const environmentReads = (source: string) =>
+    [...source.matchAll(/process\.env(?:\.([A-Za-z_][A-Za-z0-9_]*)|\b[^\n]{0,20})/g)].map(([text, name]) => name ?? text);
+  const inPlugins = () => Object.values(textFiles(join(ROOT, 'plugins'))).flatMap(environmentReads);
+
+  it('name every variable that the config plugins read', () => {
+    const names = [...new Set(inPlugins())];
+    expect(names).toContain('EXPO_PUBLIC_SENTRY_DSN_NATIVE');
+    const documents = ['../../docs/self-hosting.md', '../../RELEASE.md', '.env.local.example'];
+    const missing = names.flatMap((name) =>
+      documents.filter((path) => !new RegExp(path.endsWith('.md') ? `\`${name}\`` : `^# ${name}=`, 'm').test(read(path))).map((path) => `${name}: ${path}`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it.each([
+    ['process.env.SOME_NAME ?? x', ['SOME_NAME']],
+    ["process.env['SOME_NAME']", ["process.env['SOME_NAME']"]],
+    ['const { A } = process.env;', ['process.env;']],
+    ['processing.environment', []],
+  ])('the scan reads %s', (line, found) => {
+    expect(environmentReads(line)).toEqual(found);
   });
 });
 

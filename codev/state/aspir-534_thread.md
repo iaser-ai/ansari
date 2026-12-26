@@ -74,3 +74,5 @@ PR #552 merged, `develop` taken in.
 - An event of a skipped launch has no operating system, app or device context: the SDK gives those only once it was started. Release, `dist`, the debug id and the update's id are there. For the PR body.
 - Not run yet on Android, and no real fault inside the start yet: phase 6.
 - A test in `apps/api` expects `app.config.ts` to read the four sign-in names and no other, and holds that each is in the documents. Two names for crash reporting broke it, so they are read in `plugins/crash-reporting/config.js`, and a test here holds that both are documented.
+- That test scans every file in `plugins/` for environment reads. A planted third name failed it (missing in all three documents), and it passed when restored.
+- It reads two documents outside the package, so `apps/frontend/turbo.json` adds them to the task's inputs. With a warm cache (`cache hit 54549876338771dd`), removing a row of `docs/self-hosting.md` gave `cache miss, executing 05aa68e8b582ff2e` and a failed test; restoring it gave `cache hit 54549876338771dd`. Without the new file the hash was the same before and after the edit. CI's frontend job runs the same tasks.
