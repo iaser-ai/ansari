@@ -9,7 +9,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 - **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
 - **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
 - **Posting a provider's token has 60 seconds**, the save included. What comes later is ended, not used.
-- **Storage that never answers** is given up after 15 seconds a step. It begins no write after that. A write that a phone had begun may still land late and is not repaired; a restart then never opens as the account before ("What is not covered").
+- **Storage that never answers** is given up after 15 seconds a step. It begins no write after that. A write that a phone had begun may still land late and is not repaired; a restart then opens signed out or, rarely, as a session that was ended at `apps/auth` ("What is not covered").
 - **Two tabs of one browser:** a log-out, a refresh or an ended session in one changes the other only if it holds the same session. Then the other signs out too.
 - **A request belongs to the account it was made for.** A question, a new conversation, an agreement or a deletion is not sent once somebody else is signed in. A conversation still being made is cancelled.
 - **The session layer no longer knows the question gate.** The gate listens to it.
@@ -32,6 +32,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 
 - A log-out used to keep the account on screen while the server answered. It now signs out first. The older test that expected the wait says the new thing.
 - On a phone that has no digest, because `expo-crypto` does not load, a stored session is not loaded: nothing says whether its parts belong together, so the person signs in again after a restart. A browser writes its record in one turn and loads it.
+- On a phone, a sign-in over another session ends that one at `apps/auth`. It used to stay alive there until it expired.
 - A stored session with no name entry now reads as no session. Every version has written that entry, so only a damaged record has none.
 - A deletion or a log-out in one tab signs out the other tabs that hold that session.
 
@@ -91,7 +92,9 @@ All of them carry the token read when they began, and a retry goes only to the s
 
 ### When a person signs in over another session in the same tab
 
-- The replaced session is **not ended** at `apps/auth`: it is left to expire, 30 days at most. Another tab may be using it, and signing in here says nothing about that tab. What is ended there is a session that was logged out, or whose sign-in lost. This tab forgets the replaced one and does not take it up again.
+- **In a browser** the replaced session is **not ended** at `apps/auth`: it is left to expire, 30 days at most. Another tab may be using it, and signing in here says nothing about that tab.
+- **On a phone**, which has no other tab, it **is ended**, the one held and the one found stored, each with its own token, after the storage step and without waiting for it. A guest's is ended as a log-out ends it, and the guest's credentials stay on the device. Late writes can then not bring it back for long ("What is not covered").
+- This tab forgets the replaced one and does not take it up again.
 - Another tab that holds it goes on as that account, its refreshes included, **until it is reloaded**; then it opens as the one stored. That is the intended rule: no tab changes account because of what another tab did.
 
 ## What is not covered
@@ -100,6 +103,7 @@ All of them carry the token read when they began, and a retry goes only to the s
   - **Somebody whose own sign-in worked can be signed out by it.** When a write of the account before lands over theirs, they stay signed in while the app runs, and find themselves signed out once it was closed and opened again. A refresh in between does not mend it. It takes a phone whose storage stalled for over 15 seconds and then answered, with a sign-in in between; it has not been seen on a device. Their session is left alive at `apps/auth` with no device holding it, until it expires, 30 days at most. A log-out before the app is closed still ends it.
   - *A renewed JWT of one account, after another signed in:* signed out, as above. If only the JWT lands, the account that signed in stays and has a new one minted.
   - *A renewed JWT, after its account or the next one was logged out:* signed out.
+  - *Two late writes of the account before, one of its tokens and one of its name entry:* that account, though another signed in since. It takes two stalls of over 15 seconds in one run of the app, on different entries, both landing after the sign-in. Its session was ended at `apps/auth` by that sign-in, so it is refused at its next refresh, 15 minutes at most, and at once when its JWT does not match. The request that ends it can fail to arrive; it then lasts until it expires. A guest that is refused so is signed back in from the device's credentials.
   - *Half a save or a clear, after somebody signed in:* signed out.
   - *The tokens of a sign-in that was given up, with nothing saved since:* that sign-in, though the person was told it failed. Its session is ended at `apps/auth`, so it lasts until the next refresh, 15 minutes at most; if that request never arrived, until the session expires. A guest's is not ended there: it is the device's own guest.
 - **The guest's credentials saved or deleted late, on a phone,** can replace the ones stored since. The device then uses the other guest, or makes a new one, and the earlier guest's conversations are out of its reach.
@@ -216,7 +220,7 @@ The project's own round and the architect's review of the same commit, taken tog
 - **Small points** → **Addressed**: a request not sent for somebody else is an error of its own name; a question refused that way is offered again in the thread, and a test holds that no toast says it failed; the test fixtures check themselves; comments on the listeners and on `logout`.
 - **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows. A log-out in the short wait before a renewed JWT is saved no longer lets that save begin.
 
-- **After the trim** the first of those two rules is what keeps the account before from coming back on a phone, with the record's check; the points above that speak of a repair describe what was there then.
+- **After the trim** the first of those two rules and the record's check keep one late write from bringing the account before back on a phone. Two can, so a sign-in there now ends the session it takes the place of. In a browser without a digest, a save that finds the storage full half way leaves no session, where it could leave a mixture that loads. The points above that speak of a repair describe what was there then.
 
 Each fault that was corrected has a test that failed before it.
 

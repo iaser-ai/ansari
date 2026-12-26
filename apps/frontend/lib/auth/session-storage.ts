@@ -25,8 +25,10 @@ import {
  *   cannot be called back, and nothing repairs storage if it lands late. The
  *   record's check then reads the mixture as no session: somebody who signed in
  *   meanwhile, and stays signed in while the app runs, is signed out by a restart,
- *   and their session is left at apps/auth until it expires. A sign-in given up on with its tokens on their way may open there, until
- *   its next refresh, since its session is ended at apps/auth.
+ *   and their session is left at apps/auth until it expires. A sign-in given up
+ *   on with its tokens on their way may open there, and so may, after two such
+ *   writes, the account before. Both are ended at apps/auth (`context.tsx`), so
+ *   until their next refresh, if that request arrived.
  * - Between the tabs of a browser a step holds a lock; steps that only read share
  *   it. Without one (Safari before 15.4, a plain-http page, or a lock that does
  *   not come in time) each write looks again in the turn it writes in.
@@ -208,7 +210,8 @@ export function createSessionStorage(held: () => StoredSession | null) {
       next: StoredSession,
       parts: {
         mayApply: () => boolean;
-        apply: (session: StoredSession) => void;
+        /** `replaced`: the tokens of the sessions this one takes the place of, held or stored. */
+        apply: (session: StoredSession, replaced: string[]) => void;
         found?: (stored: StoredSession) => StoredSession | null;
         standsFor?: string;
       },
@@ -241,10 +244,10 @@ export function createSessionStorage(held: () => StoredSession | null) {
           }
           // What it replaces, on screen and in storage, is done with here, whatever is
           // stored later. A tab that still holds it goes on.
-          for (const replaced of [held(), before]) {
-            if (replaced && replaced.sessionToken !== next.sessionToken) lost.add(replaced.sessionToken);
-          }
-          apply(next);
+          const tokens = new Set([held(), before].map((one) => one?.sessionToken));
+          const replaced = [...tokens].filter((token) => token !== undefined && token !== next.sessionToken) as string[];
+          replaced.forEach(lost.add);
+          apply(next, replaced);
           return next;
         },
         { onGivenUp: () => lost.add(next.sessionToken) },

@@ -213,7 +213,8 @@ describe('each way of signing in, against each started after it', () => {
     // A beaten attempt has nothing to say, and its session, only its, is ended.
     expect(firstEnd).toHaveBeenCalledExactlyOnceWith('resolved');
     expect(secondEnd).toHaveBeenCalledExactlyOnceWith('resolved');
-    expect(ended()).toEqual(winner ? ['session-first'] : ['session-before', 'session-first']);
+    // The one signed in over, or logged out, and the one that lost; never the winner's.
+    expect(ended()).toEqual(['session-before', 'session-first']);
     await restart();
     expectSignedInAs(winner);
   });
@@ -232,6 +233,61 @@ describe('each way of signing in, against each started after it', () => {
     await settle();
     expectSignedInAs('second');
     expect(ended()).toEqual(['session-before', 'session-first']);
+  });
+
+  it.each([false, true])('a sign-in over a session (a guest: %s) ends that one with its own token, and not the new one', async (isGuest) => {
+    await openAs('before', isGuest);
+    server.signOut.mockRejectedValueOnce(new AuthError('offline', 0, 'sign-out'));
+    begin(WAYS[0]![1], 'first');
+    await settle();
+    expect(ended()).toEqual(['session-before']);
+    expectSignedInAs('first');
+    await act(async () => void (await handleUnauthorized()));
+    expect(auth.session?.sessionToken).toBe('session-first');
+  });
+
+  it('the one found stored is ended too, when it is not the one held', async () => {
+    await openAs('before');
+    await saveSession({ accessToken: jwtOf('stored'), sessionToken: 'session-stored', firstName: 'stored', lastName: '', isGuest: false });
+    begin(WAYS[0]![1], 'first');
+    await settle();
+    expect(ended()).toEqual(['session-before', 'session-stored']);
+    expectSignedInAs('first');
+  });
+
+  it('it is asked for once the new one is in place, saved and held', async () => {
+    await openAs('before');
+    const then: unknown[] = [];
+    server.signOut.mockImplementationOnce(async () => void then.push(accessTokenNow(), phone.data.get(SESSION)));
+    begin(WAYS[0]![1], 'first');
+    await settle();
+    expect(then).toEqual([jwtOf('first'), 'session-first']);
+  });
+
+  it('a guest brought back over nothing ends nobody', async () => {
+    await openAs(null);
+    await act(async () => void (await auth.loginAsGuest().catch(() => {})));
+    await settle();
+    expect(ended()).toEqual([]);
+  });
+
+  it('one signed in over that late writes have rebuilt: refused at the restart, and signed out', async () => {
+    await openAs('before');
+    begin(WAYS[0]![1], 'first');
+    await settle();
+    // What `session-storage.test.ts` shows two late renewals to leave.
+    await saveSession({ accessToken: null, sessionToken: 'session-before', firstName: 'before', lastName: '', isGuest: false });
+    cleanup();
+    const minted = hold('token', 'before');
+    await open();
+    // Opened as exactly that one, with nothing to send yet.
+    expect(auth.session?.sessionToken).toBe('session-before');
+    expect(accessTokenNow()).toBeNull();
+    minted.fail(new AuthError('gone', 401, 'token'));
+    await settle();
+    expectSignedInAs(null);
+    await restart();
+    expectSignedInAs(null);
   });
 
   it.each(['first', 'last'])('two for ONE account, the earlier answering %s: only its session is ended', async (when) => {

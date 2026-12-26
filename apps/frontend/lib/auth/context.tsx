@@ -175,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isGuest: boolean,
       mayApply: GuestCheck,
       // Its own attempt's limit. Never `refresh`'s, whose `/token` call is shared.
-      { signal, onApplied, standsFor }: { signal?: AbortSignal; onApplied?: () => void; standsFor?: string } = {},
+      { signal, onApplied, standsFor }: { signal?: AbortSignal; onApplied?: (replaced: string[]) => void; standsFor?: string } = {},
     ): Promise<StoredSession | null> => {
       const accessToken = await (signal
         ? authApi.mintJwt(auth.sessionToken, signal)
@@ -189,8 +189,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       return storage.start(next, {
         mayApply: () => mayApply(accessToken),
-        apply: (session) => {
-          onApplied?.();
+        apply: (session, replaced) => {
+          onApplied?.(replaced);
           applySession(session);
         },
         // A guest is not saved over what another tab has stored since: that
@@ -235,8 +235,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Its limit passed first, when there was no session to end yet.
           if (state === 'given up') return drop(sessionToken);
           if (!isLatest()) return giveUp();
-          const onApplied = () => void (state = 'applied');
+          let replaced: string[] = [];
+          const onApplied = (tokens: string[]) => {
+            state = 'applied';
+            replaced = tokens;
+          };
           if (!(await startSession(auth, false, isLatest, { signal, onApplied }))) giveUp();
+          // A phone has no other tab that may hold what it was signed in over, so that
+          // is ended: writes of it that land late must not bring it back for long. The
+          // storage step is over by now, and each request carries its own session's token.
+          else if (Platform.OS !== 'web') replaced.forEach(endOnServer);
         } catch (error) {
           const beaten = !isLatest();
           giveUp();

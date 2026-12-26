@@ -48,7 +48,7 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 
 - The caller gets the existing storage error. A sign-in is not applied.
 - A given-up step starts no further write, a phone's second round of one write included.
-- A write already begun cannot be cancelled and, on a phone, may land late. **Nothing repairs storage then.** (Changed on 2026-12-26: the repair this section first asked for was built and taken out, as too much code for storage that stalls for over 15 seconds.) What holds without it: a restart never opens as the account that was there before. It opens signed out, because the record's check reads a mixture as no session (2.5), or as the sign-in that was given up, whose session is ended at apps/auth (8). This run of the app never takes that one up (2.4).
+- A write already begun cannot be cancelled and, on a phone, may land late. **Nothing repairs storage then.** (Changed on 2026-12-26: the repair this section first asked for was built and taken out, as too much code for storage that stalls for over 15 seconds.) What a restart then opens as: signed out, when the record's check reads a mixture as no session (2.5); or the sign-in that was given up, whose session is ended at apps/auth (8); or, when **two** late writes of the account before make a whole record of it again, that account. So on a phone a sign-in **ends at apps/auth the sessions it takes the place of** (8), and a rebuilt one is refused at its next refresh, 15 minutes at most. That request can fail to arrive; the rebuilt one then lasts until it expires, which is rarer still. This run of the app takes none of them up (2.4).
 - **So somebody whose own sign-in worked can be signed out by a restart**, when an older write lands over theirs. They stay signed in while the app runs, and have to sign in again after it is closed. It takes a phone whose storage stalled for over 15 seconds and then answered, with a sign-in in between. Their session is not ended at apps/auth: no device holds it after the restart, and it expires, 30 days at most.
 - The guest's credentials have no such check: a late save or deletion of them can replace the ones stored since.
 - The read before a write is part of the step. If it fails, on a phone or on the web, a sign-in ends in the storage error and writes nothing. A log-out clears all the same on a phone; in a browser it leaves what it could not read, which may be another tab's.
@@ -103,6 +103,7 @@ So a tab may hold a session that differs from the stored one, but only because a
 | What | On the device | On the server |
 |---|---|---|
 | A person's attempt whose session is known and is not applied: beaten, over the 60 seconds, `/token` failed, or the save failed | nothing | its session is **revoked** by a sign-out, best effort: a failure is ignored |
+| On a phone, the session a sign-in takes the place of, held or stored | nothing | **revoked** the same way, after the storage step. A guest's too, as at a log-out; its credentials stay. In a browser it is left to expire, as another tab may hold it |
 | An attempt given up before its session was known | nothing | **only forgotten**: the session, if one was made, expires |
 | A dropped guest's session | nothing | **only forgotten**: it expires. It is not revoked, because one sign-up may be shared by two taps, and the second may still be using it |
 | A dropped guest's credentials and account | **kept** as the device's one guest, and used the next time a guest is needed. Deleted only when apps/auth refuses them, as today | the account stays, and is that same guest |
@@ -128,7 +129,7 @@ A phone has one copy of the app and so no tabs.
 - [ ] Each earlier way of signing in (email, sign-up, Google, Apple) against each later one and a log-out, with the earlier one held at its answer, at `/token` and at its save: the last one started stays, and storage and screen agree.
 - [ ] The same with a log-out between two sign-ins.
 - [ ] A stored guest being signed back in never wins over any of them.
-- [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that never makes a restart open as the account before.
+- [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that never makes a restart open for good as the account before: it is refused at its next refresh, as long as the request that ended it arrived.
 - [ ] A log-out signs the screen out at the tap, whatever its request or the storage does, and nothing is sent with that session afterwards.
 - [ ] A refresh's save interrupted at any point leaves the person signed in to the same account after a restart.
 - [ ] A tab opened after a log-out does not sign in as that session, even if it is still stored.

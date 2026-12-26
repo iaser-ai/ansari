@@ -124,6 +124,21 @@ describe.each(['web', 'ios'] as const)('whose session is stored, on %s', (os) =>
     expect(await afterRestart(os)).toEqual(Y);
   });
 
+  it('a sign-in is told whose place it takes, held or stored, and never its own', async () => {
+    const replacing = async (next: StoredSession) => {
+      let tokens: string[] = [];
+      await storage.start(next, { mayApply: () => true, apply: (session, replaced) => ((tokens = replaced), apply(session)) });
+      return tokens;
+    };
+    await put(X, os);
+    held = Z;
+    expect(await replacing(Y)).toEqual([Z.sessionToken, X.sessionToken]);
+    expect(await replacing(Y)).toEqual([]);
+    await storage.end(Y, null);
+    held = null;
+    expect(await replacing(Z)).toEqual([]);
+  });
+
   it('a guest is saved over nobody, and uses the session it finds', async () => {
     await put(X, os);
     expect(await asGuest(Y)).toEqual(X);
@@ -330,6 +345,36 @@ describe('a record saved without a digest', () => {
     digests = false;
     await put(Y, 'web');
     expect(await readNow()).toEqual(Y);
+  });
+});
+
+describe('a browser whose storage is full in the middle of a save', () => {
+  /** The write that throws: the name goes first, then the JWT, then the session. */
+  const fullAt = (key: string) =>
+    vi.stubGlobal('localStorage', {
+      ...globalThis.localStorage,
+      setItem: (now: string, value: string) => {
+        if (now === key) throw new Error('QuotaExceededError');
+        data.set(now, value);
+      },
+    });
+
+  it.each([ACCESS, SESSION])('without a digest, at %s: no session, and not a mixture of two', async (key) => {
+    digests = false;
+    await put(X, 'web');
+    fullAt(key);
+    await expect(store.saveSession(Y)).rejects.toMatchObject({ name: 'StorageUnavailableError' });
+    expect(await store.loadSession()).toBeNull();
+    // Nor after a reload of the page.
+    vi.stubGlobal('localStorage', { ...globalThis.localStorage, setItem: (now: string, value: string) => void data.set(now, value) });
+    expect(await afterRestart('web')).toBeNull();
+  });
+
+  it('with one, a refresh cut short there leaves its person signed in', async () => {
+    await put(X, 'web');
+    fullAt(ACCESS);
+    await expect(store.saveSession(sessionOf('x', 2))).rejects.toMatchObject({ name: 'StorageUnavailableError' });
+    expect(await afterRestart('web')).toEqual({ ...X, accessToken: null });
   });
 });
 
@@ -583,6 +628,26 @@ describe('storage that does not answer', () => {
     // Neither a question asked now nor a restart: the name entry is not theirs any more.
     expect(await readNow()).toBeNull();
     expect(await afterRestart('ios')).toBeNull();
+  });
+
+  it('two renewals of the account before that both land late rebuild it: a restart opens as it', async () => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const tokens = hold('set', ACCESS, SESSION);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    held = sessionOf('x', 3);
+    const name = hold('set', NAME);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    name.ignoreNew();
+    await signIn(Y);
+    tokens.release();
+    name.release();
+    await pass(0);
+    // A named limit. `context.tsx` has ended X at apps/auth when Y signed in.
+    expect(await readNow()).toBeNull();
+    expect(await afterRestart('ios')).toEqual({ ...X, accessToken: null });
   });
 
   it("the old version's tokens, read too late: a sign-in saved since stays", async () => {

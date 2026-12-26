@@ -236,8 +236,10 @@ a person's own sign-in replaces somebody else's. A step
 that was given up begins no further write. One that a phone had begun may still
 land late, and nothing repairs storage then: a restart opens signed out,
 also for somebody who signed in meanwhile, or as the
-sign-in that was given up, whose session is ended at `apps/auth`, and never as
-the account before. The tabs of a browser share a
+sign-in that was given up, or, after two late writes, as the account before. Both
+sessions are ended at `apps/auth` (on a phone a sign-in ends the one it replaces;
+in a browser another tab may hold it), so they last until the next refresh, or
+until they expire if that request never arrived. The tabs of a browser share a
 lock for that, and a session ended in one tab signs out the others that hold it
 (`session-notice.ts`). A log-out waits for neither the server nor the storage.
 Never make a request inside a step of that queue.

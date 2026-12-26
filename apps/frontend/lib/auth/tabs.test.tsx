@@ -297,6 +297,15 @@ describe.each([
     expect(stored()).toBe(Y);
   });
 
+  it('a sign-in over a session does not end it at apps/auth: another tab may hold it', async () => {
+    const a = await tabHolding('A', X);
+    const b = await tabHolding('B', X);
+    await signIn(a, Y);
+    expect(a.holds()).toBe(Y);
+    expect(world.signOut).not.toHaveBeenCalled();
+    expect(b.holds()).toBe(X);
+  });
+
   it('a sign-in in one leaves the other, whose refresh does not write over it', async () => {
     const a = await openTab('A');
     const b = await tabHolding('B', X);

@@ -62,7 +62,7 @@ A stored session that may not be adopted counts as nothing stored. It stays, unr
 
 #### A write that settles after it was given up on
 
-Changed on 2026-12-26: it is not repaired. The repair (one look at storage, up to three times, and the same for the guest's credentials) was built and taken out, as too much code for a phone whose storage stalls for over 15 seconds. The spec's section 3 says what holds without it. A given-up step begins no further write, and the session it saved or replaced is not taken up in this run of the app.
+Changed on 2026-12-26: it is not repaired. The repair (one look at storage, up to three times, and the same for the guest's credentials) was built and taken out, as too much code for a phone whose storage stalls for over 15 seconds. The spec's section 3 says what holds without it, and why a sign-in on a phone ends the session it takes the place of. A given-up step begins no further write, and the session it saved or replaced is not taken up in this run of the app.
 
 ### The revoke can never name the winner
 

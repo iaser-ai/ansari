@@ -267,10 +267,17 @@ export async function saveSession(session: StoredSession, options?: WriteOptions
     // One turn, with nothing awaited between the look and the writes.
     return onWeb((storage) => {
       if (changedSinceRead(storage, options)) return 'changed';
-      storage.setItem(NAME_KEY, name);
-      if (accessToken) storage.setItem(ACCESS_KEY, accessToken);
-      else storage.removeItem(ACCESS_KEY);
-      storage.setItem(SESSION_KEY, sessionToken);
+      try {
+        storage.setItem(NAME_KEY, name);
+        if (accessToken) storage.setItem(ACCESS_KEY, accessToken);
+        else storage.removeItem(ACCESS_KEY);
+        storage.setItem(SESSION_KEY, sessionToken);
+      } catch (error) {
+        // Full in the middle of it. Without a check nothing would show the mixture,
+        // so it is made no session. With one, a refresh keeps its person signed in.
+        if (check === 'unavailable') storage.removeItem(SESSION_KEY);
+        throw error;
+      }
     });
   }
   await setItem(NAME_KEY, name);
