@@ -54,7 +54,9 @@ test('fault: a field that loses focus is seen', async ({ app }) => {
 test('fault: an answer scrolled away is seen', async ({ app }) => {
   await fakeKeyboard(app.page);
   await app.page.addInitScript(() => {
-    window.addEventListener('focusin', () => {
+    window.addEventListener('focusin', (event) => {
+      // Only the composer's: opening the drawer moves the focus too, and too early.
+      if ((event.target as HTMLElement).dataset.testid !== 'chat-input') return;
       setTimeout(() => {
         let above = document.querySelector('[data-testid="answer-root"]')?.parentElement ?? null;
         for (; above; above = above.parentElement) above.scrollTop = 0;
