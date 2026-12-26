@@ -690,6 +690,40 @@ describe('the space the button takes (#532)', () => {
       expect(host.style.clipPath).toBe('inset(-100vmax -100vmax 32px)');
     });
 
+    it('a callback that changes neither the clip nor the tint flushes nothing, a new width included', async () => {
+      const flushes = vi.fn();
+      vi.doMock('react-dom', async (original) => {
+        const real = await original<typeof import('react-dom')>();
+        return { ...real, flushSync: (run: () => void) => (flushes(), real.flushSync(run)) };
+      });
+      try {
+        vi.resetModules();
+        mod = await import('./google.web');
+        const { host } = await drawn();
+        plant(host, { standIn: 32, iframe: 0 });
+        await measure();
+        // The tint went.
+        expect(flushes).toHaveBeenCalledTimes(1);
+        await measure();
+        offsets[0]?.mockImplementation(function (this: HTMLElement) {
+          return this.dataset.testid === 'auth-google-web' ? 278 : 250;
+        });
+        await measure();
+        // The width did arrive, by a plain update.
+        expect(host.style.transform).toBe(`scale(${278 / 250})`);
+        expect(flushes).toHaveBeenCalledTimes(1);
+        // The clip comes, and goes.
+        plant(host, { standIn: 32, iframe: 32 });
+        await measure();
+        expect(flushes).toHaveBeenCalledTimes(2);
+        plant(host, { standIn: 0, iframe: 32 });
+        await measure();
+        expect(flushes).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.doUnmock('react-dom');
+      }
+    });
+
     it('a size never changes inside the observer: the browser would report a loop on the page', async () => {
       const { frame, host } = await drawn();
       plant(host, { standIn: 0, iframe: 44 });
