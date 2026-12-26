@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
 import { startSentryServer } from '../tests/fixtures/sentry-server.mjs';
-import { build, built, generate, must, phoneCopy, run } from './phone-copy.mjs';
+import { build, built, generate, idsInBundle, must, phoneCopy, run } from './phone-copy.mjs';
 
 const TOKEN = 'made-up-upload-token-534';
 const UNSET = Symbol('no token');
@@ -72,18 +72,6 @@ function searchBuilt(system, what, folder, skipped) {
   const again = mustNotBe(folder, skipped).filter((path) => planted.includes(path));
   for (const path of planted) rmSync(path);
   check(`${system}: the same search finds both when they are planted there`, again.length === 2);
-}
-
-/** The debug ids of an uploaded source map bundle, which is a zip archive. */
-async function idsInBundle({ content }) {
-  const folder = mkdtempSync(join(tmpdir(), 'ansari-bundle-'));
-  try {
-    writeFileSync(join(folder, 'bundle.zip'), content);
-    const { files } = JSON.parse(await must('unzip', ['-p', join(folder, 'bundle.zip'), 'manifest.json']));
-    return [...new Set(Object.values(files).filter(({ type }) => type === 'source_map').map(({ headers }) => headers['debug-id']))];
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
 }
 
 /** The uploaded maps are of the bundle that is in the app: the bundle carries their id. */

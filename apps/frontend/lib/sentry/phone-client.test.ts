@@ -128,6 +128,8 @@ describe('what reaches native code', () => {
     expect(item).toEqual({ type: 'event', content_type: 'application/json', length: expect.any(Number) });
     expect(event).toMatchObject({
       timestamp: 1_790_000_000,
+      // Without it Sentry does not take the frames for JavaScript.
+      platform: 'javascript',
       environment: 'staging',
       release: 'chat.ansari.app@4.0.0+7',
       dist: '7',

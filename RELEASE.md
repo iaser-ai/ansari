@@ -795,23 +795,74 @@ made again, so prove it each time:
 
 ## The phones' error reporting release (#534)
 
-The iOS and Android apps read their DSN from a name of their own, `EXPO_PUBLIC_SENTRY_DSN_NATIVE`, in the
-EAS environments. **The owner's steps about the old name, in this order:**
+The iOS and Android apps report JavaScript errors and native crashes to Sentry. **No migration and no
+server change.** Without a DSN a build has reporting off and uploads nothing, so the merge alone turns
+nothing on. **The update job is the exception**: it always uploads source maps, so it fails, after
+publishing, until the DSN and the token are in the EAS environment. The variables are in
+`docs/self-hosting.md` ("The app's error reporting").
 
-1. **No build with the new name before the version rule is proven.** The native scrub drops a crash of
-   any version below 4.0.0. It is all that stands between a crash record left by the legacy app and the
-   project `ansari-app`, so it must have been seen working at a local collector first (spec 534, P14).
-2. Set `EXPO_PUBLIC_SENTRY_DSN_NATIVE`, make the first `preview` build, and prove it on a phone.
-3. **Then remove `EXPO_PUBLIC_SENTRY_DSN` from EAS**, in `development`, `preview` and `production`. Do not
-   leave it pointing at any project. The legacy app gets no further build or update, and its installed
-   copies keep the DSN they were built with, so they go on reporting as before. **Do not remove it from
-   the web service**, which reads the same name on its own host.
+**A new build comes before any update.** This release adds native code, so both fingerprints change. A
+build of the new app made before it keeps working and gets no update published after it. In each channel,
+build first, then publish. The released 3.x app is not affected.
 
-The upload token (`SENTRY_AUTH_TOKEN` on EAS) is an organization token that can only upload. One token
-serves all three environments. A release build with the DSN uploads its source maps, symbols and Android's
-mapping file, and **fails** without the token or when Sentry refuses it. The update job uploads its source
-maps, and fails the same way, but the update is then already published: run it again. The Sentry project is
-`ansari-app`, unless `SENTRY_ORG`, `SENTRY_PROJECT` or `SENTRY_URL` say otherwise.
+**The owner's steps, in this order:**
+
+1. **Read what the EAS environments hold**, in `development`, `preview` and `production`: whether
+   `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_ENVIRONMENT` (and its value) and `SENTRY_AUTH_TOKEN` exist, and
+   in Sentry what kind of token that is. The legacy app is built from the same environments, so agree on
+   any value before replacing it. Read also who is a member of the EAS account, and with which role.
+2. In the Sentry project `ansari-app`, check **Prevent Storing of IP Addresses** and the location rule
+   ("The proof before production", above). Make a **second client key**, for the phones: it can be turned
+   off without silencing the web. Make an **organization token for EAS only**.
+3. In `development` and `preview`, set `EXPO_PUBLIC_SENTRY_DSN_NATIVE` (the new key's DSN, plain text),
+   `EXPO_PUBLIC_ENVIRONMENT` (`development`, and `staging` in `preview`, plain text) and
+   `SENTRY_AUTH_TOKEN` (visibility *secret*).
+4. Make a `preview` build for both systems and do "The check on a phone" below.
+5. **Then remove `EXPO_PUBLIC_SENTRY_DSN` from EAS**, in all three environments. Do not leave it pointing at
+   any project. The legacy app gets no further build or update, and its installed copies keep the DSN they
+   were built with, so they go on reporting as before. **Do not remove it from the web service**, which
+   reads the same name on its own host.
+6. Before the first `production` or `production-internal` build: the same three values in `production`,
+   with `production` as the environment, and the token as a *protected* variable. Declare "Crash Data" at
+   Apple and "Crash logs" at Google, not linked to a person.
+
+**The new app installs over the legacy one** and finds what it left. It deletes the legacy app's Sentry
+folders at its first start, and drops a crash of any version below 4.0.0. Both were checked with the real
+3.5.0 app and a local collector before the merge.
+
+**The check on a phone.** Nothing in the app fails on purpose, so build `preview` from a branch that is
+never merged, with failures planted (`apps/frontend/scripts/sentry-phone/` has them for both systems).
+On a real iPhone and a real Android phone, cause a JavaScript error and each kind of native crash, and
+open the app again after each. In `ansari-app`:
+
+- each arrives once, with environment `staging` and a stack trace that names our files or functions;
+- none of the planted text is in it, and the stored event's JSON has no IP address and no location.
+
+Then publish **one update to `preview`** and read the log of its EAS job. It uploads the source maps, which
+is also the only proof that the update job can read a *secret* variable. If it fails:
+
+| The log says | It means |
+|---|---|
+| `SENTRY_AUTH_TOKEN environment variable must be set.` | The job cannot read the token. Publish nothing to `production`, and agree on the next step first: the way out is visibility *sensitive*, which lets members of the EAS account who may read variables read the token |
+| `sentry-cli exited with status 1` | The job read the token, and Sentry refused the upload |
+
+Cause a JavaScript error once more in the updated app: its stack trace must still be readable.
+
+**The upload token** is an organization token that can only upload. One token serves all three
+environments. A release build with the DSN uploads its source maps, symbols and Android's mapping file,
+and **fails** without the token or when Sentry refuses it. The update job fails the same way, but the
+update is then already published: run it again. Whoever can dispatch the two EAS workflows, or start a
+build in the EAS account, can use the token; no pull request can. The Sentry project is `ansari-app`,
+unless `SENTRY_ORG`, `SENTRY_PROJECT` or `SENTRY_URL` say otherwise.
+
+**When `@sentry/react-native` or Expo is upgraded**, or `lib/sentry/` or `plugins/` changes, run on a Mac,
+from `apps/frontend`: `node scripts/check-native-scrub.mjs`, `node scripts/check-phone-uploads.mjs`, and
+`node scripts/check-sentry-phone.mjs` for `ios` and `android`. CI cannot run them; it fails until the first
+and the last were run with the new version. A name that the SDK newly sends fails the last one: it is
+added to the list only when it is agreed that it may leave the phone.
+
+**Rollback:** turn off the phones' client key in Sentry; the web goes on reporting. An update cannot turn
+native reporting off, only a build made without the DSN can.
 
 ## The API source maps release (#469)
 

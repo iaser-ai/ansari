@@ -46,6 +46,8 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 
 **Once each.** In a release build, React Native turns a fatal JavaScript error into a native crash. That crash carries the JavaScript message: in the exception's **name** on iOS, in its reason on Android. The SDK drops this second report on both systems, and the criteria check that, after a relaunch too. The scrub must also hold without that: if the SDK ever let the report through, the fixed list turns the name into `Error` and the reason is never sent (P4).
 
+**Known gap (measured in the last phase).** An unhandled C++ exception on iOS arrives with its name and the other threads, but without the thread that threw, so it does not say where it happened. The SDK has an option that adds it, by hooking every C++ throw. It is experimental, a React Native app throws C++ exceptions in normal running, and the SDK itself warns about symbol names. It stays off.
+
 **Off, in the native options as well as the JavaScript ones:** tracing, profiling, session replay, the feedback widget, screenshots, view hierarchy, logs, metrics, failed-request capture, app-hang, ANR, watchdog and MetricKit reports, Android tombstones and exit-reason reports, breadcrumbs of every kind, network tracking, swizzling that serves only these, client reports, default personal data, and release-health sessions. A switch the SDK turns on by default is turned off by name.
 
 ### What a native crash holds, field by field

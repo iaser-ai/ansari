@@ -123,7 +123,8 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient {
       }));
       const tags = (await started) ? event.tags : { ...event.tags, native_start: 'skipped' };
       const scrubbed = scrubEvent(
-        { ...event, tags, exception: { values }, timestamp: failure.at },
+        // The SDK names the platform in an integration that is not used here.
+        { ...event, platform: 'javascript', tags, exception: { values }, timestamp: failure.at },
         { originalException: failure.error },
         'native',
       );

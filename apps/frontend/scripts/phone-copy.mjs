@@ -2,13 +2,13 @@
  * A throwaway copy of this repository in which the phones' release builds are
  * made (#534), so that no generated project, planted failure or build output
  * is ever in the working tree. Used by the checks that are run by hand on a
- * Mac: check-phone-uploads.mjs.
+ * Mac: check-phone-uploads.mjs and check-sentry-phone.mjs.
  *
  * The copy stays, so that the next run builds only what changed. It takes this
  * app's files as they are now, committed or not; the rest is the last commit.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,9 +97,9 @@ export const built = (app, system, configuration = 'Release') =>
  * Builds what `generate` made, for a Simulator or an arm64 phone. Does not
  * throw when the build fails. `rerun` names Gradle tasks to run again although
  * nothing changed for them; the build then goes on after one that fails, so
- * that each is seen.
+ * that each is seen. `more` is for Gradle.
  */
-export function build(app, system, env, { configuration = 'Release', rerun = [] } = {}) {
+export function build(app, system, env, { configuration = 'Release', rerun = [], more = [] } = {}) {
   const all = { ...BUILD_ENV, ...env };
   if (system === 'ios') {
     return run(
@@ -114,8 +114,20 @@ export function build(app, system, env, { configuration = 'Release', rerun = [] 
   const bundle = configuration === 'Release' ? [':app:createBundleReleaseJsAndAssets', '--rerun'] : [];
   // More than the project's own limit: one Gradle process makes all of these builds.
   const memory = '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g';
-  return run('./gradlew', [...bundle, ...rerun.flatMap((task) => [task, '--rerun']), ...(rerun.length > 0 ? ['--continue'] : []), `:app:assemble${configuration}`, '-PreactNativeArchitectures=arm64-v8a', '--console=plain', memory], {
+  return run('./gradlew', [...bundle, ...rerun.flatMap((task) => [task, '--rerun']), ...(rerun.length > 0 ? ['--continue'] : []), `:app:assemble${configuration}`, '-PreactNativeArchitectures=arm64-v8a', '--console=plain', memory, ...more], {
     cwd: join(app, 'android'),
     env: all,
   });
+}
+
+/** The debug ids of an uploaded source map bundle, which is a zip archive. */
+export async function idsInBundle({ content }) {
+  const folder = mkdtempSync(join(tmpdir(), 'ansari-bundle-'));
+  try {
+    writeFileSync(join(folder, 'bundle.zip'), content);
+    const { files } = JSON.parse(await must('unzip', ['-p', join(folder, 'bundle.zip'), 'manifest.json']));
+    return [...new Set(Object.values(files).filter(({ type }) => type === 'source_map').map(({ headers }) => headers['debug-id']))];
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 }
