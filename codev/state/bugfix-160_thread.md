@@ -18,3 +18,5 @@
 - Last change of rule (codex and claude, round on the "first" version): under "Citations" an entry may also be `1.` or `1)`, as the parser reads; under "References" and "Sources" only `[N]`, and not a link's label. The words differ because their risk differs. This took away the last regression against develop.
 - Compared with develop on 590 "Citations" answers (`[N]`, `1.`, `1)`, linked numbers; with and without text or a second list after them): no difference in either caller or at 53212 stream lengths. Develop's own three test files pass unedited.
 - Fixed in passing: `stripUnbackedCitations` took the label off a numbered link, so `[1](https://…)` showed as `(https://…)`. `INLINE_MARKER` in document-citations.ts already left links alone.
+- Tried in the exported web app (headless Chrome, a local stand-in for the API) next to an export with develop's two files: seven answers, stored and streamed. The lists are gone, real sections stay, and with two lists marker 1 opens the first list's source. Not tried: a live model answer or a phone.
+- The owner approved the PR. It merges after the two-tab guest fix, which also edits arch.md.
