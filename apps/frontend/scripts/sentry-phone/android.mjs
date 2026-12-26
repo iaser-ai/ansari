@@ -68,12 +68,16 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
     await shell('settings put global hide_error_dialogs 1');
     await adb('install', join(apks, 'app.apk'));
     device = (await shell('getprop ro.product.model')).trim();
+    // The first start after the phone's own is slow. Not a check: no words are set.
+    await shell(`am start -W -n ${ID}/.MainActivity`);
+    await sleep(3_000);
   } catch (error) {
     await remove();
     throw error;
   }
   const dist = /versionCode=(\d+)/.exec(await shell(`dumpsys package ${ID}`))[1];
   const pid = async () => (await shell(`pidof ${ID} || true`)).trim();
+  const lastStarted = async () => /am_proc_start: \[\d+,(\d+),/.exec(await shell(`logcat -b events -d -s am_proc_start | grep '${ID}' | tail -1 || true`))?.[1];
   const read = async (path) => (await shell(`cat ${path} 2>/dev/null || true`)).trim() || undefined;
   const there = async (path) => (await shell(`test -e ${path} && echo yes || true`)).trim() === 'yes';
   const list = async (folder) => {
@@ -84,7 +88,7 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
   let installation;
 
   const phone = {
-    serial, adb, shell, binary: 'libappmodules.so', dist, remove, window,
+    serial, adb, shell, binary: 'base.apk', dist, remove, window,
     release: `${ID}@${version}+${dist}`,
     /** A signal from outside, to the running app. */
     signal: async () => shell(`kill -11 ${await pid()}`),
@@ -95,15 +99,21 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
       // process away, and takes the new one with it.
       await sleep(1_500);
       await shell(`setprop debug.ansari.plant '${plant}'; setprop debug.ansari.dsn '${dsn}'; rm -f ${HOME}/files/planted-window`);
+      // The system can have opened the app again by itself after a crash.
+      await shell(`am force-stop ${ID}`);
+      const before = await lastStarted();
       await shell(`am start -n ${ID}/.MainActivity`);
-      let own = '';
-      // It can be gone again before it is seen.
-      for (let i = 0; i < 20 && !own; i += 1) own = await pid();
-      return { alive: async () => own !== '' && (await pid()) === own };
+      // From the system's log: the process can be slow to start, or be gone
+      // again before it is seen.
+      let own = before;
+      for (const end = Date.now() + 15_000; own === before && Date.now() < end; await sleep(50)) own = await lastStarted();
+      if (own === before) throw new Error('the app did not start');
+      // By its number: it gets its name only a moment after its start.
+      return { alive: () => there(`/proc/${own}`) };
     },
     /** A real backup, to the transport that keeps it on the phone; and what is in it. */
     async backup() {
-      await shell('bmgr enable true; bmgr transport com.android.localtransport/.LocalTransport; settings put secure backup_local_transport_parameters fake_encryption_flag=true');
+      await shell('settings put secure backup_local_transport_parameters fake_encryption_flag=true; bmgr enable true; bmgr transport com.android.localtransport/.LocalTransport');
       const said = await shell(`bmgr backupnow ${ID}`);
       const listed = await shell(`for f in $(find /data/user/0/com.android.localtransport/files -path '*_full*' -name '${ID}' -type f); do tar -tf $f; done`);
       const names = listed.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -124,6 +134,8 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
     async installAs({ version: shown, build }) {
       const name = shown ? `version${shown}` : build && build !== dist ? `build${build}` : 'app';
       await adb('install', '-r', '-d', join(apks, `${name}.apk`));
+      // Android ends a process of a package that it still takes for changed.
+      await sleep(3_000);
     },
     oldDsn: `http://fedcba9876543210fedcba9876543210@127.0.0.1:${ports[0][0]}/41`,
     /** Installs the released app afresh, lets it run offline, and crashes it. */

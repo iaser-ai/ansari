@@ -48,6 +48,8 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 
 **Known gap (measured in the last phase).** An unhandled C++ exception on iOS arrives with its name and the other threads, but without the thread that threw, so it does not say where it happened. The SDK has an option that adds it, by hooking every C++ throw. It is experimental, a React Native app throws C++ exceptions in normal running, and the SDK itself warns about symbol names. It stays off.
 
+**Smaller limits, measured too.** On Android a crash in C or C++ carries the crashed thread only, without the app context and the running update. If Android ends the app between the sending of a crash and the deleting of its file, the same report is sent again at the next launch under the same event id. The two launches that trip the guard each lose nothing that was recorded: a later build sends it.
+
 **Off, in the native options as well as the JavaScript ones:** tracing, profiling, session replay, the feedback widget, screenshots, view hierarchy, logs, metrics, failed-request capture, app-hang, ANR, watchdog and MetricKit reports, Android tombstones and exit-reason reports, breadcrumbs of every kind, network tracking, swizzling that serves only these, client reports, default personal data, and release-health sessions. A switch the SDK turns on by default is turned off by name.
 
 ### What a native crash holds, field by field

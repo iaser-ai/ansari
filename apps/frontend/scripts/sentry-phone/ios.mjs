@@ -72,7 +72,12 @@ export async function makeSimulator({ app, ports, key, version, oldApp, must }) 
     /** A signal from outside, to the running app. */
     signal: () => process.kill(running, 'SIGSEGV'),
     async launch(words) {
-      const output = await must('xcrun', ['simctl', 'launch', id, ID], { env: { SIMCTL_CHILD_PLANT: [...words, ...other].join(' ') } });
+      const start = () => must('xcrun', ['simctl', 'launch', id, ID], { env: { SIMCTL_CHILD_PLANT: [...words, ...other].join(' ') } });
+      // Right after a crash the Simulator can refuse to open the app again.
+      const output = await start().catch((error) => {
+        if (!error.message.includes('did not return a process handle')) throw error;
+        return new Promise((resolve) => setTimeout(resolve, 2_000)).then(start);
+      });
       const pid = Number(/: (\d+)\s*$/.exec(output)[1]);
       running = pid;
       return {

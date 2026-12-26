@@ -101,3 +101,20 @@ PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
 - Result of the check, all cases passing: 19 for iOS, 16 for Android, 4 for the update. Each upload step fails its build when it is refused and when there is no token; the ids of the uploaded files are those in the built apps; neither app nor generated project holds the token or a source map, and the same search finds both when planted. iOS and the update were run in one go; Android was run again alone after a correction of the check. With all three side by side it takes about nine minutes.
 - What the check itself had wrong at first: an empty token is not a missing one, and the stand-in took it; an APK has names that differ only in case, so it cannot be unpacked on a Mac; Gradle does not send a mapping file again that it has sent before, so a refusal went unseen until the step was made to run again. On EAS every build starts clean.
 - Not shown here: that Expo's update job can read a secret variable. That needs the EAS account, and is the first `preview` update (P9).
+
+## Phase 6: proof on Simulators and emulators (2026-12-26)
+
+- `scripts/check-sentry-phone.mjs` builds the release app in a throwaway copy with failures and private text planted there, crashes it on Simulators or emulators of its own, and reads the bytes that arrive. Each kind of crash runs a second time with the scrub taken out, where the same search has to find all 12 markers.
+- The bytes showed four faults that no unit test had seen. All are fixed:
+  - JavaScript events from phones had no `platform`. The SDK sets it in one of the default integrations, which are not used here.
+  - On Android the system's build name holds the phone's model. It is left out there. iOS keeps it.
+  - Android lists the thrown exception first and its cause last; Sentry reads the last one as the thrown one.
+  - Crashes in C code on Android had no build number.
+- iOS adds three empty lists to the header of an envelope from JavaScript. The security architect allowed exactly that; anything in them, or the same names elsewhere, fails the check, and a test in CI plants each.
+- Known gap: an unhandled C++ exception on iOS arrives without the thread that threw. The SDK's option for it is experimental and hooks every C++ throw. The architect decided that it stays off.
+- The upgrade was run with the real 3.5.0 app, built from `legacy/frontend-app` in a temporary copy: it left reports, screen recordings and a crash, and none of them arrived, also with the deletion turned off. With every protection off they do arrive. To run it here: for iOS a newer deployment target, and the SDK version in its binary set back to 26, because an app built with the iOS 27 SDK must have the scene life cycle; for Android, Java 17.
+- Android had never run before this. Its parts: the native start takes about 30 ms on an emulator, on an iOS Simulator about 120 ms (medians).
+- Traps in the check itself: seven Simulators at once drove the load above 600 and apps were too slow to report, so there are three now. Hermes waits two seconds before it calls most rejections unhandled. An app reopened in the moment of its crash is killed with the old process on Android. An app that has not started yet looks like one that has crashed, so the start is read from the system's log.
+- Result, each in one run on the final code: iOS 129 checks, Android 112, none failed. Without a DSN both apps run, send nothing and leave nothing of Sentry on the phone.
+- On Android the SDK deletes the file of a report that our scrub dropped only after 15 seconds. If the app closes sooner, the next launch drops it again.
+- For the check a system image without the Play Store was downloaded into a temporary folder (2 GB), since only that kind lets a script read the app's private files.

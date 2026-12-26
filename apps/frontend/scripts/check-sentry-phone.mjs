@@ -7,8 +7,8 @@
  *
  * It builds the app in a throwaway copy, with deliberate failures and private
  * text planted there (sentry-phone/), runs it on Simulators or emulators of
- * its own, and reads the bytes that arrive at a collector on this machine. Every kind of
- * crash is run twice: with the scrub, where nothing private may be found, and
+ * its own, and reads the bytes that arrive at a collector on this machine.
+ * Every kind of crash is run twice: with the scrub, where nothing private may be found, and
  * with the scrub taken out, where the same search must find it.
  *
  * With `no-dsn` it builds and runs the app without a DSN instead, which must
@@ -217,19 +217,25 @@ function checks({ system, phone, collector, uploaded }) {
       say(`${name}: without the scrub the same search finds ${found.length} of ${Object.keys(MARKERS).length} markers, and ${others.join(', ')}`, control.requests.length === 1 && found.length === Object.keys(MARKERS).length && others.length > 0, `${control.requests.length} requests; ${found}`);
       if (own) say(`${name}: and the crash's own text too`, textsOf(values).some((one) => one.includes(MARKERS.question)), JSON.stringify(values).slice(0, 300));
       if (kind === any) ids(event);
+      if (kind === 'kotlin') {
+        const mapping = event.debug_meta?.images.find((image) => image.type === 'proguard')?.uuid;
+        say(`${name}: names the uploaded mapping file (${mapping})`, Boolean(mapping) && uploaded.others.some((one) => one.kind === 'mapping' && one.name.includes(mapping)), JSON.stringify(uploaded.others.filter((one) => one.kind === 'mapping')));
+      }
     }
   }
 
   /** The symbols that were uploaded are those the event asks for. */
   function ids(event) {
     const own = uploaded.others.filter(({ kind }) => kind === 'symbols').map(({ id }) => id.toLowerCase());
-    const image = event.debug_meta.images.find(({ code_file: file }) => file === phone.binary);
-    say(`the native event asks for uploaded symbols (${image?.debug_id})`, own.includes(image?.debug_id.toLowerCase()), `uploaded: ${own}`);
+    const ours = event.debug_meta.images.filter(({ code_file: file }) => file === phone.binary).map(({ debug_id: id }) => id.toLowerCase());
+    const found = ours.filter((id) => own.includes(id));
+    say(`the native event names ${ours.length} files of the app, and the symbols of all were uploaded`, ours.length > 0 && found.length === ours.length, `not uploaded: ${ours.filter((id) => !own.includes(id))}`);
   }
 
   async function beforeAndAfterJavaScript() {
     const early = await crashAndRelaunch(any);
-    const late = await crashAndRelaunch(any, ['after=5']);
+    // On Android the SDK's part in C does not know the update.
+    const late = await crashAndRelaunch(system === 'ios' ? any : 'kotlin', ['after=5']);
     const update = ({ requests }) => (requests.length === 1 ? eventOf(requests[0]).contexts?.ota_updates : `${requests.length} requests`);
     say('a crash before JavaScript starts arrives, and does not name the update', early.requests.length === 1 && update(early) === undefined, JSON.stringify(update(early)));
     say(`one after it names the update: ${JSON.stringify(update(late))}`, Boolean(update(late)?.runtime_version ?? update(late)?.update_id));
@@ -375,8 +381,11 @@ function checks({ system, phone, collector, uploaded }) {
       await crash(['markers', `crash=${any}`, 'after=0.7']);
       const waiting = (await phone.sentryFiles()).filter(({ raw }) => raw).length;
       await phone.installAs({});
-      const { requests } = await launch(rule ? [] : ['norule'], { count: rule ? 0 : 1 });
-      say(`a crash of version 3.9.0 ${rule ? 'is dropped' : 'arrives with the rule turned off'}`, waiting === 1 && requests.length === (rule ? 0 : 1), `${waiting} waiting, ${requests.length} requests`);
+      const { requests } = await launch(rule ? [] : ['norule'], { count: rule ? 0 : 1, stop: false });
+      // Android's SDK waits 15 seconds before it deletes the file of a dropped report.
+      const gone = await until(async () => (await phone.sentryFiles()).every(({ raw }) => !raw));
+      await phone.stop();
+      say(`a crash of version 3.9.0 ${rule ? 'is dropped' : 'arrives with the rule turned off'}, and its record is gone`, waiting === 1 && requests.length === (rule ? 0 : 1) && gone, `${waiting} waiting, ${requests.length} requests, gone ${gone}`);
     }
   }
 
@@ -416,6 +425,8 @@ function checks({ system, phone, collector, uploaded }) {
 
   /** The raw record, the counter and the flag stay on this phone (P13). */
   async function backup() {
+    // Before its first start the app has nothing to back up, and Android refuses it.
+    await launch([], { count: 0 });
     await crash(['markers', 'fault=after']);
     const files = await phone.sentryFiles();
     say(`the raw record is in the app's private storage: ${[...new Set(files.filter(({ raw }) => raw).map(({ path, mode }) => `${path.replace(/\/[^/]*$/, '')} (${mode})`))]}`, files.some(({ raw }) => raw));

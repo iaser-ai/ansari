@@ -42,7 +42,11 @@ object Planted {
   /** Inside the counted window, before the SDK's start or after it. */
   fun fault(place: String) {
     if (value("fault") == place) {
-      if (has("markers") && place == "after") mark()
+      if (has("markers") && place == "after") {
+        mark()
+        // The SDK hands the scope to its part in C on another thread.
+        Thread.sleep(500)
+      }
       crash("segv")
     }
     if (value("fault") == "throw-$place") throw IllegalStateException(markers[0])
