@@ -6,19 +6,20 @@ plan_phases: []
 current_plan_phase: null
 gates:
   pr:
-    status: pending
+    status: approved
     requested_at: '2026-12-25T05:44:19.088Z'
     reviewers: 3 of 3 reviewers ran
     pr: 552
+    approved_at: '2026-12-26T01:03:48.852Z'
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T05:12:55.202Z'
-updated_at: '2026-12-25T05:44:19.132Z'
+updated_at: '2026-12-26T01:03:48.923Z'
 phase_since: '2026-12-25T05:29:41.684Z'
 pr_history:
   - phase: pr
     pr_number: 552
     branch: builder/bugfix-546
     created_at: '2026-12-25T05:30:20.266Z'
-pr_ready_for_human: true
+pr_ready_for_human: false
