@@ -317,8 +317,7 @@ export interface GuestCredentials {
   password: string;
 }
 
-export async function loadGuestCredentials(): Promise<GuestCredentials | null> {
-  const raw = await getItem(GUEST_KEY);
+function parseGuest(raw: string | null): GuestCredentials | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<GuestCredentials>;
@@ -331,10 +330,22 @@ export async function loadGuestCredentials(): Promise<GuestCredentials | null> {
   return null;
 }
 
-export async function saveGuestCredentials(
-  credentials: GuestCredentials,
-): Promise<void> {
-  await setItem(GUEST_KEY, JSON.stringify(credentials));
+export async function loadGuestCredentials(): Promise<GuestCredentials | null> {
+  return parseGuest(await getItem(GUEST_KEY));
+}
+
+/**
+ * Never over a guest that another tab has saved (#567): looked at in the same
+ * turn as the write. For a browser without a lock that is the best there is, and
+ * no guarantee. A phone has no other writer.
+ */
+export async function saveGuestCredentials(credentials: GuestCredentials): Promise<WriteResult> {
+  const value = JSON.stringify(credentials);
+  if (!isWeb) return setItem(GUEST_KEY, value);
+  return onWeb((storage) => {
+    if (parseGuest(storage.getItem(GUEST_KEY))) return 'changed';
+    storage.setItem(GUEST_KEY, value);
+  });
 }
 
 export async function clearGuestCredentials(): Promise<void> {
