@@ -66,3 +66,9 @@ A deploy without a commit still reports as `ansari-web@<version>`; that is expec
 the web error reporting release. Kept both: #546's rule that production first passes the location
 proof, and this fix's instruction to leave `EXPO_PUBLIC_RELEASE` unset. Develop's side still
 prescribed the empty reference; that part is gone.
+
+**Develop merged again, at `dcda9c22` (#551).** RELEASE.md: both new sections kept whole, the release
+label (#548), then the API source maps (#469). `railway-env.test.ts`: develop had only dropped a
+deleted file from the hand-written list, which this branch replaced with every tracked file; the
+API's new upload script is now named in the coverage check. `docs/self-hosting.md` merged by itself.
+The release document test now reads the #548 section alone, not everything up to Rollback.

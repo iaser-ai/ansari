@@ -53,7 +53,7 @@ describe('scan 6: no code reads a RAILWAY_* variable (owner directive 2026-11-12
       expect(FILES.some((file) => file.startsWith(`${dir}/`)), dir).toBe(true);
     }
     for (const file of [
-      'apps/api/next.config.ts', 'apps/api/sentry.server.config.ts', 'apps/frontend/app.config.ts', 'apps/frontend/metro.config.js',
+      'apps/api/next.config.ts', 'apps/api/sentry.server.config.ts', 'apps/api/scripts/source-maps.mjs', 'apps/frontend/app.config.ts', 'apps/frontend/metro.config.js',
       'apps/auth/scripts/cutover/copy.sh', 'apps/api/Dockerfile', 'apps/auth/Dockerfile', 'apps/whatsapp/Dockerfile', ...Object.keys(RAILWAY_ALLOWED_FILES),
     ]) {
       expect(FILES, file).toContain(file);

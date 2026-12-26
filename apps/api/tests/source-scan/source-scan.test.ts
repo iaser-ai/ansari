@@ -42,7 +42,6 @@ const API_RUNTIME = [
   'apps/api/next.config.ts',
   'apps/api/drizzle.config.ts',
   'apps/api/sentry.server.config.ts',
-  'apps/api/sentry.client.config.ts',
 ];
 
 // apps/auth's runtime code: the service, its operator scripts, and the auth

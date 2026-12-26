@@ -185,7 +185,7 @@ describe('RELEASE.md consistency', () => {
       expect(doc).toContain('| `ANSARI_RELEASE` | **Not set; remove it if present.**');
       expect(doc).not.toContain('falls back to `RAILWAY_GIT_COMMIT_SHA`');
       // What the mapping depends on, as an owner step.
-      const label = doc.slice(doc.indexOf('\n## The release label release (#548)'), doc.indexOf('\n## Rollback'));
+      const label = doc.split('\n## The release label release (#548)')[1]?.split('\n## ')[0];
       expect(label).toContain('**no custom start command**');
       expect(label).toContain('**Deploy from GitHub**');
       expect(doc).toContain('`https://<domain>/mcp`');
