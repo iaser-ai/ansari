@@ -278,6 +278,16 @@ Expo token. No run waits for an approval, `production` included.
 > `eas submit` reach real users. Day-to-day work uses `development` /
 > `preview`.
 
+**The API and auth addresses are checked on EAS**, where the EAS environment's
+values are (`scripts/check-phone-env.mjs`, #529). A `production` or
+`production-internal` build, and an update to the `production` channel, fails
+unless `EXPO_PUBLIC_API_URL` is `https://api.askansari.ai` and
+`EXPO_PUBLIC_AUTH_URL` is `https://auth.askansari.ai`. Other builds and updates
+keep the staging defaults and fail only on a mixed pair, counting an unset one
+as staging. A build runs the check as the `eas-build-pre-install` script; an
+update runs it as the job its publish waits for. An `eas update` typed by hand
+is not checked.
+
 **Debugging only — local EAS commands.** When you need to reproduce a build
 problem on your own machine, the CLI still works directly. It is not the
 supported release path:

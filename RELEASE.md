@@ -810,6 +810,45 @@ EAS environments. **The owner's steps about the old name, in this order:**
 The upload token (`SENTRY_AUTH_TOKEN` on EAS) is an organization token that can only upload. One token
 serves all three environments.
 
+## The API source maps release (#469)
+
+The `backend` image uploads its source maps to the Sentry project **`ansari-api`**, so a server stack
+trace names source files and lines. **No migration.** `SENTRY_DSN` is already set on `backend` in both
+environments, and an image with a DSN and no upload token **fails its build**, so the token comes first.
+
+**The order, once per environment** (staging first):
+
+1. Make an **organization token for this API service only**, used nowhere else.
+2. **Before the merge (staging) or the release (production)**, set `SENTRY_AUTH_TOKEN` on `backend`.
+   It goes into Railway only, never into a file, a log or a comment.
+   Railway gives a service's variables to the running container as well as to the build, so the API
+   process holds this token too, although the image does not. That is why it must be a token that can
+   only upload, for this service only.
+3. Deploy. The build log says `source-maps: uploaded the source maps, and deleted them`.
+   If it says `no SENTRY_DSN` instead, the build did not get the DSN and nothing was uploaded, although
+   the running service still reports.
+
+If the build fails on the token or the upload, Railway keeps the previous deployment running. Fix the
+token and redeploy.
+
+**The check on staging.** No trigger ships in the service. A second copy of the shipped server is
+started inside the staging container, with a database address where nothing listens, and asked for a
+shared conversation. The public service is not touched. In the Railway shell of
+staging `backend`, in `/repo/apps/api`:
+
+```sh
+DATABASE_URL=postgresql://x:x@127.0.0.1:1/x node_modules/.bin/next start -H 127.0.0.1 -p 3999 & sleep 8
+node -e "fetch('http://127.0.0.1:3999/api/v2/share/[id]').then(r => console.log(r.status))"
+sleep 5; kill $!
+```
+
+It prints `500`. In `ansari-api`, within a minute or so: one event with environment `staging`, tagged
+`server-error: GET /api/v2/share/[id]`, whose stack names `lib/db/shares.ts` and
+the route's `route.ts` with their lines, rather than only `route.js` and `chunks/….js`.
+
+**Rollback:** redeploy the previous commit. To deploy with no upload, unset `SENTRY_DSN` too; the API
+then reports nothing.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the
@@ -859,6 +898,22 @@ it goes green only when the publish finishes, and fails if the publish fails.
 pick `platform` and `channel` (development | preview | production). The
 channel also names the EAS environment and the GitHub Environment.
 
+- **Production needs both addresses in the EAS environment `production`** (#529):
+  `EXPO_PUBLIC_API_URL=https://api.askansari.ai` and
+  `EXPO_PUBLIC_AUTH_URL=https://auth.askansari.ai`, exactly. Without them a `production` or
+  `production-internal` build, or an update to the `production` channel, fails on EAS
+  (`apps/frontend/scripts/check-phone-env.mjs`). The **EAS Build** dispatcher is green by then, so
+  read the EAS run. An `eas update` typed by hand skips the check: publish through the workflow.
+  - **Set both as plain text variables in EAS, not secret ones.** Expo does not make secret
+    variables available to the update process
+    ([Expo's documentation](https://docs.expo.dev/eas/environment-variables/usage/)).
+  - **Confirm that the check ran**, on the first `production-internal` build and on the first
+    `production` update after #529 merges: find this line in the EAS log (for an update, in the job
+    "Check the API and auth addresses"):
+    `check-phone-env: ok for the channel "production"`. A log without it means the check did not
+    run: do not submit that build, and do not rely on that update.
+  - **A build made before #529 merged gets no updates published after it** (the fingerprint, below).
+    Make the first builds from a commit that contains it.
 - **Build numbers are managed by EAS.** `eas.json` sets
   `appVersionSource: remote`, so the iOS build number and Android version code
   live on EAS, not in `app.json`. Only `production` auto-increments them.
@@ -867,7 +922,8 @@ channel also names the EAS environment and the GitHub Environment.
   matches the commit it was published from. After any native change (a
   dependency with native code, a config plugin, `app.json` native fields), ship
   a new build first; an update alone reaches no one. The fingerprint contract
-  is tracked in #267. An Expo SDK upgrade is always such a change: SDK 57 → 58
+  is tracked in #267. The `scripts` in `apps/frontend/package.json` count too
+  (#529 added one). An Expo SDK upgrade is always such a change: SDK 57 → 58
   changed both the iOS and the Android fingerprint (#428), so an update built
   on the new SDK never reaches a binary built on the old one.
 - **Raising the required build.** `apps/api`'s `IOS_MINIMUM_BUILD_VERSION` and

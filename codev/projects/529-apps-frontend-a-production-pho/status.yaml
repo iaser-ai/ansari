@@ -1,0 +1,27 @@
+id: '529'
+title: apps-frontend-a-production-pho
+protocol: air
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-25T07:33:37.139Z'
+    reviewers: >-
+      0 of 3 reviewers ran; gemini skipped: no review on file; codex skipped: no review on file; claude skipped: no
+      review on file
+    pr: 564
+    approved_at: '2026-12-26T01:57:53.521Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-25T07:23:01.502Z'
+updated_at: '2026-12-26T01:58:03.240Z'
+phase_since: '2026-12-26T01:58:03.240Z'
+pr_history:
+  - phase: pr
+    pr_number: 564
+    branch: builder/air-529
+    created_at: '2026-12-25T07:33:36.258Z'
+pr_ready_for_human: false
