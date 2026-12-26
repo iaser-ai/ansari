@@ -1,7 +1,7 @@
 id: bugfix-576
 title: apps-frontend-the-first-line-o
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-26T10:17:22.083Z'
-updated_at: '2026-12-26T10:17:22.133Z'
-phase_since: '2026-12-26T10:17:22.133Z'
+updated_at: '2026-12-26T10:25:10.611Z'
+phase_since: '2026-12-26T10:25:10.611Z'
