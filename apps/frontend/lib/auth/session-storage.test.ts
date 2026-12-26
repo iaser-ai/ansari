@@ -548,6 +548,23 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toEqual({ ...Y, accessToken: null });
   });
 
+  it('somebody who signed in before older tokens land stays signed in here, and a restart signs them out', async () => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const late = hold('set', ACCESS, SESSION);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    late.ignoreNew();
+    await signIn(Y);
+    late.release();
+    await pass(0);
+    expect(held).toEqual(Y);
+    // A refresh is used here, and does not mend what is stored.
+    held = sessionOf('y', 2);
+    await storage.renew(held);
+    expect(await afterRestart('ios')).toBeNull();
+  });
+
   it.each([
     ['somebody signed in since', async () => void (await signIn(Y))],
     ['somebody signed in and out since', async () => (await signIn(Y), (held = null), storage.end(Y, 'out'))],

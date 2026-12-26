@@ -97,7 +97,8 @@ All of them carry the token read when they began, and a retry goes only to the s
 ## What is not covered
 
 - **On a phone, a write that lands after its step was given up** (15 seconds) is not repaired. What a restart then opens with, each held by a test in `session-storage.test.ts`:
-  - *A renewed JWT of one account, after another signed in:* signed out. If only the JWT lands, the account that signed in stays and has a new one minted.
+  - **Somebody whose own sign-in worked can be signed out by it.** When a write of the account before lands over theirs, they stay signed in while the app runs, and find themselves signed out once it was closed and opened again. A refresh in between does not mend it. It takes a phone whose storage stalled for over 15 seconds and then answered, with a sign-in in between; it has not been seen on a device. Their session is left alive at `apps/auth` with no device holding it, until it expires, 30 days at most. A log-out before the app is closed still ends it.
+  - *A renewed JWT of one account, after another signed in:* signed out, as above. If only the JWT lands, the account that signed in stays and has a new one minted.
   - *A renewed JWT, after its account or the next one was logged out:* signed out.
   - *Half a save or a clear, after somebody signed in:* signed out.
   - *The tokens of a sign-in that was given up, with nothing saved since:* that sign-in, though the person was told it failed. Its session is ended at `apps/auth`, so it lasts until the next refresh, 15 minutes at most; if that request never arrived, until the session expires. A guest's is not ended there: it is the device's own guest.

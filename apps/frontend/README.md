@@ -234,7 +234,8 @@ only file that reads or writes the stored session. It does so one step at a time
 gives a step up after 15 seconds, and looks first at whose session is stored: only
 a person's own sign-in replaces somebody else's. A step
 that was given up begins no further write. One that a phone had begun may still
-land late, and nothing repairs storage then: a restart opens signed out, or as the
+land late, and nothing repairs storage then: a restart opens signed out,
+also for somebody who signed in meanwhile, or as the
 sign-in that was given up, whose session is ended at `apps/auth`, and never as
 the account before. The tabs of a browser share a
 lock for that, and a session ended in one tab signs out the others that hold it

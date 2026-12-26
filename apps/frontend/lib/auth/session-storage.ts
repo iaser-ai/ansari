@@ -23,8 +23,9 @@ import {
  * - A step is given up after 15 seconds and the queue goes on: a phone's secure
  *   storage may never answer. It begins no write after that. One it had begun
  *   cannot be called back, and nothing repairs storage if it lands late. The
- *   record's check then reads the mixture as no session, so a restart opens signed
- *   out; a sign-in given up on with its tokens on their way may open there, until
+ *   record's check then reads the mixture as no session: somebody who signed in
+ *   meanwhile, and stays signed in while the app runs, is signed out by a restart,
+ *   and their session is left at apps/auth until it expires. A sign-in given up on with its tokens on their way may open there, until
  *   its next refresh, since its session is ended at apps/auth.
  * - Between the tabs of a browser a step holds a lock; steps that only read share
  *   it. Without one (Safari before 15.4, a plain-http page, or a lock that does
