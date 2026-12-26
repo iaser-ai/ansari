@@ -808,7 +808,10 @@ EAS environments. **The owner's steps about the old name, in this order:**
    the web service**, which reads the same name on its own host.
 
 The upload token (`SENTRY_AUTH_TOKEN` on EAS) is an organization token that can only upload. One token
-serves all three environments.
+serves all three environments. A release build with the DSN uploads its source maps, symbols and Android's
+mapping file, and **fails** without the token or when Sentry refuses it. The update job uploads its source
+maps, and fails the same way, but the update is then already published: run it again. The Sentry project is
+`ansari-app`, unless `SENTRY_ORG`, `SENTRY_PROJECT` or `SENTRY_URL` say otherwise.
 
 ## The API source maps release (#469)
 

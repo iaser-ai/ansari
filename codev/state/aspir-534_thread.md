@@ -86,3 +86,18 @@ PR #552 merged, `develop` taken in.
 - Swift ends the app when it reads a value of another type than the property's, and the SDK fills its objects from a record on disk without checking. So every value is read untyped; eight damaged events are among the checks.
 - The version rule asks both the app version and the release. Each SDK gives a waiting record what it lacks from the running app, so one of them alone could be the new app's.
 - Both apps compile in release. On an iOS Simulator a real `SIGSEGV` arrived after the relaunch, once, as one `event` item, with 47 threads, and without a path, a device model or the app's hash. Android has not been run: phase 6, with the other crash kinds and the markers.
+
+## Phase 5: the uploads (2026-12-26)
+
+PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
+
+- With a DSN, a release build uploads its source map, the iOS symbols, and Android's mapping file and native symbols. Native source files are not sent. The update job uploads its source maps. `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` name another project for a self-hoster.
+- The SDK's iOS symbol step prints a refused upload and then ends as if it had worked. It is wrapped: it succeeds only when the SDK's step says that it uploaded, or that this build has nothing to upload. `sentry-cli` also reports success when it finds no symbols at all; the wrapper fails that too.
+- The SDK's config plugin only warns when it cannot add a step. Ours is listed before it, so that its changes run after the SDK's, and it fails the prebuild when a step is missing. In the other order the prebuild fails, and a test holds that.
+- `scripts/check-phone-uploads.mjs` makes real builds in a throwaway copy, against a stand-in server that can refuse one kind of upload alone, with a made-up token.
+- A trap in that server: it answered that a second source map was complete because the first one had been sent. The check of the update's two bundles found it. It now answers by the chunks it holds.
+- An Android build ran out of class memory in a Gradle process that had already built another copy of the app. A fresh process with the project's own limit was enough; the check gives its own process more.
+- `tests/eas-token.test.ts` holds that the EAS workflows, and the GitHub workflows that start them, begin by hand only. It reads files outside the package, so `apps/frontend/turbo.json` lists them: an edit to one moved the task's hash (`ca912bca4275bdd6` to `f68da4859e6e91e1`), and it came back when restored.
+- Result of the check, all cases passing: 20 for iOS, 16 for Android, 4 for the update. Each upload step fails its build when it is refused and when there is no token; the ids of the uploaded files are those in the built apps; neither app nor generated project holds the token or a source map, and the same search finds both when planted. iOS and the update were run in one go; Android was run again alone after a correction of the check. With all three side by side it takes about nine minutes.
+- What the check itself had wrong at first: an empty token is not a missing one, and the stand-in took it; an APK has names that differ only in case, so it cannot be unpacked on a Mac; Gradle does not send a mapping file again that it has sent before, so a refusal went unseen until the step was made to run again. On EAS every build starts clean.
+- Not shown here: that Expo's update job can read a secret variable. That needs the EAS account, and is the first `preview` update (P9).

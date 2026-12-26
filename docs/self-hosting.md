@@ -218,13 +218,19 @@ deleted from the image after the upload, with or without a DSN. In Sentry, turn 
 Storing of IP Addresses* for the project: the app asks Sentry not to infer one, but any server
 sees the address that connects to it.
 
-The iOS and Android apps (#534) read these when the app is built, and both are part of the
-app's fingerprint: an update reaches only builds made with the same two values.
+The iOS and Android apps (#534) read these when the app is built, and the first two are part
+of the app's fingerprint: an update reaches only builds made with the same values.
 
 | Variable | Notes |
 |----------|-------|
 | `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | Turns reporting on in the apps. A DSN; public, it ships in the app. Without it nothing is started or uploaded |
 | `EXPO_PUBLIC_ENVIRONMENT` | Required with it: `development`, `staging` or `production`. A missing or other value, or a malformed DSN, fails the build |
+| `SENTRY_AUTH_TOKEN` | Required with it for a release build and for an update, and a secret: uploads the source maps, the symbols and Android's mapping file. Without it, or when Sentry refuses it, the build or the update job fails. A development build uploads nothing. Use an organization token that can only upload |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (in `plugins/crash-reporting/config.js`), and your upload is refused. They are part of the fingerprint too |
+
+Set all of them in the same EAS environment. The update workflow (`.eas/workflows/update.yml`) always
+uploads its source maps. If you publish updates without crash reporting, remove its line
+`upload_sentry_sourcemaps: true`, or the job fails after the update is published.
 
 ### Provisioning admins
 

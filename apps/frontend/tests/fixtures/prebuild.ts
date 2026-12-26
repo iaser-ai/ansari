@@ -18,6 +18,9 @@ export const BLANK_ENV = {
   EXPO_PUBLIC_APPLE_SIGN_IN: '',
   EXPO_PUBLIC_SENTRY_DSN_NATIVE: '',
   EXPO_PUBLIC_ENVIRONMENT: '',
+  SENTRY_ORG: '',
+  SENTRY_PROJECT: '',
+  SENTRY_URL: '',
 };
 
 /** A throwaway project with this one's config and packages. */

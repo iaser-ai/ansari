@@ -37,10 +37,14 @@ const ALLOWED: Record<string, string[]> = {
     'process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
     'process.env.EXPO_PUBLIC_APPLE_SIGN_IN',
   ],
-  // The native build too (#534): whether native crashes are reported, and under which label.
+  // The native build too (#534): whether native crashes are reported and under which label, and the Sentry
+  // project that takes the source maps and symbols.
   'plugins/crash-reporting/config.js': [
     'process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE',
     'process.env.EXPO_PUBLIC_ENVIRONMENT',
+    'process.env.SENTRY_ORG',
+    'process.env.SENTRY_PROJECT',
+    'process.env.SENTRY_URL',
   ],
   // The error screen shows the error's details in a development build only.
   'components/ErrorFallback.tsx': ['__DEV__'],
@@ -125,7 +129,7 @@ describe('no test switch in the shipped app', () => {
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
     expect(files.map((path) => relative(ROOT, path))).toContain('plugins/with-crash-reporting.js');
-    expect(allowed).toBe(2 + 4 + 2 + 2 + 2 + 1 + 4 + 3);
+    expect(allowed).toBe(2 + 4 + 2 + 5 + 2 + 1 + 4 + 3);
   });
 });
 

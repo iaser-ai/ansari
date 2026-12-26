@@ -1,10 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { ANDROID_START, fill, insertLine, IOS_START } from '../plugins/with-crash-reporting';
+import { ANDROID_START, failingSymbolStep, fill, insertLine, IOS_START, requireOnce } from '../plugins/with-crash-reporting';
 import { BLANK_ENV, copyProject, prebuild } from './fixtures/prebuild';
 
 /**
@@ -20,6 +21,8 @@ const { createFingerprintAsync } = expoRequire('@expo/fingerprint') as {
 };
 
 const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42';
+/** Made up. It is set for the generated projects, so that one that holds it is found. */
+const TOKEN = 'made-up-upload-token';
 const ENV = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
 const PLATFORMS = ['ios', 'android'] as const;
 type Platform = (typeof PLATFORMS)[number];
@@ -65,7 +68,7 @@ describe('the generated projects', () => {
       copies.map(async ({ platform, on, off }) => {
         const read = ({ project }: { project: string }) => textFiles(join(project, platform));
         const without = prebuild(off.project, platform);
-        await prebuild(on.project, platform, ENV);
+        await prebuild(on.project, platform, { ...ENV, SENTRY_AUTH_TOKEN: TOKEN });
         const once = read(on);
         await prebuild(on.project, platform, ENV, { again: true });
         await without;
@@ -131,6 +134,40 @@ describe('the generated projects', () => {
     expect(Object.values(generated[platform].on).some((source) => source.includes(step))).toBe(true);
   });
 
+  /** The shell steps of the Xcode project, as they are run. The file may hold a line break or a tab as it is. */
+  const xcodeSteps = (files: Record<string, string>) =>
+    [...files['Ansari.xcodeproj/project.pbxproj'].matchAll(/shellScript = ("(?:[^"\\]|\\[^])*");/g)].map(
+      ([, text]) => JSON.parse(text.replaceAll('\n', '\\n').replaceAll('\t', '\\t')) as string,
+    );
+
+  it('iOS: the source map is uploaded, and the symbol step is the one that can fail, once', () => {
+    const steps = xcodeSteps(generated.ios.on);
+    expect(steps.filter((step) => step.includes('/scripts/sentry-xcode.sh'))).toHaveLength(1);
+    const symbols = steps.filter((step) => step.includes('sentry-xcode-debug-files.sh'));
+    expect(symbols).toHaveLength(1);
+    const own = symbols[0].split('\n').filter((line) => line.includes('sentry-xcode-debug-files.sh'));
+    expect(symbols[0]).toBe(failingSymbolStep(own[0]));
+    expect(xcodeSteps(generated.ios.off).join()).not.toMatch(/sentry/i);
+  });
+
+  it('Android: the source map, the mapping file and the native symbols are uploaded, without native sources', () => {
+    const gradle = generated.android.on['app/build.gradle'];
+    expect(gradle.match(/sentry\.gradle\.kts/g)).toHaveLength(1);
+    expect(gradle.match(/\n {2}sentry \{[\s\S]*?\n {2}\}/g)?.map((block) => block.replace(/\s+/g, ' ').trim())).toEqual([
+      'sentry { autoUploadProguardMapping = shouldSentryAutoUpload() includeProguardMapping = true dexguardEnabled = false ' +
+        'uploadNativeSymbols = shouldSentryAutoUpload() autoUploadNativeSymbols = shouldSentryAutoUpload() includeNativeSources = false ' +
+        'includeSourceContext = false tracingInstrumentation { enabled = false } autoInstallation { enabled = false } }',
+    ]);
+  });
+
+  it.each(PLATFORMS)('%s: the uploads go to the project of the config, and no token is in a file', (platform) => {
+    expect(generated[platform].on['sentry.properties']).toBe(
+      'defaults.url=https://sentry.io/\ndefaults.org=ansari-project-llc\ndefaults.project=ansari-app\n# Using SENTRY_AUTH_TOKEN environment variable',
+    );
+    const holding = Object.entries(generated[platform].on).filter(([, source]) => source.includes(TOKEN));
+    expect(holding.map(([file]) => file)).toEqual([]);
+  });
+
   it('plain HTTP is not allowed beyond what the template has (P15)', () => {
     const plist = (files: Record<string, string>) =>
       /<key>NSAppTransportSecurity<\/key>\s*<dict>[\s\S]*?<\/dict>/.exec(files['Ansari/Info.plist'])?.[0];
@@ -193,6 +230,29 @@ describe('a start that cannot be put in place', () => {
     expect(() => fill('__DSN__ __DSN__', { DSN: 'x' })).toThrow(/2 times, not once/);
   });
 
+  it('an upload step that the SDK did not add, or added twice, fails', () => {
+    expect(() => requireOnce('a step b', 'step', 'it')).not.toThrow();
+    expect(() => requireOnce('a b', 'step', 'it')).toThrow(/"step" is in it 0 times, not once/);
+    expect(() => requireOnce('step step', 'step', 'it')).toThrow(/2 times/);
+  });
+
+  it.each([
+    ['ios', /0 times, not once\. Its uploads are not in place/],
+    ['android', /0 times, not once\. Its uploads are not in place/],
+  ] as const)("%s: our plugin after the SDK's, whose changes then come too late, fails the prebuild", async (platform, error) => {
+    const { project, remove } = copyProject();
+    try {
+      const config = join(project, 'plugins', 'crash-reporting', 'config.js');
+      const source = readFileSync(config, 'utf8');
+      const reversed = source.replace(/( {2}return \[\n[\s\S]*\n {2}\]);/, '$1.reverse();');
+      expect(reversed).not.toBe(source);
+      writeFileSync(config, reversed);
+      await expect(prebuild(project, platform, ENV)).rejects.toThrow(error);
+    } finally {
+      remove();
+    }
+  }, 180_000);
+
   it('a changed template fails the prebuild itself, not only a warning', async () => {
     const { project, remove } = copyProject();
     try {
@@ -207,6 +267,47 @@ describe('a start that cannot be put in place', () => {
   }, 180_000);
 });
 
+describe('the iOS symbol step', () => {
+  /** Runs our step around a stand-in for the SDK's, as Xcode does. */
+  const run = (sdk: string) => {
+    const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', failingSymbolStep(sdk)], { encoding: 'utf8' });
+    return { failed: status !== 0, output: stdout + stderr };
+  };
+
+  it.each([
+    ['an upload', "echo 'output: sentry-cli - > Found 61 debug information files'"],
+    ['an upload of ten files', "echo 'output: sentry-cli - > Found 10 debug information files'"],
+    ['a development build', "echo 'Skipping debug files upload for *Debug* configuration'"],
+    ['uploads turned off', "echo 'SENTRY_DISABLE_AUTO_UPLOAD=true, skipping debug files upload'"],
+  ])('%s succeeds', (_label, sdk) => {
+    expect(run(sdk).failed).toBe(false);
+  });
+
+  it.each([
+    ['a refused upload, which the SDK ends with success', "echo 'error: sentry-cli - error: API request failed'"],
+    ['a refusal that the SDK was told to allow', "echo 'warning: sentry-cli - Debug files upload failed'"],
+    ['no symbols, which sentry-cli takes for success', "echo 'output: sentry-cli - > Found 0 debug information files'"],
+    ['a step that fails', 'echo before; exit 3'],
+    ['a step that says nothing', ':'],
+    ['only the trace of the line that would say so', "echo \"+ echo 'Skipping debug files upload for *Debug* configuration'\""],
+  ])('%s fails, and its output is shown', (_label, sdk) => {
+    const { failed, output } = run(sdk);
+    expect(failed).toBe(true);
+    if (sdk !== ':') expect(output).toMatch(/sentry-cli|before|Skipping/);
+  });
+
+  it("the SDK's step still says what ours looks for", () => {
+    const step = readFileSync(join(ROOT, 'node_modules/@sentry/react-native/scripts/sentry-xcode-debug-files.sh'), 'utf8');
+    for (const line of [
+      `awk '{print "output: sentry-cli - " $0}'`,
+      'echo "Skipping debug files upload for *Debug* configuration"',
+      'echo "SENTRY_DISABLE_AUTO_UPLOAD=true, skipping debug files upload"',
+    ]) {
+      expect(step).toContain(line);
+    }
+  });
+});
+
 describe('the values', () => {
   const plugins = (env: Record<string, string>) => {
     for (const [name, value] of Object.entries({ ...BLANK_ENV, ...env })) vi.stubEnv(name, value);
@@ -219,9 +320,33 @@ describe('the values', () => {
     const found = plugins({ EXPO_PUBLIC_SENTRY_DSN_NATIVE: ` ${DSN}\n`, EXPO_PUBLIC_ENVIRONMENT: ' production ' });
     expect(found).toEqual([
       ['./plugins/with-crash-reporting', { dsn: DSN, environment: 'production', sources: expect.stringMatching(/^[0-9a-f]{64}$/) }],
-      ['@sentry/react-native/expo', { organization: 'ansari-project-llc', project: 'ansari-app' }],
+      [
+        '@sentry/react-native/expo',
+        {
+          organization: 'ansari-project-llc',
+          project: 'ansari-app',
+          url: 'https://sentry.io/',
+          experimental_android: { enableAndroidGradlePlugin: true, includeNativeSources: false },
+        },
+      ],
     ]);
     expect(plugins({ EXPO_PUBLIC_SENTRY_DSN_NATIVE: '  ', EXPO_PUBLIC_ENVIRONMENT: 'nonsense' })).toEqual([]);
+  });
+
+  it("a self-hoster's own Sentry project takes the uploads; a blank value is none", () => {
+    const own = { SENTRY_ORG: ' own-org ', SENTRY_PROJECT: 'own-app', SENTRY_URL: 'https://sentry.example.com/' };
+    expect(plugins({ ...ENV, ...own })[1][1]).toMatchObject({ organization: 'own-org', project: 'own-app', url: 'https://sentry.example.com/' });
+    expect(plugins({ ...ENV, SENTRY_ORG: ' ', SENTRY_PROJECT: '', SENTRY_URL: ' ' })[1][1]).toMatchObject({
+      organization: 'ansari-project-llc',
+      project: 'ansari-app',
+      url: 'https://sentry.io/',
+    });
+  });
+
+  it('the upload token is in no part of the config', () => {
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'a-made-up-token');
+    expect(plugins(ENV)).toHaveLength(2);
+    expect(JSON.stringify(getConfig(ROOT, { skipSDKVersionRequirement: true }))).not.toContain('a-made-up-token');
   });
 
   it("the old app's DSN is not read", () => {
