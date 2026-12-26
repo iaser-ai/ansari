@@ -49,6 +49,9 @@
     // transforms. A doc test that starts naming a path outside this list needs
     // that path added here: the existence checks follow the documents' text.
     //
+    // apps/frontend/tests/fixtures/sentry-server.mjs, the stand-in for Sentry's
+    // upload API, is run by source-maps.test.ts (#469).
+    //
     // NOT here, on purpose (issue #458): any glob that takes in every app, a whole
     // package tree or the whole repository. The scans that read those (scan 6,
     // RAILWAY_* names in every app and package; scan 7, the removed leaderboard
@@ -87,6 +90,7 @@
         "$TURBO_ROOT$/apps/auth/.env.example",
         "$TURBO_ROOT$/apps/frontend/.env.local.example",
         "$TURBO_ROOT$/apps/frontend/app.config.ts",
+        "$TURBO_ROOT$/apps/frontend/tests/fixtures/sentry-server.mjs",
         "$TURBO_ROOT$/apps/frontend/lib/auth/providers/config.ts",
         "$TURBO_ROOT$/apps/auth/Dockerfile",
         "$TURBO_ROOT$/apps/auth/tsconfig.json",
@@ -137,6 +141,7 @@
         "$TURBO_ROOT$/apps/auth/.env.example",
         "$TURBO_ROOT$/apps/frontend/.env.local.example",
         "$TURBO_ROOT$/apps/frontend/app.config.ts",
+        "$TURBO_ROOT$/apps/frontend/tests/fixtures/sentry-server.mjs",
         "$TURBO_ROOT$/apps/frontend/lib/auth/providers/config.ts",
         "$TURBO_ROOT$/apps/auth/Dockerfile",
         "$TURBO_ROOT$/apps/auth/tsconfig.json",
