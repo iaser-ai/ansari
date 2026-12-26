@@ -4,11 +4,11 @@ Closes #263. Spec: `codev/specs/263-apps-frontend-end-to-end-tests.md`. Plan: `c
 
 ## Summary
 
-One command exports the web app, serves it with a mock API and auth service on the same machine, and uses it in Chromium and WebKit as a reader would. It was built in four phases: 32 tests, of which 11 walk the flows, 14 run a flow against a deliberate fault, and 7 test the harness itself. No app source file changed. The suite found one bug in the app, #583, which is filed and not fixed here.
+One command exports the web app, serves it with a mock API and auth service on the same machine, and uses it in Chromium and WebKit as a reader would. It was built in four phases: 32 tests, of which 11 walk the flows, 14 run a flow against a deliberate fault, and 7 test the harness itself. No app source file changed. The suite found two bugs in the app: #583, which is filed and not fixed here, and #568, which was already known and has a fix of its own in PR #578.
 
 ## Spec Compliance
 
-- [x] **One command passes from a cold checkout** (Phase 4). Locally, from a cold turbo cache, in 1 min 49 s. **The CI half is shown by the pull request's own run**, the first on Linux; its result and time are in the PR.
+- [ ] **One command passes from a cold checkout** (Phase 4). Locally it does, from a cold turbo cache, in 1 min 49 s. **In CI not yet**: the first Linux run had 30 passes and 2 failures, both from #568, and waits for its fix (PR #578). The PR carries the later runs.
 - [x] **Every flow passes in its project** (Phases 1 to 3): `open`, `ask`, `past-thread`, `sign-in-sheet`, `session` and `reading-pages` on the desktop, `phone` in WebKit.
 - [x] **Every row of the fault table is a test that passes only on the assertion it names** (Phases 1 to 3). 14 faults, 14 tests, through `App.stopsAt`.
 - [x] **No token, or another account's, gets no data; the question after a log-out comes from the first guest** (Phases 1 and 2): `harness.spec.ts`, `session.spec.ts`.
@@ -86,11 +86,12 @@ No consultation: this protocol runs none per plan phase.
 
 - **The app reaches the "keyboard open" height in two ways**: at the touch, and later by following the viewport. A check of the final height passes with the first one broken. The test reads the height in the first frame.
 - **pnpm rewrote unrelated lockfile entries** for one devDependency. Resolved by hand, as above.
+- **The first Linux run failed twice, on a bug in the app.** Two WebKit tests stopped at signing in, with one field empty. A sheet moved the focus to its first control two frames after it opened, even from a field already in use, and on a slower machine that fell between a field's focus and its text. This is #568. 20 clean runs on a Mac had not shown it. The tests were not changed to avoid it: PR #578 changes the app.
 - **A new pull-request check has to be named in three places**, which the docs test enforces. The spec had ruled one of them out, and the plan review caught it.
 
 ### What Would Be Done Differently
 
-Open a draft pull request with only the workflow and the first flow, to see Linux early. The first Linux run now comes at the end.
+Open a draft pull request with only the workflow and the first flow, to see Linux early. The first Linux run came at the end, and it was the one that found #568.
 
 ### Methodology Improvements
 
@@ -123,6 +124,9 @@ A new section in `lessons-learned.md`, "End-to-end tests of the web app (issue #
 - Routed: cold — build — [From 263] A shell prefix can set a variable for a build but not remove one.
   - Applies when: a tool inlines the environment at build time; does not apply when: values are read at run time
   - Came from: something that went right
+- Routed: cold — testing — [From 263] Text lost while a test types can be the app taking the focus.
+  - Applies when: a filled field turns up empty on a slower machine; does not apply when: the text arrives and is changed later
+  - Came from: something that went wrong
 
 ## Flaky Tests
 
@@ -130,6 +134,7 @@ No flaky tests encountered. `apps/auth`'s body-size test fails on macOS every ti
 
 ## Follow-up Items
 
+- PR #578 (#568) merges first; this branch then takes `develop`, and its CI job runs several times on Linux.
 - #583: a guest who logs in while their own question is open. When it is fixed, remove the step around it in `e2e/flows/session.ts`.
 - Maestro flows on iOS and Android, once there are development builds. #263 already names it as a separate issue.
 - Whether the check should become required, once it has a record. The owner's decision; it would need the path filters removed.
