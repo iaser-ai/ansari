@@ -96,6 +96,8 @@ interface SessionParts {
     mayApply: GuestCheck,
     options?: { standsFor?: string },
   ) => Promise<StoredSession | null>;
+  /** Ends a session at apps/auth, without anybody waiting for it. */
+  endOnServer: (sessionToken: string) => void;
   /** The device's storage. A guest's credentials are saved and forgotten through it. */
   storage: Pick<SessionStorage, 'saveGuest' | 'forgetGuest'>;
 }
@@ -108,6 +110,7 @@ export function useGuestSession({
   attempts,
   sessionRef,
   startSession,
+  endOnServer,
   storage,
 }: SessionParts) {
   const [resuming, setResuming] = useState(false);
@@ -141,20 +144,37 @@ export function useGuestSession({
   // device has a guest saved, and used by every retry. So a lost answer, a late
   // one or a failed save never makes a second account.
   const newGuest = useRef<RegisterInput | null>(null);
-  const signUpInFlight = useRef<Promise<AuthSession> | null>(null);
+  const signUpInFlight = useRef<Promise<AuthSession | null> | null>(null);
 
+  // Null when the device kept another tab's guest (#567): this one's credentials
+  // are stored nowhere, so its session is ended and never used.
   const keepNewGuest = useCallback(
-    async (creds: RegisterInput) => {
-      await storage.saveGuest({ email: creds.email, password: creds.password });
+    async (creds: RegisterInput, auth: AuthSession): Promise<AuthSession | null> => {
+      const kept = await storage.saveGuest({ email: creds.email, password: creds.password });
       if (newGuest.current === creds) newGuest.current = null;
+      if (kept.email === creds.email) return auth;
+      endOnServer(auth.sessionToken);
+      return null;
     },
-    [storage],
+    [endOnServer, storage],
+  );
+
+  /** Starts the session of a new guest, or of the stored one if the new one lost. */
+  const startNewGuest = useCallback(
+    async (auth: AuthSession | null, mayApply: GuestCheck): Promise<StoredSession | null> => {
+      if (auth) return startSession(auth, true, mayApply);
+      const stored = await signInToStoredGuest(mayApply);
+      // Refused, and forgotten by now: the next tap makes a new guest.
+      if (stored === 'none') throw noAnswerError('sign-in');
+      return stored;
+    },
+    [signInToStoredGuest, startSession],
   );
 
   // The sign-up outlives the tap that sent it. When it answers, however late,
   // the credentials are saved BEFORE the `/token` exchange, and that is all it
   // does by itself.
-  const signUpGuest = useCallback((): Promise<AuthSession> => {
+  const signUpGuest = useCallback((): Promise<AuthSession | null> => {
     const creds = (newGuest.current ??= generateGuestCredentials());
     signUpInFlight.current = within(SIGN_UP_LIFE_MS, 'sign-up', async () => {
       let auth: AuthSession | null;
@@ -170,8 +190,7 @@ export function useGuestSession({
           throw noAnswerError('sign-up');
         }
       }
-      await keepNewGuest(creds);
-      return auth;
+      return keepNewGuest(creds, auth);
     }).finally(() => {
       signUpInFlight.current = null;
     });
@@ -193,26 +212,23 @@ export function useGuestSession({
       if (stored !== 'none') return stored;
 
       if (signUpInFlight.current) {
-        return startSession(await signUpInFlight.current, true, mayApply);
+        return startNewGuest(await signUpInFlight.current, mayApply);
       }
       const creds = newGuest.current;
       if (creds) {
         const auth = await signInToGuest(creds);
-        if (auth) {
-          await keepNewGuest(creds);
-          return startSession(auth, true, mayApply);
-        }
+        if (auth) return startNewGuest(await keepNewGuest(creds, auth), mayApply);
         // Another tab may have saved a guest during that request.
         const saved = await signInToStoredGuest(mayApply);
         if (saved !== 'none') return saved;
       }
       if (!mayApply()) return null;
-      return startSession(await signUpGuest(), true, mayApply);
+      return startNewGuest(await signUpGuest(), mayApply);
     }).finally(() => {
       guestInFlight.current = null;
     });
     return guestInFlight.current;
-  }, [guestCheck, keepNewGuest, signInToStoredGuest, signUpGuest, startSession]);
+  }, [guestCheck, keepNewGuest, signInToStoredGuest, signUpGuest, startNewGuest]);
 
   // `died` is the guest session this resume stands in for, if any. The new
   // token must then belong to the same account: a real account that is named as
