@@ -17,7 +17,7 @@ describe('stripUnbackedCitations', () => {
     ['no colon', 'Citations'],
     ['uppercase', 'CITATIONS:'],
   ])('cuts a trailing %s heading and everything after it', (_, heading) => {
-    const content = `${PROSE}\n\n${heading}\n1. Qur'an 20:14\n2. Bukhari 528\n`;
+    const content = `${PROSE}\n\n${heading}\n[1] Qur'an 20:14\n[2] Bukhari 528\n`;
     expect(stripUnbackedCitations(content)).toBe(PROSE);
   });
 
@@ -43,7 +43,7 @@ describe('stripUnbackedCitations', () => {
     ['Citations', 'References'],
   ])('keeps real content under an earlier "%s" heading, cutting at the last (%s)', (first, last) => {
     const body = `${PROSE}\n\n## ${first}\nThe jurists cite the Qur'an first.\n\n## Practice\nPray on time.`;
-    expect(stripUnbackedCitations(`${body}\n\n**${last}:**\n1. Qur'an 20:14\n`)).toBe(body);
+    expect(stripUnbackedCitations(`${body}\n\n**${last}:**\n[1] Qur'an 20:14\n`)).toBe(body);
   });
 
   it.each([
@@ -61,7 +61,7 @@ describe('stripUnbackedCitations', () => {
     const pad = ' '.repeat(2000);
     const body = `${pad}Sources${pad}\nReal content.\n${pad}Sources${pad}x${pad}.`;
     const started = performance.now();
-    expect(stripUnbackedCitations(`${body}\n\nReferences:\n1. Qur'an 20:14`)).toBe(body);
+    expect(stripUnbackedCitations(`${body}\n\nReferences:\n[1] Qur'an 20:14`)).toBe(body);
     expect(stripStreamingCitations(body)).toBe(body);
     // No whole heading here, so the unfinished-heading pattern sees the padding too.
     const unfinished = `Prose.\n${pad}**${pad}Sourc${pad}`;
@@ -179,6 +179,8 @@ const CONTENT_SECTIONS: [string, string][] = [
   ['numbered content, then a later section', '## Sources\n1. The Qur\'an\n2. The Sunnah\n\n## Rulings\nPrayer is due.'],
   ['numbered content, then a section with no blank line', '## Sources\n1. The Qur\'an\n2. The Sunnah\n**Rulings**\nPrayer is due.'],
   ['numbered content, then prose', 'Sources:\n1. The Qur\'an\n2. The Sunnah\n\nThe jurists add consensus and analogy.'],
+  ['numbered content that ends the answer', '## Sources\n1. The Qur\'an\n2) The Sunnah'],
+  ['another heading', '## Sources\n### The Qur\'an\nThe word of Allah.'],
   ['prose that opens with a number', '## Sources\n4 are agreed upon by the jurists.'],
 ];
 
@@ -187,13 +189,28 @@ const SOURCE_LISTS: [string, string][] = [
   ['[N] with indented texts', "[1] Quran 2:153\n    Arabic: …\n    English: O you who believe.\n[2] Sahih Bukhari, Hadith 1302\n    Arabic: …"],
   ['blank lines around and between', "\n[1] Quran 2:286\n    English: Allah does not require.\n\n[2] Tafsir Encyclopedia, Volume 4, Page 731\n\n    Arabic: …\n"],
   ['texts not indented', "[1] Quran 2:153\nArabic: …\nEnglish: O you who believe.\n\n**Arabic:** …\n\n[2] Quran 20:14"],
-  ['N. and N)', "1. Quran 2:153\n2) Quran 20:14"],
   ['bulleted or bold numbers', "- [1] Quran 2:153\n**[2]** Quran 20:14"],
   ['a title wrapped onto the next line', "[1] Sahih Bukhari, Book of Funerals,\nHadith 1302"],
-  ['nothing yet', ''],
+  ['a closing sentence after it', "[1] Quran 2:153\n    English: O you who believe.\n\nAnd Allah knows best."],
+  ['nothing under the heading', ''],
 ];
 
 describe('a section titled like a source list is cut only when it is one', () => {
+  it('cuts at the last of two lists', () => {
+    const answer = `${PROSE}\n\nCitations:\n[1] Quran 2:153\n\nSources:\n[1] Quran 20:14`;
+    expect(stripUnbackedCitations(answer)).toBe(`${PROSE}\n\nCitations:\n Quran 2:153`);
+  });
+
+  // The list closes the answer, so what comes after it goes with it, as before #160.
+  it.each([
+    ['content', '## Sources\nThe Qur\'an, then the Sunnah.'],
+    ['nothing', '## Sources'],
+  ])('a like-titled heading with %s after a real list: cut from the list\'s own heading', (_, later) => {
+    const answer = `${PROSE}\n\n**Citations**:\n[1] Quran 2:153\n\n${later}`;
+    expect(stripUnbackedCitations(answer)).toBe(PROSE);
+    for (const frame of frames(answer, 1)) expect(PROSE.startsWith(frame)).toBe(true);
+  });
+
   it.each(CONTENT_SECTIONS)('keeps the answer\'s own section: %s', (_, section) => {
     const answer = `${PROSE}\n\n${section}`;
     expect(stripUnbackedCitations(answer)).toBe(answer);
@@ -225,7 +242,7 @@ describe('a section titled like a source list is cut only when it is one', () =>
 
   it('holds a heading back until its first line tells, then shows it', () => {
     const heading = `${PROSE}\n\n## Sources`;
-    for (const tail of ['', '\n', '\n\n', '\n[', '\n[1', '\n1', '\n- ', '\n**']) {
+    for (const tail of ['', '\n', '\n\n', '\n[', '\n[1', '\n- ', '\n**']) {
       expect(stripStreamingCitations(heading + tail)).toBe(PROSE);
     }
     expect(stripStreamingCitations(`${heading}\nThe`)).toBe(`${heading}\nThe`);
