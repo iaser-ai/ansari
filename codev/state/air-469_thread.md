@@ -27,3 +27,6 @@
   need it, checked in the image), so the leftover-map check has no exemption; the staging check's
   server listens on loopback only; the runbook and `railway.toml` say that the running container holds the token
   too. Also taken: the upload step fails if a built file contains the token.
+- 2026-12-26. The owner approved the PR. The upload token is set on the API service in staging and
+  production (checked by the architect). Left for after the merge: the staging check in `RELEASE.md`, which the
+  architect runs; only it shows Sentry resolving a frame. Moving the API off Next.js is #570.
