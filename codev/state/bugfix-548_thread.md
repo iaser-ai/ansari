@@ -72,3 +72,9 @@ label (#548), then the API source maps (#469). `railway-env.test.ts`: develop ha
 deleted file from the hand-written list, which this branch replaced with every tracked file; the
 API's new upload script is now named in the coverage check. `docs/self-hosting.md` merged by itself.
 The release document test now reads the #548 section alone, not everything up to Rollback.
+
+**2026-12-26, approved and merging.** The owner approved the `pr` gate at 04:43 UTC, relayed by the
+architect. Develop was merged once more, at `4fd08d0c` (#522, #564, #569, #571): clean, with no
+change of this branch's own, and the scan passes over the new shell script. Left for after the merge,
+with the architect: the staging proof in RELEASE.md, "The release label release (#548)". It is the
+first evidence that Railway gives the commit to the web build.
