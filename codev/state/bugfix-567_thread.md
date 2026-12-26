@@ -17,3 +17,10 @@ device knows that guest's password.
 **A trap in the tests.** The fake JWT's account is the part of the session token before `:`. With
 another separator the two sessions of one guest look like two accounts and the winner's tap answers
 null.
+
+**In a real browser.** The exported web build in headless Chrome, two tabs with a throwaway profile,
+over a local stub of apps/auth and apps/api that holds each answer. The other tab's token was let go
+first. With the fix: sign-in to the first guest, sign-out of the second, and the stored session is the
+stored guest's. With the comparison in `keepNewGuest` patched out of the served bundle: the issue as
+reported. Chrome queues two identical cacheable `GET`s, so a stub that holds one `/token` answer holds
+the other tab's too, unless the cache is off.
