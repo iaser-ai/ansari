@@ -47,3 +47,6 @@ any of the nine configurations, all run again on the final build.
 architect's word: the flush before the paint now runs only when the clip or the tint really changed, so a
 callback that brings only a width goes through a plain update. Three configurations looked at again after
 that: the swap is clean and the page reports no error.
+
+**Approved.** The owner approved the `pr` gate (22:09 UTC, 2026-12-26), the waiting tint included. CI was green on
+the code. Not checked before the merge: Safari, Firefox, a real phone, a real sign-in.
