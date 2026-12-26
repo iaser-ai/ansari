@@ -87,6 +87,7 @@ No consultation: this protocol runs none per plan phase.
 - **The app reaches the "keyboard open" height in two ways**: at the touch, and later by following the viewport. A check of the final height passes with the first one broken. The test reads the height in the first frame.
 - **pnpm rewrote unrelated lockfile entries** for one devDependency. Resolved by hand, as above.
 - **The first Linux run failed twice, on a bug in the app.** Two WebKit tests stopped at signing in, with one field empty. A sheet moved the focus to its first control two frames after it opened, even from a field already in use, and on a slower machine that fell between a field's focus and its text. This is #568. 20 clean runs on a Mac had not shown it. The tests were not changed to avoid it: PR #578 changes the app.
+- **A fault that started too early.** With #568 fixed, one of five Linux runs failed: the fault that scrolls the answer away 800 ms after the composer is touched was started by any focus, the drawer's included, and on a slow run it went off before the composer was touched. `App.stopsAt` reported it, since the flow stopped at another assertion. Now only the composer's focus starts it. The other 13 faults were read for the same mistake; none has it.
 - **A new pull-request check has to be named in three places**, which the docs test enforces. The spec had ruled one of them out, and the plan review caught it.
 
 ### What Would Be Done Differently
