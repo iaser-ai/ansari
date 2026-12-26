@@ -54,7 +54,7 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 - What JavaScript cannot set and the Android manifest can, a config plugin writes there: scope persistence, the list of libraries, ANR, the root check, the memory limiter.
 - What neither can set is named in the plan, with what it sends when it is on. Swizzling on iOS is expected to be one.
 - JavaScript never puts a user, tag, extra data or context on the scope. A test holds it.
-- A development build starts nothing: without a configuration, which a development bundle never has, the SDK is not started.
+- A development build must start nothing, also with a DSN, since the owner sets one in the EAS environment `development`. It should follow from a development bundle never having a configuration. That is a claim until P8 shows it on both systems, also for a development build that runs a published update, whose bundle is not a development one.
 
 ### What a native crash holds
 
@@ -98,7 +98,7 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 
 - A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's rules through Sentry's API and compares them.** It is run before every release and after a change in the project.
 - The rules do not reach attachments or recordings, so the options above are not optional.
-- **The rule for the exception's value acts on every report in `ansari-app`, the web's too.** Our JavaScript reports hold there the error's code (`INVALID_TOKEN`, an HTTP status, `React #418`), which would be lost. So the code moves to a tag, `error_code`, on all platforms, in the same narrow shape. This changes what the web sends by that much.
+- **The rule for the exception's value acts on every report in `ansari-app`, the web's too.** Our JavaScript reports hold there the error's code (`INVALID_TOKEN`, an HTTP status, `React #418`), which would be lost. So the code moves to a tag, `error_code`, on all platforms, in the same narrow shape, and **the exception's value is sent empty everywhere** (the architect's decision). What a test reads in the bytes is then what is stored.
 
 ### What is lost against the first version
 
@@ -106,9 +106,10 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 2. Privacy for native crashes depends on settings in a website. The comparison above is the guard.
 3. A crash before JavaScript starts is not reported.
 4. If Sentry's own start crashes the app, that repeats at every launch. The first version skipped the start after two failures. An update can turn reporting off, if it can still arrive; whether it can is tested.
-5. A crash of the old 3.x app that was never sent could reach `ansari-app`. Its files are deleted before Sentry starts, and the filter by release is the second lock. A record without a release gets that of the running app, so the filter would miss it.
+5. A crash of the old 3.x app that was never sent could reach `ansari-app`. Its files are deleted before Sentry starts, and the filter by release is the second lock. A record without a release gets that of the running app, so the filter misses it: **for such a record the deletion is the only thing between it and storage.** So this version is not built if the deletion cannot be shown (P9, P10).
 6. On Android, only the project's setting keeps the IP address from being stored.
 7. A native crash can no longer be held to our list of names. The names come as the system gives them.
+8. The web's reports change too: an error's code is in the tag `error_code`, and no longer beside the error's name.
 
 ### The rules that do not change
 
@@ -215,14 +216,15 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 2. *Settings → Inbound Filters*: filter the releases below 4.
 3. Make a second client key, for the phones, and an organization token for EAS that can only upload.
 4. A read-only token for the comparison script, kept by whoever runs it.
+5. The main architect reads who may change the project's settings, since the privacy of native crashes now rests on them.
 
 **In EAS:** read what the three environments hold, and who is a member; remove `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` if they are there; then set the DSN, the environment and the token in `development` and `preview`.
 
 **Proof with the real project, before a build goes to a tester:**
 
-5. One native crash of each kind on both systems, and its stored report read back: no message, no extra data, no user or installation id, no IP address, no location.
-6. Once, in a scratch project with the IP setting off, one Android crash read back: is an address stored? The answer is written into this document.
-7. A report with the release that the old Android app wrote: the filter drops it.
+6. One native crash of each kind on both systems, and its stored report read back: no message, no extra data, no user or installation id, no IP address, no location.
+7. Once, in a scratch project with the IP setting off, one Android crash read back: is an address stored? The answer is written into this document.
+8. A report with the release that the old Android app wrote: the filter drops it.
 
 **Then:** the check on real phones, one update to `preview`, removing the old DSN name from EAS, the same three values in `production`, and the stores' privacy declarations. These now include device details if they are kept.
 
@@ -237,16 +239,16 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 - [ ] P5 (merge). The names of all fields that arrive are held by a fixture for each system, pinned to the SDK's version. A new name fails the check, and another version of the SDK fails CI until it was run.
 - [ ] P6 (merge). No breadcrumb, attachment, recording, session, client report, log or phone name arrives. Every option is shown to take effect in native code, by what arrives or by the option's value there.
 - [ ] P7 (merge). A test pins the option object; another holds that nothing is put on the scope.
-- [ ] P8 (merge). Without a DSN, and in a development bundle with one, nothing is started or sent.
-- [ ] P9 (merge). Over the real 3.5.0 app with a waiting report, a recording and an unsent crash: nothing of it arrives, on both systems. With the deletion turned off, what arrives is written down, with its release.
-- [ ] P10 (merge). The deletion ends before the native start, in every launch of the check. When it fails, Sentry is not started.
+- [ ] P8 (merge). Without a DSN, nothing is started or sent. **A development build made with a DSN starts nothing either**, shown by a run on both systems: a native crash in it leaves no Sentry folder and sends nothing, with a release build of the same values as the control. A development build that runs a published update is run too, and what it does is written down.
+- [ ] P9 (merge; **if it cannot be shown, this version is not built and the owner is asked again**). Over the real 3.5.0 app with a waiting report, a recording and an unsent crash: nothing of it arrives, on both systems. With the deletion turned off, what arrives is written down, with its release.
+- [ ] P10 (merge; the same condition). The deletion ends before the native start, in every launch of the check. When it fails, Sentry is not started.
 - [ ] P11 (merge). Uploads as before: source maps, symbols and mapping file, for builds and updates, or a failure; the app's own iOS symbols among them; an update uploads only with a DSN and stops before it is published without a token; the ids equal those in the events.
 - [ ] P12 (merge). The app fails at each launch, planted in the start: whether an update that turns reporting off still arrives is shown and written down.
-- [ ] P13 (merge). The web: its bundle holds nothing of the phone SDK, and what it sends changes only by the marker, the stricter pairing, the device fields and the tag `error_code`.
+- [ ] P13 (merge). The web: its bundle holds nothing of the phone SDK, and what it sends changes only by the marker, the stricter pairing, the device fields and the code in the tag `error_code` instead of the exception's value.
 - [ ] P14 (merge). The comparison script finds a missing, a changed and an added rule, against recorded answers of the API.
 - [ ] P15 (merge). The app's own Swift and Kotlin has no `fatalError`, `precondition` or similar text built from data. No generated project allows plain HTTP.
 - [ ] P16 (merge). Every document says what is true now, the privacy page in the owner's words included.
-- [ ] P17 (owner). The proofs 5 to 7 above, before any tester has a build.
+- [ ] P17 (owner). The proofs 6 to 8 above, before any tester has a build.
 - [ ] P18 (owner). Real phones, readable stack traces, and an update.
 
 ## Constraints
@@ -269,7 +271,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 - Expo's update job uploads with the organization and project given by the config, and can read a *secret* variable. Its documentation says that secrets are for Build and Workflows jobs on its servers, and does not name the update job; the plan has the fallback. This is seen working only in P18.
 - The privacy page's words change for native crashes, in the owner's words. The page's date moves; the Terms' version does not, and nobody is asked again.
-- Sentry applies deletion rules before it stores a report, as it documents. Proof 5 shows it.
+- Sentry applies deletion rules before it stores a report, as it documents. Proof 6 shows it.
 
 ## Solution Approaches
 
@@ -309,7 +311,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 **Important**
 
-- Does a rule reach `contexts.user info`, whose name has a space? Shown in proof 5; if not, the extra data of an `NSException` has no lock, and the callback is the only answer.
+- Does a rule reach `contexts.user info`, whose name has a space? Shown in proof 6; if not, the extra data of an `NSException` has no lock, and the callback is the only answer.
 
 ## Test Scenarios
 
