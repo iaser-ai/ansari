@@ -1,0 +1,303 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { EFFECTIVE_DATE } from '../../constants/legal';
+import type { WireDocument } from '../../lib/api/wire-schemas';
+import { SITE } from '../addresses.mjs';
+import type { Reply } from '../fixtures/content';
+
+/**
+ * Stands in for apps/api and apps/auth, with invented data and nothing kept
+ * between tests. It answers the requests the flows make and no others: anything
+ * else is a 501, noted in `unexpected`, which fails the test.
+ *
+ * Every API route but app-check wants a token this mock issued, and answers with
+ * that account's own data. A 401 is noted in `refused`, which fails the test too:
+ * the app mends one by asking for a new token and trying again, so a request that
+ * went out with none would otherwise go unseen.
+ */
+
+export interface Person {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface Account extends Person {
+  id: string;
+  agreed: boolean;
+  threads: Thread[];
+}
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+  documents: WireDocument[];
+}
+
+interface Thread {
+  id: string;
+  name: string;
+  created_at: string;
+  messages: Message[];
+}
+
+interface Asked {
+  service: 'api' | 'auth';
+  /** `POST /api/v2/threads` */
+  route: string;
+  /** Whose token it carried. */
+  account: Account | null;
+}
+
+export interface Faults {
+  /** Every sign-in is refused, or only those of accounts that signed up in the test. */
+  signIn?: 'refuse-all' | 'refuse-new';
+  thread?: 'fail';
+  documents?: 'none';
+}
+
+/** An answer being streamed. The test decides what is sent and when. */
+export class Answer {
+  constructor(
+    private readonly response: ServerResponse,
+    private readonly keep: (reply: Reply) => void,
+    readonly account: Account,
+    readonly question: string,
+  ) {}
+
+  get open(): boolean {
+    return !this.response.writableEnded && !this.response.destroyed;
+  }
+
+  private send(event: object): void {
+    this.response.write(`data: ${JSON.stringify(event)}\n\n`);
+  }
+
+  search(query: string): void {
+    this.send({ type: 'tool_call', name: 'search_quran' });
+    this.send({ type: 'tool_result', tool: 'search_quran', query, resultCount: 1 });
+  }
+
+  say(text: string): void {
+    this.send({ type: 'text', content: text });
+  }
+
+  /** As apps/api does: the answer is stored, then `done` is sent, then the stream ends. */
+  finish(reply: Reply): void {
+    this.keep(reply);
+    this.send({ type: 'done' });
+    this.response.end();
+  }
+
+  /** A fault: the stream ends with no `done`. */
+  cutOff(): void {
+    this.response.end();
+  }
+}
+
+/** A JWT's shape, unsigned, made here so that no token-shaped constant is in the source. */
+function token(claims: object): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return [part({ alg: 'none', typ: 'JWT' }), part(claims), 'unsigned'].join('.');
+}
+
+const now = () => new Date().toISOString();
+
+export class Backend {
+  asked: Asked[] = [];
+  unexpected: string[] = [];
+  refused: string[] = [];
+  answers: Answer[] = [];
+  signUps: Account[] = [];
+  faults: Faults = {};
+
+  private accounts: Account[] = [];
+  private sessions = new Map<string, Account>();
+  private tokens = new Map<string, Account>();
+
+  reset(): void {
+    this.asked = [];
+    this.unexpected = [];
+    this.refused = [];
+    this.answers = [];
+    this.signUps = [];
+    this.faults = {};
+    this.accounts = [];
+    this.sessions = new Map();
+    this.tokens = new Map();
+  }
+
+  /** Someone who has an account already, and has agreed to the terms. */
+  addAccount(person: Person): Account {
+    const account: Account = { ...person, id: randomUUID(), agreed: true, threads: [] };
+    this.accounts.push(account);
+    return account;
+  }
+
+  addThread(account: Account, name: string, question: string, reply: Reply): Thread {
+    const thread = this.newThread(account, name);
+    this.addMessage(thread, 'user', question);
+    this.addMessage(thread, 'assistant', reply.text, reply.documents);
+    return thread;
+  }
+
+  /** The requests made so far, without the maintenance check every page load makes. */
+  routes(): string[] {
+    return this.asked.map(({ route }) => route).filter((route) => route !== 'POST /api/v2/app-check');
+  }
+
+  private newThread(account: Account, name: string): Thread {
+    const thread: Thread = { id: randomUUID(), name, created_at: now(), messages: [] };
+    account.threads.unshift(thread);
+    return thread;
+  }
+
+  private addMessage(thread: Thread, role: Message['role'], content: string, documents: WireDocument[] = []): void {
+    thread.messages.push({ id: randomUUID(), role, content, created_at: now(), documents });
+  }
+
+  readonly auth: RequestListener = (request, response) =>
+    void this.serve(request, response, 'auth', this.sessions, (route, account, body) => {
+      const session = (of: Account) => {
+        const sessionToken = randomUUID();
+        this.sessions.set(sessionToken, of);
+        return { token: sessionToken, user: { id: of.id, first_name: of.firstName, last_name: of.lastName } };
+      };
+      switch (route) {
+        case 'POST /api/auth/sign-up/email': {
+          const created = this.addAccount({
+            email: String(body.email),
+            password: String(body.password),
+            firstName: String(body.first_name),
+            lastName: String(body.last_name),
+          });
+          created.agreed = false;
+          this.signUps.push(created);
+          return [200, session(created)];
+        }
+        case 'POST /api/auth/sign-in/email': {
+          const found = this.accounts.find((one) => one.email === body.email && one.password === body.password);
+          const refused =
+            this.faults.signIn === 'refuse-all' ||
+            (this.faults.signIn === 'refuse-new' && found !== undefined && this.signUps.includes(found));
+          return found && !refused
+            ? [200, session(found)]
+            : [401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }];
+        }
+        case 'GET /api/auth/token': {
+          if (!account) return [401, {}];
+          const jwt = token({ sub: account.id, sid: randomUUID(), exp: Math.floor(Date.now() / 1000) + 900 });
+          this.tokens.set(jwt, account);
+          return [200, { token: jwt }];
+        }
+        case 'POST /api/auth/sign-out': {
+          this.sessions.delete(bearer(request) ?? '');
+          return [200, { success: true }];
+        }
+      }
+      return null;
+    });
+
+  readonly api: RequestListener = (request, response) =>
+    void this.serve(request, response, 'api', this.tokens, (route, account, body) => {
+      if (route === 'POST /api/v2/app-check') {
+        return [200, { maintenance_mode: false, update_available: false, force_update_required: false }];
+      }
+      if (!account) {
+        this.refused.push(route);
+        return [401, { detail: 'Unauthorized' }];
+      }
+      const terms = () => ({
+        current_version: EFFECTIVE_DATE,
+        accepted: account.agreed,
+        accepted_at: account.agreed ? now() : null,
+      });
+      const summary = ({ id, name, created_at }: Thread) => ({
+        thread_id: id,
+        thread_name: name,
+        created_at,
+        updated_at: created_at,
+      });
+      switch (route) {
+        case 'GET /api/v2/terms/acceptance':
+          return [200, terms()];
+        case 'POST /api/v2/terms/acceptance':
+          if (body.version !== EFFECTIVE_DATE) return [409, { detail: 'Not the current version' }];
+          account.agreed = true;
+          return [200, terms()];
+        case 'GET /api/v2/threads':
+          return [200, account.threads.map(summary)];
+        case 'POST /api/v2/threads':
+          return [200, summary(this.newThread(account, String(body.name)))];
+      }
+      const [, method, id, part = ''] = /^(\w+) \/api\/v2\/threads\/([^/]+)(\/documents|\/chat)?$/.exec(route) ?? [];
+      const wanted = `${method} ${part}`;
+      if (!['GET ', 'GET /documents', 'POST /chat'].includes(wanted)) return null;
+      const thread = account.threads.find((one) => one.id === id);
+      if (!thread) return [404, { detail: 'Thread not found' }];
+      if (wanted === 'POST /chat') {
+        const question = String(body.message);
+        this.addMessage(thread, 'user', question);
+        response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        // Sent now, so the app has its response before the first word.
+        response.write(': open\n\n');
+        this.answers.push(
+          new Answer(response, (reply) => this.addMessage(thread, 'assistant', reply.text, reply.documents), account, question),
+        );
+        return 'answered';
+      }
+      if (wanted === 'GET /documents') {
+        const messages = this.faults.documents === 'none' ? [] : thread.messages;
+        return [
+          200,
+          {
+            thread_id: thread.id,
+            messages: messages.flatMap(({ id: message_id, documents }, message_index) =>
+              documents.length > 0 ? [{ message_id, message_index, documents }] : [],
+            ),
+          },
+        ];
+      }
+      if (this.faults.thread === 'fail') return [500, { detail: 'Internal server error' }];
+      return [
+        200,
+        {
+          ...summary(thread),
+          messages: thread.messages.map(({ id: messageId, role, content, created_at }) => ({ id: messageId, role, content, created_at })),
+        },
+      ];
+    });
+
+  /** CORS, the body, who is asking, and the note of it; then what `answer` says. */
+  private async serve(
+    request: IncomingMessage,
+    response: ServerResponse,
+    service: Asked['service'],
+    holders: Map<string, Account>,
+    answer: (route: string, account: Account | null, body: Record<string, unknown>) => [number, unknown] | 'answered' | null,
+  ): Promise<void> {
+    response.setHeader('access-control-allow-origin', SITE);
+    response.setHeader('access-control-allow-headers', 'authorization, content-type, x-ansari-client');
+    response.setHeader('access-control-allow-methods', 'GET, POST, DELETE');
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204).end();
+      return;
+    }
+    let text = '';
+    for await (const chunk of request.setEncoding('utf8')) text += chunk;
+    const route = `${request.method} ${new URL(request.url ?? '/', 'http://mock').pathname}`;
+    const account = holders.get(bearer(request) ?? '') ?? null;
+    this.asked.push({ service, route, account });
+    const result = answer(route, account, text ? (JSON.parse(text) as Record<string, unknown>) : {});
+    if (result === 'answered') return;
+    if (result === null) this.unexpected.push(`${service}: ${route}`);
+    const [status, body] = result ?? [501, { detail: 'The mock has no answer for this' }];
+    response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  }
+}
+
+const bearer = (request: IncomingMessage): string | undefined =>
+  /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];

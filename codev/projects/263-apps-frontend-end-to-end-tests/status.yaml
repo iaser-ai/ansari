@@ -1,0 +1,43 @@
+id: '263'
+title: apps-frontend-end-to-end-tests
+protocol: aspir
+phase: review
+plan_phases:
+  - id: harness
+    title: 'Harness: export, servers, mock, guards and the Open flow'
+    status: complete
+  - id: desktop_flows
+    title: Desktop flows and their faults
+    status: complete
+  - id: mobile_flows
+    title: Mobile-web flows and their faults
+    status: complete
+  - id: task_ci_docs
+    title: Turbo task, CI workflow and documentation
+    status: complete
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-26T10:17:49.944Z'
+updated_at: '2026-12-26T11:38:46.039Z'
+phase_since: '2026-12-26T11:32:49.221Z'
+context_refreshes:
+  - boundary: plan-phase:desktop_flows
+    offered_at: '2026-12-26T10:51:32.887Z'
+    acknowledged_at: '2026-12-26T10:52:45.472Z'
+  - boundary: plan-phase:mobile_flows
+    offered_at: '2026-12-26T10:52:45.551Z'
+    acknowledged_at: '2026-12-26T10:53:23.059Z'
+  - boundary: plan-phase:task_ci_docs
+    offered_at: '2026-12-26T10:53:44.918Z'
+    acknowledged_at: '2026-12-26T10:54:30.074Z'
+  - boundary: enter:review
+    offered_at: '2026-12-26T11:32:49.171Z'
+    acknowledged_at: '2026-12-26T11:38:45.991Z'
