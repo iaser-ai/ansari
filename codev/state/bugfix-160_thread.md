@@ -7,3 +7,5 @@
 - Proof: 23 of the new cases fail on the old `citations.ts`, all pass on the new one.
 - Review (codex, REQUEST_CHANGES): the first version found the last heading with a lookahead, which backtracked for most of a second on a line padded with 50 spaces. Replaced by the scan, and the heading patterns now let each run of spaces match in one place only. `PENDING_LK_ID`, older, had the same flaw in the same streaming path (8 s on 2000 spaces) and got the same rewrite. All three rewrites compared with the old patterns on a million random strings each: no difference.
 - Flaky: `apps/api/tests/contract/legacy-users-contract.test.ts` failed once in porch's check (404 from its own auth server), passed alone. Unrelated; reported to the architect.
+- Review round 2: gemini APPROVE, codex COMMENT, claude APPROVE. Their shared note is done: the padding test now reaches the unfinished-heading pattern (it hangs if the old pattern is put back).
+- Not done here: `codev/resources/arch.md` still says "the `Citations` heading section" (outside this work's files), and Arabic list titles still show, as before.
