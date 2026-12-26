@@ -881,6 +881,22 @@ it goes green only when the publish finishes, and fails if the publish fails.
 pick `platform` and `channel` (development | preview | production). The
 channel also names the EAS environment and the GitHub Environment.
 
+- **Production needs both addresses in the EAS environment `production`** (#529):
+  `EXPO_PUBLIC_API_URL=https://api.askansari.ai` and
+  `EXPO_PUBLIC_AUTH_URL=https://auth.askansari.ai`, exactly. Without them a `production` or
+  `production-internal` build, or an update to the `production` channel, fails on EAS
+  (`apps/frontend/scripts/check-phone-env.mjs`). The **EAS Build** dispatcher is green by then, so
+  read the EAS run. An `eas update` typed by hand skips the check: publish through the workflow.
+  - **Set both as plain text variables in EAS, not secret ones.** Expo does not make secret
+    variables available to the update process
+    ([Expo's documentation](https://docs.expo.dev/eas/environment-variables/usage/)).
+  - **Confirm that the check ran**, on the first `production-internal` build and on the first
+    `production` update after #529 merges: find this line in the EAS log (for an update, in the job
+    "Check the API and auth addresses"):
+    `check-phone-env: ok for the channel "production"`. A log without it means the check did not
+    run: do not submit that build, and do not rely on that update.
+  - **A build made before #529 merged gets no updates published after it** (the fingerprint, below).
+    Make the first builds from a commit that contains it.
 - **Build numbers are managed by EAS.** `eas.json` sets
   `appVersionSource: remote`, so the iOS build number and Android version code
   live on EAS, not in `app.json`. Only `production` auto-increments them.
@@ -889,7 +905,8 @@ channel also names the EAS environment and the GitHub Environment.
   matches the commit it was published from. After any native change (a
   dependency with native code, a config plugin, `app.json` native fields), ship
   a new build first; an update alone reaches no one. The fingerprint contract
-  is tracked in #267. An Expo SDK upgrade is always such a change: SDK 57 → 58
+  is tracked in #267. The `scripts` in `apps/frontend/package.json` count too
+  (#529 added one). An Expo SDK upgrade is always such a change: SDK 57 → 58
   changed both the iOS and the Android fingerprint (#428), so an update built
   on the new SDK never reaches a binary built on the old one.
 - **Raising the required build.** `apps/api`'s `IOS_MINIMUM_BUILD_VERSION` and
