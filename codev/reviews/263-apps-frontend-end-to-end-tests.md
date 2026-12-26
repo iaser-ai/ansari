@@ -4,13 +4,13 @@ Closes #263. Spec: `codev/specs/263-apps-frontend-end-to-end-tests.md`. Plan: `c
 
 ## Summary
 
-One command exports the web app, serves it with a mock API and auth service on the same machine, and uses it in Chromium and WebKit as a reader would. It was built in four phases: 32 tests, of which 11 walk the flows, 14 run a flow against a deliberate fault, and 7 test the harness itself. No app source file changed. The suite found two bugs in the app: #583, which is filed and not fixed here, and #568, which was already known and has a fix of its own in PR #578.
+One command exports the web app, serves it with a mock API and auth service on the same machine, and uses it in Chromium and WebKit as a reader would. It was built in four phases: 36 tests, of which 11 walk the flows, 16 run a flow against a deliberate fault, and 9 test the harness itself. (Run counts below that say 32 are from before the PR review added four.) No app source file changed. The suite found two bugs in the app: #583, which is filed and not fixed here, and #568, which was already known and has a fix of its own in PR #578.
 
 ## Spec Compliance
 
 - [x] **One command passes from a cold checkout** (Phase 4). Locally, from a cold turbo cache, in 1 min 49 s. In CI on Linux, 5 runs of 5 on `0b09959b`, the job about 4 minutes; the runs before them found #568 and a mistake in one fault test ("Challenges Encountered").
 - [x] **Every flow passes in its project** (Phases 1 to 3): `open`, `ask`, `past-thread`, `sign-in-sheet`, `session` and `reading-pages` on the desktop, `phone` in WebKit.
-- [x] **Every row of the fault table is a test that passes only on the assertion it names** (Phases 1 to 3). 14 faults, 14 tests, through `App.stopsAt`.
+- [x] **Every row of the fault table is a test that passes only on the assertion it names** (Phases 1 to 3). 16 faults, 16 tests, through `App.stopsAt`: the table's 14 and the two the PR review led to.
 - [x] **No token, or another account's, gets no data; the question after a log-out comes from the first guest** (Phases 1 and 2): `harness.spec.ts`, `session.spec.ts`.
 - [x] **An outside request is blocked and reported, and an unmocked path is reported** (Phase 1): `harness.spec.ts`.
 - [x] **No request leaves the machine** (Phase 1): checked at the end of every test.
@@ -73,6 +73,28 @@ All six reviews asked for changes. The full answers are in `codev/projects/263-a
 ### Implement Phases
 
 No consultation: this protocol runs none per plan phase.
+
+### Review Phase (Round 1)
+
+Gemini and Claude approved. Codex asked for changes.
+
+#### Gemini
+- **Concern**: the static server could read outside its folder, and breaks on a malformed address. → **Addressed**.
+- **Concern**: an error in the mock is an unhandled rejection. → **Addressed**: it answers 500 and fails the test, with a harness test for it.
+- **Concern**: a reset does not close streams still open. → **N/A**: closing the page ends them, as the review says itself.
+
+#### Codex
+- **Concern**: web sockets do not go through the block on other origins. → **Addressed**: every web socket is blocked and fails the test, with a harness test for it.
+- **Concern**: the submitted question is never checked, and the mock accepts an empty one. → **Addressed**: the flow checks it, a fault proves that, and the mock refuses a question that is missing or empty.
+- **Concern**: the agreement could go unrecorded. → **Addressed**: the flow checks it, and a fault proves that.
+
+#### Claude
+- **Concern**: an error in the mock kills the run. → **Addressed**, as above.
+- **Concern**: "Not now makes no account" is asked too early to see much. → **Addressed**: it is asked after the question was sent again and the card came back.
+- **Concern**: `.prettierignore` lacks the generated folders. → **Addressed**.
+- **Concern**: the workflow's YAML anchor is unproven for pushes. → **Rebutted**: GitHub reads the whole file for every event, so a bad alias would have failed the pull request's runs too.
+- **Concern**: the sheet is found by its title, and one helper uses `elementHandle`. → **Rebutted**: the spec allows accessible names, and the handle is how the test knows that a page was replaced.
+- **Concern**: the port test keeps no closer. → **N/A**: the port is always taken while it runs.
 
 ## Lessons Learned
 

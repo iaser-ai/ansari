@@ -17,3 +17,5 @@ Found in the app, not changed: a guest who signs in while their own just-asked q
 **2026-12-26, five Linux runs with #568 fixed.** Four passed, one failed on a mistake in a fault test: any focus started its 800 ms timer, so opening the drawer did, and on a slow run it ended before the composer was touched. One condition fixes it (architect's word); no assertion, timeout or retry changed. The other 13 faults were read for the same mistake and have none. Five new runs follow.
 
 **2026-12-26, five new Linux runs.** All passed, 32 tests each, the job about 4 minutes. The three-way review follows.
+
+**2026-12-26, the three-way review.** Gemini and Claude approved, Codex asked for changes. Taken: web sockets are blocked too, the Ask flow checks the question and the agreement as the mock received them (a fault each), and an error in the mock is a red test. 36 tests now. On the merge with develop at b17634dc, before these fixes, Linux passed 3 of 3.
