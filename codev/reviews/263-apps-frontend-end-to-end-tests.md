@@ -8,7 +8,7 @@ One command exports the web app, serves it with a mock API and auth service on t
 
 ## Spec Compliance
 
-- [ ] **One command passes from a cold checkout** (Phase 4). Locally it does, from a cold turbo cache, in 1 min 49 s. **In CI not yet**: the first Linux run had 30 passes and 2 failures, both from #568, and waits for a run with its fix (PR #578, merged). The PR carries the later runs.
+- [x] **One command passes from a cold checkout** (Phase 4). Locally, from a cold turbo cache, in 1 min 49 s. In CI on Linux, 5 runs of 5 on `0b09959b`, the job about 4 minutes; the runs before them found #568 and a mistake in one fault test ("Challenges Encountered").
 - [x] **Every flow passes in its project** (Phases 1 to 3): `open`, `ask`, `past-thread`, `sign-in-sheet`, `session` and `reading-pages` on the desktop, `phone` in WebKit.
 - [x] **Every row of the fault table is a test that passes only on the assertion it names** (Phases 1 to 3). 14 faults, 14 tests, through `App.stopsAt`.
 - [x] **No token, or another account's, gets no data; the question after a log-out comes from the first guest** (Phases 1 and 2): `harness.spec.ts`, `session.spec.ts`.
