@@ -194,12 +194,14 @@ Dockerfile (#548): `apps/mcp/test/container-release.test.ts` and the release cas
   `frontend (lint, typecheck)`, `eval (lint, typecheck, test)` (the model
   evaluation harness, `apps/eval/`), `repo scans (lint, typecheck, test)` (the
   repo-wide source scans, `apps/repo-scans/`) and
-  `whatsapp service (lint, typecheck, test, build)` (`apps/whatsapp/`). Two
+  `whatsapp service (lint, typecheck, test, build)` (`apps/whatsapp/`). Three
   more checks are not required: `MCP application`, which runs only when a pull
-  request touches `apps/mcp/` or the shared files its workflow lists, and
+  request touches `apps/mcp/` or the shared files its workflow lists,
   `API image (upload stage reaches Sentry)`, which runs only when one touches
-  the API image's upload of its source maps. Fix a
-  failure in either all the same; the branch protection rule just does not block
+  the API image's upload of its source maps, and
+  `frontend end-to-end (Playwright)`, which runs only when one touches
+  `apps/frontend/`, `packages/` or the workspace's own files. Fix a
+  failure in any of them all the same; the branch protection rule just does not block
   the merge on it. No CI job builds, lints or tests the old projects under
   `legacy/`. The
   [Checks](#checks) above are the same tasks, so passing them locally is a good
