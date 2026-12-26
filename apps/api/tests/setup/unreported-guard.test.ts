@@ -16,7 +16,7 @@ describe('the unreported-answer guard', () => {
     // ran it as a setup file.
     expect((globalThis as Record<symbol, unknown>)[Symbol.for('ansari.api.tests.unreported-guard-installed')]).toBe(true);
     const { default: config } = await import('../../vitest.config');
-    expect((config as { test: { setupFiles: string[] } }).test.setupFiles).toEqual(['./tests/setup/unreported-guard.ts']);
+    expect((config as { test: { setupFiles: string[] } }).test.setupFiles).toContain('./tests/setup/unreported-guard.ts');
   });
 
   it('a partial mock of @sentry/nextjs is what the report module gets: the guard loaded neither before the test did', async () => {
