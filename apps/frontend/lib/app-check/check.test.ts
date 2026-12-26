@@ -90,7 +90,46 @@ describe('the request', () => {
   });
 });
 
-describe('a failed check is null', () => {
+describe('on the web (#419)', () => {
+  beforeEach(() => {
+    Platform.OS = 'web';
+  });
+
+  it('names the platform, leaves both versions empty, and carries no token and no cookie', async () => {
+    const token = vi.fn(async () => 'a.jwt');
+    setAuthTokenGetter(token);
+    fetchMock.mockResolvedValue(json(answer()));
+    expect(await ask()).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.test/api/v2/app-check');
+    expect(JSON.parse(init.body as string)).toEqual({
+      platform: 'web',
+      native_application_version: '',
+      native_build_version: '',
+    });
+    expect(token).not.toHaveBeenCalled();
+    expect(new Headers(init.headers).has('authorization')).toBe(false);
+    expect(init.credentials).toBe('omit');
+  });
+
+  it.each(
+    [false, true].flatMap((update_available) =>
+      [false, true].map((force_update_required) => ({ update_available, force_update_required })),
+    ),
+  )('only maintenance means anything, with %j', async (updates) => {
+    fetchMock.mockImplementation(async () => json(answer(updates)));
+    expect(await ask()).toBe('ok');
+    fetchMock.mockImplementation(async () => json(answer({ ...updates, maintenance_mode: true })));
+    expect(await ask()).toBe('maintenance');
+  });
+});
+
+describe.each(['ios', 'web'] as const)('a failed check on %s is null', (os) => {
+  beforeEach(() => {
+    Platform.OS = os;
+  });
+
   it('when the network fails', async () => {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'));
     expect(await ask()).toBeNull();

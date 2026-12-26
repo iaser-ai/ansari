@@ -299,6 +299,16 @@ Expo token. No run waits for an approval, `production` included.
 > `eas submit` reach real users. Day-to-day work uses `development` /
 > `preview`.
 
+**The API and auth addresses are checked on EAS**, where the EAS environment's
+values are (`scripts/check-phone-env.mjs`, #529). A `production` or
+`production-internal` build, and an update to the `production` channel, fails
+unless `EXPO_PUBLIC_API_URL` is `https://api.askansari.ai` and
+`EXPO_PUBLIC_AUTH_URL` is `https://auth.askansari.ai`. Other builds and updates
+keep the staging defaults and fail only on a mixed pair, counting an unset one
+as staging. A build runs the check as the `eas-build-pre-install` script; an
+update runs it as the job its publish waits for. An `eas update` typed by hand
+is not checked.
+
 **Debugging only — local EAS commands.** When you need to reproduce a build
 problem on your own machine, the CLI still works directly. It is not the
 supported release path:
@@ -311,9 +321,9 @@ eas submit --platform android --profile production   # reaches real users — do
 `eas submit` (Play Store) needs `google-service-account/service-account.json`
 locally — gitignored, never committed.
 
-### Required update and maintenance (iOS and Android, #530)
+### Required update and maintenance (#530; maintenance on the web, #419)
 
-The app asks `POST /api/v2/app-check` at start and on each return from the
+The phone app asks `POST /api/v2/app-check` at start and on each return from the
 background, with no token and a 5 second limit (`lib/app-check/`).
 
 | Answer | Shown |
@@ -341,7 +351,23 @@ background, with no token and a 5 second limit (`lib/app-check/`).
   The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
 - **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).
 
-The web does not ask; its maintenance switch is #419.
+**On the web** only maintenance applies, from the same switch, `apps/api`'s
+`MAINTENANCE_MODE`, and with the same screen:
+
+- **When a tab asks** (`lib/app-check/web-schedule.ts`): at page load, when it is
+  shown again, every 5 minutes while visible, and every 60 to 90 seconds under
+  the screen. A hidden tab does not ask. Automatic asks are at least a minute
+  apart, so a tab shown again within a minute of its last ask does not ask, and
+  its timer starts over (5 minutes, or 60 to 90 seconds under the screen). The
+  reason: requests without a token share one allowance per address at the API,
+  with sign-in and registration.
+- **A failed check changes nothing**, a 429 included. So a page opened while the
+  API is down shows the app, with failing requests: turn maintenance on before
+  the API or its database goes down.
+- **A conversation, shared or the reader's own, keeps its address** in the bar
+  under the screen, so a reload does not lose it, and comes back once the screen
+  clears. A question in the address (`?q=`) is dropped, so it is never sent
+  again. Any other page comes back at home, as on the phones.
 
 ### Web
 

@@ -340,6 +340,9 @@ describe('request shape (S2)', () => {
 
   it('a refusal decided before the body read closes the connection on an endless upload', async () => {
     expect(await endlessTo(SOCIAL_SIGN_IN_PATH, 'text/plain')).toEqual({ status: 400, closed: true });
+    // The body is read here, up to the bound, before the refusal (#517: this
+    // path once had a close of its own, which raced the answer).
+    expect(await endlessTo(SOCIAL_SIGN_IN_PATH, 'application/json')).toEqual({ status: 400, closed: true });
     expect(await endlessTo(`${SOCIAL_SIGN_IN_PATH}/`, 'application/json')).toEqual({ status: 404, closed: true });
   });
 

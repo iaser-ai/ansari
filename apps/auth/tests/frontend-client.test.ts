@@ -34,6 +34,7 @@ import {
 } from '../../frontend/lib/auth/api';
 import { CLIENT_IDS } from '../../frontend/lib/auth/client-id-values';
 import { generateGuestCredentials } from '../../frontend/lib/auth/guest';
+import { toPosixPath } from './helpers/posix';
 import { BASE, freshIp, startService, type Service } from './helpers/service';
 import {
   clearSocialEnv,
@@ -562,7 +563,7 @@ describe('the cache sees every client file this suite runs', () => {
       // a file from the graph: refuse it.
       expect(source, relative(root, file)).not.toMatch(/from\s+['"]@\//);
     }
-    return [...found].map((file) => relative(root, file));
+    return [...found].map((file) => toPosixPath(relative(root, file)));
   }
 
   it('the import graph is covered by apps/auth/turbo.json test inputs', () => {

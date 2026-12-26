@@ -17,6 +17,7 @@
     "web": "expo start --web",
     "build": "pnpm run build:web",
     "build:web": "pnpm run gen:types && expo export --platform web",
+    "eas-build-pre-install": "node scripts/check-phone-env.mjs",
     "build:icons": "node --no-warnings scripts/build-icons.mjs",
     "build:fonts": "node scripts/build-web-fonts.mjs",
     "lint": "eslint .",

@@ -62,6 +62,9 @@ RUN node apps/api/scripts/source-maps.mjs prepare apps/api/.next
 # --- Source map stage ---
 # Uploads the maps when there is a DSN, then deletes them, DSN or not.
 FROM builder AS maps
+# sentry-cli checks sentry.io's certificate against the system's CA list, and the
+# slim image has none. Above the token's ARG, so that apt never sees it.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ARG SENTRY_DSN
 ARG SENTRY_AUTH_TOKEN
 # Self-hosters only; unset, the committed organization, project and address.
