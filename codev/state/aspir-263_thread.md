@@ -7,3 +7,5 @@
 Checked before relying on it: Playwright's WebKit with an iPhone profile reports a coarse pointer, so the keyboard shim listens. With no viewport change the shim lets go by itself after 0.7 s, so the tests fake one. The shim also follows a viewport change without a touch pointer, so "the height ends up right" proves little: the test reads the height in the first frame after the touch.
 
 Found in the app, not changed: a guest who signs in while their own just-asked question is open sees that question in the new account's list (its title comes from the address) and "This conversation didn't load" on the page, until they go elsewhere.
+
+**2026-12-26, turbo task, CI and docs.** From a cold cache the one command takes 1 min 49 s on a Mac, and a rerun is a cache hit; an edit to an app file changes the hash. The suite then ran 20 times in a row, 32 tests each: 20 passed, 0 failed, about 97 s a run. That is macOS only. The CI run on the pull request is the first on Linux.
