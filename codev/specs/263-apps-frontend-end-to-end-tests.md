@@ -24,7 +24,7 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 
 **In this change**
 
-1. A Playwright harness under `apps/frontend/e2e/`, a `test:e2e` script, and a turbo task declared in a new `apps/frontend/turbo.json` that extends the root one. The root `turbo.json` is not touched.
+1. A Playwright harness under `apps/frontend/e2e/`, a `test:e2e` script, and one turbo task, `test:e2e`, declared in a new `apps/frontend/turbo.json` that extends the root one. The root `turbo.json` is not touched.
 2. The suite runs against a production web export (`expo export`, as `Dockerfile.web` runs it) served as static files with the SPA fallback. It is never the dev server.
 3. The API and auth services are replaced by a local HTTP mock with invented data, covering every request the flows make: guest sign-up, sign-in, token, sign-out, terms acceptance, thread list, thread create, thread GET, `/documents`, the SSE chat stream and app-check.
 4. **Desktop project** (Chromium), the flows:
@@ -38,6 +38,7 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
    - Tapping the composer in a thread keeps the field focused and the newest lines in view (#202).
    - Focusing the composer shortens the shell, and leaving it gives the height back.
    - The sign-in sheet stands inside the shell while one of its fields has focus (`fitToShell`, #245).
+   - **What these three do not show:** this is WebKit at an iPhone's size, not Safari on a phone. No keyboard exists there, so the test focuses the field by touch and fakes the smaller visible area a keyboard would leave. They guard our own code (it makes room, keeps focus, keeps the newest lines and the sheet in view). They cannot show that iOS holds still, how the change looks, or how smooth it is. The Simulator and device checks are still needed.
    - The Ask flow and opening a past thread from the drawer also run here.
 6. **Every flow is proven able to fail.** For each one, the suite runs it against a deliberately broken mock and requires it to fail at the named step. This runs every time, not once by hand.
 7. A CI job in a workflow file of its own, **not a required check** and not inside `frontend (lint, typecheck)`. Browsers are installed only there.
@@ -53,10 +54,9 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 
 | Thing | Shape |
 |---|---|
-| `pnpm --filter ansari-frontend test:e2e` | `playwright test`. Exits non-zero on any failure, on a missing export, and on an export not built for the harness. |
-| `pnpm --filter ansari-frontend build:e2e` | The production web export into `apps/frontend/dist-e2e/` (gitignored), with the API and auth addresses set to two fixed local ports, every other `EXPO_PUBLIC_*` removed and `.env*` files not read. |
-| turbo `build:e2e` | Depends on `gen:types`; output `dist-e2e/**`. |
-| turbo `test:e2e` | Depends on `build:e2e`; output is the Playwright report; `CI` is in its key, and the browsers' location is passed through. |
+| `pnpm --filter ansari-frontend test:e2e` | Makes the export, checks it was built for the harness, then runs Playwright. Exits non-zero if any of the three fails. |
+| The export | The production web export into `apps/frontend/dist-e2e/` (gitignored), with the API and auth addresses set to two fixed local ports, every other `EXPO_PUBLIC_*` removed and `.env*` files not read. |
+| turbo `test:e2e` | Depends on `gen:types`; default inputs; `CI` is in its key, and the browsers' location is passed through. The only task in `apps/frontend/turbo.json`. |
 | App, API and auth origins | Three different `localhost` ports, so requests are cross-origin as in production and the mock answers CORS. |
 
 **Why `dist-e2e/` and not `dist/`.** The two addresses are baked in at export time. `dist/` carries whatever the last build was given: staging by default, or a developer's own `.env.local`. The suite would then depend on who built it, and an unmatched request could reach a live service. `dist-e2e/` is the same export command with dummy addresses, just as the image is that command with its own addresses.
@@ -76,8 +76,10 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 - [ ] Every flow has a broken-mock counterpart that fails at the named step; for Ask, this includes an SSE stream that ends without `done` and one that stays open.
 - [ ] A test proves a request to an outside origin is blocked and reported, and one that an unmocked path is reported.
 - [ ] With staging unreachable the suite still passes: no request leaves the machine.
-- [ ] `apps/frontend/turbo.json` declares both tasks; editing an app source file changes the `test:e2e` hash. No new environment variable is read by the app or needed by the suite.
-- [ ] The CI job is separate, installs the browsers itself, and is not required. The `frontend` job is unchanged.
+- [ ] `apps/frontend/turbo.json` declares the task; editing an app source file changes the `test:e2e` hash. No new environment variable is read by the app or needed by the suite.
+- [ ] The CI job is in its own workflow, installs the browsers itself, is not required, and no other job waits on it. `ci.yml` is unchanged.
+- [ ] The full suite is run 20 times in a row locally before the PR; the number of failures and the CI job's time are reported in the PR.
+- [ ] The repository's secret scan passes on the branch's commits before the first push.
 - [ ] The lockfile diff holds only Playwright's own entries.
 - [ ] Existing lint, typecheck, unit and bundle checks still pass.
 
@@ -87,7 +89,8 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 - If the crash reporting change merges first, the lockfile is regenerated from `develop`, never merged by hand.
 - The lockfile diff, the workflow file and the turbo configuration are each a commit of their own, shown to the architect before the PR goes to the owner.
 - Untouched: `app.config.ts`, `eas.json`, the plugins folder, `RELEASE.md`, `lib/sentry` and the Sentry packages, root `turbo.json`, everything under `legacy/`.
-- No real data in any fixture: invented threads and people, addresses at `example.com`, and tokens in a shape no secret scanner takes for real. Scripture shown in an answer is real published text, since inventing it would be wrong.
+- No real data in any fixture: invented threads and people, addresses at `example.com`, and tokens built at run time from parts, so no token-shaped constant is in the source. Scripture shown in an answer is real published text, since inventing it would be wrong.
+- `apps/frontend/turbo.json` is also being added by the crash reporting change; whichever merges second folds the two together.
 - No images, traces or other binaries are committed.
 
 ## Assumptions
@@ -134,9 +137,9 @@ The harness runs two small Node servers for API and auth, beside a static server
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| Read as proof of iOS keyboard behaviour | Medium | High | Desktop WebKit raises no keyboard and never pans. These tests cover the app's own response to focus and to the viewport. The README says a real device or Simulator is still needed for #202-type changes. |
+| Read as proof of iOS keyboard behaviour | Medium | High | Stated in the scope, the README and the PR: these guard our code only. The README says a real device or Simulator is still needed for #202-type changes. |
 | Mock drifts from the real API | Medium | Medium | The app validates every response with its zod schemas, so a mock of the wrong shape fails. A server change the mock does not know about is not caught; the README says so. |
-| Flakiness from animation and timing | Medium | Medium | Wait on what is visible, never on fixed sleeps; tests control the stream; no retries, so flakiness is seen. Repeated runs before the PR. |
+| Flakiness from animation and timing | Medium | Medium | Wait on what is visible, never on fixed sleeps; tests control the stream; no retries, so flakiness is seen. 20 full runs before the PR. |
 | A broken-mock test passes for the wrong reason | Medium | Medium | Each must fail at a named step, not merely fail. |
 | Lockfile conflict with the change in flight | High | Low | Regenerate from `develop`, whichever merges second. |
 | Browser install slows CI | Low | Low | Only in the new, non-required job. |
