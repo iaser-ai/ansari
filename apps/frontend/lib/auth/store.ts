@@ -336,7 +336,8 @@ export async function loadGuestCredentials(): Promise<GuestCredentials | null> {
 
 /**
  * Never over a guest that another tab has saved (#567): looked at in the same
- * turn as the write, for a browser without a lock. A phone has no other writer.
+ * turn as the write. For a browser without a lock that is the best there is, and
+ * no guarantee. A phone has no other writer.
  */
 export async function saveGuestCredentials(credentials: GuestCredentials): Promise<WriteResult> {
   const value = JSON.stringify(credentials);

@@ -30,3 +30,9 @@ the Web Lock both tabs could look before either wrote, and the second save went 
 save in `store.ts` now looks again in the turn it writes in, as the session's save does. The tests now
 also let both sign-ups answer at once, hold the replacement guest's token too, and check the fault a
 tap is given.
+
+**Second review.** Gemini approved. Codex asked for two more things. Taken: the look in the same turn
+is best effort between browser processes, and the comment, the architecture note and the PR now say so.
+Not taken: a first guest that apps/auth refuses while its own token is still on its way. A refusal of
+an account made a moment ago means that the account is gone, and its session with it, so that token
+request is refused too and nothing is put in place.
