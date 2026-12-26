@@ -21,6 +21,7 @@ import { textEnd } from '@/constants/text-align';
 import {
   answerLeading,
   answerSize,
+  BAR_TITLE_MAX_SCALE,
   barContentTop,
   headerBarHeight,
   phoneGutter,
@@ -285,6 +286,7 @@ export function LegalPage({
             <Text
               style={[styles.headerTitle, { color: colors.strongForeground }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={BAR_TITLE_MAX_SCALE}
             >
               {barTitle}
             </Text>
