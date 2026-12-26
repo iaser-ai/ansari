@@ -8,10 +8,10 @@ plan_phases:
     status: complete
   - id: shared_scrub
     title: 'The shared scrub for native events: names, marker, frames, no device model'
-    status: in_progress
+    status: complete
   - id: native_start
     title: 'Native start: the config plugin, the switches, the old app''s files'
-    status: pending
+    status: in_progress
   - id: native_scrub
     title: Native scrub in Swift and Kotlin, held equal to the JavaScript one
     status: pending
@@ -21,20 +21,22 @@ plan_phases:
   - id: phone_proof
     title: Proof on Simulator and emulator, and documents
     status: pending
-current_plan_phase: shared_scrub
+current_plan_phase: native_start
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T01:27:00.462Z'
-phase_since: '2026-12-25T08:05:14.565Z'
+updated_at: '2026-12-26T01:27:04.830Z'
+phase_since: '2026-12-26T01:27:04.830Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
     acknowledged_at: '2026-12-25T08:06:16.770Z'
+  - boundary: plan-phase:native_start
+    offered_at: '2026-12-26T01:27:04.779Z'
