@@ -36,3 +36,6 @@ is best effort between browser processes, and the comment, the architecture note
 Not taken: a first guest that apps/auth refuses while its own token is still on its way. A refusal of
 an account made a moment ago means that the account is gone, and its session with it, so that token
 request is refused too and nothing is put in place.
+
+**2026-12-26, approved.** The owner approved the PR gate at 21:28 UTC. CI passed on the reviewed head.
+Still open: the fix has not run against a real apps/auth, nor in Safari or Firefox.
