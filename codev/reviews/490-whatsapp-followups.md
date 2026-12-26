@@ -79,6 +79,12 @@ whitespace — and takes the latest boundary at or past half the limit from the 
 one. The old code merged all three into one list, and since every paragraph break and sentence end
 is also a whitespace match, the last space always won and the two better tiers were dead code.
 
+**Changed in review:** half the limit let a paragraph break just past the middle cut every message
+at about half its length, so paragraph-shaped answers took up to twice as many messages and reached
+the ten-message cap at half the length. A paragraph break or a sentence end now has to lie at or
+past three quarters of the limit; whitespace stays at half. The two boundary tests moved to 3,300
+characters, and a test pins the message count on paragraph-shaped text.
+
 **Proved it can fail:** restored the merged-list logic → exactly the two boundary tests failed
 (`prefers a paragraph break…`, `prefers a sentence end…`) and the other nine passed, so the tests
 isolate the bug rather than the whole file.

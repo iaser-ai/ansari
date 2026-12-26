@@ -24,9 +24,10 @@ vi.mock('@/lib/auth/require-user', () => ({
   requireUser: (...a: unknown[]) => mockRequireUser(...a),
 }));
 
+// The real `{ detail }` shape, so an assertion on the body is one on what a client reads.
 vi.mock('@/lib/error-response', () => ({
   createErrorResponse: (detail: string, status = 400) =>
-    new Response(JSON.stringify({ error: detail }), { status }),
+    new Response(JSON.stringify({ detail }), { status }),
 }));
 
 const mockGetOrCreateThread = vi.fn();
@@ -110,7 +111,7 @@ describe('POST /api/v2/chat/complete', () => {
 
       const response = await POST(request);
       expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({ error: 'The request body is not valid JSON.' });
+      expect(await response.json()).toEqual({ detail: 'The request body is not valid JSON.' });
       // A malformed body is the caller's mistake: nothing is reported, and no
       // thread is touched.
       expect(console.error).not.toHaveBeenCalled();
@@ -122,7 +123,7 @@ describe('POST /api/v2/chat/complete', () => {
       expect(response.status).toBe(422);
 
       const body = await response.json();
-      expect(body.error).toBeDefined();
+      expect(body.detail).toBeDefined();
     });
 
     it('returns 422 when message is empty', async () => {
@@ -346,7 +347,7 @@ describe('POST /api/v2/chat/complete', () => {
       expect(mockCreateMessage).not.toHaveBeenCalled();
 
       const body = await response.json();
-      expect(body.error).toContain('empty answer');
+      expect(body.detail).toContain('empty answer');
     });
 
     it('returns 500 when response is not valid JSON and keeps tool history', async () => {

@@ -1045,6 +1045,17 @@ describe('/expiry: the chat expiry list', () => {
     expect(t.manager.triage(textMessage({}, '/expiry'))).toBe('dev_filter');
   });
 
+  it.each(['30', 'soon', '-1'])('does not present the default as the user setting when the stored expiry is %j', async (stored) => {
+    const inner = new AnsariClientMock({ logger: capturingLogger().logger });
+    await inner.setPreference('tok', CHAT_RETENTION_PREFERENCE, stored);
+    const t = setup({ authClient: authAnswering(async () => 'tok'), ansariClient: inner });
+    await t.handle(textMessage({}, '/expiry'));
+    const bodyText = (t.metaApi as MetaApiServiceMock).lists[0]?.list.bodyText;
+    expect((t.metaApi as MetaApiServiceMock).lists).toHaveLength(1);
+    expect(bodyText).toBe("We couldn't read your current setting. Pick a new one below.");
+    expect(t.log.text()).toContain('A stored chat expiry is not valid; the default is used');
+  });
+
   it('does not present the default as the user setting when the preference cannot be read', async () => {
     const t = setup({
       ansariClient: wrappedAnsari(new AnsariClientMock({ logger: capturingLogger().logger }), {
