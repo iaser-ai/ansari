@@ -28,3 +28,6 @@
 - Found while planning: the cutover's journal check refuses any statement it does not know, and the new migration updates rows. It has to learn that, or the check breaks for the whole journal.
 - Found: if a code is accepted and the log-in after it fails, asking for the same code again would refuse it, since a code works once. The app has to know that only the log-in is left.
 - The race tests hold one database statement from a test helper, so the product needs no seam for them. It works because better-auth's adapter opens no transaction by default.
+- Review of the plan: Gemini and Codex asked for changes, Claude approved. Nearly all taken; the plan now has nine phases.
+- The ones that change behaviour: the verify route gets an origin check (the plugin has none, so any web page could spend a stranger's tries), exact spelling, and no cookie or bearer; closing the step gives up a submitted code too; the service refuses to start with the rule on and the migration missing.
+- Sessions of an account end just before its address is marked, not after as the spec words it: a failure then leaves the account unverified, not proven with a stranger's session in it.
