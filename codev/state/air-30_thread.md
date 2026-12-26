@@ -61,3 +61,5 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
 ## Merged develop (2026-12-27)
 - 253 commits behind; merged with no conflicts. Nothing there changes the share API, `shares.ts` or a migration.
 - Rechecked on the merge: `apps/api` build, typecheck and lint pass; tests 2319 passed, 3 skipped, 0 failed, Postgres tests on.
+- `develop` moved during that check (PR 562, distinct pglite timestamps in tests). Merged again and rechecked:
+  2324 passed, 3 skipped, 0 failed.
