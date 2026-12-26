@@ -104,6 +104,7 @@ comments are kept as provenance — they explain why the code is shaped as it is
 | `src/app.ts` | the routes |
 | `src/conversationManager.ts` | what happens to a message: sign in, chat expiry, answer, `/expiry` list, notices |
 | `src/services/` | the three outside services (`apps/auth`, `apps/api`, Meta), each with a real and a mock client |
+| `src/utils/` | the WhatsApp message splitter (`prepareWhatsAppMessages`: the 4,096-character limit and the ten-message cap) and the Python-`repr` helper |
 | `src/webhook/` | reading Meta's payload, the signature check, Meta's reply body |
 | `src/config.ts` | every environment variable, validated |
 | `tests/` | Vitest; no test touches the network |

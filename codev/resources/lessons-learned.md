@@ -300,6 +300,7 @@ See `codev/reviews/358-whatsapp-typescript.md` for the full context.
 - **A dev service on `localhost` can bind IPv6 only (Node 22).** A tunnel aimed at `127.0.0.1` then returns 502. Check with `curl` on both addresses and point the tunnel at `[::1]`, or bind `127.0.0.1`.
 - **A fake signed webhook tests the whole chain except delivery.** Sign the exact bytes with the app secret and post it with an HTTP client (`curl` treats `[` and `{` in a body as globs). The reply to a BSUID fails on a test number (`131030`), so only a real message from a phone proves delivery.
 - **Breaking one rule at a time found a real gap in almost every phase.** A mutation run on the operator script found an untested missing-id case and showed that a Ctrl+C handler I had added was redundant (without a `SIGINT` listener readline closes itself; a do-nothing listener swallows Ctrl+C). Run the controls, then fix every one that is not caught or is skipped.
+- **A "prefer A, then B, then C" rule built as one ranked list silently disables every tier but the loosest.** The message splitter collected paragraph breaks, sentence ends and spaces into one list and took the latest, but every paragraph break and sentence end is also a space, so the last space always won and the two better tiers were dead code (issue #490). Keep the tiers as separate searches and take the first that has a candidate. The general check: when a preference order is implemented as a single ranking, ask whether the loosest tier matches a superset of the others.
 
 ## Thread history limits (issue #400)
 

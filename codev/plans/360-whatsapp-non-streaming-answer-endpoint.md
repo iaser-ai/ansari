@@ -142,7 +142,7 @@ The model supplies logical message boundaries and is prompted to keep each strin
 ### 4.3 Manual Testing
 - [x] Owner verified one local `!d` message through the TypeScript WhatsApp service via the Test app and reserved zrok, and confirmed the response was received (2026-11-26)
 - [x] Owner ran the 15,000-character WhatsApp prompt. The `---` divider lines were then addressed by a prompt rule only (A5); the owner decided not to re-test them.
-- [ ] Re-run the prompt against an authorized non-production model and verify JSON output that includes tool use; this was not performed during this review response.
+- [x] Re-run the prompt against an authorized non-production model and verify JSON output that includes tool use. The owner confirmed the system prompt and its WhatsApp replacement were run this way; no date was recorded.
 
 ## Phase 5: Documentation & Deployment (1-2 days)
 
