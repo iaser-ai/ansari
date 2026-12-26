@@ -1,0 +1,536 @@
+[
+  {
+    "name": "a whole iOS crash",
+    "on": ["ios"],
+    "event": {"event_id": "0123456789abcdef0123456789abcdef", "timestamp": 1790000000.5, "platform": "cocoa", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "production", "sdk": {"name": "sentry.cocoa.react-native", "version": "9.29.3"}, "user": {"id": "installation-id", "email": "reader@example.org"}, "extra": {"note": "What is zakat"}, "breadcrumbs": [{"message": "What is zakat"}], "exception": {"values": [{"type": "EXC_BAD_ACCESS", "value": "What is zakat", "module": "What is zakat", "thread_id": 0, "mechanism": {"type": "mach", "handled": false, "description": "What is zakat", "data": {"note": "What is zakat"}, "meta": {"signal": {"number": 11, "code": 0, "name": "SIGSEGV"}, "mach_exception": {"name": "What is zakat", "exception": 1}}}, "stacktrace": {"registers": {"x0": "0x1"}, "frames": [{"function": "-[Foo bar:]", "package": "/private/var/containers/Bundle/Application/6D0E2B1C-1111-4222-8333-444455556666/Ansari.app/Ansari", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000", "in_app": true}]}}]}, "threads": {"values": [{"id": 0, "name": "reader@example.org", "crashed": true, "current": true, "main": true, "stacktrace": {"frames": [{"function": "main", "package": "/private/var/containers/Bundle/Application/6D0E2B1C-1111-4222-8333-444455556666/Ansari.app/Ansari", "instruction_addr": "0x1050"}]}}, {"id": 1, "name": "What is zakat", "crashed": false, "current": false, "main": false}]}, "debug_meta": {"images": [{"type": "macho", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "/private/var/containers/Bundle/Application/6D0E2B1C-1111-4222-8333-444455556666/Ansari.app/Ansari", "image_addr": "0x1000", "image_size": 4096, "image_vmaddr": "0x100000000", "arch": "arm64"}]}, "contexts": {"device": {"model": "iPhone17,1", "family": "iOS", "arch": "arm64", "simulator": false, "locale": "ar_EG", "free_memory": 5}, "os": {"name": "iOS", "version": "27.3", "build": "25D1", "kernel_version": "What is zakat", "rooted": false}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12", "device_app_hash": "0a1b", "app_name": "What is zakat", "in_foreground": true}, "ota_updates": {"update_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "channel": "preview", "runtime_version": "4.0.0", "emergency_launch_reason": "What is zakat"}}, "tags": {"event.origin": "ios", "note": "What is zakat"}},
+    "sent": {"event_id": "0123456789abcdef0123456789abcdef", "timestamp": 1790000000.5, "platform": "cocoa", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "production", "sdk": {"name": "sentry.cocoa.react-native", "version": "9.29.3"}, "exception": {"values": [{"type": "EXC_BAD_ACCESS", "thread_id": 0, "mechanism": {"type": "mach", "handled": false, "meta": {"signal": {"number": 11}}}, "stacktrace": {"frames": [{"function": "-[Foo bar:]", "package": "Ansari", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000", "in_app": true}]}}]}, "threads": {"values": [{"id": 0, "crashed": true, "current": true, "main": true, "stacktrace": {"frames": [{"function": "main", "package": "Ansari", "instruction_addr": "0x1050"}]}}, {"id": 1, "crashed": false, "current": false, "main": false}]}, "debug_meta": {"images": [{"type": "macho", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "Ansari", "image_addr": "0x1000", "image_size": 4096, "image_vmaddr": "0x100000000", "arch": "arm64"}]}, "contexts": {"device": {"arch": "arm64", "simulator": false}, "os": {"name": "iOS", "version": "27.3", "build": "25D1"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12"}, "ota_updates": {"update_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "channel": "preview", "runtime_version": "4.0.0"}}, "tags": {"event.origin": "ios"}}
+  },
+  {
+    "name": "a whole Java crash",
+    "on": ["android"],
+    "event": {"platform": "java", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "staging", "sdk": {"name": "sentry.java.android.react-native", "version": "8.57.0"}, "server_name": "What is zakat", "user": {"id": "installation-id"}, "exception": {"values": [{"type": "IllegalStateException", "value": "What is zakat", "module": "java.lang", "thread_id": 2, "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}, "stacktrace": {"frames": [{"function": "onCreate", "module": "a.b.c$d", "filename": "SourceFile", "lineno": 7, "in_app": true, "native": false}]}}]}, "threads": {"values": [{"id": 2, "name": "main", "crashed": true, "current": true, "main": true, "state": "RUNNABLE"}]}, "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "contexts": {"device": {"manufacturer": "Google", "brand": "google", "model": "Pixel 9", "family": "Pixel", "archs": ["arm64-v8a"], "id": "installation-id", "timezone": "Africa/Cairo", "simulator": true}, "os": {"name": "Android", "version": "17", "build": "BP1A.1"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12", "permissions": {"CAMERA": "granted"}}}, "tags": {"event.origin": "android", "isSideLoaded": "true"}},
+    "sent": {"platform": "java", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "staging", "sdk": {"name": "sentry.java.android.react-native", "version": "8.57.0"}, "exception": {"values": [{"type": "IllegalStateException", "thread_id": 2, "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}, "stacktrace": {"frames": [{"function": "onCreate", "module": "a.b.c$d", "filename": "SourceFile", "lineno": 7, "in_app": true}]}}]}, "threads": {"values": [{"id": 2, "crashed": true, "current": true, "main": true}]}, "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "contexts": {"device": {"archs": ["arm64-v8a"], "simulator": true}, "os": {"name": "Android", "version": "17", "build": "BP1A.1"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12"}}, "tags": {"event.origin": "android"}}
+  },
+  {
+    "name": "the name SIGSEGV stays",
+    "on": ["ios"],
+    "event": {"platform": "cocoa", "exception": {"values": [{"type": "SIGSEGV"}]}},
+    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "SIGSEGV"}]}}
+  },
+  {
+    "name": "the name EXC_BAD_ACCESS stays",
+    "on": ["ios"],
+    "event": {"platform": "cocoa", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}},
+    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "EXC_BAD_ACCESS"}]}}
+  },
+  {
+    "name": "the name C++ Exception stays",
+    "on": ["ios"],
+    "event": {"platform": "cocoa", "exception": {"values": [{"type": "C++ Exception"}]}},
+    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "C++ Exception"}]}}
+  },
+  {
+    "name": "the name NSUnknownKeyException stays",
+    "on": ["ios"],
+    "event": {"platform": "cocoa", "exception": {"values": [{"type": "NSUnknownKeyException"}]}},
+    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "NSUnknownKeyException"}]}}
+  },
+  {
+    "name": "the name Mach Exception stays",
+    "on": ["ios"],
+    "event": {"platform": "cocoa", "exception": {"values": [{"type": "Mach Exception"}]}},
+    "sent": {"platform": "cocoa", "exception": {"values": [{"type": "Mach Exception"}]}}
+  },
+  {
+    "name": "the name SIGABRT stays",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "SIGABRT"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "SIGABRT"}]}}
+  },
+  {
+    "name": "the name NullPointerException stays",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "NullPointerException"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "NullPointerException"}]}}
+  },
+  {
+    "name": "the name WindowManager$BadTokenException stays",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "WindowManager$BadTokenException"}]}}
+  },
+  {
+    "name": "the name TypeError stays",
+    "on": ["web", "phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "TypeError"}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "TypeError"}]}}
+  },
+  {
+    "name": "a sentence as a name is withheld, from JavaScript",
+    "on": ["web", "phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "What is zakat"}]}},
+    "sent": {"platform": "javascript", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a sentence as a name is withheld, from native code",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "What is zakat"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an email as a name is withheld, from JavaScript",
+    "on": ["web", "phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "reader@example.org"}]}},
+    "sent": {"platform": "javascript", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an email as a name is withheld, from native code",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "reader@example.org"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a class that is not listed as a name is withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "MarkerException"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a listed name in other letters as a name is withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "sigsegv"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a listed name and a newline as a name is withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "SIGSEGV\n"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "React Native's name for a fatal JavaScript error as a name is withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "RCTFatalException: Unhandled JS Exception: What is zakat"}]}},
+    "sent": {"platform": "native", "tags": {"name_withheld": "true"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "one name withheld among several is one tag",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "MarkerException"}, {"type": "RuntimeException"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "Error"}, {"type": "RuntimeException"}]}, "tags": {"name_withheld": "true"}}
+  },
+  {
+    "name": "a missing name is Error, and not withheld",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"thread_id": 1}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "thread_id": 1}]}}
+  },
+  {
+    "name": "only the last five exceptions",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "MarkerException"}, {"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "IOException"}, {"type": "SocketException"}, {"type": "RuntimeException"}, {"type": "IllegalStateException"}, {"type": "SecurityException"}]}}
+  },
+  {
+    "name": "a tag that the SDK set for a withheld name is not taken over",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "tags": {"name_withheld": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a native crash has no value, whatever its reason looks like",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "SIGABRT", "value": "Minified React error #418; What is zakat"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "SIGABRT"}]}}
+  },
+  {
+    "name": "without an exception nothing is sent",
+    "on": ["web", "phone-js", "ios", "android"],
+    "event": {"platform": "native", "level": "fatal", "message": "What is zakat"},
+    "sent": null
+  },
+  {
+    "name": "a frame without a platform takes the event's: native",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}}
+  },
+  {
+    "name": "a frame without a platform takes the event's: JavaScript",
+    "on": ["phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run loop", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+  },
+  {
+    "name": "a JavaScript frame in a native event keeps no address",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run", "instruction_addr": "0x1041", "symbol_addr": "0x1040", "image_addr": "0x1000"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "javascript", "function": "run"}]}}]}}
+  },
+  {
+    "name": "a frame's platform that is not one is left out",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"platform": "zakat", "function": "run"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a library in an apk",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "base.apk!libhermes.so"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a library in an apk",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so", "abs_path": "/data/app/~~x==/chat.ansari.app-y==/base.apk!libhermes.so"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "base.apk!libhermes.so", "abs_path": "base.apk!libhermes.so"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a C++ library",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/system/lib64/libc++_shared.so"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "libc++_shared.so"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a C++ library",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/system/lib64/libc++_shared.so", "abs_path": "/system/lib64/libc++_shared.so"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "libc++_shared.so", "abs_path": "libc++_shared.so"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a Windows path",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "C:\\Users\\someone\\x.dll"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "x.dll"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a Windows path",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "C:\\Users\\someone\\x.dll", "abs_path": "C:\\Users\\someone\\x.dll"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "x.dll", "abs_path": "x.dll"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a name with an at sign",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/reader@example.org"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a name with an at sign",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/reader@example.org", "abs_path": "/x/reader@example.org"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a name with a colon",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/token:abc"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a name with a colon",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/token:abc", "abs_path": "/x/token:abc"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's library: letters outside ASCII",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/زكاة"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: letters outside ASCII",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/زكاة", "abs_path": "/x/زكاة"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's library: 200 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
+  },
+  {
+    "name": "a frame's file: 200 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
+  },
+  {
+    "name": "a frame's library: 201 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: 201 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a path that ends in a slash",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/var/mobile/"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a path that ends in a slash",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/var/mobile/", "abs_path": "/var/mobile/"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's library: a query",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so?token=abc"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "lib.so"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a query",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so?token=abc", "abs_path": "/x/lib.so?token=abc"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "lib.so", "abs_path": "lib.so"}]}}]}}
+  },
+  {
+    "name": "a frame's library: two lines",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "package": "/x/lib.so\nzakat"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: two lines",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/lib.so\nzakat", "abs_path": "/x/lib.so\nzakat"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "the JavaScript bundle keeps the SDK's fixed name",
+    "on": ["phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run", "filename": "app:///main.jsbundle", "lineno": 1, "colno": 480}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run", "filename": "app:///main.jsbundle", "lineno": 1, "colno": 480}]}}]}}
+  },
+  {
+    "name": "a native function on two lines",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run\nWhat is zakat"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+  },
+  {
+    "name": "a native function of 512 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}}
+  },
+  {
+    "name": "a native function of 513 characters",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+  },
+  {
+    "name": "a JavaScript function that is text",
+    "on": ["web", "phone-js"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "What is zakat"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "?"}]}}]}}
+  },
+  {
+    "name": "a module that is text",
+    "on": ["android"],
+    "event": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "module": "What is zakat"}]}}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "source lines and variables",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "context_line": "What is zakat", "pre_context": ["What is zakat"], "post_context": ["What is zakat"], "vars": {"q": "What is zakat"}}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "an address that is text",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "What is zakat", "symbol_addr": "0x11111111111111111", "image_addr": "1041"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "an address of 16 digits",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "instruction_addr": "0xffffffffffffffff"}]}}]}}
+  },
+  {
+    "name": "a mechanism's own texts",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "description": "What is zakat", "help_link": "What is zakat", "data": {"q": "What is zakat"}, "meta": {"signal": {"number": 6, "name": "What is zakat"}}}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "signalhandler", "handled": false, "meta": {"signal": {"number": 6}}}}]}}
+  },
+  {
+    "name": "a mechanism whose type is text",
+    "on": ["web", "phone-js", "ios", "android"],
+    "event": {"platform": "native", "exception": {"values": [{"type": "Error", "mechanism": {"type": "What is zakat", "handled": false}}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the id of a mapping file",
+    "on": ["android"],
+    "event": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the id of a mapping file that is text",
+    "on": ["android"],
+    "event": {"platform": "java", "debug_meta": {"images": [{"type": "proguard", "uuid": "reader@example.org"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "debug_meta": {"images": [{"type": "proguard"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a uuid of any other image",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a uuid on the web",
+    "on": ["web"],
+    "event": {"platform": "javascript", "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "debug_meta": {"images": [{"type": "proguard"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an image's files and ids that are text",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "What is zakat", "debug_id": "What is zakat", "code_file": "/x/reader@example.org", "debug_file": "/x/reader@example.org", "arch": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an image with everything",
+    "on": ["ios", "android"],
+    "event": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "/system/lib64/libart.so", "debug_file": "/x/libart.so", "image_addr": "0x7f00", "image_vmaddr": "0x0", "image_size": 4096, "arch": "arm64", "note": "What is zakat"}]}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "debug_meta": {"images": [{"type": "elf", "code_id": "0a1b2c", "debug_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "code_file": "libart.so", "debug_file": "libart.so", "image_addr": "0x7f00", "image_vmaddr": "0x0", "image_size": 4096, "arch": "arm64"}]}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a uuid of an event, an exception, a frame or a thread",
+    "on": ["android"],
+    "event": {"platform": "java", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "exception": {"values": [{"type": "Error", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "stacktrace": {"frames": [{"function": "f", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}}]}, "threads": {"values": [{"id": 1, "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}, "threads": {"values": [{"id": 1}]}}
+  },
+  {
+    "name": "the phone's model, maker, brand and family",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "contexts": {"device": {"model": "Pixel 9", "manufacturer": "Google", "brand": "google", "family": "Pixel"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a list of architectures, without text among them",
+    "on": ["phone-js", "android"],
+    "event": {"platform": "java", "contexts": {"device": {"archs": ["arm64-v8a", "What is zakat", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "contexts": {"device": {"archs": ["arm64-v8a", "armeabi-v7a"]}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a list of architectures that is only text",
+    "on": ["phone-js", "android"],
+    "event": {"platform": "java", "contexts": {"device": {"archs": ["What is zakat"]}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an architecture that is text",
+    "on": ["phone-js", "ios"],
+    "event": {"platform": "cocoa", "contexts": {"device": {"arch": "What is zakat", "simulator": true}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "cocoa", "contexts": {"device": {"simulator": true}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a system's and an app's fields that hold an email",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "contexts": {"os": {"name": "reader@example.org", "version": "reader@example.org", "build": "reader@example.org"}, "app": {"app_identifier": "reader@example.org", "app_version": "reader@example.org", "app_build": "reader@example.org"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an update's fields that are text",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "contexts": {"ota_updates": {"update_id": "What is zakat", "channel": "What is zakat", "runtime_version": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "contexts of any other name",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "contexts": {"trace": {"trace_id": "00000000000000000000000000000000"}, "react_native_context": {"note": "What is zakat"}, "culture": {"locale": "ar"}, "NSException": {"q": "What is zakat"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the origin ios",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "tags": {"event.origin": "ios"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the origin android",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "tags": {"event.origin": "android"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the origin javascript",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "tags": {"event.origin": "javascript"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an origin that is another word",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "tags": {"event.origin": "zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a launch without native reporting",
+    "on": ["phone-js"],
+    "event": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "any other word about the native start",
+    "on": ["phone-js"],
+    "event": {"platform": "javascript", "tags": {"native_start": "failed"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the native start, on the web",
+    "on": ["web"],
+    "event": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the route, on the web",
+    "on": ["web"],
+    "event": {"platform": "javascript", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "the route, on a phone",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "an update's tags",
+    "on": ["phone-js"],
+    "event": {"platform": "javascript", "tags": {"expo.updates.update_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "expo.updates.channel": "preview", "expo.updates.runtime_version": "4.0.0", "expo.updates.embedded_update": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "javascript", "tags": {"expo.updates.update_id": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa", "expo.updates.channel": "preview", "expo.updates.runtime_version": "4.0.0"}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "labels that are text",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "native", "level": "zakat", "release": "What is zakat", "dist": "What is zakat", "environment": "zakat", "sdk": {"name": "What is zakat", "version": "What is zakat"}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "native", "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "a platform that is another word",
+    "on": ["phone-js", "ios", "android"],
+    "event": {"platform": "zakat", "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "threads of a page",
+    "on": ["web"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}, "threads": {"values": [{"id": 1}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
+  }
+]

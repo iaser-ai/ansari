@@ -48,6 +48,8 @@ Asked by the security architect, because a note in another change says that secr
 
 A test holds the first, second and fourth rows. Whether the EAS account has other triggers (its GitHub app, schedules), who its members are, and the kind of any token already there can be seen only by the owner: steps 1 and 2 of the owner's list, before the merge.
 
+**The token's scope.** One organization token for all three EAS environments is accepted by security, because it can only upload. The PR body states its scope. No build of this work uses the token that EAS holds until the architect says so; the checks here use a made-up one.
+
 ## Files other work is near
 
 - **`app.config.ts`** (Phases 3 and 5): about fifteen lines, agreed by the architect. The sign-in values are not touched.
@@ -133,6 +135,8 @@ The one allowlist fits native events, and the web changes only where the spec sa
   - `route` on the web only, by the allowlist itself; `event.origin` one of `ios`, `android`, `javascript`
   - the shape of a native file name
 - `apps/frontend/tests/fixtures/scrub-cases.json` (new): input, expected output and which scrubs it applies to (`web`, `phone-js`, `ios`, `android`)
+- `apps/frontend/lib/sentry/phone-client.ts`: the copy of an error keeps its own name, which the pairing of a cause needs; the scrub decides whether it is sent
+- `apps/frontend/tests/fixtures/web-sent.json` (new): the bytes that `develop` sent for a fixed set of failures
 - `apps/frontend/lib/sentry/{fields,scrub,web-reporter,phone-client}.test.ts`
 - `apps/frontend/scripts/check-sentry-web.mjs`: allows the new tag
 
@@ -308,7 +312,7 @@ The security architect's points, each as a step:
 |---|---|---|---|
 | Waiting reports: finished envelopes, which a `beforeSend` never sees | deleted | the folder is named after the old DSN, and the new SDK does not look there | not deleted, and the old DSN is the new one |
 | The replay: the same | deleted | the same | the same, with replay on in the new app |
-| The unsent iOS crash: its folder does not depend on the DSN | deleted | the version rule | not deleted, and the rule removed |
+| The unsent iOS crash: its folder does not depend on the DSN | deleted | the version rule, seen working here **before the first build on EAS** | not deleted, and the rule removed |
 | The unsent Android crash | deleted | the folder is named after the DSN, then the version rule | not deleted, the same DSN, and the rule removed |
 
 With the deletion turned off, none arrives. With it on, the named folders are gone, and files planted beside them in the cache are all still there.
@@ -326,7 +330,9 @@ With the deletion turned off, none arrives. With it on, the named folders are go
 - [ ] Neither the counter nor the flag is in the `bmgr` backup; on iOS the folder carries the exclusion mark On Android a start that throws leaves the app running
 - [ ] Also run: offline and back, a crash before JavaScript starts and one after, and the app starting with a DSN, which is the case that crashed in the prototype
 - [ ] P12: a search of the living documents (`RELEASE.md`, `docs/`, `apps/frontend/`, `codev/resources/`) finds no old statement. Specs, plans, reviews and threads of past work are records and stay
+- [ ] The owner's list in `RELEASE.md` has the removal of the old DSN name from all three EAS environments, after the first new build is proven, and no build before the version rule was seen working at the collector
 - [ ] P9 is written as steps in `RELEASE.md`, the first `preview` update and its two messages among them, and stated as open in the review
+- [ ] The PR body says what the upload token may do, and that one token serves all three environments
 - [ ] The PR body says what a skipped launch loses (native crashes; a JavaScript error raised offline or as the app closes), what its events lack, if anything, and what becomes of waiting records
 
 #### Test Plan

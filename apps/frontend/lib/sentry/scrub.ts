@@ -1,4 +1,4 @@
-import { causes, matching, read, safeName, safeValue } from './fields';
+import { causes, losesName, matching, read, safeName, safeValue } from './fields';
 import { ROUTES } from './route';
 
 /**
@@ -21,21 +21,28 @@ export type ScrubPlatform = 'web' | 'native';
 export const MAX_EXCEPTIONS = 5;
 const MAX_FRAMES = 100;
 const MAX_IMAGES = 1000;
+const MAX_ARCHS = 8;
 
 const WORD = /^[A-Za-z0-9_.:-]{1,64}$/;
 const VERSION = /^[A-Za-z0-9_.@+-]{1,100}$/;
 const HEX_ID = /^[0-9a-f]{32}$/i;
 const ADDRESS = /^0x[0-9a-f]{1,16}$/i;
 const DEBUG_ID = /^[0-9a-f-]{32,48}$/i;
-/** What a phone says about itself: `iPhone17,1`, `Pixel 9 Pro (XL)`. */
+/** What a phone says about its system and the app: `iOS`, `27.3`, `chat.ansari.app`. */
 const LABEL = /^[\p{L}\p{N} _.,()+/-]{1,80}$/u;
 /** A JavaScript function's name. No spaces of its own: a computed key can be any text. */
 const JS_FUNCTION = /^(?:(?:async|new|get|set|static) )*[\w$.<>#?*[\]]{1,160}(?: \[as [\w$]{1,80}\])?$/;
 const NATIVE_FUNCTION = /^[^\n\r]{1,512}$/;
+/** The name of a source file or a library: `main.jsbundle`, `libc++_shared.so`, `base.apk!libhermes.so`. */
+const NATIVE_FILE = /^[A-Za-z0-9 _.+!-]{1,200}$/;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const PLATFORMS = ['javascript', 'cocoa', 'java', 'native'];
+const ORIGINS = ['ios', 'android', 'javascript'];
 const LEVELS = ['fatal', 'error', 'warning', 'info', 'debug'];
 
 const integer = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : undefined);
 const flag = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+const oneOf = (value: unknown, allowed: readonly string[]) => (allowed.includes(value as string) ? (value as string) : undefined);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const address = (value: unknown) => matching(value, ADDRESS) ?? integer(value);
 
@@ -67,14 +74,19 @@ export function safeFile(value: unknown, platform: ScrubPlatform): string | unde
     return BUNDLE_FILE.test(path) ? `app://${path}` : '<page>';
   }
   const name = value.replace(/[?#].*$/s, '').split(/[\\/]/).pop() ?? '';
-  const file = matching(name, /^[^\n\r]{1,200}$/);
+  const file = matching(name, NATIVE_FILE);
   if (!file) return undefined;
   return value.startsWith('app://') ? `app:///${file}` : file;
 }
 
-function frame(input: unknown, platform: ScrubPlatform): Fields {
-  const kind = matching(read(input, 'platform'), WORD);
-  const native = platform === 'native' && kind !== undefined && kind !== 'javascript' && kind !== 'node';
+/** Whether a phone's native code made it, and not JavaScript. */
+const isNative = (kind: string | undefined, platform: ScrubPlatform) =>
+  platform === 'native' && kind !== undefined && kind !== 'javascript';
+
+/** `of` is the event's platform: the native SDKs leave it out of most frames. */
+function frame(input: unknown, platform: ScrubPlatform, of: string | undefined): Fields {
+  const kind = oneOf(read(input, 'platform'), PLATFORMS);
+  const native = isNative(kind ?? of, platform);
   const name = read(input, 'function');
   return (
     only({
@@ -96,10 +108,10 @@ function frame(input: unknown, platform: ScrubPlatform): Fields {
   );
 }
 
-function stacktrace(input: unknown, platform: ScrubPlatform): Fields | undefined {
+function stacktrace(input: unknown, platform: ScrubPlatform, of: string | undefined): Fields | undefined {
   // The newest frames are last.
   const frames = list(read(input, 'frames')).slice(-MAX_FRAMES);
-  return frames.length > 0 ? { frames: frames.map((one) => frame(one, platform)) } : undefined;
+  return frames.length > 0 ? { frames: frames.map((one) => frame(one, platform, of)) } : undefined;
 }
 
 /** How it was caught. Its description, data and other details can quote the exception. */
@@ -112,34 +124,47 @@ function mechanism(input: unknown): Fields | undefined {
   return only({ type, handled: flag(read(input, 'handled')), meta });
 }
 
-function exceptions(event: unknown, hint: unknown, platform: ScrubPlatform): Fields[] {
-  const values = list(read(read(event, 'exception'), 'values')).slice(-MAX_EXCEPTIONS);
+/** The exceptions, and whether one of them lost its name. */
+function exceptions(event: unknown, hint: unknown, platform: ScrubPlatform): { values: Fields[]; nameWithheld: boolean } {
+  const inputs = list(read(read(event, 'exception'), 'values')).slice(-MAX_EXCEPTIONS);
+  const of = oneOf(read(event, 'platform'), PLATFORMS);
   // The SDK copies neither `code` nor `status`, so they come from the errors
   // themselves. It lists the causes first and the thrown error last.
   const errors = causes(read(hint, 'originalException'), MAX_EXCEPTIONS);
-  return values.map((input, index) => {
-    const error = errors[values.length - 1 - index];
-    const given = safeName(read(input, 'type'));
+  let nameWithheld = false;
+  const values = inputs.map((input, index) => {
+    const thrown = index === inputs.length - 1;
+    const error = errors[inputs.length - 1 - index];
+    const original = read(error, 'name');
+    const reported = read(input, 'type');
+    const given = safeName(reported);
     // The SDK calls a DOMException without a stack `Error`, and puts its name
     // only in the message. So the thrown error, the last one, is asked itself.
-    const type = given === 'Error' && index === values.length - 1 ? safeName(read(error, 'name')) : given;
-    // An AggregateError lists others in between: only a matching type is it.
-    const same = error !== undefined && safeName(read(error, 'name')) === type;
+    const type = given === 'Error' && thrown ? safeName(original) : given;
+    if (type === 'Error' && (losesName(reported) || (thrown && losesName(original)))) nameWithheld = true;
+    // The last one is the thrown error. Any other may be one that an
+    // AggregateError lists, so only a cause of the same name is it: the name
+    // it had, since two that are not on the list are both `Error` here.
+    const same = error !== undefined && (thrown ? safeName(original) === type : original === reported);
+    const value = same ? safeValue(error) : safeValue({ message: read(input, 'value') });
     return (
       only({
         type,
-        value: same ? safeValue(error) : safeValue({ message: read(input, 'value') }),
+        // What a native crash says of itself is never a code of ours.
+        value: isNative(of, platform) ? undefined : value,
         thread_id: integer(read(input, 'thread_id')),
         mechanism: mechanism(read(input, 'mechanism')),
-        stacktrace: stacktrace(read(input, 'stacktrace'), platform),
+        stacktrace: stacktrace(read(input, 'stacktrace'), platform, of),
       }) ?? {}
     );
   });
+  return { values, nameWithheld };
 }
 
 /** Native crashes only. A thread's name is free text. */
 function threads(event: unknown, platform: ScrubPlatform): Fields | undefined {
   if (platform !== 'native') return undefined;
+  const of = oneOf(read(event, 'platform'), PLATFORMS);
   const values = list(read(read(event, 'threads'), 'values')).map(
     (input) =>
       only({
@@ -147,7 +172,7 @@ function threads(event: unknown, platform: ScrubPlatform): Fields | undefined {
         crashed: flag(read(input, 'crashed')),
         current: flag(read(input, 'current')),
         main: flag(read(input, 'main')),
-        stacktrace: stacktrace(read(input, 'stacktrace'), platform),
+        stacktrace: stacktrace(read(input, 'stacktrace'), platform, of),
       }) ?? {},
   );
   return values.length > 0 ? { values } : undefined;
@@ -169,17 +194,24 @@ function debugMeta(event: unknown, platform: ScrubPlatform): Fields | undefined 
           image_size: integer(read(input, 'image_size')),
           image_vmaddr: address(read(input, 'image_vmaddr')),
           arch: matching(read(input, 'arch'), WORD),
+          // Android names its mapping file by it; without it no Java or Kotlin
+          // name can be read back.
+          uuid: platform === 'native' && read(input, 'type') === 'proguard' ? matching(read(input, 'uuid'), UUID) : undefined,
         }) ?? {},
     );
   return images.length > 0 ? { images } : undefined;
 }
 
-function tags(event: unknown): Fields | undefined {
+function tags(event: unknown, platform: ScrubPlatform, nameWithheld: boolean): Fields | undefined {
   const input = read(event, 'tags');
   const route = read(input, 'route');
   return only({
-    route: route === 'unknown' || (ROUTES as readonly unknown[]).includes(route) ? route : undefined,
-    'event.origin': matching(read(input, 'event.origin'), WORD),
+    route: platform === 'web' && (route === 'unknown' || (ROUTES as readonly unknown[]).includes(route)) ? route : undefined,
+    // Says that a name is missing and nothing about it, so that the list can grow.
+    name_withheld: nameWithheld ? 'true' : undefined,
+    // A launch on which the native SDK was not started. The one value it has.
+    native_start: platform === 'native' ? oneOf(read(input, 'native_start'), ['skipped']) : undefined,
+    'event.origin': oneOf(read(input, 'event.origin'), ORIGINS),
     'expo.updates.update_id': matching(read(input, 'expo.updates.update_id'), DEBUG_ID),
     'expo.updates.channel': matching(read(input, 'expo.updates.channel'), WORD),
     'expo.updates.runtime_version': matching(read(input, 'expo.updates.runtime_version'), WORD),
@@ -189,14 +221,16 @@ function tags(event: unknown): Fields | undefined {
 function contexts(event: unknown): Fields | undefined {
   const input = read(event, 'contexts');
   const label = (context: string, key: string) => matching(read(read(input, context), key), LABEL);
+  const device = read(input, 'device');
+  const archs = list(read(device, 'archs'))
+    .slice(0, MAX_ARCHS)
+    .filter((arch) => matching(arch, WORD) !== undefined);
   return only({
     device: only({
-      model: label('device', 'model'),
-      manufacturer: label('device', 'manufacturer'),
-      brand: label('device', 'brand'),
-      family: label('device', 'family'),
-      arch: label('device', 'arch'),
-      simulator: flag(read(read(input, 'device'), 'simulator')),
+      arch: matching(read(device, 'arch'), WORD),
+      // Android's list of what the processor can run.
+      archs: archs.length > 0 ? archs : undefined,
+      simulator: flag(read(device, 'simulator')),
     }),
     os: only({ name: label('os', 'name'), version: label('os', 'version'), build: label('os', 'build') }),
     app: only({
@@ -219,16 +253,15 @@ function contexts(event: unknown): Fields | undefined {
  */
 export function scrubEvent(event: unknown, hint: unknown, platform: ScrubPlatform): Fields | null {
   try {
-    const values = exceptions(event, hint, platform);
+    const { values, nameWithheld } = exceptions(event, hint, platform);
     if (values.length === 0) return null;
-    const level = read(event, 'level');
     const timestamp = read(event, 'timestamp');
     return (
       only({
         event_id: matching(read(event, 'event_id'), HEX_ID),
         timestamp: typeof timestamp === 'number' && Number.isFinite(timestamp) ? timestamp : undefined,
-        platform: matching(read(event, 'platform'), WORD),
-        level: LEVELS.includes(level as string) ? level : undefined,
+        platform: oneOf(read(event, 'platform'), PLATFORMS),
+        level: oneOf(read(event, 'level'), LEVELS),
         release: matching(read(event, 'release'), VERSION),
         dist: matching(read(event, 'dist'), VERSION),
         environment: matching(read(event, 'environment'), /^(?:development|staging|production)$/),
@@ -239,7 +272,7 @@ export function scrubEvent(event: unknown, hint: unknown, platform: ScrubPlatfor
         exception: { values },
         threads: threads(event, platform),
         debug_meta: debugMeta(event, platform),
-        tags: tags(event),
+        tags: tags(event, platform, nameWithheld),
         contexts: contexts(event),
       }) ?? null
     );

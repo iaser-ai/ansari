@@ -6,7 +6,7 @@ import { makeNativeTransport } from '@sentry/react-native/dist/js/transports/nat
 import { NATIVE } from '@sentry/react-native/dist/js/wrapper';
 
 import type { PhoneConfig } from './config';
-import { causes, framesOf, safeName, read } from './fields';
+import { causes, framesOf, read } from './fields';
 import type { PhoneClient, PhoneFailure } from './phone-reporter';
 import { MAX_EXCEPTIONS, scrubEvent } from './scrub';
 import { createGate } from './transport';
@@ -66,7 +66,9 @@ function makeTransport(options: Parameters<MakeTransport>[0], started: Promise<b
 function withoutMessages(error: unknown): Error {
   const copies = causes(error, MAX_EXCEPTIONS).map((one) => {
     const copy = new Error();
-    copy.name = safeName(read(one, 'name'));
+    // As it was: the scrub decides, and pairs an exception with its error by it.
+    const name = read(one, 'name');
+    copy.name = typeof name === 'string' ? name : 'Error';
     copy.stack = framesOf(one);
     return copy;
   });

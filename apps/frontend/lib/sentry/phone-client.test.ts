@@ -162,6 +162,18 @@ describe('what reaches native code', () => {
     }
   });
 
+  it('a name that is not on the list is Error with a tag, and each error keeps its own code', async () => {
+    const client = await launch();
+    const cause = failure('inner', 'OneMarkerError', { code: 'INNER_CODE' });
+    client.capture(caught(failure('outer', 'OtherMarkerError', { code: 'OUTER_CODE', cause })));
+    client.capture(caught(failure('listed')));
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0]).map(({ type, value }) => [type, value])).toEqual([['Error', 'INNER_CODE'], ['Error', 'OUTER_CODE']]);
+    expect(parse(bodies()[0])[2].tags).toEqual({ 'event.origin': 'javascript', name_withheld: 'true' });
+    expect(parse(bodies()[1])[2].tags).toEqual({ 'event.origin': 'javascript' });
+    expect(bodies()[0]).not.toContain('Marker');
+  });
+
   it.each([['text'], [42], [{ some: 'object' }]])('%j thrown is one event', async (thrown) => {
     const client = await launch();
     client.capture(caught(thrown));
@@ -202,7 +214,7 @@ describe('the markers', () => {
     const client = await launch({ './scrub': { scrubEvent: (event: unknown) => event } });
     client.capture(caught(planted()));
     await client.flush(1_000);
-    expect(markersIn(bodies()[0]).sort()).toEqual(['answer', 'email', 'nonce', 'question', 'shareId']);
+    expect(markersIn(bodies()[0]).sort()).toEqual(Object.keys(MARKERS).sort());
   });
 
   it('the control: with the messages left on the stack, a line of one is a frame', async () => {

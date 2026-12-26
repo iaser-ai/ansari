@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { framesOf, safeName } from './fields';
+import { framesOf, losesName, safeName } from './fields';
+import names from './names.json';
 
 const FRAMES = '\n    at run (a.js:1:2)\n    at next (b.js:3:4)';
 const error = (message: string, stack: string) => ({ message, stack });
@@ -47,10 +48,29 @@ describe('the names of our own errors', () => {
   );
 
   // This finds the classes in these folders of apps/frontend that assign
-  // `name = '…'`, and no others. One that is missing from NAMES in fields.ts
+  // `name = '…'`, and no others. One that is missing from names.json
   // is reported as `Error`.
   it('are all on the list', () => {
     expect(own).toEqual(expect.arrayContaining(['ApiError', 'ChatStreamError', 'ShareNotFoundError']));
     expect(own.filter((name) => safeName(name) !== name)).toEqual([]);
   });
+});
+
+describe('the list of names', () => {
+  const all = names.flatMap((group) => group.names);
+
+  it('has each name once, and each group says where it is from', () => {
+    expect(all.length).toBeGreaterThan(250);
+    expect(all.filter((name, index) => all.indexOf(name) !== index)).toEqual([]);
+    expect(names.filter(({ origin, source }) => !origin || !source)).toEqual([]);
+  });
+
+  // It is written into Swift and Kotlin source, where `"` and `\\` end or change a text.
+  it('holds only plain names', () => {
+    expect(all.filter((name) => !/^[A-Za-z][A-Za-z0-9_$+ ]*$/.test(name))).toEqual([]);
+  });
+
+  it.each([['MarkerError', true], ['', false], [undefined, false], [7, false], ['TypeError', false]])('%j loses its name: %s', (name, expected) =>
+    expect(losesName(name)).toBe(expected),
+  );
 });

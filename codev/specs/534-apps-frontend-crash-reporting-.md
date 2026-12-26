@@ -136,7 +136,7 @@ This replaces #468's rule that both use one version.
 | `EXPO_PUBLIC_ENVIRONMENT` | `development`, `staging` or `production` | the same, and the web as today |
 | `SENTRY_AUTH_TOKEN` | The upload token. Secret | the upload steps on EAS only |
 
-**Why a new name for the DSN.** Both apps read their variables from the same EAS environments. If `EXPO_PUBLIC_SENTRY_DSN` were set to `ansari-app`, the next build or update of the old app would report there, with its session replays. With a name of its own, the old app's value is never touched, and the new app never reads it. The web keeps `EXPO_PUBLIC_SENTRY_DSN`; it is built elsewhere. A key of the phones' own means it can be switched off without silencing the web.
+**Why a new name for the DSN.** Both apps read their variables from the same EAS environments. If `EXPO_PUBLIC_SENTRY_DSN` were set to `ansari-app`, the next build or update of the old app would report there, with its session replays. With a name of its own, the new app never reads the old one. The old app gets no further build or update (owner, 2026-12-25), so once the new name is in use the old one is **removed** from EAS, in all three environments: nothing needs it there, and left behind it could only send the old app's reports to the wrong project. Installed copies of the old app are not affected, since their DSN is built in; they go on reporting to it. The web keeps `EXPO_PUBLIC_SENTRY_DSN`; it is built elsewhere. A key of the phones' own means it can be switched off without silencing the web.
 
 **`EXPO_PUBLIC_ENVIRONMENT` is shared** and must be one of the three exact words. The old app uses it as its Sentry label and to choose its sampling rate (a lower one for `production`), so a changed value would change those: setting `production` where it was not lowers its traces and replays from all to a fifth. This is the one value the two apps share. What it holds now is read first, and a different value is replaced only with the architect's agreement. The EAS environment `preview` holds `staging`.
 
@@ -206,13 +206,14 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
    - `SENTRY_AUTH_TOKEN` = the new token, visibility *secret*
 
    Where step 1 found a different environment or any token, the old app uses it: agree with the architect before replacing it.
-6. Leave `EXPO_PUBLIC_SENTRY_DSN` as it is, everywhere.
+6. Make no build before the rule that drops crashes of versions below 4.0.0 has been seen working at the collector (P14, before the merge). It is all that stands between an old app's crash record and the new project.
 7. Make a `preview` build for both systems and do P9 on real phones.
+8. When that build is proven, remove `EXPO_PUBLIC_SENTRY_DSN` from all three EAS environments. Not from the web service, which reads the same name on its own host.
 
 **After P9 has passed, before the first build with the `production` or `production-internal` profile:**
 
-8. The same three values in the EAS environment `production`, with `production` as the environment.
-9. The stores' privacy declarations: "Crash Data" at Apple, "Crash logs" at Google, not linked to a person.
+9. The same three values in the EAS environment `production`, with `production` as the environment.
+10. The stores' privacy declarations: "Crash Data" at Apple, "Crash logs" at Google, not linked to a person.
 
 ## Success Criteria
 
@@ -277,7 +278,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ### Telling the two apps apart
 
-**1. A DSN name of its own (recommended).** The old app's DSN is never touched. The environment's name stays shared, and is changed only after reading it.
+**1. A DSN name of its own (recommended).** The new app never reads the old app's DSN, which is removed once the new one is in use. The environment's name stays shared, and is changed only after reading it.
 **2. Commit the DSN.** It is public, but self-hosted builds would then report to us.
 **3. Set the shared name and accept old-app reports in `ansari-app`.** The old app sends session replays, so this mixes in just what the new project was made to be free of.
 

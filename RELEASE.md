@@ -793,6 +793,23 @@ made again, so prove it each time:
 
 **Rollback:** unset `EXPO_PUBLIC_SENTRY_DSN` and redeploy; reporting and the upload are off.
 
+## The phones' error reporting release (#534)
+
+The iOS and Android apps read their DSN from a name of their own, `EXPO_PUBLIC_SENTRY_DSN_NATIVE`, in the
+EAS environments. **The owner's steps about the old name, in this order:**
+
+1. **No build with the new name before the version rule is proven.** The native scrub drops a crash of
+   any version below 4.0.0. It is all that stands between a crash record left by the legacy app and the
+   project `ansari-app`, so it must have been seen working at a local collector first (spec 534, P14).
+2. Set `EXPO_PUBLIC_SENTRY_DSN_NATIVE`, make the first `preview` build, and prove it on a phone.
+3. **Then remove `EXPO_PUBLIC_SENTRY_DSN` from EAS**, in `development`, `preview` and `production`. Do not
+   leave it pointing at any project. The legacy app gets no further build or update, and its installed
+   copies keep the DSN they were built with, so they go on reporting as before. **Do not remove it from
+   the web service**, which reads the same name on its own host.
+
+The upload token (`SENTRY_AUTH_TOKEN` on EAS) is an organization token that can only upload. One token
+serves all three environments.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the

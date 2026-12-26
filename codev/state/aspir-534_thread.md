@@ -50,3 +50,14 @@ Plan review: three reviewers and the security architect. The security architect'
   - When the native SDK was not started, the client sends over the network itself. It asks the native module once per launch, and never starts it.
   - The web's files are byte for byte the same with and without the Metro change. Replay and the feedback widget are left out of the phones' bundles too, about 190 kB before compression.
   - `check-sentry-web.mjs` cannot run on `develop`: it expects two script files and there are four. PR #552 fixes it, so it runs in phase 2.
+
+## Phase 2: the shared scrub (2026-12-26)
+
+PR #552 merged, `develop` taken in.
+
+- The fixed list of names is now `lib/sentry/names.json`, grouped by origin, so that the native scrubs can be generated from it. The iOS values were read from the running system: four differ from their constant's name (`NSUndefinedKeyException` is reported as `NSUnknownKeyException`). `EXC_GUARD` and `EXC_RESOURCE` left the list, because the SDK never reports them.
+- On Android only the system's own classes are listed. Those of the app and its libraries are renamed in a release build, so they arrive as `Error` with `name_withheld`.
+- 89 shared cases in `tests/fixtures/scrub-cases.json`. The JavaScript scrub answers the native ones too: it is what Swift and Kotlin will be held to.
+- What the web sends is compared with bytes recorded from `develop`. The recording showed the fault this phase corrects: an error was given the code of another one, because both had unlisted names.
+- Trap: a test that records its own expectation overwrites it when it is run again. The bytes were recorded a second time, from `develop`'s files.
+- Owner's decision: the old app gets no further build or update, so the old DSN name is removed from EAS after the first new build is proven. Spec, plan and `RELEASE.md` say so.
