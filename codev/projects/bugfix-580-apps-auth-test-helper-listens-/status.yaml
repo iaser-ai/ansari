@@ -1,0 +1,24 @@
+id: bugfix-580
+title: apps-auth-test-helper-listens-
+protocol: bugfix
+phase: pr
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+    requested_at: '2026-12-26T10:48:26.211Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 581
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-26T10:35:09.923Z'
+updated_at: '2026-12-26T10:48:26.318Z'
+phase_since: '2026-12-26T10:42:50.995Z'
+pr_history:
+  - phase: pr
+    pr_number: 581
+    branch: builder/bugfix-580
+    created_at: '2026-12-26T10:48:25.913Z'
+pr_ready_for_human: true
