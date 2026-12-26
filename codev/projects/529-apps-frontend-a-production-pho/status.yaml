@@ -1,7 +1,7 @@
 id: '529'
 title: apps-frontend-a-production-pho
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T07:23:01.502Z'
-updated_at: '2026-12-26T01:57:53.570Z'
-phase_since: '2026-12-25T07:33:11.217Z'
+updated_at: '2026-12-26T01:58:03.240Z'
+phase_since: '2026-12-26T01:58:03.240Z'
 pr_history:
   - phase: pr
     pr_number: 564
