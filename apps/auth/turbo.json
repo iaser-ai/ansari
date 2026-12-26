@@ -19,7 +19,9 @@
       // suite spawns on Windows. Under strict env mode an undeclared variable
       // never reaches the task, so the override would be ignored under
       // `pnpm test`. It is a pass-through, not `env`: which bash runs the
-      // scripts must not be part of the cache key.
+      // scripts is kept out of the cache key on purpose. The cost: a cached
+      // pass can be replayed after the variable changes, so a run meant to
+      // prove a particular bash on Windows must use `--force`.
       "passThroughEnv": ["ANSARI_TEST_BASH"],
       "inputs": [
         "$TURBO_DEFAULT$",
