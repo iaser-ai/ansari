@@ -1,7 +1,7 @@
 id: bugfix-586
 title: apps-frontend-the-google-butto
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-26T21:26:09.396Z'
-updated_at: '2026-12-26T22:10:29.305Z'
-phase_since: '2026-12-26T21:39:48.436Z'
+updated_at: '2026-12-26T22:10:30.826Z'
+phase_since: '2026-12-26T22:10:30.826Z'
 pr_history:
   - phase: pr
     pr_number: 587
