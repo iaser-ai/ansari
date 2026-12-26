@@ -108,8 +108,11 @@ function GoogleWebButton({
 }: GoogleRenderedButtonProps) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  // What Google drew, before scaling: the host's size, and its first button's height.
-  const [drawn, setDrawn] = useState({ width: 0, height: 0, first: 0 });
+  // What Google drew, before scaling: its width, its first button's height (0
+  // before there is one), and the height of a second one below it.
+  const [drawnWidth, setDrawnWidth] = useState(0);
+  const [first, setFirst] = useState(0);
+  const [look, setLook] = useState({ empty: true, second: 0 });
   const handlers = useRef({ onAttemptStart, onAttemptEnd, onCredential, onUnavailable });
   const hostWidth = useRef(width);
   useEffect(() => {
@@ -241,23 +244,25 @@ function GoogleWebButton({
     const element = host.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      const width = element.offsetWidth;
       const height = element.offsetHeight;
-      const first = gisFirstHeight(height, iframeHeight(element));
-      // Before the browser paints this size; a plain update comes a frame late.
+      const top = gisFirstHeight(height, iframeHeight(element));
+      const empty = top === 0;
+      const second = height - top;
+      // Before the browser paints this: a plain update comes a frame late.
+      // Only what changes no size. A size changed here would make the browser
+      // report a "ResizeObserver loop" error on the page.
       flushSync(() =>
-        setDrawn((was) =>
-          was.width === width && was.height === height && was.first === first ? was : { width, height, first },
-        ),
+        setLook((was) => (was.empty === empty && was.second === second ? was : { empty, second })),
       );
+      setDrawnWidth(element.offsetWidth);
+      setFirst(top);
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   const colors = useColors();
-  const scale = gisScale(width, drawn.width);
-  const second = drawn.height - drawn.first;
+  const scale = gisScale(width, drawnWidth);
 
   return (
     <View
@@ -267,8 +272,8 @@ function GoogleWebButton({
       // where a long label has made the button smaller.
       style={[
         styles.frame,
-        { height: (drawn.first || GIS_MEDIUM_HEIGHT) * scale },
-        drawn.first === 0 && { backgroundColor: colors.waitingFill, borderRadius: RADIUS.pill },
+        { height: (first || GIS_MEDIUM_HEIGHT) * scale },
+        look.empty && { backgroundColor: colors.waitingFill, borderRadius: RADIUS.pill },
         disabled && { opacity: 0.6, pointerEvents: 'none' },
       ]}
       onLayout={(event) => {
@@ -297,7 +302,7 @@ function GoogleWebButton({
           transformOrigin: 'top',
           // Only while there is a second one, and only from below: Google's
           // focus ring is drawn outside its button's box.
-          clipPath: second > 0 ? `inset(-100vmax -100vmax ${second}px)` : 'none',
+          clipPath: look.second > 0 ? `inset(-100vmax -100vmax ${look.second}px)` : 'none',
         }}
       />
     </View>
