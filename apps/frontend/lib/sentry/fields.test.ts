@@ -15,6 +15,7 @@ describe('framesOf', () => {
     ['a message with lines like frames', error('boom\n    at secret (x.js:1:1)', `Error: boom\n    at secret (x.js:1:1)${FRAMES}`)],
     ['no message', error('', `Error${FRAMES}`)],
     ['no name', error('boom', `boom${FRAMES}`)],
+    ['a message that is also a part of the name', error('r', `TypeError: r${FRAMES}`)],
   ])('Chrome and Hermes: %s', (_label, one) => expect(framesOf(one)).toBe(FRAMES));
 
   it.each(['run@https://x/a.js:1:2\nnext@https://x/a.js:3:4', 'forEach@[native code]\nrun@https://x/a.js:1:2', '@https://x/a.js:1:2'])(
@@ -25,6 +26,7 @@ describe('framesOf', () => {
   it.each([
     ['a message changed after the error was made', error('new', `Error: old\n    at secret (x.js:1:1)${FRAMES}`)],
     ['a message removed afterwards', error('', `Error: old\n    at secret (x.js:1:1)${FRAMES}`)],
+    ['a message cut short afterwards', error('old', `Error: old text\n    at secret (x.js:1:1)${FRAMES}`)],
     ['a message that starts with an address', error('new', `reader@example.org\n    at secret (x.js:1:1)`)],
     ['a message found only further down', error('run', `Error: old text\n    at run (x.js:1:1)`)],
     ['no stack', { message: 'boom' }],

@@ -78,7 +78,8 @@ const STARTS_WITH_FRAME = /^[^\s@]*@(?:[a-z][a-z-]*:\/\/|\[native code\]|\n|$)/;
  * the message first, over as many lines as it has, and a line of it can look
  * like a frame (`at What is zakat (x:1:2)`); a stack parser would then report
  * that text as a function. A stack whose start is not understood, for one
- * because the message was changed later, gives no frames.
+ * because the message was changed later, gives no frames. One change cannot be
+ * seen: a message cut at the end of a line, whose next line looks like a frame.
  */
 export function framesOf(error: unknown): string {
   const stack = read(error, 'stack');
@@ -90,8 +91,12 @@ export function framesOf(error: unknown): string {
     return /^[\w$.]*:? ?$/.test(firstLine) ? stack.slice(firstLine.length) : '';
   }
   // `TypeError: ` or a class's name may stand before the message, on its line.
-  const at = stack.indexOf(message);
-  return at >= 0 && at <= firstLine.length ? stack.slice(at + message.length) : '';
+  // The message ends its own last line; if not, it is only a part of the first.
+  for (let at = stack.indexOf(message); at >= 0 && at <= firstLine.length; at = stack.indexOf(message, at + 1)) {
+    const rest = stack.slice(at + message.length);
+    if (rest === '' || rest.startsWith('\n')) return rest;
+  }
+  return '';
 }
 
 /** The error that was thrown, then its causes, at most `limit` of them. */

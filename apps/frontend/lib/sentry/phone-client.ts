@@ -54,7 +54,13 @@ function makeTransport(options: Parameters<MakeTransport>[0], started: Promise<b
       void sending.then(() => pending.delete(sending));
       return sending;
     },
-    flush: () => Promise.all(pending).then(() => true),
+    flush: (timeout) =>
+      Promise.race([
+        Promise.all(pending).then(() => true),
+        new Promise<boolean>((resolve) => {
+          if (timeout) setTimeout(() => resolve(false), timeout);
+        }),
+      ]),
   };
 }
 

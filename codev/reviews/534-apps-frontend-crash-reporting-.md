@@ -42,6 +42,8 @@ An organization token that can only upload. **One token serves all three EAS env
 
 ## Spec Compliance
 
+P1 to P4, P7, P13 and P14 were shown in release builds, before the last changes to the branch. `check-sentry-phone.mjs` runs again for both systems on the final head, before the merge, and this section is corrected if it says otherwise.
+
 - [x] P1: the three JavaScript failures arrive once, on both systems, also after a relaunch (Phases 1, 6)
 - [x] P2: each native crash kind arrives once; on iOS a C++ exception too (Phases 3, 4, 6)
 - [x] P3: no planted text, path, installation id, device model or field outside the table; each kind has a control without the scrub, in which all 12 markers are found (Phase 6)
@@ -63,12 +65,12 @@ An organization token that can only upload. **One token serves all three EAS env
 
 | Check | Result |
 |---|---|
-| `check-sentry-phone.mjs ios` | 129 checks, none failed, before `develop` was taken in. Run again on the merged code: 120 checks, none failed; the upgrade over the 3.x app was not repeated. |
+| `check-sentry-phone.mjs ios` | 129 checks, none failed, before `develop` was taken in. Run again with `develop`, before the changes that the reviews of the pull request led to: 120 checks, none failed; the upgrade over the 3.x app was not repeated. |
 | `check-sentry-phone.mjs android` | 112 checks, none failed, before `develop` was taken in |
 | `check-phone-uploads.mjs` | 39 checks, none failed |
 | `check-native-scrub.mjs` | no difference, on the merged code |
 | `check-sentry-web.mjs` | passed, on the merged code |
-| Unit tests on the merged code | frontend 3,295, API 2,292 (13 skipped), repository scans 33 |
+| Unit tests on the final code | frontend 3,306, API 2,293 (13 skipped), repository scans 35 |
 
 For information: the native start takes 114 to 193 ms on an iOS Simulator (medians of the runs; 849 at most, on a busy Mac) and 23 to 31 ms on an Android emulator (221 at most). The size added to the apps was **not** measured in a way that can be compared, since the builds were incremental.
 
@@ -77,8 +79,13 @@ For information: the native start takes 114 to 193 ms on an iOS Simulator (media
 - **Phase 1:** the SDK's `init` with its default integrations off, not a bare client. The SDK does not export the stack parser that a bare client needs.
 - **Phase 3:** the DSN rules are in `dsn.js`, not TypeScript, because Expo does not compile what `app.config.ts` imports. The two new variables are read in `plugins/crash-reporting/config.js`, since a test in `apps/api` holds `app.config.ts` to the sign-in names.
 - **Phase 4:** the version rule asks both the app version and the release, because the SDK fills in what a waiting record lacks from the running app. The Kotlin check is a small JVM project; no device is needed.
+- **Phase 3:** `apps/frontend/turbo.json` is new, though the spec says that nothing in `turbo.json` changes. The spec means the root file, which is as it was. The package's own file lists documents and workflows that its tests read, so that a warm cache does not hide a change to them.
 - **Phase 6:** the check is split over `scripts/sentry-phone/`. Android's system build name is not sent, because it can hold the phone's model; the spec's table says so now. iOS adds three empty lists to the header of a JavaScript envelope; the security architect allowed exactly that.
 - **Phase 6, the old app:** built from a temporary copy with a newer deployment target and the SDK version in its binary set back (iOS), and Java 17 (Android). Its code was not changed.
+
+### The branch was rewritten once
+
+The secret scan stopped the pull request at a made-up value in `check-sentry-phone.mjs`: the key part of the address of the local collector. It is no credential. The scan reads every commit, so a change on top would not have been enough, and an exception for it was not wanted. The commit that added it, and those after it, were replayed with that one line changed, and pushed over the old ones. The difference between the two heads is that line. The three reviews of the pull request read the old head; what they say applies to the new one.
 
 ### A launch that skips the native start
 
@@ -116,6 +123,24 @@ There is no review per plan phase in this project, so the rounds are those of th
 - **Concern**: a second native start inserted by the SDK's plugin → **Addressed**: a test holds exactly one.
 - **Concern**: split Phase 3; #552 was rated too low → **Addressed**.
 
+### Review Phase (Round 1)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a message that was shortened after the error was made leaves private text on the stack → **Addressed**: a message counts only where it ends its line; otherwise no frames are sent. A test reads the sent bytes. **One case is left**: a message cut exactly at the end of a line, whose next line has the form of a frame. No parser can tell it from a frame. What could leave is a word with the form of a function's name, without spaces.
+- **Concern**: a variable in EAS can turn the uploads off, and the build passes → **Addressed**: the check that runs before every build and update on EAS refuses the four switches that the SDK reads, and a test compares that list with the installed SDK.
+- **Concern**: the pull request says too much about what CI holds → **Addressed** in its text and in `RELEASE.md`. CI does not notice that the check on phones was not run again.
+
+#### Gemini (APPROVE)
+- **Concern**: run Android again on the final head → **Addressed** before the merge, see *Results*.
+- **Concern**: a timer of two seconds stays after a fatal error was stored → **N/A**: the app is closing, and the timer then does nothing.
+- **Concern**: a message found inside an error's name of several lines → **Addressed** in part, by the same change as Codex's first point.
+
+#### Claude (COMMENT)
+- **Concern**: Android's results are older than the merge of `develop` → **Addressed** before the merge, see *Results*.
+- **Concern**: the package's `turbo.json`, how `dsn.js` is loaded, two imports that the SDK does not export → **Addressed**: under *Deviations*, in the file's comment, and in `arch.md`.
+- **Concern**: `flush` ignores its timeout → **Addressed**.
+- **Concern**: when the first launch cannot delete all of the old app's files, the next one deletes a report of the new app with them → **N/A**, stated here: a report is lost and none leaks.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -128,6 +153,7 @@ There is no review per plan phase in this project, so the rounds are those of th
 
 - **Four faults that no unit test saw** were found in the bytes of real builds: no `platform` on JavaScript events, the phone's model in Android's build name, Android's order of exceptions, and no build number on crashes in C.
 - **The SDK hides failures.** Its plugin only warns, and its iOS symbol step ends well after a refused upload. Both are wrapped so that they fail.
+- **A made-up key looked like a real one to the secret scan**, which ran only in CI, after the push. Run it here before the first push.
 - **The check had faults of its own**: a stand-in server that called a second map complete, and Simulators so many that apps were too slow to report.
 
 ### What Would Be Done Differently

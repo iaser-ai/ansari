@@ -212,6 +212,16 @@ describe('the markers', () => {
     expect(bodies()[0]).not.toMatch(/MARKER|Containers|\/var/);
   });
 
+  it('are not sent when the message was cut short after the error was made', async () => {
+    const client = await launch();
+    const error = planted();
+    error.message = all.slice(0, 5);
+    client.capture(caught(error));
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0]).at(-1)?.stacktrace).toBeUndefined();
+    expect(markersIn(bodies()[0])).toEqual([]);
+  });
+
   it('the control: without the scrub, what the native side answered is sent', async () => {
     const client = await launch({ './scrub': { scrubEvent: (event: unknown) => event } });
     client.capture(caught(planted()));

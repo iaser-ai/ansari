@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_API_URL, DEFAULT_AUTH_URL, resolveAuthUrl, resolveBaseUrl } from '@/lib/api/config';
-import { STAGING_DEFAULTS, channelOf, checkPhoneEnv } from './check-phone-env.mjs';
+import { STAGING_DEFAULTS, UPLOAD_SWITCHES, channelOf, checkPhoneEnv, checkUploads } from './check-phone-env.mjs';
 
 const API = 'EXPO_PUBLIC_API_URL';
 const AUTH = 'EXPO_PUBLIC_AUTH_URL';
@@ -149,6 +149,28 @@ describe('channelOf', () => {
   });
 });
 
+describe('the uploads to Sentry', () => {
+  const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1' };
+
+  it.each(UPLOAD_SWITCHES)('%s fails with a DSN, whatever its value, which is not shown', (name) => {
+    const errors = checkUploads({ ...DSN, [name]: 'some-value' });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(name);
+    expect(errors[0]).not.toContain('some-value');
+    expect(checkUploads({ [name]: 'true' })).toEqual([]);
+    expect(checkUploads({ ...DSN, [name]: '' })).toEqual([]);
+  });
+
+  it('every switch that the installed SDK reads is on the list', () => {
+    const sdk = ['scripts/sentry-xcode.sh', 'scripts/sentry-xcode-debug-files.sh', 'sentry.gradle.kts']
+      .map((file) => read(`node_modules/@sentry/react-native/${file}`))
+      .join('\n');
+    const found = [...new Set(sdk.match(/\bSENTRY_(?:ALLOW|DISABLE|SKIP)_\w+/g))];
+    expect(found).toContain('SENTRY_DISABLE_AUTO_UPLOAD');
+    expect(found.filter((name) => !UPLOAD_SWITCHES.includes(name))).toEqual([]);
+  });
+});
+
 describe('where it runs on EAS', () => {
   const shell = (command, env) =>
     spawnSync('sh', ['-c', command], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
@@ -171,6 +193,14 @@ describe('where it runs on EAS', () => {
     it.each(['development', 'preview', 'preview-simulator'])('%s: passes unset, fails a mixed pair', (profile) => {
       expect(build(profile, {}).status).toBe(0);
       expect(build(profile, { [AUTH]: PRODUCTION[AUTH] }).status).toBe(1);
+    });
+
+    it('fails when an upload to Sentry is turned off', () => {
+      const env = { ...PRODUCTION, EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1' };
+      expect(build('production', env).status).toBe(0);
+      const off = build('production', { ...env, SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+      expect(off.status).toBe(1);
+      expect(off.stderr).toContain('SENTRY_DISABLE_AUTO_UPLOAD is set');
     });
 
     it('fails without a profile, even with the production pair', () => {

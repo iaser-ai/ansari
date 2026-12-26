@@ -853,15 +853,18 @@ Cause a JavaScript error once more in the updated app: its stack trace must stil
 
 **The upload token** is an organization token that can only upload. One token serves all three
 environments. A release build with the DSN uploads its source maps, symbols and Android's mapping file,
-and **fails** without the token or when Sentry refuses it. The update job fails the same way, but the
+and **fails** without the token or when Sentry refuses it. A build on EAS also fails at its start when a
+variable there turns an upload off (`scripts/check-phone-env.mjs`). The update job fails the same way, but the
 update is then already published: run it again. Whoever can dispatch the two EAS workflows, or start a
 build in the EAS account, can use the token; no pull request can. The Sentry project is `ansari-app`,
 unless `SENTRY_ORG`, `SENTRY_PROJECT` or `SENTRY_URL` say otherwise.
 
 **When `@sentry/react-native` or Expo is upgraded**, or `lib/sentry/` or `plugins/` changes, run on a Mac,
 from `apps/frontend`: `node scripts/check-native-scrub.mjs`, `node scripts/check-phone-uploads.mjs`, and
-`node scripts/check-sentry-phone.mjs` for `ios` and `android`. CI cannot run them; it fails until the first
-and the last were run with the new version. A name that the SDK newly sends fails the last one: it is
+`node scripts/check-sentry-phone.mjs` for `ios` and `android`. CI cannot run them. It fails when the SDK's
+version is not the one recorded by the first and the last, and when the native files, the list of names or
+the shared cases are not those that the first compared. It does **not** notice that the last was not run
+again after another change. A name that the SDK newly sends fails the last one: it is
 added to the list only when it is agreed that it may leave the phone.
 
 **Rollback:** turn off the phones' client key in Sentry; the web goes on reporting. An update cannot turn
