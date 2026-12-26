@@ -204,7 +204,7 @@ describe('resolving the model\'s inline markers', () => {
   it('renumbers by first appearance, with no gaps, and pills share the numbers', () => {
     const { content, citations } = resolveCitations(
       'Humility [3]. Remembrance [1]. Again humility [3].\n\nCitations:\n' +
-        "[1] Qur'an 20:14\n[2] Something the model made up\n[3] Qur'an 23:1\n",
+        "1. Qur'an 20:14\n2. Something the model made up\n3. Qur'an 23:1\n",
       [Q_20_14, Q_23_1],
       'm',
     );
@@ -337,6 +337,19 @@ describe('resolving the model\'s inline markers', () => {
     },
   );
 
+  it.each([
+    ['1)', "1) Qur'an 20:14"],
+    ['a numbered link', "[1](https://quran.com/20/14) Qur'an 20:14"],
+  ])('resolves markers from a "Citations" list numbered with %s', (_, list) => {
+    const { content, citations } = resolveCitations(
+      `Remember [1].\n\nCitations:\n${list}`,
+      [Q_23_1, Q_20_14],
+      'm',
+    );
+    expect(content).toBe('Remember [1].');
+    expect(citations[0]).toMatchObject({ marker: 1, reference: "Qur'an Taha 20:14" });
+  });
+
   it('reads the real list when a like-titled content section follows it', () => {
     const { content, citations } = resolveCitations(
       "Remember [1].\n\nCitations:\n[1] Qur'an 20:14\n\n## Sources\nThe Qur'an, then the Sunnah.",
@@ -347,10 +360,13 @@ describe('resolving the model\'s inline markers', () => {
     expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
   });
 
-  it.each(['Citations', 'Sources'])(
+  it.each([
+    ['Citations', "The Qur'an, as in 23:1, comes first."],
+    ['Sources', "1. The Qur'an, as in 23:1, comes first."],
+  ])(
     'reads the list, keeping real content under an earlier "%s" heading',
-    (first) => {
-      const body = `Remember [1].\n\n## ${first}\n1. The Qur'an, as in 23:1, comes first.\n\nThen the Sunnah.`;
+    (first, line) => {
+      const body = `Remember [1].\n\n## ${first}\n${line}\n\nThen the Sunnah.`;
       const { content, citations } = resolveCitations(
         `${body}\n\n**Citations:**\n[1] Qur'an 20:14\n`,
         [Q_23_1, Q_20_14],
@@ -366,6 +382,7 @@ describe('resolving the model\'s inline markers', () => {
     ['prose, then later sections', '## Sources\nThe Qur\'an.\n\n## Rulings\nPrayer is due.'],
     ['a bulleted list', '**References**\n- The Qur\'an, as in 20:14\n- The Sunnah'],
     ['numbered content that ends the answer', '## Sources\n1. The Qur\'an, as in 20:14\n2. The Sunnah'],
+    ['a numbered link', '## Sources\n[1](https://quran.com) Read more.\n\n## Rulings\nPrayer is due.'],
     ['numbered content, then a later section', '## Sources\n1. The Qur\'an, as in 20:14\n2. The Sunnah\n\n## Rulings\nPrayer is due.'],
   ])('keeps the answer\'s own section titled like a source list: %s', (_, section) => {
     const { content, citations } = resolveCitations(`Remember.\n\n${section}`, [Q_20_14], 'm');

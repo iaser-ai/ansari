@@ -30,25 +30,34 @@ const HEADING_WORDS = ['citations', 'references', 'sources'];
  * line padded with them does not multiply the backtracking.
  */
 const HEADING_LINE = new RegExp(
-  `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?:${HEADING_WORDS.join('|')})[ \\t]*(?::[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?::[ \\t]*)?$`,
+  `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(${HEADING_WORDS.join('|')})[ \\t]*(?::[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?::[ \\t]*)?$`,
   'gim',
 );
 
-/** What opens the model's source list: a `[N]` entry, bold or bulleted at most. */
-const LIST_OPENING = /^\s*(?:[-*][ \t]+)?(?:\*\*|__)?\[\d{1,4}\]/;
+/**
+ * What opens a list titled "Citations": a `[N]`, `N.` or `N)` entry, the forms
+ * `parseCitationEntries` reads, bold or bulleted at most.
+ */
+const CITATIONS_OPENING = /^\s*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[\d{1,4}\]|\d{1,4}[.)])/;
+
+/** What opens one titled "References" or "Sources": `[N]` only, and not a link's label. */
+const TITLED_OPENING = /^\s*(?:[-*][ \t]+)?(?:\*\*|__)?\[\d{1,4}\](?!\()/;
 
 /** Nothing under the heading yet, or (streaming) an entry only half written. */
 const NOTHING = /^\s*$/;
-const PENDING_OPENING = /^\s*(?:[-*][ \t]*)?[*_]{0,2}(?:\[\d{0,4})?$/;
+const PENDING_OPENING = /^\s*(?:[-*][ \t]*)?[*_]{0,2}(?:\[\d{0,4}|\d{1,4})?$/;
 
 /**
- * Where the model's source list starts, or null: the FIRST such heading with a
- * `[N]` entry as the first thing under it. The list closes the answer, so all
- * that follows the heading goes with it. "Sources" and "References" are also
- * ordinary section titles: with prose, a bullet or `1.` under it, the heading
- * is part of the answer itself and is passed over. First, because the answer's
+ * Where the model's source list starts, or null: the FIRST such heading with an
+ * entry as the first thing under it. The list closes the answer, so all that
+ * follows the heading goes with it. With anything else under it, the heading is
+ * part of the answer itself and is passed over. First, because the answer's
  * markers are numbered against its first list: read from a second one, they
  * would open the wrong sources.
+ *
+ * What counts as an entry depends on the word, because the risk does:
+ * "Citations" is rare as a real section title, "References" and "Sources" are
+ * common ones, whose own content may well be a `1.` list.
  *
  * With no such list, a heading that has nothing under it opens an empty one.
  * While streaming that also holds the heading back until its first line tells.
@@ -58,14 +67,15 @@ export function citationsSectionStart(content: string, streaming = false): numbe
   let open: number | null = null;
   for (const match of content.matchAll(HEADING_LINE)) {
     const under = content.slice(match.index + match[0].length);
-    if (LIST_OPENING.test(under)) return match.index;
+    const opening = match[1]!.toLowerCase() === 'citations' ? CITATIONS_OPENING : TITLED_OPENING;
+    if (opening.test(under)) return match.index;
     if (empty.test(under)) open = match.index;
   }
   return open;
 }
 
-/** A bare `[N]` marker, with the space before it, so no gap is left. */
-const MARKER = / ?\[\d+\]/g;
+/** A bare `[N]` marker (not a link's label), with the space before it, so no gap is left. */
+const MARKER = / ?\[\d+\](?!\()/g;
 
 export function stripUnbackedCitations(content: string, streaming = false): string {
   const start = citationsSectionStart(content, streaming);

@@ -17,7 +17,7 @@ describe('stripUnbackedCitations', () => {
     ['no colon', 'Citations'],
     ['uppercase', 'CITATIONS:'],
   ])('cuts a trailing %s heading and everything after it', (_, heading) => {
-    const content = `${PROSE}\n\n${heading}\n[1] Qur'an 20:14\n[2] Bukhari 528\n`;
+    const content = `${PROSE}\n\n${heading}\n1. Qur'an 20:14\n2. Bukhari 528\n`;
     expect(stripUnbackedCitations(content)).toBe(PROSE);
   });
 
@@ -96,7 +96,7 @@ describe('stripUnbackedCitations', () => {
   });
 
   it('leaves bracket near-misses alone', () => {
-    const content = 'See [a], [] and [1a] and array[i].';
+    const content = 'See [a], [] and [1a] and array[i], and [1](https://quran.com).';
     expect(stripUnbackedCitations(content)).toBe(content);
   });
 });
@@ -180,6 +180,7 @@ const CONTENT_SECTIONS: [string, string][] = [
   ['numbered content, then a section with no blank line', '## Sources\n1. The Qur\'an\n2. The Sunnah\n**Rulings**\nPrayer is due.'],
   ['numbered content, then prose', 'Sources:\n1. The Qur\'an\n2. The Sunnah\n\nThe jurists add consensus and analogy.'],
   ['numbered content that ends the answer', '## Sources\n1. The Qur\'an\n2) The Sunnah'],
+  ['a numbered link, then a later section', '## Sources\n[1](https://quran.com) Read more.\n\n## Rulings\nPrayer is due.'],
   ['another heading', '## Sources\n### The Qur\'an\nThe word of Allah.'],
   ['prose that opens with a number', '## Sources\n4 are agreed upon by the jurists.'],
 ];
@@ -196,6 +197,21 @@ const SOURCE_LISTS: [string, string][] = [
 ];
 
 describe('a section titled like a source list is cut only when it is one', () => {
+  // "Citations" is rare as a real title, so its list may be numbered any way the parser reads.
+  it.each([
+    ['1.', "1. Qur'an 20:14\n2. Bukhari 528"],
+    ['1)', "1) Qur'an 20:14\n2) Bukhari 528"],
+    ['bold 1.', "**1.** Qur'an 20:14"],
+    ['a numbered link', "[1](https://quran.com/20/14) Qur'an 20:14"],
+    ['1., then a closing sentence', "1. Qur'an 20:14\n\nAnd Allah knows best."],
+  ])('cuts a "Citations" list numbered with %s', (_, list) => {
+    const answer = `${PROSE}\n\n**Citations**:\n${list}`;
+    expect(stripUnbackedCitations(answer)).toBe(PROSE);
+    for (const size of [1, 3, 7, 16]) {
+      for (const frame of frames(answer, size)) expect(PROSE.startsWith(frame)).toBe(true);
+    }
+  });
+
   it.each(['Citations', 'Sources'])('cuts two lists in a row, the second titled "%s"', (second) => {
     const answer = `${PROSE} [1]\n\nCitations:\n[1] Quran 20:14\n\n${second}:\n[1] Quran 2:153`;
     expect(stripUnbackedCitations(answer)).toBe(PROSE);
