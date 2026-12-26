@@ -32,7 +32,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T04:54:08.883Z'
+updated_at: '2026-12-26T05:02:38.929Z'
 phase_since: '2026-12-26T04:53:10.170Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
@@ -53,3 +53,8 @@ context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-26T04:53:10.118Z'
     acknowledged_at: '2026-12-26T04:54:08.836Z'
+pr_history:
+  - phase: review
+    pr_number: 575
+    branch: builder/aspir-534
+    created_at: '2026-12-26T05:02:38.879Z'
