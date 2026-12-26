@@ -25,8 +25,8 @@ const HEADING_WORDS = ['citations', 'references', 'sources'];
  * A line that is nothing but one of those words — plain, bold, or an ATX
  * heading, with or without a colon, any case. Anchored to its own line, so
  * prose that merely mentions "sources:", or a "Sources of Islamic law"
- * heading, stays. Each run of spaces can match in only one place, so a line
- * padded with them costs no backtracking.
+ * heading, stays. No two runs of spaces can share the same spaces, so a
+ * line padded with them does not multiply the backtracking.
  */
 const HEADING_LINE = new RegExp(
   `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?:${HEADING_WORDS.join('|')})[ \\t]*(?::[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?::[ \\t]*)?$`,

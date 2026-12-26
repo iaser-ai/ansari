@@ -63,7 +63,11 @@ describe('stripUnbackedCitations', () => {
     const started = performance.now();
     expect(stripUnbackedCitations(`${body}\n\nReferences:\n1. Qur'an 20:14`)).toBe(body);
     expect(stripStreamingCitations(body)).toBe('');
-    // Linear matching takes about a millisecond; backtracking took minutes.
+    // No whole heading here, so the unfinished-heading pattern sees the padding too.
+    const unfinished = `Prose.\n${pad}**${pad}Sourc${pad}`;
+    expect(stripStreamingCitations(`${unfinished}x`)).toBe(`${unfinished}x`);
+    expect(stripStreamingCitations(unfinished)).toBe('Prose.');
+    // Takes milliseconds; adjacent runs of spaces in a pattern took seconds or more.
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
