@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -50,6 +49,7 @@ import {
   Section,
   SectionHeading,
 } from '@/components/ReadingPage';
+import { Text } from '@/components/Text';
 import { Trans, useT } from '@/lib/i18n';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { backChevron } from '@/lib/i18n/flip';

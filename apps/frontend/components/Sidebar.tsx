@@ -3,7 +3,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
   type ViewProps,
@@ -43,6 +42,7 @@ import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeToReveal } from '@/components/SwipeToReveal';
+import { Text, useArabicRoom } from '@/components/Text';
 import {
   getListConversationsQueryKey,
   useDeleteConversation,
@@ -434,6 +434,7 @@ export function Sidebar({
   const wideFade = useAnimatedStyle(() => ({
     opacity: wideInkAt(progress.get()),
   }));
+  const askRoom = useArabicRoom({ style: styles.newQuestionText, children: t('sidebar:askAnsari') });
   const narrowFade = useAnimatedStyle(() => ({
     opacity: narrowInkAt(progress.get()),
   }));
@@ -687,9 +688,11 @@ export function Sidebar({
             style={styles.newQuestionIcon}
           />
           <Animated.Text
+            {...askRoom}
             numberOfLines={1}
             style={[
               styles.newQuestionText,
+              askRoom.style,
               wideFade,
               { color: colors.foreground },
             ]}

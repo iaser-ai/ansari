@@ -81,7 +81,7 @@ export function revealSlice(target: string, position: number): string {
  * How much of what is already shown still holds for a new target.
  *
  * The cleaned stream is not append-only: a `[1]` completes and is stripped,
- * a "Citations:" heading is recognised and everything under it cut, a held
+ * a source-list heading is recognised and everything under it cut, a held
  * tail turns out to be prose (lib/citations.ts). Text behind the cursor
  * can change, so the cursor falls back to where the two still agree.
  */

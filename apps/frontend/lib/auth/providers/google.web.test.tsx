@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 import type { GoogleRenderedButtonProps } from './types';
 
@@ -562,5 +562,179 @@ describe('the space the button takes (#532)', () => {
     } finally {
       offsetWidth.mockRestore();
     }
+  });
+
+  describe('while Google swaps its stand-in for its iframe (#586)', () => {
+    // As Google's library lays them out: one wrapper, the stand-in, then the
+    // iframe below it, larger than its button by negative margins.
+    const plant = (host: HTMLElement, { standIn, iframe, spacing = 0 }: { standIn: number; iframe: number; spacing?: number }) => {
+      host.dataset.spacing = String(spacing);
+      host.innerHTML =
+        `<div>${standIn ? `<div data-h="${standIn}"></div>` : ''}` +
+        `<iframe data-h="${iframe && iframe + 12}" style="margin: ${iframe ? '-6px -10px' : '0'}"></iframe></div>`;
+    };
+    let offsets: ReturnType<typeof vi.spyOn>[];
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', StandInObserver);
+      offsets = [
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+          return this.dataset.testid === 'auth-google-web' ? 278 : 190;
+        }),
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+          if (this.dataset.h) return Number(this.dataset.h);
+          // The host: its buttons stacked, an iframe without its overhang.
+          return [...this.querySelectorAll<HTMLElement>('[data-h]')].reduce(
+            (sum, el) => sum + Math.max(0, Number(el.dataset.h) - (el.tagName === 'IFRAME' ? 12 : 0)),
+            Number(this.dataset.spacing ?? 0),
+          );
+        }),
+      ];
+    });
+    afterEach(() => offsets.forEach((spy) => spy.mockRestore()));
+
+    // react-native-web's class for a justification: the name is a hash of the
+    // value, and this file empties the style sheets the rule itself was in.
+    const justification = (element: Element) =>
+      [...element.classList].find((name) => name.startsWith('r-justifyContent-'));
+    async function classFor(justifyContent: 'flex-start' | 'center') {
+      const { StyleSheet, View } = await import('react-native');
+      const { box } = StyleSheet.create({ box: { justifyContent } });
+      const view = render(<View testID="reference" style={box} />);
+      const name = justification(view.getByTestId('reference'));
+      view.unmount();
+      return name;
+    }
+
+    async function drawn() {
+      const { getByTestId } = mount();
+      await answerScript(true);
+      await measure();
+      const frame = getByTestId('auth-google-web');
+      const host = renders.at(-1)?.parent as HTMLElement;
+      return { frame, host };
+    }
+
+    it.each([
+      ['the plain form', 32, 32],
+      ['a taller final button', 32, 44],
+    ])('%s: the first stays put, the second is cut off, and nothing is cut once it is alone', async (_name, standIn, iframe) => {
+      const { frame, host } = await drawn();
+      // Placed and scaled from the top: what is added below moves nothing above.
+      expect(await classFor('flex-start')).toBeTruthy();
+      expect(justification(frame)).toBe(await classFor('flex-start'));
+      expect(host.style.transformOrigin).toMatch(/^(center )?top/);
+
+      plant(host, { standIn, iframe: 0 });
+      await measure();
+      expect(host.style.clipPath).toBe('none');
+      expect(parseFloat(frame.style.height)).toBeCloseTo(46, 3);
+
+      plant(host, { standIn, iframe });
+      await measure();
+      // All of the second one, from below, and nothing of the first.
+      expect(host.style.clipPath).toBe(`inset(-100vmax -100vmax ${iframe}px)`);
+      expect(parseFloat(frame.style.height)).toBeCloseTo(46, 3);
+
+      plant(host, { standIn: 0, iframe });
+      await measure();
+      // Google's focus ring reaches outside its button, so no clip is left.
+      expect(host.style.clipPath).toBe('none');
+      expect(parseFloat(frame.style.height)).toBeCloseTo((iframe * 46) / 32, 3);
+    });
+
+    it('a little spacing around the final button is not a second button: full height, nothing cut', async () => {
+      const { frame, host } = await drawn();
+      plant(host, { standIn: 0, iframe: 32, spacing: 2 });
+      await measure();
+      expect(host.offsetHeight).toBe(34);
+      expect(host.style.clipPath).toBe('none');
+      expect(parseFloat(frame.style.height)).toBeCloseTo((34 * 46) / 32, 3);
+    });
+
+    it('until Google has drawn something its place is a flat tint, which offers nothing to press', async () => {
+      const { getByTestId } = mount();
+      const frame = getByTestId('auth-google-web');
+      const tint = frame.style.backgroundColor;
+      expect(tint).toBe('rgba(28, 25, 23, 0.03)');
+      // The frame's own background: no element, words, border, role or focus of ours.
+      expect(frame.children).toHaveLength(1);
+      expect(frame.textContent).toBe('');
+      expect(frame.firstElementChild?.children).toHaveLength(0);
+      expect(frame.style.borderWidth).toBe('');
+      for (const name of ['role', 'tabindex', 'aria-label']) expect(frame.hasAttribute(name)).toBe(false);
+      // Nothing answers a pointer: no hand, no hover or press look.
+      expect(frame.style.cursor).toBe('');
+      expect([...frame.classList].filter((name) => name.includes('cursor'))).toEqual([]);
+      for (const type of ['pointerover', 'mouseover', 'pointerdown', 'mousedown']) {
+        fireEvent(frame, new MouseEvent(type, { bubbles: true }));
+        expect(frame.style.backgroundColor).toBe(tint);
+        expect(frame.style.opacity).toBe('');
+      }
+
+      await answerScript(true);
+      const host = renders.at(-1)?.parent as HTMLElement;
+      plant(host, { standIn: 32, iframe: 0 });
+      for (const { callback, targets } of observers) {
+        if (targets.has(host)) callback([], {} as ResizeObserver);
+      }
+      // Gone with the size of Google's first button, before a paint.
+      expect(frame.style.backgroundColor).toBe('');
+    });
+
+    it('the clip is there before the browser paints: at once, not in a later update', async () => {
+      const { host } = await drawn();
+      plant(host, { standIn: 32, iframe: 32 });
+      for (const { callback, targets } of observers) {
+        if (targets.has(host)) callback([], {} as ResizeObserver);
+      }
+      expect(host.style.clipPath).toBe('inset(-100vmax -100vmax 32px)');
+    });
+
+    it('a callback that changes neither the clip nor the tint flushes nothing, a new width included', async () => {
+      const flushes = vi.fn();
+      vi.doMock('react-dom', async (original) => {
+        const real = await original<typeof import('react-dom')>();
+        return { ...real, flushSync: (run: () => void) => (flushes(), real.flushSync(run)) };
+      });
+      try {
+        vi.resetModules();
+        mod = await import('./google.web');
+        const { host } = await drawn();
+        plant(host, { standIn: 32, iframe: 0 });
+        await measure();
+        // The tint went.
+        expect(flushes).toHaveBeenCalledTimes(1);
+        await measure();
+        offsets[0]?.mockImplementation(function (this: HTMLElement) {
+          return this.dataset.testid === 'auth-google-web' ? 278 : 250;
+        });
+        await measure();
+        // The width did arrive, by a plain update.
+        expect(host.style.transform).toBe(`scale(${278 / 250})`);
+        expect(flushes).toHaveBeenCalledTimes(1);
+        // The clip comes, and goes.
+        plant(host, { standIn: 32, iframe: 32 });
+        await measure();
+        expect(flushes).toHaveBeenCalledTimes(2);
+        plant(host, { standIn: 0, iframe: 32 });
+        await measure();
+        expect(flushes).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.doUnmock('react-dom');
+      }
+    });
+
+    it('a size never changes inside the observer: the browser would report a loop on the page', async () => {
+      const { frame, host } = await drawn();
+      plant(host, { standIn: 0, iframe: 44 });
+      const [height, transform] = [frame.style.height, host.style.transform];
+      await act(async () => {
+        for (const { callback, targets } of observers) {
+          if (targets.has(host)) callback([], {} as ResizeObserver);
+        }
+        expect([frame.style.height, host.style.transform]).toEqual([height, transform]);
+      });
+      expect(parseFloat(frame.style.height)).toBeCloseTo((44 * 46) / 32, 3);
+    });
   });
 });

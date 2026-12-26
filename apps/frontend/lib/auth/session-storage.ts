@@ -291,10 +291,19 @@ export function createSessionStorage(held: () => StoredSession | null) {
       });
     },
 
-    /** Saves the device's guest, unless it has one. */
-    saveGuest: (credentials: GuestCredentials): Promise<void> =>
+    /**
+     * Saves the device's guest, unless it has one. Answers the guest the device
+     * kept: another tab may have saved its own first (#567).
+     */
+    saveGuest: (credentials: GuestCredentials): Promise<GuestCredentials> =>
       inOrder(async (wanted) => {
-        if (!(await loadGuestCredentials()) && wanted()) await saveGuestCredentials(credentials);
+        for (let look = 0; look < LOOKS; look += 1) {
+          const kept = await loadGuestCredentials();
+          if (kept) return kept;
+          if (!wanted()) break;
+          if ((await saveGuestCredentials(credentials)) !== 'changed') return credentials;
+        }
+        throw new StorageUnavailableError();
       }),
 
     /** Forgets a guest that apps/auth refused, unless another has replaced it. */

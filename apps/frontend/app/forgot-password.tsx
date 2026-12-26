@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -10,6 +10,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 import { Field } from '@/components/AuthField';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
 
 /**

@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -76,6 +75,7 @@ import { KeyboardAvoidingViewCompat } from '@/components/KeyboardAvoidingViewCom
 import { PressableScale } from '@/components/PressableScale';
 import { ShareSheet } from '@/components/ShareSheet';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
+import { Text } from '@/components/Text';
 import { GeneratingMark, ThinkingLine } from '@/components/ThinkingLine';
 import {
   getGetConversationQueryKey,
@@ -245,7 +245,7 @@ export default function ChatScreen() {
   // The answer exactly as the model has written it so far. What is shown
   // (`streamingText`) is cleaned of unbacked citation text, and that cleaning
   // is always redone over the whole raw text — never over the already-cleaned
-  // text, which has lost the context a "Citations:" heading cut depends on.
+  // text, which has lost the context a source-list heading cut depends on.
   // Reset wherever `streamingText` is.
   const rawStreamText = useRef('');
   // A follow-up typed into the thread this turn, held here until the

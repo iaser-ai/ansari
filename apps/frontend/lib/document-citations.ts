@@ -1,7 +1,7 @@
 import type { Citation } from '@/lib/api/types';
 import type { WireDocument } from '@/lib/api/wire-schemas';
 import {
-  CITATIONS_SECTION,
+  citationsSectionStart,
   LK_ID,
   stripInlineCitationMetadata,
   stripUnbackedCitations,
@@ -270,7 +270,7 @@ function withoutNotes(fields: CitationFields): CitationFields {
 const ENTRY_START =
   /^[ \t]*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[(\d{1,4})\]|(\d{1,4})[.)])(?:\*\*|__)?[ \t]*(.*)$/;
 
-/** The model's "Citations:" section as `N → entry text` (continuation lines joined). */
+/** The model's source list as `N → entry text` (continuation lines joined). */
 function parseCitationEntries(section: string): Map<number, string> {
   const entries = new Map<number, string>();
   let current: number | null = null;
@@ -364,11 +364,12 @@ function numbered(
 /**
  * An answer's displayed text and citations, given its real documents.
  *
- * - Markers whose "Citations:" entry names exactly one document stay inline,
+ * - Markers whose source-list entry names exactly one document stay inline,
  *   renumbered 1..k by first appearance; the pills share those numbers.
  * - Unresolved markers are removed individually.
  * - Documents no marker cites follow as pills k+1..n, in document order.
- * - The model's "Citations:" section is always removed — the pills replace it.
+ * - The model's source list (`citationsSectionStart`) is always removed, with
+ *   anything after it — the pills replace it.
  * - If nothing resolves (no section, or none of it matches), every marker is
  *   removed and every document is listed in document order.
  */
@@ -380,16 +381,16 @@ export function resolveCitations(
   const parsed = documents.map(parseDocument);
   const fields = parsed.map((p) => withoutNotes(toCitationFields(p)));
 
-  const section = CITATIONS_SECTION.exec(content);
+  const start = citationsSectionStart(content);
   const resolved = new Map<number, number>(); // model marker → document index
-  if (section) {
-    for (const [marker, entry] of parseCitationEntries(section[0])) {
+  if (start !== null) {
+    for (const [marker, entry] of parseCitationEntries(content.slice(start))) {
       const index = matchEntry(entry, parsed);
       if (index !== null) resolved.set(marker, index);
     }
   }
 
-  if (resolved.size === 0) {
+  if (start === null || resolved.size === 0) {
     return {
       content: stripUnbackedCitations(content),
       citations: numbered(
@@ -399,7 +400,7 @@ export function resolveCitations(
     };
   }
 
-  const body = stripInlineCitationMetadata(content.slice(0, section!.index).trimEnd());
+  const body = stripInlineCitationMetadata(content.slice(0, start).trimEnd());
   const order: number[] = []; // document indexes, by first inline appearance
   const text = body.replace(INLINE_MARKER, (_match, space: string, n: string) => {
     const index = resolved.get(Number(n));

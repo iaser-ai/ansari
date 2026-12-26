@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
 import { RADIUS, rounded } from '@/constants/radius';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
+import { Text } from '@/components/Text';
 import { announce } from '@/lib/announce';
 import { createShareLink } from '@/lib/api/create-share';
 import { copyToClipboard } from '@/lib/clipboard';
