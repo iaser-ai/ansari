@@ -67,11 +67,23 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 | **The message** (`exception.values[].value`) | yes | yes, a cause's too | Can quote a person's text. Deleted on arrival |
 | Extra data that code attached to an `NSException` (`contexts.user info`) | yes | no | The same |
 | Installation id (`user.id`; Android also `contexts.device.id`), a hash that names the app on this phone (`contexts.app.device_app_hash`) | yes | yes, no hash | Deleted on arrival |
-| Phone's model and maker; memory, storage, screen, processor, battery | yes | yes | **The owner decides** (item app-26) |
-| Language; on Android also the time zone and the app's permissions | yes | yes | Deleted on arrival, unless the owner keeps them; then the privacy page names them |
+| Phone's model and maker; memory, storage, screen, processor, battery | yes | yes | **Kept** (the owner, 2026-12-26). The fields are listed below |
+| Language; on Android also the time zone and the app's permissions | yes | yes | **Not settled** (item app-29). Deleted on arrival, unless the owner keeps them; then the privacy page names them |
 | File paths that hold the id of the app's folder | yes | yes | Kept: a rule cannot cut inside a path. The id names an installation, not a person |
 | The phone's own name, breadcrumbs, screenshots, recordings | no | no | Never sent |
 | The request not to work out an IP address (`infer_ip`) | yes | **no** | On Android the project's setting is the only lock |
+
+**The device fields of a native crash, one by one** (`contexts.device`, as read from release builds). The owner ruled that maker, model, free memory and free storage are reported, so this part stays as Sentry sends it, but for the fields in the last two rows.
+
+| | iOS | Android |
+|---|---|---|
+| Kept: which phone | `family`, `model`, `model_id`, `arch`, `simulator` | `manufacturer`, `brand`, `family`, `model`, `model_id`, `archs`, `chipset`, `simulator` |
+| Kept: memory and storage | `memory_size`, `free_memory`, `usable_memory` | `memory_size`, `free_memory` and `low_memory` (not after a crash in C or C++), `storage_size`, `free_storage` |
+| Kept: screen, processor, state | `screen_height_pixels`, `screen_width_pixels`, `low_power_mode` | `screen_height_pixels`, `screen_width_pixels`, `screen_density`, `screen_dpi`, `orientation`, `processor_count`, `processor_frequency`, `battery_level`, `battery_temperature`, `charging`, `connection_type`, `online`, `boot_time` |
+| **Deleted by a rule** | none is sent | `id`, the installation id |
+| **Not settled** (item app-29) | `locale` | `locale`, `timezone`; and `contexts.app.permissions` |
+
+**An iPhone's crash report has no free storage and no maker field**: Sentry does not send them there. The maker is Apple in any case. The system's own details (`contexts.os`) are kept, Android's build name with the model in it included.
 
 ### The message of a native crash
 
@@ -95,7 +107,7 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 - A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's settings through Sentry's API and compares all of them**: the deletion rules, the IP switch, the two scrubber switches, the location rule and the release filter. It is run before every release, once a week, and after a change in the project.
 - The list holds the exact selectors. For a name with a space Sentry's grammar takes quotes. **`contexts.'user info'.**` alone is not enough: it empties the values and leaves their names**, which can hold text too. `contexts.'user info'`, without the stars, deletes both, and is on the list. Seen by running Sentry's published rule library (`sentry-relay` 0.8.45) on a captured report.
 - What is kept, and could hold text in theory: the name of an exception and of a thread, when code makes them up. None was seen.
-- Android's name for the system build holds the phone's model. It is kept or deleted with the model.
+- Android's name for the system build holds the phone's model. It is kept, as the model is.
 - The rules do not reach attachments or recordings, so the options above are not optional.
 - **The rule for the exception's value acts on every report in `ansari-app`, the web's too.** Our JavaScript reports hold there the error's code (`INVALID_TOKEN`, an HTTP status, `React #418`), which would be lost. So the code moves to a tag, `error_code`, on all platforms, in the same narrow shape, and **the exception's value is sent empty everywhere** (the architect's decision). What a test reads in the bytes is then what is stored. There is one tag and up to five errors in a chain: **the thrown error's code is taken, else that of the nearest cause that has one**, by the same pairing of names as before. The exception's value is left out, not sent as an empty text. The tag passes the shape through the allowlist in `scrub.ts`; anything else is left out, never shortened. A `code` that holds Apple's authorization code, a UUID or a short token does not arrive in it.
 
@@ -209,7 +221,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ### What the owner does
 
-**Decisions, before the build of this version starts:** the device's details, and language with time zone and permissions. **Before the pull request leaves draft:** the words of the privacy page.
+**Decisions, before the build of this version starts:** language, time zone and permissions (app-29), and the summary of this document. The device's details are decided: kept. **Before the pull request leaves draft:** the words of the privacy page.
 
 **To declare:** the installation id leaves the phone on both systems and is deleted on arrival. Apple's label and Google's form ask what is collected, not what is kept, so a device id is declared in both.
 
@@ -231,7 +243,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 7. Once, in a scratch project with the IP setting off, one Android crash read back: is an address stored? The answer is written into this document.
 8. The filter by release, three ways: the release of the old Android app is dropped, that of the old iPhone app is dropped, and a 4.x release of the new app is not.
 
-**Then:** the check on real phones, one update to `preview`, removing the old DSN name from EAS, the same three values in `production`, and the stores' privacy declarations. These now include device details if they are kept.
+**Then:** the check on real phones, one update to `preview`, removing the old DSN name from EAS, the same three values in `production`, and the stores' privacy declarations. These now include the device details.
 
 ## Success Criteria
 
@@ -316,7 +328,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 **Critical, for the owner**
 
-- Device details, and language with time zone and permissions (app-26).
+- Language, time zone and permissions (app-29).
 - The words of the privacy page.
 
 **Important**

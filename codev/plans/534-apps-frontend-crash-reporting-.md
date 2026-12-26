@@ -14,7 +14,7 @@ JavaScript starts Sentry's native part with everything optional turned off. Befo
 
 | What | From whom | Which phase needs it |
 |---|---|---|
-| Which device details are kept: the phone's model and maker with memory, storage, screen, processor and battery; and which of language, time zone and permissions. Android's name for the system build holds the model and goes with it | the owner | 1, as the specification asks; used in 4 and 6 |
+| Which of language, time zone and permissions are kept (app-29). **Decided on 2026-12-26:** the other device details are kept, field by field in the specification | the owner | 1, as the specification asks; used in 4 and 6 |
 | The summary of the specification is agreed | the owner | 1 |
 | The words of the privacy page | the owner, through the architect | 6. The build may start without them (the architect, 2026-12-26); the pull request stays a draft until they are there |
 | "Go" for the build | the architect | 1 |
@@ -174,7 +174,7 @@ By hand on this Mac, with a made-up token. No build and no update on EAS.
 
 ### Phase 4: The rules of the Sentry project
 
-**Dependencies**: the owner's word on device details. On Phase 3 by order only
+**Dependencies**: the owner's word on language, time zone and permissions. On Phase 3 by order only
 
 #### Objective
 
@@ -182,7 +182,7 @@ The privacy of native crashes rests on settings in a website. The list of them i
 
 #### Files to Create / Modify
 
-- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. The device details, Android's system build among them, as the owner decided
+- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept; one for each of language, time zone and permissions that the owner does not keep
 - `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions: which selector is deleted by which method, since Sentry gives each rule an id of its own. An entry that it does not know is a difference. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty (more than the specification asks: a name there would defeat a rule). It changes nothing, prints names and selectors, and fails when an answer lacks a setting that it expects. **The token** comes from the environment of that one run, never from a file in the repository and never from EAS. Nothing of it is printed, also not on an HTTP error
 - `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
 
