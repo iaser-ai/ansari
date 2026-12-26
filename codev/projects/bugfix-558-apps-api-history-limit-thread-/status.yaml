@@ -1,7 +1,7 @@
 id: bugfix-558
 title: apps-api-history-limit-thread-
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-25T06:01:32.930Z'
-updated_at: '2026-12-26T19:55:31.948Z'
-phase_since: '2026-12-25T06:18:28.648Z'
+updated_at: '2026-12-26T19:55:34.563Z'
+phase_since: '2026-12-26T19:55:34.563Z'
 pr_history:
   - phase: pr
     pr_number: 562
