@@ -252,6 +252,8 @@ describe('the native SDK', () => {
     expect(lines).toHaveLength(3);
     expect(lines[1]).toEqual({ type: 'event' });
     expect(lines[2]).toMatchObject({ release: 'chat.ansari.app@4.0.0+7', dist: '7' });
+    // A constant: it says that native crashes of this launch are not reported.
+    expect(lines[2].tags).toEqual({ 'event.origin': 'javascript', native_start: 'skipped' });
     expect(markersIn(body)).toEqual([]);
   });
 

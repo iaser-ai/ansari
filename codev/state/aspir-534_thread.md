@@ -61,3 +61,15 @@ PR #552 merged, `develop` taken in.
 - What the web sends is compared with bytes recorded from `develop`. The recording showed the fault this phase corrects: an error was given the code of another one, because both had unlisted names.
 - Trap: a test that records its own expectation overwrites it when it is run again. The bytes were recorded a second time, from `develop`'s files.
 - Owner's decision: the old app gets no further build or update, so the old DSN name is removed from EAS after the first new build is proven. Spec, plan and `RELEASE.md` say so.
+- Flaky, not from this work: `apps/api/tests/toolcalls-routes.test.ts`, "turn 2 history contains no document text…". Messages with the same `created_at` are sorted by a random id: the cause in issue 558, fixed by PR 562. Left running; run again when it fails.
+
+## Phase 3: the native start (2026-12-26)
+
+- `plugins/with-crash-reporting.js` writes a Swift and a Kotlin file into the generated projects and puts one line in each app's start. An anchor that is not there exactly once fails the prebuild; the SDK's own plugin would only warn.
+- `lib/sentry/dsn.ts` became `dsn.js`. Expo compiles `app.config.ts` itself, but not the files that it imports, and only newer versions of Node read TypeScript.
+- On Android the DSN is the last option that is set. The SDK logs an exception in the options and starts with what was set so far; without a DSN it does not start.
+- `expo prebuild` starts from an empty folder by default now. To show that a second run changes nothing, the test passes `--no-clean`.
+- Until phase 4 the native `beforeSend` drops everything.
+- Both generated projects compile in release. Run on an iOS Simulator with a local collector: a rejected promise arrives once per launch, without its message; the old app's two folders are deleted and a folder beside them stays; one unfinished start, or two of another build, do not stop the next one, and the counter is cleared after it; two of the same build skip the start, the app opens, and the error arrives over the network with `native_start` = `skipped`.
+- An event of a skipped launch has no operating system, app or device context: the SDK gives those only once it was started. Release, `dist`, the debug id and the update's id are there. For the PR body.
+- Not run yet on Android, and no real fault inside the start yet: phase 6.

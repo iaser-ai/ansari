@@ -80,7 +80,7 @@ function withoutMessages(error: unknown): Error {
 
 export function createPhoneClient(config: PhoneConfig): PhoneClient {
   const gate = createGate();
-  let started: Promise<boolean> | undefined;
+  const started = nativeStarted();
   Sentry.init({
     dsn: config.dsn,
     environment: config.environment,
@@ -113,7 +113,7 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient {
     enableUserInteractionTracing: false,
     enableCaptureFailedRequests: false,
     enableLogs: false,
-    beforeSend: (event, hint) => {
+    beforeSend: async (event, hint) => {
       const failure = hint.data as PhoneFailure | undefined;
       if (!failure) return null;
       // As on the web: the thrown error is the last one, and only it was caught.
@@ -121,14 +121,15 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient {
         ...value,
         mechanism: index === length - 1 ? failure.mechanism : undefined,
       }));
+      const tags = (await started) ? event.tags : { ...event.tags, native_start: 'skipped' };
       const scrubbed = scrubEvent(
-        { ...event, exception: { values }, timestamp: failure.at },
+        { ...event, tags, exception: { values }, timestamp: failure.at },
         { originalException: failure.error },
         'native',
       );
       return scrubbed && gate.pass(scrubbed as unknown as ErrorEvent);
     },
-    transport: (options) => gate.guard(makeTransport(options, (started ??= nativeStarted()))),
+    transport: (options) => gate.guard(makeTransport(options, started)),
   });
   return {
     capture: (failure) => {

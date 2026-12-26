@@ -24,6 +24,13 @@ export default [
     },
   },
   {
+    // Config plugins too, as CommonJS: Expo loads them with `require`.
+    files: ['plugins/**/*.js'],
+    languageOptions: {
+      globals: { __dirname: 'readonly', __filename: 'readonly' },
+    },
+  },
+  {
     // SCOPED OVERRIDE (#262 -> #264). eslint-config-expo (57, and 58 since
     // #428) ships eslint-plugin-react-hooks v7, whose React Compiler rules flag 26 sites
     // in code ported verbatim from the SDK 54 prototype (which never ran

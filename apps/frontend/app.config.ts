@@ -3,6 +3,9 @@ import { createRequire } from 'node:module';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withAndroidManifest, withEntitlementsPlist, withPodfile, type ConfigPlugin } from 'expo/config-plugins';
 
+import { ENVIRONMENTS, isDsn, isEnvironment } from './lib/sentry/dsn';
+import { sourcesHash } from './plugins/with-crash-reporting';
+
 /**
  * The app config (#466): `app.json`, which Expo passes in as `config`, with
  * additions only. Native sign-in needs two build-time values:
@@ -105,6 +108,28 @@ export function reversedClientId(clientId: string): string {
   return `com.googleusercontent.apps.${clientId.slice(0, -GOOGLE_SUFFIX.length)}`;
 }
 
+/**
+ * Crash reporting (#534), only with EXPO_PUBLIC_SENTRY_DSN_NATIVE: our plugin
+ * starts the native SDK, and the SDK's own uploads what makes a report
+ * readable. A wrong value fails the build and is not printed. Everything in
+ * these properties is part of the fingerprint.
+ */
+function crashReportingPlugins(): NonNullable<ExpoConfig['plugins']> {
+  const dsn = trimmed(process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE);
+  if (!dsn) return [];
+  if (!isDsn(dsn)) throw new Error('EXPO_PUBLIC_SENTRY_DSN_NATIVE is not a Sentry DSN.');
+  const environment = trimmed(process.env.EXPO_PUBLIC_ENVIRONMENT) ?? '';
+  if (!isEnvironment(environment)) {
+    throw new Error(
+      `With EXPO_PUBLIC_SENTRY_DSN_NATIVE set, EXPO_PUBLIC_ENVIRONMENT must be one of: ${ENVIRONMENTS.join(', ')}.`,
+    );
+  }
+  return [
+    ['./plugins/with-crash-reporting', { dsn, environment, sources: sourcesHash() }],
+    ['@sentry/react-native/expo', { organization: 'ansari-project-llc', project: 'ansari-app' }],
+  ];
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const iosClientId = trimmed(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
   const appleSignIn = trimmed(process.env.EXPO_PUBLIC_APPLE_SIGN_IN) === 'true';
@@ -119,6 +144,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (iosClientId) {
     plugins.push(['react-native-nitro-google-signin', { iosUrlScheme: reversedClientId(iosClientId) }]);
   }
+  plugins.push(...crashReportingPlugins());
   const resolved = {
     ...config,
     plugins,

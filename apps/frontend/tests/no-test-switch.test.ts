@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '..');
 // app.config.ts is read at build time, not shipped in the bundle, but what it
 // reads decides what the binary contains, so it is held to the same list.
-const SHIPPED = ['app', 'app.config.ts', 'components', 'constants', 'hooks', 'lib', 'src', 'vendor', 'index.ts'];
+const SHIPPED = ['app', 'app.config.ts', 'components', 'constants', 'hooks', 'lib', 'plugins', 'src', 'vendor', 'index.ts'];
 
 /** The only environment reads shipped code may make, file by file. */
 const ALLOWED: Record<string, string[]> = {
@@ -32,10 +32,13 @@ const ALLOWED: Record<string, string[]> = {
     'process.env.EXPO_PUBLIC_APPLE_SERVICES_ID',
     'process.env.EXPO_PUBLIC_APPLE_SIGN_IN',
   ],
-  // The native build: the iOS URL scheme and the Sign in with Apple switch.
+  // The native build: the iOS URL scheme, the Sign in with Apple switch, and whether and under which label
+  // native crashes are reported (#534).
   'app.config.ts': [
     'process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID',
     'process.env.EXPO_PUBLIC_APPLE_SIGN_IN',
+    'process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE',
+    'process.env.EXPO_PUBLIC_ENVIRONMENT',
   ],
   // The error screen shows the error's details in a development build only.
   'components/ErrorFallback.tsx': ['__DEV__'],
@@ -119,7 +122,8 @@ describe('no test switch in the shipped app', () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
-    expect(allowed).toBe(2 + 4 + 2 + 2 + 1 + 4 + 3);
+    expect(files.map((path) => relative(ROOT, path))).toContain('plugins/with-crash-reporting.js');
+    expect(allowed).toBe(2 + 4 + 4 + 2 + 1 + 4 + 3);
   });
 });
 
