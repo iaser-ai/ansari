@@ -372,9 +372,9 @@ See `codev/reviews/532-apps-frontend-google-s-sign-in.md` for the full context.
 - **[From 532] A release build of the app shows only the offered languages, and falls back to English silently.** A first run "in seven languages" was English seven times. Read back a translated label in every run, and use a preview-channel build for drafts. Applies when checking draft languages natively; not on a localhost web build, which shows them. (went wrong)
 - **[From 532] jsdom does not resolve react-native-web's `gap` or font sizes.** Computed style is empty, so a comparison of two of them passes on nothing. Read the rule of the element's atomic class from the style sheets, and assert the value itself. Applies when testing sizes set in a `StyleSheet`; not for inline styles. (went wrong)
 
-## Required update and maintenance screens — frontend (issue #530)
+## Required update and maintenance screens — frontend (issues #530, #419)
 
-See `codev/reviews/530-apps-frontend-required-update-.md` for the full context.
+See `codev/reviews/530-apps-frontend-required-update-.md` and `codev/reviews/419-apps-frontend-no-maintenance-s.md` for the full context.
 
 - **[From 530] To block the whole app, replace it; do not cover it.** A native `Modal` is presented above any `zIndex`, and one opened later lands above a covering modal. Applies when nothing of the app may stay reachable; not for a notice the reader can dismiss. (went right: decided in the plan)
 - **[From 530] State kept in a module store outlives the tree it was shown in.** The sign-in sheet came back after a blocking screen cleared, because its store still said "open". When a tree is unmounted on purpose, list the stores outside it and decide each one. Applies to any gate that unmounts the app; not to a change of route. (went wrong: found in the try-out)
@@ -382,6 +382,9 @@ See `codev/reviews/530-apps-frontend-required-update-.md` for the full context.
 - **[From 530] An Expo package can bring an Android permission no config mentions.** `expo-application` pulls in Google Play's install-referrer library, whose own manifest adds one. Compare `aapt dump permissions` of the built APK before and after adding a native package; the generated source manifest does not show it. Applies when adding any native module; not to JavaScript-only packages. (went wrong: noticed only after the build was up for review)
 - **[From 530] Android scales a fixed `lineHeight` less than the text at large font sizes**, which cut descenders at 2x while iOS looked right. Leave it out where the text may grow, and look at the largest size on both platforms. Applies to text with no cap on its scale; not to text held at its size. (went wrong)
 - **[From 530] `uiautomator dump` fails without a word while anything on screen moves**, and the file read back is then the previous screen. Set the animation scales to 0, delete the old file before each dump, and restore the scales. Applies to the home screen with its ambient video; not to still screens. (went wrong)
+- **[From 419] When a platform is let into a feature it was kept out of, look for every place that relied on its absence.** The web's early return stood in one of two effects; the other, a 30-second timer, was unguarded only because the web could never be under maintenance. Applies when removing a platform or feature check; not when adding a new code path. (went wrong: found in the plan's review)
+- **[From 419] A rule that holds an ask back must set the timer again.** With one-shot timers, a skipped ask that returns early is the last one ever made, and nothing looks broken until the state should change. Test the ask after the skipped one. Applies to a schedule of one-shot timers with a minimum gap; not to `setInterval`. (went right: found in the plan's review)
+- **[From 419] Jumping a browser's clock also fires the timeouts of requests in flight.** A check script that moved time forward in one step aborted the app's own request at its 5-second limit and reported failures the app did not have. Let the request finish before each jump, or step in amounts below the shortest timeout. Applies to a faked clock with real network requests; not to a mocked request that resolves at once. (went wrong)
 
 ## Error reporting (issue #479)
 
