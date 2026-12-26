@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { isolateText, useT } from '@/lib/i18n';
@@ -9,6 +9,7 @@ import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { openExternalLink } from '@/lib/link';
 import { PressableScale } from '@/components/PressableScale';
 import { toSuperscript } from '@/components/CitationChip';
+import { Text } from '@/components/Text';
 import type { Citation } from '@/lib/api';
 import { titleWithoutGrades } from '@/lib/document-citations';
 import { pinTextDirection } from '@/lib/pin-direction';

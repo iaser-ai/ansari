@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type TextInputInstance,
@@ -74,6 +73,7 @@ import {
   PlaceholderLine,
 } from '@/components/Placeholder';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { ThinkingLine } from '@/components/ThinkingLine';
 import {
   getListConversationsQueryKey,
@@ -270,6 +270,9 @@ export default function HomeScreen() {
     return {
       opacity: (1 - keyboard) * (1 - heroGone.get()),
       height: footerHeight.get() * (1 - away),
+      // Cut to its height only on the way out: at rest that would take the
+      // marks Arabic draws past the line (#576).
+      overflow: away > 0 ? ('hidden' as const) : ('visible' as const),
       marginTop: -12 * away,
     };
   });
@@ -861,7 +864,7 @@ export default function HomeScreen() {
               )}
 
               {!desktop && (
-                <Animated.View style={[styles.footerWrap, footerCollapse]}>
+                <Animated.View style={footerCollapse}>
                   {/* Laid out at its own height, whatever the wrapper's
                       (absolute, full width), so it wraps and is measured. */}
                   <View
@@ -1227,9 +1230,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
     fontFamily: fonts.body,
-  },
-  footerWrap: {
-    overflow: 'hidden',
   },
   footerMeasure: {
     position: 'absolute',

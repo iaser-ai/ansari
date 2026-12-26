@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnsariWordmark } from '@/components/AnsariWordmark';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { fonts } from '@/constants/colors';
 import { RADIUS, rounded } from '@/constants/radius';
 import { useColors } from '@/hooks/useColors';
@@ -19,10 +20,11 @@ export function BlockingScreen({ kind }: { kind: Blocking }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const t = useT();
-  // Room above the first line for what Arabic writes over an alef, which iOS
-  // would otherwise clip; the margin takes the space back.
+  // Room above the first line for what Arabic writes over an alef, which
+  // Android would otherwise clip; the margin takes the space back. On iOS the
+  // shared `Text` gives it, at every text size.
   const headroom = 8 * useWindowDimensions().fontScale;
-  const roomy = { paddingTop: headroom, marginTop: -headroom };
+  const roomy = Platform.OS === 'ios' ? null : { paddingTop: headroom, marginTop: -headroom };
   // Only for a check the reader asked for: the 30-second one is silent.
   const [asking, setAsking] = useState(false);
 

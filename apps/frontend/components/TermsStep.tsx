@@ -6,13 +6,13 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '@/components/PressableScale';
 import { InlineLink } from '@/components/ReadingPage';
+import { Text } from '@/components/Text';
 import { fonts } from '@/constants/colors';
 import { FEEDBACK_EMAIL, TERMS } from '@/constants/legal';
 import { DURATION } from '@/constants/motion';
@@ -554,11 +554,12 @@ function Card({
 }
 
 /**
- * iOS clips a text at its box, and a fixed line height leaves the first line
- * no room for what Arabic writes above an alef: the hamza of "أمر" was cut
- * off. The padding gives it room and the margin takes the space back.
+ * Room for what Arabic writes above an alef, which Android cuts off at the
+ * text's box: the hamza of "أمر". The margin takes the space back. On iOS the
+ * shared `Text` gives the room, and padding above a text would send a tap on
+ * one of its links to the line below.
  */
-const HEADROOM = { paddingTop: 8, marginTop: -8 };
+const HEADROOM = Platform.OS === 'ios' ? null : { paddingTop: 8, marginTop: -8 };
 
 const styles = StyleSheet.create({
   // Over the rail (30) and under the notices (1000).
