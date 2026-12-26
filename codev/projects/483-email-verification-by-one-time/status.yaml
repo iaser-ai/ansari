@@ -1,7 +1,7 @@
 id: '483'
 title: email-verification-by-one-time
 protocol: spir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,9 +17,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2026-12-26T19:59:03.979Z'
-phase_since: '2026-12-26T10:29:30.693Z'
+updated_at: '2026-12-26T19:59:04.236Z'
+phase_since: '2026-12-26T19:59:04.236Z'
+context_refreshes:
+  - boundary: enter:plan
+    offered_at: '2026-12-26T19:59:04.187Z'
