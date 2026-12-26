@@ -240,6 +240,19 @@ describe('the values', () => {
   });
 });
 
+describe('the documents', () => {
+  it('name every variable that the build reads for crash reporting', () => {
+    const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+    const names = [...read('plugins/crash-reporting/config.js').matchAll(/process\.env\.(EXPO_PUBLIC_[A-Z0-9_]+)/g)].map((one) => one[1]);
+    expect(names.sort()).toEqual(['EXPO_PUBLIC_ENVIRONMENT', 'EXPO_PUBLIC_SENTRY_DSN_NATIVE']);
+    for (const name of names) {
+      expect(read('../../docs/self-hosting.md'), name).toContain(`\`${name}\``);
+      expect(read('.env.local.example'), name).toMatch(new RegExp(`^# ${name}=`, 'm'));
+      expect(read('../../RELEASE.md'), name).toContain(`\`${name}\``);
+    }
+  });
+});
+
 describe('the switches', () => {
   const swift = readFileSync(join(ROOT, 'plugins/crash-reporting/CrashReporting.swift'), 'utf8');
   const kotlin = readFileSync(join(ROOT, 'plugins/crash-reporting/CrashReporting.kt'), 'utf8');

@@ -1,5 +1,5 @@
 /**
- * The rules for a DSN and an environment name. app.config.ts reads them too,
+ * The rules for a DSN and an environment name. The app config reads them too,
  * at build time and in plain Node. So this file is JavaScript, which every
  * Node that Expo supports can load, and it imports nothing.
  */

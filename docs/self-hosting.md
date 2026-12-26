@@ -193,7 +193,8 @@ On the web, the app can report its own failures to Sentry: unhandled errors, unh
 rejections, and errors caught by its `ErrorBoundary`. **Without a DSN it reports nothing, and
 the web image uploads nothing and needs none of the variables below.** A report holds an
 error's type, code and call sites, the page as a pattern (`/chat/[id]`) and the release; never
-a message, an address, a person or a token. The iOS and Android apps do not report yet (#534).
+a message, an address, a person or a token. The iOS and Android apps have a DSN of their own
+(below).
 
 These are build arguments of the web image (`Dockerfile.web`), so a change needs a new build.
 
@@ -210,6 +211,14 @@ environment and the API host disagree, and when Sentry refuses the upload. The s
 deleted from the image after the upload, with or without a DSN. In Sentry, turn on *Prevent
 Storing of IP Addresses* for the project: the app asks Sentry not to infer one, but any server
 sees the address that connects to it.
+
+The iOS and Android apps (#534) read these when the app is built, and both are part of the
+app's fingerprint: an update reaches only builds made with the same two values.
+
+| Variable | Notes |
+|----------|-------|
+| `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | Turns reporting on in the apps. A DSN; public, it ships in the app. Without it nothing is started or uploaded |
+| `EXPO_PUBLIC_ENVIRONMENT` | Required with it: `development`, `staging` or `production`. A missing or other value, or a malformed DSN, fails the build |
 
 ### Provisioning admins
 
