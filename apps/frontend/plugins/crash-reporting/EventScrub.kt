@@ -76,7 +76,11 @@ object EventScrub {
   private fun rebuilt(event: SentryEvent): SentryEvent? {
     if (!isOfThisApp(event)) return null
     val of = oneOf(event.platform, PLATFORMS)
-    val reported = event.exceptions.orEmpty().takeLast(MAX_EXCEPTIONS)
+    // The thrown one last, as Sentry reads a list. The SDK puts it first, and
+    // says which is which in ids that are not sent.
+    val reported = event.exceptions.orEmpty()
+      .sortedByDescending { it.mechanism?.exceptionId ?: 0 }
+      .takeLast(MAX_EXCEPTIONS)
     if (reported.isEmpty()) return null
 
     val out = SentryEvent(event.timestamp)
@@ -206,12 +210,12 @@ object EventScrub {
       }
     }
     input.operatingSystem?.let { os ->
-      val fields = listOf(os.name, os.version, os.build).map { matching(it, LABEL) }
+      // Not the build: its name can hold the phone's model.
+      val fields = listOf(os.name, os.version).map { matching(it, LABEL) }
       if (fields.any { it != null }) {
         out.setOperatingSystem(OperatingSystem().apply {
           name = fields[0]
           version = fields[1]
-          build = fields[2]
         })
       }
     }

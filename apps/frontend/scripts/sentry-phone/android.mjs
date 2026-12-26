@@ -91,12 +91,28 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
     async launch(words) {
       const dsn = words.find((word) => word.startsWith('dsn='))?.slice(4) ?? '';
       const plant = words.filter((word) => !word.startsWith('dsn=')).join(' ');
+      // As a person would: right after a crash the system still clears the old
+      // process away, and takes the new one with it.
+      await sleep(1_500);
       await shell(`setprop debug.ansari.plant '${plant}'; setprop debug.ansari.dsn '${dsn}'; rm -f ${HOME}/files/planted-window`);
       await shell(`am start -n ${ID}/.MainActivity`);
       let own = '';
       // It can be gone again before it is seen.
       for (let i = 0; i < 20 && !own; i += 1) own = await pid();
       return { alive: async () => own !== '' && (await pid()) === own };
+    },
+    /** A real backup, to the transport that keeps it on the phone; and what is in it. */
+    async backup() {
+      await shell('bmgr enable true; bmgr transport com.android.localtransport/.LocalTransport; settings put secure backup_local_transport_parameters fake_encryption_flag=true');
+      const said = await shell(`bmgr backupnow ${ID}`);
+      const listed = await shell(`for f in $(find /data/user/0/com.android.localtransport/files -path '*_full*' -name '${ID}' -type f); do tar -tf $f; done`);
+      const names = listed.split('\n').map((line) => line.trim()).filter(Boolean);
+      const wrong = names.filter((name) => /sentry|crash-reporting|no_backup/i.test(name));
+      return {
+        name: `a backup of the app has ${names.length} files, and none of the raw record, the counter or the flag`,
+        ok: names.some((name) => name.endsWith(`${ID}_preferences.xml`)) && wrong.length === 0,
+        detail: `${wrong.join(', ')}\n${said.slice(-300)}\n${names.slice(0, 10)}`,
+      };
     },
     async fresh() {
       await phone.stop();
@@ -122,7 +138,7 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
       const files = await phone.sentryFiles();
       const paths = files.map(({ path }) => path);
       const count = (shape) => paths.filter((path) => shape.test(path)).length;
-      return { files, reports: count(/sentry\/[^/]+\/[^/]+\.envelope$/), replays: count(/replay/), crashes: count(/\/outbox\//) };
+      return { files, reports: count(/sentry\/[^/]+\/[^/]+\.envelope$/), replays: count(/replay/), crashes: count(/\.sentry-native\/.*\.envelope$/) };
     },
     async stop() {
       const took = await read(`${HOME}/files/planted-window`);

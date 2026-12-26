@@ -78,8 +78,9 @@ const KINDS = {
   android: {
     kotlin: { type: 'IllegalStateException', own: true },
     unlisted: { type: 'Error', withheld: true, own: true },
-    segv: { type: 'SIGSEGV' },
-    abort: { type: 'SIGABRT' },
+    // The SDK's part in C reports the crashed thread alone.
+    segv: { type: 'SIGSEGV', alone: true },
+    abort: { type: 'SIGABRT', alone: true },
   },
 };
 /** The kind that the checks use when any will do. */
@@ -124,6 +125,14 @@ async function otherApks(app, dsn) {
     copyFileSync(apk, join(APKS, `${name}.apk`));
   }
 }
+
+/**
+ * Without a report that was sent again under its own id. Android does that when
+ * the app ends between the sending and the deleting of the file; Sentry keeps
+ * the first.
+ */
+const once = (requests) => requests.filter((request, index) => requests.findIndex((one) => idOf(one) === idOf(request)) === index);
+const idOf = (request) => parseEnvelope(request.body).header.event_id ?? request;
 
 const eventOf = (request) => JSON.parse(parseEnvelope(request.body).items.find((item) => item.header.type === 'event').body);
 
@@ -177,13 +186,14 @@ function checks({ system, phone, collector, uploaded }) {
   async function crashAndRelaunch(kind, more = []) {
     const first = await crash(['markers', `crash=${kind}`, ...more]);
     const files = await phone.sentryFiles();
-    const next = await launch(more.filter((word) => word === 'noscrub' || word === 'norule' || word === 'nodrop'));
-    return { ended: first.ended, files, requests: first.requests(), alive: next.alive };
+    const sent = first.requests().length;
+    const next = await launch(more.filter((word) => word === 'noscrub' || word === 'norule' || word === 'nodrop'), { count: sent > 0 ? 0 : 1 });
+    return { ended: first.ended, files, requests: once(first.requests()), alive: next.alive };
   }
 
   async function nativeCrashes(kinds) {
     for (const kind of kinds) {
-      const { type, withheld = false, own = false, noThread = false } = KINDS[system][kind];
+      const { type, withheld = false, own = false, noThread = false, alone = false } = KINDS[system][kind];
       const name = `native crash, ${kind}`;
       const { ended, files, requests, alive } = await crashAndRelaunch(kind, ['after=0.7']);
       say(`${name}: arrives once, and the app opens again`, ended && requests.length === 1 && alive, `ended ${ended}, ${requests.length} requests, alive ${alive}`);
@@ -193,7 +203,7 @@ function checks({ system, phone, collector, uploaded }) {
       const named = type instanceof RegExp ? type.test(thrown.type) : thrown.type === type;
       say(`${name}: is called ${thrown.type}${withheld ? ', with name_withheld' : ''}`, named && (event.tags?.name_withheld === 'true') === withheld, JSON.stringify([thrown.type, event.tags]));
       const crashed = event.threads?.values.find((thread) => thread.crashed)?.stacktrace?.frames.length ?? 0;
-      say(`${name}: has ${thrown.stacktrace?.frames.length ?? 0} frames, ${crashed} on the crashed thread, and ${event.threads?.values.length} threads, handled ${thrown.mechanism?.handled}`, (noThread ? crashed === 0 : crashed > 0) && event.threads?.values.length > 1 && thrown.mechanism?.handled === false);
+      say(`${name}: has ${thrown.stacktrace?.frames.length ?? 0} frames, ${crashed} on the crashed thread, and ${event.threads?.values.length ?? 'no'} threads, handled ${thrown.mechanism?.handled}`, (alone ? thrown.stacktrace?.frames.length > 0 : (noThread ? crashed === 0 : crashed > 0) && event.threads?.values.length > 1) && thrown.mechanism?.handled === false);
       const waiting = files.filter(({ raw }) => raw);
       say(`${name}: the raw record waited in ${waiting[0]?.path.replace(/\/[^/]*$/, '')} (${waiting[0]?.mode})`, waiting.length > 0, JSON.stringify(files));
       const left = (await phone.sentryFiles()).filter(({ raw }) => raw);
@@ -236,7 +246,7 @@ function checks({ system, phone, collector, uploaded }) {
     const closed = await until(async () => !(await first.alive()));
     await launch(words, { count: 0 });
     await launch(words, { count: 0 });
-    return { closed, requests: collector.requests.slice(from), bridge: collector.bridge.slice(bridged) };
+    return { closed, requests: once(collector.requests.slice(from)), bridge: collector.bridge.slice(bridged) };
   }
 
   async function javaScript() {
@@ -346,7 +356,7 @@ function checks({ system, phone, collector, uploaded }) {
       const skipped = await launch(control, { count: 0 });
       await phone.installAs({ build: '2' });
       const later = await launch(control);
-      const requests = [...second.requests().slice(0, 1), ...later.requests];
+      const requests = once([...second.requests(), ...later.requests]).slice(0, 2);
       if (noscrub) {
         const found = requests.map(({ body }) => markersIn(body.toString('utf8')).length);
         say(`a later build: without the scrub the same search finds ${found} markers in what it sends`, found.length === 2 && found.every((count) => count > 0));
@@ -375,7 +385,8 @@ function checks({ system, phone, collector, uploaded }) {
     const words = {
       'as it is': { expect: 'nothing of it' },
       'with the deletion turned off': { more: ['nodelete'], expect: 'nothing of it' },
-      'with the deletion and the version rule turned off': { more: ['nodelete', 'norule', 'noscrub'], expect: 'its crash' },
+      // On Android its folder is named after the DSN as well.
+      'with the deletion and the version rule turned off': { more: ['nodelete', 'norule', 'noscrub'], expect: system === 'ios' ? 'its crash' : 'nothing of it' },
       'with all of it turned off and the old DSN': { more: ['nodelete', 'norule', 'noscrub', 'replay', `dsn=${phone.oldDsn}`], expect: 'all of it' },
     };
     for (const [how, { more = [], expect }] of Object.entries(words)) {
@@ -403,6 +414,22 @@ function checks({ system, phone, collector, uploaded }) {
     }
   }
 
+  /** The raw record, the counter and the flag stay on this phone (P13). */
+  async function backup() {
+    await crash(['markers', 'fault=after']);
+    const files = await phone.sentryFiles();
+    say(`the raw record is in the app's private storage: ${[...new Set(files.filter(({ raw }) => raw).map(({ path, mode }) => `${path.replace(/\/[^/]*$/, '')} (${mode})`))]}`, files.some(({ raw }) => raw));
+    say('the counter is on disk', Boolean(await phone.counter()));
+    const { name, ok, detail } = await phone.backup();
+    say(name, ok, detail);
+  }
+
+  /** Android only: an exception in the start is caught. */
+  async function thrownStart() {
+    const { requests, alive } = await launch(['fault=throw-before'], { plan: { failures: ['known'] } });
+    say('a start that throws leaves the app running, and JavaScript errors are still reported', alive && requests.length === 1 && eventOf(requests[0]).tags?.native_start === 'skipped', `alive ${alive}, ${requests.length} requests`);
+  }
+
   /** The app without a DSN (P7): a rejection, a fatal error and a real signal. */
   async function noDsn() {
     say('without a DSN: the build made no request to Sentry', uploaded.requests === 0, `${uploaded.requests}`);
@@ -415,7 +442,7 @@ function checks({ system, phone, collector, uploaded }) {
     say('without a DSN: and nothing of Sentry is on the phone', files.length === 0, files.map(({ path }) => path).join(', '));
   }
 
-  return { noDsn, laterBuild, upgrade, nativeCrashes, limits, beforeAndAfterJavaScript, javaScript, fatalAsNative, offline, guard, launch, crash, crashAndRelaunch, say, promise };
+  return { backup, thrownStart, noDsn, laterBuild, upgrade, nativeCrashes, limits, beforeAndAfterJavaScript, javaScript, fatalAsNative, offline, guard, launch, crash, crashAndRelaunch, say, promise };
 }
 
 /** With its keys in order, so that two of them can be compared. */
@@ -458,6 +485,8 @@ const PARTS = nothing ? { noDsn: (all) => all.noDsn() } : {
   offline: (all) => all.offline(),
   guard: (all) => all.guard(),
   laterBuild: (all) => all.laterBuild(),
+  backup: (all) => all.backup(),
+  ...(system === 'android' && { thrownStart: (all) => all.thrownStart() }),
 };
 const oldApp = asked.find((word) => word.startsWith('old='))?.slice(4);
 if (oldApp && !nothing) PARTS.upgrade = (all) => all.upgrade();

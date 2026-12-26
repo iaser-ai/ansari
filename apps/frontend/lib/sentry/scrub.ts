@@ -232,7 +232,12 @@ function contexts(event: unknown): Fields | undefined {
       archs: archs.length > 0 ? archs : undefined,
       simulator: flag(read(device, 'simulator')),
     }),
-    os: only({ name: label('os', 'name'), version: label('os', 'version'), build: label('os', 'build') }),
+    os: only({
+      name: label('os', 'name'),
+      version: label('os', 'version'),
+      // Apple's names the system alone. Android's can hold the phone's model.
+      build: /^i(?:Pad)?OS$/.test(label('os', 'name') ?? '') ? label('os', 'build') : undefined,
+    }),
     app: only({
       app_identifier: label('app', 'app_identifier'),
       app_version: label('app', 'app_version'),

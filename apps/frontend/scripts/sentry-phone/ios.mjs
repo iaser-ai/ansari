@@ -120,6 +120,14 @@ export async function makeSimulator({ app, ports, key, version, oldApp, must }) 
     },
     oldFilesLeft: async () => ['io.sentry', 'SentryCrash'].filter((name) => existsSync(join(caches(), name, 'planted-old'))),
     neighbour: async () => existsSync(join(caches(), 'neighbour', 'planted-old')),
+    /** Backups leave Caches out, and a folder that carries this mark. */
+    async backup() {
+      const mark = 'com.apple.metadata:com_apple_backup_excludeItem';
+      const marks = await must('xattr', [state()]);
+      const other = await must('xattr', [dirname(state())]);
+      const inCaches = (await phone.sentryFiles()).every(({ path }) => path.startsWith('Library/Caches/'));
+      return { name: 'the raw record is in Caches, and the folder of the counter carries the mark that leaves it out of a backup; the folder above it does not', ok: inCaches && marks.includes(mark) && !other.includes(mark), detail: `${inCaches}; ${marks}; ${other}` };
+    },
     async fresh() {
       await phone.stop();
       await simctl('uninstall', id, ID);

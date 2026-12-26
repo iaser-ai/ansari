@@ -9,7 +9,7 @@
     "name": "a whole Java crash",
     "on": ["android"],
     "event": {"platform": "java", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "staging", "sdk": {"name": "sentry.java.android.react-native", "version": "8.57.0"}, "server_name": "What is zakat", "user": {"id": "installation-id"}, "exception": {"values": [{"type": "IllegalStateException", "value": "What is zakat", "module": "java.lang", "thread_id": 2, "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}, "stacktrace": {"frames": [{"function": "onCreate", "module": "a.b.c$d", "filename": "SourceFile", "lineno": 7, "in_app": true, "native": false}]}}]}, "threads": {"values": [{"id": 2, "name": "main", "crashed": true, "current": true, "main": true, "state": "RUNNABLE"}]}, "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "contexts": {"device": {"manufacturer": "Google", "brand": "google", "model": "Pixel 9", "family": "Pixel", "archs": ["arm64-v8a"], "id": "installation-id", "timezone": "Africa/Cairo", "simulator": true}, "os": {"name": "Android", "version": "17", "build": "BP1A.1"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12", "permissions": {"CAMERA": "granted"}}}, "tags": {"event.origin": "android", "isSideLoaded": "true"}},
-    "sent": {"platform": "java", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "staging", "sdk": {"name": "sentry.java.android.react-native", "version": "8.57.0"}, "exception": {"values": [{"type": "IllegalStateException", "thread_id": 2, "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}, "stacktrace": {"frames": [{"function": "onCreate", "module": "a.b.c$d", "filename": "SourceFile", "lineno": 7, "in_app": true}]}}]}, "threads": {"values": [{"id": 2, "crashed": true, "current": true, "main": true}]}, "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "contexts": {"device": {"archs": ["arm64-v8a"], "simulator": true}, "os": {"name": "Android", "version": "17", "build": "BP1A.1"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12"}}, "tags": {"event.origin": "android"}}
+    "sent": {"platform": "java", "level": "fatal", "release": "chat.ansari.app@4.0.0+12", "dist": "12", "environment": "staging", "sdk": {"name": "sentry.java.android.react-native", "version": "8.57.0"}, "exception": {"values": [{"type": "IllegalStateException", "thread_id": 2, "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}, "stacktrace": {"frames": [{"function": "onCreate", "module": "a.b.c$d", "filename": "SourceFile", "lineno": 7, "in_app": true}]}}]}, "threads": {"values": [{"id": 2, "crashed": true, "current": true, "main": true}]}, "debug_meta": {"images": [{"type": "proguard", "uuid": "e23d8bb0-1a1d-558f-af58-f9c9697de6aa"}]}, "contexts": {"device": {"archs": ["arm64-v8a"], "simulator": true}, "os": {"name": "Android", "version": "17"}, "app": {"app_identifier": "chat.ansari.app", "app_version": "4.0.0", "app_build": "12"}}, "tags": {"event.origin": "android"}}
   },
   {
     "name": "the name SIGSEGV stays",
@@ -791,5 +791,18 @@
     "native_only": true,
     "event": {"platform": "native", "release": "chat.ansari.app@10.0.0+1", "contexts": {"app": {"app_version": "10.0.0"}}, "exception": {"values": [{"type": "Error"}]}},
     "sent": {"platform": "native", "release": "chat.ansari.app@10.0.0+1", "contexts": {"app": {"app_version": "10.0.0"}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "Android's build name, which can hold the model of the phone",
+    "on": ["android", "phone-js"],
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "Android", "version": "17", "build": "CE2A.260420.S938BXXU1AYA1"}}, "exception": {"values": [{"type": "Error"}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "contexts": {"os": {"name": "Android", "version": "17"}}, "exception": {"values": [{"type": "Error"}]}}
+  },
+  {
+    "name": "Android lists the thrown exception first: it goes last, and its cause before it",
+    "on": ["android"],
+    "native_only": true,
+    "event": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "IllegalStateException", "mechanism": {"type": "UncaughtExceptionHandler", "handled": false, "exception_id": 0}}, {"type": "IllegalArgumentException", "mechanism": {"type": "chained", "exception_id": 1, "parent_id": 0}}, {"type": "NullPointerException", "mechanism": {"type": "chained", "exception_id": 2, "parent_id": 1}}]}},
+    "sent": {"platform": "java", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "NullPointerException", "mechanism": {"type": "chained"}}, {"type": "IllegalArgumentException", "mechanism": {"type": "chained"}}, {"type": "IllegalStateException", "mechanism": {"type": "UncaughtExceptionHandler", "handled": false}}]}}
   }
 ]

@@ -75,7 +75,8 @@ The native crash handler records more than we send. The raw record stays in the 
 | Tag `name_withheld` (below) | Yes |
 | Tag `native_start` = `skipped`, on a JavaScript event of a launch without native reporting | Yes |
 | App id, version and build | Yes |
-| Operating system name, version and build | Yes |
+| Operating system name and version | Yes |
+| Operating system build | iOS only. Android's name for it can hold the phone's model (seen in the last phase) |
 | Device: processor architecture, and whether it is a simulator | Yes |
 | **Device: model, maker, brand, family** | **No** (below) |
 | App: a hash that identifies the app on this device, name, start time, in the foreground or not | **No** |

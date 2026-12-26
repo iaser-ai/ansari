@@ -90,6 +90,8 @@ object CrashReporting {
     options.isAttachThreads = true
 
     options.environment = "__ENVIRONMENT__"
+    // The SDK adds it to every report but that of a crash in C code.
+    options.dist = BuildConfig.VERSION_CODE.toString()
     // Last. The SDK goes on when this function throws, with what was set so
     // far; without a DSN it does not start.
     options.dsn = "__DSN__"
