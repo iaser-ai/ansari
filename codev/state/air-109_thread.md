@@ -38,3 +38,10 @@ Gemini, Codex and Claude all approved. Applied from their notes: `resultCount` i
 from the stored record too, not only `status`; the `degraded` wording in `arch.md` no longer
 contradicts itself; a stale test comment. Nothing in `apps/frontend` displays `resultCount`
 today: it is stored in the trace but never read.
+
+## Approved, last entry before the merge
+
+The architect's review asked for one home for the count: `citableResultCount` in
+`db/schema/messages.ts`, now used by the stream frame and by `apps/eval`. The owner approved
+the PR. For whoever works on this next: `status` values are now a wire contract, and a tool
+that forgets `citations.enabled` on a real result makes it look like an empty search.
