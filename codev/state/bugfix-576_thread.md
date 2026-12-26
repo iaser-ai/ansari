@@ -45,3 +45,10 @@
 - **Gemini found another:** the share sheet's address draws a border, which the padding would stretch in Arabic.
   A text that draws a box or has a fixed height is left alone.
 - **Claude approved**, with notes: the baseline caveat is in `Text.tsx`, and the scan now reads every folder.
+
+- **Second round.** Codex: with no room above, an answer's heading or verse that holds a link was still cut. A
+  taller line would have loosened English answers that quote Arabic, so the room above such a text is now a
+  blank first line inside it, which iOS counts when it looks a tap up. No line height changes any more. On
+  the Simulator: four links in a heading, a two-line paragraph and a verse each opened their own address (read
+  from the mock's log), and the terms card's links again in both languages. Copying such a text also copies the
+  blank line.

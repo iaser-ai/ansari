@@ -55,6 +55,7 @@ describe('Text on iOS', () => {
       expect(style(props).paddingTop).toBeUndefined();
     }
     expect(native.drawn[0].style).toBe(own);
+    expect(native.drawn.map((props) => props.children)).not.toContain('\n');
   });
 
   it('gives room to every text in a right-to-left interface, and to one whose words it cannot read', async () => {
@@ -68,26 +69,38 @@ describe('Text on iOS', () => {
     expect(style(native.drawn[0]).paddingTop).toBe(22);
   });
 
-  it('gives a text with a link no room above, which would move its taps, but a line height for the Arabic face', async () => {
+  it('gives a text with a link its room above as a first line, not as padding, which would move its taps', async () => {
     const { Text } = await load();
-    native.rtl = true;
-    const Link = () => null;
-    const own = { fontSize: 15, lineHeight: 23, fontFamily: 'NotoSansArabic_400Regular' };
-    render(<><Text style={own}>أمر <Text onPress={() => {}}>إلى</Text></Text><Text style={own}><Link /></Text><Text style={{ ...own, fontFamily: 'Literata_300Light' }}><Link /></Text></>);
-    const texts = native.drawn.filter((props) => style(props).fontSize === 15);
-    expect(texts).toHaveLength(3);
-    for (const props of texts) {
-      expect(style(props)).toMatchObject({ paddingTop: 0, paddingBottom: 9, marginBottom: -9 });
-      expect(props.hitSlop).toEqual({ top: -0, bottom: -9 });
-    }
-    expect(texts.map((props) => Math.round(style(props).lineHeight))).toEqual([31, 31, 23]);
+    const own = { fontSize: 20, lineHeight: 30 };
+    const link = <Text onPress={() => {}}>link</Text>;
+    render(<Text style={own}>أمر {link}</Text>);
+    const [outer, lead] = native.drawn;
+    expect(style(outer)).toMatchObject({ lineHeight: 30, paddingTop: 0, paddingBottom: 11, marginBottom: -11 });
+    expect(style(outer).marginTop).toBeCloseTo(-22);
+    expect(lead.children).toBe('\n');
+    expect(style(lead).lineHeight).toBeCloseTo(22);
   });
 
-  it('keeps the line height of a text with a link in a left-to-right interface', async () => {
+  it('gives that line in a right-to-left interface to a text whose links it cannot see, and never without Arabic', async () => {
     const { Text } = await load();
     const Link = () => null;
-    render(<Text style={{ fontSize: 15, lineHeight: 23, fontFamily: 'Inter_400Regular' }}>Read <Link /></Text>);
-    expect(style(native.drawn[0])).toMatchObject({ lineHeight: 23, paddingTop: 0 });
+    const text = <Text style={{ fontSize: 20 }}>Read <Link /></Text>;
+    const { unmount } = render(text);
+    expect(native.drawn).toHaveLength(1);
+    expect(style(native.drawn[0]).paddingBottom).toBeUndefined();
+    unmount();
+    native.drawn = [];
+    native.rtl = true;
+    render(text);
+    expect(native.drawn.map((props) => props.children)).toContain('\n');
+  });
+
+  it('leaves a text inside a text alone, and keeps the lines a text is limited to', async () => {
+    const { Text } = await load();
+    render(<Text numberOfLines={2}>أمر <Text style={{ fontSize: 9 }}>إلى <Text onPress={() => {}}>أ</Text></Text></Text>);
+    expect(native.drawn.filter((props) => props.children === '\n')).toHaveLength(1);
+    expect(native.drawn[0].numberOfLines).toBe(3);
+    expect(native.drawn.find((props) => style(props).fontSize === 9)?.style).toEqual({ fontSize: 9 });
   });
 
   it('leaves a text that draws its own box, or has a fixed height', async () => {

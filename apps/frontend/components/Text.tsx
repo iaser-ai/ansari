@@ -42,11 +42,6 @@ const CLIPS = Platform.OS === 'ios';
  */
 export const ROOM_ABOVE = 1.1;
 export const ROOM_BELOW = 0.55;
-/**
- * The least line height, over the font size, of a text that holds a link and
- * is set in one of the interface's Arabic faces: enough for "أُمَّة" whole.
- */
-export const LINKED_LINE = 2.05;
 /** React Native's size for a text that names none. */
 const DEFAULT_SIZE = 14;
 
@@ -54,24 +49,31 @@ const NONE: Room = {};
 
 const ARABIC = /\p{Script=Arabic}/u;
 
+const isArabic = (child: unknown) => typeof child === 'string' && ARABIC.test(child);
+
 type Child = React.ReactElement<{ children?: React.ReactNode; onPress?: unknown }>;
 
 /**
- * Whether any string or element among a text's children is a `hit`; true for
- * a component of another kind, whose own children cannot be read from here.
+ * Whether any string or element among a text's children is a `hit`. `unread` is
+ * the answer for a component of another kind, whose children cannot be read.
  */
-function someChild(children: React.ReactNode, hit: (child: string | Child) => boolean): boolean {
+function someChild(
+  children: React.ReactNode,
+  hit: (child: string | Child) => boolean,
+  unread = true,
+): boolean {
   if (typeof children === 'string') return hit(children);
-  if (Array.isArray(children)) return children.some((child) => someChild(child, hit));
+  if (Array.isArray(children)) return children.some((child) => someChild(child, hit, unread));
   if (!React.isValidElement(children)) return false;
   const child = children as Child;
   const known = child.type === Text || child.type === NativeText || child.type === React.Fragment;
-  return !known || hit(child) || someChild(child.props.children, hit);
+  return (!known && unread) || hit(child) || someChild(child.props.children, hit, unread);
 }
 
 /** Whether a text may hold Arabic script. */
-export const mayHoldArabic = (children: React.ReactNode) =>
-  someChild(children, (child) => typeof child === 'string' && ARABIC.test(child));
+export const mayHoldArabic = (children: React.ReactNode) => someChild(children, isArabic);
+/** Whether Arabic script can be seen in a text's children. */
+const showsArabic = (children: React.ReactNode) => someChild(children, isArabic, false);
 
 /** Whether a text may hold a link: a text inside it that can be pressed. */
 export const mayHoldLink = (children: React.ReactNode) =>
@@ -80,7 +82,7 @@ export const mayHoldLink = (children: React.ReactNode) =>
 const firstOf = (...values: unknown[]) => values.find((value) => value !== undefined) ?? 0;
 
 /** `hitSlop` reaches the native text, though React Native's types leave it out. */
-export type Room = { style?: TextStyle; hitSlop?: Insets };
+export type Room = { style?: TextStyle; hitSlop?: Insets; lead?: number };
 
 /**
  * What gives `style` its room at this text scale. The room is for drawing
@@ -90,15 +92,17 @@ export type Room = { style?: TextStyle; hitSlop?: Insets };
  * fixed height, which the padding would stretch or fill, and nothing where a
  * margin or padding is not a number.
  *
- * `linked` leaves out the room above: iOS looks a touch up in the text without
- * taking the padding above it off, so a tap on one link would open the one on
- * the line below. The interface's Arabic faces get a line height instead.
+ * The room above a text with a `link` is a blank first line inside the text
+ * (`lead`, its height before scaling) and not padding: iOS looks a touch up in
+ * the text without taking the padding above it off, so a tap on one link would
+ * open the one on the line below. Copying such a text copies the blank line.
  */
-export function arabicRoom(style: StyleProp<TextStyle>, scale: number, linked = false): Room {
+export function arabicRoom(style: StyleProp<TextStyle>, scale: number, link = false): Room {
   const flat = StyleSheet.flatten(style) ?? {};
   if (flat.borderWidth || flat.backgroundColor || flat.height !== undefined) return NONE;
   const size = flat.fontSize ?? DEFAULT_SIZE;
-  const above = linked ? 0 : Math.ceil(size * scale * ROOM_ABOVE);
+  const lead = Math.ceil(size * ROOM_ABOVE);
+  const above = link ? lead * scale : Math.ceil(size * scale * ROOM_ABOVE);
   const below = Math.ceil(size * scale * ROOM_BELOW);
   const paddingTop = firstOf(flat.paddingTop, flat.paddingVertical, flat.padding);
   const paddingBottom = firstOf(flat.paddingBottom, flat.paddingVertical, flat.padding);
@@ -112,16 +116,15 @@ export function arabicRoom(style: StyleProp<TextStyle>, scale: number, linked = 
   ) {
     return NONE;
   }
-  const tall = linked && flat.lineHeight && flat.fontFamily?.startsWith('Noto');
   return {
     style: {
-      paddingTop: paddingTop + above,
+      paddingTop: link ? paddingTop : paddingTop + above,
       paddingBottom: paddingBottom + below,
       marginTop: marginTop - above,
       marginBottom: marginBottom - below,
-      ...(tall ? { lineHeight: Math.max(flat.lineHeight as number, size * LINKED_LINE) } : null),
     },
     hitSlop: { top: -above, bottom: -below },
+    ...(link ? { lead } : null),
   };
 }
 
@@ -132,7 +135,9 @@ function useRoom({ style, children, maxFontSizeMultiplier, allowFontScaling }: R
   if (!I18nManager.isRTL && !mayHoldArabic(children)) return NONE;
   // Room is a length, which the system does not scale with the text.
   const scale = allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || Infinity);
-  return arabicRoom(style, scale, mayHoldLink(children));
+  if (!mayHoldLink(children)) return arabicRoom(style, scale);
+  // Only where there is Arabic to see: a blank line is not for a text that may have none.
+  return I18nManager.isRTL || showsArabic(children) ? arabicRoom(style, scale, true) : NONE;
 }
 
 /**
@@ -141,9 +146,24 @@ function useRoom({ style, children, maxFontSizeMultiplier, allowFontScaling }: R
  */
 export const useArabicRoom: (props: RoomProps) => Room = CLIPS ? useRoom : () => NONE;
 
+/** Whether this is inside another text: a run of its paragraph, with no box of its own to make room in. */
+const InsideText = React.createContext(false);
+
 function RoomyText(props: React.ComponentProps<typeof NativeText>) {
-  const room = useRoom(props);
-  return <NativeText {...props} {...room} style={room.style ? [props.style, room.style] : props.style} />;
+  const inside = React.useContext(InsideText);
+  const { lead, ...room } = useRoom(props);
+  if (inside) return <NativeText {...props} />;
+  return (
+    <NativeText
+      {...props}
+      {...room}
+      numberOfLines={lead && props.numberOfLines ? props.numberOfLines + 1 : props.numberOfLines}
+      style={room.style ? [props.style, room.style] : props.style}
+    >
+      {lead ? <NativeText style={{ fontSize: 1, lineHeight: lead }}>{'\n'}</NativeText> : null}
+      <InsideText.Provider value>{props.children}</InsideText.Provider>
+    </NativeText>
+  );
 }
 
 export const Text = (CLIPS ? RoomyText : NativeText) as typeof NativeText;

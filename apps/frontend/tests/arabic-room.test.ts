@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { LINKED_LINE, ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
+import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
 
 /**
  * No Arabic is cut off on iOS (#576). Two rules: every text is the shared
@@ -133,15 +133,5 @@ describe('Arabic on iOS', () => {
     for (const line of [1.15, ...lines]) expect(cut(line, face, ROOM_ABOVE, ROOM_BELOW), `line height ${line}`).toBeLessThanOrEqual(0);
     // And without the room the sign-in title's line height cuts it.
     expect(cut(30 / 23, face, 0, 0)).toBeGreaterThan(0);
-  });
-
-  it('a text with a link shows "أُمَّة" whole by its line height alone, in the interface\'s Arabic faces', () => {
-    // How far "أُمَّة" reaches, measured with Core Text as above.
-    const naskh = FACES.find(([file]) => file.includes('NotoNaskhArabic_600'))!;
-    const sans = FACES.find(([file]) => file.includes('NotoSansArabic_600'))!;
-    for (const [[file], reach] of [[naskh, 1.158], [sans, 1.266]] as const) {
-      expect(cut(LINKED_LINE, [file, reach, 0], 0, 0)).toBeLessThanOrEqual(0);
-      expect(cut(23 / 15, [file, reach, 0], 0, 0)).toBeGreaterThan(0);
-    }
   });
 });
