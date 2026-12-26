@@ -1,7 +1,7 @@
 import type { Citation } from '@/lib/api/types';
 import type { WireDocument } from '@/lib/api/wire-schemas';
 import {
-  CITATIONS_SECTION,
+  citationsSectionStart,
   LK_ID,
   stripInlineCitationMetadata,
   stripUnbackedCitations,
@@ -381,16 +381,16 @@ export function resolveCitations(
   const parsed = documents.map(parseDocument);
   const fields = parsed.map((p) => withoutNotes(toCitationFields(p)));
 
-  const section = CITATIONS_SECTION.exec(content);
+  const start = citationsSectionStart(content);
   const resolved = new Map<number, number>(); // model marker → document index
-  if (section) {
-    for (const [marker, entry] of parseCitationEntries(section[0])) {
+  if (start !== null) {
+    for (const [marker, entry] of parseCitationEntries(content.slice(start))) {
       const index = matchEntry(entry, parsed);
       if (index !== null) resolved.set(marker, index);
     }
   }
 
-  if (resolved.size === 0) {
+  if (start === null || resolved.size === 0) {
     return {
       content: stripUnbackedCitations(content),
       citations: numbered(
@@ -400,7 +400,7 @@ export function resolveCitations(
     };
   }
 
-  const body = stripInlineCitationMetadata(content.slice(0, section!.index).trimEnd());
+  const body = stripInlineCitationMetadata(content.slice(0, start).trimEnd());
   const order: number[] = []; // document indexes, by first inline appearance
   const text = body.replace(INLINE_MARKER, (_match, space: string, n: string) => {
     const index = resolved.get(Number(n));

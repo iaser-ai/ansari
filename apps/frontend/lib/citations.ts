@@ -25,26 +25,31 @@ const HEADING_WORDS = ['citations', 'references', 'sources'];
  * A line that is nothing but one of those words — plain, bold, or an ATX
  * heading, with or without a colon, any case. Anchored to its own line, so
  * prose that merely mentions "sources:", or a "Sources of Islamic law"
- * heading, stays.
+ * heading, stays. Each run of spaces can match in only one place, so a line
+ * padded with them costs no backtracking.
  */
-const HEADING_LINE = `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:\\*\\*|__)?[ \\t]*(?:${HEADING_WORDS.join('|')})[ \\t]*:?[ \\t]*(?:\\*\\*|__)?[ \\t]*:?[ \\t]*$`;
+const HEADING_LINE = new RegExp(
+  `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?:${HEADING_WORDS.join('|')})[ \\t]*(?::[ \\t]*)?(?:(?:\\*\\*|__)[ \\t]*)?(?::[ \\t]*)?$`,
+  'gim',
+);
 
 /**
- * The LAST such heading and everything after it. The list closes the answer,
- * so an earlier heading of the same shape is part of the answer itself.
+ * Where the model's source list starts: the LAST such heading, or null. The
+ * list closes the answer, so an earlier heading of the same shape is part of
+ * the answer itself.
  */
-export const CITATIONS_SECTION = new RegExp(
-  `${HEADING_LINE}(?![\\s\\S]*${HEADING_LINE})[\\s\\S]*`,
-  'im',
-);
+export function citationsSectionStart(content: string): number | null {
+  let start: number | null = null;
+  for (const match of content.matchAll(HEADING_LINE)) start = match.index;
+  return start;
+}
 
 /** A bare `[N]` marker, with the space before it, so no gap is left. */
 const MARKER = / ?\[\d+\]/g;
 
 export function stripUnbackedCitations(content: string): string {
-  const match = CITATIONS_SECTION.exec(content);
-  const body =
-    match === null ? content : content.slice(0, match.index).trimEnd();
+  const start = citationsSectionStart(content);
+  const body = start === null ? content : content.slice(0, start).trimEnd();
   return stripInlineCitationMetadata(body).replace(MARKER, '');
 }
 
@@ -111,13 +116,13 @@ export function stripInlineCitationMetadata(body: string): string {
 const PENDING_MARKER = / ?\[\d*$/;
 /** An id still being written: `(LK id 1_77`, `(LK`, or one that may yet close. */
 const PENDING_LK_ID =
-  /[ \t]*[(\[,;—–]?[ \t]*\bL(?:K(?:[ \t]+(?:i(?:d(?:[ \t]*:?[ \t]*[A-Za-z0-9_-]*)?)?)?)?)?$/i;
+  /[ \t]*(?:[(\[,;—–][ \t]*)?\bL(?:K(?:[ \t]+(?:i(?:d(?:[ \t]*:?[ \t]*[A-Za-z0-9_-]*)?)?)?)?)?$/i;
 /** Every beginning of a heading word, whole words included: `c`, `ci`, … */
 const HEADING_PREFIXES = HEADING_WORDS.flatMap((word) =>
   Array.from(word, (_, i) => word.slice(0, i + 1)),
 ).join('|');
 const PENDING_HEADING = new RegExp(
-  `(^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?[*_]{0,2}[ \\t]*(?:${HEADING_PREFIXES})?[ \\t]*:?[ \\t]*[*_]{0,2}[ \\t]*:?$`,
+  `(^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?(?:[*_]{1,2}[ \\t]*)?(?:(?:${HEADING_PREFIXES})[ \\t]*)?(?::[ \\t]*)?(?:[*_]{1,2}[ \\t]*)?:?$`,
   'i',
 );
 

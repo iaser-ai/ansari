@@ -57,6 +57,16 @@ describe('stripUnbackedCitations', () => {
     expect(stripUnbackedCitations(content)).toBe(content);
   });
 
+  it('does not stall on headings padded with spaces', () => {
+    const pad = ' '.repeat(2000);
+    const body = `${pad}Sources${pad}\nReal content.\n${pad}Sources${pad}x${pad}.`;
+    const started = performance.now();
+    expect(stripUnbackedCitations(`${body}\n\nReferences:\n1. Qur'an 20:14`)).toBe(body);
+    expect(stripStreamingCitations(body)).toBe('');
+    // Linear matching takes about a millisecond; backtracking took minutes.
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('keeps prose that merely mentions citations mid-sentence', () => {
     const content = 'The scholars list citations: the Qur\'an and the Sunnah.';
     expect(stripUnbackedCitations(content)).toBe(content);
