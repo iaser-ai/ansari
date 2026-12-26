@@ -18,13 +18,25 @@ import { holdPendingNote, stripTranslationNotes } from '@/lib/translation-notes'
  * keeps its hand-matched markers.
  */
 
+/** What the model titles its trailing source list (issue #160). */
+const HEADING_WORDS = ['citations', 'references', 'sources'];
+
 /**
- * A line that is nothing but a "Citations" heading — plain, bold, or an ATX
- * heading, with or without a colon, any case — and everything after it.
- * Anchored to its own line, so prose that merely mentions "citations:" stays.
+ * A line that is nothing but one of those words — plain, bold, or an ATX
+ * heading, with or without a colon, any case. Anchored to its own line, so
+ * prose that merely mentions "sources:", or a "Sources of Islamic law"
+ * heading, stays.
  */
-export const CITATIONS_SECTION =
-  /^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*citations[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*:?[ \t]*$[\s\S]*/im;
+const HEADING_LINE = `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:\\*\\*|__)?[ \\t]*(?:${HEADING_WORDS.join('|')})[ \\t]*:?[ \\t]*(?:\\*\\*|__)?[ \\t]*:?[ \\t]*$`;
+
+/**
+ * The LAST such heading and everything after it. The list closes the answer,
+ * so an earlier heading of the same shape is part of the answer itself.
+ */
+export const CITATIONS_SECTION = new RegExp(
+  `${HEADING_LINE}(?![\\s\\S]*${HEADING_LINE})[\\s\\S]*`,
+  'im',
+);
 
 /** A bare `[N]` marker, with the space before it, so no gap is left. */
 const MARKER = / ?\[\d+\]/g;
@@ -90,7 +102,7 @@ export function stripInlineCitationMetadata(body: string): string {
  * heading (`**Citat`) or an LK id (`(LK id 1_77`). Neither matches yet, so each would flash on screen for
  * a frame before the next chunk completes it and it is stripped. The tail is
  * withheld instead: a trailing `[`/`[N` with no close, a last line that so
- * far reads as the start of a "Citations" heading, a translation's footnote mark
+ * far reads as the start of a source-list heading, a translation's footnote mark
  * (`lib/translation-notes.ts`), or a trailing `L`/`LK id …`
  * (held off the raw text, so its bracket is held with it). Anything that turns out to
  * be ordinary prose is shown a chunk later. Streaming only — a persisted
@@ -100,8 +112,14 @@ const PENDING_MARKER = / ?\[\d*$/;
 /** An id still being written: `(LK id 1_77`, `(LK`, or one that may yet close. */
 const PENDING_LK_ID =
   /[ \t]*[(\[,;—–]?[ \t]*\bL(?:K(?:[ \t]+(?:i(?:d(?:[ \t]*:?[ \t]*[A-Za-z0-9_-]*)?)?)?)?)?$/i;
-const PENDING_HEADING =
-  /(^|\n)[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,2}[ \t]*(?:c(?:i(?:t(?:a(?:t(?:i(?:o(?:n(?:s)?)?)?)?)?)?)?)?)?[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?$/i;
+/** Every beginning of a heading word, whole words included: `c`, `ci`, … */
+const HEADING_PREFIXES = HEADING_WORDS.flatMap((word) =>
+  Array.from(word, (_, i) => word.slice(0, i + 1)),
+).join('|');
+const PENDING_HEADING = new RegExp(
+  `(^|\\n)[ \\t]*(?:#{1,6}[ \\t]*)?[*_]{0,2}[ \\t]*(?:${HEADING_PREFIXES})?[ \\t]*:?[ \\t]*[*_]{0,2}[ \\t]*:?$`,
+  'i',
+);
 
 export function stripStreamingCitations(raw: string): string {
   return stripUnbackedCitations(holdPendingNote(raw).replace(PENDING_LK_ID, ''))

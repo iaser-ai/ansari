@@ -368,7 +368,8 @@ function numbered(
  *   renumbered 1..k by first appearance; the pills share those numbers.
  * - Unresolved markers are removed individually.
  * - Documents no marker cites follow as pills k+1..n, in document order.
- * - The model's "Citations:" section is always removed — the pills replace it.
+ * - The model's source list ("Citations:", "References:" or "Sources:", the last
+ *   such heading) is always removed — the pills replace it.
  * - If nothing resolves (no section, or none of it matches), every marker is
  *   removed and every document is listed in document order.
  */
