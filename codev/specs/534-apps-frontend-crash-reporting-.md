@@ -227,7 +227,11 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 **To confirm:** Sentry handles an error's message in passing. Whether Ansari's data processing terms with Sentry cover that is the owner's to check.
 
-**In Sentry, before any build goes to anyone:**
+**A condition of the merge.** The merge puts the privacy page on the web with the next deploy, and its new sentence says that Sentry deletes an error's message on arrival. So before the merge the rules of the list are set in the real project (steps 1 and 2 below), and the comparison script, run from the pull request's branch, passes against it (step 4). On 2026-12-26 the IP switch was on and the location rule set; the rule for the message was not.
+
+From the moment that rule is set until the web's next deploy, the web's reports arrive without the error's code, since the web that runs now sends it in the field that is deleted. Nothing else is lost, and it ends with the deploy. So the rules are set shortly before the merge.
+
+**In Sentry, steps 1, 2 and 4 before the merge, all of them before any build goes to anyone:**
 
 1. In `ansari-app`, *Settings → Security & Privacy*: turn on "Prevent Storing of IP Addresses", "Data Scrubber" and "Use Default Scrubbers", and add the deletion rules of the table above under "Advanced Data Scrubbing".
 2. *Settings → Inbound Filters*: filter the releases below 4.
@@ -237,7 +241,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 **In EAS:** read what the three environments hold, and who is a member; remove `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` if they are there; then set the DSN, the environment and the token in `preview`. No DSN in `development`.
 
-**Proof with the real project, before a build goes to a tester:** the comparison script is run once against the real project first.
+**Proof with the real project, before a build goes to a tester:** the comparison script is run once more first.
 
 6. One native crash of each kind on both systems, and its stored report read back: no message, no extra data, no user or installation id, no IP address, no location. The issue's title is read too, and the project is searched for the planted text. The text is planted in the message, in a cause's message, and in the names and values of the extra data. The tag `error_code` of a JavaScript report is still there. **If one of these fails, no tester gets a build.**
 7. Once, in a scratch project with the IP setting off, one Android crash read back: is an address stored? The answer is written into this document.
@@ -265,6 +269,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 - [ ] P14 (merge). The comparison script finds a missing, a changed and an added rule, against recorded answers of the API, one with the IP switch off among them.
 - [ ] P15 (merge). No Swift or Kotlin of ours ships, and the generated project's own has no `fatalError` or similar text built from data. No generated project allows plain HTTP.
 - [ ] P16 (merge). Every document says what is true now, the privacy page in the owner's words included.
+- [ ] P19 (owner, **before the merge**). The rules of the list are set in the real project, and the comparison script passes against it.
 - [ ] P17 (owner). The proofs 6 to 8 above, before any tester has a build.
 - [ ] P18 (owner). Real phones, readable stack traces, and an update.
 

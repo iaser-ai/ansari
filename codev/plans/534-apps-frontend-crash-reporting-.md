@@ -57,6 +57,7 @@ The last row is a run on this Mac, not Sentry's servers. It does not replace pro
 | 4 | A rule that is missing, changed or added in the Sentry project is noticed | P14, half of P4 |
 | 5 | What arrives from a phone, kind by kind, is what the specification lists and nothing else | P1 to P6, P8, P12, and the ids of P11 |
 | 6 | Every document says what is true now | P16 |
+| **Before the merge, the owner** | The rules are set in the real project, and the comparison script passes against it, since the merge publishes the privacy page that says so | P19 |
 | After the merge, the owner | The rules work at Sentry itself, before any tester has a build; then real phones | P17, P18 |
 
 ## Phase Breakdown
@@ -195,7 +196,7 @@ The privacy of native crashes rests on settings in a website. The list of them i
 
 #### Limits
 
-The recorded answers are made from Sentry's API documentation, since this work has no access to the project. The first run on the real project is the owner's, before proof 6, and may show a name that differs. The script fails then, it does not pass.
+The recorded answers are made from Sentry's API documentation, since this work has no access to the project. The first run on the real project is the owner's, **before the merge**, and may show a name that differs. The script fails then, it does not pass.
 
 ### Phase 5: Proof on both systems
 
@@ -232,7 +233,7 @@ At most three own Simulators and one own emulator, only while the load of this M
 
 #### Files to Create / Modify
 
-- `RELEASE.md`: the owner's list of the specification with its proofs 6 to 8 before any tester's build, the comparison script before every release, once a week and after every change in the project's settings, with Sentry's audit log read for such changes, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say; and that on a launch where the deletion fails nothing is reported at all, JavaScript errors included
+- `RELEASE.md`: the owner's list of the specification: **the rules set and the comparison script passing against the real project as a condition of the merge**, shortly before it, since the web's reports lack the error's code from then until its next deploy; proofs 6 to 8 before any tester's build; the comparison script before every release, once a week and after every change in the project's settings, with Sentry's audit log read for such changes, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say; and that on a launch where the deletion fails nothing is reported at all, JavaScript errors included
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project
 - `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md`, `lessons-learned.md`; the two hot files only where a line is no longer true
@@ -259,7 +260,7 @@ If the owner's words are not there, everything else is finished, and the pull re
 | P14 | the test of `check-sentry-project.mjs` | yes |
 | P15 | `phone-build.test.ts` | yes |
 | P16 | the search in Phase 6 | no |
-| P17, P18 | the owner's steps in `RELEASE.md` | no |
+| P17, P18, P19 | the owner's steps in `RELEASE.md`. **P19 before the merge**: the pull request's body names it as open until its result is there | no |
 
 ## Risks and Mitigation
 
