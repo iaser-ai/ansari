@@ -52,7 +52,7 @@ The last row is a run on this Mac, not Sentry's servers. It does not replace pro
 | Phase | What it proves | Criteria |
 |---|---|---|
 | 1 | Nothing of the old app reaches the new project, and Sentry starts only after the deletion. **If not, stop** | P9, P10, P7, P15 |
-| 2 | An error's code survives the rule that deletes messages, and nothing private gets into the tag | P13 |
+| 2 | An error's code survives the rule that deletes messages, nothing private gets into the tag, and phones report the device by an exact list | P13, P20 |
 | 3 | A build or update either uploads what makes its reports readable, or fails | P11 |
 | 4 | A rule that is missing, changed or added in the Sentry project is noticed | P14, half of P4 |
 | 5 | What arrives from a phone, kind by kind, is what the specification lists and nothing else | P1 to P6, P8, P12, and the ids of P11 |
@@ -123,7 +123,7 @@ The rule that deletes messages at Sentry takes nothing that we need.
 
 #### Files to Create / Modify
 
-- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
+- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **On phones only**, eight device fields pass: `model`, `manufacturer`, `brand`, `family` as a short text in a narrow shape, `memory_size`, `free_memory`, `storage_size`, `free_storage` as whole numbers that are not negative. Language and time zone as app-29 is answered. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
 - `apps/frontend/lib/sentry/names.json`: the native groups are removed, the JavaScript names of the last review round added
 - `apps/frontend/lib/sentry/fields.ts`: the message is looked for first when a stack is read; the comment on native scrubs goes
 - `apps/frontend/lib/sentry/{fields,scrub}.test.ts`: the count of names and the native cases
@@ -134,6 +134,7 @@ The rule that deletes messages at Sentry takes nothing that we need.
 #### Acceptance Criteria
 
 - [ ] P13: planted codes that are private (Apple's authorization code, a UUID, a short token) are in no event, on the web and the phones. Nothing is shortened to fit. An `error_code` that is already on an event is ignored: the tag comes from the errors alone
+- [ ] P20: text planted in each of the eight fields, a number as text, a negative number, a text that is too long, and the fields beside them (`id`, `name`, `locale`, `timezone`, `battery_level`, `boot_time`) are left out; each real value seen on the two systems passes; the same event as a web event holds none of them
 - [ ] The web's bytes change only by the marker, the stricter pairing, the device fields, and the code in the tag
 - [ ] The web's checks pass: `check-web-bundle.mjs`, `check-sentry-web.mjs`, `bundle-providers.test.ts`, `web-image.test.ts`
 
@@ -257,6 +258,7 @@ If the owner's words are not there, everything else is finished, and the pull re
 | P7 | `phone-client.test.ts`, `sentry-imports.test.ts` | yes |
 | P11 | `check-phone-uploads.mjs`; `check-phone-env.test.mjs`, `eas-token.test.ts` | the last two |
 | P13 | `scrub.test.ts`, `web-reporter.test.ts`; `check-sentry-web.mjs` | yes |
+| P20 | `scrub.test.ts`; `check-sentry-phone.mjs` for the values that really arrive | the first |
 | P14 | the test of `check-sentry-project.mjs` | yes |
 | P15 | `phone-build.test.ts` | yes |
 | P16 | the search in Phase 6 | no |

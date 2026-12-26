@@ -31,7 +31,7 @@ Read in the source of the pinned versions (`@sentry/react-native` 8.28.1, with s
 
 ## Desired State
 
-An unhandled JavaScript error, an unhandled rejection, an `ErrorBoundary` error and a native crash on iOS or Android each reach `ansari-app`, with a stack trace that names our code. JavaScript reports keep the promise of the web: the type of failure, when, where in the app and its code, and versions; never a message. A native crash is Sentry's own report. It says more about the phone, and its message leaves the phone and is deleted by a rule when it arrives at Sentry.
+An unhandled JavaScript error, an unhandled rejection, an `ErrorBoundary` error and a native crash on iOS or Android each reach `ansari-app`, with a stack trace that names our code. JavaScript reports keep the promise of the web: the type of failure, when, where in the app and its code, and versions; never a message. From phones they also say which phone, and its memory and storage. A native crash is Sentry's own report. It says more about the phone, and its message leaves the phone and is deleted by a rule when it arrives at Sentry.
 
 Without a DSN nothing is started or sent, a native build uploads nothing, and the app runs as today. An update is published as before.
 
@@ -84,6 +84,8 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 | **Not settled** (item app-29) | `locale` | `locale`, `timezone`; and `contexts.app.permissions` |
 
 **An iPhone's crash report has no free storage and no maker field**: Sentry does not send them there. The maker is Apple in any case. The system's own details (`contexts.os`) are kept, Android's build name with the model in it included.
+
+**JavaScript reports from phones carry a shorter list** (the ruling covers them too, the architect, 2026-12-26). The SDK attaches the device's details to them already, and the scrub lets through exactly these: `model`, `manufacturer`, `brand`, `family`, `memory_size`, `free_memory`, `storage_size`, `free_storage`, beside `arch`, `archs` and `simulator` as before. The first four only as a short text in a narrow shape, the others only as whole numbers that are not negative; anything else is left out, never shortened. No id, no name of the phone, no battery, connection or start time. Language and time zone get the answer of app-29, the same as for native crashes. A field that a system does not give is absent. **The web sends none of them.**
 
 ### The message of a native crash
 
@@ -266,6 +268,7 @@ From the moment that rule is set until the web's next deploy, the web's reports 
 - [ ] P11 (merge). Uploads as before: source maps, symbols and mapping file, for builds and updates, or a failure; the app's own iOS symbols among them; an update uploads only with a DSN and stops before it is published without a token; the ids equal those in the events.
 - [ ] P12 (merge, for information). The app fails at each launch, planted in the start: whether an update that turns reporting off still arrives is shown with a local stand-in for the update server, and written down. That such an update has the fingerprint of the build is held by a test.
 - [ ] P13 (merge). The tag `error_code` holds only the narrow shape, on every platform; planted codes that are private do not arrive. The web's recorded bytes and the list of names that may arrive have it. The web: its bundle holds nothing of the phone SDK, and what it sends changes only by the marker, the stricter pairing, the device fields and the code in the tag `error_code` instead of the exception's value.
+- [ ] P20 (merge). A JavaScript report from a phone holds of the device's details only the exact list, each by its type; text planted in each of them, and in fields beside them, does not arrive. The web's reports hold none.
 - [ ] P14 (merge). The comparison script finds a missing, a changed and an added rule, against recorded answers of the API, one with the IP switch off among them.
 - [ ] P15 (merge). No Swift or Kotlin of ours ships, and the generated project's own has no `fatalError` or similar text built from data. No generated project allows plain HTTP.
 - [ ] P16 (merge). Every document says what is true now, the privacy page in the owner's words included.
