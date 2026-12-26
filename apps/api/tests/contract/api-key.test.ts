@@ -39,7 +39,7 @@ vi.mock('@sentry/nextjs', () => ({
 
 import * as Sentry from '@sentry/nextjs';
 import { resetLimitedKeys } from '@/lib/auth-service/limited-keys';
-import { resetMismatchWarnings } from '@/lib/auth-service/mismatch-warnings';
+import { resetMismatchWarnings } from '@/lib/auth-service/keyed-route';
 import { resetRateLimitStore } from '@/lib/rate-limit';
 import { clientOwnerId, resetClientOwners } from '@/lib/db/client-owners';
 import * as usersDb from '@/lib/db/users';

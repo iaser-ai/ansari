@@ -1,0 +1,25 @@
+id: bugfix-160
+title: prototypes-ansari-expo-stripun
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-26T10:37:47.455Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 579
+    approved_at: '2026-12-26T21:30:59.584Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-26T10:17:39.993Z'
+updated_at: '2026-12-26T21:38:32.518Z'
+phase_since: '2026-12-26T21:38:32.518Z'
+pr_history:
+  - phase: pr
+    pr_number: 579
+    branch: builder/bugfix-160
+    created_at: '2026-12-26T10:28:10.286Z'
+pr_ready_for_human: false

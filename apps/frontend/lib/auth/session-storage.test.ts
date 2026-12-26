@@ -242,8 +242,8 @@ describe.each(['web', 'ios'] as const)('whose session is stored, on %s', (os) =>
   it('the guest: saved when there is none, and forgotten only by its own email', async () => {
     await start(os);
     const g1 = { email: 'g1@example.com', password: 'p' };
-    await storage.saveGuest(g1);
-    await storage.saveGuest({ email: 'g2@example.com', password: 'p' });
+    expect(await storage.saveGuest(g1)).toEqual(g1);
+    expect(await storage.saveGuest({ email: 'g2@example.com', password: 'p' })).toEqual(g1);
     await storage.forgetGuest({ email: 'g2@example.com', password: 'p' });
     expect(await store.loadGuestCredentials()).toEqual(g1);
     await storage.forgetGuest(g1);
