@@ -1,3 +1,9 @@
 # aspir-263: end-to-end tests for the web app
 
 **2026-12-26, specify.** The issue's flows predate #484 and #535 (no guest on open, log-out leaves the app signed out), so the spec follows the app as it is. Chosen: a local mock server with a production export of its own (`dist-e2e/`), because `page.route` delivers a body whole and cannot show an answer streaming. Turbo tasks go in a package-level `apps/frontend/turbo.json`, so the root file stays untouched. The nightly staging run is out, by the architect's decision.
+
+**2026-12-26, plan and harness.** Playwright is pinned at 1.64.0, as in `apps/mcp`. pnpm wanted to rewrite unrelated lockfile entries, so the three lines are written by hand (main architect's decision). A new pull-request check has to be named in `CONTRIBUTING.md`, `RELEASE.md` and the docs test: allowed, one sentence.
+
+Checked before relying on it: Playwright's WebKit with an iPhone profile reports a coarse pointer, so the keyboard shim listens. With no viewport change the shim lets go by itself after 0.7 s, so the tests fake one. The shim also follows a viewport change without a touch pointer, so "the height ends up right" proves little: the test reads the height in the first frame after the touch.
+
+Found in the app, not changed: a guest who signs in while their own just-asked question is open sees that question in the new account's list (its title comes from the address) and "This conversation didn't load" on the page, until they go elsewhere.

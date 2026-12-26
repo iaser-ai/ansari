@@ -26,7 +26,8 @@
     "format:check": "prettier --check .",
     "gen:types": "uniwind generate-artifacts --css ./src/global.css --dts ./uniwind-types.d.ts && node scripts/gen-i18n-types.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "pnpm run gen:types && node e2e/export.mjs && playwright test"
   },
   "dependencies": {
     "@expo-google-fonts/amiri": "^0.4.1",
