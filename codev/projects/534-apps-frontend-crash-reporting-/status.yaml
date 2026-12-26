@@ -32,7 +32,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T04:53:10.170Z'
+updated_at: '2026-12-26T04:54:08.883Z'
 phase_since: '2026-12-26T04:53:10.170Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
@@ -52,3 +52,4 @@ context_refreshes:
     acknowledged_at: '2026-12-26T02:46:59.203Z'
   - boundary: enter:review
     offered_at: '2026-12-26T04:53:10.118Z'
+    acknowledged_at: '2026-12-26T04:54:08.836Z'
