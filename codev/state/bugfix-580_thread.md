@@ -10,3 +10,7 @@
 - The helper binds `127.0.0.1` and rejects on a listen error (Express hands that error to the listen callback, which ignored it). `boot.test.ts` starts its listener through the helper's `serveApp`.
 - `tests/service-helper.test.ts`: both tests fail without the fix on macOS. On Linux the kernel refuses the shared port either way, so the second one passes there without the fix too.
 - Left alone: `apps/auth/scripts/probes/exchange-outage-probe.ts` listens the same way. It is a hand-run script, outside this issue's tests-only scope.
+
+## PR
+- PR #581 closes #580 and #415. Three reviews, all APPROVE; no code change after them. Two optional comment suggestions were left out.
+- The owner approved the merge (relayed 2026-12-26T19:58Z).
