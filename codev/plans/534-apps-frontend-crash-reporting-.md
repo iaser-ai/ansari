@@ -123,7 +123,7 @@ The rule that deletes messages at Sentry takes nothing that we need.
 
 #### Files to Create / Modify
 
-- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **On phones only**, eight device fields pass: `model`, `manufacturer`, `brand`, `family` as a short text in a narrow shape, `memory_size`, `free_memory`, `storage_size`, `free_storage` as whole numbers that are not negative. Language and time zone as app-29 is answered. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
+- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **On phones only**, eight device fields pass: `model`, `manufacturer`, `brand`, `family` in the exact shape of the specification (plain ASCII, 1 to 40 characters), `memory_size`, `free_memory`, `storage_size`, `free_storage` as whole numbers, not negative, within the safe range. Language and time zone as app-29 is answered. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
 - `apps/frontend/lib/sentry/names.json`: the native groups are removed, the JavaScript names of the last review round added
 - `apps/frontend/lib/sentry/fields.ts`: the message is looked for first when a stack is read; the comment on native scrubs goes
 - `apps/frontend/lib/sentry/{fields,scrub}.test.ts`: the count of names and the native cases
@@ -134,7 +134,8 @@ The rule that deletes messages at Sentry takes nothing that we need.
 #### Acceptance Criteria
 
 - [ ] P13: planted codes that are private (Apple's authorization code, a UUID, a short token) are in no event, on the web and the phones. Nothing is shortened to fit. An `error_code` that is already on an event is ignored: the tag comes from the errors alone
-- [ ] P20: text planted in each of the eight fields, a number as text, a negative number, a text that is too long, and the fields beside them (`id`, `name`, `locale`, `timezone`, `battery_level`, `boot_time`) are left out; each real value seen on the two systems passes; the same event as a web event holds none of them
+- [ ] P20, planted in each text field: an email, a path, a question with its question mark, a text of 41 characters. In each number field: text, a number as text, a negative one, one beyond the safe range. All are left out, none is cut
+- [ ] P20: no ninth field passes (`id`, `name`, `model_id`, `locale`, `timezone`, `battery_level`, `orientation`, `connection_type`, `boot_time`). Each real value seen on the two systems passes. A test holds that the web's scrub drops all eight, and the web's recorded bytes do not change by them
 - [ ] The web's bytes change only by the marker, the stricter pairing, the device fields, and the code in the tag
 - [ ] The web's checks pass: `check-web-bundle.mjs`, `check-sentry-web.mjs`, `bundle-providers.test.ts`, `web-image.test.ts`
 
@@ -210,7 +211,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 #### Files to Create / Modify
 
 - `apps/frontend/scripts/check-sentry-phone.mjs`, `scripts/sentry-phone/*`: every kind, planted text, the switches, the development builds, the update that turns reporting off; `update-server.mjs` (new), a local stand-in for the update server
-- `apps/frontend/tests/fixtures/sentry-headers.json` becomes `sentry-fields.json`: the names of all fields and header fields that may arrive, for each system, with the SDK's version. **JavaScript events have a list of their own, as strict as now**: no value on an exception, no full path. `tests/sentry-headers.test.ts` becomes `sentry-fields.test.ts` and fails in CI on another version
+- `apps/frontend/tests/fixtures/sentry-headers.json` becomes `sentry-fields.json`: the names of all fields and header fields that may arrive, for each system, with the SDK's version. **JavaScript events have a list of their own, as strict as now**: no value on an exception, no full path, and the eight device fields by name. `tests/sentry-headers.test.ts` becomes `sentry-fields.test.ts` and fails in CI on another version
 
 #### Acceptance Criteria
 
@@ -220,7 +221,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 - [ ] P3: iOS signal, Mach exception, `NSException` with and without extra data, C++ exception, Swift `fatalError`; Android signal, Java exception with a cause. One envelope each, one item of type `event`
 - [ ] P4: the planted text is found only in fields that `rules.json` names. After the rules are run on the same bytes with `apply.py`, it is found nowhere, names of extra data included. A new place fails the check
 - [ ] P5: a field name that is not in the fixture fails the check, in the event or the header
-- [ ] P6: no breadcrumb, attachment, recording, session, client report, log or phone name. **By evidence for each switch, never by the option object alone**: either something that arrives with it on and not with it off, or its value read in native code
+- [ ] P6: no breadcrumb, attachment, recording, session, client report, log. **The phone's own name never arrives**, in a native crash or a JavaScript report; the test phones are given a planted one. **By evidence for each switch, never by the option object alone**: either something that arrives with it on and not with it off, or its value read in native code
 - [ ] P8: without a DSN nothing starts. A development build with a DSN starts nothing, also when it runs a published update from the stand-in server. A build made here has no channel of its own, so the test build is given `development`, as EAS would, and the check reads it back. A native crash in it leaves no Sentry folder; a release build with the same values is the control
 - [ ] P12, for information: an app that fails at each launch, planted in Sentry's start; whether an update that turns reporting off still arrives, written down
 
@@ -238,7 +239,7 @@ At most three own Simulators and one own emulator, only while the load of this M
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project
 - `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md`, `lessons-learned.md`; the two hot files only where a line is no longer true
-- `apps/frontend/constants/legal.ts` and its test: the owner's sentence, word for word, and the privacy page's date. The Terms' version does not move, so nobody is asked again
+- `apps/frontend/constants/legal.ts` and its test: the owner's sentence, word for word, which names the device details, and the privacy page's date. The Terms' version does not move, so nobody is asked again
 - The pull request's body, and the review, written anew
 
 #### Acceptance Criteria
