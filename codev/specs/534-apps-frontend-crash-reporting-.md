@@ -2,11 +2,13 @@
 
 This is the phone half of issue #468. The [#468 spec](468-apps-frontend-add-sentry-error.md) wrote the rules for all three platforms, and its web half is merged. This document says what those rules mean on a phone, what has changed since, and what is still to decide. Where the two differ, this one holds for the phones.
 
+> **Revised on 2026-12-26, on the owner's decision: Sentry's standard setup for native crashes, without Swift or Kotlin code of this project.** The first version scrubbed native crashes on the phone, in native code. What changed is in *What a native crash holds*, *What is lost* and *What the owner does*. What native crashes hold was read from real reports of release builds; the full list is at the end of this document.
+
 ## Problem Statement
 
 A crash of the new app on a phone is invisible to us. The web app has reported its failures since #468; the iOS and Android apps report nothing, neither JavaScript errors nor native crashes. The first store release (#528) must not ship without it.
 
-The app carries religious questions and their answers, email addresses, tokens and private links. A report must be useful without carrying any of that. On a phone this is harder than on the web: a native crash is recorded and sent by native code, which the JavaScript scrub never sees.
+The app carries religious questions and their answers, email addresses, tokens and private links. A report must be useful without carrying any of that. On a phone this is harder than on the web: a native crash is recorded and sent by Sentry's native code, which the JavaScript scrub never sees. Nothing of ours runs on it.
 
 ## Current State
 
@@ -18,20 +20,18 @@ The app carries religious questions and their answers, email addresses, tokens a
 - The new app and the released 3.x app share one EAS project, and so its environment variables. The old app reads `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_ENVIRONMENT`, and reports to its own Sentry project, `ansari-frontend`. The new app reports to `ansari-app` (owner, 2026-12-24).
 - This Mac now has the Android SDK and an emulator. The #468 spec was written when it had not.
 
-Read in the source of the pinned versions (`@sentry/react-native` 8.28.1, with sentry-cocoa 9.29.3 and sentry-android 8.57.0):
+Read in the source of the pinned versions (`@sentry/react-native` 8.28.1, with sentry-cocoa 9.29.3 and sentry-android 8.57.0), and seen in release builds:
 
-- The SDK's entry point for starting from native code (`RNSentrySDK`) accepts a `beforeSend` of ours on both systems. It is public and documented, and its source marks it experimental. **Measured on iOS: without a `sentry.options.json` in the app it crashes the app at launch.** The public steps underneath it (`RNSentryStart`) work with options made in code, and are used there.
-- Expo SDK 58 shrinks and renames Java and Kotlin code in Android release builds (R8). Android's own automatic start is off in the package's manifest.
-- The SDK's Expo plugin only **warns** when it cannot insert the native start, and the start it inserts has no `beforeSend`.
+- Started from JavaScript, the SDK takes most switches as options. For the message, the installation id and the device's details it has none. Some Android switches are read from the app's manifest, which a config plugin can write.
+- The SDK drops the native copy of a fatal JavaScript error on both systems.
 - On iOS, the build step that uploads debug symbols prints an error when the upload fails, but does not itself exit with a failure. The step for source maps does.
-- Both apps have the same app id, so the new one installs over the old one and finds its files. On both systems the SDK keeps waiting reports and replays in a folder named after the DSN, so those of the old app are not picked up. **iOS crash records are the exception**: their folder does not depend on the DSN, so an unsent crash of the old app would be read by the new one.
-- No public hook lets the app rebuild the envelope of a native crash. `beforeSend` sees the event in it, not the headers around it.
+- Both apps have the same app id, so the new one installs over the old one and finds its files. Waiting reports and recordings are in a folder named after the DSN, so those of the old app are not picked up. **iOS crash records are the exception**: an unsent crash of the old app is read by the new one.
 
 ## Desired State
 
-An unhandled JavaScript error, an unhandled rejection, an `ErrorBoundary` error and a native crash on iOS or Android each reach `ansari-app`, with a stack trace that names our code, under the same promise as the web: the type of failure, when, where in the app and its code, and versions. Never a message, a conversation, a name, an email, a token, an address or a location.
+An unhandled JavaScript error, an unhandled rejection, an `ErrorBoundary` error and a native crash on iOS or Android each reach `ansari-app`, with a stack trace that names our code. JavaScript reports keep the promise of the web: the type of failure, when, where in the app and its code, and versions; never a message. A native crash is Sentry's own report. It says more about the phone, and its message leaves the phone and is deleted by a rule when it arrives at Sentry.
 
-Without a DSN nothing is started or sent, a native build uploads nothing, and the app runs as today. The EAS update job is the one exception (*When values are missing or wrong*).
+Without a DSN nothing is started or sent, a native build uploads nothing, and the app runs as today. An update is published as before.
 
 ### What is reported
 
@@ -44,84 +44,95 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 | Android: uncaught Java or Kotlin exception | sentry-android | at once if the process lives long enough, else at the next launch |
 | Android: C or C++ signal | sentry-native | at the next launch |
 
-**Once each.** In a release build, React Native turns a fatal JavaScript error into a native crash. That crash carries the JavaScript message: in the exception's **name** on iOS, in its reason on Android. The SDK drops this second report on both systems, and the criteria check that, after a relaunch too. The scrub must also hold without that: if the SDK ever let the report through, the fixed list turns the name into `Error` and the reason is never sent (P4).
+**The native copy of a fatal JavaScript error must not arrive.** React Native turns such an error into a native crash that holds the whole JavaScript message. The SDK drops it. This is the most important check of all, since most of the app's text is handled in JavaScript.
 
-**Known gap (measured in the last phase).** An unhandled C++ exception on iOS arrives with its name and the other threads, but without the thread that threw, so it does not say where it happened. The SDK has an option that adds it, by hooking every C++ throw. It is experimental, a React Native app throws C++ exceptions in normal running, and the SDK itself warns about symbol names. It stays off.
+**Smaller limits.** A C++ exception on iOS arrives without the thread that threw. A crash in C or C++ on Android has the crashed thread only, and no app context. Android can send one report twice under one id: Sentry lists it once, and its counter can say 2.
 
-**Smaller limits, measured too.** On Android a crash in C or C++ carries the crashed thread only, without the app context and the running update. If Android ends the app between the sending of a crash and the deleting of its file, the same report is sent again at the next launch under the same event id. The two launches that trip the guard each lose nothing that was recorded: a later build sends it.
+**Off, by option:** personal data, breadcrumbs of every kind, screenshots, view hierarchy, session replay, the feedback widget, failed-request capture, network tracking, tracing, profiling, logs, metrics, sessions, client reports, app-hang, ANR and watchdog reports.
 
-**Off, in the native options as well as the JavaScript ones:** tracing, profiling, session replay, the feedback widget, screenshots, view hierarchy, logs, metrics, failed-request capture, app-hang, ANR, watchdog and MetricKit reports, Android tombstones and exit-reason reports, breadcrumbs of every kind, network tracking, swizzling that serves only these, client reports, default personal data, and release-health sessions. A switch the SDK turns on by default is turned off by name.
+- The option object is pinned by a test. It is JavaScript, so **an over-the-air update can change what native reporting sends**: that test, and the update job, are part of the privacy lock.
+- What JavaScript cannot set and the Android manifest can, a config plugin writes there: scope persistence, the list of libraries, ANR, the root check, the memory limiter.
+- What neither can set is named in the plan, with what it sends when it is on. Swizzling on iOS is expected to be one.
+- JavaScript never puts a user, tag, extra data or context on the scope. A test holds it.
+- A development build starts nothing: without a configuration, which a development bundle never has, the SDK is not started.
 
-### What a native crash holds, field by field
+### What a native crash holds
 
-The native crash handler records more than we send. The raw record stays in the app's private storage until the next launch, when it is scrubbed, sent and deleted. If the app is never opened again, it is never sent. It must be out of reach of other apps and out of the device's backup on both systems (P13).
+| What | iOS | Android | What happens to it |
+|---|---|---|---|
+| Type of the crash, stack traces, threads and their names, libraries, app and system version, update id | yes | yes | Kept |
+| **The message** (`exception.values[].value`) | yes | yes, a cause's too | Can quote a person's text. *One open decision*, below |
+| Extra data that code attached to an `NSException` (`contexts.user info`) | yes | no | The same |
+| Installation id (`user.id`; Android also `contexts.device.id`), a hash that names the app on this phone (`contexts.app.device_app_hash`) | yes | yes, no hash | Deleted on arrival |
+| Phone's model and maker; memory, storage, screen, processor, battery | yes | yes | **The owner decides** (item app-26) |
+| Language; on Android also the time zone and the app's permissions | yes | yes | Deleted on arrival, unless the owner keeps them; then the privacy page names them |
+| File paths that hold the id of the app's folder | yes | yes | Kept: a rule cannot cut inside a path. The id names an installation, not a person |
+| The phone's own name, breadcrumbs, screenshots, recordings | no | no | Never sent |
+| The request not to work out an IP address (`infer_ip`) | yes | **no** | On Android the project's setting is the only lock |
 
-**A crash of the old app is not ours to send.** The native scrub drops a crash whose app version is below 4.0.0, the new app's first. At the first start of the new app, the old app's Sentry folders are deleted: they hold screen recordings of conversations. Nothing else is.
+### The message of a native crash: one open decision
 
-| Collected on the phone | Sent |
+Most native crashes have no message. An uncaught exception in native code has one, and it can quote what the code was working on. This is rare, and no case from our app is known.
+
+| | **None** (the plan, from the owner's words "drop native code") | **Callback** (item app-27) |
+|---|---|---|
+| On the phone | Nothing of ours | About fifteen lines each of Swift and Kotlin: empty every message, drop a crash of a version below 4.0.0, remove user, breadcrumbs, extra and request |
+| The message | Leaves the phone; a rule deletes it on arrival, before it is stored | Never leaves the phone |
+| Privacy page | A new sentence | As it is, apart from device details |
+| Start | From JavaScript | Native, since options from JavaScript cannot carry a callback |
+
+Everything else in this document is the same for both.
+
+### Rules in the Sentry project
+
+They act when a report arrives, before it is stored. They live in Sentry's settings, not in this repository, and our tests cannot see a change there.
+
+| Rule | On |
 |---|---|
-| Exception name, signal or Mach name | Only a name on the fixed list, else `Error` and the marker below |
-| Exception reason, abort message, Swift or C++ error text | **No** |
-| JavaScript only: the error's code, on its narrow shape (`INVALID_TOKEN`, an HTTP status, `React #418`) | Yes, as the exception's `value`. A native crash has no `value` |
-| Exception code and subcode, fault address, registers, stack memory | **No** |
-| Signal number; how it was caught (`type`, `handled`) | Yes |
-| Id of the thread the exception was on | Yes |
-| All threads: id; crashed, current and main flags; frames | Yes. Not only the crashed one: the main thread's frames show what the app was doing |
-| Thread and queue names | **No**: free text |
-| Frame: function, file, line, column, module, in-app flag, platform, package, instruction, symbol and image addresses | Yes; a path is cut to its last component |
-| Frame: source lines, variables, registers | **No** |
-| Android: the id of the mapping file (`uuid`) | Yes |
-| Loaded libraries: type, debug id, code id, code and debug file, address, virtual address, size, architecture | Yes; a path is cut to its last component |
-| Time, level, event id, `platform` (`javascript`, `cocoa`, `java`, `native`), `release`, `dist`, `environment`, SDK name and version | Yes |
-| Tag `event.origin`: `ios`, `android` or `javascript` | Yes |
-| Tag `name_withheld` (below) | Yes |
-| Tag `native_start` = `skipped`, on a JavaScript event of a launch without native reporting | Yes |
-| App id, version and build | Yes |
-| Operating system name and version | Yes |
-| Operating system build | iOS only. Android's name for it can hold the phone's model (seen in the last phase) |
-| Device: processor architecture, and whether it is a simulator | Yes |
-| **Device: model, maker, brand, family** | **No** (below) |
-| App: a hash that identifies the app on this device, name, start time, in the foreground or not | **No** |
-| Device: name, memory, storage, battery, screen, orientation, language, time zone, boot time, network state, rooted or jailbroken | **No** |
-| Running update: id, channel, runtime version, as tags and in the `ota_updates` context | Yes; for a native crash only the context, and only if JavaScript had started |
-| Installation id, user, IP address | **No** |
-| Breadcrumbs, extra data, other tags and contexts, attachments | **No** |
+| Delete | the exception's value; the event's message; `contexts.user info`; `user` (id, name, email); `contexts.device.id`; `contexts.app.device_app_hash`; breadcrumbs; extra; request |
+| Delete, unless the owner keeps them | `contexts.device.locale`, `contexts.device.timezone`, `contexts.app.permissions` |
+| Prevent Storing of IP Addresses | on |
+| Delete the location | `$user.geo.**`, as in the other projects |
+| Data Scrubber, default scrubbers | on |
+| Filter by release | below 4 |
 
-A JavaScript event on a phone follows the same table and has no threads. "Address" in the table is a position in memory.
+- A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's rules through Sentry's API and compares them.** It is run before every release and after a change in the project.
+- The rules do not reach attachments or recordings, so the options above are not optional.
+- **The rule for the exception's value acts on every report in `ansari-app`, the web's too.** Our JavaScript reports hold there the error's code (`INVALID_TOKEN`, an HTTP status, `React #418`), which would be lost. So the code moves to a tag, `error_code`, on all platforms, in the same narrow shape. This changes what the web sends by that much.
 
-**Values inside the allowed fields are held to a shape too.** A file name must look like the name of a library or source file (letters, digits, spaces and `_ . + - !`, no `@`), and is left out otherwise; removing the folders alone would not be enough. A native function name comes from the symbols of the compiled code, not from anything the app handles while running. It is one line, and it is tested with planted text like every other field.
+### What is lost against the first version
 
-**A frame without a `platform` takes the event's.** The native SDKs leave it out on most frames, and today's shared scrub then treats the frame as JavaScript and drops its addresses. This is corrected in `scrub.ts`.
-
-**Device model and maker are left out.** #468 allowed them. The privacy page promises "the version of … your device or browser", which names neither, and nothing here needs them: symbols match by debug id and architecture. They leave the shared allowlist too, so no platform can send them. If the owner later wants them, the page's words change first; because the native scrub is in the binary, that also needs a new build.
+1. The message of a native crash leaves the phone. If the rule in Sentry is missing or wrong, it is stored.
+2. Privacy for native crashes depends on settings in a website. The comparison above is the guard.
+3. A crash before JavaScript starts is not reported.
+4. If Sentry's own start crashes the app, that repeats at every launch. The first version skipped the start after two failures. An update can turn reporting off, if it can still arrive; whether it can is tested.
+5. A crash of the old 3.x app that was never sent could reach `ansari-app`. Its files are deleted before Sentry starts, and the filter by release is the second lock. A record without a release gets that of the running app, so the filter would miss it.
+6. On Android, only the project's setting keeps the IP address from being stored.
+7. A native crash can no longer be held to our list of names. The names come as the system gives them.
 
 ### The rules that do not change
 
-The #468 rules hold as written: no message ever; a code only on its narrow shape; no path beyond its last component; an event is dropped if the scrub fails; at most one event a minute for the same failure and 20 per launch, for JavaScript events only. `route` stays web only.
+For JavaScript reports the #468 rules hold as written: no message ever; a code only on its narrow shape; no path beyond its last component; an event is dropped if the scrub fails; at most one event a minute for the same failure and 20 per launch, for JavaScript events only. `route` stays web only.
 
 **The message is cut off the stack before it is parsed.** Hermes puts it first, as Chrome does. The rule is the web's; the way the web applies it depends on how major 11 calls its parser, so on the phones it is built and tested afresh. Frames come only from an error's own stack, never from React's component stack.
 
 ### Names
 
-- The fixed list gains the names the two native SDKs report for the failures above: on iOS the Mach and signal names, `C++ Exception`, the SDK's fallback names, and the system's `NSException` names; on Android the Java, Kotlin and Android runtime classes, and the signal names. An Android class name arrives without its package; the package goes in the exception's `module`, which is **not** sent.
-- There is **one list**. The native scrubs hold a copy that is generated from it, or a test holds them equal.
-- **New: a marker for a dropped name.** When a name was replaced by `Error`, the event carries the tag `name_withheld` with the text `true` (tags are text in the native SDKs). One tag for the event, whichever of its exceptions lost its name. It says that a name is missing and nothing about it, so the list can grow from evidence. It applies on all three platforms, since the scrub is shared: a deliberate addition to the web, agreed by the architect.
-- For a cause, the code is taken only from an error with the same original name, so two unlisted names can no longer be mistaken for each other.
+They concern JavaScript reports, on all platforms.
+
+- The fixed list of names decides. Another name becomes `Error`, with the tag `name_withheld` = `true`, so that the list can grow from evidence.
+- For a cause, the code is taken only from an error with the same original name.
+- A new error class of the app is one line in the list. It needs no Mac and no new build.
 
 ### Where the scrub runs
 
-- **JavaScript:** the shared `scrub.ts` in `beforeSend`, after the SDK has added what it reads from native code, and then the shared gate in front of the native transport. Nothing the scrub did not produce crosses into native code. Neither file is copied or forked.
-- **Native crashes:** the app starts the native SDK at launch, before JavaScript, with a native `beforeSend` that applies the table. JavaScript is told not to start it again, because that would replace these options.
-- **The envelope of a native crash** cannot be rebuilt by us. It holds one `event` item. This is what the SDK does, not something we enforce, so a check of the received bytes holds a list of every header name that may appear, and **fails on any other**. It runs again on every SDK upgrade. A new name is added to the list only with the security architect's agreement. The list:
+- **JavaScript reports:** the shared `scrub.ts` in `beforeSend`, then the shared gate in front of the native transport. Neither file is copied or forked.
+- **The message is looked for first when a stack is read**, so a message that begins like a frame is not taken for one. One case is left: a message cut exactly at the end of a line, whose next line has the form of a frame.
+- **Native crashes:** nowhere on the phone. JavaScript starts the native SDK with the options above.
 
-| Where | Names |
-|---|---|
-| JavaScript envelope (rebuilt by our gate) | `event_id`, `sent_at`, `sdk` with `name`, `version` and `settings.infer_ip` = `never`; item: `type`, `length`, `content_type` |
-| JavaScript envelope, iOS only (agreed by the security architect, 2026-12-26) | in `sdk` also `packages`, `integrations` and `features`, each absent or an **empty** list: the iOS SDK adds them when it passes the envelope on |
-| Native envelope | the same, and in `sdk` also `packages`, `integrations`, `features`: names and versions of the SDK's own parts |
-| Native envelope, `trace` | `trace_id` (random), `public_key` and `org_id` (from the DSN), `release`, `environment`, `sample_rand`, `sampled` |
+### The old app's files
 
-**The IP address and location of a native crash.** Any server sees the address that connects. The iOS SDK asks Sentry not to work out an address from it (`infer_ip` = `never`); the Android SDK sends no such request. So for a native crash the app alone cannot promise this. Not storing the address rests on the project's setting and on the SDK's default of not collecting personal data; not storing a location rests on the project's rule. Both are checked on stored events in P9.
+Before it starts Sentry, JavaScript deletes the old app's Sentry folders, once: `io.sentry` and `SentryCrash` in the caches folder on iOS, `sentry` in the cache folder on Android. They hold waiting reports, crash records and recordings of conversations. If that fails, Sentry is not started on that launch, so that nothing of the new app is written beside them. Deletion and start are in one function, in that order, and the first does not return before it is done.
 
 ### Two Sentry majors, kept apart
 
@@ -138,7 +149,7 @@ This replaces #468's rule that both use one version.
 
 | Variable | Holds | Read by |
 |---|---|---|
-| `EXPO_PUBLIC_SENTRY_DSN_NATIVE` (**new**) | A DSN of `ansari-app` from a **second client key**, made for the phones. Public: it ships in the app | the phones' JavaScript and the generated native project |
+| `EXPO_PUBLIC_SENTRY_DSN_NATIVE` (**new**) | A DSN of `ansari-app` from a **second client key**, made for the phones. Public: it ships in the app | the phones' JavaScript, and the config plugin that adds the uploads |
 | `EXPO_PUBLIC_ENVIRONMENT` | `development`, `staging` or `production` | the same, and the web as today |
 | `SENTRY_AUTH_TOKEN` | The upload token. Secret | the upload steps on EAS only |
 
@@ -146,7 +157,7 @@ This replaces #468's rule that both use one version.
 
 **`EXPO_PUBLIC_ENVIRONMENT` is shared** and must be one of the three exact words. The old app uses it as its Sentry label and to choose its sampling rate (a lower one for `production`), so a changed value would change those: setting `production` where it was not lowers its traces and replays from all to a fifth. This is the one value the two apps share. What it holds now is read first, and a different value is replaced only with the architect's agreement. The EAS environment `preview` holds `staging`.
 
-The DSN and the environment are written into the native project when it is generated. No update changes them for native crashes, and both are part of the fingerprint, so an update reaches only builds made with the same two values.
+The DSN and the environment are in the JavaScript bundle, for native crashes too, so an update takes its own values with it. Whether a DSN is set decides the upload steps and the manifest entries, and is part of the fingerprint.
 
 `release` is the native SDK's default, `chat.ansari.app@<version>+<build>`, with the build number as `dist`, for JavaScript and native events alike.
 
@@ -160,7 +171,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 | iOS debug symbols | the SDK's build phase in the release build | the build fails |
 | Android: the mapping file that gives Java and Kotlin code its names back | a step in the release build | the build fails |
 | Android symbols of the C and C++ libraries in the app | a step in the release build | the build fails |
-| Source maps of an over-the-air update | the EAS update job, `upload_sentry_sourcemaps: true` | the job fails; the update is already published, and a re-run publishes and uploads again |
+| Source maps of an over-the-air update | the EAS update job, `upload_sentry_sourcemaps: true` with a DSN and `false` without | the job fails; the update is already published, and a re-run publishes and uploads again |
 
 - Matching is by debug id, so the bundle in the app must carry one. Producing it must leave the web export as it is.
 - **We change the SDK's iOS symbol step** so that a failed upload fails the build; as shipped, it does not.
@@ -176,93 +187,89 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 | Situation | Result |
 |---|---|
-| No `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | Native start absent, JavaScript start does nothing, no upload in a native build. No other value is needed or checked. The SDK's native library is still in the binary, asleep |
-| No DSN, EAS update | The job still tries to upload, and fails: without a DSN the config names no Sentry project. Whoever publishes updates sets the DSN and the token, or removes that line |
+| No `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | JavaScript starts nothing, so the native part is not started either; no upload in a native build. No other value is needed or checked. The SDK's native library is still in the binary, asleep |
+| No DSN, EAS update | Published without an upload, whatever token or Sentry project the EAS environment holds |
 | DSN malformed; or, with a DSN, the environment missing or not one of the three | Native builds and the update job fail, naming the variable but not printing the DSN |
-| DSN set, token missing | The release build fails at its upload; the update job fails at its upload |
-| The native start could not be inserted | Generating the native project fails |
-| Starting Sentry throws in JavaScript | Caught; the app runs without JavaScript reporting. Native reporting is unaffected |
+| DSN set, token missing | The release build fails at its upload; the update stops before it is published |
+| The manifest entries or an upload step could not be put in place | Generating the native project fails |
+| Starting Sentry throws in JavaScript | Caught; the app runs without reporting |
 | Offline, or Sentry unreachable | The report is stored in the app's private storage and tried again later, up to the SDK's own limit of stored reports |
-| A crash while the native SDK starts, or before it | Not reported. After two starts of a build that did not finish, that build skips the native start, so the app opens. JavaScript errors are still reported, with a tag that says so |
+| A crash while the native SDK starts, or before it | Not reported. It repeats at each launch until an update or a new build |
 | Two failures at once | Each is an event of its own. After a fatal JavaScript error, later fatal ones may be lost: the app is closing |
-| Metro development server | JavaScript reporting is off, even with a DSN. A native crash of a development build made with a DSN is reported, under that build's environment |
-| JavaScript from a later update in an older build | Only offered when the fingerprints match, so the native half is the one it was made with |
+| Development bundle | Reporting is off, native part included, even with a DSN |
+| JavaScript from a later update in an older build | Only offered when the fingerprints match, so the native SDK is the one it was made with. The options are the update's |
 
 ### Builds and over-the-air updates
 
 - This adds a native module, so **both fingerprints change**. Builds of the new app made before it receive no update published after it, until a new build is installed. They keep working. The released 3.x app has a fingerprint of its own and is unaffected.
 - So after the merge, a new build comes first in each channel, then updates. It must land before the first store build, which would otherwise be a build without crash reporting that no update can give it.
-- A change to the native scrub or to the native options must change the fingerprint too. Otherwise an update made for the new rules would reach a binary with the old ones.
-- Rollback of native reporting needs a build made without the DSN. An update cannot turn it off. Until one is out, disabling the phones' client key in Sentry stops the intake, and the web goes on reporting.
+- An update can change the options of the native part, and can turn reporting off. The manifest entries and the DSN's part of the build need a new build.
 
-### What the owner does (a list for a task)
+### What the owner does
 
-**Before the merge, reading only:**
+**Decisions, before the build of this version starts:** the message (none or callback), the device's details, language with time zone and permissions, and the words of the privacy page.
 
-1. On expo.dev, in each of the EAS environments `development`, `preview` and `production`, report which of these exist: `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_ENVIRONMENT` (and its value), `SENTRY_AUTH_TOKEN` (and in Sentry its kind: organization or personal, and what it may do; never the token itself).
-2. Report who is a member of the EAS account, and with which role: they can use the token, and some roles can read or replace variables.
-3. In Sentry, check that `ansari-app` has "Prevent Storing of IP Addresses" on, and the rule that removes the location Sentry adds (`$user.geo.**`). PR #552 brings the second, and the check of a stored event, into `RELEASE.md`.
+**In Sentry, before any build goes to anyone:**
 
-**Before the first build after the merge:**
+1. In `ansari-app`, *Settings → Security & Privacy*: turn on "Prevent Storing of IP Addresses", "Data Scrubber" and "Use Default Scrubbers", and add the deletion rules of the table above under "Advanced Data Scrubbing".
+2. *Settings → Inbound Filters*: filter the releases below 4.
+3. Make a second client key, for the phones, and an organization token for EAS that can only upload.
+4. A read-only token for the comparison script, kept by whoever runs it.
 
-4. In Sentry, make a second client key in `ansari-app`, for the phones, and a **new** organization token, for EAS only.
-5. In the EAS environments `development` and `preview`, set:
-   - `EXPO_PUBLIC_SENTRY_DSN_NATIVE` = the DSN of the new key, plain text
-   - `EXPO_PUBLIC_ENVIRONMENT` = `development`, and `staging` in `preview`, plain text
-   - `SENTRY_AUTH_TOKEN` = the new token, visibility *secret*
+**In EAS:** read what the three environments hold, and who is a member; remove `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_URL` if they are there; then set the DSN, the environment and the token in `development` and `preview`.
 
-   Where step 1 found a different environment or any token, the old app uses it: agree with the architect before replacing it.
-6. Make no build before the rule that drops crashes of versions below 4.0.0 has been seen working at the collector (P14, before the merge). It is all that stands between an old app's crash record and the new project.
-7. Make a `preview` build for both systems and do P9 on real phones.
-8. When that build is proven, remove `EXPO_PUBLIC_SENTRY_DSN` from all three EAS environments. Not from the web service, which reads the same name on its own host.
+**Proof with the real project, before a build goes to a tester:**
 
-**After P9 has passed, before the first build with the `production` or `production-internal` profile:**
+5. One native crash of each kind on both systems, and its stored report read back: no message, no extra data, no user or installation id, no IP address, no location.
+6. Once, in a scratch project with the IP setting off, one Android crash read back: is an address stored? The answer is written into this document.
+7. A report with the release that the old Android app wrote: the filter drops it.
 
-9. The same three values in the EAS environment `production`, with `production` as the environment.
-10. The stores' privacy declarations: "Crash Data" at Apple, "Crash logs" at Google, not linked to a person.
+**Then:** the check on real phones, one update to `preview`, removing the old DSN name from EAS, the same three values in `production`, and the stores' privacy declarations. These now include device details if they are kept.
 
 ## Success Criteria
 
-**(merge)** must hold before the PR merges. **(after)** needs the owner's values or a real phone; the review lists it as open.
+**(merge)** must hold before the PR merges. **(owner)** needs the owner's values, the real project or a real phone.
 
-- [ ] P1 (merge). In a release build on an iOS Simulator and on an Android emulator, against a local collector, an unhandled error, an unhandled rejection and an `ErrorBoundary` error each arrive exactly once, with the right `environment`, `release` and `dist`, and no second report of them after a relaunch.
-- [ ] P2 (merge). In the same builds these arrive, each exactly once over the crash and the relaunch together: on iOS a signal or Mach exception and an `NSException`; on Android a Java or Kotlin exception and a C or C++ signal.
-- [ ] P3 (merge). In the bytes the collector received for P1 and P2: none of the planted markers (the #468 list, planted in messages, exception reasons, names, codes, causes, thread names, tags, user and breadcrumbs); no path of more than one component, container id or Mac user name; no installation id; no device model, maker or name; and no field outside the table and the envelope description above. **For each crash kind of P2 on its own**, and for JavaScript on each system: with the scrub removed, the same search finds the markers in that kind's bytes, which shows that the scrub ran on it. The check fails on any envelope header name not on the list.
-- [ ] P4 (merge). With the SDK's own dropping of the second report defeated, a fatal JavaScript error with a marker in its message arrives as a native crash without the marker, named `Error`, on both systems.
-- [ ] P4b (merge). A name outside the list arrives as `Error` with `name_withheld`, from JavaScript and from native code; a listed one arrives as itself without the tag. The JavaScript and native lists are equal.
-- [ ] P5 (merge). The JavaScript scrub and both native scrubs give the same answer for one shared set of cases. The cases hold only what a system can produce, and each says which scrubs it applies to (threads: native only). They include private text inside allowed fields. When a native scrub fails, the event is dropped. The native scrubs are compiled and run against the real SDK's own event types by a script that is run by hand, and nothing of it ships.
-- [ ] P6 (merge). Generated iOS and Android projects contain the native start, the scrub and every switch in *What is reported* with a DSN, and neither them nor an upload without one. A malformed DSN, an unknown environment and a native start that cannot be inserted each fail. Generating twice gives the same project.
-- [ ] P7 (merge). With no DSN, the release builds run on both systems and send nothing.
-- [ ] P8 (merge). Uploads, against a local server: a release build on each system sends source maps and symbols whose debug ids match those in the events of P1 and P2; it fails when the server refuses and when there is no token. The app that was built contains neither the token nor a source map. `upload_sentry_sourcemaps: true` is in the update workflow, and nothing sets `SENTRY_ALLOW_FAILURE`.
-- [ ] P9 (after, before `production` gets its DSN). On real phones, from a `preview` build: a deliberate JavaScript error and each native crash kind of P2 arrive in `ansari-app` with readable stack traces; the stored events hold no IP address and no location (the check in `RELEASE.md`); and after an update is published, an error's stack trace is still readable.
-- [ ] P10 (merge). The web: its bundle holds nothing of the phone SDK, `check-sentry-web.mjs` and the web image's tests pass. A byte-level test compares what the web sends before and after this work for the same failures: it changes only by the marker, the stricter pairing of a cause with its code, and the device fields that left the allowlist.
-- [ ] P11 (merge). Both fingerprints change with this work, and change again when a native option, the native scrub, the DSN or the environment changes. A change to JavaScript alone leaves both as they are.
-- [ ] P12 (merge). Every document that says the phones report nothing is corrected, and `RELEASE.md` has the owner's list, the build-before-update order and the check on a phone.
-- [ ] P13 (merge). The folder that holds the raw crash record is named for each system, and shown to be in the app's private storage and outside iCloud and Android backup.
-- [ ] P14 (merge). The new app installed over an old one that left waiting reports, a replay and an unsent crash, each with markers: none of them reaches the collector, on both systems.
-- [ ] P15 (merge). No generated project of ours allows plain HTTP: no App Transport Security exception beyond what Expo's template has, and no Android cleartext permission.
+- [ ] P1 (merge). In release builds on an iOS Simulator and an Android emulator, against a local collector, each JavaScript failure arrives exactly once, scrubbed, also after a relaunch.
+- [ ] P2 (merge). **No native copy of a fatal JavaScript error arrives**, with private text planted in its message.
+- [ ] P3 (merge). Each native crash kind arrives, in an envelope with one item of type `event`: iOS signal, Mach exception, `NSException` with and without extra data, C++ exception, Swift `fatalError`; Android signal, Java exception with a cause.
+- [ ] P4 (merge). Private text planted in native crashes is found only in fields that a rule deletes. A new place fails the check.
+- [ ] P5 (merge). The names of all fields that arrive are held by a fixture for each system, pinned to the SDK's version. A new name fails the check, and another version of the SDK fails CI until it was run.
+- [ ] P6 (merge). No breadcrumb, attachment, recording, session, client report, log or phone name arrives. Every option is shown to take effect in native code, by what arrives or by the option's value there.
+- [ ] P7 (merge). A test pins the option object; another holds that nothing is put on the scope.
+- [ ] P8 (merge). Without a DSN, and in a development bundle with one, nothing is started or sent.
+- [ ] P9 (merge). Over the real 3.5.0 app with a waiting report, a recording and an unsent crash: nothing of it arrives, on both systems. With the deletion turned off, what arrives is written down, with its release.
+- [ ] P10 (merge). The deletion ends before the native start, in every launch of the check. When it fails, Sentry is not started.
+- [ ] P11 (merge). Uploads as before: source maps, symbols and mapping file, for builds and updates, or a failure; the app's own iOS symbols among them; an update uploads only with a DSN and stops before it is published without a token; the ids equal those in the events.
+- [ ] P12 (merge). The app fails at each launch, planted in the start: whether an update that turns reporting off still arrives is shown and written down.
+- [ ] P13 (merge). The web: its bundle holds nothing of the phone SDK, and what it sends changes only by the marker, the stricter pairing, the device fields and the tag `error_code`.
+- [ ] P14 (merge). The comparison script finds a missing, a changed and an added rule, against recorded answers of the API.
+- [ ] P15 (merge). The app's own Swift and Kotlin has no `fatalError`, `precondition` or similar text built from data. No generated project allows plain HTTP.
+- [ ] P16 (merge). Every document says what is true now, the privacy page in the owner's words included.
+- [ ] P17 (owner). The proofs 5 to 7 above, before any tester has a build.
+- [ ] P18 (owner). Real phones, readable stack traces, and an update.
 
 ## Constraints
 
 - `scrub.ts`, `fields.ts`, `limits.ts` and `transport.ts` are shared. They are reused, not forked.
-- PR #552 changes `fields.ts` and `scrub.ts`. This work takes `develop` in once it has merged, before touching either.
-- The work stays in `apps/frontend`, with documents in `RELEASE.md`, `docs/` and `codev/`, and the lockfile. Nothing in `turbo.json` (which covers `EXPO_PUBLIC_*` and `SENTRY_AUTH_TOKEN`), `.github/`, the other apps or packages.
-- **`app.config.ts` must change**, to add the native start and the upload steps; issue #529 works near it, so the architect is told before it is edited. `eas.json` is not expected to change.
-- `@sentry/react-native` stays on Expo's version for the SDK.
+- The work stays in `apps/frontend`, with documents in `RELEASE.md`, `docs/` and `codev/`, and the lockfile. Nothing in the root `turbo.json`, `.github/`, the other apps or packages. The package has a `turbo.json` of its own, for the documents and workflows that its tests read.
+- **No Swift or Kotlin of ours** (owner, 2026-12-26), unless the owner chooses the callback. Test builds in a throwaway copy may plant some; none ships.
+- **Nothing in Sentry or EAS is created or changed by this work.** Those steps are the owner's.
+- `app.config.ts` gets the manifest entries and the upload steps. `eas.json` does not change.
+- `@sentry/react-native` is pinned to 8.28.1, inside Expo's range for the SDK.
 - `tests/no-test-switch.test.ts` counts every environment read and allows no test trigger. The new reads, in `app.config.ts` and in the phones' configuration, are added to its list and count. Deliberate failures come from local builds or a branch that is never merged, never from shipped code.
 - The Android emulator is shared: it is started only after asking.
 - No production build and no published update as part of this work.
-- No interface text, no binary file in a commit. The gates are the owner's. The security architect reviews what a report contains and how the build handles the token.
+- No interface text but the privacy sentence that the owner approves, no binary file in a commit. The gates are the owner's.
 - **A release build reaches the local collector** over `127.0.0.1`, forwarded to this Mac for the emulator. Where the system refuses plain HTTP, the local test build alone gets an exception (P15 holds that none ships).
-- **CI has no Mac and no Android build.** It runs the JavaScript cases, the equality of the lists, and the generation of both projects. Compiling and running the native code is done by the local scripts, so a compile error in it is seen there or in an EAS build, not in CI.
+- **CI has no Mac and no Android build.** It runs the JavaScript tests, the pinned options, the version of the field list, and the generation of both projects. What arrives from a phone is seen only by the local scripts.
 - Reach and limits: the native SDK is downloaded from GitHub and Maven when the app is built, so the build machine needs both. iOS and Android versions supported stay Expo SDK 58's.
 
 ## Assumptions
 
-- PR #552 merges before this work is ready.
-- Expo's update job uploads with the organization and project given by the config, and can read a *secret* variable. Its documentation says that secrets are for Build and Workflows jobs on its servers, and does not name the update job; the plan has the fallback. This is seen working only in P9.
-- `RELEASE.md`'s location rule and stored-event check come with PR #552. If it does not merge, this work adds them.
-- The privacy page's words need no change: the table sends less than they allow.
+- Expo's update job uploads with the organization and project given by the config, and can read a *secret* variable. Its documentation says that secrets are for Build and Workflows jobs on its servers, and does not name the update job; the plan has the fallback. This is seen working only in P18.
+- The privacy page's words change for native crashes, in the owner's words. The page's date moves; the Terms' version does not, and nobody is asked again.
+- Sentry applies deletion rules before it stores a report, as it documents. Proof 5 shows it.
 
 ## Solution Approaches
 
@@ -276,11 +283,11 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ### Native crashes
 
-**1. Scrub on the phone, in the native `beforeSend` (recommended).** Nothing unscrubbed leaves. The cost is a config plugin with a Swift and a Kotlin scrub, over an entry point the SDK marks experimental.
+**1. The SDK's standard setup, started from JavaScript, with rules in the Sentry project (the owner's decision, 2026-12-26).** No native code of ours to keep. The cost is under *What is lost*.
 
-**2. A rule in Sentry that deletes fields on arrival.** No native code, but the content has left the phone, and a rule that deletes misses what it does not know.
+**2. The same with a small native callback that empties messages.** Open as item app-27.
 
-**3. Let JavaScript start the native SDK.** Simplest, and supported, but native options given from JavaScript cannot carry a `beforeSend`, and a crash before JavaScript starts is missed.
+**3. A full scrub on the phone, in Swift and Kotlin.** The first version, built and proven. Nothing private left the phone. Dropped by the owner: about 600 lines of native code for a rare case.
 
 ### Telling the two apps apart
 
@@ -294,56 +301,35 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ## Open Questions
 
-**Critical:** none.
+**Critical, for the owner**
+
+- The message: none or callback (app-27).
+- Device details, and language with time zone and permissions (app-26).
+- The words of the privacy page.
 
 **Important**
 
-- What the shared EAS environments hold today (owner's step 1). It blocks setting values, not building this.
-- Leaving out the device model and maker is this spec's choice. It needs no new privacy words; the opposite would.
-
-**Nice to know**
-
-- Whether to cut the Android C and C++ part, the largest single piece, if time presses. Lost: crashes inside Hermes and the animation and drawing libraries stay invisible. Kept for now.
-- Whether app hangs and Android's "not responding" reports are wanted later.
+- Does a rule reach `contexts.user info`, whose name has a space? Shown in proof 5; if not, the extra data of an `NSException` has no lock, and the callback is the only answer.
 
 ## Test Scenarios
 
-**Functional**
-
-1. P1 and P2 on both systems; an error with causes, a thrown string, an error whose fields throw when read.
-2. The same failure 100 times in a minute sends one event; 30 different ones send 20.
-3. A failure while offline arrives once the network is back; a fatal error while offline arrives after a relaunch.
-4. The new app installed over the old one (P14).
-5. A native crash before JavaScript starts, and one after it, which shows that JavaScript did not replace the native options.
-6. Each row of *When values are missing or wrong*.
-7. Generating the native projects with and without a DSN, and twice.
-
-**Privacy**
-
-8. The marker search in the bytes received, with its control where the scrub is removed.
-9. The shared cases on all three scrubs: an unknown field at every level, values just inside and just outside each shape, long paths, a wrong type in each field.
-10. The built apps searched for the token, with a planted one shown to be found.
-
-**Non-functional**
-
-11. The size added to each app and the change in its start time are measured and recorded, for information: they block nothing.
-12. All suites, the web export and CI pass with no Sentry variable set.
+1. P1 to P6 on both systems, with a question, an email, a name and a token planted.
+2. The same failure 100 times in a minute sends one event; 30 different ones send 20. A failure while offline arrives later.
+3. The upgrade over 3.5.0, with the deletion on, off and failing.
+4. Each row of *When values are missing or wrong*.
+5. The web's own checks, before and after.
 
 ## Risks and Mitigation
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| JavaScript starts the native SDK again and removes its scrub | Medium | High | Automatic start off; scenario 5 crashes the app after JavaScript has started |
-| The native scrubs drift from the JavaScript one | Medium | High | One set of cases for all three (P5), one list of names (P4b) |
-| A new SDK version adds a field or a switch that is on by default | Medium | High | Allowlist, not deletions; pinned versions; byte checks on upgrade |
-| Expo's template changes and the native start is not inserted | Medium | High | Generating the project fails; P6 |
-| A failed symbol upload goes unnoticed | High | Medium | Found in the SDK's iOS script; P8 requires the build to fail |
-| The phone SDK's build tools change the web's source maps | Medium | High | P10 runs the web's own checks again |
-| Message text leaves as a function name, because the web's way of cutting it does not fit major 10 | Medium | High | Built afresh; P3 plants a message that looks like a frame |
-| The old app's stored data reaches the new project | Medium | High | Folder per DSN; old crashes dropped by version; P14 |
-| A fatal JavaScript error is reported twice | Medium | Low | P1, after a relaunch |
-| The first update after the merge fails for lack of a token | Medium | Low | On the owner's list, before the first build |
-| Real phones differ from the Simulator and emulator | Medium | Medium | P9, before `production` gets its DSN |
+| A rule in Sentry is missing, wrong or changed later | Medium | High | The comparison script before each release; the stored reports are read back before the first tester |
+| An update turns an option on by mistake | Low | High | The pinned option object; the field list on both systems |
+| A new SDK version adds a field | Medium | High | The version is pinned; the fixture fails |
+| The native copy of a JavaScript error comes through after an upgrade | Low | High | P2, at every upgrade |
+| Sentry's start crashes the app for everyone | Low | High | `preview` on real phones before `production`; P12 |
+| The old app's crash reaches the new project | Medium | Medium | Deletion, then the filter |
+| The check on phones is not run after a change | Medium | High | Written in `RELEASE.md`; a record that CI can hold is the main follow-up |
 
 ## References
 
@@ -351,3 +337,52 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 - `codev/resources/arch.md`, "Error reporting (apps/frontend)"; `RELEASE.md`, "Native builds and updates" and the error reporting section
 - Source of `@sentry/react-native` 8.28.1, sentry-cocoa 9.29.3 and sentry-android 8.57.0
 - Expo: "Using Sentry"; pre-packaged jobs, `upload_sentry_sourcemaps`
+
+## Appendix: every field of a native crash
+
+Read from the bytes of release builds with `@sentry/react-native` 8.28.1, started from JavaScript with the switches off, at a local collector on 2026-12-26. iOS Simulator: a signal, an `NSException` without and with `userInfo`, a Swift `fatalError`, a C++ exception. Android emulator: a signal (`SIGSEGV`), a Java exception with a cause. A fatal JavaScript error on both. Every envelope held one item of type `event`. Each crash arrived once, but for one Java exception that Android sent twice.
+
+"Rule" is a removal rule in the Sentry project. No option was found, in the source that was read, for a field marked "rule".
+
+| Field | iOS | Android | Shape | Can hold a person's text | Removable by |
+|---|---|---|---|---|---|
+| `exception.values[].value` | yes | yes, the cause's too | free text | **Yes**, in every kind that has a text | rule |
+| `contexts.user info` | yes | no | the `userInfo` of an `NSException`: names and values that code chose | **Yes**, the planted text was here too, in the name and in the value | rule |
+| `exception.values[].type`, mechanism | yes | yes | `NSRangeException`, `SIGSEGV` | A name that code makes up | kept |
+| `user.id` (installation id) | yes | yes | UUID | No; identifies an installation | rule |
+| `contexts.device.id` | no | yes | the same id after a Java exception, another one after a signal | No; identifies an installation | rule |
+| `contexts.app.device_app_hash` | yes | no | 40 hex digits | No; identifies the app on this phone | rule |
+| `contexts.app.app_id` | yes | no | UUID of the build | No | kept |
+| Paths: `debug_meta.images[].code_file`, `frames[].package` | with the container's id | with the install folder's name | `/…/<UUID>/Ansari.app/…`, `/data/app/<random>/base.apk` | No; identifies an installation | not removable without losing the field |
+| `contexts.device`: model, brand, manufacturer, family | model, family | all | `iPhone18,3` | No | rule |
+| Memory, storage, screen, processor | yes, no storage | yes | numbers | No | rule |
+| `contexts.device.locale` | yes | yes | `en_AU` | Says something about the person | rule |
+| `contexts.device.timezone` | no | yes | `Continent/City` | Says roughly where the person is | rule |
+| Battery, charging, connection, orientation, boot time | low-power mode only | yes | numbers, `wifi` | No | rule |
+| `contexts.app`: name, start time, in the foreground | yes | yes | date | No | rule |
+| `contexts.app.permissions` | no | yes | `granted` for each | Says what the person allowed | rule |
+| `contexts.os`: version, build, kernel, rooted | yes | yes; the build holds the model | text of the system | No | rule |
+| `threads.values[].name` | yes | yes, after a Java exception | names of queues and libraries | Only if code puts it there; none seen | rule |
+| Registers and memory addresses | yes | addresses | hex | No | rule |
+| `modules` | no | yes | the app's libraries and versions | No | manifest option `io.sentry.send-modules`: none arrived with it |
+| `contexts.ota_updates`, `trace`, tags | yes | yes | ids of the update and of the trace | No | kept |
+| Breadcrumbs, screenshots, view hierarchy, replay, sessions | none arrived | none arrived | | They would | options, off |
+| The phone's own name | not there | not there | | Yes | |
+| `sdk.settings.infer_ip` | `never`, in event and header | **missing in both** | | | see below |
+
+### Where the two systems differ from what was expected
+
+- **Android does not ask Sentry to leave the IP address out.** The setting is in neither the event nor the envelope. On Android the project's "Prevent Storing of IP Addresses" is the only lock.
+- **The installation id is on both systems**, and on Android in two places.
+- **Android names the time zone**, which was not on any list.
+- **A signal on Android has no app version** (`contexts.app` is absent), only the release.
+- **Scope persistence is on by default on Android**: files with contexts and breadcrumbs were in the app's private folder after a crash. With the manifest option `io.sentry.enable-scope-persistence` off, the file with contexts is gone; `breadcrumbs.json` and files with the release, the environment and the SDK's version stay. They are in the cache folder, which is in no backup.
+
+### Names of threads that were seen
+
+- iOS: `SentryCrash Exception Handler (Primary)` and `(Secondary)`, `com.apple.coremedia.…`, `com.facebook.react.runtime.JavaScript`, `hades`.
+- Android: those of the system and of libraries, such as `ConnectivityThread`, `DefaultDispatcher-worker-1`, `ExoPlayer:Playback`, `FrescoIoBoundExecutor-1`, `HeapTaskDaemon`.
+
+### A fatal JavaScript error
+
+One report arrived on each system, the scrubbed one from JavaScript, without the planted message. **No native twin arrived**, also not after the next launch.

@@ -128,3 +128,13 @@ PR #564 merged, `develop` taken in (merge commit 414293a0 is in it).
 - `check-sentry-phone.mjs ios` ran again on the merged code: 120 checks, none failed. The upgrade over the old app was not repeated, since its build had been deleted. Android runs again before the merge.
 - The secret scan in CI stopped at a made-up key in `check-sentry-phone.mjs`. The scan reads every commit, so the branch was rewritten once, on the architect's word: that one line differs between the old and the new head.
 - Reviews of the pull request: Gemini approved, Claude commented, Codex asked for changes. Changed: a message counts on a stack only where it ends its line; builds and updates on EAS refuse the variables that turn uploads off; `flush` keeps to its timeout. `check-sentry-phone.mjs` runs again on the final head for both systems, before the merge.
+
+## The specification again (2026-12-26)
+
+The owner read what the pull request holds and decided for Sentry's standard setup, without Swift or Kotlin of this project. He had not been shown the first specification: this protocol has no approval of it. The project went back to that phase. The pull request is a draft.
+
+- Release builds with the standard setup were made in a throwaway copy, and the bytes were read on both systems. The full list is in the specification.
+- Good: a fatal JavaScript error gives one report, the scrubbed one. Its native copy, which would hold the whole message, does not arrive.
+- Private text planted in native crashes was in the message, and on iOS also in the extra data of an `NSException`, which gets a field of its own.
+- Android does not ask Sentry to leave out the IP address; iOS does. The installation id is sent on both.
+- The rule that deletes messages in the Sentry project acts on the web's reports as well, which hold the error's code in the same field. The code moves to a tag.
