@@ -26,3 +26,6 @@ not run here; typing by hand there is the owner's.
 
 **2026-12-26, PR #578.** Reviews: gemini, codex and claude all APPROVE, no changes asked. One note
 for the owner: merging closes the issue while the Safari letter stays unexplained.
+
+**2026-12-26, approved.** The owner approved the `pr` gate at 21:20 UTC. CI was green on the reviewed
+head. Next: porch's final record, then the merge by merge commit. Safari by hand is still open.
