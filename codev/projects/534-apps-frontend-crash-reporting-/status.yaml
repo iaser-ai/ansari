@@ -1,42 +1,21 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: review
-plan_phases:
-  - id: phone_javascript
-    title: JavaScript errors on iOS and Android
-    status: complete
-  - id: shared_scrub
-    title: 'The shared scrub for native events: names, marker, frames, no device model'
-    status: complete
-  - id: native_start
-    title: 'Native start: the config plugin, the switches, the old app''s files'
-    status: complete
-  - id: native_scrub
-    title: Native scrub in Swift and Kotlin, held equal to the JavaScript one
-    status: complete
-  - id: uploads
-    title: Source maps, symbols and the upload token
-    status: complete
-  - id: phone_proof
-    title: Proof on Simulator and emulator, and documents
-    status: complete
+phase: specify
+plan_phases: []
 current_plan_phase: null
 gates:
   pr:
     status: pending
-    requested_at: '2026-12-26T05:12:38.213Z'
-    reviewers: 3 of 3 reviewers ran
-    pr: 575
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T05:12:38.259Z'
-phase_since: '2026-12-26T04:53:10.170Z'
+updated_at: '2026-12-26T05:57:03.536Z'
+phase_since: '2026-12-26T05:57:03.536Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -61,4 +40,8 @@ pr_history:
     pr_number: 575
     branch: builder/aspir-534
     created_at: '2026-12-26T05:02:38.879Z'
-pr_ready_for_human: true
+pr_ready_for_human: false
+prior_review_rounds:
+  plan: 1
+  review: 1
+  specify: 1
