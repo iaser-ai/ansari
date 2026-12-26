@@ -31,3 +31,8 @@
 - Review of the plan: Gemini and Codex asked for changes, Claude approved. Nearly all taken; the plan now has nine phases.
 - The ones that change behaviour: the verify route gets an origin check (the plugin has none, so any web page could spend a stranger's tries), exact spelling, and no cookie or bearer; closing the step gives up a submitted code too; the service refuses to start with the rule on and the migration missing.
 - Sessions of an account end just before its address is marked, not after as the spec words it: a failure then leaves the account unverified, not proven with a stranger's session in it.
+- The architect's review of the plan, all ten points taken. The undo command is dropped: after an undo, turning the rule on again would leave every restored mark standing. Going back is the switch alone.
+- The 30 days need no longer retention after all. Our own rows are stamped so that better-auth's one-hour pruning deletes them exactly when their window ends, so no client IP is kept longer than today.
+- The guest predicate moves to `packages/types`, because the old clients' layer needs it and may not import the auth package. The layer logs in by itself only for a guest address.
+- Races that rest on the database's atomicity run on a real Postgres in CI: one pglite connection puts requests in a row, so such a test would prove nothing.
+- With the rule on, the start-up check refuses only when the table is definitely missing; without an answer it asks again and reports.
