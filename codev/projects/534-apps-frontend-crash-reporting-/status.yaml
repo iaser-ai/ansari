@@ -1,7 +1,7 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -10,21 +10,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: REQUEST_CHANGES
-      - model: codex
-        verdict: REQUEST_CHANGES
-      - model: claude
-        verdict: REQUEST_CHANGES
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T06:26:17.942Z'
-phase_since: '2026-12-26T05:57:03.536Z'
+updated_at: '2026-12-26T06:26:18.016Z'
+phase_since: '2026-12-26T06:26:18.016Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -44,6 +35,8 @@ context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-26T04:53:10.118Z'
     acknowledged_at: '2026-12-26T04:54:08.836Z'
+  - boundary: enter:plan
+    offered_at: '2026-12-26T06:26:17.971Z'
 pr_history:
   - phase: review
     pr_number: 575
