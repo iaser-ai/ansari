@@ -40,9 +40,11 @@ End to end against `apps/api` (staging by default — see `lib/api/config.ts`):
 - **Sign-in is at `apps/auth`** (`lib/auth/api.ts`, spec 300): sign-in,
   sign-up and sign-out go to `EXPO_PUBLIC_AUTH_URL`, and the session token
   they return is exchanged at `/api/auth/token` for the JWT `apps/api`
-  accepts. One bearer transport on web, iOS and Android, no cookies
-  (`credentials: 'omit'` on every request); the JWT is attached only to
-  `apps/api` requests. A 401 from `apps/api` mints a new JWT from the session
+  accepts. Inside one tab the sign-in started last wins, and a log-out signs
+  out at the tap (#535, see "Auth & token storage"). One bearer transport on web, iOS and
+  Android, no cookies (`credentials: 'omit'` on every request); the JWT is
+  attached only to `apps/api` requests. A 401 from `apps/api` mints a new JWT
+  from the session
   (single-flight); only a 401 from `/token` signs the device out.
 - **No account until a question is asked (#484).** Opening the app makes no
   account and, with nothing stored, no request that needs one. Signed out is a
@@ -188,7 +190,7 @@ the names of the Replit client's orval hooks (`useCreateConversation`,
 
 - `vendor/api-client-react/custom-fetch.ts` — the fetch runtime (base URL +
   bearer attach, `ApiError`, and the React Native `response.body`
-  workaround), used by `lib/api/` and `lib/auth/`.
+  workaround; since #535 a request may be given its token by value), used by `lib/api/` and `lib/auth/`.
 - `vendor/api-client-react/generated/api.schemas.ts` — types only
   (`Citation`, `Message`, `SafetySignal`, …), re-exported by
   `lib/api/types.ts`.
@@ -222,12 +224,31 @@ real account comes in. Tokens are held in `expo-secure-store` on native and
 the request is sent again only if the fresh token belongs to the account it was
 first sent from (`lib/api/http.ts`, `lib/api/streaming.ts`). If
 that finds the session dead, a guest is signed back in to, once, and its
-conversation stays on the page meanwhile; a real account is signed out. Every
-save and clear of the session goes through one queue, so a guest that arrives
-late never overwrites a log-in. The guest's email + password persist across
-log-out (`store.ts`), so a device keeps one guest account. See
+conversation stays on the page meanwhile; a real account is signed out.
+
+The sign-in a person started last wins inside its tab (#535): a late answer to an
+earlier one is not applied, and its session is ended at `apps/auth`. Between tabs,
+storage keeps the session saved last, and a tab that holds another one goes on
+with it, by design, until it is reloaded. `session-storage.ts` is the
+only file that reads or writes the stored session. It does so one step at a time,
+gives a step up after 15 seconds, and looks first at whose session is stored: only
+a person's own sign-in replaces somebody else's. A step
+that was given up begins no further write. One that a phone had begun may still
+land late, and nothing repairs storage then: a restart opens signed out,
+also for somebody who signed in meanwhile, or as the
+sign-in that was given up, or, after two late writes, as the account before. Both
+sessions are ended at `apps/auth` (on a phone a sign-in ends the one it replaces;
+in a browser another tab may hold it), so they last until the next refresh, or
+until they expire if that request never arrived. The tabs of a browser share a
+lock for that, and a session ended in one tab signs out the others that hold it
+(`session-notice.ts`). A log-out waits for neither the server nor the storage.
+Never make a request inside a step of that queue.
+
+The guest's email + password persist across log-out (`store.ts`), so a device
+keeps one guest account. See
 `lib/auth/context.tsx`, `lib/auth/useGuestSession.ts` (the guest) and
-`lib/auth/context.test.tsx`, which covers both.
+`lib/auth/context.test.tsx`, which covers both; `last-started.test.tsx` has each
+way of signing in against each later one, and `tabs.test.tsx` two tabs.
 
 ## Source + SHA
 
@@ -300,9 +321,9 @@ eas submit --platform android --profile production   # reaches real users — do
 `eas submit` (Play Store) needs `google-service-account/service-account.json`
 locally — gitignored, never committed.
 
-### Required update and maintenance (iOS and Android, #530)
+### Required update and maintenance (#530; maintenance on the web, #419)
 
-The app asks `POST /api/v2/app-check` at start and on each return from the
+The phone app asks `POST /api/v2/app-check` at start and on each return from the
 background, with no token and a 5 second limit (`lib/app-check/`).
 
 | Answer | Shown |
@@ -330,7 +351,23 @@ background, with no token and a 5 second limit (`lib/app-check/`).
   The app does not use it, so `app.json` blocks it (`android.blockedPermissions`).
 - **Raising the minimum:** see [RELEASE.md, "Native builds and updates"](../../RELEASE.md#native-builds-and-updates).
 
-The web does not ask; its maintenance switch is #419.
+**On the web** only maintenance applies, from the same switch, `apps/api`'s
+`MAINTENANCE_MODE`, and with the same screen:
+
+- **When a tab asks** (`lib/app-check/web-schedule.ts`): at page load, when it is
+  shown again, every 5 minutes while visible, and every 60 to 90 seconds under
+  the screen. A hidden tab does not ask. Automatic asks are at least a minute
+  apart, so a tab shown again within a minute of its last ask does not ask, and
+  its timer starts over (5 minutes, or 60 to 90 seconds under the screen). The
+  reason: requests without a token share one allowance per address at the API,
+  with sign-in and registration.
+- **A failed check changes nothing**, a 429 included. So a page opened while the
+  API is down shows the app, with failing requests: turn maintenance on before
+  the API or its database goes down.
+- **A conversation, shared or the reader's own, keeps its address** in the bar
+  under the screen, so a reload does not lose it, and comes back once the screen
+  clears. A question in the address (`?q=`) is dropped, so it is never sent
+  again. Any other page comes back at home, as on the phones.
 
 ### Web
 

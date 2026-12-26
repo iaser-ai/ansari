@@ -24,6 +24,8 @@ export default defineConfig({
     // The phone's Sentry SDK imports `react-native`, which phone-client.test.ts
     // replaces; a package that is not inlined would load the real one.
     server: { deps: { inline: [/@sentry\/react-native/] } },
+    // A digest that a simulated clock need not wait for (#535).
+    setupFiles: ['tests/setup/digest.ts'],
     include: [
       'lib/**/*.test.{ts,tsx}',
       'components/**/*.test.{ts,tsx}',

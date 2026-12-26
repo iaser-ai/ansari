@@ -25,8 +25,8 @@
     "origin": "This app and its API client",
     "source": "fields.test.ts finds the ones that assign name = '…'",
     "names": [
-      "AccountDeleteNotSentError", "AccountSessionEndedError", "ApiError", "AuthError", "ChatStreamError",
-      "ResponseParseError", "ShareNotFoundError", "StorageUnavailableError"
+      "AccountDeleteNotSentError", "AccountSessionEndedError", "AnotherHolderError", "ApiError", "AuthError",
+      "ChatStreamError", "ResponseParseError", "ShareNotFoundError", "StorageUnavailableError"
     ]
   },
   {

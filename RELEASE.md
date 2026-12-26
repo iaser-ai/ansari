@@ -11,9 +11,10 @@ migration runbook were both proven in real releases on 2026-08-02.
   `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
   `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
   `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)` and
-  `whatsapp service (lint, typecheck, test, build)`. One more check is
-  not required: `MCP application` (`.github/workflows/mcp.yml`), which runs
-  only on pull requests that touch its paths. No CI job builds, lints or tests
+  `whatsapp service (lint, typecheck, test, build)`. Two more checks are
+  not required: `MCP application` (`.github/workflows/mcp.yml`) and
+  `API image (upload stage reaches Sentry)` (`.github/workflows/api-image.yml`), which run
+  only on pull requests that touch their paths. No CI job builds, lints or tests
   the old projects under `legacy/`.
 
   > **Renaming a job, or changing which checks are required.** Required status
@@ -987,6 +988,11 @@ channel also names the EAS environment and the GitHub Environment.
   in the next time they open the app.
 - **Turn `MAINTENANCE_MODE` on before the database goes down.** It takes a deployment of
   `apps/api`, whose health check answers 503 without the database, so a later one never goes live.
+- **The web app (`apps/frontend`) follows the API's `MAINTENANCE_MODE`, as the phones do:** turn it
+  on before the API or its database goes down, and turn it off before testing the web app after a
+  release. It reaches tabs that are already open, and it cannot be turned on once the API is down.
+  When the API is unreachable, a newly opened page shows the app with failing requests, not the
+  maintenance screen; a tab already under the screen keeps it.
 - **Concurrent dispatches queue, they never cancel** (`queue: max`, so every
   pending run is kept). **Build** serializes the *dispatch* per
   profile/platform pair, not the EAS build. The dispatcher does not wait, so

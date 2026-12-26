@@ -235,6 +235,8 @@ describe('Dockerfile stages', () => {
     if (at('builder', /^COPY --from=token-check /) < 0) found.push('the token check is unused, so it is skipped');
     const build = at('builder', /pnpm --filter ansari-api build$/);
     if (build < 0 || at('builder', /source-maps\.mjs prepare /) < build) found.push('maps not prepared');
+    const certificates = at('maps', /^RUN apt-get update && apt-get install .*\bca-certificates$/);
+    if (certificates < 0 || certificates > at('maps', /^ARG /)) found.push('no CA certificates before the token');
     const uploaded = at('maps', /source-maps\.mjs upload /);
     if (uploaded < 0) found.push('maps not uploaded');
     const uncached = at('maps', /^RUN rm -rf apps\/api\/\.next\/cache$/);
@@ -251,8 +253,9 @@ describe('Dockerfile stages', () => {
   const planted: [string, string, string, string][] = [
     ['the token in base', 'WORKDIR /repo\n', 'WORKDIR /repo\nARG SENTRY_AUTH_TOKEN\n', 'token named in: token-check base maps'],
     ['no refusal', 'RUN if [ -n "$SENTRY_AUTH_TOKEN" ]', '# RUN if', 'no refusal before the install'],
+    ['no CA certificates', 'RUN apt-get update', '# RUN apt-get update', 'no CA certificates before the token'],
     ['the build cache kept', 'RUN rm -rf', '# RUN rm -rf', 'the build cache is served'],
-    ['maps without the DSN', 'AS maps\nARG SENTRY_DSN', 'AS maps', 'no SENTRY_DSN in maps'],
+    ['maps without the DSN', 'ca-certificates\nARG SENTRY_DSN', 'ca-certificates', 'no SENTRY_DSN in maps'],
     ['an unused check stage', 'COPY --from=token-check', '# COPY --from=token-check', 'the token check is unused'],
     ['no prepare', 'RUN node apps/api/scripts/source-maps.mjs prepare', '# RUN', 'maps not prepared'],
     ['no upload', 'RUN node apps/api/scripts/source-maps.mjs upload', '# RUN', 'maps not uploaded'],

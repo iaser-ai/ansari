@@ -7,7 +7,8 @@ import { ZodError } from 'zod';
 
 import { setAccessTokenGetter, setUnauthorizedHandler } from '@/lib/api/auth-bridge';
 import { apiFetch } from '@/lib/api/http';
-import { acceptTerms, fetchTermsStatus, TERMS_REQUEST_LIMIT_MS } from '@/lib/api/terms';
+import { acceptTerms, fetchTermsStatus, recordAgreement, TERMS_REQUEST_LIMIT_MS } from '@/lib/api/terms';
+import { holderOf } from '@/lib/auth/jwt-sub';
 import { ApiError, setAuthTokenGetter, setBaseUrl } from '@/vendor/api-client-react/custom-fetch';
 
 const URL_ = 'https://api.test/api/v2/terms/acceptance';
@@ -135,6 +136,39 @@ describe('the two terms requests', () => {
     caller.abort();
     await expect(acceptTerms('v', caller.signal)).rejects.toThrow('abandoned');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('an agreement belongs to who gave it (#535)', () => {
+  const signal = new AbortController().signal;
+
+  it.each([
+    ['another account', jwtOf('bilal')],
+    ['a token that cannot be read', 'opaque'],
+  ])('held is %s: neither request is sent', async (_label, held) => {
+    token = held;
+    const amina = holderOf(FIRST);
+    await expect(fetchTermsStatus(signal, amina)).rejects.toMatchObject({ name: 'AnotherHolderError' });
+    await expect(acceptTerms('v', signal, amina)).rejects.toMatchObject({ name: 'AnotherHolderError' });
+    await expect(recordAgreement(signal, amina)).resolves.toEqual({ settled: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('the same account, refreshed: sent', async () => {
+    token = FRESH;
+    const accepted = { ...ANSWER, accepted: true, accepted_at: '2026-12-24T00:00:00.000Z' };
+    fetchMock.mockResolvedValue(json(accepted));
+    await expect(recordAgreement(signal, holderOf(FIRST))).resolves.toEqual({ settled: true, status: accepted });
+    expect(headersOf(0).get('authorization')).toBe(`Bearer ${FRESH}`);
+  });
+
+  it('the terms have changed, and so has the account: the status is not read as the new one', async () => {
+    fetchMock.mockImplementationOnce(async () => {
+      token = jwtOf('bilal');
+      return json({ detail: 'version' }, 409);
+    });
+    await expect(recordAgreement(signal, holderOf(FIRST))).resolves.toEqual({ settled: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

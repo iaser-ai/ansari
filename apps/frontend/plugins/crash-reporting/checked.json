@@ -5,7 +5,7 @@
     "plugins/crash-reporting/EventScrub.swift": "383d2927aabb84ae568afcb0a571f04ed6b3e22e9da8caa1b1aa1e8b9ece0972",
     "plugins/crash-reporting/CrashReporting.kt": "2034394a33870c65251eae8b2bad9c1b00f4ff207e6ccd6b9994d8dfd3583f15",
     "plugins/crash-reporting/EventScrub.kt": "9f69c3cd96204dff6a8451bd1e61ee33672039d5c03a1df14deeaf5446aaff3c",
-    "lib/sentry/names.json": "f809b4888daedf707f60f3a1383cdaf8adbafe5dd73be06ba9db34bb4f834484",
+    "lib/sentry/names.json": "e8483278e6853309dd10a718ade140b164bbb9aa553f7422d812f88a0df3de36",
     "tests/fixtures/scrub-cases.json": "d52312098fc4caa2f7d6de1b25c935ee8e8476e0ccd7947936736bee63c1c133"
   }
 }
