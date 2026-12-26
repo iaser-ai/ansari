@@ -22,3 +22,7 @@ One PR for three issues on `/v1/chat/completions` and `/v2/mcp-complete`, at the
 - From the architect and the security review: the re-export file deleted, the runbook and arch.md say the throttle is per instance, and the rule for passing `createdAt` is written where callers will look.
 - Noted, not done here: the completions route stores no tool records, on its answers or on failed turns, so its traffic is missing from the tool analytics. It was so before this PR.
 - Decided by the owner: no backfill; the missing tool records stay out of this work; the outdated #303 comment in `lib/db/shares.ts` is fixed here, in the same words as the open PR #561 so the two merge cleanly.
+
+## Approved
+
+The owner approved PR #560 at the `pr` gate. Last entry: what follows is porch's final record and the merge.
