@@ -134,7 +134,7 @@ They concern JavaScript reports, on all platforms.
 
 Before it starts Sentry, JavaScript deletes the old app's Sentry folders, once, with `expo-file-system`. The app has that module already, through Expo; it becomes a dependency of its own. Its calls for this are synchronous. That its cache folder is the one both SDKs use is shown, not assumed. The folders: `io.sentry` and `SentryCrash` in the caches folder on iOS, `sentry` in the cache folder on Android. They hold waiting reports, crash records and recordings of conversations. A folder that is not there counts as deleted. If deleting fails, or the marker cannot be written, Sentry is not started on that launch and the next one tries again, so that nothing of the new app is written beside them. Deletion and start are in one function, in that order, and the first does not return before it is done.
 
-**The marker that it was done** is a file in the app's documents folder, not in a cache: neither an update nor a cleared cache removes it. The old folders are the new SDK's as well, so with a lost marker the new app's waiting reports are deleted once. That loses reports and leaks nothing.
+**The marker that it was done** is a file in the app's documents folder, not in a cache: neither an update nor a cleared cache removes it. The old folders are the new SDK's as well, so with a lost marker the new app's waiting reports are deleted once. That loses reports and leaks nothing. The documents folder is part of a phone's backup, so a restored phone can have the marker without the deletion having run there. That is harmless: caches are not restored, and the old app cannot be installed over the new one.
 
 ### Two Sentry majors, kept apart
 

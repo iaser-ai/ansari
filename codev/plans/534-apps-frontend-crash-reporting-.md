@@ -156,6 +156,7 @@ As in the first version, with the fixes of the last review round.
 - [ ] P11: `check-phone-uploads.mjs` for iOS, Android and the update, against the stand-in server: accepted, refused, without a token, without a DSN. The iOS build fails when the app's own symbols are missing
 - [ ] An update without a DSN is published without an upload, whatever token is there; one with a DSN and no token stops before it is published
 - [ ] Neither the app nor the generated projects hold the token or a source map; the same search finds both when planted
+- [ ] **A developer's own Sentry variables reach no check.** The token, the address, the organization, the project and both DSN names are blanked before anything is spawned, in the upload check and the device checks. `phone-copy.test.mjs` plants each and holds it
 
 #### Test Plan
 
@@ -172,12 +173,13 @@ The privacy of native crashes rests on settings in a website. The list of them i
 #### Files to Create / Modify
 
 - `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter
-- `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty. It changes nothing, prints names and selectors, never the token, and fails when an answer lacks a setting that it expects
-- `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app
+- `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty. It changes nothing, prints names and selectors, and fails when an answer lacks a setting that it expects. **The token** comes from the environment of that one run, never from a file in the repository and never from EAS. Nothing of it is printed, also not on an HTTP error
+- `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
 
 #### Acceptance Criteria
 
 - [ ] P14, against recorded answers of the API: a missing, a changed and an added rule are each found; also the IP switch off, a scrubber off, a missing release pattern, and an answer without the setting
+- [ ] A test plants a token, makes runs fail (a difference, a refused request, a broken answer), and searches their whole output for it. The search finds one that is printed on purpose
 - [ ] Every selector is accepted by Sentry's library, and one with a planted mistake is refused
 - [ ] The rules leave the tag `error_code`, the stack traces and the update's id in the event
 
@@ -205,7 +207,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 - [ ] P3: iOS signal, Mach exception, `NSException` with and without extra data, C++ exception, Swift `fatalError`; Android signal, Java exception with a cause. One envelope each, one item of type `event`
 - [ ] P4: the planted text is found only in fields that `rules.json` names. After the rules are run on the same bytes with `apply.py`, it is found nowhere, names of extra data included. A new place fails the check
 - [ ] P5: a field name that is not in the fixture fails the check, in the event or the header
-- [ ] P6: no breadcrumb, attachment, recording, session, client report, log or phone name. For each switch, either something that would arrive with it on, or its value read in native code
+- [ ] P6: no breadcrumb, attachment, recording, session, client report, log or phone name. **By evidence for each switch, never by the option object alone**: either something that arrives with it on and not with it off, or its value read in native code
 - [ ] P8: without a DSN nothing starts. A development build with a DSN starts nothing, also when it runs a published update from the stand-in server. A native crash in it leaves no Sentry folder; a release build with the same values is the control
 - [ ] P12, for information: an app that fails at each launch, planted in Sentry's start; whether an update that turns reporting off still arrives, written down
 - [ ] P15: no Swift or Kotlin of ours, no text built from data in the generated project's own, no plain HTTP beyond the template
@@ -220,7 +222,7 @@ At most three own Simulators and one own emulator, only while the load of this M
 
 #### Files to Create / Modify
 
-- `RELEASE.md`: the owner's list of the specification with its proofs 6 to 8 before any tester's build, the comparison script before every release, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say
+- `RELEASE.md`: the owner's list of the specification with its proofs 6 to 8 before any tester's build, the comparison script before every release, what to run at an SDK upgrade, how an update turns reporting off, what the stores' forms must say; and that on a launch where the deletion fails nothing is reported at all, JavaScript errors included
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project
 - `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md`, `lessons-learned.md`; the two hot files only where a line is no longer true
