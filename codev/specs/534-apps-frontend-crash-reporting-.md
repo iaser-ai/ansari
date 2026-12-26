@@ -54,7 +54,7 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 
 - The option object is pinned by a test. It is JavaScript, so **an over-the-air update can change what native reporting sends**: that test, and the update job, are part of the privacy lock.
 - What JavaScript cannot set and the Android manifest can, a config plugin writes there: scope persistence, the list of libraries, ANR, the root check, the memory limiter.
-- What neither can set is named in the plan, with what it sends when it is on. Swizzling on iOS is expected to be one.
+- What neither can set is named in the plan, with what it sends when it is on. Swizzling on iOS was expected to be one; the SDK's own parser of options, run on a Mac, takes it, so it is off as well.
 - The app's code never puts a user, tag, extra data or context on the scope. A test holds it. The SDK's own Expo part does write there the id, channel and version of the running update, and nothing else.
 - **A development build reports nothing, whatever bundle it runs.** A development bundle has no configuration. A published update in a development build is not a development bundle, so the update channel of the build is asked as well: on `development` nothing starts. The owner sets no DSN in the EAS environment `development`.
 - **An update can turn reporting off without a new build**: one constant in the JavaScript, which is not part of the fingerprint. Taking the DSN away would change the fingerprint, and the update would not reach the builds that need it.
@@ -93,7 +93,7 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 | Filter by release | `chat.ansari.app@1.*`, `chat.ansari.app@2.*`, `chat.ansari.app@3.*`: Sentry compares patterns, not numbers, and the old app is named so on both systems |
 
 - A list of these rules (names and selectors, no values) is in the repository. **A script reads the project's settings through Sentry's API and compares all of them**: the deletion rules, the IP switch, the two scrubber switches, the location rule and the release filter. It is run before every release and after a change in the project.
-- The list holds the exact selectors. That for a name with a space is `contexts.'user info'.**`; Sentry's grammar allows it in quotes.
+- The list holds the exact selectors. For a name with a space Sentry's grammar takes quotes. **`contexts.'user info'.**` alone is not enough: it empties the values and leaves their names**, which can hold text too. `contexts.'user info'`, without the stars, deletes both, and is on the list. Seen by running Sentry's published rule library (`sentry-relay` 0.8.45) on a captured report.
 - What is kept, and could hold text in theory: the name of an exception and of a thread, when code makes them up. None was seen.
 - Android's name for the system build holds the phone's model. It is kept or deleted with the model.
 - The rules do not reach attachments or recordings, so the options above are not optional.
@@ -321,7 +321,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 **Important**
 
-- Does a rule reach `contexts.user info`, whose name has a space? Shown in proof 6; if not, it is shown that nothing in the app and its modules raises an `NSException` with data attached. That is weaker, and the owner is told so and asked again.
+- Does a rule reach `contexts.user info`, whose name has a space? In Sentry's published rule library it does, names and values (2026-12-26). That Sentry's own servers do the same is shown in proof 6; if not, it is shown that nothing in the app and its modules raises an `NSException` with data attached. That is weaker, and the owner is told so and asked again.
 
 ## Test Scenarios
 
