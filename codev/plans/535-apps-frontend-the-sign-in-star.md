@@ -21,8 +21,7 @@ No phase starts before the security architect has read this plan, and the pull r
 | 3 | Undo of a beaten or failed save | the session this step wrote, or no whole record | left alone |
 | 4 | Save of a refreshed JWT | the session it was refreshed for | not saved; the JWT stays in memory. The same when nothing is stored |
 | 5 | Clear at a log-out, an ended session, a deletion or a notice. Always made, whoever is held by then | the session that ended, or no whole record | left alone |
-| 6 | Putting right after a late write, somebody signed in: saves the session held | the late session, the session held, or no whole record | left alone |
-| 7 | Putting right after a late write, nobody signed in: clears | the late session, or no whole record | left alone |
+| 6, 7 | Taken out on 2026-12-26: putting right after a late write | | |
 | 8 | Save of the guest's credentials | none stored (as today) | the stored guest is kept |
 | 9 | Deletion of refused guest credentials | the same email (as today) | kept |
 | 10 | Upgrade from the old sign-in, at a read | the old refresh token and no apps/auth session token | untouched |
@@ -63,9 +62,7 @@ A stored session that may not be adopted counts as nothing stored. It stays, unr
 
 #### A write that settles after it was given up on
 
-- It queues one look at storage, which writes only if storage is not what it should be (rows 6 and 7).
-- That look has the same limit. If its own write is given up and settles late, it queues a look again, three in a row at most. A write that never settles queues nothing. After the third, the record's check and `mayAdopt` still hold: a mixture does not load, and a lost session is not adopted by this run of the app.
-- **The guest's credentials (8, 9)** are put right too: if a late save or a late deletion has changed what this app last stored in time, those credentials are saved again. So a late write never costs the device its guest.
+Changed on 2026-12-26: it is not repaired. The repair (one look at storage, up to three times, and the same for the guest's credentials) was built and taken out, as too much code for a phone whose storage stalls for over 15 seconds. The spec's section 3 says what holds without it. A given-up step begins no further write, and the session it saved or replaced is not taken up in this run of the app.
 
 ### The revoke can never name the winner
 
@@ -121,7 +118,7 @@ One place that reads, saves and clears the stored session, safely across steps, 
 #### Files to Create / Modify
 
 - `lib/auth/store.ts`: `loadSession` removes nothing, except on the upgrade (10); the record's check; web failures told apart from "nothing stored"; an optional guard that `saveSession` and `clearSession` ask in the same turn as they write.
-- `lib/auth/session-storage.ts` (new): `createSessionStorage({ held })`, giving `inOrder` and the guarded writes 1 to 7.
+- `lib/auth/session-storage.ts` (new): `createSessionStorage({ held })`, giving `inOrder` and the guarded writes 1 to 5.
 - `lib/auth/session-storage.test.ts` (new), `lib/auth/store.test.ts`, `lib/auth/store.native.test.ts`.
 - `tests/fixtures/fake-locks.ts` (new): one lock manager for tests, shared by this phase and Phase 3 (jsdom has none). `tests/fixtures/old-store.ts` (new): the `loadSession` and `saveSession` of before this change.
 - `lib/auth/context.tsx`, `lib/auth/useGuestSession.ts`: use it, with today's behaviour otherwise. The launch reads the session and the guest in one step.
@@ -130,8 +127,8 @@ One place that reads, saves and clears the stored session, safely across steps, 
 #### Deliverables
 
 - [ ] `inOrder(step)`: waits its turn, then for the lock (`navigator.locks`, one name, exclusive), then runs the step. At 15 seconds from its turn the caller is rejected with `StorageUnavailableError` and the queue goes on. A step that does not get the lock within 5 seconds goes on without it, by the no-lock path. Steps that only read share the lock. A lock once given cannot be taken back, so nothing slow, and no request, runs inside a step.
-- [ ] The step is told whether it is still wanted, and asks before each write **and before it applies anything**. A step given up on never changes the screen and does not undo by itself: putting right does. `useGuestSession`'s two credential writes ask too.
-- [ ] The record's check, `mayAdopt` with the tokens remembered in memory, and putting right, as above.
+- [ ] The step is told whether it is still wanted, and asks before each write **and before it applies anything**. A step given up on never changes the screen and does not undo by itself. `useGuestSession`'s two credential writes ask too.
+- [ ] The record's check, `mayAdopt` with the tokens remembered in memory, as above.
 - [ ] The web's guard and write in one synchronous run.
 
 #### Acceptance Criteria
@@ -143,7 +140,7 @@ One place that reads, saves and clears the stored session, safely across steps, 
 
 #### Test Plan
 
-`session-storage.test.ts` over the real `store.ts`: on the web side with a real `localStorage`, on the phone side with a `SecureStore` double whose calls are held open. Each row 1 to 10 with its own session, with another and with none stored; a save, a clear and a read that never settle; a write that completes, and one that fails, after it was given up on, with somebody signed in since and with nobody; the lock absent; the lock held elsewhere. A sign-in's save (1) and a refresh's (4), each stopped after each single entry and followed by a cold start, over a record with a check and over one without: after a refresh, still the same account. A save given up on that completes whole before putting right runs, with a read and a guest's step queued between: neither signs in as it. Putting right that is itself late. A late credentials write. `localStorage` whose read throws, and whose delete throws. `sha256Hex` unavailable, at the save, at the read, and at both. One entry's write failing while another is still on its way and a newer session is saved meanwhile.
+`session-storage.test.ts` over the real `store.ts`: on the web side with a real `localStorage`, on the phone side with a `SecureStore` double whose calls are held open. Each row (but 6 and 7) with its own session, with another and with none stored; a save, a clear and a read that never settle; a write that completes, and one that fails, after it was given up on, with somebody signed in since and with nobody; the lock absent; the lock held elsewhere. A sign-in's save (1) and a refresh's (4), each stopped after each single entry and followed by a cold start, over a record with a check and over one without: after a refresh, still the same account. A save given up on that completes whole: neither a read nor a guest's step signs in as it. `localStorage` whose read throws, and whose delete throws. `sha256Hex` unavailable, at the save, at the read, and at both. One entry's write failing while another is still on its way and a newer session is saved meanwhile.
 
 ### Phase 2: The attempt started last wins
 
@@ -376,7 +373,7 @@ No emulator or device is used. If a check on a phone is wanted before the merge,
 - [ ] Every promise not awaited has a `catch`: the revoke, the sign-out at the tap, `clearGoogleAccount`.
 - [ ] A deletion checks the confirmed session immediately before it calls `refresh`, and after.
 - [ ] The source scan covers the guest's credentials too.
-- [ ] Tests of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out in the same card.
+- [ ] Tests of a restart after a step was given up, and of a sign-in beaten by a log-out in the same card.
 - [ ] The rewritten log-out test is named as a deliberate change of behaviour.
 - [ ] Tests assert exact session tokens and account ids at each point where they hold a call, and after a cold restart, not only that screen and storage agree. Two attempts for one account have different session tokens and the same account id, and the test reads the bearer of the sign-out request.
 - [ ] The control of each test names the guard that was removed, in the thread.

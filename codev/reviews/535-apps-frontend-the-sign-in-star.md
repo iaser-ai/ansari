@@ -9,7 +9,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 - **A late answer to an earlier sign-in is not used.** Its session is ended at `apps/auth` instead. This holds for email, sign-up, Google and Apple, with a log-out between them too.
 - **A log-out signs out at the tap.** It waits for neither the server nor the storage, and the request outlives a closed tab.
 - **Posting a provider's token has 60 seconds**, the save included. What comes later is ended, not used.
-- **Storage that never answers** is given up after 15 seconds a step. A write that lands later is put right by another step, so that storage holds who is signed in, but for the cases under "What is not covered".
+- **Storage that never answers** is given up after 15 seconds a step. It begins no write after that. A write that a phone had begun may still land late and is not repaired; a restart then never opens as the account before ("What is not covered").
 - **Two tabs of one browser:** a log-out, a refresh or an ended session in one changes the other only if it holds the same session. Then the other signs out too.
 - **A request belongs to the account it was made for.** A question, a new conversation, an agreement or a deletion is not sent once somebody else is signed in. A conversation still being made is cancelled.
 - **The session layer no longer knows the question gate.** The gate listens to it.
@@ -42,6 +42,18 @@ Inside one tab, whichever way of signing in a person started last is the one the
 - The deletion page is split: the page keeps how a deletion ended, and the steps are a part of it keyed by the session, so another account starts at the first step.
 - The deletion's tests are in a new file; the three the plan names pass unedited.
 
+- **The repair of a late write was taken out** on 2026-12-26, by decision of the owner's side: too much code for a phone whose storage stalls for over 15 seconds. It took back one step of the queue that rewrote storage up to three times, the same for the guest's credentials, and what told them apart. The spec and the plan say so. The tests that went with it, and the criterion each held:
+
+| Test taken out | What it held |
+|---|---|
+| nobody adopts it between its completion and the putting right | a lost session is not taken up; held now by "one whose tokens land after that is not used in this run" |
+| a save that completes / fails late does not undo a sign-in saved since; one entry failing at once does not end the wait for the other; a clear that completes late does not take a sign-in saved since | a late write does not change who a restart signs in as: now it may open signed out |
+| a renewed JWT saved late: a restart signs in as who is held; a session put back late | the same |
+| a log-out while the session is being put right (two moments) | no repair, so nothing to stop; the case of a renewed JWT stays |
+| the old version's tokens, with its clear late | the same as a late clear; the late read stays |
+| a step given up between its save and its undo is put right; putting right that is late too | the repair itself |
+| a guest's credentials saved late do not replace the ones saved since | now a limit, named below |
+
 ## Existing tests that changed
 
 - No guest case of #484 and no sheet case of #532 was edited; cases were added.
@@ -61,7 +73,7 @@ Inside one tab, whichever way of signing in a person started last is the one the
 - **No request inside a step**: said in `session-storage.ts`, held by `tests/session-writes.test.ts`, which covers the guest's credentials too.
 - **Every promise not awaited has a `catch`**: ending a session at the server, the sign-out at the tap, `clearGoogleAccount`.
 - **A deletion checks the confirmed session** just before it asks for a JWT and after.
-- **Tests** of a restart between a give-up and its putting right, and of a sign-in beaten by a log-out, are there: the race in `last-started.test.tsx`, and what the card does with it in `AuthSheet.test.tsx`. They compare exact tokens and account ids where they hold a call and after a restart, and read the bearer of the sign-out.
+- **Tests** of a restart after a step was given up, and of a sign-in beaten by a log-out, are there: the race in `last-started.test.tsx`, and what the card does with it in `AuthSheet.test.tsx`. They compare exact tokens and account ids where they hold a call and after a restart, and read the bearer of the sign-out.
 - **Each guard was taken out in turn**; the thread names each and the test that then fails, and the few that survive with the reason they are kept.
 
 ### `apiFetch` calls that name no holder
@@ -84,8 +96,12 @@ All of them carry the token read when they began, and a retry goes only to the s
 
 ## What is not covered
 
-- **The app is closed after a late write landed and before the step that puts it right:** it opens with what the write left.
-- **On a phone, one entry of a save or clear never settles, and another of the same round lands after somebody else has signed in:** nothing is put right, the record is a mixture, which reads as no session, and a restart opens signed out. It takes storage that hangs for good on one entry and answers late on another.
+- **On a phone, a write that lands after its step was given up** (15 seconds) is not repaired. What a restart then opens with, each held by a test in `session-storage.test.ts`:
+  - *A renewed JWT of one account, after another signed in:* signed out. If only the JWT lands, the account that signed in stays and has a new one minted.
+  - *A renewed JWT, after its account or the next one was logged out:* signed out.
+  - *Half a save or a clear, after somebody signed in:* signed out.
+  - *The tokens of a sign-in that was given up, with nothing saved since:* that sign-in, though the person was told it failed. Its session is ended at `apps/auth`, so it lasts until the next refresh, 15 minutes at most; if that request never arrived, until the session expires. A guest's is not ended there: it is the device's own guest.
+- **The guest's credentials saved or deleted late, on a phone,** can replace the ones stored since. The device then uses the other guest, or makes a new one, and the earlier guest's conversations are out of its reach.
 - **A session held without a JWT while `/token` cannot be reached:** a question ends as failed though somebody is signed in. It could not have been sent anyway.
 - **"Log in" tapped while the first read of storage is still slow:** the stored account is shown until the sign-in lands, which then wins.
 - **Two tabs of a first-time visitor that make a guest at the same moment:** one guest may be in use while the other's credentials are stored. It was so before this work: issue 567.
@@ -145,6 +161,7 @@ The script's first attempt failed at the log-in, before any of these: it typed w
 ### What Would Be Done Differently
 
 - Ask for Safari's remote automation at the start, not at the last phase.
+- Question the size of the storage part earlier. Each review round made a rare failure a little rarer, and none asked whether it was worth its code; the owner's side did.
 - Not edit the tree while a check reads it: one long check failed on half of the next phase.
 
 ### Methodology Improvements
@@ -153,7 +170,7 @@ None.
 
 ## Lessons Learned Updates
 
-- **Cold:** `lessons-learned.md`, a new section for #535 with seven lessons: exact tokens in race tests, taking guards out one by one, digests under a simulated clock, Node's own `navigator.locks`, `vi.mock` across `resetModules`, running the trial on the old build, and not editing a tree a check is reading.
+- **Cold:** `lessons-learned.md`, a new section for #535 with eight lessons: exact tokens in race tests, taking guards out one by one, digests under a simulated clock, Node's own `navigator.locks`, `vi.mock` across `resetModules`, running the trial on the old build, not editing a tree a check is reading, and weighing a failure before handling it.
 - **Hot:** only the map line in `lessons-critical.md` that leads there.
 
 ## Flaky Tests
@@ -196,7 +213,9 @@ The project's own round and the architect's review of the same commit, taken tog
 
 - **A second reading, after those corrections,** found that a late write could still come back after a log-out, and that a step that was given up still began its second round of writes → **Addressed** by two rules. A step that was given up begins no write. And a session that a sign-in in this tab replaced is remembered here as one never to take up again. The other way was to have the repair overwrite whatever a late write had saved; it was dropped, because it could clear a session another tab had stored. The memory is this tab's alone, so a tab that still holds the session is not touched, and there is no case in which this one must take it up again.
 - **Small points** → **Addressed**: a request not sent for somebody else is an error of its own name; a question refused that way is offered again in the thread, and a test holds that no toast says it failed; the test fixtures check themselves; comments on the listeners and on `logout`.
-- **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows. A log-out in the short wait before a save, when storage is put right or a renewed JWT is saved, no longer lets that save begin.
+- **The security review** → **Addressed**: a record that cannot be checked is refused on a phone; the headline says what holds inside one tab and what between tabs; the JWT that a restart brings back is named; one test is named for what it shows. A log-out in the short wait before a renewed JWT is saved no longer lets that save begin.
+
+- **After the trim** the first of those two rules is what keeps the account before from coming back on a phone, with the record's check; the points above that speak of a repair describe what was there then.
 
 Each fault that was corrected has a test that failed before it.
 

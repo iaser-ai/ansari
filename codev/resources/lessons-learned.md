@@ -431,6 +431,7 @@ See `codev/reviews/535-apps-frontend-the-sign-in-star.md` for the full context.
 - **[From 535] vitest keeps what a `vi.mock` factory returned across `resetModules`.** Two "tabs" then share one double. Use `vi.doMock` at each load. Applies when one test loads a module twice; not for a double both copies may share. (went wrong)
 - **[From 535] Run the browser trial on the old build too.** The script that passed on the new one failed 14 checks on the old, which shows that it can fail. It also showed that a stopped server refuses at once and did not reproduce the slow log-out; only a held answer did. Applies when a trial is evidence for a fix; not for a new screen with no earlier behaviour. (went right)
 - **[From 535] Do not edit the tree that a check is reading.** A long check failed on half of the next phase. Leave the tree at the commit and write in a second checkout. Applies when checks take minutes; not to a check of one file. (went wrong)
+- **[From 535] Weigh a rare failure before handling it, and again at each review round.** A repair for storage that stalls over 15 seconds grew through four rounds, each closing a gap the last one had opened, and was then taken out; a check that already existed gave a safe answer without it. Ask what happens with no handling at all, and whether that is safe. Applies when a finding needs a failure nobody has seen on a device; not to one that shows another person's data. (went wrong)
 
 ## Conversation links and the share sheet — frontend (issue #319)
 

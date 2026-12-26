@@ -39,7 +39,7 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 1. The check, the save and the change on screen happen in one step of `inOrder`, for every way of signing in. No network request runs inside a step.
 2. A refreshed JWT is used, and saved, only if the session held is still the one it was refreshed for. If it cannot be saved it is still used in memory.
 3. A log-out, an ended session and a deleted account sign the screen out at once. Clearing storage follows as its own step, and the screen does not wait for it.
-4. A session that was logged out, found dead, or whose attempt lost is never taken up from storage again: not at launch, by a question, by a guest or by an undo. It counts as nothing stored. A tab knows this from the notice (5.7) and from its own memory; on a phone, only until the app is restarted.
+4. A session that was logged out, found dead, replaced by a sign-in in this tab, or whose attempt lost is never taken up from storage again: not at launch, by a question, by a guest or by an undo. It counts as nothing stored. A tab knows this from the notice (5.7) and from its own memory; on a phone, only until the app is restarted.
 5. **A record is whole or it is nothing.** The three stored parts are checked against each other when read. Parts of two sessions read as "no session", never as a session. The one exception keeps a person signed in: when only the JWT does not match, as after an interrupted refresh, it is dropped and a new one is minted from the session. Records saved before this change have no check and are read as today. Tokens with no name part at all read as no session.
 
 ### 3. Storage that does not answer
@@ -47,10 +47,10 @@ It affects everyone who signs in: email, sign-up, Google and Apple, on the web a
 **The rule: a step is given up 15 seconds after it starts, and the queue goes on.**
 
 - The caller gets the existing storage error. A sign-in is not applied.
-- A given-up step starts no further write, other than the one below.
-- A write already begun cannot be cancelled. Once it settles, by completing or by failing, one step puts storage right: it saves the session held, or, with nobody signed in, clears what the late write left. The same holds for a step given up between its save and its undo.
-- Putting right has the same limit and follows itself three times at most, so it cannot loop. A session that lost is not taken up meanwhile (2.4).
-- The read before a write is part of the step. If it fails, on a phone or on the web, a sign-in ends in the storage error and writes nothing. A log-out clears all the same.
+- A given-up step starts no further write, a phone's second round of one write included.
+- A write already begun cannot be cancelled and, on a phone, may land late. **Nothing repairs storage then.** (Changed on 2026-12-26: the repair this section first asked for was built and taken out, as too much code for storage that stalls for over 15 seconds.) What holds without it: a restart never opens as the account that was there before. It opens signed out, because the record's check reads a mixture as no session (2.5), or as the sign-in that was given up, whose session is ended at apps/auth (8). This run of the app never takes that one up (2.4).
+- The guest's credentials have no such check: a late save or deletion of them can replace the ones stored since.
+- The read before a write is part of the step. If it fails, on a phone or on the web, a sign-in ends in the storage error and writes nothing. A log-out clears all the same on a phone; in a browser it leaves what it could not read, which may be another tab's.
 - 15 seconds, because a guest's own 10-second wait must end first (a case #484 tests).
 - At launch the session and the guest are read in one step, so the limit covers both. Storage that does not answer opens the app signed out after it, as storage that cannot be read does today. Nothing is cleared.
 
@@ -127,7 +127,7 @@ A phone has one copy of the app and so no tabs.
 - [ ] Each earlier way of signing in (email, sign-up, Google, Apple) against each later one and a log-out, with the earlier one held at its answer, at `/token` and at its save: the last one started stays, and storage and screen agree.
 - [ ] The same with a log-out between two sign-ins.
 - [ ] A stored guest being signed back in never wins over any of them.
-- [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that does not change who a restart would sign in.
+- [ ] A step whose storage never settles delays later steps by 15 seconds at most; a write that completes after that never makes a restart open as the account before.
 - [ ] A log-out signs the screen out at the tap, whatever its request or the storage does, and nothing is sent with that session afterwards.
 - [ ] A refresh's save interrupted at any point leaves the person signed in to the same account after a restart.
 - [ ] A tab opened after a log-out does not sign in as that session, even if it is still stored.
@@ -198,7 +198,7 @@ Clearer in principle, but it rewrites the guest's part, which must keep its test
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| A slow phone takes over 15 s to save | Low | Sign-in shows the storage error | The late write is put right, and trying again works |
+| A slow phone takes over 15 s to save | Low | Sign-in shows the storage error | Trying again works. A late write is not repaired: see section 3 |
 | The limit ends a sign-in the server accepted | Low | The person signs in again | Existing text says so; the session expires |
 | Another tab holds the lock | Low | A step waits | A step holds it only for storage, and waiting ends at the limit |
 | Tests pass over doubles and the browser differs | Medium | Tabs cross in production | Two real tabs are tried before the merge, and again on staging |

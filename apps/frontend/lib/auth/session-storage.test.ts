@@ -32,8 +32,8 @@ let data: Map<string, string>;
 /** Asked before each call a phone's storage gets: it may hold it, or throw. */
 let gate: (op: 'get' | 'set' | 'delete', key: string) => Promise<void> | void;
 let digests: boolean;
-/** Holds the digest of one value while it is set, but for the first `skip` times it is asked. */
-let digestGate: { of: string | null; until: Promise<void>; skip?: number } | undefined;
+/** Holds the digest of one value while it is set. */
+let digestGate: { of: string | null; until: Promise<void> } | undefined;
 let held: StoredSession | null;
 
 const never = () => new Promise<never>(() => {});
@@ -55,7 +55,7 @@ async function start(os: 'web' | 'ios') {
   }));
   vi.doMock('@/lib/auth/crypto', () => ({
     sha256Hex: async (value: string) => (
-      digestGate?.of === value && !(digestGate.skip && digestGate.skip--) && (await digestGate.until), digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' }
+      digestGate?.of === value && (await digestGate.until), digests ? { kind: 'digest', hex: hash(value) } : { kind: 'unavailable' }
     ),
   }));
   store = await import('@/lib/auth/store');
@@ -420,7 +420,7 @@ describe('storage that does not answer', () => {
     expect(held).toBeNull();
   });
 
-  it('a lone sign-in saved after its limit is not applied, and storage is put right', async () => {
+  it('a lone sign-in saved after its limit is not applied, and a restart opens signed out', async () => {
     await put(X, 'ios');
     const late = hold('set', NAME, ACCESS, SESSION);
     void caught(signIn(Y));
@@ -432,31 +432,22 @@ describe('storage that does not answer', () => {
     expect(await afterRestart('ios')).toBeNull();
   });
 
-  it('nobody adopts it between its completion and the putting right', async () => {
+  it('one whose tokens land after that is not used in this run; a restart opens as it', async () => {
     await start('ios');
-    // Its tokens are on their way when it is given up on, so both land.
     const late = hold('set', ACCESS, SESSION);
     void caught(signIn(Y));
     await pass(LIMIT);
-    late.ignoreNew();
-    // It lands whole while a read and a guest are already waiting their turn.
-    const block = hold('get', GUEST);
-    void caught(storage.saveGuest({ email: 'g@example.com', password: 'p' }));
-    await settle();
-    const read = readNow();
-    const guest = asGuest(Z);
     late.release();
-    await settle();
-    expect(data.get(SESSION)).toBe(Y.sessionToken);
-    block.release();
     await pass(0);
-    expect(await read).toBeNull();
-    expect(await guest).toEqual(Z);
-    expect(held).toEqual(Z);
-    expect(await afterRestart('ios')).toEqual(Z);
+    expect(held).toBeNull();
+    expect(await readNow()).toBeNull();
+    expect(await asGuest(Z)).toEqual(Z);
+    // With nothing saved over it, a restart cannot tell. `context.tsx` ends its session at apps/auth.
+    await store.saveSession(Y);
+    expect(await afterRestart('ios')).toEqual(Y);
   });
 
-  it('a restart before the putting right finds one whole session or none', async () => {
+  it('a restart after it was given up finds one whole session or none', async () => {
     await put(X, 'ios');
     hold('set', SESSION);
     void caught(signIn(Y));
@@ -467,109 +458,6 @@ describe('storage that does not answer', () => {
     // Or the entry has just landed.
     data.set(SESSION, Y.sessionToken);
     expect(await afterRestart('ios')).toEqual(Y);
-  });
-
-  it.each(['completes', 'fails'])('a save that %s late does not undo a sign-in saved since', async (how) => {
-    await start('ios');
-    const late = hold('set', ACCESS);
-    void caught(signIn(X));
-    await pass(LIMIT);
-    late.ignoreNew();
-    expect(await signIn(Y)).toEqual(Y);
-    if (how === 'completes') late.release();
-    else late.fail();
-    await pass(0);
-    expect(held).toEqual(Y);
-    expect(await afterRestart('ios')).toEqual(Y);
-  });
-
-  it('one entry failing at once does not end the wait for the other', async () => {
-    await start('ios');
-    let letGo!: () => void;
-    const slow = new Promise<void>((resolve) => (letGo = resolve));
-    let first = true;
-    gate = (op, key) => {
-      if (!first || op !== 'set') return undefined;
-      if (key === SESSION) throw new Error('refused');
-      return key === ACCESS ? slow : undefined;
-    };
-    void caught(signIn(X));
-    await pass(LIMIT);
-    first = false;
-    await signIn(Y);
-    letGo();
-    await pass(0);
-    expect(await afterRestart('ios')).toEqual(Y);
-  });
-
-  it('a clear that completes late does not take a sign-in saved since', async () => {
-    await put(X, 'ios');
-    const late = hold('delete', SESSION);
-    void caught(storage.end(X, 'out'));
-    await pass(LIMIT);
-    late.ignoreNew();
-    await signIn(Y);
-    late.release();
-    await pass(0);
-    expect(await afterRestart('ios')).toEqual(Y);
-  });
-
-  it.each([
-    ['somebody signed in since', Y],
-    ['nobody signed in since', X],
-  ])('a renewed JWT saved late, with %s: a restart signs in as who is held', async (_label, now) => {
-    await put(X, 'ios');
-    const renewed = sessionOf('x', 2);
-    held = renewed;
-    const late = hold('set', ACCESS, SESSION);
-    void caught(storage.renew(renewed));
-    await pass(LIMIT);
-    late.ignoreNew();
-    if (now !== X) await signIn(now);
-    late.release();
-    await pass(0);
-    const holds = now === X ? renewed : now;
-    expect(held).toEqual(holds);
-    expect(await afterRestart('ios')).toEqual(holds);
-  });
-
-  /** Storage is being put right for Y, who is signed in over a late X. */
-  const puttingRight = async () => {
-    held = sessionOf('x', 2);
-    const late = hold('set', NAME);
-    void caught(storage.renew(held));
-    await pass(LIMIT);
-    late.ignoreNew();
-    await signIn(Y);
-    await store.saveSession(X);
-    return late.release;
-  };
-  const renewing = async () => {
-    await signIn(Y);
-    held = sessionOf('y', 2);
-    return () => void caught(storage.renew(held!));
-  };
-  it.each([
-    ['put right, as what is stored is looked up', puttingRight, X.sessionToken, 1],
-    ['put right, just before the save', puttingRight, Y.accessToken, 0],
-    ['saved with a renewed JWT', renewing, sessionOf('y', 2).accessToken, 0],
-  ])('a log-out while the session is being %s: it is not saved', async (_label, arrange, of, skip) => {
-    await put(X, 'ios');
-    const go = await arrange();
-    let answer!: () => void;
-    digestGate = { of, skip, until: new Promise((resolve) => (answer = resolve)) };
-    go();
-    await settle();
-    const save = vi.spyOn(data, 'set');
-    const ended = held!;
-    held = null;
-    const cleared = storage.end(ended, 'out');
-    digestGate = undefined;
-    answer();
-    await pass(0);
-    await cleared;
-    expect(save).not.toHaveBeenCalled();
-    expect(await afterRestart('ios')).toBeNull();
   });
 
   it.each(['web', 'ios'] as const)('a save whose digest is late writes nothing once it is given up on, on %s', async (os) => {
@@ -592,13 +480,27 @@ describe('storage that does not answer', () => {
     expect(await afterRestart(os)).toBeNull();
   });
 
-  it.each([
-    ['its name entry', [NAME]],
-    ['its tokens', [ACCESS, SESSION]],
-  ])('a renewed JWT whose save is late at %s does not come back after a log-out', async (_label, keys) => {
+  it('a log-out while a renewed JWT is being saved: it is not saved, and a restart opens signed out', async () => {
     await put(X, 'ios');
     held = sessionOf('x', 2);
-    const late = hold('set', ...keys);
+    let answer!: () => void;
+    digestGate = { of: held.accessToken, until: new Promise((resolve) => (answer = resolve)) };
+    void storage.renew(held);
+    await settle();
+    const save = vi.spyOn(data, 'set');
+    held = null;
+    const cleared = storage.end(X, 'out');
+    digestGate = undefined;
+    answer();
+    await cleared;
+    expect(save).not.toHaveBeenCalled();
+    expect(await afterRestart('ios')).toBeNull();
+  });
+
+  it('a renewed JWT whose save is late at its name entry does not come back after a log-out', async () => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const late = hold('set', NAME);
     void caught(storage.renew(held));
     await pass(LIMIT);
     late.ignoreNew();
@@ -607,8 +509,6 @@ describe('storage that does not answer', () => {
     await storage.end(Y, 'out');
     late.release();
     await pass(0);
-    expect(data.has(SESSION)).toBe(false);
-    expect(data.has(ACCESS)).toBe(false);
     expect(await afterRestart('ios')).toBeNull();
   });
 
@@ -617,7 +517,7 @@ describe('storage that does not answer', () => {
     ['sign-in', 'set', NAME, () => signIn(Z)],
     ['clear', 'delete', SESSION, () => ((held = null), storage.end(X, 'out'))],
     ["clear of the old version's tokens", 'delete', SESSION, () => (data.delete(SESSION), data.set(LEGACY, 'old'), (held = null), readNow())],
-  ] as const)('a %s given up in its first round starts no second one, and storage is put right', async (_label, op, key, begin) => {
+  ] as const)('a %s given up in its first round starts no second one: signed out, and not somebody else', async (_label, op, key, begin) => {
     await put(X, 'ios');
     held = sessionOf('x', 2);
     const late = hold(op, key);
@@ -625,119 +525,64 @@ describe('storage that does not answer', () => {
     await pass(LIMIT);
     late.ignoreNew();
     await signIn(Y);
-    // The queue is kept busy, so whatever begins now is that step's own.
-    const block = hold('get', GUEST);
-    void caught(storage.saveGuest({ email: 'g@example.com', password: 'p' }));
-    await settle();
     const begun: string[] = [];
     const slow = gate;
     gate = (now, name) => (now !== 'get' && begun.push(`${now} ${name}`), slow(now, name));
     late.release();
-    await settle();
-    expect(begun).toEqual([]);
-    block.release();
     await pass(0);
+    expect(begun).toEqual([]);
     expect(held).toEqual(Y);
-    expect(await afterRestart('ios')).toEqual(Y);
+    expect(await afterRestart('ios')).toBeNull();
   });
 
-  it('a session put back late does not replace one signed in to since', async () => {
+  it("a JWT alone that lands late, with somebody signed in since: they stay, and have one minted", async () => {
     await put(X, 'ios');
-    let latest = true;
-    let late!: ReturnType<typeof hold>;
-    void caught(
-      signIn(Y, () => {
-        // Beaten once it is saved: what it replaced is put back, and that stalls.
-        if (data.get(SESSION) === Y.sessionToken && latest) {
-          latest = false;
-          late = hold('set', ACCESS, SESSION);
-        }
-        return latest;
-      }),
-    );
+    held = sessionOf('x', 2);
+    const late = hold('set', ACCESS);
+    void caught(storage.renew(held));
     await pass(LIMIT);
     late.ignoreNew();
-    await signIn(Z);
+    await signIn(Y);
     late.release();
     await pass(0);
-    expect(await afterRestart('ios')).toEqual(Z);
+    expect(await afterRestart('ios')).toEqual({ ...Y, accessToken: null });
   });
 
   it.each([
-    ['its read', 'get', LEGACY],
-    ['its clear', 'delete', SESSION],
-  ] as const)("the old version's tokens, with %s late: a sign-in saved since stays", async (_label, op, key) => {
+    ['somebody signed in since', async () => void (await signIn(Y))],
+    ['somebody signed in and out since', async () => (await signIn(Y), (held = null), storage.end(Y, 'out'))],
+    ['its own session logged out since', async () => ((held = null), storage.end(X, 'out'))],
+  ])('a renewed JWT whose tokens land late, with %s: nobody opens as the account before', async (_label, since) => {
+    await put(X, 'ios');
+    held = sessionOf('x', 2);
+    const late = hold('set', ACCESS, SESSION);
+    void caught(storage.renew(held));
+    await pass(LIMIT);
+    late.ignoreNew();
+    await since();
+    late.release();
+    await pass(0);
+    expect(data.get(SESSION)).toBe(X.sessionToken);
+    // Neither a question asked now nor a restart: the name entry is not theirs any more.
+    expect(await readNow()).toBeNull();
+    expect(await afterRestart('ios')).toBeNull();
+  });
+
+  it("the old version's tokens, read too late: a sign-in saved since stays", async () => {
     await start('ios');
     data.set(ACCESS, 'old');
     data.set(LEGACY, 'old-refresh');
-    const late = hold(op, key);
+    const late = hold('get', LEGACY);
     void caught(readNow());
     await pass(LIMIT);
     late.ignoreNew();
     await signIn(Y);
     // What a late read answers with was read before the sign-in removed it.
-    if (op === 'get') data.set(LEGACY, 'old-refresh');
-    const removed: string[] = [];
-    const slow = gate;
-    gate = (now, name) => (now === 'delete' && removed.push(name), slow(now, name));
+    data.set(LEGACY, 'old-refresh');
     late.release();
     await pass(0);
-    // A read that was given up on removes nothing at all, not even for a moment.
-    if (op === 'get') expect(removed).toEqual([]);
     expect(held).toEqual(Y);
     expect(await afterRestart('ios')).toEqual(Y);
-  });
-
-  it('a step given up between its save and its undo is put right', async () => {
-    await start('ios');
-    let latest = true;
-    const asked = caught(
-      signIn(Y, () => {
-        if (data.get(SESSION) === Y.sessionToken && latest) {
-          latest = false;
-          hold('get', SESSION);
-        }
-        return latest;
-      }),
-    );
-    await settle();
-    expect(data.get(SESSION)).toBe(Y.sessionToken);
-    void pass(LIMIT);
-    await vi.advanceTimersByTimeAsync(LIMIT - 1);
-    gate = () => {};
-    await pass(1);
-    expect(await asked).toBe('StorageUnavailableError');
-    expect(data.has(SESSION)).toBe(false);
-  });
-
-  it('putting right that is late too is followed by another, three in a row at most', async () => {
-    await start('ios');
-    let writes = 0;
-    // Every write takes longer than a step may.
-    gate = (op, key) => {
-      if (op === 'get' || (key !== NAME && key !== SESSION)) return undefined;
-      writes += key === SESSION ? 1 : 0;
-      return new Promise((resolve) => setTimeout(resolve, LIMIT + 1));
-    };
-    void caught(signIn(X));
-    await pass(LIMIT * 20);
-    // The save, then no more than three clears of what it left.
-    expect(writes).toBeGreaterThan(1);
-    expect(writes).toBeLessThanOrEqual(4);
-  });
-
-  it("a guest's credentials saved late do not replace the ones saved since", async () => {
-    await start('ios');
-    const g1 = { email: 'g1@example.com', password: 'p' };
-    const g2 = { email: 'g2@example.com', password: 'p' };
-    const late = hold('set', GUEST);
-    void caught(storage.saveGuest(g1));
-    await pass(LIMIT);
-    late.ignoreNew();
-    await storage.saveGuest(g2);
-    late.release();
-    await pass(0);
-    expect(await store.loadGuestCredentials()).toEqual(g2);
   });
 });
 

@@ -496,7 +496,14 @@ describe('the limits', () => {
     expect(ended()).toEqual(['session-first']);
     late.go();
     await settle();
-    expectSignedInAs(null);
+    // It lands in storage and nothing repairs that. Its session is ended at
+    // apps/auth, and this run of the app never takes it up.
+    expect(phone.data.get(SESSION)).toBe('session-first');
+    let used: boolean | undefined;
+    await act(async () => void (used = await auth.readStoredSession()));
+    expect(used).toBe(false);
+    expect(auth.session).toBeNull();
+    expect(accessTokenNow()).toBeNull();
     await pass(PROVIDER_LIMIT_MS);
     expect(end).toHaveBeenCalledTimes(1);
   });

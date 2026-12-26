@@ -232,11 +232,11 @@ storage keeps the session saved last, and a tab that holds another one goes on
 with it, by design, until it is reloaded. `session-storage.ts` is the
 only file that reads or writes the stored session. It does so one step at a time,
 gives a step up after 15 seconds, and looks first at whose session is stored: only
-a person's own sign-in replaces somebody else's. A write that lands after its step
-was given up is put right by a later step. Two cases are not covered: the app is
-closed before that step, and opens with what the write left; or, on a phone, one
-entry of a write never settles while another lands late, and a restart may then
-open signed out. The tabs of a browser share a
+a person's own sign-in replaces somebody else's. A step
+that was given up begins no further write. One that a phone had begun may still
+land late, and nothing repairs storage then: a restart opens signed out, or as the
+sign-in that was given up, whose session is ended at `apps/auth`, and never as
+the account before. The tabs of a browser share a
 lock for that, and a session ended in one tab signs out the others that hold it
 (`session-notice.ts`). A log-out waits for neither the server nor the storage.
 Never make a request inside a step of that queue.

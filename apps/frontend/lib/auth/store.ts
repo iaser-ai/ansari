@@ -157,7 +157,7 @@ export interface WriteOptions {
   /**
    * False once the step this belongs to has been given up on: no write is begun
    * after that. A phone writes in two rounds, and is asked again before the
-   * second. What is left then is put right (`session-storage.ts`).
+   * second, so what is left is no whole session.
    */
   wanted?: () => boolean;
 }
@@ -208,11 +208,7 @@ function parseName(raw: string | null): NameEntry | null {
  * sessions are none. When only the JWT is not the record's, the session is
  * given without one, so an interrupted save of a refresh signs nobody out.
  */
-export async function loadSession(
-  // A clear is a write, and this one follows a wait: whoever reads inside a step
-  // decides whether it may still be made.
-  upgrade: (clear: (options?: WriteOptions) => Promise<WriteResult>) => Promise<unknown> = (clear) => clear(),
-): Promise<StoredSession | null> {
+export async function loadSession(options?: Pick<WriteOptions, 'wanted'>): Promise<StoredSession | null> {
   const entries = await readEntries();
   lastRead = entries;
   const { session: sessionToken, jwt } = entries;
@@ -221,7 +217,7 @@ export async function loadSession(
     // token is still a live credential, and this path never reaches a sign-out,
     // so the old pair is deleted now. The one thing a read removes.
     const legacy = isWeb ? onWeb((web) => web.getItem(LEGACY_REFRESH_KEY)) : await getItem(LEGACY_REFRESH_KEY);
-    if (legacy) await upgrade((options) => clearSession({ ...options, ifUnchanged: true }));
+    if (legacy) await clearSession({ ...options, ifUnchanged: true });
     return null;
   }
   // Every version has always written the name with the tokens.
@@ -291,6 +287,7 @@ export async function saveSession(session: StoredSession, options?: WriteOptions
  * first, so what is left of an interrupted clear is no session.
  */
 export async function clearSession(options?: WriteOptions): Promise<WriteResult> {
+  if (options?.wanted?.() === false) return;
   if (isWeb) {
     return onWeb((storage) => {
       if (changedSinceRead(storage, options)) return 'changed';
