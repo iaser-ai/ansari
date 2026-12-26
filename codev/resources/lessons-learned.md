@@ -432,6 +432,19 @@ See `codev/reviews/484-ask-for-agreement-to-the-terms.md` for the full context.
 - **[From 484] Try each phone once with animations off.** On Android, `entering` with `ReduceMotion.System` never landed, and new messages and the menu button stayed invisible though laid out. Give no entrance instead (`hooks/useEntrance.ts`). Applies when a view has an entrance; not when it is only animated after it is drawn. (went wrong)
 - **[From 484] React hears no focus event during its own commit.** Focus given back from a layout effect's cleanup reached the element and not its `onFocus`, so the field had the caret without its outline. Give it back in a microtask. Applies in an effect's cleanup or a store notice raised by one; not in an event handler or a passive effect. (went wrong)
 
+## The sign-in started last wins — frontend (issue #535)
+
+See `codev/reviews/535-apps-frontend-the-sign-in-star.md` for the full context.
+
+- **[From 535] Compare exact tokens in a race test, not only that storage and screen agree.** Both can agree on the wrong session, and two sign-ins to one account differ only by token. Read again after a simulated restart. Applies when several sessions can win; not when there is only one. (went right: on the old code 81 of the first 99 cases failed)
+- **[From 535] Take each guard out in turn, and look hard at the ones no test misses.** Several had no failing test; one test let the digest answer before the new sign-in landed, so it never reached the race it was named after. A guard that still survives is either doubled elsewhere, which is worth writing down, or not needed. Applies to code made of guards; not to straight-line code. (went wrong, found this way)
+- **[From 535] A digest is worked out on another thread, and a simulated clock does not wait for it.** Tests that never mention hashing then fail now and then on a busy machine. Slow the digest on purpose to see which depend on it, and give the suite one that answers at once. Applies when code under fake timers awaits Web Crypto; not under a real clock. (went wrong)
+- **[From 535] Node has a real `navigator.locks`, and it outlives a simulated restart.** A lock held by the "old" app blocks the "new" one. Put a double in its place for each case, or stub `navigator` for a phone. Applies when a test reloads modules to mean a restart or a second tab; not when each case is a process of its own. (went wrong)
+- **[From 535] vitest keeps what a `vi.mock` factory returned across `resetModules`.** Two "tabs" then share one double. Use `vi.doMock` at each load. Applies when one test loads a module twice; not for a double both copies may share. (went wrong)
+- **[From 535] Run the browser trial on the old build too.** The script that passed on the new one failed 14 checks on the old, which shows that it can fail. It also showed that a stopped server refuses at once and did not reproduce the slow log-out; only a held answer did. Applies when a trial is evidence for a fix; not for a new screen with no earlier behaviour. (went right)
+- **[From 535] Do not edit the tree that a check is reading.** A long check failed on half of the next phase. Leave the tree at the commit and write in a second checkout. Applies when checks take minutes; not to a check of one file. (went wrong)
+- **[From 535] Weigh a rare failure before handling it, and again at each review round.** A repair for storage that stalls over 15 seconds grew through four rounds, each closing a gap the last one had opened, and was then taken out; a check that already existed gave a safe answer without it. Ask what happens with no handling at all, and whether that is safe. Applies when a finding needs a failure nobody has seen on a device; not to one that shows another person's data. (went wrong)
+
 ## Conversation links and the share sheet — frontend (issue #319)
 
 See `codev/reviews/319-create-and-share-a-read-only-c.md` for the full context.

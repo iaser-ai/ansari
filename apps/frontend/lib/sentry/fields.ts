@@ -42,8 +42,8 @@ const NAMES: ReadonlySet<string> = new Set([
   'TimeoutError', 'TransactionInactiveError', 'TypeMismatchError', 'URLMismatchError', 'UnknownError', 'VersionError',
   'WrongDocumentError', 'OverconstrainedError', 'IdentityCredentialError', 'CompileError', 'LinkError', 'RuntimeError',
   // This app and its API client.
-  'AccountDeleteNotSentError', 'AccountSessionEndedError', 'ApiError', 'AuthError', 'ChatStreamError', 'ResponseParseError',
-  'ShareNotFoundError', 'StorageUnavailableError',
+  'AccountDeleteNotSentError', 'AccountSessionEndedError', 'AnotherHolderError', 'ApiError', 'AuthError',
+  'ChatStreamError', 'ResponseParseError', 'ShareNotFoundError', 'StorageUnavailableError',
   // The libraries in the bundle.
   'AsyncRequireError', 'CancelledError', 'ClipboardUnavailableException', 'CodedError', 'CopyFailureException', 'NoPermissionException',
   'PasteFailureException', 'TranslationParserError', 'UnavailabilityError', 'ValidationError', 'ZodError',

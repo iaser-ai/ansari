@@ -22,11 +22,6 @@ export function setAccessTokenGetter(getter: TokenGetter | null): void {
   _tokenGetter = getter;
 }
 
-export async function getAccessToken(): Promise<string | null> {
-  if (!_tokenGetter) return null;
-  return _tokenGetter();
-}
-
 /** The token a request sent now would carry, or null with nobody signed in. */
 export function accessTokenNow(): string | null {
   const token = _tokenGetter?.();
@@ -45,4 +40,39 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
 export async function handleUnauthorized(): Promise<string | null> {
   if (!_unauthorizedHandler) return null;
   return _unauthorizedHandler();
+}
+
+/**
+ * `leaving`: a person logs out, told before anything else is done about it.
+ * `changed`: another session is held now, or none. A refresh is neither.
+ */
+export type SignedInChange = 'leaving' | 'changed';
+
+const signedInListeners = new Set<(change: SignedInChange) => void>();
+
+/**
+ * Told, in the same turn, when who is signed in is changing (#535). So a screen's
+ * flow follows the session, and the session layer knows no screen.
+ *
+ * A listener may be called inside a step of the stored session, which holds the
+ * lock between tabs (`session-storage.ts`): it must be synchronous and cheap, and
+ * never wait for anything.
+ */
+export function onSignedInChange(listener: (change: SignedInChange) => void): () => void {
+  signedInListeners.add(listener);
+  return () => {
+    signedInListeners.delete(listener);
+  };
+}
+
+/** For the AuthProvider alone. */
+export function tellSignedInChange(change: SignedInChange): void {
+  for (const listener of signedInListeners) {
+    try {
+      listener(change);
+    } catch (error) {
+      // A screen that fails must not hold back a log-out, nor the other listeners.
+      console.warn('auth-bridge: a listener failed', error instanceof Error ? error.name : 'unknown');
+    }
+  }
 }

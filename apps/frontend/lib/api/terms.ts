@@ -2,6 +2,7 @@ import { TERMS } from '@/constants/legal';
 import { apiFetch } from '@/lib/api/http';
 import { termsAcceptanceSchema, type WireTermsAcceptance } from '@/lib/api/wire-schemas';
 import { clientId } from '@/lib/auth/client-id';
+import type { Holder } from '@/lib/auth/jwt-sub';
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
 
 /**
@@ -10,6 +11,8 @@ import { ApiError } from '@/vendor/api-client-react/custom-fetch';
  *
  * Both take the caller's signal and give up after ten seconds, and so does one
  * "I agree" as a whole. The transport has no limit of its own.
+ *
+ * `holder` is whose agreement it is: neither is sent as anybody else (#535).
  */
 
 const PATH = '/api/v2/terms/acceptance';
@@ -57,9 +60,9 @@ function limited<T>(outer: AbortSignal, work: (signal: AbortSignal) => Promise<T
 }
 
 /** Which version is current, and whether this account has agreed to it. */
-export function fetchTermsStatus(signal: AbortSignal): Promise<WireTermsAcceptance> {
+export function fetchTermsStatus(signal: AbortSignal, holder?: Holder): Promise<WireTermsAcceptance> {
   return limited(signal, async (inner) =>
-    termsAcceptanceSchema.parse(await apiFetch<unknown>(PATH, { signal: inner })),
+    termsAcceptanceSchema.parse(await apiFetch<unknown>(PATH, { signal: inner, holder })),
   );
 }
 
@@ -69,7 +72,11 @@ export function fetchTermsStatus(signal: AbortSignal): Promise<WireTermsAcceptan
  * the only `apps/api` request that names the client; on the others the header
  * would change the attribution stored with threads and messages.
  */
-export function acceptTerms(version: string, signal: AbortSignal): Promise<WireTermsAcceptance> {
+export function acceptTerms(
+  version: string,
+  signal: AbortSignal,
+  holder?: Holder,
+): Promise<WireTermsAcceptance> {
   return limited(signal, async (inner) =>
     termsAcceptanceSchema.parse(
       await apiFetch<unknown>(PATH, {
@@ -77,6 +84,7 @@ export function acceptTerms(version: string, signal: AbortSignal): Promise<WireT
         headers: { 'X-Ansari-Client': clientId() },
         body: JSON.stringify({ version }),
         signal: inner,
+        holder,
       }),
     ),
   );
@@ -92,9 +100,9 @@ export const owesAgreement = (status: WireTermsAcceptance): boolean =>
  * server's own answer, when it gave one. Over in ten seconds, both requests
  * together. Never rejects.
  */
-export async function recordAgreement(signal: AbortSignal): Promise<Recorded> {
+export async function recordAgreement(signal: AbortSignal, holder?: Holder): Promise<Recorded> {
   try {
-    return await limited(signal, tryToRecord);
+    return await limited(signal, (inner) => tryToRecord(inner, holder));
   } catch {
     return { settled: false };
   }
@@ -105,16 +113,16 @@ interface Recorded {
   status?: WireTermsAcceptance;
 }
 
-async function tryToRecord(signal: AbortSignal): Promise<Recorded> {
+async function tryToRecord(signal: AbortSignal, holder?: Holder): Promise<Recorded> {
   try {
-    const status = await acceptTerms(TERMS.effectiveDate, signal);
+    const status = await acceptTerms(TERMS.effectiveDate, signal, holder);
     return status.accepted ? { settled: true, status } : { settled: false };
   } catch (error) {
     if (signal.aborted || !(error instanceof ApiError && error.status === 409)) return { settled: false };
   }
   // The terms changed on the server: does this build carry the new ones?
   try {
-    const status = await fetchTermsStatus(signal);
+    const status = await fetchTermsStatus(signal, holder);
     return { settled: !owesAgreement(status), status };
   } catch {
     return { settled: false };

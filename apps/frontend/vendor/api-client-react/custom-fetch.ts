@@ -1,5 +1,10 @@
 export type CustomFetchOptions = RequestInit & {
   responseType?: "json" | "text" | "blob" | "auto";
+  /**
+   * The bearer token of a request to the base URL, in place of the one the
+   * getter answers. Given as null, the request carries none.
+   */
+  token?: string | null;
 };
 
 export type ErrorType<T = unknown> = ApiError<T>;
@@ -327,7 +332,7 @@ export async function customFetch<T = unknown>(
 ): Promise<T> {
   const isBaseUrlRequest = resolveUrl(input).startsWith("/");
   input = applyBaseUrl(input);
-  const { responseType = "auto", headers: headersInit, ...init } = options;
+  const { responseType = "auto", headers: headersInit, token: given, ...init } = options;
 
   const method = resolveMethod(input, init.method);
 
@@ -349,10 +354,11 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
-  // Attach bearer token when an auth getter is configured, the request goes
-  // to the base URL, and no Authorization header has been explicitly provided.
-  if (_authTokenGetter && isBaseUrlRequest && !headers.has("authorization")) {
-    const token = await _authTokenGetter();
+  // Attach a bearer token, the caller's or else the configured getter's, when
+  // the request goes to the base URL and no Authorization header has been
+  // explicitly provided.
+  if (isBaseUrlRequest && !headers.has("authorization")) {
+    const token = given === undefined ? await _authTokenGetter?.() : given;
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
     }

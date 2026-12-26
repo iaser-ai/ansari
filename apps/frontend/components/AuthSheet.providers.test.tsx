@@ -104,6 +104,7 @@ function FakeGisButton(props: GisProps) {
 }
 
 import { AuthError } from '@/lib/auth/api';
+import { StorageUnavailableError } from '@/lib/auth/errors';
 import { AuthSheet } from '@/components/AuthSheet';
 import { WEB_BUTTON_HEIGHT, WEB_BUTTONS_MAX_WIDTH, WEB_LABEL_SIZE } from '@/lib/auth/providers/web-button';
 import { WAIT_LIMIT_MS } from '@/lib/auth/providers/window-return';
@@ -355,6 +356,15 @@ describe('Apple (promise-shaped)', () => {
     fireEvent.click(screen.getByTestId('auth-apple'));
     await waitFor(() => expect(note()).toBe(copy));
     expect(mode).toBe('login');
+    expect(isDisabled(screen.getByTestId('auth-submit'))).toBe(false);
+  });
+
+  it('storage that cannot be used says so, and not that Ansari could not be reached (#535)', async () => {
+    apple.startAppleSignIn.mockResolvedValueOnce(TOKEN);
+    auth.submitProviderToken.mockRejectedValueOnce(new StorageUnavailableError());
+    raise();
+    fireEvent.click(screen.getByTestId('auth-apple'));
+    await waitFor(() => expect(note()).toBe('Local storage is unavailable; the session cannot be saved.'));
     expect(isDisabled(screen.getByTestId('auth-submit'))).toBe(false);
   });
 

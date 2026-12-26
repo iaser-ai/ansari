@@ -19,7 +19,9 @@ import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
 
-type Step = 'start' | 'confirm' | 'apple-choice' | 'deleted' | 'ended';
+type Step = 'start' | 'confirm' | 'apple-choice';
+/** How a deletion is over, whoever is signed in then. */
+type Ending = 'deleted' | 'ended';
 
 /**
  * How long the confirm button waits for the `apple_linked` read. Nothing
@@ -83,15 +85,95 @@ export const APPLE_CHOICE_COPY: Record<ChoiceReason, { readonly retry: string; r
  * sign-in prompt.
  */
 export default function DeleteAccountScreen() {
+  const t = useT();
+  const { status, session, isGuest } = useAuth();
+  const [over, setOver] = useState<{ how: Ending; sessionToken: string } | null>(null);
+
+  const hasRealAccount = status === 'signedIn' && !isGuest && session !== null;
+  // What one account's deletion ended in is not shown to another (#535). Set while
+  // rendering, which React allows for this: from an effect it would show for a moment.
+  if (over && hasRealAccount && session.sessionToken !== over.sessionToken) setOver(null);
+
+  // Who was held last. A deletion may end after somebody else has come and gone:
+  // that is not said to whoever is at the page then.
+  const lastHeld = useRef<string | null>(null);
+  useEffect(() => {
+    if (session) lastHeld.current = session.sessionToken;
+  }, [session]);
+
+  const accountName =
+    [session?.firstName, session?.lastName]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(' ') || t('account:yourAccount');
+
+  if (over?.how === 'deleted') {
+    return (
+      <AuthPage
+        documentTitle={t('account:deletedPageTitle')}
+        title={t('account:deletedTitle')}
+        subtitle={t('account:deletedBody')}
+      >
+        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-done" />
+      </AuthPage>
+    );
+  }
+
+  if (over?.how === 'ended') {
+    return (
+      <AuthPage
+        documentTitle={t('account:endedPageTitle')}
+        title={t('account:endedTitle')}
+        subtitle={t('account:endedBody')}
+      >
+        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-ended" />
+      </AuthPage>
+    );
+  }
+
+  if (!hasRealAccount) {
+    return (
+      <AuthPage
+        documentTitle={t('account:deletePageTitle')}
+        title={t('account:deleteTitle')}
+        subtitle={t('account:signInToDelete')}
+      >
+        <Button label={t('logIn')} onPress={() => openAuthSheet('login')} testID="delete-sign-in" />
+      </AuthPage>
+    );
+  }
+
+  return (
+    <AuthPage
+      documentTitle={t('account:deletePageTitle')}
+      title={t('account:deleteTitle')}
+      subtitle={t('account:signedInAs', { name: isolateText(accountName) })}
+    >
+      <Confirmation
+        // Another account starts at the first step, with nothing of the last one's.
+        key={session.sessionToken}
+        sessionToken={session.sessionToken}
+        onOver={(how) => {
+          if (lastHeld.current === session.sessionToken) setOver({ how, sessionToken: session.sessionToken });
+        }}
+      />
+    </AuthPage>
+  );
+}
+
+/**
+ * The steps for one account: the session that was held when it was confirmed is
+ * the one everything here is asked for, to the end (#535). With another held by
+ * then this is gone, and so is what its run still comes to.
+ */
+function Confirmation({ sessionToken, onOver }: { sessionToken: string; onOver: (how: Ending) => void }) {
   const colors = useColors();
   const t = useT();
-  const { status, session, isGuest, deleteAccount, freshAccountToken, checkSession } = useAuth();
+  const { deleteAccount, freshAccountToken, checkSession } = useAuth();
   const [step, setStep] = useState<Step>('start');
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [choice, setChoice] = useState<{ reason: ChoiceReason; canRetry: boolean } | null>(null);
-
-  const hasRealAccount = status === 'signedIn' && !isGuest && session !== null;
 
   // Disconnecting from Apple (S10): whether this account has an Apple
   // identity, read once when the page opens for a real account, on a
@@ -106,15 +188,14 @@ export default function DeleteAccountScreen() {
   const [checkingApple, setCheckingApple] = useState(false);
   // Apple was disconnected; a retry after a failed delete needs no new code.
   const revoked = useRef(false);
-  const sessionToken = session?.sessionToken;
   useEffect(() => {
     appleLinked.current = null;
     revoked.current = false;
-    if (!hasRealAccount || !appleOffered) return;
+    if (!appleOffered) return;
     let live = true;
     setCheckingApple(true);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const lookup = freshAccountToken()
+    const lookup = freshAccountToken(sessionToken)
       .then((jwt) => authApi.appleLinked(jwt))
       .catch((): AppleLinked => 'unknown');
     const bounded = Promise.race([
@@ -151,12 +232,7 @@ export default function DeleteAccountScreen() {
       if (timer !== undefined) clearTimeout(timer);
       setCheckingApple(false);
     };
-  }, [hasRealAccount, appleOffered, sessionToken, freshAccountToken]);
-  const accountName =
-    [session?.firstName, session?.lastName]
-      .map((part) => part?.trim())
-      .filter(Boolean)
-      .join(' ') || t('account:yourAccount');
+  }, [appleOffered, sessionToken, freshAccountToken]);
 
   const remove = async ({ skipApple = false }: { skipApple?: boolean } = {}) => {
     if (deleting) return;
@@ -168,10 +244,10 @@ export default function DeleteAccountScreen() {
           appleLinked: (await appleLinked.current) ?? 'not-linked',
           client: appleOffered ? APPLE_REVOKE_CLIENT : null,
           requestCode: () => requestAppleCode(ids),
-          freshJwt: freshAccountToken,
+          freshJwt: () => freshAccountToken(sessionToken),
           revoke: (jwt, code, client) => authApi.revokeApple(jwt, code, client),
-          deleteAccount,
-          checkSession,
+          deleteAccount: () => deleteAccount(sessionToken),
+          checkSession: () => checkSession(sessionToken),
           onRevoked: () => {
             revoked.current = true;
           },
@@ -179,7 +255,7 @@ export default function DeleteAccountScreen() {
         { skipApple: skipApple || revoked.current },
       );
       if (result.kind === 'deleted') {
-        setStep('deleted');
+        onOver('deleted');
       } else if (result.kind === 'choose') {
         setChoice({ reason: result.reason, canRetry: result.canRetry });
         setStep('apple-choice');
@@ -187,7 +263,7 @@ export default function DeleteAccountScreen() {
       // A cancel of Apple's sheet: nothing happened, and the page stays.
     } catch (e) {
       if (e instanceof AccountSessionEndedError) {
-        setStep('ended');
+        onOver('ended');
       } else if (e instanceof AccountDeleteNotSentError) {
         // Nothing was sent: the account is certainly still there.
         setError(t(e.copy.key));
@@ -201,48 +277,8 @@ export default function DeleteAccountScreen() {
     }
   };
 
-  if (step === 'deleted') {
-    return (
-      <AuthPage
-        documentTitle={t('account:deletedPageTitle')}
-        title={t('account:deletedTitle')}
-        subtitle={t('account:deletedBody')}
-      >
-        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-done" />
-      </AuthPage>
-    );
-  }
-
-  if (step === 'ended') {
-    return (
-      <AuthPage
-        documentTitle={t('account:endedPageTitle')}
-        title={t('account:endedTitle')}
-        subtitle={t('account:endedBody')}
-      >
-        <Button label={t('account:backToAnsari')} onPress={() => router.replace('/')} testID="delete-ended" />
-      </AuthPage>
-    );
-  }
-
-  if (!hasRealAccount) {
-    return (
-      <AuthPage
-        documentTitle={t('account:deletePageTitle')}
-        title={t('account:deleteTitle')}
-        subtitle={t('account:signInToDelete')}
-      >
-        <Button label={t('logIn')} onPress={() => openAuthSheet('login')} testID="delete-sign-in" />
-      </AuthPage>
-    );
-  }
-
   return (
-    <AuthPage
-      documentTitle={t('account:deletePageTitle')}
-      title={t('account:deleteTitle')}
-      subtitle={t('account:signedInAs', { name: isolateText(accountName) })}
-    >
+    <>
       <Text style={[styles.note, { color: colors.foreground }]} testID="delete-what">
         {t('account:whatIsDeleted')}
       </Text>
@@ -313,7 +349,7 @@ export default function DeleteAccountScreen() {
           </PressableScale>
         </>
       )}
-    </AuthPage>
+    </>
   );
 }
 
