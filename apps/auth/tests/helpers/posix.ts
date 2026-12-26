@@ -46,7 +46,9 @@ function isWslBash(path: string): boolean {
  * The bash the cutover tests spawn. On POSIX, plain `bash`. On Windows, the
  * first of: `ANSARI_TEST_BASH`, `.codev/config.json`'s `windows.gitBashPath`,
  * Git for Windows' default install path. Throws rather than falling back to a
- * bare `bash`, which on a stock machine is WSL and fails confusingly.
+ * bare `bash`, which on a stock machine is WSL and fails confusingly. An
+ * `ANSARI_TEST_BASH` that does not exist also throws: it is an explicit choice,
+ * so moving on to the next candidate would hide a mistyped path.
  */
 export function bashPath(): string {
   if (!isWindows) return 'bash';
@@ -65,6 +67,12 @@ export function bashPath(): string {
       );
     }
     if (existsSync(candidate)) return candidate;
+    if (candidate === process.env.ANSARI_TEST_BASH) {
+      throw new Error(
+        `apps/auth tests: ANSARI_TEST_BASH is set to ${candidate}, which does not exist. ` +
+          `Correct it, or unset it to use Git for Windows' default (${GIT_BASH_DEFAULT}).`
+      );
+    }
   }
   throw new Error(
     'apps/auth tests: no usable bash found. Install Git for Windows (which provides ' +

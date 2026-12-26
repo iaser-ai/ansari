@@ -164,8 +164,8 @@ The single place that knows about platforms. Exports:
 
   **Never falls back to bare `bash` on `PATH`.** On a stock Windows machine that resolves to
   `WindowsApps\bash.exe`, which is WSL and cannot see `C:\` paths at all — the failure it produces
-  is baffling rather than informative. If a resolved bash is WSL (path under `WindowsApps`, or
-  `uname -r` contains `microsoft`), throw with the same message. So the config file is a
+  is baffling rather than informative. If a resolved bash is WSL (path under `WindowsApps` or
+  `System32`; as built, the path is the only check and `uname -r` is not run), throw with the same message. So the config file is a
   convenience, never a requirement, and the only hard failure is "no usable bash exists".
 - `toPosixPath(p)` — `p.split(path.sep).join('/')` on win32, identity elsewhere. Used for
   paths handed to bash, and for the `turbo.json` comparison.

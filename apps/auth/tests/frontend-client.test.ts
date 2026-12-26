@@ -16,7 +16,7 @@
 // Each request carries a fresh X-Real-IP, as Railway's edge sets one.
 import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -34,6 +34,7 @@ import {
 } from '../../frontend/lib/auth/api';
 import { CLIENT_IDS } from '../../frontend/lib/auth/client-id-values';
 import { generateGuestCredentials } from '../../frontend/lib/auth/guest';
+import { toPosixPath } from './helpers/posix';
 import { BASE, freshIp, startService, type Service } from './helpers/service';
 import {
   clearSocialEnv,
@@ -562,7 +563,7 @@ describe('the cache sees every client file this suite runs', () => {
       // a file from the graph: refuse it.
       expect(source, relative(root, file)).not.toMatch(/from\s+['"]@\//);
     }
-    return [...found].map((file) => relative(root, file).split(sep).join('/'));
+    return [...found].map((file) => toPosixPath(relative(root, file)));
   }
 
   it('the import graph is covered by apps/auth/turbo.json test inputs', () => {

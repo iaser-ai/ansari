@@ -1,6 +1,6 @@
 Consultation unavailable — no review was performed, and no verdict is claimed.
 
-Model: claude (claude-opus-5, binary C:\Users\ashra\.npm-global\claude.CMD 2.1.332)
+Model: claude (claude-opus-5, binary ~\.npm-global\claude.CMD 2.1.332)
 Failure: claude reports no login (authMethod: none). ANTHROPIC_AUTH_TOKEN is set in the
 shell but consult ignores it unless `consult.claudeAuth` is "api-key".
 Command: consult -m claude --protocol pir --type pr --issue 517 --project-id 517 --output <this file>

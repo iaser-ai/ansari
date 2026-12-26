@@ -15,6 +15,12 @@
     // header shapes in docs/cutover/edge-header-shapes.json; client-ip.test.ts
     // also reads rehearsal.md's verdict line (provisional shapes cannot ship).
     "test": {
+      // ANSARI_TEST_BASH (tests/helpers/posix.ts) names the Git Bash the cutover
+      // suite spawns on Windows. Under strict env mode an undeclared variable
+      // never reaches the task, so the override would be ignored under
+      // `pnpm test`. It is a pass-through, not `env`: which bash runs the
+      // scripts must not be part of the cache key.
+      "passThroughEnv": ["ANSARI_TEST_BASH"],
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env.ci",

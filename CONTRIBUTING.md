@@ -174,7 +174,7 @@ which cannot see `C:\` paths at all. The bash is resolved from `ANSARI_TEST_BASH
 `windows.gitBashPath` in `.codev/config.json`, then Git for Windows' default install path
 (`C:\Program Files\Git\bin\bash.exe`) — so a fresh clone with Git for Windows installed needs
 no setup, and the config file is only for unusual installs. A bash that is WSL is refused with
-a message naming the fix.
+a message naming the fix, and so is an `ANSARI_TEST_BASH` that names a file that does not exist.
 
 Seven cases in `tests/cutover/copy.test.ts` are skipped on Windows: they need a real terminal
 (`script`), which Git for Windows does not ship, and `winpty` cannot give a Node child a pty.
