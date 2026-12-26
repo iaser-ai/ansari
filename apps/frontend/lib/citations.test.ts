@@ -21,6 +21,42 @@ describe('stripUnbackedCitations', () => {
     expect(stripUnbackedCitations(content)).toBe(PROSE);
   });
 
+  // Issue #160: the model does not always title its list "Citations".
+  it.each(
+    ['References', 'Sources'].flatMap((word) => [
+      `${word}:`,
+      `**${word}:**`,
+      `**${word}**:`,
+      `__${word}:__`,
+      `## ${word}`,
+      word,
+      `${word.toUpperCase()}:`,
+    ]),
+  )('cuts a trailing "%s" heading and everything after it', (heading) => {
+    const content = `${PROSE} [1]\n\n${heading}\n[1] Qur'an 20:14\n[2] Bukhari 528\n`;
+    expect(stripUnbackedCitations(content)).toBe(PROSE);
+  });
+
+  it.each([
+    ['Citations', 'Citations'],
+    ['Sources', 'Citations'],
+    ['Citations', 'References'],
+  ])('keeps real content under an earlier "%s" heading, cutting at the last (%s)', (first, last) => {
+    const body = `${PROSE}\n\n## ${first}\nThe jurists cite the Qur'an first.\n\n## Practice\nPray on time.`;
+    expect(stripUnbackedCitations(`${body}\n\n**${last}:**\n1. Qur'an 20:14\n`)).toBe(body);
+  });
+
+  it.each([
+    'The jurists rank their sources: the Qur\'an, then the Sunnah.',
+    'Sources: the Qur\'an and the Sunnah.',
+    '## Sources of Islamic law\nThe Qur\'an, then the Sunnah.',
+    '**References to prayer**\nThere are many.',
+    'Two kinds exist.\n- Sources\n- Rulings',
+    '## Resources\nRead widely.',
+  ])('keeps a near-miss of a source-list heading: %j', (content) => {
+    expect(stripUnbackedCitations(content)).toBe(content);
+  });
+
   it('keeps prose that merely mentions citations mid-sentence', () => {
     const content = 'The scholars list citations: the Qur\'an and the Sunnah.';
     expect(stripUnbackedCitations(content)).toBe(content);
@@ -83,6 +119,16 @@ describe('stripStreamingCitations', () => {
       );
     },
   );
+
+  it.each(['References', 'Sources'])('never flashes a half-written "%s" heading', (word) => {
+    const answer = ANSWER.replace('Citations', word);
+    for (const frame of frames(answer, 1)) {
+      expect(frame).not.toMatch(/\n[*_# ]*[rs]\w*:?\**$/i);
+    }
+    expect(frames(answer, 1).at(-1)).toBe(stripUnbackedCitations(answer));
+    expect(stripStreamingCitations('595g\n\nReferring to')).toBe('595g\n\nReferring to');
+    expect(stripStreamingCitations('595g\n\n## Sources of')).toBe('595g\n\n## Sources of');
+  });
 
   it('holds back an unfinished tail, and shows it once it proves to be prose', () => {
     expect(stripStreamingCitations('above the nisab [1')).toBe(

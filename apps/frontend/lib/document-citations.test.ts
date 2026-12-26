@@ -296,6 +296,41 @@ describe('resolving the model\'s inline markers', () => {
     expect(content).not.toMatch(/citations/i);
   });
 
+  // Issue #160: the same headings as an answer without documents.
+  it.each(['References:', '**Sources:**', '## Sources', 'REFERENCES'])(
+    'resolves markers from a "%s" list and removes it',
+    (heading) => {
+      const { content, citations } = resolveCitations(
+        `Remember [1]. Succeed [2].\n\n${heading}\n[1] Qur'an 23:1\n[2] Qur'an 20:14\n`,
+        [Q_20_14, Q_23_1],
+        'm',
+      );
+      expect(content).toBe('Remember [1]. Succeed [2].');
+      expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+    },
+  );
+
+  it.each(['Citations', 'Sources'])(
+    'reads the last list, keeping real content under an earlier "%s" heading',
+    (first) => {
+      const body = `Remember [1].\n\n## ${first}\n1. The Qur'an, as in 23:1, comes first.\n\nThen the Sunnah.`;
+      const { content, citations } = resolveCitations(
+        `${body}\n\n**Citations:**\n[1] Qur'an 20:14\n`,
+        [Q_23_1, Q_20_14],
+        'm',
+      );
+      expect(content).toBe(body);
+      expect(citations.map((c) => c.id)).toEqual(['m-doc-1', 'm-doc-0']);
+    },
+  );
+
+  it.each([
+    'Remember.\n\n## Sources of Islamic law\nThe Qur\'an, then the Sunnah.',
+    'The jurists rank their sources: the Qur\'an, then the Sunnah.',
+  ])('keeps a near-miss of a source-list heading: %j', (answer) => {
+    expect(resolveCitations(answer, [Q_20_14], 'm').content).toBe(answer);
+  });
+
   it('falls back when there is no Citations list: every marker removed, document order', () => {
     const { content, citations } = resolveCitations(
       'Remember [1]. Wash [2].',
