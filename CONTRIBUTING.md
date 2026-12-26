@@ -179,6 +179,10 @@ The refusal branch they share — "stdout redirected" — is covered by the non-
 same file, which run everywhere. The positive branch is exercised by the operator on the real
 machine at cutover time, which is the only place it matters.
 
+Two tests skip on Windows, because they run a shell line taken from a Linux image's
+Dockerfile (#548): `apps/mcp/test/container-release.test.ts` and the release case in
+`apps/frontend/tests/web-image.test.ts`. CI runs both on Linux.
+
 ## Pull requests
 
 - **Branch from `develop` and target `develop`** — not `main`. `main` is

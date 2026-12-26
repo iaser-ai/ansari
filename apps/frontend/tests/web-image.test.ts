@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -75,7 +77,9 @@ function problems(text: string): string[] {
   if (install < 0) found.push('no install in builder');
   if (refusal < 0 || refusal > install) found.push('no refusal before the install');
   if (at(builder, /^COPY --from=token-check\s/) < 0) found.push('the token check is unused, so it is skipped');
-  if (at(builder, /^ARG EXPO_PUBLIC_RELEASE$/) < install) found.push('the release is not below the install');
+  for (const name of ['EXPO_PUBLIC_RELEASE', 'RAILWAY_GIT_COMMIT_SHA']) {
+    if (at(builder, new RegExp(`^ARG ${name}$`)) < install) found.push(`${name} is not below the install`);
+  }
   const exported = at(builder, /run build:web --source-maps external$/);
   if (exported < 0 || at(builder, /web-source-maps\.mjs prepare /) < exported) found.push('maps not prepared');
 
@@ -98,6 +102,7 @@ describe('Dockerfile.web', () => {
         DSN,
         'EXPO_PUBLIC_ENVIRONMENT',
         'EXPO_PUBLIC_RELEASE',
+        'RAILWAY_GIT_COMMIT_SHA',
       ],
       maps: [DSN, TOKEN, 'SENTRY_ORG', 'SENTRY_PROJECT', 'SENTRY_URL'],
       '(served)': [],
@@ -118,7 +123,8 @@ describe('Dockerfile.web', () => {
     ['no refusal', /RUN if \[ -n .*\n/, '', 'no refusal before the install'],
     ['a refusal that is a comment', 'RUN if [', '# RUN if [', 'no refusal before the install'],
     ['an unused check stage', /COPY --from=token-check .*\n/, '', 'the token check is unused'],
-    ['the release above the install', 'WORKDIR /repo', 'WORKDIR /repo\nARG EXPO_PUBLIC_RELEASE', 'the release is not below'],
+    ['the release above the install', 'WORKDIR /repo', 'WORKDIR /repo\nARG EXPO_PUBLIC_RELEASE', 'EXPO_PUBLIC_RELEASE is not below'],
+    ['the commit above the install', 'WORKDIR /repo', 'WORKDIR /repo\nARG RAILWAY_GIT_COMMIT_SHA', 'RAILWAY_GIT_COMMIT_SHA is not below'],
     ['an export without maps', ' --source-maps external', '', 'maps not prepared'],
     ['files served from builder', 'COPY --from=maps', 'COPY --from=builder', 'served files not from maps'],
   ];
@@ -126,6 +132,28 @@ describe('Dockerfile.web', () => {
     const changed = dockerfile.replace(from, () => to);
     expect(changed).not.toBe(dockerfile);
     expect(problems(changed).join('\n')).toContain(expected);
+  });
+
+  /** Runs the image's own export line with a stand-in `pnpm` that prints the release it was given. */
+  function exportedRelease(args: Record<string, string>): string {
+    const line = stagesOf(dockerfile).find(({ name }) => name === 'builder')?.lines.find((one) => /run build:web /.test(one));
+    const bin = mkdtempSync(join(tmpdir(), 'web-image-'));
+    try {
+      writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nprintf "[%s]" "$EXPO_PUBLIC_RELEASE"\n');
+      chmodSync(join(bin, 'pnpm'), 0o755);
+      const env = { PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, ...args } as unknown as NodeJS.ProcessEnv;
+      return execFileSync('/bin/sh', ['-c', (line ?? '').replace(/^RUN /, '')], { encoding: 'utf8', env });
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  }
+
+  // The export line is the Linux image's own shell line, so there is nothing to run it with on Windows (CONTRIBUTING.md).
+  it.skipIf(process.platform === 'win32')("names the release after Railway's commit, unless one is set (#548)", () => {
+    expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0' })).toBe('[abcdef0]');
+    expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0', EXPO_PUBLIC_RELEASE: '' })).toBe('[abcdef0]');
+    expect(exportedRelease({ RAILWAY_GIT_COMMIT_SHA: 'abcdef0', EXPO_PUBLIC_RELEASE: '1234567' })).toBe('[1234567]');
+    expect(exportedRelease({})).toBe('[]');
   });
 
   it('the check reads ARG lines only: a comment naming a variable is not one', () => {

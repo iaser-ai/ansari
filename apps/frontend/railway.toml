@@ -29,8 +29,8 @@
 #   EXPO_PUBLIC_SENTRY_DSN   the DSN of the Sentry project ansari-app (public: it ships in the bundle)
 #   EXPO_PUBLIC_ENVIRONMENT  production              (staging: staging)
 #   SENTRY_AUTH_TOKEN        secret; uploads the source maps
-#   EXPO_PUBLIC_RELEASE      optional: a reference to the platform's commit variable,
-#                            for the release name
+#   EXPO_PUBLIC_RELEASE      leave unset: Dockerfile.web takes the commit Railway gives
+#                            the build, for the release name (#548). Set, it wins
 #   SENTRY_ORG, SENTRY_PROJECT, SENTRY_URL  self-hosters only; unset, the values in
 #                            scripts/web-source-maps.mjs
 
