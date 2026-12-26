@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -76,6 +75,7 @@ import { KeyboardAvoidingViewCompat } from '@/components/KeyboardAvoidingViewCom
 import { PressableScale } from '@/components/PressableScale';
 import { ShareSheet } from '@/components/ShareSheet';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
+import { Text } from '@/components/Text';
 import { GeneratingMark, ThinkingLine } from '@/components/ThinkingLine';
 import {
   getGetConversationQueryKey,
