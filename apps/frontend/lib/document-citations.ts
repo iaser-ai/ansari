@@ -270,7 +270,7 @@ function withoutNotes(fields: CitationFields): CitationFields {
 const ENTRY_START =
   /^[ \t]*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[(\d{1,4})\]|(\d{1,4})[.)])(?:\*\*|__)?[ \t]*(.*)$/;
 
-/** The model's "Citations:" section as `N → entry text` (continuation lines joined). */
+/** The model's source list as `N → entry text` (continuation lines joined). */
 function parseCitationEntries(section: string): Map<number, string> {
   const entries = new Map<number, string>();
   let current: number | null = null;
@@ -364,7 +364,7 @@ function numbered(
 /**
  * An answer's displayed text and citations, given its real documents.
  *
- * - Markers whose "Citations:" entry names exactly one document stay inline,
+ * - Markers whose source-list entry names exactly one document stay inline,
  *   renumbered 1..k by first appearance; the pills share those numbers.
  * - Unresolved markers are removed individually.
  * - Documents no marker cites follow as pills k+1..n, in document order.

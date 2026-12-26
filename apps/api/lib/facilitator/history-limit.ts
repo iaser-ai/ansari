@@ -102,9 +102,9 @@ export function assessHistory(messages: Message[]): HistoryAssessment {
  * after `done`; streamed only, the block would be replaced there by a retry prompt.
  *
  * The warning is the answer's FIRST paragraph, sent just ahead of its first text. It
- * cannot follow the answer: the web app cuts a "Citations" heading and everything
- * after it from what it shows (apps/frontend/lib/citations.ts), which would take a
- * trailing warning with it on every answer that cites a source. It is never the
+ * cannot follow the answer: the web app cuts the last "Citations", "References" or
+ * "Sources" heading and everything after it from what it shows
+ * (apps/frontend/lib/citations.ts), which would take a trailing warning with it on every answer that cites a source. It is never the
  * whole of an answer: an empty answer stays empty for the routes' own handling.
  */
 export async function* limitThreadTurn(

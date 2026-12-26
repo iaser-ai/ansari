@@ -9,8 +9,8 @@ import { answerDirection } from '@/lib/script';
  * The thread-history warning on the screen (issue #400).
  *
  * apps/api adds a notice to the answers of a long thread, as ordinary answer
- * text. This app cuts a "Citations" heading and everything after it from what
- * it shows, so a notice placed after the answer was removed from every answer
+ * text. This app cuts the last "Citations", "References" or "Sources" heading
+ * and everything after it from what it shows, so a notice placed after the answer was removed from every answer
  * that cited a source, live and on re-read. apps/api therefore sends it as the
  * answer's FIRST paragraph. These tests put that text through the functions the
  * chat screen and the mappers really use, and pin the old placement as lost, so

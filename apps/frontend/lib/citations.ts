@@ -6,10 +6,11 @@ import { holdPendingNote, stripTranslationNotes } from '@/lib/translation-notes'
  * When an answer has no source documents (no tool ran, the `/documents`
  * request failed, or an apps/api without spec 168), the model has still
  * written its own
- * `[1]` markers and, often, a trailing "Citations:" list. With no sources to
- * open, those read as raw scaffolding: brackets that go nowhere and a list
- * the answer's own footnotes (when there are any) would duplicate. So an
- * answer with no citations attached is shown without them.
+ * `[1]` markers and, often, a trailing list of sources ("Citations:",
+ * "References:" or "Sources:"). With no sources to open, those read as raw
+ * scaffolding: brackets that go nowhere and a list the answer's own footnotes
+ * (when there are any) would duplicate. So an answer with no citations
+ * attached is shown without them.
  *
  * Display only — the stored content is untouched. The caller decides when it
  * applies: an answer with no real documents (spec 168) and no sample. An
@@ -84,7 +85,7 @@ const LK_ID_LOOSE = new RegExp(
  * Citation metadata the model wrote into the answer itself.
  *
  * The model is meant to cite with `[N]` and put each source's id in the
- * trailing "Citations:" list, which is cut before display. Sometimes it also
+ * trailing source list, which is cut before display. Sometimes it also
  * writes the id into the prose — `"…" (LK id 1_77_43_5861) [1]` — where it is
  * an internal key, meaningless to a reader (issue #251). Every answer goes
  * through this, sources or not: the sources' own pills already say what the
