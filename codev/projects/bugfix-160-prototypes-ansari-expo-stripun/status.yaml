@@ -1,7 +1,7 @@
 id: bugfix-160
 title: prototypes-ansari-expo-stripun
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-26T10:17:39.993Z'
-updated_at: '2026-12-26T10:18:16.185Z'
-phase_since: '2026-12-26T10:18:16.185Z'
+updated_at: '2026-12-26T10:27:22.859Z'
+phase_since: '2026-12-26T10:27:22.859Z'
