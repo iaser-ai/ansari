@@ -24,3 +24,7 @@
 - The app offers Forgot password from the first refused code: the library's "too many attempts" may go to the stranger who burned the code and never to the owner.
 - For the plan, added: an injectable clock for the 30 days; the verify route's body kept out of Sentry and the app's breadcrumbs; one guest predicate used everywhere.
 - The owner approved the spec, D1 to D5 as recommended, and confirmed that using what better-auth has was their own direction. The shared accounts of D5 are still to be named, before the switch goes on in production.
+- Plan written, eight phases in one pull request: the service (1 to 3), the data (4), the old layer (5), the app (6, 7), a production-shaped run and the documents (8).
+- Found while planning: the cutover's journal check refuses any statement it does not know, and the new migration updates rows. It has to learn that, or the check breaks for the whole journal.
+- Found: if a code is accepted and the log-in after it fails, asking for the same code again would refuse it, since a code works once. The app has to know that only the log-in is left.
+- The race tests hold one database statement from a test helper, so the product needs no seam for them. It works because better-auth's adapter opens no transaction by default.
