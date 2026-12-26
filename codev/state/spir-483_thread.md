@@ -23,3 +23,4 @@
 - The bound of 100 counts every try before the code is checked, so tries at the same moment cannot pass it together; at the bound the verify route refuses too. It is kept in the existing rate-limit table.
 - The app offers Forgot password from the first refused code: the library's "too many attempts" may go to the stranger who burned the code and never to the owner.
 - For the plan, added: an injectable clock for the 30 days; the verify route's body kept out of Sentry and the app's breadcrumbs; one guest predicate used everywhere.
+- The owner approved the spec, D1 to D5 as recommended, and confirmed that using what better-auth has was their own direction. The shared accounts of D5 are still to be named, before the switch goes on in production.

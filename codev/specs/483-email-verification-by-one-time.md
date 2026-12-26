@@ -292,6 +292,8 @@ No question of telling callers apart, but anyone calling the service directly sk
 
 ## Open Questions
 
+**Decided.** The owner approved this specification on 26 December 2026, with D1 to D5 as recommended below: one switch (D1), public launch as section 7 describes it (D2), the sessions of unverified accounts ended once after the switch is on (D3), the taken-address answer kept until launch (D4). For D5 the owner has named no shared accounts yet. They name them, or say there are none, before the switch goes on in production; this is a release step.
+
 ### Critical
 
 - **D1. One switch for everybody (S), or a signed proof that exempts only the old clients until launch (A)?** Recommended: S. It needs no secret, and before launch A would add no security. Its price is that sign-ups in the new app against production are not asked until launch. Building waits for this.
