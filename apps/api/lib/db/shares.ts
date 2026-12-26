@@ -61,8 +61,8 @@ async function copyThreadIntoShare(
     // id is a random uuid, so a tie is broken deterministically but NOT in insertion
     // order (#292). Ties are real: one-transaction inserts that leave created_at to
     // now() share it, and rows stored before #303's fix keep their ties. The id
-    // tie-break keeps every reader on one order. (pglite's millisecond clock also
-    // ties back-to-back test inserts.)
+    // tie-break keeps every reader on one order. (In tests too, only rows of one
+    // transaction tie: separate pglite inserts get distinct times, #558.)
     .orderBy(messages.createdAt, messages.id);
 
   // Citable sources are derived once, now, and copied into the snapshot

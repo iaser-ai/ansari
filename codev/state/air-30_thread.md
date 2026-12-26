@@ -63,3 +63,9 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
 - Rechecked on the merge: `apps/api` build, typecheck and lint pass; tests 2319 passed, 3 skipped, 0 failed, Postgres tests on.
 - `develop` moved during that check (PR 562, distinct pglite timestamps in tests). Merged again and rechecked:
   2324 passed, 3 skipped, 0 failed.
+
+## After PR 560 (2026-12-26T20:16Z)
+- Merged `develop` with PR 560 in it, no conflicts. The claim that back-to-back pglite inserts can tie is out of
+  date since #558; it had three copies in `apps/api` (`shares.ts`, `thread-get-contract.test.ts`,
+  `thread-share.test.ts`), all corrected. Comments only.
+- Rechecked: build, typecheck and lint pass; 2340 passed, 3 skipped, 0 failed, Postgres tests on.

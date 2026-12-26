@@ -34,8 +34,8 @@ const context = (id: string) => ({ params: Promise.resolve({ id }) });
 const create = (id: string) =>
   shareThread(new NextRequest(`http://localhost/api/v2/threads/${id}/share`, { method: 'POST' }), context(id));
 const open = (id: string) => shareGet(new NextRequest(`http://localhost/api/v2/share/${id}`), context(id));
-// Each message a second after the last: two quick inserts can share a clock
-// reading here, and the order would then fall to their random ids.
+// Each message a second after the last, so the order is stated here and does
+// not rest on the clock.
 let said = 0;
 const say = (role: string, text: string) =>
   client.query('INSERT INTO messages (thread_id, role, content, created_at) VALUES ($1, $2, $3, $4)', [
