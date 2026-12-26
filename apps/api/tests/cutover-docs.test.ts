@@ -184,7 +184,7 @@ describe('the window runbook', () => {
 
   it('production web goes offline by legacy web\'s own flag, staging by the detach; the open-tab residual is stated (owner, 2026-11-21; #416)', () => {
     const step3 = steps[stepOf(/Maintenance mode on, web off/) - 1] as string;
-    // backend's flag still does nothing for web: legacy web never asks app-check.
+    // backend's flag still does nothing for legacy web (production): it never asks app-check. apps/frontend (staging web) follows it (#419).
     expect(step3).toContain('apps/api/src/app/api/v2/app-check/route.ts');
     expect(read('apps/api/src/app/api/v2/app-check/route.ts')).toMatch(/maintenanceMode/);
     // Production: the legacy web service's own MAINTENANCE_MODE, service-scoped; staging keeps the detach.

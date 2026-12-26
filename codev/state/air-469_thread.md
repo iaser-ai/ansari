@@ -30,3 +30,14 @@
 - 2026-12-26. The owner approved the PR. The upload token is set on the API service in staging and
   production (checked by the architect). Left for after the merge: the staging check in `RELEASE.md`, which the
   architect runs; only it shows Sentry resolving a frame. Moving the API off Next.js is #570.
+
+## Follow-on: the first staging build failed at the upload
+
+- The staging build of the merge failed in `maps`: `sentry-cli` could not verify sentry.io's certificate.
+  `node:22-slim` has no CA certificates. My proof missed it because the stand-in for Sentry speaks plain HTTP: a
+  stand-in for a remote service hides everything about the connection. Staging kept its previous
+  deployment, as designed.
+- Reproduced with a made-up token in the image. Fix: `maps` installs `ca-certificates`, above the token's `ARG`.
+  The served image gains nothing. With the fix, a full build with a made-up token reaches Sentry's own 401.
+- New check, `scripts/check-image-tls.sh`, run in a workflow of its own: it needs Docker and the network, so
+  it is not a required check. The web image has no such gap: its Alpine base ships the CA list.
