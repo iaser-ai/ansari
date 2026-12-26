@@ -1,7 +1,7 @@
 id: '419'
 title: apps-frontend-no-maintenance-s
 protocol: aspir
-phase: verify
+phase: verified
 plan_phases:
   - id: app_check_on_web
     title: The web app asks app-check and shows the maintenance screen
@@ -26,8 +26,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:30.000Z'
-updated_at: '2026-12-26T01:59:02.143Z'
-phase_since: '2026-12-26T01:59:02.143Z'
+updated_at: '2026-12-26T02:02:34.938Z'
+phase_since: '2026-12-26T02:02:34.938Z'
 context_refreshes:
   - boundary: enter:review
     offered_at: '2026-12-25T21:22:30.502Z'
@@ -38,3 +38,5 @@ pr_history:
     branch: builder/aspir-419
     created_at: '2026-12-25T21:31:52.486Z'
 pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested
