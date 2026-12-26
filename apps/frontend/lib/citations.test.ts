@@ -41,7 +41,7 @@ describe('stripUnbackedCitations', () => {
     ['Citations', 'Citations'],
     ['Sources', 'Citations'],
     ['Citations', 'References'],
-  ])('keeps real content under an earlier "%s" heading, cutting at the last (%s)', (first, last) => {
+  ])('keeps real content under an earlier "%s" heading, cutting the list (%s)', (first, last) => {
     const body = `${PROSE}\n\n## ${first}\nThe jurists cite the Qur'an first.\n\n## Practice\nPray on time.`;
     expect(stripUnbackedCitations(`${body}\n\n**${last}:**\n[1] Qur'an 20:14\n`)).toBe(body);
   });
@@ -196,9 +196,10 @@ const SOURCE_LISTS: [string, string][] = [
 ];
 
 describe('a section titled like a source list is cut only when it is one', () => {
-  it('cuts at the last of two lists', () => {
-    const answer = `${PROSE}\n\nCitations:\n[1] Quran 2:153\n\nSources:\n[1] Quran 20:14`;
-    expect(stripUnbackedCitations(answer)).toBe(`${PROSE}\n\nCitations:\n Quran 2:153`);
+  it.each(['Citations', 'Sources'])('cuts two lists in a row, the second titled "%s"', (second) => {
+    const answer = `${PROSE} [1]\n\nCitations:\n[1] Quran 20:14\n\n${second}:\n[1] Quran 2:153`;
+    expect(stripUnbackedCitations(answer)).toBe(PROSE);
+    for (const frame of frames(answer, 1)) expect(PROSE.startsWith(frame)).toBe(true);
   });
 
   // The list closes the answer, so what comes after it goes with it, as before #160.

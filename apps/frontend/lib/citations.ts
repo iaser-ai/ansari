@@ -42,25 +42,26 @@ const NOTHING = /^\s*$/;
 const PENDING_OPENING = /^\s*(?:[-*][ \t]*)?[*_]{0,2}(?:\[\d{0,4})?$/;
 
 /**
- * Where the model's source list starts, or null: the LAST such heading with a
+ * Where the model's source list starts, or null: the FIRST such heading with a
  * `[N]` entry as the first thing under it. The list closes the answer, so all
  * that follows the heading goes with it. "Sources" and "References" are also
  * ordinary section titles: with prose, a bullet or `1.` under it, the heading
- * is part of the answer itself.
+ * is part of the answer itself and is passed over. First, because the answer's
+ * markers are numbered against its first list: read from a second one, they
+ * would open the wrong sources.
  *
  * With no such list, a heading that has nothing under it opens an empty one.
  * While streaming that also holds the heading back until its first line tells.
  */
 export function citationsSectionStart(content: string, streaming = false): number | null {
   const empty = streaming ? PENDING_OPENING : NOTHING;
-  let list: number | null = null;
   let open: number | null = null;
   for (const match of content.matchAll(HEADING_LINE)) {
     const under = content.slice(match.index + match[0].length);
-    if (LIST_OPENING.test(under)) list = match.index;
-    else if (empty.test(under)) open = match.index;
+    if (LIST_OPENING.test(under)) return match.index;
+    if (empty.test(under)) open = match.index;
   }
-  return list ?? open;
+  return open;
 }
 
 /** A bare `[N]` marker, with the space before it, so no gap is left. */

@@ -323,6 +323,20 @@ describe('resolving the model\'s inline markers', () => {
     },
   );
 
+  // The prose is numbered against the first list: from the second, `[1]` would open 23:1.
+  it.each(['Citations', 'Sources'])(
+    'opens the first list\'s source when a second list, titled "%s", follows',
+    (second) => {
+      const { content, citations } = resolveCitations(
+        `Remember [1].\n\nCitations:\n[1] Qur'an 20:14\n\n${second}:\n[1] Qur'an 23:1`,
+        [Q_23_1, Q_20_14],
+        'm',
+      );
+      expect(content).toBe('Remember [1].');
+      expect(citations[0]).toMatchObject({ marker: 1, reference: "Qur'an Taha 20:14" });
+    },
+  );
+
   it('reads the real list when a like-titled content section follows it', () => {
     const { content, citations } = resolveCitations(
       "Remember [1].\n\nCitations:\n[1] Qur'an 20:14\n\n## Sources\nThe Qur'an, then the Sunnah.",
@@ -334,7 +348,7 @@ describe('resolving the model\'s inline markers', () => {
   });
 
   it.each(['Citations', 'Sources'])(
-    'reads the last list, keeping real content under an earlier "%s" heading',
+    'reads the list, keeping real content under an earlier "%s" heading',
     (first) => {
       const body = `Remember [1].\n\n## ${first}\n1. The Qur'an, as in 23:1, comes first.\n\nThen the Sunnah.`;
       const { content, citations } = resolveCitations(
