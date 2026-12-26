@@ -60,3 +60,7 @@ Same calls (play, pause, play) and the same intervals in both.
   checked. Compared with the Web IDL specification: every name in its table is on the list. Other
   standards define more (WebGPU, WebRTC, WebTransport), which the app does not use. Only the comment
   changed.
+
+## Merge
+
+- 2026-12-26, 01:03 UTC: the owner approved the `pr` gate. Merged from porch's merge task, last.
