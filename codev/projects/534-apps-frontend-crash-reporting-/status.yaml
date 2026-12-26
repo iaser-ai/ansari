@@ -1,7 +1,7 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: phone_javascript
     title: JavaScript errors on iOS and Android
@@ -20,20 +20,20 @@ plan_phases:
     status: complete
   - id: phone_proof
     title: Proof on Simulator and emulator, and documents
-    status: in_progress
-current_plan_phase: phone_proof
+    status: complete
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T04:53:03.842Z'
-phase_since: '2026-12-26T02:46:03.134Z'
+updated_at: '2026-12-26T04:53:10.170Z'
+phase_since: '2026-12-26T04:53:10.170Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -50,3 +50,5 @@ context_refreshes:
   - boundary: plan-phase:phone_proof
     offered_at: '2026-12-26T02:46:03.086Z'
     acknowledged_at: '2026-12-26T02:46:59.203Z'
+  - boundary: enter:review
+    offered_at: '2026-12-26T04:53:10.118Z'
