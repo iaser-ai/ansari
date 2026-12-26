@@ -46,3 +46,4 @@
 
   And at https://docs.railway.com/deployments/restart-policy: "The restart policy also applies to replicas that stop responding to continuous healthchecks." The page does not say how many failures make "repeatedly", nor in so many words that these restarts count towards the 10. So the cost of a check on `/health`, which fails with the database, is real but its size is not known.
 - The spec's section 7 is corrected: the host does not keep the previous deployment for a service without a health check.
+- The owner ruled: a health check on today's /health in both environments, set by the owner. Read at 21:13 UTC, it was not set yet; the plan leaves its date open. The release section gains what to do when the service is found stopped after a database outage.

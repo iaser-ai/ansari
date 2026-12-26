@@ -464,18 +464,16 @@ Show it in the shape it will run in, and write down what a person does and when.
 
 #### What the host does with a refusal
 
-Read from the host on 2026-12-27, for the sign-in service in staging and in production. It is not what the repository records:
+**Ruled by the owner on 2026-12-26:** the sign-in service gets a health check on today's `/health`, in both environments. The owner sets it, knowing that a database outage can then restart the service. No new route.
 
-| | Record (`apps/auth/railway.toml`, `RELEASE.md`) | Host |
+| | Record (`apps/auth/railway.toml`, `RELEASE.md`) | Host, read 2026-12-26 21:13 UTC |
 |---|---|---|
-| Restart policy | `ON_FAILURE`, 3 retries | `ON_FAILURE`, **10** retries |
-| Health check | `/health`, 300 seconds | **None** |
+| Restart policy | `ON_FAILURE`, 3 retries | `ON_FAILURE`, **10** retries, staging and production |
+| Health check | `/health`, 300 seconds | Not set yet. **Set by the owner on: (date, once read on the host); read again on launch day** |
 
-- By the host's documents, a changed variable is a staged change; deploying it redeploys the service. It is a new deployment, not a restart of the running one.
-- With a health check, the previous deployment gives way only once the new one passes. **Without one, a deployment counts as active as soon as its container starts**, so the previous one can be gone before the new one refuses. The documents do not say what happens to traffic then, and describe no automatic way back. After 10 restarts the deployment is `Crashed` and all sign-in is down until someone acts.
-- So step 8 is needed as it stands, and "the host then keeps the previous deployment running" (the spec, section 7) does not hold today.
-
-**For the owner to decide before the switch, not changed by this work:** whether to set the health check. It would keep the old deployment serving through a refusal. Its cost: the host goes on checking a live service and restarts one that keeps failing, and `/health` fails whenever the auth database does, so a long database outage could use up the restarts. Phase 9 corrects the record to whatever is then set.
+- A changed variable makes a new deployment. With the check, the previous one gives way only once the new one answers on `/health`, so a deployment that refuses to start leaves the old one serving. Until the check is set, it may not.
+- The check goes on running on the live service, and `/health` fails whenever the auth database does. A long outage can use up the restarts; the release section says what to do then.
+- The record changes in this phase: `restartPolicyMaxRetries` to 10 in `apps/auth/railway.toml`, and 10 for `auth` in `RELEASE.md`'s deploy settings. That line gives one number for every service, so it names `auth` apart; the others were not part of this. The path and the 300 seconds are right again once the check is set. `apps/api/railway.toml` is left alone.
 
 #### The release section, in order
 
@@ -491,18 +489,24 @@ Before the switch goes on in production, on launch day:
 5. The owner names the shared accounts (D5), or says there are none. Each of those and each administrator resets its password; `grant-admin.ts <email>` shows the mark.
 6. Check that marketing mail does not use the address codes come from. If it does, change the constant first.
 7. Compare the number `end-sessions` shows with the mail service's daily limit: the limit must be at least twice that. **What the number is:** unverified password accounts with a live session. An account whose session has already run out also gets a code at its next log-in, on any later day, and is not in it. The factor of two is the room for those. Send a test mail.
-8. `mark-guests`. Then **`status`, in the service's own shell, before the variable is touched**: it must say that the table is there, and its row count must be the number cleared, less accounts deleted since. If not, stop. Changing the variable makes a new deployment (above); one that then refuses to start, with no health check to keep the old one serving, takes down all sign-in, Google, Apple and refresh included.
+8. `mark-guests`. Then **`status`, in the service's own shell, before the variable is touched**: it must say that the table is there, and its row count must be the number cleared, less accounts deleted since. If not, stop. Changing the variable makes a new deployment (above); one that then refuses to start is held back by the health check, if that is set. This step stays all the same: the check does not tell why a deployment failed, and it is not what we rely on. Read the health check and the restart policy on the host again here, before going on.
 9. Set `true`, and the three checks: an old client is refused with the right text, a new sign-up gets its code, an administrator logs in.
 10. `end-sessions --confirm`, at once or in batches over some days (D3), until it shows none.
 
 After step 2 in production, the second small pull request: the `auth-journal-applied` line and `AUTH_DEPLOYED_THROUGH`.
+
+**If the sign-in service is found stopped after a database outage** (its own heading in the release section):
+
+- *How it shows:* the host marks the deployment `Crashed`, and `/health` does not answer at all. While the database is down but the service runs, `/health` answers 503 instead.
+- *What to do:* wait until the auth database answers, then start the same deployment again (Restart, or Redeploy of that same one). Nothing else: no other commit, no changed variable. Then `/health` answers 200, and a log-in works.
+- Doing it before the database answers only uses up the restarts again.
 
 Going back: set `false`, and nothing else. Marks stay cleared, earned ones stay earned. **Turning it on again** repeats `mark-guests`, `status`, the three checks and `end-sessions`, because sessions of unverified accounts were made while it was off.
 
 #### Acceptance Criteria
 
 - [ ] Both probes pass, and their output is in the pull request and the thread.
-- [ ] The release section, `apps/auth/railway.toml` and `RELEASE.md`'s deploy settings name the restart policy and the health check as they are on the host, read again on that day.
+- [ ] The release section, `apps/auth/railway.toml` and `RELEASE.md`'s deploy settings name the restart policy and the health check as they are on the host, read again on that day. The date the check was set is filled in.
 - [ ] `porch`'s build and test checks pass on the whole repository.
 - [ ] No document still says that Ansari verifies no address. Found by a search, with the hits listed.
 
