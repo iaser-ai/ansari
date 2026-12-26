@@ -52,8 +52,8 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
    | Log out, then ask | the guest's sign-in is refused, so the app makes a second guest |
    | Reading pages | the static server's fallback is off |
    | Composer tap | the field loses focus as it is tapped; the thread is scrolled away from its foot |
-   | Shell | the page reports a mouse, so the shim never engages |
-   | Sheet in the shell | the same |
+   | Shell | the page reports a mouse, so the app makes room only after the keyboard has come |
+   | Sheet in the shell | the sheet is not told that the shell got shorter |
 
 7. A CI job in a workflow file of its own, **not a required check** and not inside `frontend (lint, typecheck)`. Browsers are installed only there.
 
@@ -109,7 +109,8 @@ One command, `pnpm exec turbo run test:e2e --filter ansari-frontend...`, exports
 - `@playwright/test` is a devDependency of `apps/frontend` only, at one exact version: 1.64.0, the one `apps/mcp` already uses, so no package is added. If pnpm wants to move any other package, stop and ask.
 - If the crash reporting change merges first, the lockfile is regenerated from `develop`, never merged by hand.
 - The lockfile diff, the workflow file and the turbo configuration are each a commit of their own, shown to the architect before the PR goes to the owner.
-- Untouched: `app.config.ts`, `eas.json`, the plugins folder, `RELEASE.md`, `lib/sentry` and the Sentry packages, root `turbo.json`, everything under `legacy/`.
+- Untouched: `app.config.ts`, `eas.json`, the plugins folder, `lib/sentry` and the Sentry packages, root `turbo.json`, everything under `legacy/`.
+- `RELEASE.md`: one sentence only, the list of checks that are not required, which the repository's docs test makes every new pull-request check add. Allowed by the main architect on 2026-12-26, in the workflow's own commit with `CONTRIBUTING.md` and that test's list.
 - No real data in any fixture: invented threads and people, addresses at `example.com`, and tokens built at run time from parts, so no token-shaped constant is in the source. Scripture shown in an answer is real published text, since inventing it would be wrong.
 - `apps/frontend/turbo.json` is also being added by the crash reporting change; whichever merges second folds the two together.
 - No images, traces or other binaries are committed.

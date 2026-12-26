@@ -31,14 +31,15 @@ A browser opens the exported app against the mock, and nothing can pass unseen: 
 
 #### Files to Create / Modify
 
-- `apps/frontend/package.json`: devDependency `@playwright/test` at exactly `1.64.0`; script `test:e2e`: `node e2e/export.mjs && playwright test`
-- `pnpm-lock.yaml`: a commit of its own; the diff must be the one importer entry
+- `apps/frontend/package.json`: devDependency `@playwright/test` at exactly `1.64.0`; script `test:e2e`: `pnpm run gen:types && node e2e/export.mjs && playwright test` (the types first, as `build:web` does, so it also works without turbo)
+- `pnpm-lock.yaml`: a commit of its own: Playwright's three lines, written by hand because pnpm also rewrites unrelated entries (main architect's decision). `pnpm install --frozen-lockfile` must accept it
 - `apps/frontend/playwright.config.ts`: one worker, no retries, `forbidOnly` in CI, report never opened by itself, traces kept on failure, two projects
 - `apps/frontend/e2e/addresses.mjs`: the three fixed ports and origins
 - `apps/frontend/e2e/export.mjs`: builds the clean environment (drops `EXPO_PUBLIC_*` and `SENTRY_*`, sets the two addresses, `EXPO_NO_DOTENV=1`) and runs `expo export` into `dist-e2e/`
-- `apps/frontend/e2e/check-export.mjs`: the export exists and carries both addresses; run by Playwright's global setup, so `playwright test` alone also refuses a wrong export
-- `apps/frontend/e2e/servers/site.ts`: static files, byte ranges (WebKit asks for them for video), `index.html` for other paths
-- `apps/frontend/e2e/servers/backend.ts`: the API and auth mock: accounts, sessions, tokens built at run time, threads, documents, terms, the SSE stream a test drives, a record of requests, and named faults
+- `apps/frontend/e2e/check-export.ts`: the export exists and carries both addresses; run by Playwright's global setup, so `playwright test` alone also refuses a wrong export
+- `apps/frontend/e2e/servers/listen.ts`: loopback only, and a taken port is named
+- `apps/frontend/e2e/servers/site.ts`: static files, byte ranges (WebKit asks for them for video), `index.html` for other paths, and addresses a test can take away
+- `apps/frontend/e2e/servers/backend.ts`: the API and auth mock, a listener each, with CORS and preflights: app-check, accounts, sessions, tokens built at run time, threads, documents, terms (the version read from `constants/legal.ts`), the SSE stream a test drives, a record of requests, and named faults
 - `apps/frontend/e2e/fixtures/content.ts`: invented threads and people; the verse is the one the unit tests already use (Qur'an 20:14)
 - `apps/frontend/e2e/test.ts`: Playwright's `test` with the servers, fresh state per test, the outside-origin block, the end-of-test checks, and `expectStopsAt`
 - `apps/frontend/e2e/flows/open.ts`, `apps/frontend/e2e/open.spec.ts`, `apps/frontend/e2e/harness.spec.ts`
@@ -96,7 +97,7 @@ The app's own answer to a touched field, held in WebKit at an iPhone's size.
 
 #### Files to Create / Modify
 
-- `apps/frontend/e2e/keyboard.ts`: fakes the visible area a keyboard leaves
+- `apps/frontend/e2e/keyboard.ts`: an init script, so it is there before the app reads the page. When a field takes focus, `visualViewport.height` becomes 380 two frames later and a `resize` is sent; when it lets go, both are undone. `innerHeight` stays 659. It also holds the faults: a `matchMedia` that reports a mouse, and a body that measures full height
 - `apps/frontend/e2e/flows/phone.ts`, `apps/frontend/e2e/phone.spec.ts`
 - `apps/frontend/playwright.config.ts`: which specs each project runs
 
@@ -107,7 +108,8 @@ The app's own answer to a touched field, held in WebKit at an iPhone's size.
 
 #### Acceptance Criteria
 
-- [ ] The shell is still short after the app's own 0.7 s limit, shown by waiting for the app to record the measured room in storage, not by a sleep
+- [ ] The shell is still short after the app's own 0.7 s limit, shown by waiting until the page's own clock is 1 s past the focus, then reading the height
+- [ ] The room is made in the first frame after the touch, before any keyboard could have come
 - [ ] The restore happens only after the field is left
 - [ ] The sheet's box lies inside the shortened shell
 
@@ -125,8 +127,8 @@ One command from a cold checkout, and a CI job that cannot hold up the required 
 
 #### Files to Create / Modify
 
-- `apps/frontend/turbo.json` (new, own commit): `test:e2e` only
-- `.github/workflows/frontend-e2e.yml` (new, own commit), with what the repository's docs test then requires: `CONTRIBUTING.md`, the list in `apps/api/tests/contributor-docs.test.ts`, and one sentence of `RELEASE.md` **if the architect allows it**
+- `apps/frontend/turbo.json` (new, own commit): `extends` the root; `test:e2e` only, with `dependsOn: ["gen:types"]`, the default inputs, `env: ["CI"]`, `passThroughEnv: ["PLAYWRIGHT_BROWSERS_PATH"]`, `outputs: []`
+- `.github/workflows/frontend-e2e.yml` (new, own commit), job `frontend end-to-end (Playwright)`, as the spec's contract says, with every action pinned by commit. In the same commit, what the docs test requires: `CONTRIBUTING.md`, `RUN_BUT_NOT_REQUIRED` in `apps/api/tests/contributor-docs.test.ts`, and one sentence of `RELEASE.md` (allowed)
 - `apps/frontend/README.md`, `codev/resources/arch.md`, `codev/resources/lessons-learned.md`
 
 #### Deliverables
@@ -137,6 +139,8 @@ One command from a cold checkout, and a CI job that cannot hold up the required 
 #### Acceptance Criteria
 
 - [ ] `turbo run test:e2e --filter ansari-frontend...` passes cold and is a cache hit when repeated; an edit to an app file changes its hash
+- [ ] `build:web` and `scripts/check-web-bundle.mjs` still pass
+- [ ] The secret scan and the private-text scan pass before the first push
 - [ ] The docs test and the API suite's other workflow scans pass
 - [ ] The CI job is green on the PR, and its time is reported
 
@@ -162,7 +166,7 @@ One command from a cold checkout, and a CI job that cannot hold up the required 
 
 | Risk | Probability | Impact | Mitigation |
 |------|-------------|--------|------------|
-| Linux WebKit behaves differently from macOS | Medium | Medium | Push early enough to see the CI run before asking for review |
+| Linux WebKit behaves differently from macOS | Medium | Medium | The CI run on the PR is read before review is asked for |
 | pnpm moves another package | Low | High | Stop and ask the architect |
 | `apps/frontend/turbo.json` or the lockfile lands first from the other change | High | Low | Fold the task in; regenerate the lockfile from `develop` |
 | A shared fixed port is taken on a developer's machine | Low | Low | A message naming the port |
