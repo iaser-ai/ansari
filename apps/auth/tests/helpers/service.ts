@@ -55,9 +55,14 @@ export type ServiceOptions = {
   account?: AppOptions['account'];
 };
 
-function listen(app: { listen: (port: number, cb: () => void) => Server }): Promise<Server> {
-  return new Promise((resolve) => {
-    const server = app.listen(0, () => resolve(server));
+type Listenable = { listen: (port: number, host: string, cb: (error?: Error) => void) => Server };
+
+function listen(app: Listenable): Promise<Server> {
+  return new Promise((resolve, reject) => {
+    // The address the tests dial. Without a host the server takes every
+    // interface, and macOS lets another process bind 127.0.0.1 on the same
+    // port, before or after, and gives it these tests' calls (#580).
+    const server = app.listen(0, '127.0.0.1', (error) => (error ? reject(error) : resolve(server)));
     // fetch reuses pooled sockets; at Node's 5 s default the server can close
     // an idle one just as the client reuses it (ECONNRESET), and event-loop lag
     // under the full turbo run widens that window. close() still drops idle
@@ -69,7 +74,7 @@ function listen(app: { listen: (port: number, cb: () => void) => Server }): Prom
 const urlOf = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 /** Serves another app (e.g. over the same db with other options) on an ephemeral port; close it when done. */
-export async function serveApp(app: { listen: (port: number, cb: () => void) => Server }): Promise<{ url: string; close: () => Promise<void> }> {
+export async function serveApp(app: Listenable): Promise<{ url: string; close: () => Promise<void> }> {
   const server = await listen(app);
   return { url: urlOf(server), close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }

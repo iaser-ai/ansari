@@ -78,6 +78,41 @@ describe("landing on the box, with land: 'box'", () => {
   });
 });
 
+describe('focus that is already inside when the overlay gets to it', () => {
+  /** Focuses `name` between the overlay opening and the frame that moves focus. */
+  function openAndFocus(name: string, props: React.ComponentProps<typeof Overlay>) {
+    const view = render(<Overlay {...props} />);
+    act(() => view.getByText(name).focus());
+    act(() => void vi.advanceTimersByTime(100));
+    return view;
+  }
+
+  it('stays on the control that has it', () => {
+    openAndFocus('two', { controls: ['one', 'two'] });
+    expect(focused().textContent).toBe('two');
+  });
+
+  it("stays there with land: 'box', and the box can still be focused later", () => {
+    const { getByTestId } = openAndFocus('two', { land: 'box', controls: ['one', 'two'] });
+    expect(focused().textContent).toBe('two');
+    // The agreement step focuses its card itself, once a closing sheet has gone.
+    expect(getByTestId('box').tabIndex).toBe(-1);
+    expect(getByTestId('box').style.getPropertyPriority('outline')).toBe('important');
+  });
+
+  it('is taken from a control outside the overlay', () => {
+    const { getByText } = render(
+      <>
+        <button>opener</button>
+        <Overlay controls={['one', 'two']} />
+      </>,
+    );
+    act(() => getByText('opener').focus());
+    act(() => void vi.advanceTimersByTime(100));
+    expect(focused().textContent).toBe('one');
+  });
+});
+
 describe('a sheet of plain text that gained controls after it opened', () => {
   it.each([
     [false, 'one'],
