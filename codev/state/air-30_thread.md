@@ -69,3 +69,8 @@ alternated, 3 runs per engine. The two bodies' messages are equal, so the differ
   date since #558; it had three copies in `apps/api` (`shares.ts`, `thread-get-contract.test.ts`,
   `thread-share.test.ts`), all corrected. Comments only.
 - Rechecked: build, typecheck and lint pass; 2340 passed, 3 skipped, 0 failed, Postgres tests on.
+
+## Approved (2026-12-26T21:04Z)
+- The human approved PR 561; the architect relayed it. Merging next.
+- Still open after the merge: #30 (`users.ts`, `preferences.ts`, `stats.ts`, the arch.md convention note) and #185
+  (whether +1.0 to +1.1 ms per share view justifies a column, and the `/documents` filters).
