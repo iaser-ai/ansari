@@ -96,6 +96,10 @@ Gemini and Claude approved. Codex asked for changes.
 - **Concern**: the sheet is found by its title, and one helper uses `elementHandle`. → **Rebutted**: the spec allows accessible names, and the handle is how the test knows that a page was replaced.
 - **Concern**: the port test keeps no closer. → **N/A**: the port is always taken while it runs.
 
+### Integration review by the architect (at `73e11714`)
+
+Gemini approved; Codex and Claude commented; nothing blocking. All nine points taken: the lost focus above; the agreement is read when the question arrives, with a fault that records it only afterwards; `tests/arabic-room.test.ts` and the root `.dockerignore` skip what the suite writes; the README names error reporting as not shown, and says what to run after a Playwright upgrade; the header of `export.mjs` says how the image's export differs; the Open flow names the maintenance check's route; and the lint exemption covers only the specs and `e2e/test.ts`, whose fixture needs it too.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -109,7 +113,7 @@ Gemini and Claude approved. Codex asked for changes.
 - **The app reaches the "keyboard open" height in two ways**: at the touch, and later by following the viewport. A check of the final height passes with the first one broken. The test reads the height in the first frame.
 - **pnpm rewrote unrelated lockfile entries** for one devDependency. Resolved by hand, as above.
 - **The first Linux run failed twice, on a bug in the app.** Two WebKit tests stopped at signing in, with one field empty. A sheet moved the focus to its first control two frames after it opened, even from a field already in use, and on a slower machine that fell between a field's focus and its text. This is #568. 20 clean runs on a Mac had not shown it. The tests were not changed to avoid it: PR #578 changes the app.
-- **A fault that started too early.** With #568 fixed, one of five Linux runs failed: the fault that scrolls the answer away 800 ms after the composer is touched was started by any focus, the drawer's included, and on a slow run it went off before the composer was touched. `App.stopsAt` reported it, since the flow stopped at another assertion. Now only the composer's focus starts it. The other 13 faults were read for the same mistake; none has it.
+- **A fault that started too early.** With #568 fixed, one of five Linux runs failed: the fault that scrolls the answer away 800 ms after the composer is touched was started by any focus, the drawer's included, and on a slow run it went off before the composer was touched. `App.stopsAt` reported it, since the flow stopped at another assertion. Now only the composer's focus starts it. The other faults were read for the same mistake, and one with a like race was missed: the lost focus was on a timer, and a flow that looked first went on to a later assertion. The integration review found it. The focus is now lost inside the focus event itself; with the old timer 100 ms late the flow stopped in the wrong place, and with the new one it stops at the named assertion.
 - **A new pull-request check has to be named in three places**, which the docs test enforces. The spec had ruled one of them out, and the plan review caught it.
 
 ### What Would Be Done Differently
@@ -124,6 +128,7 @@ Each spec and plan review ran while the author went on working in the same workt
 
 - **Safari on a phone.** The phone tests are desktop WebKit at an iPhone's size, with touch and a faked keyboard. They show that our code makes room at once, keeps focus, and keeps the last line and the sign-in sheet in view. They do not show that iOS holds still, how the change looks, or how smooth it is.
 - **The real API.** The mock is written by hand and can drift from `apps/api` and `apps/auth`.
+- **Error reporting.** The export has no `EXPO_PUBLIC_*` value but its two addresses, so the Sentry client never loads.
 - **Caddy's own rules, Google and Apple sign-in, password reset, sharing, deletion, maintenance, other languages, and the iOS and Android apps.**
 
 ## Architecture Updates
@@ -157,6 +162,7 @@ No flaky tests encountered. `apps/auth`'s body-size test fails on macOS every ti
 
 ## Follow-up Items
 
+- A scan that ties the mock's routes to the API's own (the architect's suggestion).
 - #568 is fixed on `develop` by PR #578, which this branch has taken.
 - #583: a guest who logs in while their own question is open. When it is fixed, remove the step around it in `e2e/flows/session.ts`.
 - Maestro flows on iOS and Android, once there are development builds. #263 already names it as a separate issue.

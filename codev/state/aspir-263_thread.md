@@ -19,3 +19,5 @@ Found in the app, not changed: a guest who signs in while their own just-asked q
 **2026-12-26, five new Linux runs.** All passed, 32 tests each, the job about 4 minutes. The three-way review follows.
 
 **2026-12-26, the three-way review.** Gemini and Claude approved, Codex asked for changes. Taken: web sockets are blocked too, the Ask flow checks the question and the agreement as the mock received them (a fault each), and an error in the mock is a red test. 36 tests now. On the merge with develop at b17634dc, before these fixes, Linux passed 3 of 3.
+
+**2026-12-26, the architect's integration review.** Nothing blocking, nine small points, all taken. The main one corrects the entry above: another fault had a race after all. The lost focus was on a timer; with it 100 ms late the flow stopped at a later assertion than the one named. The focus is now lost inside the focus event. The agreement is read as the question arrives, and not afterwards.
