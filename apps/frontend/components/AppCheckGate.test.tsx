@@ -12,6 +12,13 @@ import type { Verdict } from '@/lib/app-check/check';
  */
 const ask = vi.hoisted(() => vi.fn<(signal: AbortSignal) => Promise<Verdict | null>>());
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: ask }));
+// Vitest loads the plain file; a build picks one of the two. Here, the one for the platform a test runs as.
+vi.mock('@/hooks/useAppCheck', async (original) => {
+  const { Platform } = await import('react-native');
+  const phone = await original<typeof import('@/hooks/useAppCheck')>();
+  const web = await import('@/hooks/useAppCheck.web');
+  return { ...phone, useAppCheck: () => (Platform.OS === 'web' ? web : phone).useAppCheck() };
+});
 const openStore = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/lib/app-check/store-link', () => ({ openStore }));
 // The drawer's own store is real; only the spring under it stands still here.

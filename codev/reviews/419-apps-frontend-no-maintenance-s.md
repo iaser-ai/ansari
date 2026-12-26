@@ -36,6 +36,8 @@ Criteria B1 to B8 and C3 belonged to the web server's page and were dropped with
   conversation opened around a takeover had run as the web; they now run as a phone, whose behaviour they describe.
 - **At review:** `RELEASE.md` and four places in `docs/cutover/` were corrected, with their owner's agreement and wording. Staging now
   runs the runbook's step 15 before step 14.
+- **After the reviews, at the owner's request:** `hooks/useAppCheck.ts` was split into a phone version and `useAppCheck.web.ts`,
+  in place of the early returns the plan describes. No change in behaviour.
 - **Phase 2:** not built, by the owner's ruling of 2026-12-25.
 
 **Known limits**

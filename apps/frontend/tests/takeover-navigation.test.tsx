@@ -58,6 +58,13 @@ vi.mock('expo-router', () => {
 
 const check = vi.hoisted(() => ({ verdict: 'ok' as 'ok' | 'maintenance' }));
 vi.mock('@/lib/app-check/check', () => ({ askAppCheck: async () => check.verdict }));
+// Vitest loads the plain file; a build picks one of the two. Here, the one for the platform a test runs as.
+vi.mock('@/hooks/useAppCheck', async (original) => {
+  const { Platform } = await import('react-native');
+  const phone = await original<typeof import('@/hooks/useAppCheck')>();
+  const web = await import('@/hooks/useAppCheck.web');
+  return { ...phone, useAppCheck: () => (Platform.OS === 'web' ? web : phone).useAppCheck() };
+});
 vi.mock('@/components/BlockingScreen', () => ({ BlockingScreen: () => 'BLOCKED' }));
 vi.mock('@/hooks/useSidebarDrawer', () => ({ settleSidebarDrawer: () => {} }));
 vi.mock('@/lib/toast', () => ({ clearToasts: () => {} }));

@@ -55,3 +55,5 @@
   fix, and the change was taken out.
 - The release documents have their owner's wording: staging runs the runbook's step 15 before step 14.
 - Second round of reviews: all three approve. Next is the `pr` gate.
+- At the gate, a person asked for the hook that decides when to ask to be split by platform file, as the app does elsewhere:
+  `useAppCheck.ts` for the phones, `useAppCheck.web.ts` for the web. Behaviour is the same.
