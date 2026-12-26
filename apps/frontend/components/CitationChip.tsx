@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, View, type TextStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { tapHaptic } from '@/lib/haptics';
 import { useColors } from '@/hooks/useColors';
 import { isolateText, useT } from '@/lib/i18n';

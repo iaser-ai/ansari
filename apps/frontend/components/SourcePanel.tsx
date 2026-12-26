@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
@@ -18,6 +18,7 @@ import { isHovered } from '@/lib/web';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { LEAF_SHADOW_REACH, SourceStack } from '@/components/SourceStack';
+import { Text } from '@/components/Text';
 import type { Citation } from '@/lib/api';
 import { pinTextDirection } from '@/lib/pin-direction';
 import { RADIUS, rounded } from '@/constants/radius';

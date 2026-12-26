@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   ReduceMotion,
@@ -12,6 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { AnsariMarkPulse } from '@/components/AnsariMarkPulse';
+import { Text, useArabicRoom } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { useEntrance } from '@/hooks/useEntrance';
 import { useT } from '@/lib/i18n';
@@ -145,7 +146,12 @@ function SourceWord({
   }, [opacity, state, still]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  return <Animated.Text style={[styles.text, { color }, style]}>{label}</Animated.Text>;
+  const room = useArabicRoom({ style: styles.text, children: label });
+  return (
+    <Animated.Text {...room} style={[styles.text, { color }, room.style, style]}>
+      {label}
+    </Animated.Text>
+  );
 }
 
 /** What a screen reader hears in place of the opacity steps. */

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -7,6 +7,7 @@ import { DURATION } from '@/constants/motion';
 import { RADIUS, rounded } from '@/constants/radius';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
+import { Text } from '@/components/Text';
 import { isolateText, t as translate, useLanguage, useT } from '@/lib/i18n';
 import { chooseLanguage, type ChooseResult } from '@/lib/i18n/choose';
 import { LANGUAGES, selectableLanguages, type Language } from '@/lib/i18n/languages';

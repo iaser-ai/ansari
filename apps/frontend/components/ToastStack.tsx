@@ -9,7 +9,6 @@ import React, {
 import {
   Platform,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
   type ViewStyle,
@@ -42,6 +41,7 @@ import { threadContentTop } from '@/constants/layout';
 import { tapHaptic } from '@/lib/haptics';
 import { isHovered } from '@/lib/web';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import {
   dismissToast,
   getToasts,

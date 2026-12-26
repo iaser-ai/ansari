@@ -1,0 +1,113 @@
+import React from 'react';
+import {
+  I18nManager,
+  Platform,
+  StyleSheet,
+  Text as NativeText,
+  useWindowDimensions,
+  type Insets,
+  type StyleProp,
+  type TextProps,
+  type TextStyle,
+} from 'react-native';
+
+/**
+ * The app's `Text`: React Native's own, with room for Arabic marks on iOS
+ * (#576). Every file takes `Text` from here (`tests/arabic-room.test.ts`), so
+ * a new style has the room without asking for it.
+ *
+ * iOS draws a text into a layer the size of the text's own box, so what a
+ * line writes past its box is not drawn. A line height below what an Arabic
+ * face needs pushes the first line's marks out at the top: the hamza of "أمر"
+ * was cut off. Where the style's face has no Arabic and iOS sets it in a
+ * system one, the last line loses its marks at the bottom.
+ *
+ * Padding makes the box larger and an equal negative margin takes the space
+ * back, so nothing moves. Android and the web draw past the box and keep
+ * React Native's `Text` itself.
+ */
+const CLIPS = Platform.OS === 'ios';
+
+/**
+ * The room above and below, as shares of the font size: enough for every face
+ * the app sets, with stacked marks, at any line height of 1.15 times the size
+ * or more. The test holds these against the faces' own measures.
+ */
+export const ROOM_ABOVE = 1.1;
+export const ROOM_BELOW = 0.55;
+/** React Native's size for a text that names none. */
+const DEFAULT_SIZE = 14;
+
+const NONE: Room = {};
+
+const ARABIC = /\p{Script=Arabic}/u;
+
+/** Whether a text's children hold Arabic script; true where that cannot be read from here. */
+export function mayHoldArabic(children: React.ReactNode): boolean {
+  if (typeof children === 'string') return ARABIC.test(children);
+  if (Array.isArray(children)) return children.some(mayHoldArabic);
+  if (!React.isValidElement<{ children?: React.ReactNode }>(children)) return false;
+  const known = children.type === Text || children.type === NativeText || children.type === React.Fragment;
+  return !known || mayHoldArabic(children.props.children);
+}
+
+const firstOf = (...values: unknown[]) => values.find((value) => value !== undefined) ?? 0;
+
+/** `hitSlop` reaches the native text, though React Native's types leave it out. */
+export type Room = { style?: TextStyle; hitSlop?: Insets };
+
+/**
+ * What gives `style` its room at this text scale; nothing where it cannot be
+ * added. The room is for drawing only, so a touch in it is left to whatever
+ * is beside the text.
+ */
+export function arabicRoom(style: StyleProp<TextStyle>, scale: number): Room {
+  const flat = StyleSheet.flatten(style) ?? {};
+  const size = (flat.fontSize ?? DEFAULT_SIZE) * scale;
+  const above = Math.ceil(size * ROOM_ABOVE);
+  const below = Math.ceil(size * ROOM_BELOW);
+  const paddingTop = firstOf(flat.paddingTop, flat.paddingVertical, flat.padding);
+  const paddingBottom = firstOf(flat.paddingBottom, flat.paddingVertical, flat.padding);
+  const marginTop = firstOf(flat.marginTop, flat.marginVertical, flat.margin);
+  const marginBottom = firstOf(flat.marginBottom, flat.marginVertical, flat.margin);
+  if (
+    typeof paddingTop !== 'number' ||
+    typeof paddingBottom !== 'number' ||
+    typeof marginTop !== 'number' ||
+    typeof marginBottom !== 'number'
+  ) {
+    return NONE;
+  }
+  return {
+    style: {
+      paddingTop: paddingTop + above,
+      paddingBottom: paddingBottom + below,
+      marginTop: marginTop - above,
+      marginBottom: marginBottom - below,
+    },
+    hitSlop: { top: -above, bottom: -below },
+  };
+}
+
+type RoomProps = Pick<TextProps, 'style' | 'children' | 'maxFontSizeMultiplier' | 'allowFontScaling'>;
+
+function useRoom({ style, children, maxFontSizeMultiplier, allowFontScaling }: RoomProps): Room {
+  const { fontScale } = useWindowDimensions();
+  if (!I18nManager.isRTL && !mayHoldArabic(children)) return NONE;
+  // Room is a length, which the system does not scale with the text.
+  const scale = allowFontScaling === false ? 1 : Math.min(fontScale, maxFontSizeMultiplier || Infinity);
+  return arabicRoom(style, scale);
+}
+
+/**
+ * The room as props, for a text that cannot be this `Text` (Reanimated's
+ * `Animated.Text`): spread them, then give `style={[own, room.style]}`.
+ */
+export const useArabicRoom: (props: RoomProps) => Room = CLIPS ? useRoom : () => NONE;
+
+function RoomyText(props: React.ComponentProps<typeof NativeText>) {
+  const room = useRoom(props);
+  return <NativeText {...props} {...room} style={room.style ? [props.style, room.style] : props.style} />;
+}
+
+export const Text = (CLIPS ? RoomyText : NativeText) as typeof NativeText;

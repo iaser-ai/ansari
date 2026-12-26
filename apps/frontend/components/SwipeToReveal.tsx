@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -16,6 +16,7 @@ import { tickHaptic } from '@/lib/haptics';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { towardEnd } from '@/lib/i18n/flip';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { RADIUS, rounded } from '@/constants/radius';
 
 /** How much of the row the action takes when it is showing. */

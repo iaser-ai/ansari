@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -16,6 +16,7 @@ import { toast } from '@/lib/toast';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { answerExcerpt } from '@/components/SourcePanel';
+import { Text } from '@/components/Text';
 import { RADIUS, rounded } from '@/constants/radius';
 import { useT } from '@/lib/i18n';
 

@@ -3,7 +3,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -24,6 +23,7 @@ import { AnswerProse } from '@/components/AnswerProse';
 import { groupFootnotes } from '@/lib/footnote-groups';
 import { answerWithSources } from '@/lib/answer-text';
 import { FootnoteGroup } from '@/components/FootnoteGroup';
+import { Text } from '@/components/Text';
 import { RADIUS, rounded } from '@/constants/radius';
 
 /**

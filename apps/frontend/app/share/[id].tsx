@@ -4,7 +4,6 @@ import {
   FlatList,
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -36,6 +35,7 @@ import { AnswerMessage } from '@/components/AnswerMessage';
 import { AskedQuestion } from '@/components/AskedQuestion';
 import { PressableScale } from '@/components/PressableScale';
 import { answerExcerpt, SourcePanel, type SourceRequest } from '@/components/SourcePanel';
+import { Text } from '@/components/Text';
 import type { ConversationDetail, Message } from '@/lib/api';
 import { loadSharedThread, ShareNotFoundError } from '@/lib/api/share';
 import { isolateText, useT } from '@/lib/i18n';

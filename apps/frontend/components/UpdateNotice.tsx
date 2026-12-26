@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View, type ViewStyle } from 'react-native';
 import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { fonts } from '@/constants/colors';
 import { NOTICE_INSET, noticeTop } from '@/constants/layout';
 import { RADIUS, rounded } from '@/constants/radius';

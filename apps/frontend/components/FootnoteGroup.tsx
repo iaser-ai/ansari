@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { isolateText, useT } from '@/lib/i18n';
@@ -8,6 +8,7 @@ import { withAlpha } from '@/lib/color';
 import { isHovered } from '@/lib/web';
 import { PressableScale } from '@/components/PressableScale';
 import { toSuperscript } from '@/components/CitationChip';
+import { Text } from '@/components/Text';
 import {
   FOOTNOTE_ROWS_SHOWN,
   foldAt,
