@@ -28,4 +28,4 @@
 - **Cost, a streamed Urdu answer of 433 words:** about 6,100 updates of texts with Arabic, 23 repaints. English: none.
 - A selected word, a scrolled source sheet and a held link survived a repaint every second.
 - **For whoever tests on Android:** `uiautomator` reads the screens; letters typed by `adb` trigger the development menu
-  (r reloads); an app without its window animations hides a fault that a fade causes.
+  (r reloads). Look at a screen again after something on it has been opened and closed.
