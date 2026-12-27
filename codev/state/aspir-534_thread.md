@@ -189,3 +189,15 @@ A build or an update now either uploads what makes its reports readable, or fail
 - What the checks start has none of a developer's own Sentry variables.
 - `check-phone-uploads.mjs` passed with real builds for iOS (20 checks) and Android (16), and for the update's upload tool (4), against the local stand-in for Sentry.
 - 21 rules were broken one at a time, and the tests caught 19. The two they missed have tests now: a step that fails after it uploaded, and no symbols found beside "nothing to upload".
+
+## Step 4: the rules of the Sentry project
+
+The rules that delete the message of a native crash live in Sentry's settings. Their list is now in the repository, with a script that compares it with the real project.
+
+- `scripts/sentry-project/rules.json` holds 13 deletion rules, the four settings and the three release filters. `check-sentry-project.mjs` reads the project once, with a read-only token (`SENTRY_READ_TOKEN`) from the environment of that run, and fails on any difference in either direction. It never shows the token, an answer, or the text of an error.
+- **Not run on the real project.** The form of the answer comes from Sentry's own source and its documented example. The owner's first run, before the merge, shows whether it fits. A form that it does not know fails.
+- `apply.py` runs the rules with Sentry's published library, installed at a pinned version by hash. On the eleven captured reports, six held planted text before and none after. It also holds that the tag `error_code`, the stack traces, the update's id, and the language, time zone and permissions stay, also after Sentry's default scrubbers.
+- Surprises in the selectors: `$user` alone deletes nothing, so the rule is `$user.**`. `extra.**` leaves the names, as with `contexts.'user info'`, so the rule is `extra`. `$http.**` leaves the address, so `$http.url` is a rule of its own.
+- Two things no selector can delete: the type and category of a breadcrumb, and the unfilled template of a message (`logentry.message`). Neither is in any captured report. Breadcrumbs are off.
+- A list of fields that the scrubbers must leave alone weakens only the default scrubbers, not our rules. The script still wants it empty.
+- 22 rules of the script were broken one at a time, and the tests caught 21. The other one hides the text of an unforeseen error, and no way to cause one was found. Nine mistakes planted in the list were each found by `apply.py --check`.
