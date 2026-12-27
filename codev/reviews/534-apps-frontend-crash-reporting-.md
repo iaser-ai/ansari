@@ -65,12 +65,13 @@ In full in `RELEASE.md`, "The phones' error reporting release (#534)": what come
 | Check | Result |
 |---|---|
 | `check-sentry-phone.mjs android` | 106 checks, none failed |
-| `check-sentry-phone.mjs ios` | 135 passed and 1 failed. The one was a control, "with every switch on", which expected a breadcrumb that did not come. That control was made anew, and the part it belongs to passed on both systems. The other parts were not run again after it, since only planted test code changed |
+| `check-sentry-phone.mjs ios` | 137 checks, none failed, in one full run on the final code. An earlier run had one failure, in a control of the check itself, which was made anew |
 | the same, `no-dsn` | passed on both |
 | `check-phone-uploads.mjs` | iOS 20, Android 16, update 4, none failed. After its export code moved to another file, only the update's part was run again |
 | `check-sentry-web.mjs` | passed, after the web's reports changed |
 | `apply.py --check` | every selector valid; nine planted mistakes found |
-| Unit tests | frontend 3,830; with the other packages in porch's check of each phase |
+| The web bundle, before and after | the same 64 files of `@sentry/browser` 11.29.0 and one core, 11.29.0; nothing of `@sentry/react-native` or major 10. 452 bytes more compressed, from `names.json` and `dsn.js` |
+| Unit tests | frontend 3,832; with the other packages in porch's check of each phase |
 
 Rules were also broken one at a time to see whether a test notices: 86 over steps 2 to 5. The tests missed seven. Five got a test, one was a condition that was not needed and was removed, and for one no way to cause it was found.
 
@@ -80,6 +81,8 @@ Rules were also broken one at a time to see whether a test notices: 86 over step
 - **Step 5, a ninth manifest entry** for metrics, which JavaScript's option does not turn off on Android. The plan had seven, and `auto-init`.
 - **Step 5, `make-app.mjs`** is a file beside those of the plan.
 - **Step 4, `safeFields`.** The script also wants the project's list of fields that the scrubbers leave alone to be empty. The specification does not ask for it.
+
+- **The root `turbo.json`.** The plan leaves it alone. One comment there had become false, on who reads the Sentry variables, and is corrected. Nothing else in it changed.
 
 ## Consultation Feedback
 
@@ -114,6 +117,20 @@ There is no review per plan phase in this project. The full answers are in `code
 ### Review Phase (Round 1)
 
 It read the first version. What it led to and still applies was brought over: a message counts on a stack only where it ends its line, variables that turn an upload off are refused, and the app's own iOS symbols are required.
+
+### Review Phase (Round 2)
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: the privacy page, and the rules in the real project → **Open**, both the owner's, and named above as conditions of the merge.
+- **Concern**: the comparison script took a rule whose method or type is a list for a right one → **Addressed**, with two tests.
+
+#### Gemini (APPROVE)
+- **Concern**: old numbers of criteria in comments, one sentence in `arch.md` → **Addressed**.
+
+#### Claude (APPROVE)
+- **Concern**: a build with updates turned off does report; a deletion that always fails is not transient → **Addressed** in the documents; the behaviour stays.
+- **Concern**: time in CI → **Addressed**: 5 minutes 35 seconds for the `frontend` job, with a limit of 10.
+- **Concern**: the name of `apply.py` → **Rebutted**: the records name it, and its first line says what it does.
 
 ## Lessons Learned
 

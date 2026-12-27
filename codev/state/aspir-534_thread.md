@@ -235,3 +235,11 @@ Every document says what is true of the second version, but for the privacy page
 - The guide still said that the DSN's value is part of the fingerprint. Only whether there is one is; a test holds that.
 - The phones' part of `arch.md` and the review are written anew. A search of the living documents and the comments for the first version's words finds none; the same search finds six lines in the old `arch.md`.
 - The scan before the push found a home path in four local commits: porch keeps the full path of each review file in `status.yaml` when a round ends with changes asked for. The commits from there on were made again without those lines, before anything was pushed. The files at the head are the same. No commit id named in these documents changed.
+
+## The reviews of the second version (2026-12-27)
+
+Gemini and Claude approve; Codex asks for changes. Two of its points wait for the owner: the words of the privacy page, and the rules in the real Sentry project. The third was a real fault: the script that compares those rules took one whose method is the list `["remove"]` for a right one, because a list becomes the same text.
+
+- The full check on iOS ran once more on the final code: 137 checks, none failed.
+- The web bundle has the same Sentry files as on `develop`, and nothing of the phones' SDK.
+- A build with updates turned off by configuration has no channel and does report. The guide said otherwise.
