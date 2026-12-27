@@ -38,4 +38,8 @@
   attached again at every render (Gemini, Claude).
 - **Not changed:** a text whose parent renders more often than every 300 ms is never at rest and stays cut (Claude). Only a
   streaming answer is known to do so, and it comes to rest.
-- These changes came after the emulator was put away. For every text the app has, they set what was set before.
+- The integration review had two small points: a caller's ref could keep a native text that React Native had replaced, and
+  the scan test's comment claimed too much. Both done.
+- **The final code on a new emulator, Urdu:** Terms and Privacy each opened its page, "Not now" closed the card and sent
+  nothing, "I agree" was sent once. After closing a source the marks are whole, at the default and the largest size.
+- **Flaky:** a timing test in `lib/citations.test.ts` missed its limit by 45 ms once, beside an Android build.
