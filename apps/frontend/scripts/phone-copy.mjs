@@ -8,7 +8,7 @@
  * app's files as they are now, committed or not; the rest is the last commit.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -74,8 +74,31 @@ export async function phoneCopy(system) {
   return app;
 }
 
+/**
+ * A home folder for the builds. `sentry-cli` takes a token and an address from
+ * `.sentryclirc` in the home folder, so with the developer's own a build could
+ * reach the real Sentry. What the build tools keep there stays where it is.
+ */
+const HOME = join(tmpdir(), 'ansari-phone-home');
+export function ownHome() {
+  mkdirSync(HOME, { recursive: true });
+  rmSync(join(HOME, '.sentryclirc'), { force: true });
+  const own = (name, folder) => process.env[name] ?? join(homedir(), folder);
+  return {
+    HOME,
+    GRADLE_USER_HOME: own('GRADLE_USER_HOME', '.gradle'),
+    ANDROID_USER_HOME: own('ANDROID_USER_HOME', '.android'),
+    CP_HOME_DIR: own('CP_HOME_DIR', '.cocoapods'),
+    CP_CACHE_DIR: own('CP_CACHE_DIR', join('Library', 'Caches', 'CocoaPods')),
+  };
+}
+
+/** The values that name the Sentry project of a build here: a stand-in on this machine, whose address each upload is given. */
+export const ownProject = (dsnProject) => ({ SENTRY_ORG: 'made-up-org', SENTRY_PROJECT: 'made-up-app', SENTRY_URL: 'http://127.0.0.1:1/', SENTRY_DSN_PROJECT: dsnProject });
+
 /** What every build here has in its environment, beside what `run` leaves of the developer's own. */
 export const BUILD_ENV = {
+  ...ownHome(),
   CI: '1',
   EXPO_NO_TELEMETRY: '1',
   LANG: 'en_US.UTF-8',
@@ -134,7 +157,7 @@ export const exportUpdate = (app, dist, systems, env) =>
 /** Runs the tool with which that job uploads its source maps. */
 export function uploadUpdate(app, dist, env) {
   const sdk = dirname(createRequire(join(app, 'package.json')).resolve('@sentry/react-native/package.json'));
-  return run(process.execPath, [join(sdk, 'scripts', 'expo-upload-sourcemaps.js'), dist], { cwd: app, env });
+  return run(process.execPath, [join(sdk, 'scripts', 'expo-upload-sourcemaps.js'), dist], { cwd: app, env: { ...ownHome(), ...env } });
 }
 
 /** The debug ids of an uploaded source map bundle, which is a zip archive. */

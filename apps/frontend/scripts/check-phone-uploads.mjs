@@ -18,11 +18,11 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 import { startSentryServer } from '../tests/fixtures/sentry-server.mjs';
-import { build, built, exportUpdate, generate, idsInBundle, must, phoneCopy, run, uploadUpdate } from './phone-copy.mjs';
+import { build, built, exportUpdate, generate, idsInBundle, must, ownProject, phoneCopy, run, uploadUpdate } from './phone-copy.mjs';
 
 const TOKEN = 'made-up-upload-token-534';
 const UNSET = Symbol('no token');
-const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42', EXPO_PUBLIC_ENVIRONMENT: 'staging' };
+const DSN = { ...ownProject('o1.ingest.sentry.io/42'), EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42', EXPO_PUBLIC_ENVIRONMENT: 'staging' };
 const NO_DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: '', EXPO_PUBLIC_ENVIRONMENT: '' };
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/;
 

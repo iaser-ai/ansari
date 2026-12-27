@@ -243,3 +243,13 @@ Gemini and Claude approve; Codex asks for changes. Two of its points wait for th
 - The full check on iOS ran once more on the final code: 137 checks, none failed.
 - The web bundle has the same Sentry files as on `develop`, and nothing of the phones' SDK.
 - A build with updates turned off by configuration has no channel and does report. The guide said otherwise.
+
+## After the integration review (2026-12-27)
+
+The architect's lanes and the security architect read the whole change; the review document lists what it led to. For a later reader:
+
+- **A build can report to one Sentry project only**, by the host and number of its DSN, since the rules that delete what a native crash must not keep are that project's. The number comes from the public JavaScript of the staging web app and is a reading until the owner's comparison run confirms it.
+- **Sentry's rules cannot delete the name of a thread.** The selector is accepted and does nothing, in all 18 forms tried. So no such rule is listed, and the check on phones holds a list of the kinds of names instead: 11 on iOS, 47 on Android.
+- An update carries the SDK's switches, so the update workflow runs the tests of `lib/sentry/` before it publishes.
+- The builds of the checks have a home folder of their own, because `sentry-cli` reads `.sentryclirc` from there.
+- Both device checks ran in full on the changed code: iOS 137, Android 107, none failed.

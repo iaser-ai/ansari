@@ -15,7 +15,7 @@
  * on the phone must not arrive (P9). A stand-in for it proves nothing.
  *
  * `python=<path>` is the Python of an environment with Sentry's rule library
- * (sentry-project/apply.py says how to make one). With it the deletion rules of
+ * (sentry-project/try-rules.py says how to make one). With it the deletion rules of
  * the Sentry project are run on each native crash, and nothing private may be
  * left (P4). Without old= or python= the check says what it left out.
  *
@@ -27,7 +27,8 @@
  *
  * Run it after a change to lib/sentry or plugins/, and after an upgrade of
  * @sentry/react-native. A name that the SDK newly sends fails it: add one to
- * tests/fixtures/sentry-fields.json only when it is agreed that it may leave.
+ * tests/fixtures/sentry-fields.json only when it is agreed that it may leave. The
+ * same holds for a new kind of thread name, which no rule at Sentry can delete.
  * `write-options` writes the SDK's native options there as they are now: read
  * the difference before it is committed.
  */
@@ -38,7 +39,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MARKERS, markersIn } from '../tests/fixtures/sentry-markers.ts';
-import { BUILD_ENV, built, cleanEnv, must } from './phone-copy.mjs';
+import { BUILD_ENV, built, cleanEnv, must, ownProject } from './phone-copy.mjs';
 import { startCollector } from './sentry-phone/collector.mjs';
 import { ALLOWED, parseEnvelope, placesOf, wrongIn } from './sentry-phone/envelope.mjs';
 import { makeEmulator } from './sentry-phone/android.mjs';
@@ -54,7 +55,7 @@ const PLAN_PORT = 9535;
 const METRO_PORT = 9538;
 const KEY = '0'.repeat(32);
 const NO_DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: '', EXPO_PUBLIC_ENVIRONMENT: '' };
-const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: `http://${KEY}@127.0.0.1:${PORT}/42`, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
+const DSN = { ...ownProject(`127.0.0.1:${PORT}/42`), EXPO_PUBLIC_SENTRY_DSN_NATIVE: `http://${KEY}@127.0.0.1:${PORT}/42`, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
 const VERSION = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo.version;
 /** Long enough for a second, unwanted event to arrive. */
 const SETTLE_MS = 2_500;
@@ -108,7 +109,7 @@ const isPrivate = (text) => markersIn(text).length > 0;
 
 /** An event as Sentry would store it: the rules of its project, run by its own library. */
 async function afterRules(event) {
-  const output = await must(python, ['-I', fileURLToPath(new URL('sentry-project/apply.py', import.meta.url))], { input: `${JSON.stringify(event)}\n` });
+  const output = await must(python, ['-I', fileURLToPath(new URL('sentry-project/try-rules.py', import.meta.url))], { input: `${JSON.stringify(event)}\n` });
   return JSON.parse(output.split('\n').find((line) => line.startsWith('{')));
 }
 

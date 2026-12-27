@@ -2,10 +2,7 @@
 // not there, so that they stay apart from the sign-in values, which have rules
 // of their own.
 const { ENVIRONMENTS, isDsn, isEnvironment } = require('../../lib/sentry/dsn.js');
-
-/** The Sentry project of this app. Not secrets; a self-hoster sets their own. */
-const ORG = 'ansari-project-llc';
-const PROJECT = 'ansari-app';
+const { requireOwnDsn, sentryProject } = require('./sentry-project.js');
 
 /**
  * What the SDK on Android reads from the manifest alone; the options that
@@ -31,8 +28,8 @@ const ANDROID_OFF = [
 /**
  * The two config plugins, only with EXPO_PUBLIC_SENTRY_DSN_NATIVE: ours turns
  * parts of the native SDK off, and the SDK's own uploads what makes a report
- * readable. A wrong DSN or environment fails the build and is not printed. They
- * are not given to the plugins: JavaScript holds them, and everything in these
+ * readable. A wrong DSN or environment, or a DSN of another project, fails the build
+ * and is not printed. They are not given to the plugins: JavaScript holds them, and everything in these
  * properties is part of the fingerprint.
  *
  * The upload token is not read here: the upload tool takes SENTRY_AUTH_TOKEN
@@ -50,14 +47,22 @@ function crashReportingPlugins() {
       `With EXPO_PUBLIC_SENTRY_DSN_NATIVE set, EXPO_PUBLIC_ENVIRONMENT must be one of: ${ENVIRONMENTS.join(', ')}.`,
     );
   }
+  const own = {
+    SENTRY_ORG: process.env.SENTRY_ORG,
+    SENTRY_PROJECT: process.env.SENTRY_PROJECT,
+    SENTRY_URL: process.env.SENTRY_URL,
+    SENTRY_DSN_PROJECT: process.env.SENTRY_DSN_PROJECT,
+  };
+  const { organization, project, url } = sentryProject(own);
+  requireOwnDsn(dsn, own);
   return [
     ['./plugins/with-crash-reporting', { off: ANDROID_OFF }],
     [
       '@sentry/react-native/expo',
       {
-        organization: process.env.SENTRY_ORG?.trim() || ORG,
-        project: process.env.SENTRY_PROJECT?.trim() || PROJECT,
-        url: process.env.SENTRY_URL?.trim() || 'https://sentry.io/',
+        organization,
+        project,
+        url,
         // The mapping file and the native symbols, without native source files.
         experimental_android: { enableAndroidGradlePlugin: true, includeNativeSources: false },
       },

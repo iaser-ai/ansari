@@ -6,8 +6,8 @@
 
 The iOS and Android apps report unhandled JavaScript errors, unhandled rejections, `ErrorBoundary` errors and native crashes to Sentry.
 
-- **JavaScript reports** keep the rules of #468: never a message. From phones they also say which phone, in ten fields.
-- **A native crash is Sentry's own report.** Its message and the installation id leave the phone, and rules in the Sentry project delete them on arrival. The list of those rules is in the repository, and a script compares the real project with it.
+- **JavaScript reports** keep the rules of #468: never a message. From phones they also say which phone, in thirteen fields.
+- **A native crash is Sentry's own report.** Its message and Sentry's installation id leave the phone, and rules in the Sentry project delete them on arrival. A build can report to that one project only. The list of those rules is in the repository, and a script compares the real project with it.
 - Before Sentry starts, JavaScript deletes what the released 3.x app left on the phone.
 - Release builds upload what makes their reports readable, or fail. So does an update with a DSN.
 
@@ -34,7 +34,9 @@ Without `EXPO_PUBLIC_SENTRY_DSN_NATIVE` nothing is started, sent or uploaded, so
 5. A C++ exception on iOS arrives without the thread that threw. A crash in C or C++ on Android has the crashed thread only, and no app context.
 6. Android can send one report twice under the same id. Sentry lists it once, and its counter can say 2.
 7. A build with updates and without an update channel, as one made by hand has none, reports nothing.
-8. A message cut exactly at the end of a line, whose next line has the form of a frame, cannot be told from a frame. What could leave is a word with the form of a function's name.
+8. A message cut exactly at the end of a line, whose next line has the form of a frame, cannot be told from a frame. What could leave is one word with the form of a function's name; the name of a file is one of two.
+9. **A stored native crash still holds one random id of the installation**, in its file paths: the name of the folder in which the system put the app. No rule can cut inside a path.
+10. **No rule reaches the name of a thread.** All names that were seen are the system's or a library's, and the check on phones fails on a kind that is not on its list.
 
 ## The owner's steps
 
@@ -45,7 +47,7 @@ In full in `RELEASE.md`, "The phones' error reporting release (#534)": what come
 - [x] P1: each JavaScript failure arrives once, scrubbed, also after two more launches; offline and back; 100 the same send one, 30 different send 20
 - [x] P2: no native copy of a fatal JavaScript error, also after two more launches. With the SDK's own drop defeated, one arrives with the planted text
 - [x] P3: each native kind arrives once, as one event: six on iOS, two on Android
-- [x] P4: planted text was in the exception's value and, on iOS, in the extra data of an `NSException`, names included. After the listed rules none is left, nor the installation id
+- [x] P4: planted text was in the exception's value and, on iOS, in the extra data of an `NSException`, names included. After the listed rules none is left, nor Sentry's installation id
 - [x] P5: the names that may arrive are in `sentry-fields.json`; CI fails on another SDK version
 - [x] P6: no breadcrumb, attachment, recording, session or phone name. The native SDK's options were read while it ran: 73 on iOS, 111 on Android
 - [x] P7: the option object is pinned, and nothing of ours writes to the scope
@@ -57,21 +59,21 @@ In full in `RELEASE.md`, "The phones' error reporting release (#534)": what come
 - [x] P14: a missing, changed or added rule is found, against recorded answers
 - [x] P15: no Swift or Kotlin of ours in the generated projects, and no plain HTTP
 - [ ] P16: every document but the privacy page
-- [x] P20: the ten device fields, each in its shape, from the device context alone
+- [x] P20: the thirteen device fields, each in its shape, from the device context alone
 - [ ] P19 (owner, before the merge), P17 and P18 (owner, after it)
 
 ### Results
 
 | Check | Result |
 |---|---|
-| `check-sentry-phone.mjs android` | 106 checks, none failed |
+| `check-sentry-phone.mjs android` | 107 checks, none failed, in one full run on the final code |
 | `check-sentry-phone.mjs ios` | 137 checks, none failed, in one full run on the final code. An earlier run had one failure, in a control of the check itself, which was made anew |
-| the same, `no-dsn` | passed on both |
+| the same, `no-dsn` | passed on both, before the changes of the integration review, which are not reached without a DSN |
 | `check-phone-uploads.mjs` | iOS 20, Android 16, update 4, none failed. After its export code moved to another file, only the update's part was run again |
 | `check-sentry-web.mjs` | passed, after the web's reports changed |
-| `apply.py --check` | every selector valid; nine planted mistakes found |
+| `try-rules.py --check` | every selector valid, and each deletes something; nine planted mistakes found |
 | The web bundle, before and after | the same 64 files of `@sentry/browser` 11.29.0 and one core, 11.29.0; nothing of `@sentry/react-native` or major 10. 452 bytes more compressed, from `names.json` and `dsn.js` |
-| Unit tests | frontend 3,832; with the other packages in porch's check of each phase |
+| Unit tests | frontend 3,892; with the other packages in porch's check of each phase |
 
 Rules were also broken one at a time to see whether a test notices: 86 over steps 2 to 5. The tests missed seven. Five got a test, one was a condition that was not needed and was removed, and for one no way to cause it was found.
 
@@ -80,8 +82,7 @@ Rules were also broken one at a time to see whether a test notices: 86 over step
 - **Step 5, a real development build.** The plan's test was a release build with the channel `development`. It passed, and would have hidden a fault: the launcher of a real development build takes the channel away. No channel means off now, with the architect's agreement.
 - **Step 5, a ninth manifest entry** for metrics, which JavaScript's option does not turn off on Android. The plan had seven, and `auto-init`.
 - **Step 5, `make-app.mjs`** is a file beside those of the plan.
-- **Step 4, `safeFields`.** The script also wants the project's list of fields that the scrubbers leave alone to be empty. The specification does not ask for it.
-
+- **Step 4, `safeFields`.** The script also wants the project's list of fields that the scrubbers leave alone to be empty. The specification did not ask for it.
 - **The root `turbo.json`.** The plan leaves it alone. One comment there had become false, on who reads the Sentry variables, and is corrected. Nothing else in it changed.
 
 ## Consultation Feedback
@@ -130,7 +131,19 @@ It read the first version. What it led to and still applies was brought over: a 
 #### Claude (APPROVE)
 - **Concern**: a build with updates turned off does report; a deletion that always fails is not transient → **Addressed** in the documents; the behaviour stays.
 - **Concern**: time in CI → **Addressed**: 5 minutes 35 seconds for the `frontend` job, with a limit of 10.
-- **Concern**: the name of `apply.py` → **Rebutted**: the records name it, and its first line says what it does.
+- **Concern**: the name of `apply.py` → **Addressed** later: it is `try-rules.py`.
+
+### Integration review
+
+The architect's three lanes and the security architect read the whole change. What it led to:
+
+- A phone's frames and images name one of two files, and no other text can stand there.
+- A build and an update are bound to one Sentry project, by the host and number of the DSN; a self-hoster's four values go together, and the upload token goes to `https` only. A DSN's host and port are checked as an address.
+- The update workflow tests what a report may contain, on the commit that it publishes, and fails when it cannot tell whether there is a DSN.
+- The comparison also holds the device's name, `storeCrashReports` and the project's number. A test holds that the release filters do not fit this app's version.
+- The old app's files count as deleted only where the cache folder is the expected one.
+- The builds of the checks do not read a developer's `.sentryclirc`.
+- The rules for a DSN are in a CommonJS file, so that a build's guard does not depend on the version of Node.
 
 ## Lessons Learned
 
@@ -195,6 +208,12 @@ All in `lessons-learned.md`, "Error reporting on the phones (issue #534)"; the m
 - Routed: cold — error reporting — [From 534] A deletion rule can empty the values and leave the names.
   - Applies when: a scrubber works by path; does not apply when: the event is rebuilt from a list
   - Came from: something that went right
+- Routed: cold — error reporting — [From 534] A valid rule can delete nothing.
+  - Applies when: a list of rules is kept for another system; does not apply when: a test sees the effect of the code
+  - Came from: something that went right
+- Routed: cold — configuration — [From 534] Where privacy rests on settings of one place, bind the build to that place.
+  - Applies when: a value chooses who enforces a rule; does not apply when: the client enforces it itself
+  - Came from: something that went wrong
 
 ## Flaky Tests
 
@@ -202,6 +221,7 @@ All in `lessons-learned.md`, "Error reporting on the phones (issue #534)"; the m
 
 ## Follow-up Items
 
-- A record that CI can hold of the last run of the check on phones: today nothing notices that it was not run again.
+- A record that CI can hold of the last run of the check on phones: today nothing notices that it was not run again. First on the list of the reviewers.
+- A sign from a phone where the deletion of the old app's files fails at every launch, and which so never reports. Second on their list.
 - Whether hangs and Android's "not responding" reports are wanted. They are off.
 - The iOS option for C++ exceptions, only with numbers on what it costs; the owner decides.

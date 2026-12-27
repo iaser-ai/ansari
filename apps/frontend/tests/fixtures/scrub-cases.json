@@ -120,16 +120,16 @@
     "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "run"}]}}]}}
   },
   {
-    "name": "a frame's file: an update of the app",
+    "name": "a frame's file: an update of the app, as the system names it",
     "on": ["phone"],
     "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/data/user/0/chat.ansari.app/files/.expo-internal/0a1b2c.js", "abs_path": "/data/user/0/chat.ansari.app/files/.expo-internal/0a1b2c.js"}]}}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "0a1b2c.js", "abs_path": "0a1b2c.js"}]}}]}}
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: a Windows path",
     "on": ["phone"],
-    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "C:\\Users\\someone\\x.js", "abs_path": "C:\\Users\\someone\\x.js"}]}}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "x.js", "abs_path": "x.js"}]}}]}}
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "C:\\Users\\someone\\main.jsbundle", "abs_path": "C:\\Users\\someone\\main.jsbundle"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "main.jsbundle", "abs_path": "main.jsbundle"}]}}]}}
   },
   {
     "name": "a frame's file: a name with an at sign",
@@ -150,16 +150,52 @@
     "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
-    "name": "a frame's file: 200 characters",
+    "name": "a frame's file: a question",
     "on": ["phone"],
-    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}}
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "What is zakat on gold", "abs_path": "What is zakat on gold"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
-    "name": "a frame's file: 201 characters",
+    "name": "a frame's file: a question that a query follows",
     "on": ["phone"],
-    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "abs_path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}},
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "What is zakat on gold?", "abs_path": "What is zakat on gold?"}]}}]}},
     "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a question under the fixed address",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "app:///What is zakat on gold", "abs_path": "app:///What is zakat on gold"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: one word",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "zakat", "abs_path": "zakat"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a bundle with a word before it",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "zakat main.jsbundle", "abs_path": "zakat main.jsbundle"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: a bundle with a word after it",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "main.jsbundle.zakat", "abs_path": "main.jsbundle.zakat"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
+  },
+  {
+    "name": "a frame's file: Android's bundle",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/index.android.bundle", "abs_path": "/x/index.android.bundle"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "index.android.bundle", "abs_path": "index.android.bundle"}]}}]}}
+  },
+  {
+    "name": "a frame's file: Android's bundle under the fixed address",
+    "on": ["phone"],
+    "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "app:///index.android.bundle", "abs_path": "app:///index.android.bundle"}]}}]}},
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "app:///index.android.bundle", "abs_path": "app:///index.android.bundle"}]}}]}}
   },
   {
     "name": "a frame's file: a path that ends in a slash",
@@ -171,7 +207,7 @@
     "name": "a frame's file: a query",
     "on": ["phone"],
     "event": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "/x/main.jsbundle?token=abc", "abs_path": "/x/main.jsbundle?token=abc"}]}}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f", "filename": "main.jsbundle", "abs_path": "main.jsbundle"}]}}]}}
+    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [{"function": "f"}]}}]}}
   },
   {
     "name": "a frame's file: two lines",

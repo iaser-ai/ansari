@@ -1,11 +1,13 @@
-"""Runs the deletion rules of rules.json with Sentry's own published library (#534).
+"""Tries the deletion rules of rules.json on events, with Sentry's own published library (#534).
+
+It changes nothing at Sentry: the owner sets the rules there by hand.
 
 By hand, on this Mac, in a Python environment that is deleted afterwards:
 
     python3 -m venv "$ENVIRONMENT"
     "$ENVIRONMENT/bin/pip" install --require-hashes -r scripts/sentry-project/requirements.txt
-    "$ENVIRONMENT/bin/python" -I scripts/sentry-project/apply.py --check
-    "$ENVIRONMENT/bin/python" -I scripts/sentry-project/apply.py < events > stripped
+    "$ENVIRONMENT/bin/python" -I scripts/sentry-project/try-rules.py --check
+    "$ENVIRONMENT/bin/python" -I scripts/sentry-project/try-rules.py < events > stripped
 
 --check holds that every selector is valid, and what the rules delete and leave.
 Without it: one event as JSON on each line in, the same without what is deleted out.
@@ -90,6 +92,7 @@ def sample():
                 "locale": "en_AU",
                 "timezone": "Australia/Sydney",
                 "id": GONE,
+                "name": GONE,
                 "boot_time": GONE,
             },
             "app": {"type": "app", "device_app_hash": GONE, "permissions": {"CAMERA": "not_granted"}},
@@ -135,7 +138,7 @@ def check():
     for value in wanted["exception"]["values"]:
         del value["value"]
     del wanted["contexts"]["user info"]
-    for name in ("id", "boot_time"):
+    for name in ("id", "name", "boot_time"):
         del wanted["contexts"]["device"][name]
     del wanted["contexts"]["app"]["device_app_hash"]
     for title, event in (("the rules", stripped), ("the rules and the scrubbers", scrub(stripped))):
@@ -146,6 +149,12 @@ def check():
         for name in sorted(set(left) | set(wanted)):
             if left.get(name) != wanted.get(name):
                 problems.append(title + " leave another " + name + ": " + json.dumps(left.get(name)))
+
+    # No rule reaches the name of a thread, so none is listed, and the device check
+    # holds that no planted text is in one. Should that change, a rule is wanted.
+    for selector in ("threads.values.*.name", "$thread.**", "**"):
+        if apply(sample(), [selector])["threads"] != sample()["threads"]:
+            problems.append("a rule can delete the name of a thread now, and none is listed: " + selector)
 
     # Each rule is needed for the sample, but for two that another one covers. They
     # are second locks: each still deletes its part should the wider one be lost.
@@ -162,12 +171,12 @@ def check():
 if sys.argv[1:] == ["--check"]:
     found = check()
     for problem in found:
-        print("apply.py: " + problem, file=sys.stderr)
+        print("try-rules.py: " + problem, file=sys.stderr)
     if found:
         sys.exit(1)
-    print("apply.py: %d selectors are valid, delete what is planted and leave the rest" % len(LIST["remove"]))
+    print("try-rules.py: %d selectors are valid, delete what is planted and leave the rest" % len(LIST["remove"]))
 elif sys.argv[1:]:
-    sys.exit("apply.py: takes --check, or events on its input")
+    sys.exit("try-rules.py: takes --check, or events on its input")
 else:
     count = 0
     for line in sys.stdin:
@@ -175,4 +184,4 @@ else:
             print(json.dumps(apply(json.loads(line), LIST["remove"])))
             count += 1
     if not count:
-        sys.exit("apply.py: no event on its input")
+        sys.exit("try-rules.py: no event on its input")

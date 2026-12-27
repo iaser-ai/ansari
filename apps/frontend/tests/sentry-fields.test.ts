@@ -66,6 +66,15 @@ describe('the check of what a phone sent', () => {
     expect(wrongIn(request(given), 'ios', 'native')).toEqual([wrong]);
   });
 
+  it("sees a thread's name of a kind that is not on the list, and takes other numbers in one that is", () => {
+    const threads = (...names: (string | undefined)[]) => request({ event: { threads: { values: names.map((name, index) => ({ id: String(index), name })) } } });
+    expect(wrongIn(threads(undefined, 'hades', 'com.apple.coremedia.rootQueue.fP-7.mP-12'), 'ios', 'native')).toEqual([]);
+    expect(wrongIn(threads('hades', 'What is zakat', 'hades 2', 'What is zakat'), 'ios', 'native')).toEqual(['thread name What is zakat', 'thread name hades N']);
+    // Each system has its own; what only a control had, with all of the SDK on, is not on the list.
+    expect(wrongIn(threads('DefaultDispatcher-worker-1'), 'ios', 'native')).toHaveLength(1);
+    expect(JSON.stringify([list.ios.native.threads, list.android.native.threads])).not.toMatch(/hang|sentry-|SentryReplay/);
+  });
+
   it('takes the silence of Android on the address, in a native crash alone, and no other answer', () => {
     const silent = request(SILENT);
     expect(wrongIn(silent, 'android', 'native')).toEqual([]);

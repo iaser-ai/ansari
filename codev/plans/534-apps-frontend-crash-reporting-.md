@@ -190,7 +190,7 @@ The privacy of native crashes rests on settings in a website. The list of them i
 
 - `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept, language, time zone and permissions included, and a test holds that the list names none of those three; one for `contexts.device.boot_time`
 - `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions: which selector is deleted by which method, since Sentry gives each rule an id of its own. An entry that it does not know is a difference. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty (more than the specification asks: a name there would defeat a rule). It changes nothing, prints names and selectors, and fails when an answer lacks a setting that it expects. **The token** comes from the environment of that one run, never from a file in the repository and never from EAS. Nothing of it is printed, also not on an HTTP error
-- `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
+- `apps/frontend/scripts/sentry-project/try-rules.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
 
 #### Acceptance Criteria
 
@@ -222,7 +222,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 - [ ] P1: each JavaScript failure once, scrubbed, also after a relaunch; offline and back; the limits (100 the same send one, 30 different send 20)
 - [ ] **P2: no native copy of a fatal JavaScript error**, also not after the next launch. The control: with the SDK's own drop defeated in the test build, the copy arrives and holds the planted message
 - [ ] P3: iOS signal, Mach exception, `NSException` with and without extra data, C++ exception, Swift `fatalError`; Android signal, Java exception with a cause. One envelope each, one item of type `event`
-- [ ] P4: the planted text is found only in fields that `rules.json` names. After the rules are run on the same bytes with `apply.py`, it is found nowhere, names of extra data included. A new place fails the check
+- [ ] P4: the planted text is found only in fields that `rules.json` names. After the rules are run on the same bytes with `try-rules.py`, it is found nowhere, names of extra data included. A new place fails the check
 - [ ] P5: a field name that is not in the fixture fails the check, in the event or the header
 - [ ] P6: no breadcrumb, attachment, recording, session, client report, log. **The phone's own name never arrives**, in a native crash or a JavaScript report; the test phones are given a planted one. **By evidence for each switch, never by the option object alone**: either something that arrives with it on and not with it off, or its value read in native code
 - [ ] P8: without a DSN nothing starts. A development build with a DSN starts nothing, also when it runs a published update from the stand-in server. A build made here has no channel of its own, so the test build is given `development`, as EAS would, and the check reads it back. **Added in step 5: a real development build too**, with its launcher, on a development bundle and on a published update, since the launcher takes the channel away. A native crash in it leaves no Sentry folder; a release build with the same values is the control
@@ -257,7 +257,7 @@ If the owner's words are not there, everything else is finished, and the pull re
 | Criterion | Held by | In CI |
 |---|---|---|
 | P1 to P3, P6, P8, P9, P10, P12 | `check-sentry-phone.mjs` | no |
-| P4 | the same, with `rules.json` and `apply.py` | no |
+| P4 | the same, with `rules.json` and `try-rules.py` | no |
 | P5 | the same; `sentry-fields.test.ts` holds the SDK's version | the version only |
 | P7 | `phone-client.test.ts`, `sentry-imports.test.ts` | yes |
 | P11 | `check-phone-uploads.mjs`; `check-phone-env.test.mjs`, `eas-token.test.ts` | the last two |
@@ -281,6 +281,10 @@ If the owner's words are not there, everything else is finished, and the pull re
 | Sentry's API gives the rules in another form than documented | Medium | Low | The script fails and does not pass; the owner's first run |
 | The owner keeps a device detail, and the privacy page does not say so | Low | High | Phase 6 compares the page with the fields seen |
 | Device runs disturb other work on this Mac | Medium | Low | Own Simulators and emulator, a limit on the load, the architect asked first |
+
+## Added at the review of the pull request
+
+A build is bound to one Sentry project (`plugins/crash-reporting/project.json`, `sentry-project.js`), and a self-hoster's four values go together. The update workflow runs the tests of `lib/sentry/` before it publishes, and fails when it cannot tell whether there is a DSN. A phone's frames name one of two files. The comparison holds `storeCrashReports` as well. The builds of the checks have a home folder of their own. The specification has each.
 
 ## Documentation Updates
 

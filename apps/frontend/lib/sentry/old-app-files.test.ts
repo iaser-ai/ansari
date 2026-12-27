@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const phone = vi.hoisted(() => ({
   os: 'ios',
+  uri: '',
   cache: new Set<string>(),
   documents: new Set<string>(),
   calls: [] as string[],
@@ -24,6 +25,7 @@ vi.mock('expo-file-system', () => {
     Paths: {
       document: 'documents',
       cache: {
+        get uri() { return phone.uri; },
         list: () => {
           call('list');
           return [...phone.cache].map((name) => ({
@@ -60,17 +62,19 @@ async function launch(): Promise<boolean> {
   return deleteOldAppFiles();
 }
 
+const CACHE = { ios: 'file:///var/mobile/Containers/Data/Application/0F0C2B7E/Library/Caches/', android: 'file:///data/user/0/chat.ansari.app/cache/' };
 const OLD = { ios: ['io.sentry', 'SentryCrash'], android: ['sentry'] };
 /** Near misses, which belong to somebody else. */
 const OTHERS = ['io.sentry.other', 'Sentry', 'sentrycrash', 'neighbour'];
 
 beforeEach(() => {
-  Object.assign(phone, { os: 'ios', cache: new Set([...OLD.ios, ...OTHERS]), documents: new Set(), calls: [], broken: '', stays: '' });
+  Object.assign(phone, { os: 'ios', uri: CACHE.ios, cache: new Set([...OLD.ios, ...OTHERS]), documents: new Set(), calls: [], broken: '', stays: '' });
 });
 
 describe("deleting the old app's files", () => {
   it.each(['ios', 'android'] as const)('%s: deletes its folders by exact name, then leaves the marker', async (os) => {
     phone.os = os;
+    phone.uri = CACHE[os];
     phone.cache = new Set([...OLD[os], ...OTHERS]);
     expect(await launch()).toBe(true);
     expect([...phone.cache]).toEqual(OTHERS);
@@ -103,6 +107,21 @@ describe("deleting the old app's files", () => {
       expect([...phone.cache]).toEqual(OTHERS);
     },
   );
+
+  it.each([
+    ['ios', CACHE.android],
+    ['ios', CACHE.ios.replace('Caches/', 'Caches/chat.ansari.app/')],
+    ['ios', CACHE.ios.replace('Library/', '')],
+    ['android', CACHE.ios],
+    ['android', CACHE.android.replace('/cache/', '/code_cache/')],
+    ['android', ''],
+  ])('%s: another cache folder than the old app had, %s: nothing is deleted or marked, and the SDK may not start', async (os, uri) => {
+    Object.assign(phone, { os, uri });
+    expect(await launch()).toBe(false);
+    expect(phone.calls).toEqual(['marker?']);
+    phone.uri = CACHE[os as 'ios'];
+    expect(await launch()).toBe(true);
+  });
 
   it('when a folder stays without an error, the SDK may not start, and there is no marker', async () => {
     phone.stays = 'SentryCrash';

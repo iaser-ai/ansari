@@ -6,6 +6,7 @@ import { join, relative, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ANDROID_OFF } from '../plugins/crash-reporting/config';
+import committed from '../plugins/crash-reporting/project.json';
 import { failingSymbolStep, requireOnce, turnOff } from '../plugins/with-crash-reporting';
 import { BLANK_ENV, copyProject, prebuild } from './fixtures/prebuild';
 
@@ -21,7 +22,7 @@ const { createFingerprintAsync } = expoRequire('@expo/fingerprint') as {
   createFingerprintAsync: (root: string, options: { platforms: string[] }) => Promise<{ hash: string }>;
 };
 
-const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/42';
+const DSN = `https://0123456789abcdef0123456789abcdef@${committed.ingest}/${committed.id}`;
 /** Made up. It is set for the generated projects, so that one that holds it is found. */
 const TOKEN = 'made-up-upload-token';
 const ENV = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
@@ -337,14 +338,40 @@ describe('the values', () => {
     expect(plugins({ EXPO_PUBLIC_SENTRY_DSN_NATIVE: '  ', EXPO_PUBLIC_ENVIRONMENT: 'nonsense' })).toEqual([]);
   });
 
+  const OWN = {
+    SENTRY_ORG: ' own-org ', SENTRY_PROJECT: 'own-app', SENTRY_URL: 'https://sentry.example.com/', SENTRY_DSN_PROJECT: 'sentry.example.com/7',
+    EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@sentry.example.com/7',
+  };
+
+  it.each([
+    ['a DSN of another project', { EXPO_PUBLIC_SENTRY_DSN_NATIVE: `https://abc@${committed.ingest}/42` }, /is of another Sentry project/],
+    ['an address left from another app', { SENTRY_URL: 'https://old.example/' }, /go together/],
+    ['an address without encryption', { ...OWN, SENTRY_URL: 'http://sentry.example.com/' }, /begins with https:/],
+  ])('%s fails, and is not printed', (_name, change: Record<string, string>, said) => {
+    const attempt = () => plugins({ ...ENV, ...change });
+    expect(attempt).toThrow(said);
+    try {
+      attempt();
+    } catch (error) {
+      for (const value of Object.values(change)) expect(String((error as Error).stack)).not.toContain(value);
+    }
+  });
+
   it("a self-hoster's own Sentry project takes the uploads; a blank value is none", () => {
-    const own = { SENTRY_ORG: ' own-org ', SENTRY_PROJECT: 'own-app', SENTRY_URL: 'https://sentry.example.com/' };
-    expect(plugins({ ...ENV, ...own })[1][1]).toMatchObject({ organization: 'own-org', project: 'own-app', url: 'https://sentry.example.com/' });
-    expect(plugins({ ...ENV, SENTRY_ORG: ' ', SENTRY_PROJECT: '', SENTRY_URL: ' ' })[1][1]).toMatchObject({
+    expect(plugins({ ...ENV, ...OWN })[1][1]).toMatchObject({ organization: 'own-org', project: 'own-app', url: 'https://sentry.example.com/' });
+    expect(plugins({ ...ENV, SENTRY_ORG: ' ', SENTRY_PROJECT: '', SENTRY_URL: ' ', SENTRY_DSN_PROJECT: '' })[1][1]).toMatchObject({
       organization: 'ansari-project-llc',
       project: 'ansari-app',
       url: 'https://sentry.io/',
     });
+  });
+
+  it('the plugins load in a Node that cannot take a module by require, as the oldest that a build may have', () => {
+    const load = (file: string) =>
+      spawnSync(process.execPath, ['--no-experimental-require-module', '-e', `require(${JSON.stringify(file)})`], { cwd: ROOT, encoding: 'utf8' });
+    expect(load('./plugins/crash-reporting/config.js')).toMatchObject({ status: 0, stderr: '' });
+    // The control: this one is a module.
+    expect(load('./scripts/phone-copy.mjs').status).toBe(1);
   });
 
   it('the upload token is in no part of the config', () => {
@@ -440,7 +467,7 @@ describe('the fingerprint (P12)', () => {
     };
     expect(await differ({})).toEqual([true, true]);
     expect(await differ(ENV, { file: 'plugins/crash-reporting/config.js', from: "  'send-modules',\n", to: '' })).toEqual([true, true]);
-    expect(await differ({ ...ENV, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN.replace('42', '43') })).toEqual([false, false]);
+    expect(await differ({ ...ENV, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN.replace('0123', '3210') })).toEqual([false, false]);
     expect(await differ({ ...ENV, EXPO_PUBLIC_ENVIRONMENT: 'production' })).toEqual([false, false]);
     expect(await differ(ENV, { file: 'lib/sentry/config.ts', from: 'PHONES_REPORT = true', to: 'PHONES_REPORT = false' })).toEqual([false, false]);
     expect(await hashes(ENV)).toEqual(base);

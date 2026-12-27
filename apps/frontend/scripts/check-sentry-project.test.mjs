@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import project from '../plugins/crash-reporting/project.json';
 import { projectProblems } from './check-sentry-project.mjs';
 
 // Made from Sentry's documented example and its serializer, with the values that
@@ -25,7 +26,7 @@ const rules = (change) =>
     change(config);
     value.relayPiiConfig = JSON.stringify(config);
   });
-const problems = (value) => projectProblems(value, 'ansari-app');
+const problems = (value) => projectProblems(value, project);
 
 describe('the list', () => {
   it('names nothing that the owner decided to keep', () => {
@@ -36,8 +37,19 @@ describe('the list', () => {
     }
   });
 
-  it('names the time when the phone was started', () => {
-    expect(LIST.remove).toContain('contexts.device.boot_time');
+  it.each(['contexts.device.boot_time', 'contexts.device.name'])('names %s', (selector) => {
+    expect(LIST.remove).toContain(selector);
+  });
+
+  it('does not filter the releases of this app', () => {
+    const { ios, android, version } = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo;
+    // As Sentry compares: a star is any text, and the whole release must fit.
+    const filtered = (release) => LIST.releases.some((filter) => new RegExp(`^${filter.split('*').map((part) => part.replace(/[^\w]/g, '\\$&')).join('.*')}$`, 'i').test(release));
+    for (const id of [ios.bundleIdentifier, android.package]) {
+      expect(filtered(`${id}@${version}+1`)).toBe(false);
+      // The control: the legacy app's are, by the same reading.
+      for (const old of ['1.0.0+1', '2.3.4+56', '3.5.0+1']) expect(filtered(`${id}@${old}`)).toBe(true);
+    }
   });
 
   it('has no selector twice', () => {
@@ -112,6 +124,15 @@ describe('the comparison', () => {
     expect(problems(answer((value) => (value[name] = false)))).toEqual([`${name} is off, and must be on`]);
   });
 
+  it.each([[1, 'is 1'], [-1, 'is -1'], [null, "follows the organization's setting"]])('finds raw crashes kept as attachments: %j', (value, text) => {
+    expect(problems(answer((v) => (v.storeCrashReports = value)))).toEqual([`storeCrashReports ${text}, and must be 0`]);
+  });
+
+  it('finds that it was given another project than the one that builds report to', () => {
+    expect(problems(answer((value) => (value.id = '42')))).toEqual([`the project's id is "42", and builds report to the project "${project.id}"`]);
+    expect(problems(answer((value) => delete value.id))).toEqual(['the answer lacks the setting id, or has it in another form']);
+  });
+
   it('finds a field that the scrubbers must leave alone', () => {
     expect(problems(answer((value) => (value.safeFields = ['email'])))).toEqual([
       'entry of safeFields that is not on the list: "email"',
@@ -130,7 +151,7 @@ describe('the comparison', () => {
   it.each([...Object.keys(LIST.settings), 'relayPiiConfig'])('fails when the answer lacks %s, or has it in another form', (name) => {
     const line = `the answer lacks the setting ${name}, or has it in another form`;
     expect(problems(answer((value) => delete value[name]))).toEqual([line]);
-    expect(problems(answer((value) => (value[name] = 1)))).toEqual([line]);
+    expect(problems(answer((value) => (value[name] = { other: 1 })))).toEqual([line]);
   });
 
   it.each([
@@ -179,6 +200,8 @@ describe('the script', () => {
   });
   afterAll(() => new Promise((resolve) => server.close(resolve)));
 
+  /** The committed project, at the server of this test. */
+  const HERE = () => ({ SENTRY_ORG: project.organization, SENTRY_PROJECT: project.project, SENTRY_URL: url, SENTRY_DSN_PROJECT: `${project.ingest}/${project.id}` });
   const run = (respond, env = {}) => {
     asked = [];
     reply = respond;
@@ -186,7 +209,7 @@ describe('the script', () => {
       execFile(
         process.execPath,
         [script],
-        { env: { PATH: process.env.PATH, SENTRY_URL: url, SENTRY_READ_TOKEN: TOKEN, ...env } },
+        { env: { PATH: process.env.PATH, ...HERE(), SENTRY_READ_TOKEN: TOKEN, ...env } },
         (error, stdout, stderr) => resolve({ status: error ? error.code : 0, output: stdout + stderr }),
       );
     });
@@ -198,14 +221,14 @@ describe('the script', () => {
     const result = await run(send(200, ANSWER));
     expect(result).toEqual({
       status: 0,
-      output: 'check-sentry-project: ansari-project-llc/ansari-app is as listed: 13 deletion rules, 4 settings, 3 release filters\n',
+      output: 'check-sentry-project: ansari-project-llc/ansari-app is as listed: 14 deletion rules, 5 settings, 3 release filters\n',
     });
     expect(asked).toEqual([{ method: 'GET', url: '/api/0/projects/ansari-project-llc/ansari-app/', authorization: `Bearer ${TOKEN}` }]);
   });
 
   it('asks for the project of a self-hoster', async () => {
-    const own = JSON.stringify(answer((value) => (value.slug = 'mine')));
-    const result = await run(send(200, own), { SENTRY_ORG: 'us', SENTRY_PROJECT: 'mine', SENTRY_URL: `${url}/sentry` });
+    const own = JSON.stringify(answer((value) => Object.assign(value, { slug: 'mine', id: '7' })));
+    const result = await run(send(200, own), { SENTRY_ORG: 'us', SENTRY_PROJECT: 'mine', SENTRY_URL: `${url}/sentry`, SENTRY_DSN_PROJECT: 'sentry.example/7' });
     expect(result.status).toBe(0);
     expect(asked[0].url).toBe('/sentry/api/0/projects/us/mine/');
   });
@@ -231,8 +254,9 @@ describe('the script', () => {
   it.each([
     ['no token', { SENTRY_READ_TOKEN: ' ' }, 'unset or empty'],
     ['a token with a line break', { SENTRY_READ_TOKEN: `${TOKEN}\n${TOKEN}` }, 'a sign that no token has'],
-    ['an address without encryption', { SENTRY_URL: 'http://sentry.example/' }, 'must begin with https://'],
-    ['no address', { SENTRY_URL: TOKEN }, 'not an address'],
+    ['an address without encryption', { SENTRY_URL: 'http://sentry.example/' }, 'begins with https://'],
+    ['no address', { SENTRY_URL: TOKEN }, 'begins with https://'],
+    ['an address alone', { SENTRY_ORG: '', SENTRY_PROJECT: '', SENTRY_DSN_PROJECT: '' }, 'go together'],
   ])('asks nobody with %s, and does not show the token', async (_name, env, text) => {
     const result = await run(send(200, ANSWER), env);
     expect(result.status).toBe(1);

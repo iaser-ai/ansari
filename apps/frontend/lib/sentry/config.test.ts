@@ -33,6 +33,16 @@ describe('resolveConfig', () => {
     ['a DSN without a project', { dsn: 'https://abc@o1.ingest.sentry.io/' }],
     ['plain http to another machine', { dsn: 'http://abc@sentry.example/42' }],
     ['a DSN with a query', { dsn: `${DSN}?x=1` }],
+    ['a port that is too high', { dsn: 'https://abc@sentry.example:99999/42' }],
+    ['the first port that is too high', { dsn: 'https://abc@sentry.example:65536/42' }],
+    ['port 0', { dsn: 'https://abc@sentry.example:0/42' }],
+    ['a port with no digits', { dsn: 'https://abc@sentry.example:/42' }],
+    ['a port that is too high on this machine', { dsn: 'http://abc@localhost:99999/42' }],
+    ['a host with an empty part', { dsn: 'https://abc@sentry..example/42' }],
+    ['a host that begins with a dot', { dsn: 'https://abc@.example/42' }],
+    ['a host that ends in a hyphen', { dsn: 'https://abc@sentry-.example/42' }],
+    ['a host with a part of 64 characters', { dsn: `https://abc@${'a'.repeat(64)}.example/42` }],
+    ['a number that is no address', { dsn: 'https://abc@999.1.1.1/42' }],
     ['no environment', { environment: undefined }],
     ["EAS's name for staging", { environment: 'preview' }],
     ['a development bundle', { dev: true }],
@@ -40,9 +50,12 @@ describe('resolveConfig', () => {
     expect(resolveConfig({ ...good, ...change })).toBeNull();
   });
 
-  it.each(['http://abc@127.0.0.1:9000/1', 'http://abc@localhost/1', 'https://abc@sentry.example:8443/base/7'])(
+  it.each(['http://abc@127.0.0.1:9000/1', 'http://abc@localhost/1', 'http://abc@localhost:65535/1', 'https://abc@10.0.0.7:1/7', 'https://abc@sentry.example:8443/base/7'])(
     'takes %s',
-    (dsn) => expect(resolveConfig({ ...good, dsn })?.dsn).toBe(dsn),
+    (dsn) => {
+      expect(resolveConfig({ ...good, dsn })?.dsn).toBe(dsn);
+      expect(() => new URL(dsn)).not.toThrow();
+    },
   );
 });
 

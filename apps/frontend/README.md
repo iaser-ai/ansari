@@ -443,7 +443,7 @@ rejections, and what `ErrorBoundary` catches. The phones also report native
 crashes, which Sentry's own native code catches and sends.
 It is off without `EXPO_PUBLIC_SENTRY_DSN` (web) or
 `EXPO_PUBLIC_SENTRY_DSN_NATIVE` (phones) and in `expo start`. On the phones it is
-also off in a build without an update channel or on the channel `development`. The variables are in
+also off on the update channel `development`, and in a build that takes updates but has no channel. The variables are in
 `docs/self-hosting.md` ("The app's error reporting"), the design in
 `codev/resources/arch.md` ("Error reporting (apps/frontend)").
 

@@ -227,7 +227,7 @@ other way round. The values of the DSN and the environment are not: an update br
 | `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | Turns reporting on in the apps. A DSN; public, it ships in the app. Without it nothing is started or uploaded |
 | `EXPO_PUBLIC_ENVIRONMENT` | Required with it: `development`, `staging` or `production`. A missing or other value, or a malformed DSN, fails the build. On EAS, `production` goes with the `production` channel, and only with it |
 | `SENTRY_AUTH_TOKEN` | Required with it for a release build and for an update, and a secret: uploads the source maps, the symbols and Android's mapping file. Without it, or when Sentry refuses it, the build or the update job fails. A development build uploads nothing. Use an organization token that can only upload |
-| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (in `plugins/crash-reporting/config.js`), and your upload is refused. They are part of the fingerprint |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL`, `SENTRY_DSN_PROJECT` | **Set all four when you self-host**, or a build with your DSN fails: your organization's and project's slugs; your Sentry's address, `https://sentry.io/` if you use that one; and the part of the DSN after the `@`, `<host>/<project number>`. The upload token is sent to that address, so it must begin with `https://`. Unset, they are this project's own (in `plugins/crash-reporting/project.json`). The first three are part of the fingerprint |
 
 Set all of them in the same EAS environment. The update workflow (`.eas/workflows/update.yml`) uploads
 its source maps only with the DSN, and stops before it publishes when the token is missing. Other
@@ -242,14 +242,16 @@ A build with updates turned off altogether (`updates.enabled` false) needs no ch
 **Set the deletion rules in your own Sentry project before you give anyone a build.** A native crash is
 sent as Sentry's SDK makes it. No code of this project sees it, and its message can quote what a person
 wrote. It also holds an installation id, the phone's model, language and, on Android, time zone and the
-app's permissions. What must not be stored is deleted by the project's settings when the report arrives:
+app's permissions, and in its file paths a random name that the system gave this installation of the
+app. What must not be stored is deleted by the project's settings when the report arrives:
 
 1. In *Settings → Security & Privacy*, turn on *Prevent Storing of IP Addresses* (on Android it is the only
-   thing that keeps the address out), *Data Scrubber* and *Use Default Scrubbers*. Under *Advanced Data
+   thing that keeps the address out), *Data Scrubber* and *Use Default Scrubbers*, and set *Store Minidumps As
+   Attachments* to *Disabled*. Under *Advanced Data
    Scrubbing*, add each entry of `remove` in `apps/frontend/scripts/sentry-project/rules.json` as a rule:
    method *Remove*, data type *Anything*, the entry as the source.
 2. `apps/frontend/scripts/check-sentry-project.mjs` compares your project with that file. Run it from
-   `apps/frontend` with `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` if you have one, and a token of scope
+   `apps/frontend` with the four variables above and a token of scope
    `project:read` in `SENTRY_READ_TOKEN`. Run it again before each release: nothing else notices a changed
    setting. It also wants the three release filters in that file, which keep out this project's older app.
    Without that app you can remove them from your copy of the file.

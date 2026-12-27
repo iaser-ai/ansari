@@ -64,9 +64,12 @@ const isPath = (text) => /[/\\][^/\\]+[/\\]/.test(text.replace(/^app:\/\/\/(?=[^
 /** A name that ends in `.*` stands for every name in that place: registers, permissions, and names that code chose. */
 const listed = (name, list) => list.some((one) => one === name || (one.endsWith('.*') && name.startsWith(one.slice(0, -1))));
 
+/** The names of an event's threads, each number as `N`: no rule at Sentry can delete one, so a new kind is looked at. */
+const threadsOf = (event) => [...new Set((event.threads?.values ?? []).map(({ name }) => name).filter(Boolean).map((name) => name.replace(/\d+/g, 'N')))];
+
 /**
- * What is wrong with one request: names that are not on the list, anything but
- * a single event, and in a report from JavaScript a message or a path. `from` is
+ * What is wrong with one request: names that are not on the list (of fields, and
+ * of a native crash's threads), anything but a single event, and in a report from JavaScript a message or a path. `from` is
  * the row of the list: `native` or `javascript`. A native crash holds its message
  * and paths; the rules at Sentry are for the first.
  */
@@ -94,7 +97,10 @@ export function wrongIn(request, system, from) {
     const event = JSON.parse(item.body);
     asks('event', event);
     wrong.push(...not('event field', pathsOf(event), from === 'javascript' ? ALLOWED.javascript : allowed.event));
-    if (from !== 'javascript') continue;
+    if (from !== 'javascript') {
+      wrong.push(...threadsOf(event).filter((name) => !allowed.threads.includes(name)).map((name) => `thread name ${name}`));
+      continue;
+    }
     if (event.exception.values.some((one) => 'value' in one)) wrong.push('an exception from JavaScript has a value');
     // `America/Argentina/Ushuaia` is no path. Its shape is scrub.ts's to hold.
     const { timezone, ...device } = event.contexts?.device ?? {};

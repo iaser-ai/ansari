@@ -13,10 +13,14 @@
  * of this one run: not from a file, not from EAS. It is never printed, and
  * neither is an answer or the text of an error, which could quote it.
  *
- * SENTRY_ORG, SENTRY_PROJECT and SENTRY_URL name another project (self-hosting).
+ * It also holds that the project is the one that the phones' builds may report
+ * to (plugins/crash-reporting/project.json). A self-hoster names their own with
+ * the same four variables as for a build.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+import { sentryProject } from '../plugins/crash-reporting/sentry-project.js';
 
 const LIST = JSON.parse(readFileSync(new URL('./sentry-project/rules.json', import.meta.url), 'utf8'));
 const RELEASES = 'filters:releases';
@@ -84,19 +88,26 @@ function listProblems(what, found, wanted) {
 
 /**
  * @param {unknown} answer Sentry's answer for the project
- * @param {string} slug the project that was asked for
+ * @param {{ project: string, id: string }} asked the project that was asked for
  * @returns {string[]} every difference, by name; none when all is as listed
  */
-export function projectProblems(answer, slug, list = LIST) {
-  if (!isObject(answer) || answer.slug !== slug) return [`the answer is not that of the project ${show(slug)}`];
+export function projectProblems(answer, { project, id }, list = LIST) {
+  if (!isObject(answer) || answer.slug !== project) return [`the answer is not that of the project ${show(project)}`];
   const problems = [];
   const lacks = (name) => problems.push(`the answer lacks the setting ${name}, or has it in another form`);
+
+  if (typeof answer.id !== 'string') lacks('id');
+  else if (answer.id !== id) problems.push(`the project's id is ${show(answer.id)}, and builds report to the project ${show(id)}`);
 
   for (const [name, wanted] of Object.entries(list.settings)) {
     const value = answer[name];
     if (Array.isArray(wanted)) {
       if (isTexts(value)) problems.push(...listProblems(`entry of ${name}`, value, wanted));
       else lacks(name);
+    } else if (typeof wanted === 'number') {
+      // Null is Sentry's way to say that the organization decides, which is not known here.
+      if (value !== null && typeof value !== 'number') lacks(name);
+      else if (value !== wanted) problems.push(`${name} ${value === null ? "follows the organization's setting" : `is ${value}`}, and must be ${wanted}`);
     } else if (typeof value !== 'boolean') lacks(name);
     else if (value !== wanted) problems.push(`${name} is ${value ? 'on' : 'off'}, and must be ${wanted ? 'on' : 'off'}`);
   }
@@ -114,20 +125,19 @@ export function projectProblems(answer, slug, list = LIST) {
   return problems;
 }
 
-/** The address to ask, or an error whose text may be shown. */
-function projectUrl(env, org, project) {
-  let base;
+/** The project to ask for; the text of its errors is ours and shows no value. */
+function askedProject(env) {
   try {
-    base = new URL(env.SENTRY_URL?.trim() || 'https://sentry.io/');
-  } catch {
-    throw new Refused('SENTRY_URL is not an address.');
+    return sentryProject(env);
+  } catch (error) {
+    throw new Refused(error.message);
   }
-  // The token goes there. This Mac itself is for the tests.
-  if (base.protocol !== 'https:' && !(base.protocol === 'http:' && base.hostname === '127.0.0.1')) {
-    throw new Refused('SENTRY_URL must begin with https://.');
-  }
+}
+
+function projectUrl({ url, organization, project }) {
+  const base = new URL(url);
   if (!base.pathname.endsWith('/')) base.pathname += '/';
-  return new URL(`api/0/projects/${encodeURIComponent(org)}/${encodeURIComponent(project)}/`, base);
+  return new URL(`api/0/projects/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/`, base);
 }
 
 /** Only errors of this class are shown with their text: it is written here. */
@@ -160,15 +170,15 @@ async function main(env) {
   if (!token) throw new Refused('SENTRY_READ_TOKEN is unset or empty.');
   // fetch would quote it in its error.
   if (!/^[\x21-\x7e]+$/.test(token)) throw new Refused('SENTRY_READ_TOKEN holds a sign that no token has.');
-  const org = env.SENTRY_ORG?.trim() || 'ansari-project-llc';
-  const project = env.SENTRY_PROJECT?.trim() || 'ansari-app';
+  const asked = askedProject(env);
+  const name = `${asked.organization}/${asked.project}`;
 
-  const problems = projectProblems(await read(projectUrl(env, org, project), token), project);
+  const problems = projectProblems(await read(projectUrl(asked), token), asked);
   if (problems.length) {
-    throw new Refused(`${org}/${project} differs from scripts/sentry-project/rules.json:\n${problems.map((line) => `  - ${line}`).join('\n')}`);
+    throw new Refused(`${name} differs from scripts/sentry-project/rules.json:\n${problems.map((line) => `  - ${line}`).join('\n')}`);
   }
   console.log(
-    `check-sentry-project: ${org}/${project} is as listed: ${LIST.remove.length} deletion rules, ` +
+    `check-sentry-project: ${name} is as listed: ${LIST.remove.length} deletion rules, ` +
       `${Object.keys(LIST.settings).length} settings, ${LIST.releases.length} release filters`,
   );
 }

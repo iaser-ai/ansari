@@ -35,8 +35,12 @@ const DEBUG_ID = /^[0-9a-f-]{32,48}$/i;
 const LABEL = /^[\p{L}\p{N} _.,()+/-]{1,80}$/u;
 /** A JavaScript function's name. No spaces of its own: a computed key can be any text. */
 const JS_FUNCTION = /^(?:(?:async|new|get|set|static) )*[\w$.<>#?*[\]]{1,160}(?: \[as [\w$]{1,80}\])?$/;
-/** The name of a bundle: `main.jsbundle`, `index.android.bundle`. */
-const PHONE_FILE = /^[A-Za-z0-9 _.+-]{1,200}$/;
+/**
+ * The two files that a phone's JavaScript is in. No other: a message that was cut
+ * where its next line reads like a frame (`framesOf`) could be a file's name. As
+ * a function's name, one word without spaces can still pass, on the web too.
+ */
+const PHONE_FILES = ['main.jsbundle', 'index.android.bundle'];
 /** A phone's model, maker, brand or family: `iPhone18,3`, `Pixel 9`. */
 const DEVICE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ,._+()-]{0,39}$/;
 /** `en_US`, `zh-Hans-CN`. */
@@ -71,8 +75,9 @@ const BUNDLE_FILE = /^\/_expo\/static\/js\/web\/[A-Za-z0-9_.[\]()+-]{1,200}\.js$
  * the page's address (`/share/<id>`, `/auth/apple?code=…`). Frames and images
  * go through this same function, so the names Sentry matches stay equal.
  *
- * Phone: the last component of the path. The rest names the app's container,
- * which identifies one installation.
+ * Phone: one of the two bundles, by the last component of the path. The rest names
+ * the app's container, which identifies one installation. The SDK gives an
+ * update's file the same name.
  */
 export function safeFile(value: unknown, platform: ScrubPlatform): string | undefined {
   if (typeof value !== 'string' || value === '') return undefined;
@@ -81,8 +86,7 @@ export function safeFile(value: unknown, platform: ScrubPlatform): string | unde
     const path = value.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/s, '');
     return BUNDLE_FILE.test(path) ? `app://${path}` : '<page>';
   }
-  const name = value.replace(/[?#].*$/s, '').split(/[\\/]/).pop() ?? '';
-  const file = matching(name, PHONE_FILE);
+  const file = oneOf(value.split(/[\\/]/).pop(), PHONE_FILES);
   if (!file) return undefined;
   return value.startsWith('app://') ? `app:///${file}` : file;
 }
@@ -231,7 +235,8 @@ function contexts(event: unknown, platform: ScrubPlatform): Fields | undefined {
     os: only({
       name: label('os', 'name'),
       version: label('os', 'version'),
-      // Apple's names the system alone. Android's can hold the phone's model.
+      // Apple's names the system alone. Android's is the maker's own name for one build of one
+      // phone, which says more than the model does and is not among the agreed fields.
       build: /^i(?:Pad)?OS$/.test(label('os', 'name') ?? '') ? label('os', 'build') : undefined,
     }),
     app: only({

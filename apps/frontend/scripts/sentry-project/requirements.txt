@@ -1,4 +1,4 @@
-# For apply.py only, installed by hand and checked by hash: see there.
+# For try-rules.py only, installed by hand and checked by hash: see there.
 sentry-relay==0.8.45 \
     --hash=sha256:20ac77027f79614d28f19949c71b785fad4f210f0ed03f3369cb370ef94875e6 \
     --hash=sha256:7a6b92ae22d01503b25b557300f954c6418ffa351e112e57f382e6d4374cae6b \

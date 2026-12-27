@@ -21,6 +21,7 @@ export const BLANK_ENV = {
   SENTRY_ORG: '',
   SENTRY_PROJECT: '',
   SENTRY_URL: '',
+  SENTRY_DSN_PROJECT: '',
 };
 
 /** A throwaway project with this one's config and packages. */

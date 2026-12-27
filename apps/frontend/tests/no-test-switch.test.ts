@@ -45,6 +45,7 @@ const ALLOWED: Record<string, string[]> = {
     'process.env.SENTRY_ORG',
     'process.env.SENTRY_PROJECT',
     'process.env.SENTRY_URL',
+    'process.env.SENTRY_DSN_PROJECT',
   ],
   // The error screen shows the error's details in a development build only.
   'components/ErrorFallback.tsx': ['__DEV__'],
@@ -129,7 +130,7 @@ describe('no test switch in the shipped app', () => {
     expect(files.map((path) => relative(ROOT, path))).toContain('lib/auth/context.tsx');
     expect(files.map((path) => relative(ROOT, path))).toContain('app.config.ts');
     expect(files.map((path) => relative(ROOT, path))).toContain('plugins/with-crash-reporting.js');
-    expect(allowed).toBe(2 + 4 + 2 + 5 + 2 + 1 + 4 + 3);
+    expect(allowed).toBe(2 + 4 + 2 + 6 + 2 + 1 + 4 + 3);
   });
 });
 

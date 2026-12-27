@@ -11,6 +11,9 @@ import { Platform } from 'react-native';
 /** In the cache folder, by exact name. They are the new SDK's folders too. */
 const FOLDERS = Platform.OS === 'ios' ? ['io.sentry', 'SentryCrash'] : ['sentry'];
 
+/** How the path of the cache folder ends. Elsewhere, nothing found would not mean that nothing is there. */
+const CACHE = Platform.OS === 'ios' ? /\/Library\/Caches\/?$/ : /\/cache\/?$/;
+
 /**
  * An empty file that says that it was done. In the documents folder: with it in
  * a cache, clearing that would delete this app's own waiting reports.
@@ -28,6 +31,7 @@ export function deleteOldAppFiles(): boolean {
   try {
     const marker = new File(Paths.document, MARKER);
     if (marker.exists) return true;
+    if (!CACHE.test(Paths.cache.uri)) return false;
     for (const folder of left()) folder.delete();
     if (left().length > 0) return false;
     marker.create();

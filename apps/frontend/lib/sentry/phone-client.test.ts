@@ -222,6 +222,20 @@ describe('the markers', () => {
     expect(bodies()[0]).not.toMatch(/MARKER|Containers|\/var/);
   });
 
+  it('are not sent as the file of a frame, or of an image', async () => {
+    // As where a cut message hides a line that reads like one. The SDK puts a fixed name on each frame, so its part is left out.
+    const text = MARKERS.question.replace(/[?#:]/g, '');
+    const same = () => ({ name: 'RewriteFrames', processEvent: (event: object) => ({ ...event, debug_meta: { images: [{ type: 'sourcemap', code_file: text }] } }) });
+    const client = await launch({ '@sentry/react-native': { createReactNativeRewriteFrames: same } });
+    const error = failure('x');
+    error.stack = `TypeError: x\n    at run (${text}:1:2)\n    at run (address at ${BUNDLE}:1:480)`;
+    client.capture(caught(error));
+    await client.flush(1_000);
+    const [{ stacktrace }] = exceptions(bodies()[0]);
+    expect(stacktrace?.frames).toEqual([expect.objectContaining({ filename: 'main.jsbundle' }), { function: 'run', lineno: 1, colno: 2, in_app: true }]);
+    expect(bodies()[0]).not.toContain(text);
+  });
+
   it.each(['', 'TypeError'])('are not sent when the message begins like a frame, with the name %j', async (name) => {
     const client = await launch();
     const message = `run@https://example.org/x\n    at ${MARKERS.nonce} (address at ${BUNDLE}:7:7)`;
@@ -260,27 +274,28 @@ describe('the markers', () => {
 });
 
 describe("the phone's details (P20)", () => {
-  const TEN = {
-    model: 'Pixel 9', manufacturer: 'Google', brand: 'google', family: 'Pixel', memory_size: 4_104_716_288, free_memory: 2_160_013_312,
+  const DEVICE = {
+    arch: 'arm64-v8a', archs: ['arm64-v8a', 'armeabi-v7a'], simulator: true, model: 'Pixel 9', manufacturer: 'Google', brand: 'google', family: 'Pixel', memory_size: 4_104_716_288, free_memory: 2_160_013_312,
     storage_size: 6_228_115_456, free_storage: 5_052_866_560, locale: 'en_US', timezone: 'Asia/Riyadh',
   };
   const contextsOf = (body: string) => parse(body)[2].contexts as { device?: object } | undefined;
-  beforeEach(() => native.device.mockResolvedValue({ contexts: { device: { ...TEN, id: MARKERS.shareId, name: MARKERS.question, boot_time: '2026-12-26T00:00:00Z' } } }));
+  beforeEach(() => native.device.mockResolvedValue({ contexts: { device: { ...DEVICE, id: MARKERS.shareId, name: MARKERS.question, boot_time: '2026-12-26T00:00:00Z' } } }));
 
-  it('are the ten, as the system gave them, and nothing else of the device', async () => {
+  it('are thirteen fields of the device, as the system gave them, and nothing else of it', async () => {
     const client = await launch();
     client.capture(caught(failure('one')));
     await client.flush(1_000);
-    expect(contextsOf(bodies()[0])?.device).toEqual(TEN);
+    expect(Object.keys(DEVICE)).toHaveLength(13);
+    expect(contextsOf(bodies()[0])?.device).toEqual(DEVICE);
   });
 
   it("come from the SDK's device integration: without it there are none, whatever the error holds", async () => {
     const client = await launch({ '@sentry/react-native': { deviceContextIntegration: () => ({ name: 'DeviceContext' }) } });
-    client.capture(caught(failure('one', 'TypeError', { ...TEN, contexts: { device: TEN } })));
+    client.capture(caught(failure('one', 'TypeError', { ...DEVICE, contexts: { device: DEVICE } })));
     await client.flush(1_000);
     expect(bodies()).toHaveLength(1);
     expect(contextsOf(bodies()[0])?.device).toBeUndefined();
-    for (const value of Object.values(TEN)) expect(bodies()[0]).not.toContain(String(value));
+    for (const value of Object.values(DEVICE).filter((one) => typeof one !== 'boolean').map(String)) expect(bodies()[0]).not.toContain(value);
   });
 });
 

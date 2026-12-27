@@ -815,7 +815,9 @@ build first, then publish. The released 3.x app is not affected.
 says what Sentry deletes. So the rules are set in the real project first:
 
 1. In the Sentry project `ansari-app`, *Settings → Security & Privacy*: turn on **Prevent Storing of IP
-   Addresses**, **Data Scrubber** and **Use Default Scrubbers**, and leave *Safe Fields* empty. Under *Advanced
+   Addresses**, **Data Scrubber** and **Use Default Scrubbers**, and leave *Safe Fields* empty. Set **Store
+   Minidumps As Attachments** to *Disabled* in the project itself, not to the organization's setting: no rule
+   reaches an attachment. Under *Advanced
    Data Scrubbing*, add one rule for each entry of `remove` in `rules.json`: method **Remove**, data type
    **Anything**, and the entry as the source, letter for letter. `contexts.'user info'` has its quotes and no
    stars: with stars, the names inside would stay.
@@ -827,12 +829,18 @@ says what Sentry deletes. So the rules are set in the real project first:
    SENTRY_READ_TOKEN=… node scripts/check-sentry-project.mjs
    ```
 
-   It changes nothing, and fails on any difference in either direction, or on an answer it does not know.
+   It changes nothing, and fails on any difference in either direction, on an answer it does not know, and
+   when the project is not the one in `apps/frontend/plugins/crash-reporting/project.json`: the ingest host and
+   the project number that every phone build's DSN must have. Those two were read from the DSN in the public
+   JavaScript of the staging web app: until this run has passed they are a reading, not a fact. **No build is
+   made with `EXPO_PUBLIC_SENTRY_DSN_NATIVE` before it, a tester's included.** Put its one line of output, with the
+   date, in the pull request as the record.
    **It must pass before the merge.**
 
 Do this shortly before the merge. From then until the web's next deploy, the web's reports arrive without the
 error's code: the web that runs now sends it in the field that is deleted. After the deploy it is in the tag
-`error_code`.
+`error_code`. **The existing web issues in the project are then grouped anew, and an alert or a saved search on
+the exception's value no longer matches**: set them on the tag.
 
 **Run the same comparison before every release of the apps, once a week, and after every change in the
 project's settings**, and read Sentry's audit log for such changes. Read also who may change them. It needs the
@@ -846,21 +854,21 @@ message**.
    `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_ENVIRONMENT` (and its value), `SENTRY_AUTH_TOKEN` and any other
    variable that starts with `SENTRY_` exist, and in Sentry what kind of token that is. The legacy app is
    built from the same environments, so agree on any value before replacing it. **Remove `SENTRY_ORG`,
-   `SENTRY_PROJECT` and `SENTRY_URL`**: they would send the source maps to the project they name. Read also who
+   `SENTRY_PROJECT` and `SENTRY_URL`**: a build with a DSN fails while one of them is left. Read also who
    is a member of the EAS account, and with which role.
 2. In Sentry, make a **second client key**, for the phones: it can be turned off without silencing the web.
    Make an **organization token for EAS only**, which can only upload.
 3. In `preview`, set `EXPO_PUBLIC_SENTRY_DSN_NATIVE` (the new key's DSN, plain text),
    `EXPO_PUBLIC_ENVIRONMENT` (`staging`, plain text) and `SENTRY_AUTH_TOKEN` (visibility *secret*). **Set no DSN
    in `development`**: a development build reports nothing in any case.
-4. Run the comparison again. Then make "The proof at Sentry" below. **No tester gets a build before it passes.**
+4. Run the comparison again, before the first build with the DSN. Then make "The proof at Sentry" below. **No tester gets a build before it passes.**
 5. Make a `preview` build for both systems and do "The check on a phone" below, with its update.
 6. **Then remove `EXPO_PUBLIC_SENTRY_DSN` from EAS**, in all three environments. Do not leave it pointing at
    any project. The legacy app gets no further build or update, and its installed copies keep the DSN they
    were built with, so they go on reporting as before. **Do not remove it from the web service**, which
    reads the same name on its own host.
 7. Before the first `production` or `production-internal` build: the same three values in `production`,
-   with `production` as the environment, and the token as a *protected* variable.
+   with `production` as the environment, and the token again with visibility *secret*.
 8. In the stores' privacy forms, declare crash data, the device's details, and **a device id on both**: the
    installation id leaves the phone and is deleted on arrival, and the forms ask what is collected, not what
    is kept. Confirm that the data processing terms with Sentry cover an error's message that it handles in
@@ -871,8 +879,11 @@ with failures and private text planted (`apps/frontend/scripts/sentry-phone/` ha
 
 - **Each kind of native crash, once on each system**, with text planted in the message, in a cause's message,
   and in the names and values of an `NSException`'s extra data. Open each stored event's JSON. It has no
-  message, no extra data, no user or installation id, no start time of the phone (`boot_time`), no IP address
-  and no location. Read the issue's title too, and search the project for the planted text. A JavaScript
+  message, no extra data, no user, no `contexts.device.id`, no start time of the phone (`boot_time`), no IP
+  address and no location. **One random id stays, and no rule can delete it alone: the file paths in `code_file`
+  and `package` hold the name of the folder in which the phone's system put the app. It names that one
+  installation of the app.** The names of threads stay too, since Sentry's rules do not reach them; read them,
+  and none may hold planted text. Read the issue's title too, and search the project for the planted text. A JavaScript
   report still has its tag `error_code`.
 - **The IP address on Android**, once, in a scratch project with "Prevent Storing of IP Addresses" off: is an
   address stored? The Android SDK does not ask Sentry to leave it out, so that setting is the only lock.
@@ -887,7 +898,8 @@ issue's counter can say 2 for one event: a report sent again has the same event 
 
 Then publish **one update to `preview`** and read the log of its EAS run. Exactly one of the two publishing
 jobs runs: *Publish update* with a DSN, and *Publish update (crash reporting is off)* without one. This is the
-first time that choice is seen on EAS; if neither runs, nothing was published. It is also the only proof that
+first time that choice is seen on EAS; if it cannot be made, a job of its own fails the run and nothing is
+published. It is also the only proof that
 these jobs can read a *secret* variable. If it fails:
 
 | The log says | It means |
@@ -908,11 +920,12 @@ never reports, and nothing tells us so.
 A release build with the DSN uploads its source maps, symbols and Android's mapping file, and **fails**
 without the token, when Sentry refuses it, or when the app's own iOS symbols are not among the uploaded files.
 With a DSN, a build and an update also stop at their start (`apps/frontend/scripts/check-phone-env.mjs`) when
-the DSN is malformed, when the environment does not fit the channel, or when a variable there turns an upload
-off or changes it; an update also when the token is missing. When Sentry refuses an update's upload, the job
+the DSN is malformed or of another Sentry project, when the environment does not fit the channel, or when a variable there turns an upload
+off or changes it; an update also when the token is missing, and when one of the tests of what a report may
+contain fails on the commit that is published. When Sentry refuses an update's upload, the job
 fails and the update is already published: run it again. Whoever can dispatch the two EAS workflows, or start
 a build in the EAS account, can use the token; no pull request can. The Sentry project is `ansari-app`, unless
-`SENTRY_ORG`, `SENTRY_PROJECT` or `SENTRY_URL` say otherwise.
+`SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` and `SENTRY_DSN_PROJECT` name another, all four together.
 
 **When `@sentry/react-native` or Expo is upgraded**, or `lib/sentry/` or `plugins/` changes, run on a Mac,
 from `apps/frontend`: `node scripts/check-phone-uploads.mjs`, and `node scripts/check-sentry-phone.mjs` for `ios`

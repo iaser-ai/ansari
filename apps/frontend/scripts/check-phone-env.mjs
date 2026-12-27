@@ -20,8 +20,8 @@
  *     profile is not known fails: the check never passes by not recognising
  *     what it is given.
  *   - With EXPO_PUBLIC_SENTRY_DSN_NATIVE (#534), nothing may turn off or change
- *     an upload of source maps or symbols, or let one fail; the DSN has the
- *     form of one; the environment is `production` on the production channel
+ *     an upload of source maps or symbols, or let one fail; the uploads and the
+ *     DSN are of the one Sentry project whose rules are known; the environment is `production` on the production channel
  *     and only there; and an update needs its upload token before it is
  *     published.
  *   - No message shows a rejected value: a credential pasted into the wrong
@@ -47,6 +47,7 @@ import {
   addressProblems,
 } from './check-web-env.mjs';
 import { ENVIRONMENTS, isDsn, isEnvironment } from '../lib/sentry/dsn.js';
+import { requireOwnDsn } from '../plugins/crash-reporting/sentry-project.js';
 
 /** The defaults of `lib/api/config.ts`; a test keeps the two equal. */
 export const STAGING_DEFAULTS = {
@@ -110,7 +111,15 @@ export function checkCrashReporting(env, channel, { update = false } = {}) {
   const errors = Object.entries(REFUSED)
     .filter(([name]) => env[name]?.trim())
     .map(([name, why]) => `${name} is set. It ${why}, so it may not be set with EXPO_PUBLIC_SENTRY_DSN_NATIVE. Remove it from the EAS environment.`);
-  if (!isDsn(env.EXPO_PUBLIC_SENTRY_DSN_NATIVE.trim())) errors.push('EXPO_PUBLIC_SENTRY_DSN_NATIVE is not a Sentry DSN.');
+  const dsn = env.EXPO_PUBLIC_SENTRY_DSN_NATIVE.trim();
+  if (!isDsn(dsn)) errors.push('EXPO_PUBLIC_SENTRY_DSN_NATIVE is not a Sentry DSN.');
+  else {
+    try {
+      requireOwnDsn(dsn, env);
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
   const environment = (env.EXPO_PUBLIC_ENVIRONMENT ?? '').trim();
   if (!isEnvironment(environment)) {
     errors.push(`With EXPO_PUBLIC_SENTRY_DSN_NATIVE set, EXPO_PUBLIC_ENVIRONMENT must be one of: ${ENVIRONMENTS.join(', ')}.`);

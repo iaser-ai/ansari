@@ -432,6 +432,9 @@ See `codev/reviews/534-apps-frontend-crash-reporting-.md` for the full context.
 - **[From 534] An update made from unchanged code has the build's debug id.** Comparing ids then proves nothing. Change a line first. Applies to checks that match by content; not to ids that are drawn at random. (went wrong)
 - **[From 534] A deletion rule can empty the values and leave the names.** In Sentry's rules `contexts.'user info'.**` did that, and a name can hold text too. Plant text in both, and run the rules with the published library on a captured report. Applies to any scrubber that works by path; not to one that rebuilds the event from a list. (went right)
 
+- **[From 534] A valid rule can delete nothing.** Sentry's library accepts `threads.values.*.name`, and no form of it, not even `**`, touches a thread's name. Run each rule on an event that needs it, and fail when none does. Applies to any list of rules kept for another system; not to code whose effect a test sees. (went right)
+- **[From 534] Where privacy rests on settings of one place, bind the build to that place.** A well-formed address of another project would have passed every check, and none of the rules would have applied. Compare the host and the number, not the form. Applies when a value chooses who enforces a rule; not when the client enforces it itself. (went wrong)
+
 ## Agreement to the terms (issue #484)
 
 See `codev/reviews/484-ask-for-agreement-to-the-terms.md` for the full context.

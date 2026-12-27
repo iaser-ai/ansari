@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { REFUSED } from '../scripts/check-phone-env.mjs';
+
 /**
  * Who can start a job that sees the upload token (#534), and that nothing
  * quietly turns an upload off. The token is a secret variable of the EAS
@@ -82,8 +84,8 @@ describe('the uploads', () => {
     .filter((file) => /\.(?:[cm]?[jt]sx?|json|ya?ml|sh|swift|kt|toml|web|env\S*)$|\.env/.test(file) && !/\.test\.|\/tests\/|\/scripts\/check-/.test(file));
   const naming = (pattern: RegExp, sources = shipped.map((file) => [file, readFileSync(join(REPO, file), 'utf8')])) =>
     sources.filter(([, source]) => pattern.test(source)).map(([file]) => file);
-  /** Each would let a build pass without what makes its reports readable. */
-  const OFF = /SENTRY_ALLOW_FAILURE|SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD|SENTRY_DISABLE_XCODE_DEBUG_UPLOAD|disableAutoUpload|SENTRY_DISABLE_AUTO_UPLOAD(?!=true, )/;
+  /** Each would let a build pass without what makes its reports readable, or change what is uploaded. */
+  const OFF = new RegExp(`\\b(?:${Object.keys(REFUSED).join('|')}|disableAutoUpload)\\b(?!=true, )`);
 
   it('nothing allows one to fail or turns one off', () => {
     expect(shipped).toContain('apps/frontend/eas.json');
@@ -91,6 +93,7 @@ describe('the uploads', () => {
     expect(shipped).toContain('.github/workflows/eas-build.yml');
     expect(shipped).toContain('apps/frontend/plugins/with-crash-reporting.js');
     expect(naming(OFF)).toEqual([]);
+    for (const name of Object.keys(REFUSED)) expect(naming(OFF, [['a', `${name}: 1`]])).toEqual(['a']);
     expect(naming(OFF, [['a', 'SENTRY_ALLOW_FAILURE: true'], ['b', 'export SENTRY_DISABLE_AUTO_UPLOAD=true\n'], ['c', 'SENTRY_ALLOW']])).toEqual(['a', 'b']);
   });
 
