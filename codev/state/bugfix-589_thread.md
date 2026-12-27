@@ -22,6 +22,7 @@
 - **The disc and the verse pill grow with the text.** Not the same way on both phones: iOS scales every size alike, Android
   scales large type by less than the scale it reports. A disc grown by that scale rose into the line above on Android, so
   there the figure's own line gives the height.
+- **The language row wraps**: from the third accessibility size the language's own name ran off it.
 - **Default size: 0 pixels differ** from develop in the drawer and an answer, on iOS, Android and the web (phone width; the
   desktop answer differed only in a row's hover fade, caught half way).
 - **Two traps in comparing before and after.** Metro serves the old bundle for some seconds after a file changes, so two
@@ -29,7 +30,6 @@
   one moved the iOS disc by a fraction of a point, which only the pixel count showed.
 - **The web's large font setting changes nothing**: the app sets its type in pixels.
 - **Seen, left alone:** the home screen at the largest size (the emblem, greeting, suggestions, composer and disclaimer are
-  taller than the screen; needs a scroll or a redesign); in the drawer's foot, the language's own name runs off the
-  row from the middle accessibility sizes; in the Arabic interface an English question sits high in its bubble on iOS, at
+  taller than the screen; needs a scroll or a redesign); in the Arabic interface an English question sits high in its bubble on iOS, at
   the default size too.
 - **Not checked:** a real phone, a small iPhone, Android with Arabic, a very long list of questions.
