@@ -101,6 +101,7 @@ Changed or new:
 - [ ] P9: a deletion that was cut off by the end of the process is finished at the next launch. A second launch deletes nothing, and the new app's own waiting report is still there and is sent
 - [ ] P10: in every launch the deletion ended before the native start, read from the log of the test build. With a deletion that fails (planted), nothing of Sentry starts and no Sentry folder is made
 - [ ] P10: a crash planted before the bundle loads leaves no record and no Sentry folder, on both systems
+- [ ] The test that pins the options says by name that language, time zone and the app's permissions are kept in native crashes on purpose (the owner, 2026-12-27), so that no later reader takes them for a gap
 - [ ] P7: a test pins the whole option object; an option added, removed or changed fails it. Another test holds that no code of ours names a scope, user, tag, extra or context call of the SDK
 - [ ] The fingerprint of both systems changes with a manifest entry and with whether there is a DSN. It does not change with the constant that turns reporting off, nor with the DSN's value
 - [ ] An error in the first moments, before the native part is ready, arrives once and with the system's and the app's details, on a device
@@ -123,7 +124,7 @@ The rule that deletes messages at Sentry takes nothing that we need.
 
 #### Files to Create / Modify
 
-- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **On phones only**, eight device fields pass: `model`, `manufacturer`, `brand`, `family` in the exact shape of the specification (plain ASCII, 1 to 40 characters), `memory_size`, `free_memory`, `storage_size`, `free_storage` as whole numbers, not negative, within the safe range. `locale` and `timezone` pass too when the security architect has given their shape; until then they are left out. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
+- `apps/frontend/lib/sentry/scrub.ts`: the tag `error_code`, on all platforms, in the narrow shape that the value has today; the thrown error's code, else that of the nearest cause that has one, by the same pairing of names. The exception's value is left out everywhere. **On phones only**, ten device fields pass: `model`, `manufacturer`, `brand`, `family` in the exact shape of the specification (plain ASCII, 1 to 40 characters), `memory_size`, `free_memory`, `storage_size`, `free_storage` as whole numbers, not negative, within the safe range. `locale` and `timezone`, each by the one anchored pattern of the specification. **What goes** is what only a native crash event needed: threads, native frames, and the platforms other than `javascript`. **What stays** is the difference between web and phone (`route` is for the web alone), and the images with their debug ids, which readable JavaScript stacks need
 - `apps/frontend/lib/sentry/names.json`: the native groups are removed, the JavaScript names of the last review round added
 - `apps/frontend/lib/sentry/fields.ts`: the message is looked for first when a stack is read; the comment on native scrubs goes
 - `apps/frontend/lib/sentry/{fields,scrub}.test.ts`: the count of names and the native cases
@@ -135,8 +136,9 @@ The rule that deletes messages at Sentry takes nothing that we need.
 
 - [ ] P13: planted codes that are private (Apple's authorization code, a UUID, a short token) are in no event, on the web and the phones. Nothing is shortened to fit. An `error_code` that is already on an event is ignored: the tag comes from the errors alone
 - [ ] P20, planted in each text field: an email, a path, a question with its question mark, a text of 41 characters. In each number field: text, a number as text, a negative one, one beyond the safe range. All are left out, none is cut
-- [ ] P20, the source: the eight are read from the event's device context alone. With the SDK's device integration taken out, a report holds none of them. The same names planted in tags, extra data, other contexts and the hint do not arrive. That nothing of ours writes a context is held by P7
-- [ ] P20: no other field passes (`id`, `name`, `model_id`, `permissions`; `locale` and `timezone` until they have a shape; `battery_level`, `orientation`, `connection_type`, `boot_time`). Each real value seen on the two systems passes. A test holds that the web's scrub drops all eight, and the web's recorded bytes do not change by them
+- [ ] P20, `locale` and `timezone`, each with a list that passes (`en_US`, `ar-EG`, `zh-Hans-CN`; `UTC`, `Asia/Riyadh`, `America/Argentina/Buenos_Aires`, `Etc/GMT+3`) and near-misses that are left out: a space, a colon, a dot, a letter that is not ASCII, 36 and 65 characters, an empty text, a number, an object; for the time zone also a third slash, two together, and one at the end
+- [ ] P20, the source: the ten are read from the event's device context alone. With the SDK's device integration taken out, a report holds none of them. The same names planted in tags, extra data, other contexts and the hint do not arrive. That nothing of ours writes a context is held by P7
+- [ ] P20: no other field passes (`id`, `name`, `model_id`, `permissions`, `battery_level`, `orientation`, `connection_type`, `boot_time`). Each real value seen on the two systems passes. A test holds that the web's scrub drops all ten, and the web's recorded bytes do not change by them
 - [ ] The web's bytes change only by the marker, the stricter pairing, the device fields, and the code in the tag
 - [ ] The web's checks pass: `check-web-bundle.mjs`, `check-sentry-web.mjs`, `bundle-providers.test.ts`, `web-image.test.ts`
 
@@ -186,7 +188,7 @@ The privacy of native crashes rests on settings in a website. The list of them i
 
 #### Files to Create / Modify
 
-- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept, language, time zone and permissions included; one for `contexts.device.boot_time`
+- `apps/frontend/scripts/sentry-project/rules.json` (new): every deletion rule with its exact selector, the IP switch, the two scrubber switches, the location rule, the release filter. No rule for the device details that are kept, language, time zone and permissions included, and a test holds that the list names none of those three; one for `contexts.device.boot_time`
 - `apps/frontend/scripts/check-sentry-project.mjs` (new) and its test: reads the project's settings through Sentry's API with a read-only token and compares **all** of them, in both directions: which selector is deleted by which method, since Sentry gives each rule an id of its own. An entry that it does not know is a difference. It also reads the project's list of fields that the scrubbers must leave alone, which has to be empty (more than the specification asks: a name there would defeat a rule). It changes nothing, prints names and selectors, and fails when an answer lacks a setting that it expects. **The token** comes from the environment of that one run, never from a file in the repository and never from EAS. Nothing of it is printed, also not on an HTTP error
 - `apps/frontend/scripts/sentry-project/apply.py` (new): runs the listed rules on an event with Sentry's published library, for Phase 5. By hand, in a temporary Python environment; no dependency of the app. The library is installed at a pinned version **with its hash**, and is run only on the captured reports of the test builds, which hold planted text and nothing real
 
@@ -212,7 +214,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 #### Files to Create / Modify
 
 - `apps/frontend/scripts/check-sentry-phone.mjs`, `scripts/sentry-phone/*`: every kind, planted text, the switches, the development builds, the update that turns reporting off; `update-server.mjs` (new), a local stand-in for the update server
-- `apps/frontend/tests/fixtures/sentry-headers.json` becomes `sentry-fields.json`: the names of all fields and header fields that may arrive, for each system, with the SDK's version. **JavaScript events have a list of their own, as strict as now**: no value on an exception, no full path, and the eight device fields by name. `tests/sentry-headers.test.ts` becomes `sentry-fields.test.ts` and fails in CI on another version
+- `apps/frontend/tests/fixtures/sentry-headers.json` becomes `sentry-fields.json`: the names of all fields and header fields that may arrive, for each system, with the SDK's version. **JavaScript events have a list of their own, as strict as now**: no value on an exception, no full path, and the ten device fields by name. `tests/sentry-headers.test.ts` becomes `sentry-fields.test.ts` and fails in CI on another version
 
 #### Acceptance Criteria
 
@@ -240,7 +242,7 @@ At most three own Simulators and one own emulator, only while the load of this M
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project
 - `apps/frontend/README.md`, `.env.local.example`
 - `codev/resources/arch.md`, `lessons-learned.md`; the two hot files only where a line is no longer true
-- `apps/frontend/constants/legal.ts` and its test: the owner's sentence, word for word, which names the device details, and the privacy page's date. The Terms' version does not move, so nobody is asked again
+- `apps/frontend/constants/legal.ts` and its test: the owner's sentence, word for word, which names the device details, the time zone and the app's permissions, and the privacy page's date. The Terms' version does not move, so nobody is asked again
 - The pull request's body, and the review, written anew
 
 #### Acceptance Criteria
