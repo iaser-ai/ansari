@@ -10,6 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * jsdom lays nothing out, so this reads the boxes the phone is given: none may
  * be a fixed height that the text outgrows, and at a large size the past
  * questions and the foot under them must share one scroll.
+ *
+ * It has a harness of its own because the other component tests render through
+ * react-native-web, which has no text scale, and turns a style into class names:
+ * here the platform and the scale are chosen, and a style is read as given. The
+ * rail also needs its data, session and routes stood in for.
  */
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 
@@ -151,6 +156,7 @@ describe('the drawer', () => {
     expect(scroll()!.contains(screen.getByTestId('list'))).toBe(true);
     expect(scroll()!.contains(screen.getByTestId('sidebar-logout-button'))).toBe(true);
     expect(phone.lists.at(-1)!.scrollEnabled).toBe(false);
+    expect(phone.lists.at(-1)!.removeClippedSubviews).toBe(false);
     expect(StyleSheet.flatten(phone.lists.at(-1)!.style as object)).toMatchObject(OWN_HEIGHT);
   });
 
@@ -158,6 +164,12 @@ describe('the drawer', () => {
     phone.questions = [];
     draw(LARGEST);
     expect(box(screen.getByText('Your questions will collect here.').parentElement!)).toMatchObject(OWN_HEIGHT);
+  });
+
+  it("leaves a tall line of Arabic or Urdu its room in the ask row's least height at the default size", () => {
+    draw(1);
+    const ask = box(screen.getByTestId('new-chat-button')) as { minHeight: number; paddingVertical: number };
+    expect(ask.minHeight - 2 * ask.paddingVertical).toBeGreaterThanOrEqual(31);
   });
 
   it('brings what a search finds to the top of that scroll', () => {
