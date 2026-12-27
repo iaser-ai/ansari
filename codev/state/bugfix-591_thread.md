@@ -20,3 +20,11 @@ So: no change to the layout or the words, only a check that the rule holds.
 At iOS's largest text size the disclaimer ran off the bottom of the screen: the home screen cannot
 scroll. The browser has no such setting, so the web check could not show it. Fix: the disclaimer
 stops growing at 1.5 times (`DISCLAIMER_MAX_SCALE`).
+
+Seen whole with the fix, in Urdu, Turkish, Bosnian, Indonesian and French, at the normal and the
+largest text size: iOS 27.3 Simulator (iPhone SE, 375 points wide) and an Android emulator set to
+320 dp wide. The Simulator does not honour Display Zoom, so 320 points on iOS was not seen.
+The footer on Android at 320 dp: English on one line, the four Latin languages one link per line.
+
+Left alone, and told to the architect: at the largest text size the greeting on the home screen is
+covered by the suggestions, and the emblem reaches the status bar.
