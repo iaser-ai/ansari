@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: standard_start
     title: The standard start, no native code, and the old app's files over the real old app
-    status: in_progress
+    status: complete
   - id: error_code_tag
     title: The error's code in a tag, and JavaScript names only
-    status: pending
+    status: in_progress
   - id: build_uploads
     title: Uploads for builds and updates
     status: pending
@@ -21,19 +21,19 @@ plan_phases:
   - id: true_documents
     title: Documents and the privacy page
     status: pending
-current_plan_phase: standard_start
+current_plan_phase: error_code_tag
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T04:24:56.269Z'
-phase_since: '2026-12-27T03:00:07.364Z'
+updated_at: '2026-12-27T04:25:09.322Z'
+phase_since: '2026-12-27T04:25:09.322Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -59,6 +59,8 @@ context_refreshes:
   - boundary: enter:implement
     offered_at: '2026-12-27T03:00:07.321Z'
     acknowledged_at: '2026-12-27T03:01:10.291Z'
+  - boundary: plan-phase:error_code_tag
+    offered_at: '2026-12-27T04:25:09.252Z'
 pr_history:
   - phase: review
     pr_number: 575
