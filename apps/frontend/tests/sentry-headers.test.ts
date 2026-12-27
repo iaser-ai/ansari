@@ -57,10 +57,17 @@ describe('the check of what a phone sent', () => {
     ['a second item', { more: '{"type":"session"}\n{"sid":"1"}\n' }, 'items: event,session'],
     ['an event field', { event: { user: { id: '1' } } }, 'event field user.id'],
     ['a field deep in it', { event: exception({ stacktrace: { frames: [{ vars: { a: 1 } }] } }) }, 'event field exception.values[].stacktrace.frames[].vars.a'],
-    ["a native crash's own text", { event: exception({ value: 'x' }) }, 'a native exception has a value'],
     ['a path', { event: exception({ stacktrace: { frames: [{ package: '/private/var/Ansari' }] } }) }, 'path /private/var/Ansari'],
   ])('sees %s', (_name, given, wrong) => {
     expect(wrongIn(request(given), 'ios', 'native')).toEqual([wrong]);
+  });
+
+  it('sees a value on an exception from JavaScript, an empty one too; a native crash has its message there', () => {
+    for (const value of ['INVALID_TOKEN', '', null]) {
+      const given = request({ event: exception({ value }) });
+      expect(wrongIn(given, 'ios', 'javascript')).toEqual(['an exception from JavaScript has a value']);
+      expect(wrongIn(given, 'ios', 'native')).toEqual([]);
+    }
   });
 });
 

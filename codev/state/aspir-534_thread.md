@@ -165,3 +165,16 @@ Surprises:
 - **A check that expects nothing must wait longer than the thing would take.** Mine closed the app after 2.5 seconds, and the planted rejection comes after 3.5. "Sends nothing" was true for the wrong reason. It waits nine seconds now.
 - Android's `stat` does not say when a file was made. The check of the marker's age compares the times of writing there.
 - The old Android app builds only when `libworklets.so` is copied to the folder that the old build expects. For iOS, every pod's deployment target is raised on the command line. The app's own code is unchanged but for a planted report and tag.
+
+## Step 2: the error's code in a tag
+
+The rule that deletes messages at Sentry can now act on every report without taking anything we need: no exception has a value any more, on the web or on the phones.
+
+- The tag `error_code` holds one code for a report: the thrown error's, else that of the nearest cause that has one. It is read from the errors alone, so one that is already on an event is ignored. The number of a minified React error is no longer taken from the SDK's own text either.
+- Reports from phones say which phone it was: the ten fields of the specification, each in its own shape, from the device context alone. The web sends none.
+- What only a native crash has is gone from `scrub.ts` and from the list of names. Native crashes never pass through it.
+- A message that begins like a frame, on an error without a name, is no longer taken for one.
+- `check-sentry-web.mjs` passed in Chrome. A status beside a private code arrives as `503`, and the private code does not. The recorded bytes of the web were not recorded again; the test lists each difference by case.
+- 26 rules were broken one at a time, and the tests caught 25. The one they missed, a message like a frame with no frames after it, has a test now.
+
+`check-sentry-phone.mjs` expects the tag and the ten fields, and it was not run for this step. It runs in step 5, with every kind of crash.

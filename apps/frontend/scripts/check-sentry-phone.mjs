@@ -187,8 +187,8 @@ function checks({ system, phone, collector, uploaded }) {
     say(`JavaScript: ${FAILURES.length} failures arrive once each, also after two more launches; the last one closes the app`, closed && requests.length === FAILURES.length, `closed ${closed}, ${requests.length} requests`);
     const events = requests.map((request, index) => promise(`JavaScript event ${index + 1}`, request, 'javascript'));
     const kinds = events.map((event) => {
-      const { type, value, mechanism } = event.exception.values.at(-1);
-      return [type, value, mechanism.type, mechanism.handled, event.tags?.name_withheld].filter((one) => one !== undefined).join(' ');
+      const { type, mechanism } = event.exception.values.at(-1);
+      return [type, event.tags?.error_code, mechanism.type, mechanism.handled, event.tags?.name_withheld].filter((one) => one !== undefined).join(' ');
     });
     const expected = [
       'Error onunhandledrejection false true',

@@ -27,9 +27,8 @@ export function matching(value: unknown, shape: RegExp): string | undefined {
 /**
  * Every name an error may be reported under. A fixed list, not a shape: any
  * library can assign `error.name` from data, and a short id, a host or a token
- * fits every shape that a class name fits. The list is a file of its own
- * because the native scrubs are generated from it. A class of our own goes
- * there when it is made (`fields.test.ts` finds the ones that assign
+ * fits every shape that a class name fits. A class of our own goes to
+ * names.json when it is made (`fields.test.ts` finds the ones that assign
  * `name = '…'`).
  */
 const NAMES: ReadonlySet<string> = new Set(names.flatMap((group) => group.names));
@@ -58,11 +57,11 @@ export function safeCode(value: unknown): string | undefined {
 }
 
 /**
- * What may stand for an error's message: its code, its HTTP status, or the
+ * What is reported of what an error says: its code, its HTTP status, or the
  * number of a minified React error. That error's own text goes on with
  * arguments, which can be text from the page, so only the number is taken.
  */
-export function safeValue(error: unknown): string | undefined {
+export function codeOf(error: unknown): string | undefined {
   const code = safeCode(read(error, 'code')) ?? safeCode(read(error, 'status'));
   if (code) return code;
   const message = read(error, 'message');
@@ -84,8 +83,12 @@ const STARTS_WITH_FRAME = /^[^\s@]*@(?:[a-z][a-z-]*:\/\/|\[native code\]|\n|$)/;
 export function framesOf(error: unknown): string {
   const stack = read(error, 'stack');
   if (typeof stack !== 'string') return '';
-  if (STARTS_WITH_FRAME.test(stack)) return stack;
   const message = read(error, 'message');
+  // An error without a name has its message at the very start in Chrome and
+  // Hermes, and a message can begin like a frame. Their own frames are lines
+  // of `    at …`, which Safari and Firefox never write.
+  const startsWithMessage = typeof message === 'string' && message !== '' && `${stack}\n`.startsWith(`${message}\n`);
+  if (STARTS_WITH_FRAME.test(stack) && !startsWithMessage && !/\n\s+at /.test(stack)) return stack;
   const firstLine = stack.split('\n', 1)[0];
   if (typeof message !== 'string' || message === '') {
     return /^[\w$.]*:? ?$/.test(firstLine) ? stack.slice(firstLine.length) : '';

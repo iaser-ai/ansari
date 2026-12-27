@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import cases from '../../tests/fixtures/scrub-cases.json';
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
-import { safeCode, safeName, safeValue } from './fields';
-import { safeFile, scrubEvent } from './scrub';
+import { codeOf, safeCode, safeName } from './fields';
+import { safeFile, scrubEvent, type ScrubPlatform } from './scrub';
 
 const BUNDLE = '/_expo/static/js/web/index-e92dad4f1d5033320e75c2ea391d61f3.js';
 const ORIGIN = 'https://app.example';
@@ -34,8 +34,16 @@ function webEvent(extra: object = {}) {
   };
 }
 
-type Exceptions = { exception: { values: Record<string, unknown>[] } };
-const values = (event: unknown) => (event as Exceptions).exception.values;
+type Sent = { exception: { values: Record<string, unknown>[] }; tags?: Record<string, unknown> };
+const values = (event: unknown) => (event as Sent).exception.values;
+const codeIn = (event: unknown) => (event as Sent).tags?.error_code;
+
+/** The same, with a field nobody knows at every level. */
+function plant(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(plant);
+  if (typeof value !== 'object' || value === null) return value;
+  return { zz_unknown: MARKERS.question, ...Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plant(inner)])) };
+}
 
 describe('a web event', () => {
   it('keeps what is needed to read it, and no message', () => {
@@ -62,13 +70,6 @@ describe('a web event', () => {
   });
 
   it('leaves out every field it does not know, at every level', () => {
-    const plant = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(plant);
-      if (typeof value !== 'object' || value === null) return value;
-      const out: Record<string, unknown> = { zz_unknown: MARKERS.question };
-      for (const [key, inner] of Object.entries(value)) out[key] = plant(inner);
-      return out;
-    };
     const planted = plant(webEvent());
     expect(JSON.stringify(planted).match(/zz_unknown/g)?.length).toBeGreaterThan(8);
     expect(scrubEvent(planted, {}, 'web')).toEqual(scrubEvent(webEvent(), {}, 'web'));
@@ -86,7 +87,7 @@ describe('a web event', () => {
       request: { url: `${ORIGIN}/share/${MARKERS.shareId}`, headers: { Authorization: MARKERS.authorization, Referer: all } },
       breadcrumbs: [{ category: 'console', message: all }, { category: 'navigation', data: { to: `/share/${MARKERS.shareId}` } }],
       extra: { __serialized__: { text: all } },
-      tags: { route: `/share/${MARKERS.shareId}`, 'event.origin': all, other: all },
+      tags: { route: `/share/${MARKERS.shareId}`, 'event.origin': all, error_code: all, other: all },
       contexts: { react: { componentStack: all }, trace: { data: { url: all } }, device: { model: { all } } },
       exception: {
         values: [
@@ -132,6 +133,9 @@ describe('codes', () => {
     const event = webEvent({ exception: { values: [{ type: secret, value: 'x' }] } });
     const sent = scrubEvent(event, { originalException: error }, 'web');
     expect(values(sent)).toEqual([{ type: 'Error' }]);
+    expect(sent).toMatchObject({ tags: { route: '/share/[id]', name_withheld: 'true' } });
+    expect(codeIn(sent)).toBeUndefined();
+    expect(JSON.stringify(sent)).not.toContain(secret);
   });
 
   it.each([
@@ -156,23 +160,35 @@ describe('codes', () => {
   });
 
   it('the status stands in for a code that is not allowed', () => {
-    expect(safeValue({ code: MARKERS.appleCode, status: 401 })).toBe('401');
+    expect(codeOf({ code: MARKERS.appleCode, status: 401 })).toBe('401');
   });
 
   it("a minified React error keeps its number and loses the page's text", () => {
     const message = `Minified React error #418; visit https://react.dev/errors/418?args[]=${MARKERS.question} for more`;
-    expect(safeValue(new Error(message))).toBe('React #418');
-    expect(safeValue(new Error(`see Minified React error #418; ${MARKERS.question}`))).toBeUndefined();
+    expect(codeOf(new Error(message))).toBe('React #418');
+    expect(codeOf(new Error(`see Minified React error #418; ${MARKERS.question}`))).toBeUndefined();
   });
 
-  it('comes from the thrown error and from each cause, matched to its own exception', () => {
-    const cause = Object.assign(new RangeError('inner'), { code: 'INNER_CODE' });
-    const error = Object.assign(new TypeError('outer', { cause }), { status: 503 });
-    const event = webEvent({ exception: { values: [{ type: 'RangeError', value: 'inner' }, { type: 'TypeError', value: 'outer' }] } });
-    expect(values(scrubEvent(event, { originalException: error }, 'web'))).toEqual([
-      { type: 'RangeError', value: 'INNER_CODE' },
-      { type: 'TypeError', value: '503' },
-    ]);
+  const chain = (...codes: unknown[]) =>
+    codes.reduceRight<Error | undefined>((cause, code) => Object.assign(new Error('x', { cause }), { code }), undefined);
+
+  it.each([
+    ["the thrown error's own", ['OUTER', 'MIDDLE', 'INNER'], 'OUTER'],
+    ["else the nearest cause's", [undefined, 'MIDDLE', 'INNER'], 'MIDDLE'],
+    ['a private one is passed over, not shortened', [MARKERS.appleCode, MARKERS.shareId, 'INNER'], 'INNER'],
+    ['none', [undefined, MARKERS.resetToken, undefined], undefined],
+  ])('one tag for the whole chain: %s', (_label, codes, expected) => {
+    const event = webEvent({ exception: { values: codes.map(() => ({ type: 'Error', value: 'x' })) } });
+    for (const platform of ['web', 'phone'] as const) {
+      const sent = scrubEvent(event, { originalException: chain(...codes) }, platform);
+      expect(codeIn(sent)).toBe(expected);
+      expect(values(sent)).toEqual(codes.map(() => ({ type: 'Error' })));
+    }
+  });
+
+  it('a status and a React number are codes too', () => {
+    expect(codeIn(scrubEvent(webEvent(), { originalException: Object.assign(new TypeError('x'), { status: 503 }) }, 'web'))).toBe('503');
+    expect(codeIn(scrubEvent(webEvent(), { originalException: new TypeError('Minified React error #418; x') }, 'web'))).toBe('React #418');
   });
 
   it('a cause that is its own cause, and more than five causes, end', () => {
@@ -200,7 +216,7 @@ describe('codes', () => {
 describe('names', () => {
   it.each([
     'Error', 'TypeError', 'ChatStreamError', 'NotAllowedError', 'DOMException', 'UnhandledRejection',
-    'NSInvalidArgumentException', 'SIGSEGV', 'EXC_BAD_ACCESS', 'C++ Exception',
+    'ZodError', 'InternalError',
   ])('%s stays', (name) => expect(safeName(name)).toBe(name));
 
   it.each([
@@ -227,41 +243,91 @@ describe('files on the web', () => {
   ])('%s is %s', (file, expected) => expect(safeFile(file, 'web')).toBe(expected));
 });
 
-/**
- * The cases that every scrub must answer alike: this one, and the two in Swift
- * and Kotlin. `on` says which scrubs a case is for. This one answers the
- * native cases too, since it is what the other two are held to; but not the
- * `native_only` ones. They are the rule that a crash of the old app is dropped,
- * and JavaScript has no crash of an earlier app.
- */
+/** Reports as the SDK makes them, on the web and on a phone, and what of each is sent. */
 describe('the shared cases', () => {
-  const mode = (on: string) => (on === 'web' ? 'web' : 'native');
-  const each = cases.filter((one) => !('native_only' in one)).flatMap(({ name, on, event, sent }) => [...new Set(on.map(mode))].map((platform) => ({ name, platform, event, sent }) as const));
+  const each = cases.flatMap(({ name, on, event, sent }) => on.map((platform) => ({ name, platform: platform as ScrubPlatform, event, sent })));
 
   it.each(each)('$name ($platform)', ({ platform, event, sent }) => {
     expect(scrubEvent(event, {}, platform)).toEqual(sent);
   });
 
-  it('name only scrubs that there are, and all of them', () => {
-    expect([...new Set(cases.flatMap(({ on }) => on))].sort()).toEqual(['android', 'ios', 'phone-js', 'web']);
+  it('name only platforms that there are, and both of them', () => {
+    expect([...new Set(cases.flatMap(({ on }) => on))].sort()).toEqual(['phone', 'web']);
   });
 
-  it.each(cases.filter(({ name }) => name.startsWith('a whole')))('$name, with an unknown field at every level', ({ event, sent }) => {
-    const plant = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(plant);
-      if (typeof value !== 'object' || value === null) return value;
-      return { zz_unknown: MARKERS.question, ...Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plant(inner)])) };
-    };
+  it('a whole report from a phone, with an unknown field at every level', () => {
+    const { event, sent } = cases[0];
     const planted = plant(event);
     expect(JSON.stringify(planted).match(/zz_unknown/g)?.length).toBeGreaterThan(15);
-    expect(scrubEvent(planted, {}, 'native')).toEqual(sent);
+    expect(scrubEvent(planted, {}, 'phone')).toEqual(sent);
+  });
+});
+
+/** The ten details of the phone, and what each may be (#534, P20). */
+describe("the phone's details", () => {
+  const TEXTS = ['model', 'manufacturer', 'brand', 'family'];
+  const SIZES = ['memory_size', 'free_memory', 'storage_size', 'free_storage'];
+  const report = (device: object, more: object = {}) => ({ exception: { values: [{ type: 'Error' }] }, contexts: { device }, ...more });
+  const sentFor = (device: object, platform: ScrubPlatform = 'phone') =>
+    (scrubEvent(report(device), {}, platform) as { contexts?: { device?: object } }).contexts?.device;
+
+  const passes = (keys: string[], given: unknown[]) => keys.flatMap((key) => given.map((value) => ({ key, value })));
+  const GOOD = [
+    // The first ones as release builds on both systems gave them.
+    ...passes(['model'], ['iPhone18,3', 'sdk_gphone64_arm64']),
+    ...passes(['manufacturer', 'brand'], ['Google', 'google']),
+    ...passes(['family'], ['iOS', 'sdk_gphone64_arm64']),
+    ...passes(TEXTS, ['Pixel 9 Pro (5G)', 'SM-S938B', 'moto g+', '3', 'a'.repeat(40)]),
+    ...passes(SIZES, [25_769_803_776, 224_968_704, 4_104_716_288, 0, Number.MAX_SAFE_INTEGER]),
+    ...passes(['locale'], ['en_US', 'ar-EG', 'zh-Hans-CN', 'en', 'a'.repeat(35)]),
+    ...passes(['timezone'], ['UTC', 'Asia/Riyadh', 'America/Argentina/Buenos_Aires', 'Etc/GMT+3', 'a'.repeat(64)]),
+  ];
+  const NOT_TEXT = [7, null, true, {}, ['Pixel'], ''];
+  const BAD = [
+    ...passes(TEXTS, [
+      ...NOT_TEXT, MARKERS.email, '/var/mobile/Containers', 'What is zakat?', 'a'.repeat(41), ' Pixel', '(Pixel', 'Pixel\n', 'Galaxy ş', 'زكاة', 'a:b', 'a"b',
+    ]),
+    ...passes(SIZES, ['What is zakat', '4104716288', -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY, null, true, {}, [1]]),
+    ...passes(['locale', 'timezone'], [...NOT_TEXT, 'en US', 'en:US', 'en.US', 'en_ÜS', 'عربي', '_en', '1en', 'en_US\n', MARKERS.email]),
+    ...passes(['locale'], ['a', 'a'.repeat(36), 'en/US', 'en+US']),
+    ...passes(['timezone'], ['a'.repeat(65), 'a/b/c/d', 'Asia//Riyadh', 'Asia/Riyadh/', 'Asia/', '/Asia', '+03', 'GMT+03:00']),
+  ];
+
+  it.each(GOOD)('$key may be $value', ({ key, value }) => {
+    expect(sentFor({ [key]: value })).toEqual({ [key]: value });
+    expect(sentFor({ [key]: value }, 'web')).toBeUndefined();
+  });
+
+  it.each(BAD)('$key may not be $value: it is left out, not cut', ({ key, value }) => {
+    expect(sentFor({ [key]: value, simulator: true })).toEqual({ simulator: true });
+  });
+
+  it.each(['id', 'name', 'model_id', 'permissions', 'battery_level', 'orientation', 'connection_type', 'boot_time'])('%s is never sent', (key) => {
+    for (const value of ['Pixel', 7, true]) expect(sentFor({ [key]: value })).toBeUndefined();
+  });
+
+  it('come from the device context alone', () => {
+    const ten = Object.fromEntries([...new Set(GOOD.map(({ key }) => key))].map((key) => [key, GOOD.find((one) => one.key === key)?.value]));
+    expect(Object.keys(ten)).toHaveLength(10);
+    expect(sentFor(ten)).toEqual(ten);
+    const elsewhere = report({}, {
+      ...ten,
+      device: ten,
+      tags: { ...ten, device: ten },
+      extra: { ...ten, device: ten },
+      user: ten,
+      contexts: { ...ten, os: ten, app: ten, culture: ten, ota_updates: ten, Device: ten },
+    });
+    const thrown = Object.assign(new Error('x'), ten, { contexts: { device: ten }, device: ten });
+    const hint = { originalException: thrown, contexts: { device: ten }, captureContext: { contexts: { device: ten } }, data: ten };
+    expect(scrubEvent(elsewhere, hint, 'phone')).toEqual({ exception: { values: [{ type: 'Error' }] } });
   });
 });
 
 describe('a name that is withheld, and the code of a cause', () => {
   const named = (name: string, extra: object = {}) => Object.assign(new Error('x'), { name }, extra);
   const scrub = (types: unknown[], thrown: unknown) =>
-    scrubEvent({ platform: 'javascript', exception: { values: types.map((type) => ({ type })) } }, { originalException: thrown }, 'native');
+    scrubEvent({ platform: 'javascript', exception: { values: types.map((type) => ({ type })) } }, { originalException: thrown }, 'phone');
 
   it('is told by the thrown error, where the SDK calls it Error', () => {
     expect(scrub(['Error'], named('MarkerError'))).toMatchObject({ tags: { name_withheld: 'true' } });
@@ -274,13 +340,17 @@ describe('a name that is withheld, and the code of a cause', () => {
     expect(scrub(['MarkerError', 'TypeError'], thrown)).toMatchObject({ tags: { name_withheld: 'true' } });
   });
 
-  it('a cause gives its code to the exception with its own name only', () => {
+  it('a cause gives its code only when the exception has its own name', () => {
     const thrown = named('TypeError', { cause: named('OneMarkerError', { code: 'INNER_CODE' }) });
-    expect(values(scrub(['OneMarkerError', 'TypeError'], thrown))).toEqual([{ type: 'Error', value: 'INNER_CODE' }, { type: 'TypeError' }]);
-    expect(values(scrub(['OtherMarkerError', 'TypeError'], thrown))).toEqual([{ type: 'Error' }, { type: 'TypeError' }]);
+    expect(scrub(['OneMarkerError', 'TypeError'], thrown)).toMatchObject({ tags: { error_code: 'INNER_CODE' } });
+    expect(codeIn(scrub(['OtherMarkerError', 'TypeError'], thrown))).toBeUndefined();
   });
 
   it('something thrown without a name keeps its code', () => {
-    expect(scrub(['Error'], { code: 'USER_GONE' })).toEqual({ platform: 'javascript', exception: { values: [{ type: 'Error', value: 'USER_GONE' }] } });
+    expect(scrub(['Error'], { code: 'USER_GONE' })).toEqual({
+      platform: 'javascript',
+      exception: { values: [{ type: 'Error' }] },
+      tags: { error_code: 'USER_GONE' },
+    });
   });
 });

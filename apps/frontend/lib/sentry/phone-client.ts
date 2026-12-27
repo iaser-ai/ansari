@@ -147,7 +147,7 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient | null {
         // The SDK names the platform in an integration that is not used here.
         { ...event, platform: 'javascript', exception: { values }, timestamp: failure.at },
         { originalException: failure.error },
-        'native',
+        'phone',
       );
       return scrubbed && gate.pass(scrubbed as unknown as ErrorEvent);
     },

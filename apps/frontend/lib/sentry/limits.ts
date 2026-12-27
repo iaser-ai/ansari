@@ -1,4 +1,4 @@
-import { framesOf, read, safeName, safeValue } from './fields';
+import { codeOf, framesOf, read, safeName } from './fields';
 
 /** The same failure is reported once in this long. */
 export const REPEAT_WINDOW_MS = 60_000;
@@ -16,7 +16,7 @@ export function failureKey(error: unknown): string {
   const top = framesOf(error)
     .split('\n')
     .find((line) => PLACE.test(line));
-  return [safeName(read(error, 'name')), safeValue(error) ?? '', top?.trim() ?? ''].join('|');
+  return [safeName(read(error, 'name')), codeOf(error) ?? '', top?.trim() ?? ''].join('|');
 }
 
 /**

@@ -75,7 +75,8 @@ export function wrongIn(request, system, from) {
     if (item.header.type !== 'event') continue;
     const event = JSON.parse(item.body);
     wrong.push(...not('event field', pathsOf(event), ALLOWED.event));
-    if (from === 'native' && event.exception.values.some((one) => one.value !== undefined && one.value !== null)) wrong.push('a native exception has a value');
+    // A native crash has its message there, which a rule at Sentry deletes.
+    if (from === 'javascript' && event.exception.values.some((one) => 'value' in one)) wrong.push('an exception from JavaScript has a value');
     wrong.push(...textsOf(event).filter(isPath).map((text) => `path ${text}`));
   }
   return wrong;

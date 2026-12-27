@@ -141,17 +141,18 @@ describe('what reaches native code', () => {
       environment: 'staging',
       release: 'chat.ansari.app@4.0.0+7',
       dist: '7',
-      tags: { 'event.origin': 'javascript' },
+      tags: { 'event.origin': 'javascript', error_code: '503' },
+      sdk: { settings: { infer_ip: 'never' } },
       contexts: { os: { name: 'iOS', version: '27.3' }, app: { app_build: '7' }, device: { arch: 'arm64' } },
     });
     const [exception, ...others] = exceptions(bodies()[0]);
     expect(others).toEqual([]);
     expect(exception).toMatchObject({
       type: 'TypeError',
-      value: '503',
       mechanism: { type: 'onerror', handled: false },
       stacktrace: { frames: [{ function: 'global' }, { function: 'run', lineno: 1 }] },
     });
+    expect(exception).not.toHaveProperty('value');
     // The SDK stores a crash to disk at once, by this flag.
     expect(native.captureEnvelope.mock.calls[0][1]).toEqual({ hardCrashed: true });
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -165,21 +166,22 @@ describe('what reaches native code', () => {
     await client.flush(1_000);
     expect(bodies()).toHaveLength(2);
     for (const body of bodies()) {
-      expect(exceptions(body).map((one) => [one.type, one.value, one.mechanism, one.stacktrace?.frames.length])).toEqual([
-        ['RangeError', 'INVALID_TOKEN', undefined, 2],
-        ['TypeError', undefined, { type: 'onerror', handled: false }, 2],
+      expect(exceptions(body).map((one) => [one.type, one.mechanism, one.stacktrace?.frames.length])).toEqual([
+        ['RangeError', undefined, 2],
+        ['TypeError', { type: 'onerror', handled: false }, 2],
       ]);
+      expect(parse(body)[2].tags).toMatchObject({ error_code: 'INVALID_TOKEN' });
     }
   });
 
-  it('a name that is not on the list is Error with a tag, and each error keeps its own code', async () => {
+  it('a name that is not on the list is Error with a tag, and the code sent is that of the thrown error', async () => {
     const client = await launch();
     const cause = failure('inner', 'OneMarkerError', { code: 'INNER_CODE' });
     client.capture(caught(failure('outer', 'OtherMarkerError', { code: 'OUTER_CODE', cause })));
     client.capture(caught(failure('listed')));
     await client.flush(1_000);
-    expect(exceptions(bodies()[0]).map(({ type, value }) => [type, value])).toEqual([['Error', 'INNER_CODE'], ['Error', 'OUTER_CODE']]);
-    expect(parse(bodies()[0])[2].tags).toEqual({ 'event.origin': 'javascript', name_withheld: 'true' });
+    expect(exceptions(bodies()[0]).map(({ type }) => type)).toEqual(['Error', 'Error']);
+    expect(parse(bodies()[0])[2].tags).toEqual({ 'event.origin': 'javascript', error_code: 'OUTER_CODE', name_withheld: 'true' });
     expect(parse(bodies()[1])[2].tags).toEqual({ 'event.origin': 'javascript' });
     expect(bodies()[0]).not.toContain('Marker');
   });
@@ -220,6 +222,18 @@ describe('the markers', () => {
     expect(bodies()[0]).not.toMatch(/MARKER|Containers|\/var/);
   });
 
+  it.each(['', 'TypeError'])('are not sent when the message begins like a frame, with the name %j', async (name) => {
+    const client = await launch();
+    const message = `run@https://example.org/x\n    at ${MARKERS.nonce} (address at ${BUNDLE}:7:7)`;
+    const error = failure(message, name);
+    if (name === '') error.stack = error.stack?.slice(': '.length);
+    expect(error.stack?.startsWith('run@')).toBe(name === '');
+    client.capture(caught(error));
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0])[0].stacktrace?.frames).toHaveLength(2);
+    expect(markersIn(bodies()[0])).toEqual([]);
+  });
+
   it('are not sent when the message was cut short after the error was made', async () => {
     const client = await launch();
     const error = planted();
@@ -242,6 +256,31 @@ describe('the markers', () => {
     client.capture(caught(planted()));
     await client.flush(1_000);
     expect(markersIn(bodies()[0])).toContain('nonce');
+  });
+});
+
+describe("the phone's details (P20)", () => {
+  const TEN = {
+    model: 'Pixel 9', manufacturer: 'Google', brand: 'google', family: 'Pixel', memory_size: 4_104_716_288, free_memory: 2_160_013_312,
+    storage_size: 6_228_115_456, free_storage: 5_052_866_560, locale: 'en_US', timezone: 'Asia/Riyadh',
+  };
+  const contextsOf = (body: string) => parse(body)[2].contexts as { device?: object } | undefined;
+  beforeEach(() => native.device.mockResolvedValue({ contexts: { device: { ...TEN, id: MARKERS.shareId, name: MARKERS.question, boot_time: '2026-12-26T00:00:00Z' } } }));
+
+  it('are the ten, as the system gave them, and nothing else of the device', async () => {
+    const client = await launch();
+    client.capture(caught(failure('one')));
+    await client.flush(1_000);
+    expect(contextsOf(bodies()[0])?.device).toEqual(TEN);
+  });
+
+  it("come from the SDK's device integration: without it there are none, whatever the error holds", async () => {
+    const client = await launch({ '@sentry/react-native': { deviceContextIntegration: () => ({ name: 'DeviceContext' }) } });
+    client.capture(caught(failure('one', 'TypeError', { ...TEN, contexts: { device: TEN } })));
+    await client.flush(1_000);
+    expect(bodies()).toHaveLength(1);
+    expect(contextsOf(bodies()[0])?.device).toBeUndefined();
+    for (const value of Object.values(TEN)) expect(bodies()[0]).not.toContain(String(value));
   });
 });
 

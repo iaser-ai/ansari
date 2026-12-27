@@ -319,7 +319,7 @@ async function provoke(page, { builtIn, click, type, code }) {
     window.__restore = () => { ${builtIn} = real; };
     ${builtIn} = () => {
       const cause = Object.assign(new Error(${JSON.stringify(LOADED)}), { name: ${JSON.stringify(MARKERS.email)}, code: ${JSON.stringify(MARKERS[code])} });
-      throw Object.assign(new ${type}(${JSON.stringify(LOADED)}, { cause }), { code: ${JSON.stringify(MARKERS[code])} });
+      throw Object.assign(new ${type}(${JSON.stringify(LOADED)}, { cause }), { code: ${JSON.stringify(MARKERS[code])}, status: 503 });
     };
   })()`);
   await page.click(click, labelled(click));
@@ -398,9 +398,9 @@ function readEnvelope(body) {
     ...extra(item, ['type', 'length']),
     ...(item.type === 'event' ? [] : [item.type]),
     ...extra(event, EVENT_FIELDS),
-    ...extra(event.tags, ['route', 'name_withheld']),
+    ...extra(event.tags, ['route', 'error_code', 'name_withheld']),
     ...event.exception.values.flatMap((value) => [
-      ...extra(value, ['type', 'value', 'mechanism', 'stacktrace']),
+      ...extra(value, ['type', 'mechanism', 'stacktrace']),
       ...extra(value.mechanism, ['type', 'handled']),
       ...(value.stacktrace?.frames ?? []).flatMap((frame) =>
         extra(frame, ['function', 'filename', 'abs_path', 'lineno', 'colno', 'in_app', 'platform']),
@@ -508,9 +508,9 @@ async function main() {
 
     console.log('\nErrors by name (#546)');
     same(
-      'each arrives under its own name, or as Error, and with no message',
-      named.envelopes.map(({ event }) => event.exception.values.map(({ type, value }) => [type, value ?? null].join(':')).join(' < ')).sort(),
-      ['AbortError:', 'Error: < Error:', 'NotAllowedError:'],
+      'each arrives under its own name, or as Error, and with no code',
+      named.envelopes.map(({ event }) => [...event.exception.values.map(({ type }) => type), event.tags?.error_code ?? 'none'].join(' ')).sort(),
+      ['AbortError none', 'Error Error none', 'NotAllowedError none'],
     );
     same('no field outside the allowlist', named.envelopes.flatMap(({ unexpected }) => unexpected), []);
     same('no marker in the bytes', markersIn(named.raw), []);
@@ -529,6 +529,7 @@ async function main() {
       if (!found) continue;
       const { event, thrown } = found;
       same(`${kind.mechanism}: type and handled`, [thrown.type, thrown.mechanism.handled], [kind.type, kind.handled]);
+      same(`${kind.mechanism}: the status is in the tag, and not the private code`, event.tags?.error_code, '503');
       same(`${kind.mechanism}: environment and release`, [event.environment, event.release], ['staging', `ansari-web@${VERSION}+${COMMIT.slice(0, 12)}`]);
       const inApp = thrown.stacktrace?.frames.filter(({ filename }) => filename?.startsWith('app:///_expo/')) ?? [];
       check(`${kind.mechanism}: has frames in the bundle`, inApp.length > 0);
