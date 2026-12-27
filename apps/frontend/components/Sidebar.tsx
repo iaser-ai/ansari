@@ -1477,6 +1477,8 @@ const styles = StyleSheet.create({
   },
   languageRow: {
     flexDirection: 'row',
+    // At the large text sizes the language's own name goes under the word (#589).
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
