@@ -29,7 +29,7 @@ const show = (value) => JSON.stringify(value);
 
 /** What a rule does, in the words of Sentry's own settings; `remove anything` is ours. */
 function action(rule) {
-  if (!isObject(rule) || !isObject(rule.redaction)) return 'something unknown';
+  if (!isObject(rule) || !isObject(rule.redaction) || !isTexts([rule.type, rule.redaction.method])) return 'something unknown';
   const plain = Object.keys(rule).length === 2 && Object.keys(rule.redaction).length === 1;
   return `${rule.redaction.method} ${rule.type}${plain ? '' : ', with more options'}`;
 }

@@ -80,6 +80,9 @@ describe('the comparison', () => {
     ['another option', (config) => (config.rules['4'].pattern = 'x'), 'remove anything, with more options'],
     ['another option of the method', (config) => (config.rules['4'].redaction.text = 'x'), 'remove anything, with more options'],
     ['no method', (config) => delete config.rules['4'].redaction, 'something unknown'],
+    // As a text these two would read like the right ones.
+    ['a method that is a list', (config) => (config.rules['4'].redaction.method = ['remove']), 'something unknown'],
+    ['a type that is a list', (config) => (config.rules['4'].type = ['anything']), 'something unknown'],
     ['a second rule', (config) => config.applications["contexts.'user info'"].push('5'), 'remove anything + remove anything'],
     ['a rule that is not there', (config) => (config.applications["contexts.'user info'"] = ['@email:mask']), 'built-in @email:mask'],
   ])('finds a changed rule: %s', (_name, change, what) => {
