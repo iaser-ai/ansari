@@ -76,6 +76,10 @@ vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
 vi.mock('@/lib/notice', () => ({ confirmDestructive: () => {} }));
 vi.mock('@/lib/authSheet', () => ({ openAuthSheet: () => {} }));
 vi.mock('@/lib/languageSheet', () => ({ openLanguageSheet: () => {} }));
+vi.mock('@/lib/i18n/languages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/i18n/languages')>()),
+  languageRowShown: () => true,
+}));
 vi.mock('@/lib/auth/context', () => ({
   useAuth: () => ({ status: 'signedIn', session: {}, isGuest: false, resuming: false }),
 }));
@@ -140,6 +144,11 @@ describe('the drawer', () => {
     expect(scroll()!.contains(screen.getByTestId('sidebar-logout-button'))).toBe(true);
     expect(phone.lists.at(-1)!.scrollEnabled).toBe(false);
     expect((StyleSheet.flatten(phone.lists.at(-1)!.style as object) as { flex: number }).flex).toBe(0);
+  });
+
+  it("lets the language's own name go under the word when the two are wider than the row", () => {
+    draw(LARGEST);
+    expect(box(screen.getByTestId('sidebar-language')).flexWrap).toBe('wrap');
   });
 
   // 1.353 is iOS's largest ordinary size, 1.786 its first accessibility one.
