@@ -15,7 +15,8 @@
  * on the phone must not arrive (P9). A stand-in for it proves nothing.
  *
  * With `no-dsn` it builds and runs the app without a DSN instead, which must
- * send nothing. `reuse` runs the build of the last time again; `keep` keeps what
+ * send nothing. `build` builds and stops there, `reuse` runs the build of the
+ * last time again: together they run it when this Mac is quiet. `keep` keeps what
  * was received, in the folder ansari-phone-received of the system's temporary
  * one; `only=<part>,…` runs these parts alone.
  *
@@ -45,6 +46,11 @@ const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: `http://${KEY}@127.0.0.1:${PORT}/42
 const VERSION = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo.version;
 /** Long enough for a second, unwanted event to arrive. */
 const SETTLE_MS = 2_500;
+/**
+ * The same where nothing may arrive. A planted rejection comes 3.5 seconds after
+ * the app is on screen, so a shorter wait would see nothing in any case.
+ */
+const NOTHING_MS = 9_000;
 const TIMEOUT_MS = 25_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -122,7 +128,7 @@ function checks({ system, phone, collector, uploaded }) {
     collector.plan = { failures: [], ...plan };
     const run = await phone.launch([...words, ...own]);
     await until(() => collector.requests.length >= from + count);
-    await sleep(SETTLE_MS);
+    await sleep(count > 0 ? SETTLE_MS : NOTHING_MS);
     const alive = await run.alive();
     if (stop) await phone.stop();
     return { requests: collector.requests.slice(from), alive };
@@ -273,13 +279,14 @@ function checks({ system, phone, collector, uploaded }) {
 
     // This app's own report that waits is not deleted by a later launch.
     collector.offline = true;
+    const from = collector.requests.length;
     await launch([], { plan: { failures: ['known'] }, count: 0 });
     const waiting = (await phone.sentryFiles()).filter(({ path }) => /envelope/.test(path));
-    const during = collector.requests.length;
+    const during = collector.requests.length - from;
     collector.offline = false;
     const next = await launch([]);
     const own = partsOf(next.requests);
-    say("the launch after it: this app's own report waited, and is sent", waiting.length > 0 && own.length === 1 && !own[0].old, `${waiting.length} files, ${during} requests; ${JSON.stringify(own)}`);
+    say("the launch after it: this app's own report waited, and is sent", waiting.length > 0 && during === 0 && own.length === 1 && !own[0].old, `${waiting.length} files, ${during} requests; ${JSON.stringify(own)}`);
     const late = await launch([], { count: 0 });
     say('and nothing of the released app arrives later', late.requests.length === 0, JSON.stringify(partsOf(late.requests)));
   }
@@ -401,6 +408,10 @@ if (system === 'android' && !image) {
 const EMULATOR_PORT = 5640;
 const nothing = asked.includes('no-dsn');
 const { app, uploaded } = await makeApp(system, asked.includes('reuse') && !nothing, nothing ? NO_DSN : DSN);
+if (asked.includes('build')) {
+  console.log(`built for ${system}`);
+  process.exit(0);
+}
 
 /** The parts, each on a freshly installed app. Named after their functions. */
 const oldApp = asked.find((word) => word.startsWith('old='))?.slice(4);
@@ -424,7 +435,7 @@ const waiting = Object.keys(PARTS).filter((part) => !only || only.includes(part)
  * turn. Not more: a Simulator that starts keeps every processor busy, and an
  * app that is slow to start fails the check.
  */
-const PHONES = { ios: 3, android: 1 }[system];
+const PHONES = { ios: 2, android: 1 }[system];
 
 async function worker(index) {
   const [port, planPort] = [PORT + index * 10, PLAN_PORT + index * 10];
