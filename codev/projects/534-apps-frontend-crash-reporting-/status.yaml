@@ -32,7 +32,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T04:35:59.527Z'
+updated_at: '2026-12-27T04:36:55.534Z'
 phase_since: '2026-12-27T04:35:59.527Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
@@ -64,6 +64,7 @@ context_refreshes:
     acknowledged_at: '2026-12-27T04:26:15.763Z'
   - boundary: plan-phase:build_uploads
     offered_at: '2026-12-27T04:35:59.474Z'
+    acknowledged_at: '2026-12-27T04:36:55.473Z'
 pr_history:
   - phase: review
     pr_number: 575
