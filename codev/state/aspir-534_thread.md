@@ -224,3 +224,13 @@ Surprises:
 - With the SDK's memory introspection on, a crash on iOS carried planted text from the memory near it. The switch is off.
 - On Android 17 the launcher of a development build waits for the permission to use the local network.
 - 17 rules were broken one at a time, and the tests caught 14. Two have tests now, and one was a condition that was not needed.
+
+## Step 6: the documents
+
+Every document says what is true of the second version, but for the privacy page: its words are the owner's and are not here yet. The page still describes the web's reports only, and the pull request stays a draft until they are there.
+
+- `RELEASE.md` has the owner's steps in two parts. **Before the merge** the rules are set in the real Sentry project and `check-sentry-project.mjs` passes, because the merge publishes the privacy page. After it come the values on EAS, the proof at Sentry before any tester has a build, and real phones.
+- It also says what turns reporting off, from a switched-off key to an update to a new store build, and that an update may not arrive when Sentry's own start ends the app.
+- `docs/self-hosting.md`: a self-hoster needs the same rules in their own project, and a build needs an update channel to report.
+- The guide still said that the DSN's value is part of the fingerprint. Only whether there is one is; a test holds that.
+- The phones' part of `arch.md` and the review are written anew. A search of the living documents and the comments for the first version's words finds none; the same search finds six lines in the old `arch.md`.

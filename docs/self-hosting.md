@@ -218,19 +218,40 @@ deleted from the image after the upload, with or without a DSN. In Sentry, turn 
 Storing of IP Addresses* for the project: the app asks Sentry not to infer one, but any server
 sees the address that connects to it.
 
-The iOS and Android apps (#534) read these when the app is built, and the first two are part
-of the app's fingerprint: an update reaches only builds made with the same values.
+The iOS and Android apps (#534) read these when the app is built. Whether there is a DSN is part
+of the app's fingerprint, so an update made with one does not reach a build made without, and the
+other way round. The values of the DSN and the environment are not: an update brings its own.
 
 | Variable | Notes |
 |----------|-------|
 | `EXPO_PUBLIC_SENTRY_DSN_NATIVE` | Turns reporting on in the apps. A DSN; public, it ships in the app. Without it nothing is started or uploaded |
-| `EXPO_PUBLIC_ENVIRONMENT` | Required with it: `development`, `staging` or `production`. A missing or other value, or a malformed DSN, fails the build |
+| `EXPO_PUBLIC_ENVIRONMENT` | Required with it: `development`, `staging` or `production`. A missing or other value, or a malformed DSN, fails the build. On EAS, `production` goes with the `production` channel, and only with it |
 | `SENTRY_AUTH_TOKEN` | Required with it for a release build and for an update, and a secret: uploads the source maps, the symbols and Android's mapping file. Without it, or when Sentry refuses it, the build or the update job fails. A development build uploads nothing. Use an organization token that can only upload |
-| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (in `plugins/crash-reporting/config.js`), and your upload is refused. They are part of the fingerprint too |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (in `plugins/crash-reporting/config.js`), and your upload is refused. They are part of the fingerprint |
 
-Set all of them in the same EAS environment. The update workflow (`.eas/workflows/update.yml`) always
-uploads its source maps. If you publish updates without crash reporting, remove its line
-`upload_sentry_sourcemaps: true`, or the job fails after the update is published.
+Set all of them in the same EAS environment. The update workflow (`.eas/workflows/update.yml`) uploads
+its source maps only with the DSN, and stops before it publishes when the token is missing. Other
+variables of the Sentry SDK that turn an upload off or change it are refused on EAS
+(`apps/frontend/scripts/check-phone-env.mjs`).
+
+**A build needs an update channel to report.** Every build from EAS has one (`eas.json`). A release build
+made by hand without a channel reports nothing, and neither does one on the channel `development`. This
+keeps development builds silent: when one opens an update, its launcher takes the build's channel away.
+
+**Set the deletion rules in your own Sentry project before you give anyone a build.** A native crash is
+sent as Sentry's SDK makes it. No code of this project sees it, and its message can quote what a person
+wrote. It also holds an installation id, the phone's model, language and, on Android, time zone and the
+app's permissions. What must not be stored is deleted by the project's settings when the report arrives:
+
+1. In *Settings → Security & Privacy*, turn on *Prevent Storing of IP Addresses* (on Android it is the only
+   thing that keeps the address out), *Data Scrubber* and *Use Default Scrubbers*. Under *Advanced Data
+   Scrubbing*, add each entry of `remove` in `apps/frontend/scripts/sentry-project/rules.json` as a rule:
+   method *Remove*, data type *Anything*, the entry as the source.
+2. `apps/frontend/scripts/check-sentry-project.mjs` compares your project with that file. Run it from
+   `apps/frontend` with `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` if you have one, and a token of scope
+   `project:read` in `SENTRY_READ_TOKEN`. Run it again before each release: nothing else notices a changed
+   setting. It also wants the three release filters in that file, which keep out this project's older app.
+   Without that app you can remove them from your copy of the file.
 
 ### Provisioning admins
 
