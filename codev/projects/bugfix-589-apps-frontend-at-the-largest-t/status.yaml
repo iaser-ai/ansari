@@ -1,0 +1,15 @@
+id: bugfix-589
+title: apps-frontend-at-the-largest-t
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-27T03:00:28.012Z'
+updated_at: '2026-12-27T03:00:28.061Z'
+phase_since: '2026-12-27T03:00:28.061Z'
