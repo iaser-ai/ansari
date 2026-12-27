@@ -12,9 +12,9 @@ import {
 } from 'react-native';
 
 /**
- * The app's `Text`: React Native's own, with room for Arabic marks on iOS
- * (#576). Every file takes `Text` from here (`tests/arabic-room.test.ts`), so
- * a new style has the room without asking for it.
+ * The app's `Text`: React Native's own, drawing Arabic marks whole on iOS
+ * (#576) and Android (#590). Every file takes `Text` from here (`tests/arabic-room.test.ts`), so
+ * a new style has it without asking.
  *
  * iOS draws a text into a layer the size of the text's own box, so what a
  * line writes past its box is not drawn. A line height below what an Arabic
@@ -24,11 +24,13 @@ import {
  *
  * Padding makes the box larger and an equal negative margin takes the space
  * back, so nothing moves. The web draws past the box and keeps React Native's
- * `Text` itself. So does Android, though it cuts the first line as iOS does:
- * its text views take every touch in their box (`hitSlop` cannot shrink them),
- * so the room of one link would take the taps of the link above it. The two
- * places there with nothing to press above a text make room themselves
- * (`TermsStep`, `BlockingScreen`).
+ * `Text` itself.
+ *
+ * Android cuts at the box too, but only because React Native's `Text` starts
+ * from `overflow: 'hidden'`. `visible` there draws past the box, and no box
+ * changes, so no tap moves. Never give a text the iOS room on Android: its text
+ * views take every touch in their box (`hitSlop` cannot shrink them), so the
+ * room of one link would take the taps of the link above it.
  *
  * What this rests on, which no test here can see. Look at Arabic on iOS after
  * an upgrade of React Native:
@@ -48,7 +50,10 @@ import {
  * A row aligned by `baseline` needs texts of one size: Yoga takes the padding
  * for part of the text, and the room differs with the size.
  */
-const CLIPS = Platform.OS === 'ios';
+const { OS } = Platform;
+
+/** Under a text's own style, so one that asks to be cut still is. */
+const UNCUT: TextStyle = { overflow: 'visible' };
 
 /**
  * The room above and below, as shares of the font size: enough for every face
@@ -61,6 +66,7 @@ export const ROOM_BELOW = 0.55;
 const DEFAULT_SIZE = 14;
 
 const NONE: Room = {};
+const UNCUT_ROOM: Room = { style: UNCUT };
 
 const ARABIC = /\p{Script=Arabic}/u;
 
@@ -162,7 +168,8 @@ function usePlainRoom(props: RoomProps & { children: string }): Omit<Room, 'lead
  * plain string only: a text that holds a link needs a line that props cannot
  * give, so it has to be a `Text`.
  */
-export const useArabicRoom: typeof usePlainRoom = CLIPS ? usePlainRoom : () => NONE;
+export const useArabicRoom: typeof usePlainRoom =
+  OS === 'ios' ? usePlainRoom : () => (OS === 'android' ? UNCUT_ROOM : NONE);
 
 /**
  * Whether this is inside another text: a run of its paragraph, with no box of
@@ -197,4 +204,10 @@ function Paragraph(props: NativeTextProps) {
   );
 }
 
-export const Text = (CLIPS ? RoomyText : NativeText) as typeof NativeText;
+function UncutText(props: NativeTextProps) {
+  return <NativeText {...props} style={[UNCUT, props.style]} />;
+}
+
+export const Text = (
+  OS === 'ios' ? RoomyText : OS === 'android' ? UncutText : NativeText
+) as typeof NativeText;
