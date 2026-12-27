@@ -127,7 +127,7 @@ export function AnswerProse({
     colors,
     desktop,
     width,
-    pillHeight: PILL_HEIGHT * fontScale,
+    pillHeight: PILL_LINE * fontScale + PILL_AIR,
     byMarker,
     onCitationPress,
     selectable,
@@ -819,8 +819,13 @@ function markersIn(blocks: Block[]): number[] {
   return [...seen];
 }
 
-/** A scripture pill's height at the default text size; the box's lower edge runs through its middle. */
-const PILL_HEIGHT = 30;
+/**
+ * A scripture pill's line, which grows with the text, and the air above and
+ * below it, which does not: 30 at the default size. The box's lower edge runs
+ * through the pill's middle.
+ */
+const PILL_LINE = 18;
+const PILL_AIR = 12;
 
 /**
  * The source of a scripture box, on the box's own edge.
@@ -1094,7 +1099,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: PILL_LINE,
   },
   // Level with the kind label beside it — same face, size and tracking —
   // so the number and the word read as one label, not a footnote mark

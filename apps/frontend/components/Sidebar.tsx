@@ -758,7 +758,7 @@ export function Sidebar({
 
           {phase.wideLit && (
             <Animated.View
-              style={[styles.searchWide, wideUntouchable, wideFade]}
+              style={[styles.searchWide, oneScroll && styles.searchClear, wideUntouchable, wideFade]}
               {...wideDormant}
             >
               {/* Deliberately unlike the button above it: recessed rather
@@ -1358,9 +1358,16 @@ const styles = StyleSheet.create({
     top: 0,
   },
   // In the flow, so a field grown with the text takes its slot with it.
+  // Android pads the field to about 40 at the default text size, and it has
+  // always reached past the slot by that much: the margin keeps it so.
   searchWide: {
-    marginVertical: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginTop: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginBottom: Platform.OS === 'android' ? -7 : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
+  },
+  // Rows scroll right up to the slot then, so nothing may reach past it.
+  searchClear: {
+    marginBottom: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
   },
   // The field carries its own top margin for the rail's old stacking;
   // the slot places it now.

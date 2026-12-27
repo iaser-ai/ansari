@@ -120,13 +120,19 @@ export function CitationChip({
 /** The disc's size: a little over the answer's x-height, so it never opens a line. */
 const DISC = 18;
 
-/** The native disc at a text size: every length the system does not scale itself. */
+/**
+ * The native disc at a text size: the lengths the system does not scale itself.
+ * iOS grows all type by the scale it reports, so the disc's size is known.
+ * Android grows large type by less, so there the figure's line gives the height
+ * (the least height is in `disc`), and the lift, taken from the text's own
+ * baseline, stays as it is.
+ */
 const discAt = (scale: number) => ({
-  minWidth: DISC * scale,
-  height: DISC * scale,
   paddingHorizontal: 4 * scale,
   borderRadius: (DISC * scale) / 2,
-  transform: [{ translateY: -3 * scale }],
+  ...(Platform.OS === 'ios'
+    ? { minWidth: DISC * scale, height: DISC * scale, transform: [{ translateY: -3 * scale }] }
+    : { transform: [{ translateY: -3 }] }),
 });
 
 /**
@@ -148,7 +154,7 @@ const styles = StyleSheet.create({
   // A disc for one figure, a stadium for two.
   disc: {
     minWidth: DISC,
-    height: DISC,
+    minHeight: DISC,
     paddingHorizontal: 4,
     borderRadius: DISC / 2,
   },
