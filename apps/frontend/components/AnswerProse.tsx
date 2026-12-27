@@ -127,7 +127,7 @@ export function AnswerProse({
     colors,
     desktop,
     width,
-    pillHeight: PILL_LINE * fontScale + PILL_AIR,
+    pillHeight: PILL_LINE * Math.max(1, fontScale) + PILL_AIR,
     byMarker,
     onCitationPress,
     selectable,
@@ -821,7 +821,7 @@ function markersIn(blocks: Block[]): number[] {
 
 /**
  * A scripture pill's line, which grows with the text, and the air above and
- * below it, which does not: 30 at the default size. The box's lower edge runs
+ * below it, which does not: 30 at the default size, and never less. The box's lower edge runs
  * through the pill's middle.
  */
 const PILL_LINE = 18;

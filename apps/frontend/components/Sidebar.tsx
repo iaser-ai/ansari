@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -50,7 +51,7 @@ import {
   useListConversations,
   type Conversation,
 } from '@/lib/api';
-import React, { useMemo, useState, type ComponentProps } from 'react';
+import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -130,7 +131,8 @@ const COMPACT_FIELD_HEIGHT = 32;
  * The foot is pinned under the list and grows with the text, so past this it
  * takes the height the past questions need: at the largest size, all of it.
  * It sits between the largest ordinary size and the first accessibility one.
- * The web's scale is always 1.
+ * The web's scale is always 1. Crossing it, which takes a trip to the phone's
+ * settings, mounts the column afresh.
  */
 const ONE_SCROLL_FROM = 1.4;
 
@@ -164,7 +166,7 @@ const DRAWER_PHASE = {
 /** The one scroll behaves as the list it takes over from (see the `FlatList` below). */
 const ONE_SCROLL = {
   showsVerticalScrollIndicator: false,
-  keyboardDismissMode: 'on-drag',
+  keyboardDismissMode: Platform.OS === 'web' ? 'none' : 'on-drag',
   keyboardShouldPersistTaps: 'handled',
 } as const;
 
@@ -378,6 +380,12 @@ export function Sidebar({
   const { fontScale } = useWindowDimensions();
   const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
   const WideColumn = oneScroll ? Animated.ScrollView : Animated.View;
+  const column = useRef<ScrollViewInstance>(null);
+  // What a search finds is at the top of the one scroll, wherever that was.
+  const search = (next: string) => {
+    setQuery(next);
+    column.current?.scrollTo({ y: 0, animated: false });
+  };
 
   // Everything the reader watches is drawn from the one progress: the
   // rail's own width, the mark's single turn, and the two cross-fades.
@@ -768,10 +776,10 @@ export function Sidebar({
               <SearchField
                 size="compact"
                 value={query}
-                onChangeText={setQuery}
+                onChangeText={search}
                 placeholder={t('sidebar:search')}
                 accessibilityLabel={t('sidebar:searchQuestions')}
-                onClear={() => setQuery('')}
+                onClear={() => search('')}
                 style={styles.searchFieldReset}
               />
             </Animated.View>
@@ -785,7 +793,7 @@ export function Sidebar({
         {phase.wideLit && (
           <WideColumn
             style={[styles.wideColumn, wideUntouchable, wideFade]}
-            {...(oneScroll ? ONE_SCROLL : null)}
+            {...(oneScroll ? { ...ONE_SCROLL, ref: column } : null)}
             {...wideDormant}
           >
             <Text
@@ -798,7 +806,9 @@ export function Sidebar({
               // A first load only — `isLoading` is false the moment
               // there is data, so a background refresh never blanks a
               // list the reader is already looking down.
-              <Placeholder style={[styles.list, styles.listContent]}>
+              <Placeholder
+                style={[styles.list, styles.listContent, oneScroll && styles.listWhole]}
+              >
                 {RAIL_PLACEHOLDER_TITLES.map((width, index) => (
                   <View key={index} style={styles.row}>
                     <PlaceholderLine width={width} lineHeight={18} />
@@ -806,7 +816,7 @@ export function Sidebar({
                 ))}
               </Placeholder>
             ) : conversations.length === 0 ? (
-              <View style={styles.listState}>
+              <View style={[styles.listState, oneScroll && styles.listWhole]}>
                 <Text
                   style={[styles.emptyText, { color: colors.mutedForeground }]}
                 >
@@ -1344,6 +1354,7 @@ const styles = StyleSheet.create({
   // The drawer never narrows, and a large label is wider than its row.
   newQuestionTextWraps: {
     flexShrink: 1,
+    marginEnd: 8,
   },
   // One slot, one height, both states drawn inside it — so the column
   // below does not step up or down as the two cross-fade.
@@ -1359,7 +1370,8 @@ const styles = StyleSheet.create({
   },
   // In the flow, so a field grown with the text takes its slot with it.
   // Android pads the field to about 40 at the default text size, and it has
-  // always reached past the slot by that much: the margin keeps it so.
+  // always reached past the slot: 3 above it and 40 less 7 is within the
+  // slot's 38, so the slot does not grow until the text does.
   searchWide: {
     marginTop: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     marginBottom: Platform.OS === 'android' ? -7 : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
@@ -1389,9 +1401,13 @@ const styles = StyleSheet.create({
   list: {
     flex: 1,
   },
-  // Inside the one scroll: its own full height.
+  // Inside the one scroll: its own full height. `flex: 0` is not that on
+  // every platform, so the parts are spelled out.
   listWhole: {
-    flex: 0,
+    flex: undefined,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
   },
   listContent: {
     paddingBottom: 8,

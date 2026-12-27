@@ -106,7 +106,7 @@ export function CitationChip({
           {figure}
         </Text>
       ) : (
-        <View style={[styles.disc, styles.discNative, discAt(fontScale), { backgroundColor: wash }]}>
+        <View style={[styles.disc, styles.discNative, discAt(Math.max(1, fontScale)), { backgroundColor: wash }]}>
           <Text {...press} style={[styles.discFigure, { color: ink }]}>
             {figure}
           </Text>
@@ -125,7 +125,8 @@ const DISC = 18;
  * iOS grows all type by the scale it reports, so the disc's size is known.
  * Android grows large type by less, so there the figure's line gives the height
  * (the least height is in `disc`), and the lift, taken from the text's own
- * baseline, stays as it is.
+ * baseline, stays as it is. Below the default size it keeps its size: it is
+ * small already.
  */
 const discAt = (scale: number) => ({
   paddingHorizontal: 4 * scale,
