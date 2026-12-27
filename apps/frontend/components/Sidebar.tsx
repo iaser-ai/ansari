@@ -125,6 +125,10 @@ const NEW_QUESTION_GLYPH = 16;
 
 /** `SearchField`'s own compact height, which the search slot centres. */
 const COMPACT_FIELD_HEIGHT = 32;
+/** The air above the list's heading, under the search field. */
+const HEADING_GAP = 18;
+/** The least of it that a field taller than its slot leaves clear. */
+const HEADING_GAP_LEAST = 3;
 
 /**
  * The text size from which the drawer's lower column scrolls as one (#589).
@@ -695,6 +699,7 @@ export function Sidebar({
           testID="new-chat-button"
           style={(state) => [
             styles.newQuestion,
+            oneScroll && styles.newQuestionLarge,
             {
               // No ring: the fill is the button. It is washed firmer
               // than it was behind the ring so the shape still reads on
@@ -730,8 +735,8 @@ export function Sidebar({
           </Animated.Text>
         </PressableScale>
 
-        {/* The field and the strip's search button occupy one slot of a
-          fixed height, so neither state's chrome shifts the column
+        {/* The field and the strip's search button occupy one slot of one
+          least height, so neither state's chrome shifts the column
           beneath it while the two cross-fade. */}
         <View style={styles.searchSlot}>
           {phase.narrowLit && (
@@ -829,6 +834,10 @@ export function Sidebar({
                 keyExtractor={(conversation: Conversation) => conversation.id}
                 style={[styles.list, oneScroll && styles.listWhole]}
                 scrollEnabled={!oneScroll}
+                // On by default on Android, where it hides rows outside the
+                // list's own window: inside the one scroll that is not the
+                // window the reader sees.
+                removeClippedSubviews={oneScroll ? false : undefined}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
@@ -1158,6 +1167,7 @@ export function Sidebar({
                 testID="sidebar-language"
                 style={(state) => [
                   styles.languageRow,
+                  oneScroll && styles.languageRowLarge,
                   { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
                 ]}
               >
@@ -1317,8 +1327,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     // A least height, not a fixed one: the label grows with the text (#589).
+    // The padding stays small: a line of Arabic or Urdu is up to 31 points
+    // tall at the default size, and must still fit the least height.
     minHeight: ICON_COLUMN,
-    paddingVertical: 8,
+    paddingVertical: 3,
     // Puts the plus on the icon column's centre line, where the search
     // button below it also sits. There is no border to measure the
     // padding box in from any more, so the inset is the plain half of
@@ -1351,6 +1363,9 @@ const styles = StyleSheet.create({
     // label that shrinks would re-wrap on its way out.
     flexShrink: 0,
   },
+  newQuestionLarge: {
+    paddingVertical: 8,
+  },
   // The drawer never narrows, and a large label is wider than its row.
   newQuestionTextWraps: {
     flexShrink: 1,
@@ -1369,12 +1384,15 @@ const styles = StyleSheet.create({
     top: 0,
   },
   // In the flow, so a field grown with the text takes its slot with it.
-  // Android pads the field to about 40 at the default text size, and it has
-  // always reached past the slot: 3 above it and 40 less 7 is within the
-  // slot's 38, so the slot does not grow until the text does.
+  // Android draws the field taller than the slot at the default size (40, and
+  // 49 in Arabic), and it has always reached into the heading's gap. It still
+  // may, so nothing moves there; the slot grows once the gap is used up.
   searchWide: {
     marginTop: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
-    marginBottom: Platform.OS === 'android' ? -7 : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginBottom:
+      Platform.OS === 'android'
+        ? HEADING_GAP_LEAST - HEADING_GAP
+        : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
   },
   // Rows scroll right up to the slot then, so nothing may reach past it.
@@ -1391,7 +1409,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionLabel: {
-    marginTop: 18,
+    marginTop: HEADING_GAP,
     marginBottom: 6,
     paddingHorizontal: 6,
     fontSize: 12,
@@ -1491,10 +1509,12 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     paddingHorizontal: 6,
   },
+  // At the large text sizes the language's own name goes under the word (#589).
+  languageRowLarge: {
+    flexWrap: 'wrap',
+  },
   languageRow: {
     flexDirection: 'row',
-    // At the large text sizes the language's own name goes under the word (#589).
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',

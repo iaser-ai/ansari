@@ -823,6 +823,10 @@ function markersIn(blocks: Block[]): number[] {
  * A scripture pill's line, which grows with the text, and the air above and
  * below it, which does not: 30 at the default size, and never less. The box's lower edge runs
  * through the pill's middle.
+ *
+ * Android grows this line by less than the scale it reports, so there the pill
+ * has a little more air, which does no harm. A citation's disc has to be told
+ * apart (`CitationChip`): any height too many puts it in the line above.
  */
 const PILL_LINE = 18;
 const PILL_AIR = 12;
