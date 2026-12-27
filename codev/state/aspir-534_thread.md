@@ -146,3 +146,5 @@ Six phases. The first one stops the project if the old app's files cannot be del
 - Slip: `porch done` was run for this phase before the new plan was written, so porch counted the old plan as built. Its list of steps was still empty, so no step is marked done. The new plan was committed before its reviews ran.
 - The SDK's own iOS parser of options was run on a Mac: all the switches we need can be set from JavaScript, swizzling included.
 - Sentry publishes the library that applies its deletion rules (`sentry-relay`). Run on the captured reports, the rules delete what they should, with one mistake found: `contexts.'user info'.**` empties the values and leaves the names, which can hold text. The rule without the stars deletes both. The specification is corrected.
+- The plan's reviews and the security architect changed it in several places: an early JavaScript error waits until the native part is ready, since the SDK drops it without a word; the rules have to be set at Sentry before the merge.
+- 2026-12-27: the owner agreed to the summary. The device's details, language, time zone and the app's permissions are kept. The build starts.

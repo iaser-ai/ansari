@@ -68,12 +68,12 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 | Extra data that code attached to an `NSException` (`contexts.user info`) | yes | no | The same |
 | Installation id (`user.id`; Android also `contexts.device.id`), a hash that names the app on this phone (`contexts.app.device_app_hash`) | yes | yes, no hash | Deleted on arrival |
 | Phone's model and maker; memory, storage, screen, processor, battery | yes | yes | **Kept** (the owner, 2026-12-26). The fields are listed below |
-| Language; on Android also the time zone and the app's permissions | yes | yes | **Not settled** (item app-29). Deleted on arrival, unless the owner keeps them; then the privacy page names them |
+| Language; on Android also the time zone and the app's permissions | yes | yes | **Kept** (the owner, 2026-12-27). The privacy page names them |
 | File paths that hold the id of the app's folder | yes | yes | Kept: a rule cannot cut inside a path. The id names an installation, not a person |
 | The phone's own name, breadcrumbs, screenshots, recordings | no | no | Never sent |
 | The request not to work out an IP address (`infer_ip`) | yes | **no** | On Android the project's setting is the only lock |
 
-**The device fields of a native crash, one by one** (`contexts.device`, as read from release builds). The owner ruled that maker, model, free memory and free storage are reported, so this part stays as Sentry sends it, but for the fields in the last two rows.
+**The device fields of a native crash, one by one** (`contexts.device`, as read from release builds). The owner ruled that maker, model, free memory and free storage are reported, and that language, time zone and permissions are kept, so this part stays as Sentry sends it, but for the fields that a rule deletes.
 
 | | iOS | Android |
 |---|---|---|
@@ -81,11 +81,11 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 | Kept: memory and storage | `memory_size`, `free_memory`, `usable_memory` | `memory_size`, `free_memory` and `low_memory` (not after a crash in C or C++), `storage_size`, `free_storage` |
 | Kept: screen, processor, state | `screen_height_pixels`, `screen_width_pixels`, `low_power_mode` | `screen_height_pixels`, `screen_width_pixels`, `screen_density`, `screen_dpi`, `orientation`, `processor_count`, `processor_frequency`, `battery_level`, `battery_temperature`, `charging`, `connection_type`, `online` |
 | **Deleted by a rule** | none is sent | `id`, the installation id; `boot_time`, when the phone was started, which with the model tells one phone from another |
-| **Not settled** (item app-29) | `locale` | `locale`, `timezone`; and `contexts.app.permissions` |
+| Kept: language, time zone, permissions | `locale` | `locale`, `timezone`; and `contexts.app.permissions` |
 
 **An iPhone's crash report has no free storage and no maker field**: Sentry does not send them there. The maker is Apple in any case. The system's own details (`contexts.os`) are kept, Android's build name with the model in it included.
 
-**JavaScript reports from phones carry a shorter list** (the ruling covers them too, the architect, 2026-12-26). The SDK attaches the device's details to them already, and the scrub lets through exactly these: `model`, `manufacturer`, `brand`, `family`, `memory_size`, `free_memory`, `storage_size`, `free_storage`, beside `arch`, `archs` and `simulator` as before. The first four only as plain ASCII of 1 to 40 characters that starts with a letter or digit and goes on with letters, digits, space, comma, dot, underscore, hyphen, plus or round brackets. The others only as whole numbers, not negative, within the safe range; a number given as text is left out. What does not fit is left out, never cut. No id, `model_id`, name of the phone, battery, orientation, connection or start time: with the model, the start time tells one phone from another. **The source is the first lock, the shape the second.** The scrub takes these eight only from the device context that the SDK's own integration attaches, where the system's values are, and P7 holds that nothing of ours puts a context on the scope. The shape alone would not do: a short plain text without other signs fits it. Language and time zone get the answer of app-29, the same as for native crashes. A field that a system does not give is absent. **The web sends none of them.**
+**JavaScript reports from phones carry a shorter list** (the ruling covers them too, the architect, 2026-12-26). The SDK attaches the device's details to them already, and the scrub lets through exactly these: `model`, `manufacturer`, `brand`, `family`, `memory_size`, `free_memory`, `storage_size`, `free_storage`, beside `arch`, `archs` and `simulator` as before. The first four only as plain ASCII of 1 to 40 characters that starts with a letter or digit and goes on with letters, digits, space, comma, dot, underscore, hyphen, plus or round brackets. The others only as whole numbers, not negative, within the safe range; a number given as text is left out. What does not fit is left out, never cut. No id, `model_id`, name of the phone, battery, orientation, connection or start time: with the model, the start time tells one phone from another. **The source is the first lock, the shape the second.** The scrub takes these eight only from the device context that the SDK's own integration attaches, where the system's values are, and P7 holds that nothing of ours puts a context on the scope. The shape alone would not do: a short plain text without other signs fits it. Language and time zone (`locale`, `timezone`) pass too, as in native crashes, **once the security architect has given their shape; until then they are left out**. The app's permissions stay out of JavaScript reports. A field that a system does not give is absent. **The web sends none of them.**
 
 ### The message of a native crash
 
@@ -100,7 +100,6 @@ They act when a report arrives, before it is stored. They live in Sentry's setti
 | Rule | On |
 |---|---|
 | Delete | the exception's value; the event's message; `contexts.user info`, names and values; the whole `user`; `contexts.device.id`; `contexts.device.boot_time`; `contexts.app.device_app_hash`; breadcrumbs; extra; request |
-| Delete, unless the owner keeps them | `contexts.device.locale`, `contexts.device.timezone`, `contexts.app.permissions` |
 | Prevent Storing of IP Addresses | on |
 | Delete the location | `$user.geo.**`, as in the other projects |
 | Data Scrubber, default scrubbers | on |
@@ -223,7 +222,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 
 ### What the owner does
 
-**Decisions, before the build of this version starts:** language, time zone and permissions (app-29), and the summary of this document. The device's details are decided: kept. **Before the pull request leaves draft:** the words of the privacy page.
+**Decided on 2026-12-27, before the build of this version:** the owner agreed to the summary of this document, and language, time zone and permissions are kept, as the device's details are. **Before the pull request leaves draft:** the words of the privacy page.
 
 **To declare:** the installation id leaves the phone on both systems and is deleted on arrival. Apple's label and Google's form ask what is collected, not what is kept, so a device id is declared in both.
 
@@ -336,7 +335,6 @@ From the moment that rule is set until the web's next deploy, the web's reports 
 
 **Critical, for the owner**
 
-- Language, time zone and permissions (app-29).
 - The words of the privacy page.
 
 **Important**
