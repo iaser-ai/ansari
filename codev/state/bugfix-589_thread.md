@@ -32,4 +32,17 @@
 - **Seen, left alone:** the home screen at the largest size (the emblem, greeting, suggestions, composer and disclaimer are
   taller than the screen; needs a scroll or a redesign); in the Arabic interface an English question sits high in its bubble on iOS, at
   the default size too.
-- **Not checked:** a real phone, a small iPhone, Android with Arabic, a very long list of questions.
+- **Not checked:** a real phone, a small iPhone, Android with Arabic.
+
+## Review, 2026-12-27
+
+- **Gemini approves, Codex comments, Claude asked for changes.** Taken: below the default text size the disc and the pill keep
+  their size (mine shrank the disc); the words for an empty list and the first load's held rows get their own height in the
+  one scroll. React Native's type file calls `adjustsFontSizeToFit` iOS only, but its Android code has it, and "Delete" is
+  whole on Android at font 2.0.
+- **Codex: the list in the one scroll is not virtualized.** Measured, not restructured: with 507 questions at the largest size,
+  in a development build on the Simulator, the drawer opened and scrolled at once, was busy for about four seconds behind it
+  and took some 300 MB more. A single list with the foot as its footer would avoid it, and would move the foot's markup.
+- **Found while checking that:** a search made after scrolling down left what it found above the screen. A search now brings the
+  column to its top.
+- **Default size again on the final code:** 0 pixels on iOS and on the web at both widths; on Android only the status bar.
