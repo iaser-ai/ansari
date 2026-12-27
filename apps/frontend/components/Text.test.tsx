@@ -4,12 +4,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The shared `Text` (#576): what it gives React Native's on iOS and Android, and that it is React Native's on the web. */
-const native = vi.hoisted(() => ({ os: 'ios', rtl: false, fontScale: 1, drawn: [] as Record<string, unknown>[] }));
+const native = vi.hoisted(() => ({ os: 'ios', rtl: false, fontScale: 1, drawn: [] as Record<string, unknown>[], painted: [] as unknown[] }));
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
   return {
     ...actual,
-    Text: (props: Record<string, unknown>) => {
+    Text: ({ ref, ...props }: Record<string, unknown> & { ref?: React.Ref<unknown> }) => {
+      React.useImperativeHandle(ref, () => ({ setNativeProps: (set: unknown) => native.painted.push(set) }));
       native.drawn.push(props);
       return <span>{props.children as React.ReactNode}</span>;
     },
@@ -26,8 +27,9 @@ const load = async () => {
 const style = (props: Record<string, unknown>) =>
   Object.assign({}, ...[props.style].flat(5).filter(Boolean)) as Record<string, number>;
 
-beforeEach(() => Object.assign(native, { os: 'ios', rtl: false, fontScale: 1, drawn: [] }));
+beforeEach(() => Object.assign(native, { os: 'ios', rtl: false, fontScale: 1, drawn: [], painted: [] }));
 afterEach(cleanup);
+afterEach(() => void vi.useRealTimers());
 
 describe('Text on iOS', () => {
   it('gives Arabic room above and below, and takes the same space back', async () => {
@@ -159,8 +161,74 @@ describe('Text on Android (#590)', () => {
 
   it('gives an animated text the same, and no room', async () => {
     const { useArabicRoom } = await load();
-    expect(useArabicRoom({ style: { fontSize: 20 }, children: 'أمر' })).toEqual({ style: { overflow: 'visible' } });
+    let room: object = {};
+    const Probe = () => {
+      room = useArabicRoom({ style: { fontSize: 20 }, children: 'أمر' });
+      return null;
+    };
+    render(<Probe />);
+    expect(room).toEqual({ style: { overflow: 'visible' }, ref: { current: null } });
   });
+
+  // React Native 0.88.1 cuts a text that is updated and keeps its size, until its next paint.
+  it('paints a text that may hold Arabic once more, when its updates have stopped', async () => {
+    vi.useFakeTimers();
+    Object.assign(native, { rtl: false });
+    const { Text } = await load();
+    const { rerender } = render(<Text>أ</Text>);
+    vi.advanceTimersByTime(1000);
+    expect(native.painted).toEqual([]);
+    for (const word of ['أم', 'أمر', 'أمر ا']) {
+      rerender(<Text>{word}</Text>);
+      vi.advanceTimersByTime(299);
+    }
+    expect(native.painted).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(native.painted).toEqual([{ style: { overflow: 'visible' } }]);
+    vi.advanceTimersByTime(1000);
+    expect(native.painted).toHaveLength(1);
+  });
+
+  it('paints an animated text once more too', async () => {
+    vi.useFakeTimers();
+    const { useArabicRoom } = await load();
+    const RN = await import('react-native');
+    const Title = ({ children }: { children: string }) => <RN.Text {...useArabicRoom({ children })}>{children}</RN.Text>;
+    const { rerender } = render(<Title>أ</Title>);
+    rerender(<Title>أمر</Title>);
+    vi.advanceTimersByTime(300);
+    expect(native.painted).toHaveLength(1);
+  });
+
+  it('never paints again a text with no Arabic, a run inside a text, or one that is gone', async () => {
+    vi.useFakeTimers();
+    Object.assign(native, { rtl: false });
+    const { Text } = await load();
+    const latin = render(<Text>One</Text>);
+    latin.rerender(<Text>One <Text>two</Text></Text>);
+    vi.advanceTimersByTime(1000);
+    expect(native.painted).toEqual([]);
+
+    const arabic = render(<Text>أ <Text>أ</Text></Text>);
+    arabic.rerender(<Text>أ <Text>أم</Text></Text>);
+    vi.advanceTimersByTime(1000);
+    expect(native.painted).toHaveLength(1);
+
+    arabic.rerender(<Text>أمر</Text>);
+    arabic.unmount();
+    vi.advanceTimersByTime(1000);
+    expect(native.painted).toHaveLength(1);
+  });
+});
+
+it.each(['ios', 'web'])('a text on %s is never painted again', async (os) => {
+  vi.useFakeTimers();
+  Object.assign(native, { os, rtl: true });
+  const { Text } = await load();
+  const { rerender } = render(<Text>أ</Text>);
+  rerender(<Text>أمر</Text>);
+  vi.advanceTimersByTime(1000);
+  expect(native.painted).toEqual([]);
 });
 
 describe('Text on the web', () => {

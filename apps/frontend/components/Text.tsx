@@ -66,7 +66,6 @@ export const ROOM_BELOW = 0.55;
 const DEFAULT_SIZE = 14;
 
 const NONE: Room = {};
-const UNCUT_ROOM: Room = { style: UNCUT };
 
 const ARABIC = /\p{Script=Arabic}/u;
 
@@ -103,7 +102,14 @@ export const mayHoldLink = (children: React.ReactNode) =>
 const firstOf = (...values: unknown[]) => values.find((value) => value !== undefined) ?? 0;
 
 /** `hitSlop` reaches the native text, though React Native's types leave it out. */
-export type Room = { style?: TextStyle; hitSlop?: Insets; lead?: number };
+export type Room = {
+  style?: TextStyle;
+  hitSlop?: Insets;
+  lead?: number;
+  /** Android's, for the repaint. */
+  ref?: React.RefObject<NativeTextInstance | null>;
+};
+type NativeTextInstance = React.ComponentRef<typeof NativeText>;
 
 /**
  * What gives `style` its room at this text scale. The room is for drawing
@@ -162,6 +168,43 @@ function usePlainRoom(props: RoomProps & { children: string }): Omit<Room, 'lead
   return I18nManager.isRTL || mayHoldArabic(props.children) ? arabicRoom(props.style, scale) : NONE;
 }
 
+/** Longer than the app's fades of a text (`DURATION.state`), in milliseconds. */
+const REST = 300;
+
+/**
+ * Works round a fault of React Native 0.88.1 on Android. A text on screen that
+ * is updated and keeps its size loses its layout, and `ReactTextView.onDraw`
+ * (`views/text/ReactTextView.java`) then draws it by the branch that cuts at the
+ * box, whatever its overflow, until it is painted again.
+ *
+ * So a text that may hold Arabic is asked to paint once more after an update, by
+ * setting the overflow it already has as a native prop: nothing is mounted or
+ * measured again. Only once it has rested for `REST`: the cut paint has to come
+ * first, a fade commits updates of its own that React does not tell of, and a
+ * streamed answer must not paint again for every word.
+ *
+ * This can go when `onDraw` no longer cuts a text that has no layout: open a
+ * source from an answer with Arabic in it, close it, and look at the first lines.
+ */
+function useRepaint(children: React.ReactNode, inside = false) {
+  const text = React.useRef<NativeTextInstance>(null);
+  const drawn = React.useRef(false);
+  const cut = !inside && (I18nManager.isRTL || mayHoldArabic(children));
+  // After every render, since what a render changes in the text is not known here.
+  React.useEffect(() => {
+    const updated = drawn.current;
+    drawn.current = true;
+    if (!updated || !cut) return;
+    const rested = setTimeout(() => text.current?.setNativeProps({ style: UNCUT }), REST);
+    return () => clearTimeout(rested);
+  });
+  return text;
+}
+
+function useUncut({ children }: { children: string }): Omit<Room, 'lead'> {
+  return { style: UNCUT, ref: useRepaint(children) };
+}
+
 /**
  * The room as props, for a text that cannot be this `Text` (Reanimated's
  * `Animated.Text`): spread them, then give `style={[own, room.style]}`. For a
@@ -169,7 +212,7 @@ function usePlainRoom(props: RoomProps & { children: string }): Omit<Room, 'lead
  * give, so it has to be a `Text`.
  */
 export const useArabicRoom: typeof usePlainRoom =
-  OS === 'ios' ? usePlainRoom : () => (OS === 'android' ? UNCUT_ROOM : NONE);
+  OS === 'ios' ? usePlainRoom : OS === 'android' ? useUncut : () => NONE;
 
 /**
  * Whether this is inside another text: a run of its paragraph, with no box of
@@ -204,8 +247,15 @@ function Paragraph(props: NativeTextProps) {
   );
 }
 
-function UncutText(props: NativeTextProps) {
-  return <NativeText {...props} style={[UNCUT, props.style]} />;
+/** Android's: past its box, and painted again when an update has cut it (`useRepaint`). */
+function UncutText({ ref, ...props }: NativeTextProps) {
+  const own = useRepaint(props.children, React.useContext(InsideText));
+  React.useImperativeHandle(ref, () => own.current!);
+  return (
+    <NativeText {...props} ref={own} style={[UNCUT, props.style]}>
+      <InsideText.Provider value>{props.children}</InsideText.Provider>
+    </NativeText>
+  );
 }
 
 export const Text = (
