@@ -17,23 +17,23 @@ plan_phases:
     status: complete
   - id: crash_proof
     title: Every crash kind, every field and every switch, on both systems
-    status: in_progress
+    status: complete
   - id: true_documents
     title: Documents and the privacy page
-    status: pending
-current_plan_phase: crash_proof
+    status: in_progress
+current_plan_phase: true_documents
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T06:30:10.364Z'
-phase_since: '2026-12-27T05:04:25.890Z'
+updated_at: '2026-12-27T06:30:26.656Z'
+phase_since: '2026-12-27T06:30:26.656Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -71,6 +71,8 @@ context_refreshes:
   - boundary: plan-phase:crash_proof
     offered_at: '2026-12-27T05:04:25.818Z'
     acknowledged_at: '2026-12-27T05:05:20.224Z'
+  - boundary: plan-phase:true_documents
+    offered_at: '2026-12-27T06:30:26.605Z'
 pr_history:
   - phase: review
     pr_number: 575
