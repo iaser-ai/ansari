@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { StyleSheet } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The drawer and an answer's source marks at the phone's text sizes (#589).
+ *
+ * jsdom lays nothing out, so this reads the boxes the phone is given: none may
+ * be a fixed height that the text outgrows, and at a large size the past
+ * questions and the foot under them must share one scroll.
+ */
+type Props = Record<string, unknown> & { children?: React.ReactNode };
+
+const phone = vi.hoisted(() => ({ fontScale: 1, lists: [] as Record<string, unknown>[] }));
+
+vi.mock('react-native', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-native')>();
+  /** An element that keeps the style it was given, for `box` to read. */
+  const kept = (tag: 'div' | 'span', kind?: string) => ({ style, children, testID }: Props) =>
+    React.createElement(
+      tag,
+      {
+        'data-testid': testID ?? kind,
+        'data-kind': kind,
+        'data-style': JSON.stringify(
+          actual.StyleSheet.flatten((typeof style === 'function' ? style({}) : style) as object) ?? {},
+        ),
+      },
+      children,
+    );
+  return {
+    ...actual,
+    Platform: { ...actual.Platform, OS: 'ios' },
+    I18nManager: { isRTL: false },
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: phone.fontScale }),
+    View: kept('div'),
+    Pressable: kept('div'),
+    ScrollView: kept('div', 'scroll'),
+    Text: kept('span'),
+    TextInput: kept('span', 'field'),
+    FlatList: (props: Props) => {
+      phone.lists.push(props);
+      const renderItem = props.renderItem as (row: { item: unknown }) => React.ReactNode;
+      return (
+        <div data-testid="list">
+          {(props.data as { id: string }[]).map((item) => (
+            <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>
+          ))}
+        </div>
+      );
+    },
+  };
+});
+vi.mock('react-native-reanimated', async () => {
+  const { ScrollView, Text, View } = await import('react-native');
+  return {
+    default: { View, Text, ScrollView, createAnimatedComponent: (component: unknown) => component },
+    Easing: { bezier: () => () => 0 },
+    ReduceMotion: { System: 'system' },
+    cubicBezier: () => 'ease-out',
+    interpolate: () => 0,
+    useAnimatedStyle: () => ({}),
+    useReducedMotion: () => true,
+    useSharedValue: () => ({ get: () => 0, set: () => {} }),
+    withTiming: (value: number) => value,
+  };
+});
+vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+vi.mock('expo-router', () => ({ router: {}, useGlobalSearchParams: () => ({}) }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
+vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
+vi.mock('@/lib/notice', () => ({ confirmDestructive: () => {} }));
+vi.mock('@/lib/authSheet', () => ({ openAuthSheet: () => {} }));
+vi.mock('@/lib/languageSheet', () => ({ openLanguageSheet: () => {} }));
+vi.mock('@/lib/auth/context', () => ({
+  useAuth: () => ({ status: 'signedIn', session: {}, isGuest: false, resuming: false }),
+}));
+vi.mock('@/lib/api', () => ({
+  getListConversationsQueryKey: () => [],
+  useDeleteConversation: () => ({}),
+  useListConversations: () => ({
+    isLoading: false,
+    data: [{ id: 'a', title: 'A past question', preview: '', updatedAt: '' }],
+  }),
+}));
+vi.mock('@/hooks/useSidebarCollapsed', () => ({
+  useSidebarCollapsed: () => false,
+  useSidebarPhase: () => ({}),
+  useSidebarProgress: () => ({ get: () => 0 }),
+}));
+vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
+vi.mock('@/components/SwipeToReveal', () => ({
+  SwipeToReveal: ({ children }: Props) => <>{children}</>,
+}));
+
+import { AnswerProse } from '@/components/AnswerProse';
+import { Sidebar } from '@/components/Sidebar';
+import type { Citation } from '@/lib/api';
+
+/** The largest text size iOS offers, as a scale. */
+const LARGEST = 3.571;
+
+const box = (element: Element): Record<string, number> =>
+  JSON.parse(element.closest('[data-style]')!.getAttribute('data-style')!);
+
+beforeEach(() => Object.assign(phone, { fontScale: 1, lists: [] }));
+afterEach(cleanup);
+
+describe('the drawer', () => {
+  const draw = (fontScale: number) => {
+    phone.fontScale = fontScale;
+    render(<Sidebar drawer />);
+  };
+  const scroll = () => screen.queryByTestId('scroll');
+
+  it('fixes the height of no row that holds a label', () => {
+    draw(LARGEST);
+    const ask = screen.getByTestId('new-chat-button');
+    const title = screen.getByText('A past question');
+    // The row above the title's own box.
+    const rows = [ask, title.parentElement!.parentElement!];
+    for (const row of rows) {
+      expect(box(row).height).toBeUndefined();
+      expect(box(row).minHeight).toBe(ask === row ? 38 : 44);
+    }
+    // The field is in its slot, not laid over what follows it.
+    for (let at = screen.getByTestId('field').parentElement; at && at !== ask.parentElement; at = at.parentElement) {
+      expect(box(at).height).toBeUndefined();
+      expect(box(at).position).not.toBe('absolute');
+    }
+  });
+
+  it('scrolls the past questions and the foot as one at a large size', () => {
+    draw(LARGEST);
+    expect(scroll()!.contains(screen.getByTestId('list'))).toBe(true);
+    expect(scroll()!.contains(screen.getByTestId('sidebar-logout-button'))).toBe(true);
+    expect(phone.lists.at(-1)!.scrollEnabled).toBe(false);
+    expect((StyleSheet.flatten(phone.lists.at(-1)!.style as object) as { flex: number }).flex).toBe(0);
+  });
+
+  // 1.353 is iOS's largest ordinary size, 1.786 its first accessibility one.
+  it.each([1, 1.353])('keeps the foot pinned under a list of its own at %s', (fontScale) => {
+    draw(fontScale);
+    expect(scroll()).toBeNull();
+    expect(phone.lists.at(-1)!.scrollEnabled).not.toBe(false);
+  });
+
+  it('starts scrolling as one at the first accessibility size', () => {
+    draw(1.786);
+    expect(scroll()).not.toBeNull();
+  });
+});
+
+describe("an answer's source marks", () => {
+  const citation = {
+    id: 'q',
+    marker: 1,
+    sourceType: 'quran',
+    reference: "Qur'an 23:1",
+    sourceTitle: "Surah al-Mu'minun",
+  } as Citation;
+  const draw = (content: string) =>
+    render(<AnswerProse content={content} byMarker={new Map([[1, citation]])} onCitationPress={() => {}} />);
+
+  it.each([1, 1.786, LARGEST])("holds the disc's figure, whose line is 18 points, at %s", (fontScale) => {
+    phone.fontScale = fontScale;
+    draw('Prose that cites. [1]');
+    const figure = screen.getByText('1');
+    expect(box(figure).lineHeight).toBe(18);
+    const disc = box(figure.parentElement!);
+    expect(disc.height).toBeCloseTo(18 * fontScale);
+    expect(disc.minWidth).toBeCloseTo(18 * fontScale);
+  });
+
+  it.each([1, LARGEST])("holds the verse box's pill, and keeps the box's edge through its middle, at %s", (fontScale) => {
+    phone.fontScale = fontScale;
+    draw('قَدْ أَفْلَحَ ٱلْمُؤْمِنُونَ\nSuccessful indeed are the believers. [1]');
+    const pill = screen.getByTestId('scripture-source-1');
+    expect(box(pill).height).toBeCloseTo(30 * fontScale);
+    expect(box(pill.parentElement!).bottom).toBeCloseTo(-15 * fontScale);
+    expect(box(screen.getByTestId('answer-scripture')).paddingBottom).toBeCloseTo(18 + 15 * fontScale);
+  });
+});
