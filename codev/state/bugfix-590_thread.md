@@ -29,3 +29,13 @@
 - A selected word, a scrolled source sheet and a held link survived a repaint every second.
 - **For whoever tests on Android:** `uiautomator` reads the screens; letters typed by `adb` trigger the development menu
   (r reloads). Look at a screen again after something on it has been opened and closed.
+
+## Review, 2026-12-27
+
+- **PR #598.** The iPhone card (Simulator) and the web are pixel-identical before and after; every tap on the card landed.
+- Claude approved, Codex commented, Gemini asked for changes. All three found that the repaint would undo a text's own
+  `overflow: 'hidden'`; no text has one today. It now repaints with the overflow the text has. A caller's ref is no longer
+  attached again at every render (Gemini, Claude).
+- **Not changed:** a text whose parent renders more often than every 300 ms is never at rest and stays cut (Claude). Only a
+  streaming answer is known to do so, and it comes to rest.
+- These changes came after the emulator was put away. For every text the app has, they set what was set before.
