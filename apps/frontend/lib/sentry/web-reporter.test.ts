@@ -447,7 +447,7 @@ describe('the name of an error, in the bytes sent (#546)', () => {
   });
 });
 
-describe('the bytes sent, against those recorded before the phones shared the scrub (#534, P10)', () => {
+describe('the bytes sent, against those recorded before the phones shared the scrub (#534, P13)', () => {
   /** Always at the same place, so that the bytes are the same in every run. */
   const at = (line: number, name: string, extra: object = {}) =>
     Object.assign(new Error('x'), { name, stack: `${name}: x\n    at run (${BUNDLE}:${line}:480)` }, extra);

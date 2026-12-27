@@ -603,7 +603,7 @@ function checks({ system, phone, collector, server }) {
     say(`an error in the first moments: with the details of ${event.contexts?.os?.name} ${event.contexts?.os?.version} and of build ${event.contexts?.app?.app_build}`, Boolean(event.contexts?.os?.version && event.contexts?.app?.app_build && event.contexts?.device), JSON.stringify(event.contexts));
   }
 
-  /** The app without a DSN (P7): a rejection, a fatal error and a real signal. */
+  /** The app without a DSN (P8): a rejection, a fatal error and a real signal. */
   async function noDsn() {
     say('without a DSN: the build made no request to Sentry', uploaded.requests === 0, `${uploaded.requests}`);
     const ran = await launch([], { plan: { failures: ['known'] }, count: 0, stop: false });

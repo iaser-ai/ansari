@@ -7,7 +7,7 @@ import type { PhoneClient, PhoneFailure } from './phone-reporter';
 
 /**
  * The shipped client with the real SDK, scrub and gate. Only the native module
- * is replaced, and the assertions read the bytes it was given (#534, P1, P3).
+ * is replaced, and the assertions read the bytes it was given (#534, P1).
  */
 const native = vi.hoisted(() => ({
   /** The old app's files are gone, or not. */

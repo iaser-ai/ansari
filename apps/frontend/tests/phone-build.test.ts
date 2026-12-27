@@ -10,7 +10,7 @@ import { failingSymbolStep, requireOnce, turnOff } from '../plugins/with-crash-r
 import { BLANK_ENV, copyProject, prebuild } from './fixtures/prebuild';
 
 /**
- * The phones' builds with crash reporting (#534, P6, P11, P15): what
+ * The phones' builds with crash reporting (#534, P11, P12, P15): what
  * `expo prebuild` generates, with a DSN and without one. That it compiles and
  * runs is checked by hand: CI has neither toolchain.
  */
@@ -407,7 +407,7 @@ describe('the documents', () => {
   });
 });
 
-describe('the fingerprint (P11)', () => {
+describe('the fingerprint (P12)', () => {
   const copy = copyProject();
   afterAll(copy.remove);
 

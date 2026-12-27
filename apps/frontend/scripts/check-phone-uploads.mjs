@@ -1,5 +1,5 @@
 /**
- * The phones' uploads, checked with real builds (#534, P8). Run by hand on a
+ * The phones' uploads, checked with real builds (#534, P11). Run by hand on a
  * Mac with Xcode, CocoaPods and the Android SDK, from this directory:
  *
  *   node scripts/check-phone-uploads.mjs [ios] [android] [update]
