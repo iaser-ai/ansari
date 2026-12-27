@@ -18,18 +18,19 @@ const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<s
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
   /** An element that keeps the style it was given, for `box` to read. */
-  const kept = (tag: 'div' | 'span', kind?: string) => ({ style, children, testID }: Props) =>
-    React.createElement(
-      tag,
-      {
-        'data-testid': testID ?? kind,
-        'data-kind': kind,
-        'data-style': JSON.stringify(
-          actual.StyleSheet.flatten((typeof style === 'function' ? style({}) : style) as object) ?? {},
-        ),
-      },
-      children,
-    );
+  const kept = (tag: 'div' | 'span', kind?: string) =>
+    function Kept({ style, children, testID }: Props) {
+      return React.createElement(
+        tag,
+        {
+          'data-testid': testID ?? kind,
+          'data-style': JSON.stringify(
+            actual.StyleSheet.flatten((typeof style === 'function' ? style({}) : style) as object) ?? {},
+          ),
+        },
+        children,
+      );
+    };
   return {
     ...actual,
     Platform: { ...actual.Platform, get OS() { return phone.os; } },
