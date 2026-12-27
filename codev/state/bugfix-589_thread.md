@@ -51,3 +51,14 @@
   accessibility sizes and only with hundreds of questions, and the drawer answers at once meanwhile. React Native's warning about a
   list inside a scroll does not apply: it is skipped when the inner list does not scroll, and the log has none.
 - **Known limit:** the 1.4 was judged on an iPhone 17e. A shorter phone shows fewer questions at 1.35, as it does today.
+
+## The architect's review, 2026-12-27
+
+- **The default size had been compared in English only.** Nothing wraps in the other seven languages, but the drawer did move: a
+  line of Arabic or Urdu is about 30 points tall, so the ask row's new padding made it grow; the wrap moved the language
+  row's text; and Android's search field is 49 points tall in Arabic, not 40. The larger padding and the wrap now apply from
+  1.4 only, and on Android the field may use the gap above the heading, as it always has. Against develop: 0 pixels in all
+  seven on iOS, and in Tamil, French, Urdu, Indonesian and Arabic on Android.
+- **Android, 307 questions at font 2.0**, `removeClippedSubviews` off in the one scroll: every row looked at was drawn, the last
+  included; a swipe and a tap at the end of the list landed on their own rows.
+- **Lesson:** a default-size comparison has to cover each script, because a font's line height moves a layout without any wrap.
