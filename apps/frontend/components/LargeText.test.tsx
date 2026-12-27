@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 
-const phone = vi.hoisted(() => ({ fontScale: 1, lists: [] as Record<string, unknown>[] }));
+const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<string, unknown>[] }));
 
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
@@ -32,7 +32,7 @@ vi.mock('react-native', async (importOriginal) => {
     );
   return {
     ...actual,
-    Platform: { ...actual.Platform, OS: 'ios' },
+    Platform: { ...actual.Platform, get OS() { return phone.os; } },
     I18nManager: { isRTL: false },
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: phone.fontScale }),
     View: kept('div'),
@@ -106,7 +106,7 @@ const LARGEST = 3.571;
 const box = (element: Element): Record<string, number> =>
   JSON.parse(element.closest('[data-style]')!.getAttribute('data-style')!);
 
-beforeEach(() => Object.assign(phone, { fontScale: 1, lists: [] }));
+beforeEach(() => Object.assign(phone, { os: 'ios', fontScale: 1, lists: [] }));
 afterEach(cleanup);
 
 describe('the drawer', () => {
@@ -175,12 +175,21 @@ describe("an answer's source marks", () => {
     expect(disc.minWidth).toBeCloseTo(18 * fontScale);
   });
 
+  it("lets the figure's own line set the disc's height on Android, which scales large type by less", () => {
+    Object.assign(phone, { os: 'android', fontScale: 2 });
+    draw('Prose that cites. [1]');
+    const disc = box(screen.getByText('1').parentElement!);
+    expect(disc.height).toBeUndefined();
+    expect(disc.minHeight).toBe(18);
+  });
+
   it.each([1, LARGEST])("holds the verse box's pill, and keeps the box's edge through its middle, at %s", (fontScale) => {
     phone.fontScale = fontScale;
     draw('قَدْ أَفْلَحَ ٱلْمُؤْمِنُونَ\nSuccessful indeed are the believers. [1]');
     const pill = screen.getByTestId('scripture-source-1');
-    expect(box(pill).height).toBeCloseTo(30 * fontScale);
-    expect(box(pill.parentElement!).bottom).toBeCloseTo(-15 * fontScale);
-    expect(box(screen.getByTestId('answer-scripture')).paddingBottom).toBeCloseTo(18 + 15 * fontScale);
+    const height = 18 * fontScale + 12;
+    expect(box(pill).height).toBeCloseTo(height);
+    expect(box(pill.parentElement!).bottom).toBeCloseTo(-height / 2);
+    expect(box(screen.getByTestId('answer-scripture')).paddingBottom).toBeCloseTo(18 + height / 2);
   });
 });
