@@ -11,10 +11,19 @@ gates:
     status: pending
 iteration: 1
 build_complete: true
-history: []
+history:
+  - iteration: 1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: REQUEST_CHANGES
+      - model: codex
+        verdict: REQUEST_CHANGES
+      - model: claude
+        verdict: REQUEST_CHANGES
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-26T06:27:32.162Z'
+updated_at: '2026-12-27T03:00:07.289Z'
 phase_since: '2026-12-26T06:26:18.016Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
@@ -49,8 +58,8 @@ prior_review_rounds:
   review: 1
   specify: 1
 force_advanced:
-  phase: specify
+  phase: plan
   iteration: 1
   max_iterations: 1
-  rebuttal_file: 534-specify-iter2-rebuttals.md
-  at: '2026-12-26T06:26:17.894Z'
+  rebuttal_file: 534-plan-iter2-rebuttals.md
+  at: '2026-12-27T03:00:07.240Z'
