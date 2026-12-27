@@ -7,9 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
 
 /**
- * No Arabic is cut off on iOS (#576) or Android (#590). Two rules: every text is the shared
- * `Text` (or an `Animated.Text` given the same room), and the room it adds on
- * iOS is enough for every line height the app sets.
+ * Arabic is not cut off on iOS (#576), nor on Android (#590) but for a text
+ * that can be selected, and for a moment after one is updated in place
+ * (`useRepaint`). Two rules: every text is the shared `Text` (or an
+ * `Animated.Text` given the same room), and the room it adds on iOS is enough
+ * for every line height the app sets.
  */
 const ROOT = resolve(__dirname, '..');
 // Every folder but the ones that ship no source of ours, so a new one is held to it.

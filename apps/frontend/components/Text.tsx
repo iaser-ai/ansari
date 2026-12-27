@@ -250,10 +250,18 @@ function Paragraph(props: NativeTextProps) {
 
 /** Android's: past its box, and painted again when an update has cut it (`useRepaint`). */
 function UncutText({ ref, ...props }: NativeTextProps) {
-  const own = useRepaint(props, React.useContext(InsideText));
-  React.useImperativeHandle(ref, () => own.current!, [own]);
+  const ownRef = useRepaint(props, React.useContext(InsideText));
+  // Both, since React Native replaces the native text of one that turns pressable.
+  const attach = React.useCallback(
+    (text: NativeTextInstance | null) => {
+      ownRef.current = text;
+      if (typeof ref === 'function') return ref(text);
+      if (ref) ref.current = text;
+    },
+    [ownRef, ref],
+  );
   return (
-    <NativeText {...props} ref={own} style={[props.style, uncut(props.style)]}>
+    <NativeText {...props} ref={attach} style={[props.style, uncut(props.style)]}>
       <InsideText.Provider value>{props.children}</InsideText.Provider>
     </NativeText>
   );

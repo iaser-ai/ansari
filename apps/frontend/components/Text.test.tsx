@@ -10,7 +10,9 @@ vi.mock('react-native', async (importOriginal) => {
   return {
     ...actual,
     Text: ({ ref, ...props }: Record<string, unknown> & { ref?: React.Ref<unknown> }) => {
-      React.useImperativeHandle(ref, () => ({ setNativeProps: (set: unknown) => native.painted.push(set) }));
+      const pressable = Boolean(props.onPress);
+      // One that turns pressable is another native text, as in React Native.
+      React.useImperativeHandle(ref, () => ({ pressable, setNativeProps: (set: unknown) => native.painted.push(set) }), [pressable]);
       native.drawn.push(props);
       return <span>{props.children as React.ReactNode}</span>;
     },
@@ -163,13 +165,27 @@ describe('Text on Android (#590)', () => {
     expect(native.painted).toEqual([{ style: { overflow: 'hidden' } }]);
   });
 
-  it('gives its caller the native text, once', async () => {
+  it('gives its caller the native text: not again at every render, and the new one when it is replaced', async () => {
     const { Text } = await load();
-    const ref = vi.fn();
-    const { rerender } = render(<Text ref={ref}>أ</Text>);
-    rerender(<Text ref={ref}>أمر</Text>);
-    expect(ref).toHaveBeenCalledTimes(1);
-    expect(ref.mock.calls[0]![0]).toHaveProperty('setNativeProps');
+    const called = vi.fn();
+    const held = React.createRef<React.ComponentRef<typeof Text>>();
+    const texts = (word: string, onPress?: () => void) => (
+      <><Text ref={called} onPress={onPress}>{word}</Text><Text ref={held} onPress={onPress}>{word}</Text></>
+    );
+    const { rerender, unmount } = render(texts('أ'));
+    const first = held.current;
+    rerender(texts('أمر'));
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(called.mock.lastCall![0]).toHaveProperty('setNativeProps');
+    expect(held.current).toBe(first);
+
+    rerender(texts('أمر', () => {}));
+    expect(held.current).toHaveProperty('setNativeProps');
+    expect(held.current).not.toBe(first);
+    expect(called.mock.lastCall![0]).not.toBe(called.mock.calls[0]![0]);
+    unmount();
+    expect(held.current).toBeNull();
+    expect(called.mock.lastCall![0]).toBeNull();
   });
 
   it('gives an animated text the same, and no room', async () => {
