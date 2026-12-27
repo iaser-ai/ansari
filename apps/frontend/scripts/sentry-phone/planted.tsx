@@ -4,6 +4,7 @@
 import * as Sentry from '@sentry/react-native';
 import { useEffect, useState } from 'react';
 
+import { planServer } from './planted-start';
 import { MARKERS } from '@/tests/fixtures/sentry-markers';
 
 interface Plan {
@@ -13,7 +14,6 @@ interface Plan {
   failures: string[];
 }
 
-const SERVER = 'http://127.0.0.1:__PLAN_PORT__';
 /** Read by the changed copy of phone-client.ts, when an event is made. */
 const shared = globalThis as { plantedPlan?: Plan; plantedBreak?: (error: Error) => void };
 
@@ -59,7 +59,7 @@ export function PlantedBreak(): null {
 }
 
 async function start(): Promise<void> {
-  const plan = (await (await fetch(`${SERVER}/plan`)).json()) as Plan;
+  const plan = (await (await fetch(`${planServer()}/plan`)).json()) as Plan;
   shared.plantedPlan = plan;
   if (plan.markers) {
     Object.values(MARKERS).forEach((marker, index) => Sentry.setTag(`js${index}`, marker));

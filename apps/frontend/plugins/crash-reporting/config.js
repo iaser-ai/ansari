@@ -2,16 +2,35 @@
 // not there, so that they stay apart from the sign-in values, which have rules
 // of their own.
 const { ENVIRONMENTS, isDsn, isEnvironment } = require('../../lib/sentry/dsn.js');
-const { sourcesHash } = require('../with-crash-reporting');
 
 /** The Sentry project of this app. Not secrets; a self-hoster sets their own. */
 const ORG = 'ansari-project-llc';
 const PROJECT = 'ansari-app';
 
 /**
- * The two config plugins, only with EXPO_PUBLIC_SENTRY_DSN_NATIVE: ours starts
- * the native SDK, and the SDK's own uploads what makes a report readable. A
- * wrong value fails the build and is not printed. Everything in these
+ * What the SDK on Android reads from the manifest alone; the options that
+ * JavaScript gives it have no name for these. By the names of sentry-android
+ * 8.57.0: one that it does not know does nothing, so look again at an upgrade.
+ */
+const ANDROID_OFF = [
+  // No start of its own: JavaScript starts it, after the old app's files are gone.
+  'auto-init',
+  // The contexts of the last launch, written to disk.
+  'enable-scope-persistence',
+  // The list of the app's libraries.
+  'send-modules',
+  'enable-root-check',
+  'anr.enable',
+  'memory-limiter.enable',
+  'breadcrumbs.user-interaction',
+  'traces.frames-tracking',
+].map((name) => `io.sentry.${name}`);
+
+/**
+ * The two config plugins, only with EXPO_PUBLIC_SENTRY_DSN_NATIVE: ours turns
+ * parts of the native SDK off, and the SDK's own uploads what makes a report
+ * readable. A wrong DSN or environment fails the build and is not printed. They
+ * are not given to the plugins: JavaScript holds them, and everything in these
  * properties is part of the fingerprint.
  *
  * The upload token is not read here: the upload tool takes SENTRY_AUTH_TOKEN
@@ -30,7 +49,7 @@ function crashReportingPlugins() {
     );
   }
   return [
-    ['./plugins/with-crash-reporting', { dsn, environment, sources: sourcesHash() }],
+    ['./plugins/with-crash-reporting', { off: ANDROID_OFF }],
     [
       '@sentry/react-native/expo',
       {
@@ -44,4 +63,5 @@ function crashReportingPlugins() {
   ];
 }
 
+module.exports.ANDROID_OFF = ANDROID_OFF;
 module.exports.crashReportingPlugins = crashReportingPlugins;

@@ -5,8 +5,8 @@ import type { Mechanism } from './web-reporter';
 
 /**
  * JavaScript error reporting on iOS and Android (#534). Listens for the same
- * three failures as the web. Native crashes never come through here: they are
- * caught and scrubbed in native code (plugins/crash-reporting).
+ * three failures as the web. Native crashes never come through here: Sentry's
+ * native code catches and sends them, as phone-client.ts has set it up.
  */
 
 /** A failure as it was when it happened. */
@@ -19,7 +19,11 @@ export interface PhoneFailure {
 
 export interface PhoneClient {
   capture: (failure: PhoneFailure) => void;
-  /** Settles when what was captured is with native code, or after `timeout` ms. */
+  /**
+   * Settles when what was captured is with native code, or `timeout` ms after
+   * that is up; at once when it did not start. If native code never answers,
+   * it never settles.
+   */
   flush: (timeout: number) => PromiseLike<unknown>;
 }
 
@@ -41,8 +45,8 @@ export const FATAL_FLUSH_MS = 2_000;
 
 /**
  * Starts reporting. Never throws: it runs before the router, so a failure here
- * would stop the app. `load` is a function so that the SDK is not evaluated
- * without a configuration.
+ * would stop the app. Both are functions: `readConfig` so that a failure to read
+ * it stays in here, `load` so that the SDK is not evaluated without one.
  */
 export function startPhoneReporting(...args: Parameters<typeof listen>): void {
   try {
@@ -53,12 +57,15 @@ export function startPhoneReporting(...args: Parameters<typeof listen>): void {
 }
 
 function listen(
-  config: PhoneConfig | null,
-  load: () => { createPhoneClient: (config: PhoneConfig) => PhoneClient },
+  readConfig: () => PhoneConfig | null,
+  load: () => { createPhoneClient: (config: PhoneConfig) => PhoneClient | null },
   target: PhoneGlobal = globalThis as PhoneGlobal,
 ): void {
+  const config = readConfig();
   if (!config) return;
   const client = load().createPhoneClient(config);
+  // Nothing is listened to then, so a fatal error closes the app at once, as without a DSN.
+  if (!client) return;
   const allowed = createLimits();
 
   const report = (error: unknown, mechanism: Mechanism) => {

@@ -52,8 +52,8 @@ const isPath = (text) => /[/\\][^/\\]+[/\\]/.test(text.replace(/^app:\/\/\/(?=[^
 
 /**
  * What is wrong with one request: names that are not on the list, anything but
- * a single event, and paths. `from` is the row of the list: `native`,
- * `javascript` or `skipped`.
+ * a single event, and paths. `from` is the row of the list: `native` or
+ * `javascript`.
  */
 export function wrongIn(request, system, from) {
   const allowed = ALLOWED[system][from];

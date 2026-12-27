@@ -467,7 +467,6 @@ all without a DSN. It also holds the size of the SDK's file.
 change to `lib/sentry/` or `plugins/`, or an upgrade of `@sentry/react-native` or Expo:
 
 ```bash
-node scripts/check-native-scrub.mjs            # the Swift, Kotlin and JavaScript scrubs give the same answers; writes checked.json, which CI holds
 node scripts/check-phone-uploads.mjs           # release builds upload what makes a report readable, and fail when an upload fails
 node scripts/check-sentry-phone.mjs ios        # crashes release builds on Simulators of its own, and reads the bytes they send
 node scripts/check-sentry-phone.mjs android sdk=<path>   # the same on emulators of its own; the SDK needs a google_apis image

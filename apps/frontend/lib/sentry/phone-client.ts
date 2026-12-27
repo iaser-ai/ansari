@@ -1,68 +1,83 @@
 // The Sentry SDK on iOS and Android. The only file that names it
 // (tests/sentry-imports.test.ts), and evaluated only with a DSN (start.ts).
 import * as Sentry from '@sentry/react-native';
-// Neither is exported from the package's index.
+// Not exported from the package's index.
 import { makeNativeTransport } from '@sentry/react-native/dist/js/transports/native';
-import { NATIVE } from '@sentry/react-native/dist/js/wrapper';
-
 import type { PhoneConfig } from './config';
 import { causes, framesOf, read } from './fields';
+import { deleteOldAppFiles } from './old-app-files';
 import type { PhoneClient, PhoneFailure } from './phone-reporter';
 import { MAX_EXCEPTIONS, scrubEvent } from './scrub';
 import { createGate } from './transport';
 
 type Options = NonNullable<Parameters<typeof Sentry.init>[0]>;
 type ErrorEvent = Parameters<NonNullable<Options['beforeSend']>>[0];
-type MakeTransport = NonNullable<Options['transport']>;
-type SentryTransport = ReturnType<MakeTransport>;
 
 /**
- * The names the SDK gives its native half once it has been started
- * (RNSentryVersion in its iOS and Android code). Before that iOS answers with
- * the plain SDK's name, and Android with nothing.
+ * Everything optional is off, by name, also where that is the default: an
+ * upgrade may change a default. Native code reads these too, and a native crash
+ * is sent as Sentry made it: no scrub of ours sees it. phone-client.test.ts pins
+ * the whole object. What only Android's manifest can turn off is in
+ * plugins/crash-reporting/config.js.
  */
-const STARTED = /react-native$/;
+const SWITCHES = {
+  sendDefaultPii: false,
+  sendClientReports: false,
+  attachStacktrace: false,
+  attachScreenshot: false,
+  attachViewHierarchy: false,
+  reportAccessibilityIdentifier: false,
+  maxBreadcrumbs: 0,
+  enableLogs: false,
+  enableAutoConsoleLogs: false,
+  patchGlobalPromise: false,
+  enableAutoSessionTracking: false,
+  enableCaptureFailedRequests: false,
+  replaysSessionSampleRate: 0,
+  replaysOnErrorSampleRate: 0,
+  spotlight: false,
+  // Traces and profiles.
+  enableAutoPerformanceTracing: false,
+  enableAppStartTracking: false,
+  enablePreWarmedAppStartTracing: false,
+  enableNativeFramesTracking: false,
+  enableStallTracking: false,
+  enableTurboModuleTracking: false,
+  enableUserInteractionTracing: false,
+  propagateTraceparent: false,
+  // Breadcrumbs: iOS, then Android.
+  enableAutoBreadcrumbTracking: false,
+  enableNetworkBreadcrumbs: false,
+  enableNetworkEventBreadcrumbs: false,
+  enableActivityLifecycleBreadcrumbs: false,
+  enableAppLifecycleBreadcrumbs: false,
+  enableSystemEventBreadcrumbs: false,
+  enableAppComponentBreadcrumbs: false,
+  // Reports of hangs and of ends that are no crash: iOS, then Android.
+  enableAppHangTracking: false,
+  enableWatchdogTerminationTracking: false,
+  enableMetricKit: false,
+  enableMetricKitRawPayload: false,
+  enableNdkAppHangTracking: false,
+  enableTombstone: false,
+  enableHistoricalTombstoneReporting: false,
+  enableAnrFingerprinting: false,
+  // iOS: would put texts from the memory near a crash into its report.
+  enableMemoryIntrospection: false,
+} as const satisfies Options;
 
-/** Whether the app started the native SDK on this launch; asked once. */
-function nativeStarted(): Promise<boolean> {
-  return Promise.resolve(NATIVE.fetchNativeSdkInfo()).then(
-    (info) => STARTED.test(info?.name ?? ''),
-    () => false,
-  );
-}
-
-/**
- * The SDK's own transport, which hands the envelope to native code: that
- * stores it and tries again later. When the native SDK was not started, it
- * would be dropped there, so it is sent from here instead, once, and is lost
- * if the phone is offline.
- */
-function makeTransport(options: Parameters<MakeTransport>[0], started: Promise<boolean>): SentryTransport {
-  const native = makeNativeTransport(options);
-  const send = async (envelope: Parameters<SentryTransport['send']>[0]) => {
-    if (await started) return native.send(envelope);
-    const [headers, items] = envelope;
-    const lines = [headers, ...items.flatMap(([header, body]) => [header, body])].map((part) => JSON.stringify(part));
-    await fetch(options.url, { method: 'POST', body: lines.join('\n') });
-    return {};
-  };
-  const pending = new Set<Promise<unknown>>();
-  return {
-    send: (envelope) => {
-      const sending = send(envelope).catch(() => ({}));
-      pending.add(sending);
-      void sending.then(() => pending.delete(sending));
-      return sending;
-    },
-    flush: (timeout) =>
-      Promise.race([
-        Promise.all(pending).then(() => true),
-        new Promise<boolean>((resolve) => {
-          if (timeout) setTimeout(() => resolve(false), timeout);
-        }),
-      ]),
-  };
-}
+/** The same. The SDK's iOS half reads these, and its types do not have them. */
+const IOS_SWITCHES = {
+  enableSwizzling: false,
+  enableNetworkTracking: false,
+  enableFileIOTracing: false,
+  enableCoreDataTracing: false,
+  enableTimeToFullDisplayTracing: false,
+  enablePersistingTracesWhenCrashing: false,
+  enableGraphQLOperationTracking: false,
+  enableSigtermReporting: false,
+  enableMetrics: false,
+};
 
 /**
  * The error as the SDK may see it: its frames and its causes, no message. The
@@ -84,16 +99,29 @@ function withoutMessages(error: unknown): Error {
   return copies[0];
 }
 
-export function createPhoneClient(config: PhoneConfig): PhoneClient {
+/**
+ * Deletes the old app's files, then starts the SDK with its native half, with
+ * nothing in between. Null when they could not be deleted: then nothing of
+ * Sentry runs on this launch.
+ */
+export function createPhoneClient(config: PhoneConfig): PhoneClient | null {
+  if (!deleteOldAppFiles()) return null;
   const gate = createGate();
-  const started = nativeStarted();
+  let settle: (started: boolean) => void;
+  const native = new Promise<boolean>((resolve) => (settle = resolve));
   Sentry.init({
+    ...SWITCHES,
+    ...IOS_SWITCHES,
     dsn: config.dsn,
     environment: config.environment,
-    // Never here, whatever happened to the native start: the app starts the
-    // native SDK itself, with a scrub. Started from here it would have none.
-    autoInitializeNativeSdk: false,
+    // The native half: started from here, and reporting native crashes.
+    enableNative: true,
+    autoInitializeNativeSdk: true,
+    enableNativeCrashHandling: true,
+    enableNdk: true,
+    attachThreads: true,
     enableNativeNagger: false,
+    onReady: ({ didCallNativeInit }) => settle(didCallNativeInit),
     // Only the integrations below. The defaults record console output,
     // requests, touches and more.
     defaultIntegrations: false,
@@ -107,19 +135,7 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient {
       Sentry.createReactNativeRewriteFrames(),
       Sentry.debugMetaIntegration(),
     ],
-    sendDefaultPii: false,
-    sendClientReports: false,
-    attachStacktrace: false,
-    maxBreadcrumbs: 0,
-    enableAutoSessionTracking: false,
-    enableAutoPerformanceTracing: false,
-    enableAppStartTracking: false,
-    enableNativeFramesTracking: false,
-    enableStallTracking: false,
-    enableUserInteractionTracing: false,
-    enableCaptureFailedRequests: false,
-    enableLogs: false,
-    beforeSend: async (event, hint) => {
+    beforeSend: (event, hint) => {
       const failure = hint.data as PhoneFailure | undefined;
       if (!failure) return null;
       // As on the web: the thrown error is the last one, and only it was caught.
@@ -127,22 +143,28 @@ export function createPhoneClient(config: PhoneConfig): PhoneClient {
         ...value,
         mechanism: index === length - 1 ? failure.mechanism : undefined,
       }));
-      const tags = (await started) ? event.tags : { ...event.tags, native_start: 'skipped' };
       const scrubbed = scrubEvent(
         // The SDK names the platform in an integration that is not used here.
-        { ...event, platform: 'javascript', tags, exception: { values }, timestamp: failure.at },
+        { ...event, platform: 'javascript', exception: { values }, timestamp: failure.at },
         { originalException: failure.error },
         'native',
       );
       return scrubbed && gate.pass(scrubbed as unknown as ErrorEvent);
     },
-    transport: (options) => gate.guard(makeTransport(options, started)),
+    transport: (options) => gate.guard(makeNativeTransport(options)),
   });
   return {
+    // Not before the native half is up: until then the SDK drops a report
+    // without a word, and cannot ask for the system's and the app's details.
+    // When it did not start, there is nothing that could send one.
     capture: (failure) => {
       const error = withoutMessages(failure.error);
-      Sentry.captureException(error, { originalException: error, data: failure });
+      void native.then((started) => {
+        if (started) Sentry.captureException(error, { originalException: error, data: failure });
+      });
     },
-    flush: (timeout) => Promise.resolve(Sentry.getClient()?.flush(timeout)),
+    flush: async (timeout) => {
+      if (await native) await Sentry.getClient()?.flush(timeout);
+    },
   };
 }

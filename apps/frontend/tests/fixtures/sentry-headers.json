@@ -69,7 +69,6 @@
     "contexts.ota_updates.runtime_version",
     "tags.event.origin",
     "tags.name_withheld",
-    "tags.native_start",
     "tags.expo.updates.update_id",
     "tags.expo.updates.channel",
     "tags.expo.updates.runtime_version"
@@ -102,11 +101,6 @@
       "envelope": ["event_id", "sent_at", "sdk.name", "sdk.version", "sdk.settings.infer_ip"],
       "empty": ["sdk.packages", "sdk.integrations", "sdk.features"],
       "item": ["type", "length", "content_type"]
-    },
-    "skipped": {
-      "request": ["host", "content-type", "accept-encoding", "connection", "accept", "user-agent", "content-length", "accept-language"],
-      "envelope": ["event_id", "sent_at", "sdk.name", "sdk.version", "sdk.settings.infer_ip"],
-      "item": ["type", "length", "content_type"]
     }
   },
   "android": {
@@ -134,11 +128,6 @@
     },
     "javascript": {
       "request": ["host", "content-type", "accept-encoding", "connection", "accept", "content-encoding", "user-agent", "x-sentry-auth", "content-length", "accept-language"],
-      "envelope": ["event_id", "sent_at", "sdk.name", "sdk.version", "sdk.settings.infer_ip"],
-      "item": ["type", "length", "content_type"]
-    },
-    "skipped": {
-      "request": ["host", "content-type", "accept-encoding", "connection", "accept", "user-agent", "content-length", "accept-language"],
       "envelope": ["event_id", "sent_at", "sdk.name", "sdk.version", "sdk.settings.infer_ip"],
       "item": ["type", "length", "content_type"]
     }

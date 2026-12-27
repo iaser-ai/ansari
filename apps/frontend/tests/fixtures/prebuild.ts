@@ -8,7 +8,7 @@ const ROOT = resolve(__dirname, '..', '..');
 const run = promisify(execFile);
 
 /** The app config, and every file that it reads. */
-const CONFIG_FILES = ['app.json', 'app.config.ts', 'package.json', 'lib/sentry/dsn.js', 'lib/sentry/names.json'];
+const CONFIG_FILES = ['app.json', 'app.config.ts', 'package.json', 'lib/sentry/dsn.js'];
 /**
  * What the app config reads from the environment, blank. A developer's own
  * values must not reach a test.

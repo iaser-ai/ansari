@@ -209,8 +209,6 @@ function tags(event: unknown, platform: ScrubPlatform, nameWithheld: boolean): F
     route: platform === 'web' && (route === 'unknown' || (ROUTES as readonly unknown[]).includes(route)) ? route : undefined,
     // Says that a name is missing and nothing about it, so that the list can grow.
     name_withheld: nameWithheld ? 'true' : undefined,
-    // A launch on which the native SDK was not started. The one value it has.
-    native_start: platform === 'native' ? oneOf(read(input, 'native_start'), ['skipped']) : undefined,
     'event.origin': oneOf(read(input, 'event.origin'), ORIGINS),
     'expo.updates.update_id': matching(read(input, 'expo.updates.update_id'), DEBUG_ID),
     'expo.updates.channel': matching(read(input, 'expo.updates.channel'), WORD),

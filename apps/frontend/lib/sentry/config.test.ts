@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import appJson from '@/app.json';
 import { ENVIRONMENTS, phoneConfig, reportingConfig, resolveConfig, webRelease } from './config';
@@ -76,7 +76,7 @@ describe('phoneConfig', () => {
     vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', LEGACY);
     vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN_NATIVE', ` ${DSN}\n`);
     vi.stubEnv('EXPO_PUBLIC_ENVIRONMENT', 'staging');
-    expect(phoneConfig()).toEqual({ dsn: DSN, environment: 'staging' });
+    expect(phoneConfig(() => 'preview')).toEqual({ dsn: DSN, environment: 'staging' });
     expect(reportingConfig()?.dsn).toBe(LEGACY);
   });
 
@@ -89,6 +89,29 @@ describe('phoneConfig', () => {
     vi.stubGlobal('__DEV__', dev);
     const env = { EXPO_PUBLIC_SENTRY_DSN: LEGACY, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging', ...change };
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-    expect(phoneConfig()).toBeNull();
+    const channel = vi.fn(() => 'preview');
+    expect(phoneConfig(channel)).toBeNull();
+    // The update module is not loaded for nothing.
+    expect(channel).not.toHaveBeenCalled();
+  });
+
+  describe('with a good configuration in a release bundle', () => {
+    beforeEach(() => {
+      vi.stubGlobal('__DEV__', false);
+      vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN_NATIVE', DSN);
+      vi.stubEnv('EXPO_PUBLIC_ENVIRONMENT', 'staging');
+    });
+
+    it('is off on the channel of development builds, which can run a published update', () => {
+      expect(phoneConfig(() => 'development')).toBeNull();
+    });
+
+    it.each(['preview', 'production', '', null])('is on on the channel %j', (channel) => {
+      expect(phoneConfig(() => channel)).toEqual({ dsn: DSN, environment: 'staging' });
+    });
+
+    it('is off with the switch in the code', () => {
+      expect(phoneConfig(() => 'production', false)).toBeNull();
+    });
   });
 });

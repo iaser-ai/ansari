@@ -47,7 +47,7 @@ describe('the check of what a phone sent', () => {
   });
 
   it.each(['ios', 'android'])('takes a report on the list, from %s', (system) => {
-    for (const from of ['native', 'javascript', 'skipped']) expect(wrongIn(request(), system, from)).toEqual([]);
+    for (const from of ['native', 'javascript']) expect(wrongIn(request(), system, from)).toEqual([]);
   });
 
   it.each([
@@ -81,7 +81,7 @@ describe('the three names that iOS adds to the header of an envelope from JavaSc
   it('are three, and only there', () => {
     expect(wrongIn(request({ sdk: { ...EMPTY, plugins: [] } }), 'ios', 'javascript')).toEqual(['envelope header sdk.plugins']);
     const each = NAMES.map((name) => `envelope header sdk.${name}`);
-    for (const [system, from] of [['ios', 'native'], ['ios', 'skipped'], ['android', 'javascript'], ['android', 'native'], ['android', 'skipped']]) {
+    for (const [system, from] of [['ios', 'native'], ['android', 'javascript'], ['android', 'native']]) {
       expect(wrongIn(request({ sdk: EMPTY }), system, from)).toEqual(each);
     }
   });

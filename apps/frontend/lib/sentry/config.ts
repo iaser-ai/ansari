@@ -34,6 +34,13 @@ export function resolveConfig(env: {
 /** The same without a release: on a phone it is the native build's own. */
 export type PhoneConfig = Omit<ReportingConfig, 'release'>;
 
+/**
+ * The switch that turns reporting off on the phones, native crashes included:
+ * set to false and published as an update, it reaches the builds that are out.
+ * It is not part of the fingerprint; taking the DSN away would change that.
+ */
+const PHONES_REPORT = true;
+
 export function resolvePhoneConfig(env: {
   dsn: string | undefined;
   environment: string | undefined;
@@ -58,11 +65,17 @@ export function reportingConfig(): ReportingConfig | null {
  * The configuration of a phone bundle (#534). The DSN has a name of its own:
  * the legacy app is built from the same EAS environments, reads
  * EXPO_PUBLIC_SENTRY_DSN there, and reports to another project.
+ *
+ * `readChannel` gives the update channel of the build, and is called only with a
+ * good configuration. A development build can run a published update, which is no
+ * development bundle, so its channel is asked too.
  */
-export function phoneConfig(): PhoneConfig | null {
-  return resolvePhoneConfig({
+export function phoneConfig(readChannel: () => string | null, on = PHONES_REPORT): PhoneConfig | null {
+  if (!on) return null;
+  const config = resolvePhoneConfig({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
     dev: __DEV__,
   });
+  return config && readChannel() !== 'development' ? config : null;
 }

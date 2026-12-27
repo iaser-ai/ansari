@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const ID = 'chat.ansari.app';
 const HOME = `/data/data/${ID}`;
 const SENTRY = `${HOME}/cache/sentry`;
-const NO_BACKUP = `${HOME}/no_backup`;
+const FILES = `${HOME}/files`;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -19,9 +19,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * `sdk` is an Android SDK that holds `image`, one without the Play Store: the
  * check reads the app's private files, which needs root. `port` is the
  * emulator's own; `ports` the pairs of a port on the phone and the one on this
- * Mac that it leads to; `must` runs a program that has to work.
+ * Mac that it leads to; `must` runs a program that has to work. `apk` is the
+ * app, `oldApp` the released one.
  */
-export async function makeEmulator({ apks, sdk, image, port, ports, version, oldApp, must }) {
+export async function makeEmulator({ apk, sdk, image, port, ports, version, oldApp, must }) {
   const serial = `emulator-${port}`;
   const name = `ansari-534-${port}`;
   const adb = (...args) => must(join(sdk, 'platform-tools', 'adb'), ['-s', serial, ...args]);
@@ -66,7 +67,7 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
     for (const [phonePort, macPort] of ports) await adb('reverse', `tcp:${phonePort}`, `tcp:${macPort}`);
     // No dialog over the app after a crash.
     await shell('settings put global hide_error_dialogs 1');
-    await adb('install', join(apks, 'app.apk'));
+    await adb('install', apk);
     device = (await shell('getprop ro.product.model')).trim();
     // The first start after the phone's own is slow. Not a check: no words are set.
     await shell(`am start -W -n ${ID}/.MainActivity`);
@@ -84,21 +85,19 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
     const out = await shell(`find ${folder} -type f -exec stat -c '%a %U %i-%Y %n' {} + 2>/dev/null || true`);
     return out.split('\n').filter(Boolean).map((line) => /^(\S+) (\S+) (\S+) (.*)$/.exec(line.trim())).filter(Boolean);
   };
-  const window = [];
   let installation;
 
   const phone = {
-    serial, adb, shell, binary: 'base.apk', dist, remove, window,
+    serial, adb, shell, binary: 'base.apk', dist, remove,
     release: `${ID}@${version}+${dist}`,
     /** A signal from outside, to the running app. */
-    signal: async () => shell(`kill -11 ${await pid()}`),
+    signal: async (name = 'SIGSEGV') => shell(`kill -${name.slice(3)} ${await pid()}`),
     async launch(words) {
-      const dsn = words.find((word) => word.startsWith('dsn='))?.slice(4) ?? '';
-      const plant = words.filter((word) => !word.startsWith('dsn=')).join(' ');
       // As a person would: right after a crash the system still clears the old
       // process away, and takes the new one with it.
       await sleep(1_500);
-      await shell(`setprop debug.ansari.plant '${plant}'; setprop debug.ansari.dsn '${dsn}'; rm -f ${HOME}/files/planted-window`);
+      // As the app's own files: made by root they could not be read.
+      await shell(`mkdir -p ${FILES}; rm -f ${FILES}/planted-log; echo '${words.join(' ')}' > ${FILES}/planted-words; chown $(stat -c %U:%G ${HOME}) ${FILES} ${FILES}/planted-words; restorecon -R ${FILES}`);
       // The system can have opened the app again by itself after a crash.
       await shell(`am force-stop ${ID}`);
       const before = await lastStarted();
@@ -111,32 +110,20 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
       // By its number: it gets its name only a moment after its start.
       return { alive: () => there(`/proc/${own}`) };
     },
-    /** A real backup, to the transport that keeps it on the phone; and what is in it. */
-    async backup() {
-      await shell('settings put secure backup_local_transport_parameters fake_encryption_flag=true; bmgr enable true; bmgr transport com.android.localtransport/.LocalTransport');
-      const said = await shell(`bmgr backupnow ${ID}`);
-      const listed = await shell(`for f in $(find /data/user/0/com.android.localtransport/files -path '*_full*' -name '${ID}' -type f); do tar -tf $f; done`);
-      const names = listed.split('\n').map((line) => line.trim()).filter(Boolean);
-      const wrong = names.filter((name) => /sentry|crash-reporting|no_backup/i.test(name));
-      return {
-        name: `a backup of the app has ${names.length} files, and none of the raw record, the counter or the flag`,
-        ok: names.some((name) => name.endsWith(`${ID}_preferences.xml`)) && wrong.length === 0,
-        detail: `${wrong.join(', ')}\n${said.slice(-300)}\n${names.slice(0, 10)}`,
-      };
-    },
     async fresh() {
       await phone.stop();
       await adb('uninstall', ID).catch(() => {});
-      await phone.installAs({});
+      await phone.installNew();
       installation = undefined;
     },
-    /** Installs the app over itself, or over the released one. */
-    async installAs({ version: shown, build }) {
-      const name = shown ? `version${shown}` : build && build !== dist ? `build${build}` : 'app';
-      await adb('install', '-r', '-d', join(apks, `${name}.apk`));
+    /** The new app over what is there. */
+    async installNew() {
+      await adb('install', '-r', '-d', apk);
       // Android ends a process of a package that it still takes for changed.
       await sleep(3_000);
     },
+    /** What the planted JavaScript wrote down in the last launch. */
+    log: async () => ((await read(`${FILES}/planted-log`)) ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
     oldDsn: `http://fedcba9876543210fedcba9876543210@127.0.0.1:${ports[0][0]}/41`,
     /** Installs the released app afresh, lets it run offline, and crashes it. */
     async leaveOldApp() {
@@ -153,8 +140,6 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
       return { files, reports: count(/sentry\/[^/]+\/[^/]+\.envelope$/), replays: count(/replay/), crashes: count(/\.sentry-native\/.*\.envelope$/) };
     },
     async stop() {
-      const took = await read(`${HOME}/files/planted-window`);
-      if (took) window.push(Number(took));
       installation = (await read(`${HOME}/files/INSTALLATION`)) ?? installation;
       await shell(`am force-stop ${ID}`);
     },
@@ -163,19 +148,19 @@ export async function makeEmulator({ apks, sdk, image, port, ports, version, old
       const things = { 'the model': device, 'the user of this Mac': `/${userInfo().username}/`, "the app's folder": '/data/app/', 'the private folder': `/data/user/0/${ID}`, 'the installation id': installation };
       return Object.entries(things).filter(([, value]) => value && plain.includes(value)).map(([one]) => one);
     },
-    /** Everything the SDK keeps on the phone; `raw` is what waits for the next launch. */
+    /** Everything the SDK keeps on the phone; `raw` is what waits for the next launch, `file` names the file itself. */
     sentryFiles: async () =>
-      (await list(SENTRY)).map(([, mode, owner, file, path]) => ({ file, path: path.replace(`${HOME}/`, ''), mode: `${mode} ${owner}`, raw: /\/outbox\/|\.envelope$|\.dmp$/.test(path) })),
-    counter: () => read(`${NO_BACKUP}/crash-reporting-unfinished-starts`),
-    async plantOldFiles({ forget = false } = {}) {
-      await shell(`mkdir -p ${SENTRY}; echo old > ${SENTRY}/planted-old; chown -R $(stat -c %U ${HOME}):$(stat -c %U ${HOME}) ${SENTRY}`);
-      if (forget) await shell(`rm -f ${NO_BACKUP}/crash-reporting-old-app-files-removed`);
+      (await list(SENTRY)).map(([, , , file, path]) => ({ file, path: path.replace(`${HOME}/`, ''), raw: /\/outbox\/|\.envelope$|\.dmp$/.test(path) })),
+    sentryFolders: async () => ((await there(SENTRY)) ? ['sentry'] : []),
+    /** When the marker was made, and the SDK's folder, in milliseconds. */
+    async times() {
+      const born = async (path) => Number((await shell(`stat -c %W ${path} 2>/dev/null || true`)).trim()) * 1000 || undefined;
+      return { marker: await born(`${FILES}/old-sentry-files-deleted`), folder: (await born(SENTRY)) ?? Infinity };
     },
-    oldFilesLeft: async () => ((await there(`${SENTRY}/planted-old`)) ? ['sentry'] : []),
+    /** Takes from the app the right to delete what is in it, or gives it back. */
+    lockOldFiles: (locked) => shell(`chmod ${locked ? 555 : 755} ${SENTRY}`),
     plantNeighbour: () => shell(`mkdir -p ${HOME}/cache/neighbour; echo old > ${HOME}/cache/neighbour/planted-old; chown -R $(stat -c %U ${HOME}) ${HOME}/cache/neighbour`),
     neighbour: () => there(`${HOME}/cache/neighbour/planted-old`),
-    /** By the file itself: the SDK makes some under the same names. */
-    stillThere: async (files) => (await phone.sentryFiles()).filter(({ file }) => files.some((old) => old.file === file)).map(({ path }) => path),
   };
   return phone;
 }

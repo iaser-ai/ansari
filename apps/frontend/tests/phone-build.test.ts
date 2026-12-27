@@ -1,17 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { ANDROID_START, failingSymbolStep, fill, insertLine, IOS_START, requireOnce } from '../plugins/with-crash-reporting';
+import { ANDROID_OFF } from '../plugins/crash-reporting/config';
+import { failingSymbolStep, requireOnce, turnOff } from '../plugins/with-crash-reporting';
 import { BLANK_ENV, copyProject, prebuild } from './fixtures/prebuild';
 
 /**
- * The native start of crash reporting (#534, P6, P11, P15): what
- * `expo prebuild` generates, with a DSN and without one. That the Swift and
- * Kotlin compile and run is checked by hand: CI has neither toolchain.
+ * The phones' builds with crash reporting (#534, P6, P11, P15): what
+ * `expo prebuild` generates, with a DSN and without one. That it compiles and
+ * runs is checked by hand: CI has neither toolchain.
  */
 const ROOT = resolve(__dirname, '..');
 const expoRequire = createRequire(require.resolve('expo/package.json', { paths: [ROOT] }));
@@ -38,9 +39,9 @@ function textFiles(folder: string): Record<string, string> {
   return out;
 }
 
-/** Each line of code that starts a native Sentry SDK, or calls our start. */
+/** Each line of code that starts a native Sentry SDK. */
 const STARTS =
-  /\b(?:RNSentrySDK\.(?:init|start)|RNSentryStart\.start|SentrySDK\.start|SentryAndroid\.init|Sentry\.init|CrashReporting\.start)\s*[({]|\[(?:RNSentrySDK|RNSentryStart|SentrySDK) start/;
+  /\b(?:RNSentrySDK\.(?:init|start)|RNSentryStart\.start|SentrySDK\.start|SentryAndroid\.init|Sentry\.init)\s*[({]|\[(?:RNSentrySDK|RNSentryStart|SentrySDK) start/;
 const startsIn = (files: Record<string, string>) =>
   Object.entries(files).flatMap(([file, source]) =>
     source
@@ -49,15 +50,21 @@ const startsIn = (files: Record<string, string>) =>
       .map((line) => `${file.split('/').pop()}: ${line.trim()}`),
   );
 
-const SWIFT = 'Ansari/CrashReporting.swift';
-const KOTLIN = 'app/src/main/java/chat/ansari/app/CrashReporting.kt';
-const OUR_START = {
-  ios: ['AppDelegate.swift: CrashReporting.start()', 'CrashReporting.swift: RNSentryStart.start(options: options)'],
-  android: [
-    'CrashReporting.kt: RNSentrySDK.init(context) { options -> configure(options) }',
-    'MainApplication.kt: CrashReporting.start(this)',
-  ],
+/** The native code of a generated project: all of it is the template's. */
+const NATIVE_CODE = {
+  ios: ['Ansari/AppDelegate.swift', 'Ansari/Ansari-Bridging-Header.h', 'Ansari/SceneDelegate.swift'],
+  android: ['app/src/main/java/chat/ansari/app/MainActivity.kt', 'app/src/main/java/chat/ansari/app/MainApplication.kt'],
 };
+const nativeCode = (files: Record<string, string>) =>
+  Object.keys(files).filter((file) => /\.(swift|kt|java|m|mm|h|c|cc|cpp)$/.test(file)).sort();
+
+/** A crash on purpose whose text is not one fixed string, so that it could quote a person's. */
+const BUILT_TEXT = /\b(?:fatalError|preconditionFailure|assertionFailure|precondition|error|check|require|(?:[A-Za-z]*(?:Exception|Error)))\s*\((?=[^)\n]*(?:\\\(|\$|\+|String\())/;
+const builtTexts = (source: string) => source.split('\n').filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line) && BUILT_TEXT.test(line)).map((line) => line.trim());
+
+/** The Sentry entries of the manifest, as they are in the file. */
+const entriesIn = (files: Record<string, string>) =>
+  [...files['app/src/main/AndroidManifest.xml'].matchAll(/<meta-data android:name="(io\.sentry[^"]*)" android:value="([^"]*)"/g)].map(([, name, value]) => `${name} ${value}`);
 
 describe('the generated projects', () => {
   const copies = PLATFORMS.map((platform) => ({ platform, on: copyProject(), off: copyProject() }));
@@ -78,56 +85,41 @@ describe('the generated projects', () => {
   }, 300_000);
   afterAll(() => copies.forEach(({ on, off }) => [on, off].forEach(({ remove }) => remove())));
 
-  it.each(PLATFORMS)('%s: exactly one native start, and it is ours', (platform) => {
-    expect(startsIn(generated[platform].on).sort()).toEqual(OUR_START[platform]);
+  it.each(PLATFORMS)('%s: no native code beyond the template, and nothing in it starts Sentry (P15)', (platform) => {
+    expect(nativeCode(generated[platform].on)).toEqual([...NATIVE_CODE[platform]].sort());
+    for (const file of NATIVE_CODE[platform]) {
+      expect(generated[platform].on[file], file).toBe(generated[platform].off[file]);
+      expect(builtTexts(generated[platform].on[file]), file).toEqual([]);
+    }
+    expect(startsIn(generated[platform].on)).toEqual([]);
   });
 
-  it('it runs before React Native is created', () => {
-    expect(generated.ios.on['Ansari/AppDelegate.swift']).toMatch(
-      /\) -> Bool \{\n {4}CrashReporting\.start\(\)\n {4}let delegate = ReactNativeDelegate\(\)\n/,
+  it('Android: what JavaScript cannot turn off is off in the manifest, each once, and nothing else is there', () => {
+    expect(entriesIn(generated.android.on).sort()).toEqual(
+      [
+        'io.sentry.anr.enable false',
+        'io.sentry.auto-init false',
+        'io.sentry.breadcrumbs.user-interaction false',
+        'io.sentry.enable-root-check false',
+        'io.sentry.enable-scope-persistence false',
+        'io.sentry.memory-limiter.enable false',
+        'io.sentry.send-modules false',
+        'io.sentry.traces.frames-tracking false',
+      ],
     );
-    expect(generated.android.on['app/src/main/java/chat/ansari/app/MainApplication.kt']).toMatch(
-      /super\.onCreate\(\)\n {4}CrashReporting\.start\(this\)\n[\s\S]*loadReactNative\(this\)/,
-    );
   });
 
-  it.each(['CrashReporting', 'EventScrub'])('%s.swift is compiled: the project lists it once in its sources', (file) => {
-    const project = generated.ios.on['Ansari.xcodeproj/project.pbxproj'];
-    expect(project.match(new RegExp(`${file}\\.swift in Sources \\*/,`, 'g'))).toHaveLength(1);
-  });
-
-  it.each([
-    ['ios', SWIFT, 'options.beforeSend = { event in EventScrub.scrub(event) }'],
-    ['android', KOTLIN, 'options.setBeforeSend { event, _ -> EventScrub.scrub(event) }'],
-  ] as const)('%s: every event goes through the scrub, which is there', (platform, file, line) => {
-    expect(generated[platform].on[file].match(/beforeSend\w*/gi)).toHaveLength(1);
-    expect(generated[platform].on[file]).toContain(`    ${line}\n`);
-    const scrub = generated[platform].on[file.replace('CrashReporting.', 'EventScrub.')];
-    expect(scrub).toContain('"SIGSEGV",');
-    expect(scrub).not.toMatch(/__[A-Z]+__/);
-  });
-
-  it.each([
-    ['ios', SWIFT],
-    ['android', KOTLIN],
-  ] as const)('%s: the native file has the DSN and the environment, and nothing left to fill in', (platform, file) => {
-    const source = generated[platform].on[file];
-    expect(source).toContain(`options.dsn = "${DSN}"`);
-    expect(source).toContain('options.environment = "staging"');
-    expect(source).not.toMatch(/__[A-Z]+__/);
-  });
-
-  it('Android: the file is in the package of the app', () => {
-    expect(generated.android.on[KOTLIN]).toMatch(/^package chat\.ansari\.app\n/);
+  it.each(PLATFORMS)('%s: the DSN is in no file: JavaScript holds it', (platform) => {
+    const key = new URL(DSN).username;
+    expect(Object.entries(generated[platform].on).filter(([, source]) => source.includes(key)).map(([file]) => file)).toEqual([]);
   });
 
   it.each(PLATFORMS)('%s: generating twice gives the same project', (platform) => {
     expect(generated[platform].twice).toEqual(generated[platform].on);
   });
 
-  it.each(PLATFORMS)('%s: without a DSN there is no start, no upload and no word of Sentry', (platform) => {
-    expect(startsIn(generated[platform].off)).toEqual([]);
-    const named = Object.entries(generated[platform].off).filter(([, source]) => /sentry|CrashReporting|EventScrub/i.test(source));
+  it.each(PLATFORMS)('%s: without a DSN there is no upload and no word of Sentry', (platform) => {
+    const named = Object.entries(generated[platform].off).filter(([, source]) => /sentry|crash-reporting/i.test(source));
     expect(named.map(([file]) => file)).toEqual([]);
     // Not vacuous: with one, the upload steps are there.
     const step = { ios: 'sentry-xcode-debug-files.sh', android: 'sentry.gradle.kts' }[platform];
@@ -186,7 +178,20 @@ describe('the generated projects', () => {
   });
 });
 
-describe('the check for native starts', () => {
+describe('the checks of native code', () => {
+  it.each([
+    'fatalError("no \\(question)")',
+    'throw IllegalStateException("no $question")',
+    'error("no " + question)',
+    'preconditionFailure(String(describing: error))',
+  ])('find a crash with a text built from data: %s', (line) => {
+    expect(builtTexts(`  ${line}`)).toEqual([line]);
+  });
+
+  it.each(['fatalError("no window")', '// fatalError("\\(a)")', 'val a = b + c', 'throw IllegalStateException("fixed")'])('leave alone: %s', (line) => {
+    expect(builtTexts(line)).toEqual([]);
+  });
+
   it.each([
     'RNSentrySDK.start()',
     'RNSentrySDK.init(this)',
@@ -198,36 +203,31 @@ describe('the check for native starts', () => {
   });
 
   it('leaves a comment and another name alone', () => {
-    expect(startsIn({ a: '// RNSentrySDK.start()\n/// RNSentrySDK.start(\nMyCrashReportingX.starting()' })).toEqual([]);
+    expect(startsIn({ a: '// RNSentrySDK.start()\n/// RNSentrySDK.start(\nMyRNSentrySDKX.starting()' })).toEqual([]);
   });
 });
 
-describe('a start that cannot be put in place', () => {
-  const app = 'open {\n    super.onCreate()\n    more()\n}\n';
+describe('what cannot be put in place', () => {
+  const NAME = 'io.sentry.auto-init';
+  const manifest = (...values: string[]) =>
+    ({ manifest: { application: [{ $: { 'android:name': '.MainApplication' }, 'meta-data': values.map((value) => ({ $: { 'android:name': NAME, 'android:value': value } })) }] } }) as never;
+  const entries = (value: unknown) => JSON.stringify(value).split(NAME).length - 1;
 
-  it('goes in once, however often', () => {
-    const once = insertLine(app, ANDROID_START, 'it');
-    expect(once).toBe('open {\n    super.onCreate()\n    CrashReporting.start(this)\n    more()\n}\n');
-    expect(insertLine(once, ANDROID_START, 'it')).toBe(once);
+  it('a manifest entry goes in once, however often', () => {
+    const once = turnOff(manifest(), [NAME]);
+    expect(entries(once)).toBe(1);
+    expect(turnOff(once, [NAME])).toEqual(manifest('false'));
   });
 
   it.each([
-    ['no anchor', 'open {\n}\n', /0 times, not once/],
-    ['two anchors', app + app, /2 times, not once/],
-    ['an anchor that only begins the same', 'open {\n    super.onCreate() // changed\n}\n', /0 times, not once/],
-    ['two starts already', app.replace('more()', 'CrashReporting.start(this)\n    CrashReporting.start(this)'), /starts it 2 times/],
-  ])('%s fails', (_label, source, error) => {
-    expect(() => insertLine(source, ANDROID_START, 'it')).toThrow(error);
+    ['with another value', ['true']],
+    ['twice', ['false', 'false']],
+  ])('one that is there %s fails', (_label, values) => {
+    expect(() => turnOff(manifest(...values), [NAME])).toThrow(/io\.sentry\.auto-init is in the Android manifest already/);
   });
 
-  it('the anchors are not the same line as another start', () => {
-    expect(() => insertLine(app, IOS_START, 'it')).toThrow(/let delegate = ReactNativeDelegate\(\)" is in it 0 times/);
-  });
-
-  it('a value with no place in the native file, or two, fails', () => {
-    expect(fill('a __DSN__ b', { DSN: "$&$'" })).toBe("a $&$' b");
-    expect(() => fill('a b', { DSN: 'x' })).toThrow(/0 times, not once/);
-    expect(() => fill('__DSN__ __DSN__', { DSN: 'x' })).toThrow(/2 times, not once/);
+  it('a manifest without an application fails', () => {
+    expect(() => turnOff({ manifest: {} } as never, [NAME])).toThrow();
   });
 
   it('an upload step that the SDK did not add, or added twice, fails', () => {
@@ -248,19 +248,6 @@ describe('a start that cannot be put in place', () => {
       expect(reversed).not.toBe(source);
       writeFileSync(config, reversed);
       await expect(prebuild(project, platform, ENV)).rejects.toThrow(error);
-    } finally {
-      remove();
-    }
-  }, 180_000);
-
-  it('a changed template fails the prebuild itself, not only a warning', async () => {
-    const { project, remove } = copyProject();
-    try {
-      const plugin = join(project, 'plugins', 'with-crash-reporting.js');
-      const source = readFileSync(plugin, 'utf8');
-      expect(source).toContain('let delegate = ReactNativeDelegate()');
-      writeFileSync(plugin, source.replace('let delegate = ReactNativeDelegate()', 'let other = ReactNativeDelegate()'));
-      await expect(prebuild(project, 'ios', ENV)).rejects.toThrow(/The native start was not added/);
     } finally {
       remove();
     }
@@ -319,7 +306,7 @@ describe('the values', () => {
   it('a padded DSN and environment are trimmed; a blank DSN is none, whatever the environment', () => {
     const found = plugins({ EXPO_PUBLIC_SENTRY_DSN_NATIVE: ` ${DSN}\n`, EXPO_PUBLIC_ENVIRONMENT: ' production ' });
     expect(found).toEqual([
-      ['./plugins/with-crash-reporting', { dsn: DSN, environment: 'production', sources: expect.stringMatching(/^[0-9a-f]{64}$/) }],
+      ['./plugins/with-crash-reporting', { off: ANDROID_OFF }],
       [
         '@sentry/react-native/expo',
         {
@@ -403,67 +390,18 @@ describe('the documents', () => {
   });
 });
 
-describe('the switches', () => {
-  const swift = readFileSync(join(ROOT, 'plugins/crash-reporting/CrashReporting.swift'), 'utf8');
-  const kotlin = readFileSync(join(ROOT, 'plugins/crash-reporting/CrashReporting.kt'), 'utf8');
-  const lines = (names: string[], value: string) => names.map((name) => `options.${name} = ${value}`);
-
-  it('iOS: everything the spec turns off is turned off by name', () => {
-    const off = [
-      'sendDefaultPii', 'enableAutoSessionTracking', 'sendClientReports', 'enableLogs', 'enableMetrics', 'enableMetricKit',
-      'enableAppHangTracking', 'enableWatchdogTerminationTracking', 'attachScreenshot', 'attachViewHierarchy',
-      'enableAutoPerformanceTracing', 'enableUserInteractionTracing', 'enableAutoBreadcrumbTracking', 'enableNetworkBreadcrumbs',
-      'enableNetworkTracking', 'enableCaptureFailedRequests', 'enableSwizzling',
-    ];
-    const zero = ['sessionReplay.sessionSampleRate', 'sessionReplay.onErrorSampleRate', 'maxBreadcrumbs'];
-    const none = ['configureProfiling', 'tracesSampleRate', 'tracesSampler'];
-    const wanted = [...lines(off, 'false'), ...lines(zero, '0'), ...lines(none, 'nil')];
-    expect(wanted.filter((line) => !swift.includes(`    ${line}\n`))).toEqual([]);
-  });
-
-  it('Android: the same', () => {
-    const off = [
-      'isSendDefaultPii', 'isEnableAutoSessionTracking', 'isSendClientReports', 'logs.isEnabled', 'metrics.isEnabled', 'isAnrEnabled',
-      'isReportHistoricalAnrs', 'isEnableNdkAppHangTracking', 'isTombstoneEnabled', 'isReportHistoricalTombstones',
-      'isAttachScreenshot', 'isAttachViewHierarchy', 'isEnableAutoActivityLifecycleTracing', 'isEnableUserInteractionTracing',
-      'isEnableActivityLifecycleBreadcrumbs', 'isEnableAppLifecycleBreadcrumbs', 'isEnableAppComponentBreadcrumbs',
-      'isEnableSystemEventBreadcrumbs', 'isEnableNetworkEventBreadcrumbs', 'isEnableUserInteractionBreadcrumbs',
-    ];
-    const none = [
-      'sessionReplay.sessionSampleRate', 'sessionReplay.onErrorSampleRate', 'profilesSampleRate', 'profileSessionSampleRate',
-      'tracesSampleRate', 'tracesSampler',
-    ];
-    const wanted = [...lines(off, 'false'), ...lines(none, 'null'), ...lines(['maxBreadcrumbs'], '0')];
-    expect(wanted.filter((line) => !kotlin.includes(`    ${line}\n`))).toEqual([]);
-  });
-
-  it('Android: the DSN is the last option, so options that were set only in part do not start the SDK', () => {
-    expect(kotlin).toMatch(/options\.dsn = "__DSN__"\n {2}\}\n/);
-  });
-
-  it('the guard counts by the native build number, after the deletion and around the start alone', () => {
-    const order = (source: string, steps: string[]) => steps.map((step) => source.indexOf(step));
-    for (const [source, steps] of [
-      [swift, ['removeOldAppFiles(', '"CFBundleVersion"', '>= maxUnfinishedStarts { return }', 'write("\\(unfinished + 1)', '    startSentry()\n', 'removeItem(at: counter)']],
-      [kotlin, ['removeOldAppFiles(', 'BuildConfig.VERSION_CODE', '>= MAX_UNFINISHED_STARTS) return', 'write(counter,', 'RNSentrySDK.init(', 'counter.delete()']],
-    ] as const) {
-      const found = order(source, [...steps]);
-      expect(found).not.toContain(-1);
-      expect(found).toEqual([...found].sort((a, b) => a - b));
-      expect(source).not.toMatch(/updateId|EXUpdates|expo\.modules\.updates/);
-    }
-  });
-});
-
 describe('the fingerprint (P11)', () => {
   const copy = copyProject();
   afterAll(copy.remove);
 
   /** The two hashes with `env`, after `change`, which is undone. */
-  async function hashes(env: Record<string, string>, change?: { file: string; text: string }) {
+  async function hashes(env: Record<string, string>, change?: { file: string; from: string; to: string }) {
     const path = change && join(copy.project, change.file);
-    const before = path && existsSync(path) ? readFileSync(path) : undefined;
-    if (path) appendFileSync(path, change.text);
+    const before = path && readFileSync(path, 'utf8');
+    if (path && before) {
+      expect(before.split(change.from)).toHaveLength(2);
+      writeFileSync(path, before.replace(change.from, change.to));
+    }
     // The config is read in a process of its own, which inherits these.
     for (const [name, value] of Object.entries({ ...BLANK_ENV, ...env })) vi.stubEnv(name, value);
     try {
@@ -475,27 +413,19 @@ describe('the fingerprint (P11)', () => {
     }
   }
 
-  it('changes with the DSN, the environment, and each native file and list; not with JavaScript', async () => {
+  it('changes with whether there is a DSN and with a manifest entry; not with their values, nor with the switch', async () => {
+    // The switch is JavaScript. It is in the copy, so that this would see it if it counted.
+    copyFileSync(join(ROOT, 'lib/sentry/config.ts'), join(copy.project, 'lib/sentry/config.ts'));
     const base = await hashes(ENV);
-    expect(await hashes(ENV)).toEqual(base);
-    const differ = async (env: Record<string, string>, change?: { file: string; text: string }) => {
+    const differ = async (env: Record<string, string>, change?: { file: string; from: string; to: string }) => {
       const now = await hashes(env, change);
       return now.map((hash, index) => hash !== base[index]);
     };
     expect(await differ({})).toEqual([true, true]);
-    expect(await differ({ ...ENV, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN.replace('42', '43') })).toEqual([true, true]);
-    expect(await differ({ ...ENV, EXPO_PUBLIC_ENVIRONMENT: 'production' })).toEqual([true, true]);
-    for (const file of [
-      'crash-reporting/CrashReporting.swift',
-      'crash-reporting/CrashReporting.kt',
-      'crash-reporting/EventScrub.swift',
-      'crash-reporting/EventScrub.kt',
-      'with-crash-reporting.js',
-    ]) {
-      expect(await differ(ENV, { file: `plugins/${file}`, text: '\n' }), file).toEqual([true, true]);
-    }
-    expect(await differ(ENV, { file: 'lib/sentry/names.json', text: '\n' })).toEqual([true, true]);
-    expect(await differ(ENV, { file: 'index.ts', text: '// changed\n' })).toEqual([false, false]);
+    expect(await differ(ENV, { file: 'plugins/crash-reporting/config.js', from: "  'send-modules',\n", to: '' })).toEqual([true, true]);
+    expect(await differ({ ...ENV, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN.replace('42', '43') })).toEqual([false, false]);
+    expect(await differ({ ...ENV, EXPO_PUBLIC_ENVIRONMENT: 'production' })).toEqual([false, false]);
+    expect(await differ(ENV, { file: 'lib/sentry/config.ts', from: 'PHONES_REPORT = true', to: 'PHONES_REPORT = false' })).toEqual([false, false]);
     expect(await hashes(ENV)).toEqual(base);
   }, 300_000);
 });

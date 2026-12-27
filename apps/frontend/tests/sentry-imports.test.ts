@@ -43,6 +43,60 @@ const phoneLoads = (source: string) =>
     .map(([, how]) => how.trim())
     .filter((how) => how !== 'typeof import(');
 
+/** What a source loads from scripts/, where the checks and their planted failures are (#534). */
+const fromScripts = (source: string) =>
+  [...source.matchAll(/(?:from|import|require\(|import\()\s*['"]((?:@\/|(?:\.\.?\/)+)scripts\/[^'"]*)['"]/g)].map(([, path]) => path);
+
+describe('scripts/', () => {
+  it('is loaded by nothing that ships, plugins/ included', () => {
+    const plugins = readdirSync(join(ROOT, 'plugins'), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => ({ file: `plugins/${file}`, source: readFileSync(join(ROOT, 'plugins', file), 'utf8') }));
+    expect(plugins.length).toBeGreaterThan(1);
+    expect([...shipped(), ...plugins].flatMap(({ file, source }) => fromScripts(source).map((path) => `${file}: ${path}`))).toEqual([]);
+  });
+
+  it.each([
+    ["import '../../scripts/sentry-phone/planted';", ['../../scripts/sentry-phone/planted']],
+    ["import { a } from '@/scripts/a.mjs';", ['@/scripts/a.mjs']],
+    ["const a = require('../scripts/a');", ['../scripts/a']],
+    ["load = () => import('./scripts/a')", ['./scripts/a']],
+    ["import { a } from './descripts/a';", []],
+    ["// see scripts/check-sentry-phone.mjs", []],
+  ])('the scan reads %s', (line, found) => {
+    expect(fromScripts(line)).toEqual(found);
+  });
+});
+
+/** The SDK's ways to put something on every later event, native crashes included. */
+const scopeCalls = (source: string) =>
+  source
+    .split('\n')
+    .filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line))
+    .flatMap((line) => line.match(/\b(?:set(?:Tags?|User|Extras?|Contexts?|Attributes?|Fingerprint|TransactionName)|add(?:Breadcrumb|Attachment|EventProcessor)|configureScope|with(?:Isolation)?Scope|get(?:Current|Isolation|Global)Scope|initialScope)\b/g) ?? []);
+
+describe('the scope (#534, P7)', () => {
+  it('gets nothing from code of ours', () => {
+    // Only these files name an SDK, so only they can reach its scope.
+    const files = shipped().filter(({ source }) => sdksIn(source).length > 0);
+    expect(files.map(({ file }) => file).sort()).toEqual(Object.keys(CLIENTS).sort());
+    expect(files.flatMap(({ file, source }) => scopeCalls(source).map((call) => `${file}: ${call}`))).toEqual([]);
+  });
+
+  it.each([
+    ["Sentry.setUser({ id });", ['setUser']],
+    ["Sentry.setTag('a', b); Sentry.setExtra('a', b)", ['setTag', 'setExtra']],
+    ["Sentry.getCurrentScope().setContext('a', {})", ['getCurrentScope', 'setContext']],
+    ["import { withScope } from '@sentry/browser';", ['withScope']],
+    ['initialScope: { tags },', ['initialScope']],
+    ["Sentry.addBreadcrumb({ message })", ['addBreadcrumb']],
+    ['// setUser is never called', []],
+    ['setReporter(null); deviceContextIntegration(); setTimeout(close)', []],
+  ])('the scan reads %s', (line, found) => {
+    expect(scopeCalls(line)).toEqual(found);
+  });
+});
+
 describe('the Sentry SDKs', () => {
   it('are named in one file each, and the web one is only ever loaded lazily', () => {
     const files = shipped();
@@ -59,7 +113,7 @@ describe('the Sentry SDKs', () => {
     const found = shipped().flatMap(({ file, source }) => phoneLoads(source).map((how) => [file, how]));
     expect(found).toEqual([['lib/sentry/start.ts', 'require(']]);
     const start = shipped().find(({ file }) => file === 'lib/sentry/start.ts')?.source;
-    expect(start).toContain("startPhoneReporting(phoneConfig(), () => require('./phone-client')");
+    expect(start).toContain("() => require('./phone-client')");
   });
 
   it.each([

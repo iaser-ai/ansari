@@ -486,24 +486,6 @@
     "sent": {"platform": "native", "release": "chat.ansari.app@4.0.0+1", "exception": {"values": [{"type": "Error"}]}}
   },
   {
-    "name": "a launch without native reporting",
-    "on": ["phone-js"],
-    "event": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}}
-  },
-  {
-    "name": "any other word about the native start",
-    "on": ["phone-js"],
-    "event": {"platform": "javascript", "tags": {"native_start": "failed"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
-  },
-  {
-    "name": "the native start, on the web",
-    "on": ["web"],
-    "event": {"platform": "javascript", "tags": {"native_start": "skipped"}, "exception": {"values": [{"type": "Error"}]}},
-    "sent": {"platform": "javascript", "exception": {"values": [{"type": "Error"}]}}
-  },
-  {
     "name": "the route, on the web",
     "on": ["web"],
     "event": {"platform": "javascript", "tags": {"route": "/share/[id]"}, "exception": {"values": [{"type": "Error"}]}},

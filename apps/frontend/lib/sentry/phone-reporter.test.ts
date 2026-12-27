@@ -22,7 +22,7 @@ const target = (): PhoneGlobal => ({
 const load = () => ({
   createPhoneClient: () => ({ capture: (failure: PhoneFailure) => void captured.push(failure), flush: () => flush() }),
 });
-const start = (on = target()) => startPhoneReporting(CONFIG, load, on);
+const start = (on = target()) => startPhoneReporting(() => CONFIG, load, on);
 
 let place = 0;
 const failure = () => {
@@ -46,7 +46,7 @@ afterEach(() => {
 describe('starting', () => {
   it('without a configuration nothing is loaded or listened to', () => {
     const never = vi.fn();
-    startPhoneReporting(null, never, target());
+    startPhoneReporting(() => null, never, target());
     expect(never).not.toHaveBeenCalled();
     expect([handler, rejection]).toEqual([undefined, undefined]);
   });
@@ -55,9 +55,26 @@ describe('starting', () => {
     const broken = () => {
       throw new Error('no native module');
     };
-    expect(() => startPhoneReporting(CONFIG, broken, target())).not.toThrow();
+    expect(() => startPhoneReporting(() => CONFIG, broken, target())).not.toThrow();
     expect(handler).toBeUndefined();
     expect(() => reportCaught(failure())).not.toThrow();
+  });
+
+  it('does not throw into the app when the configuration cannot be read', () => {
+    const never = vi.fn();
+    const broken = () => {
+      throw new Error('no update module');
+    };
+    expect(() => startPhoneReporting(broken, never, target())).not.toThrow();
+    expect(never).not.toHaveBeenCalled();
+    expect([handler, rejection]).toEqual([undefined, undefined]);
+  });
+
+  it('listens to nothing when the SDK was not started, so a fatal error closes the app at once', () => {
+    startPhoneReporting(() => CONFIG, () => ({ createPhoneClient: () => null }), target());
+    expect([handler, rejection]).toEqual([undefined, undefined]);
+    reportCaught(failure());
+    expect(captured).toEqual([]);
   });
 
   it('runs in an engine without either hook', () => {
@@ -90,7 +107,7 @@ describe('the three failures', () => {
 
   it('a failure while reporting stays inside', () => {
     startPhoneReporting(
-      CONFIG,
+      () => CONFIG,
       () => ({
         createPhoneClient: () => ({
           capture: () => {

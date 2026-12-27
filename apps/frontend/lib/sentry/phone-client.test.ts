@@ -10,14 +10,16 @@ import type { PhoneClient, PhoneFailure } from './phone-reporter';
  * is replaced, and the assertions read the bytes it was given (#534, P1, P3).
  */
 const native = vi.hoisted(() => ({
-  /** What `fetchNativeSdkInfo` answers: a started native SDK, or null. */
-  info: { name: 'sentry.cocoa.react-native', version: '9.29.3' } as { name: string; version: string } | null,
+  /** The old app's files are gone, or not. */
+  deleted: vi.fn(() => true),
   captureEnvelope: vi.fn((_bytes: string, _options: { hardCrashed: boolean }) => Promise.resolve(true)),
-  initNativeSdk: vi.fn(() => Promise.resolve(true)),
+  initNativeSdk: vi.fn((_options: Record<string, unknown>) => Promise.resolve(true)),
   setContext: vi.fn(),
   release: vi.fn(() => Promise.resolve({ id: 'chat.ansari.app', version: '4.0.0', build: '7' })),
   device: vi.fn(),
 }));
+
+vi.mock('./old-app-files', () => ({ deleteOldAppFiles: native.deleted }));
 
 vi.mock('react-native', () => {
   const Nothing = () => null;
@@ -27,7 +29,6 @@ vi.mock('react-native', () => {
     setContext: native.setContext,
     fetchNativeRelease: native.release,
     fetchNativeDeviceContexts: native.device,
-    fetchNativeSdkInfo: () => Promise.resolve(native.info),
   };
   const known: Record<string, unknown> = {
     NativeModules: { RNSentry },
@@ -83,6 +84,12 @@ const caught = (error: unknown, mechanism: Partial<PhoneFailure['mechanism']> = 
 
 /** A client of a launch of its own. */
 async function launch(mocks: Record<string, object> = {}): Promise<PhoneClient> {
+  const client = await create(mocks);
+  if (!client) throw new Error('nothing was started');
+  return client;
+}
+
+async function create(mocks: Record<string, object> = {}): Promise<PhoneClient | null> {
   vi.resetModules();
   delete (globalThis as Record<string, unknown>).__SENTRY__;
   for (const [path, replaced] of Object.entries(mocks)) {
@@ -102,7 +109,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('__DEV__', false);
   vi.stubGlobal('fetch', fetchSpy);
-  native.info = { name: 'sentry.cocoa.react-native', version: '9.29.3' };
+  native.deleted.mockReturnValue(true);
+  native.initNativeSdk.mockResolvedValue(true);
   native.device.mockResolvedValue({
     user: { id: MARKERS.shareId, email: MARKERS.email },
     contexts: {
@@ -237,44 +245,63 @@ describe('the markers', () => {
   });
 });
 
-describe('the native SDK', () => {
-  it('is never started from here, whether or not the app started it', async () => {
-    for (const info of [native.info, null]) {
-      native.info = info;
-      const client = await launch();
-      client.capture(caught(failure('x')));
-      await client.flush(1_000);
-    }
+describe('the start', () => {
+  it("is after the old app's files are deleted, and once", async () => {
+    await launch();
+    expect(native.deleted).toHaveBeenCalledOnce();
+    expect(native.initNativeSdk).toHaveBeenCalledOnce();
+    expect(native.deleted.mock.invocationCallOrder[0]).toBeLessThan(native.initNativeSdk.mock.invocationCallOrder[0]);
+  });
+
+  it('does not happen when they could not be deleted: no client, and no word to native code', async () => {
+    native.deleted.mockReturnValue(false);
+    expect(await create()).toBeNull();
+    const Sentry = await import('@sentry/react-native');
+    expect(Sentry.getClient()).toBeUndefined();
     expect(native.initNativeSdk).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['Android, which answers nothing', null],
-    ['iOS, which answers with its own name', { name: 'sentry.cocoa', version: '9.29.3' }],
-  ])('not started on %s: the event is sent from here, and not twice', async (_label, info) => {
-    native.info = info;
+  it('a failure before native code is up waits for it, and then goes once, with the details of the phone', async () => {
+    let up = (_started: boolean) => {};
+    native.initNativeSdk.mockReturnValue(new Promise((resolve) => (up = resolve)));
     const client = await launch();
-    client.capture(caught(failure(MARKERS.question)));
-    await client.flush(1_000);
-    expect(native.captureEnvelope).not.toHaveBeenCalled();
-    expect(fetchSpy).toHaveBeenCalledOnce();
-    const [url, { body }] = fetchSpy.mock.calls[0];
-    expect(url).toMatch(/^https:\/\/o1\.ingest\.sentry\.io\/api\/42\/envelope\/\?/);
-    const lines = parse(body);
-    expect(lines).toHaveLength(3);
-    expect(lines[1]).toEqual({ type: 'event' });
-    expect(lines[2]).toMatchObject({ release: 'chat.ansari.app@4.0.0+7', dist: '7' });
-    // A constant: it says that native crashes of this launch are not reported.
-    expect(lines[2].tags).toEqual({ 'event.origin': 'javascript', native_start: 'skipped' });
-    expect(markersIn(body)).toEqual([]);
+    client.capture(caught(failure('early')));
+    let flushed = false;
+    const flushing = Promise.resolve(client.flush(1_000)).then(() => (flushed = true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([native.captureEnvelope.mock.calls.length, native.device.mock.calls.length, flushed]).toEqual([0, 0, false]);
+    up(true);
+    await flushing;
+    expect(bodies()).toHaveLength(1);
+    expect(parse(bodies()[0])[2]).toMatchObject({
+      timestamp: 1_790_000_000,
+      release: 'chat.ansari.app@4.0.0+7',
+      contexts: { os: { name: 'iOS', version: '27.3' }, app: { app_build: '7' } },
+    });
   });
 
-  it('offline then: the event is lost, and nothing is thrown', async () => {
-    native.info = null;
-    fetchSpy.mockRejectedValueOnce(new TypeError('Network request failed'));
+  it('what was captured is kept as it was, whatever happens to the error while it waits', async () => {
+    let up = (_started: boolean) => {};
+    native.initNativeSdk.mockReturnValue(new Promise((resolve) => (up = resolve)));
+    const client = await launch();
+    const error = failure('early');
+    client.capture(caught(error));
+    error.stack = '';
+    up(true);
+    await client.flush(1_000);
+    expect(exceptions(bodies()[0])[0].stacktrace?.frames).toHaveLength(2);
+  });
+
+  it.each([
+    ['answers no', () => Promise.resolve(false)],
+    ['fails', () => Promise.reject(new Error('gone'))],
+  ])('a native half that %s: what waited is let go, and nothing holds the app open', async (_label, answer) => {
+    native.initNativeSdk.mockImplementation(answer);
     const client = await launch();
     client.capture(caught(failure('x')));
-    await expect(client.flush(1_000)).resolves.toBeDefined();
+    await client.flush(60_000);
+    expect(native.captureEnvelope).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('a native module that fails takes nothing down', async () => {
@@ -284,5 +311,80 @@ describe('the native SDK', () => {
     client.capture(caught(failure('x')));
     await client.flush(1_000);
     expect(bodies()).toHaveLength(1);
+  });
+});
+
+/**
+ * Everything native code is given (P7). A native crash is sent as Sentry made
+ * it, so this object decides what it holds, and an update can change it. A new
+ * option, one that is gone and one with another value each fail here.
+ *
+ * On purpose, nothing here takes out the phone's language, its time zone
+ * (Android) or the app's permissions (Android): the owner decided on 2026-12-27
+ * that native crashes keep them. It is not a gap.
+ */
+describe('the options', () => {
+  const OFF = [
+    'sendDefaultPii', 'sendClientReports', 'attachStacktrace', 'attachScreenshot', 'attachViewHierarchy',
+    'reportAccessibilityIdentifier', 'enableLogs', 'enableAutoConsoleLogs', 'enableMetrics', 'patchGlobalPromise',
+    'enableAutoSessionTracking', 'enableCaptureFailedRequests', 'spotlight', 'enableAutoPerformanceTracing',
+    'enableAppStartTracking', 'enablePreWarmedAppStartTracing', 'enableNativeFramesTracking', 'enableStallTracking',
+    'enableTurboModuleTracking', 'enableUserInteractionTracing', 'propagateTraceparent',
+    'enableAutoBreadcrumbTracking', 'enableNetworkBreadcrumbs', 'enableNetworkEventBreadcrumbs',
+    'enableActivityLifecycleBreadcrumbs', 'enableAppLifecycleBreadcrumbs', 'enableSystemEventBreadcrumbs',
+    'enableAppComponentBreadcrumbs', 'enableAppHangTracking', 'enableWatchdogTerminationTracking', 'enableMetricKit',
+    'enableMetricKitRawPayload', 'enableNdkAppHangTracking', 'enableTombstone', 'enableHistoricalTombstoneReporting',
+    'enableAnrFingerprinting', 'enableMemoryIntrospection', 'enableSwizzling', 'enableNetworkTracking',
+    'enableFileIOTracing', 'enableCoreDataTracing', 'enableTimeToFullDisplayTracing',
+    'enablePersistingTracesWhenCrashing', 'enableGraphQLOperationTracking', 'enableSigtermReporting',
+    'enableNativeNagger',
+  ];
+
+  it('are these and no others', async () => {
+    await launch();
+    expect(native.initNativeSdk.mock.calls[0][0]).toEqual({
+      ...Object.fromEntries(OFF.map((name) => [name, false])),
+      maxBreadcrumbs: 0,
+      replaysSessionSampleRate: 0,
+      replaysOnErrorSampleRate: 0,
+      dsn: CONFIG.dsn,
+      environment: 'staging',
+      // Native crashes, with their threads.
+      enableNative: true,
+      autoInitializeNativeSdk: true,
+      enableNativeCrashHandling: true,
+      enableNdk: true,
+      attachThreads: true,
+      // For JavaScript alone.
+      defaultIntegrations: false,
+      parentSpanIsAlwaysRootSpan: true,
+      onReady: expect.any(Function),
+      transport: expect.any(Function),
+      stackParser: expect.any(Function),
+      // What the SDK adds.
+      maxQueueSize: 30,
+      transportOptions: { bufferSize: 30 },
+      sdkVersion: '8.28.1',
+      _metadata: {
+        sdk: {
+          name: 'sentry.javascript.react-native',
+          version: '8.28.1',
+          packages: [{ name: 'npm:@sentry/react-native', version: '8.28.1' }],
+          settings: { infer_ip: 'never' },
+        },
+      },
+      defaultSidecarUrl: 'http://localhost:8969/stream',
+      devServerUrl: '',
+    });
+  });
+
+  it('and these integrations of the SDK run, no others', async () => {
+    await launch();
+    const Sentry = await import('@sentry/react-native');
+    const options = Sentry.getClient()?.getOptions() as { integrations: { name: string }[]; beforeSend?: unknown };
+    expect(options.integrations.map(({ name }) => name)).toEqual([
+      'LinkedErrors', 'Release', 'EventOrigin', 'DeviceContext', 'ExpoContext', 'RewriteFrames', 'DebugMeta',
+    ]);
+    expect(options.beforeSend).toBeTypeOf('function');
   });
 });
