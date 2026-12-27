@@ -1,10 +1,10 @@
 /**
  * Reads the bytes a phone sent to Sentry, and says what is in them that may not
- * be (#534). The names that may appear are in tests/fixtures/sentry-headers.json.
+ * be (#534). The names that may appear are in tests/fixtures/sentry-fields.json.
  */
 import { readFileSync } from 'node:fs';
 
-export const ALLOWED = JSON.parse(readFileSync(new URL('../../tests/fixtures/sentry-headers.json', import.meta.url), 'utf8'));
+export const ALLOWED = JSON.parse(readFileSync(new URL('../../tests/fixtures/sentry-fields.json', import.meta.url), 'utf8'));
 
 /** `{ header, items: [{ header, body }] }`; throws on what is not an envelope. */
 export function parseEnvelope(bytes) {
@@ -47,37 +47,59 @@ export function textsOf(value) {
   return Object.entries(value).flatMap(([key, one]) => [key, ...textsOf(one)]);
 }
 
+/** The places of a value whose text, or whose own name, `isWanted`. */
+export function placesOf(value, isWanted, at = '') {
+  if (typeof value === 'string') return isWanted(value) ? [at] : [];
+  if (typeof value !== 'object' || value === null) return [];
+  if (Array.isArray(value)) return [...new Set(value.flatMap((one) => placesOf(one, isWanted, `${at}[]`)))];
+  const inner = Object.entries(value).flatMap(([key, one]) => {
+    const path = [...(at ? [at] : []), isWanted(key) ? '(its name)' : key].join('.');
+    return [...(isWanted(key) ? [path] : []), ...placesOf(one, isWanted, path)];
+  });
+  return [...new Set(inner)];
+}
+
 /** A path of more than one component. The one form that may have slashes is `app:///main.jsbundle`. */
 const isPath = (text) => /[/\\][^/\\]+[/\\]/.test(text.replace(/^app:\/\/\/(?=[^/]*$)/, ''));
+/** A name that ends in `.*` stands for every name in that place: registers, permissions, and names that code chose. */
+const listed = (name, list) => list.some((one) => one === name || (one.endsWith('.*') && name.startsWith(one.slice(0, -1))));
 
 /**
  * What is wrong with one request: names that are not on the list, anything but
- * a single event, and paths. `from` is the row of the list: `native` or
- * `javascript`.
+ * a single event, and in a report from JavaScript a message or a path. `from` is
+ * the row of the list: `native` or `javascript`. A native crash holds its message
+ * and paths; the rules at Sentry are for the first.
  */
 export function wrongIn(request, system, from) {
   const allowed = ALLOWED[system][from];
   const { header, items } = parseEnvelope(request.body);
-  // Names that may be there with an empty list, and with nothing else.
-  const empty = (allowed.empty ?? []).filter((name) => {
-    const value = name.split('.').reduce((one, key) => one?.[key], header);
-    return Array.isArray(value) && value.length === 0;
-  });
-  const not = (what, given, list) => given.filter((name) => !list.includes(name)).map((name) => `${what} ${name}`);
+  // Names that may be there with an empty list, and with nothing else: what is in a list has a name of its own.
+  const empty = (allowed.empty ?? []).filter((name) => Array.isArray(name.split('.').reduce((one, key) => one?.[key], header)));
+  const not = (what, given, list) => given.filter((name) => !listed(name, list)).map((name) => `${what} ${name}`);
   const wrong = [
     ...not('request header', Object.keys(request.headers), allowed.request),
     ...not('envelope header', pathsOf(header), [...allowed.envelope, ...empty]),
   ];
-  if (header.sdk?.settings?.infer_ip !== undefined && header.sdk.settings.infer_ip !== 'never') wrong.push('infer_ip is not never');
+  // Android's native half does not ask for it: there the project's setting is the only lock.
+  const silent = system === 'android' && from === 'native';
+  const asks = (where, { sdk }) => {
+    const said = sdk?.settings?.infer_ip;
+    if (said !== 'never' && !(silent && said === undefined)) wrong.push(`${where}: infer_ip is ${said}, not never`);
+  };
+  asks('envelope header', header);
   if (items.length !== 1 || items[0].header.type !== 'event') wrong.push(`items: ${items.map((item) => item.header.type)}`);
   for (const item of items) {
     wrong.push(...not('item header', pathsOf(item.header), allowed.item));
     if (item.header.type !== 'event') continue;
     const event = JSON.parse(item.body);
-    wrong.push(...not('event field', pathsOf(event), ALLOWED.event));
-    // A native crash has its message there, which a rule at Sentry deletes.
-    if (from === 'javascript' && event.exception.values.some((one) => 'value' in one)) wrong.push('an exception from JavaScript has a value');
-    wrong.push(...textsOf(event).filter(isPath).map((text) => `path ${text}`));
+    asks('event', event);
+    wrong.push(...not('event field', pathsOf(event), from === 'javascript' ? ALLOWED.javascript : allowed.event));
+    if (from !== 'javascript') continue;
+    if (event.exception.values.some((one) => 'value' in one)) wrong.push('an exception from JavaScript has a value');
+    // `America/Argentina/Ushuaia` is no path. Its shape is scrub.ts's to hold.
+    const { timezone, ...device } = event.contexts?.device ?? {};
+    if (timezone !== undefined && !/^[A-Za-z][\w+-]*(?:\/[\w+-]+){0,2}$/.test(timezone)) wrong.push(`time zone ${timezone}`);
+    wrong.push(...textsOf({ ...event, contexts: { ...event.contexts, device } }).filter(isPath).map((text) => `path ${text}`));
   }
   return wrong;
 }

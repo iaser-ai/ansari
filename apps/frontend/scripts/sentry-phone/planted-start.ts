@@ -2,6 +2,7 @@
 // the app, never into the app: what a launch is asked for, read as the app
 // starts, and a log of the steps of the start for the script to read.
 import { type Directory, File, Paths } from 'expo-file-system';
+import * as Updates from 'expo-updates';
 
 import { reportCaught } from '@/lib/sentry/report';
 
@@ -21,8 +22,18 @@ export function cut(folder: File | Directory): never {
   for (;;);
 }
 
-/** Right after the start, when the native half cannot be up yet. */
+/** Every switch the other way round, or the one that `on=` names: what is off is on. */
+export const turned = (switches: Record<string, boolean | number>) =>
+  Object.fromEntries(
+    Object.entries(switches)
+      .filter(([name]) => has('on') || value('on') === name)
+      .map(([name, off]) => [name, typeof off === 'boolean' ? !off : name === 'maxBreadcrumbs' ? 100 : 1]),
+  );
+
+/** Which bundle this is, and right after the start of Sentry an error, when the native half cannot be up yet. */
 export function early(): void {
+  const { channel, isEnabled, updateId, isEmbeddedLaunch } = Updates;
+  new File(Paths.document, 'planted-bundle').writeSync(JSON.stringify({ dev: __DEV__, channel, isEnabled, updateId, isEmbeddedLaunch }));
   if (!has('early')) return;
   log('early error');
   reportCaught(Object.assign(new RangeError('early'), { code: 'EARLY' }));

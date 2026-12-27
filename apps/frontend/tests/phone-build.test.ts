@@ -103,6 +103,7 @@ describe('the generated projects', () => {
         'io.sentry.enable-root-check false',
         'io.sentry.enable-scope-persistence false',
         'io.sentry.memory-limiter.enable false',
+        'io.sentry.metrics.enabled false',
         'io.sentry.send-modules false',
         'io.sentry.traces.frames-tracking false',
       ],

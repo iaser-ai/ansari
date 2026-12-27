@@ -53,10 +53,10 @@ Without a DSN nothing is started or sent, a native build uploads nothing, and th
 **Off, by option:** personal data, breadcrumbs of every kind, screenshots, view hierarchy, session replay, the feedback widget, failed-request capture, network tracking, tracing, profiling, logs, metrics, sessions, client reports, app-hang, ANR and watchdog reports.
 
 - The option object is pinned by a test. It is JavaScript, so **an over-the-air update can change what native reporting sends**: that test, and the update job, are part of the privacy lock.
-- What JavaScript cannot set and the Android manifest can, a config plugin writes there: scope persistence, the list of libraries, ANR, the root check, the memory limiter.
+- What JavaScript cannot set and the Android manifest can, a config plugin writes there: scope persistence, the list of libraries, ANR, the root check, the memory limiter, and metrics, which are on by default there and which no option in JavaScript turns off.
 - What neither can set is named in the plan, with what it sends when it is on. Swizzling on iOS was expected to be one; the SDK's own parser of options, run on a Mac, takes it, so it is off as well.
 - The app's code never puts a user, tag, extra data or context on the scope. A test holds it. The SDK's own Expo part does write there the id, channel and version of the running update, and nothing else.
-- **A development build reports nothing, whatever bundle it runs.** A development bundle has no configuration. A published update in a development build is not a development bundle, so the update channel of the build is asked as well: on `development` nothing starts. The owner sets no DSN in the EAS environment `development`.
+- **A development build reports nothing, whatever bundle it runs.** A development bundle has no configuration. A published update in a development build is not a development bundle, so the update channel of the build is asked as well: on `development` nothing starts, and neither does anything without a channel. The second is the case that matters: the launcher of a development build takes the build's channel away when it opens an update (found on 2026-12-27, in step 5). So a build that is to report needs a channel, as every build from EAS has; a release build made by hand without one reports nothing. Where the update module itself could not start, a full disk for one, there is no channel either, and the build runs its own bundle: that one reports. The owner sets no DSN in the EAS environment `development`.
 - **An update can turn reporting off without a new build**: one constant in the JavaScript, which is not part of the fingerprint. Taking the DSN away would change the fingerprint, and the update would not reach the builds that need it.
 
 ### What a native crash holds
@@ -211,7 +211,7 @@ All uploads run on EAS, never on GitHub's runners and never in the app:
 | Offline, or Sentry unreachable | The report is stored in the app's private storage and tried again later, up to the SDK's own limit of stored reports |
 | A crash while the native SDK starts, or before it | Not reported. It repeats at each launch until an update or a new build |
 | Two failures at once | Each is an event of its own. After a fatal JavaScript error, later fatal ones may be lost: the app is closing |
-| Development bundle, or a build on the channel `development` | Reporting is off, native part included, even with a DSN |
+| Development bundle, or a build on the channel `development` or with updates and no channel | Reporting is off, native part included, even with a DSN |
 | JavaScript from a later update in an older build | Only offered when the fingerprints match, so the native SDK is the one it was made with. The options are the update's |
 
 ### Builds and over-the-air updates

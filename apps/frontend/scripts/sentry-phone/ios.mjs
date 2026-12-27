@@ -13,28 +13,42 @@ const filesIn = (folder) =>
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * `app` is the built Ansari.app, `oldApp` that of the released one, which has
- * the first port of `ports` built in: pairs of that port and the one to use.
- * `must` runs a program that has to work.
+ * `app` is the built Ansari.app, `devApp` its development build, `oldApp` the
+ * released one. `ports` are pairs of a port that is built in and the one to use:
+ * the collector's, which the released app has too, the script's and the update
+ * server's. `must` runs a program that has to work.
  */
-export async function makeSimulator({ app, ports, version, oldApp, must }) {
+export async function makeSimulator({ app, devApp, ports, version, oldApp, must }) {
   const simctl = (...args) => must('xcrun', ['simctl', ...args]);
   // It says which system it took, on a line before the id.
   const id = (await simctl('create', DEVICE, 'iPhone 17')).trim().split('\n').at(-1);
   const remove = async () => {
     await must('xcrun', ['simctl', 'shutdown', id]).catch(() => {});
     await simctl('delete', id);
+    rmSync(copies, { recursive: true, force: true });
   };
-  const [[builtPort, port]] = ports;
+  const [[builtPort, port], , [builtUpdatePort, updatePort]] = ports;
+  const copies = join(tmpdir(), `ansari-phone-app-${id}`);
   let data;
   const install = async (from) => {
     await simctl('install', id, from);
     data = (await simctl('get_app_container', id, ID, 'data')).trim();
   };
+  /** The app with a channel, as EAS writes it into a build, and with this phone's update server. */
+  const installNew = async ({ channel, dev = false } = {}) => {
+    const copy = join(copies, 'Ansari.app');
+    cpSync(dev ? devApp : app, copy, { recursive: true, verbatimSymlinks: true });
+    const set = (key, value) => must('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, join(copy, 'Expo.plist')]);
+    if (channel) await set('EXUpdatesRequestHeaders:expo-channel-name', channel);
+    const url = (await must('/usr/libexec/PlistBuddy', ['-c', 'Print :EXUpdatesURL', join(copy, 'Expo.plist')])).trim();
+    await set('EXUpdatesURL', url.replace(`:${builtUpdatePort}/`, `:${updatePort}/`));
+    await install(copy);
+    rmSync(copy, { recursive: true, force: true });
+  };
   try {
     await simctl('boot', id);
     await simctl('bootstatus', id);
-    await install(app);
+    await installNew();
   } catch (error) {
     await remove();
     throw error;
@@ -60,11 +74,13 @@ export async function makeSimulator({ app, ports, version, oldApp, must }) {
       rmSync(file, { force: true });
       return text;
     },
-    async launch(words) {
+    /** With `url`, a development build opens that instead of its list of servers. */
+    async launch(words, { url } = {}) {
       mkdirSync(dirname(document('x')), { recursive: true });
-      rmSync(document('planted-log'), { force: true });
+      for (const name of ['planted-log', 'planted-bundle', 'planted-options']) rmSync(document(name), { force: true });
       writeFileSync(document('planted-words'), words.join(' '));
-      const start = () => simctl('launch', id, ID);
+      const more = url ? ['--initialUrl', url, '-expo.devlauncher.hasGrantedNetworkPermission', 'YES'] : [];
+      const start = () => simctl('launch', id, ID, ...more);
       // Right after a crash the Simulator can refuse to open the app again.
       const output = await start().catch((error) => {
         if (!error.message.includes('did not return a process handle')) throw error;
@@ -85,15 +101,20 @@ export async function makeSimulator({ app, ports, version, oldApp, must }) {
     stop: () => must('xcrun', ['simctl', 'terminate', id, ID]).catch(() => {}),
     /** What the planted JavaScript wrote down in the last launch. */
     log: async () => (read(document('planted-log')) ?? '').split('\n').filter(Boolean),
-    /** What is private in a text beside the markers: the phone, this Mac's user, the app's folders and the installation. */
+    /** Which bundle ran, as its JavaScript wrote it down; and the SDK's options, as native code did. */
+    bundle: async () => JSON.parse(read(document('planted-bundle')) ?? 'null'),
+    options: async () => JSON.parse(read(document('planted-options')) ?? 'null'),
+    /** The phone's name, which nothing may hold. */
+    name: DEVICE,
+    /** What is private in a report from JavaScript beside the markers and the name. */
     privateIn(text) {
-      const installation = filesIn(join(caches(), 'io.sentry')).filter((path) => basename(path) === 'INSTALLATION').map((path) => read(path).trim());
-      const things = { 'the phone\'s name': DEVICE, 'the user of this Mac': `/${userInfo().username}/`, 'the app\'s folder': basename(data), 'a home folder': '/Users/', 'the model': 'iPhone18,' };
-      return [
-        ...Object.entries(things).filter(([, value]) => text.replaceAll('\\/', '/').includes(value)).map(([name]) => name),
-        ...(installation.some((one) => text.includes(one)) ? ['the installation id'] : []),
-        ...(/device_app_hash/.test(text) ? ["the app's hash"] : []),
-      ];
+      const things = { 'the user of this Mac': `/${userInfo().username}/`, 'the app\'s folder': basename(data), 'a home folder': '/Users/' };
+      return [...Object.entries(things).filter(([, value]) => text.replaceAll('\\/', '/').includes(value)).map(([name]) => name), ...phone.idsIn(text)];
+    },
+    /** What names this installation, and is in a native crash until a rule deletes it. */
+    idsIn(text) {
+      const installation = filesIn(join(data, 'Library')).filter((path) => basename(path) === 'INSTALLATION').map((path) => read(path).trim());
+      return [...(installation.some((one) => text.includes(one)) ? ['the installation id'] : []), ...(/"device_app_hash":"/.test(text) ? ["the app's hash"] : [])];
     },
     /** Everything the SDK keeps on the phone; `raw` is an unsent crash record, `file` names the file itself. */
     sentryFiles: async () =>
@@ -113,15 +134,15 @@ export async function makeSimulator({ app, ports, version, oldApp, must }) {
     async fresh() {
       await phone.stop();
       await simctl('uninstall', id, ID);
-      await install(app);
+      await installNew();
     },
     /** The new app over what is there. */
-    installNew: () => install(app),
+    installNew,
     oldDsn: `http://fedcba9876543210fedcba9876543210@127.0.0.1:${port}/41`,
     /** Installs the released app afresh, lets it run offline, and crashes it. */
     async leaveOldApp() {
       await simctl('uninstall', id, ID).catch(() => {});
-      const copy = join(tmpdir(), `ansari-phone-app-${id}`, 'Ansari.app');
+      const copy = join(copies, 'Ansari.app');
       cpSync(oldApp, copy, { recursive: true, verbatimSymlinks: true });
       // The number is as long as before, so nothing in the bundle moves.
       const bundle = join(copy, 'main.jsbundle');
@@ -129,7 +150,7 @@ export async function makeSimulator({ app, ports, version, oldApp, must }) {
       if (parts.length !== 2) throw new Error(`the old DSN is in the released app ${parts.length - 1} times, not once`);
       writeFileSync(bundle, parts.join(`127.0.0.1:${port}/41`), 'latin1');
       await install(copy);
-      rmSync(dirname(copy), { recursive: true, force: true });
+      rmSync(copy, { recursive: true, force: true });
       const old = await phone.launch([]);
       await sleep(9_000);
       if (!(await old.alive())) throw new Error('the released app does not run here');

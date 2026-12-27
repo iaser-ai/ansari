@@ -2,8 +2,8 @@
  * Error reporting on the phones, checked in release builds (#534). Run by hand
  * on a Mac with Xcode, CocoaPods and the Android SDK, from this directory:
  *
- *   node scripts/check-sentry-phone.mjs ios old=<path>
- *   node scripts/check-sentry-phone.mjs android sdk=<path> old=<path>
+ *   node scripts/check-sentry-phone.mjs ios old=<path> python=<path>
+ *   node scripts/check-sentry-phone.mjs android sdk=<path> old=<path> python=<path>
  *
  * It builds the app in a throwaway copy, with deliberate failures and private
  * text planted there (sentry-phone/), runs it on Simulators or an emulator of
@@ -14,6 +14,11 @@
  * markers in a report and in a tag. This app is installed over it: what it left
  * on the phone must not arrive (P9). A stand-in for it proves nothing.
  *
+ * `python=<path>` is the Python of an environment with Sentry's rule library
+ * (sentry-project/apply.py says how to make one). With it the deletion rules of
+ * the Sentry project are run on each native crash, and nothing private may be
+ * left (P4). Without old= or python= the check says what it left out.
+ *
  * With `no-dsn` it builds and runs the app without a DSN instead, which must
  * send nothing. `build` builds and stops there, `reuse` runs the build of the
  * last time again: together they run it when this Mac is quiet. `keep` keeps what
@@ -22,24 +27,31 @@
  *
  * Run it after a change to lib/sentry or plugins/, and after an upgrade of
  * @sentry/react-native. A name that the SDK newly sends fails it: add one to
- * tests/fixtures/sentry-headers.json only when it is agreed that it may leave.
+ * tests/fixtures/sentry-fields.json only when it is agreed that it may leave.
+ * `write-options` writes the SDK's native options there as they are now: read
+ * the difference before it is committed.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { startSentryServer } from '../tests/fixtures/sentry-server.mjs';
 import { MARKERS, markersIn } from '../tests/fixtures/sentry-markers.ts';
-import { build, built, generate, idsInBundle, must, phoneCopy } from './phone-copy.mjs';
+import { BUILD_ENV, built, cleanEnv, must } from './phone-copy.mjs';
 import { startCollector } from './sentry-phone/collector.mjs';
-import { parseEnvelope, wrongIn } from './sentry-phone/envelope.mjs';
+import { ALLOWED, parseEnvelope, placesOf, wrongIn } from './sentry-phone/envelope.mjs';
 import { makeEmulator } from './sentry-phone/android.mjs';
 import { makeSimulator } from './sentry-phone/ios.mjs';
-import { plant, plantProject } from './sentry-phone/plant.mjs';
+import { APKS, makeApp } from './sentry-phone/make-app.mjs';
+import { CHANNEL, UPDATE_PORT } from './sentry-phone/plant.mjs';
+import { startUpdateServer, updateOf } from './sentry-phone/update-server.mjs';
 
 /** Fixed: they are built into the app. */
 const PORT = 9534;
 const PLAN_PORT = 9535;
+/** Not built in: where the development server listens. */
+const METRO_PORT = 9538;
 const KEY = '0'.repeat(32);
 const NO_DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: '', EXPO_PUBLIC_ENVIRONMENT: '' };
 const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: `http://${KEY}@127.0.0.1:${PORT}/42`, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
@@ -70,33 +82,34 @@ function check(name, ok, detail = '') {
 /** The native crash to use when any will do. */
 const NATIVE = { ios: 'mach', android: 'segv' };
 
-/** Beside the copy: a later build of the uploads' check would replace it there. */
-const APK = join(tmpdir(), 'ansari-phone-planted.apk');
+const MESSAGE = 'exception.values[].value';
+/**
+ * What each kind is called, and the places where its private text may be: all
+ * of them are deleted by a rule at Sentry (sentry-project/rules.json).
+ */
+const KINDS = {
+  ios: {
+    mach: { type: 'EXC_BAD_ACCESS' },
+    signal: { type: 'SIGABRT' },
+    swift: { type: 'EXC_BREAKPOINT', text: [MESSAGE] },
+    nsrange: { type: 'NSRangeException', text: [MESSAGE] },
+    nsexception: { type: 'NSGenericException', text: [MESSAGE, 'contexts.user info.(its name)'] },
+    // The SDK leaves out the thread that threw (the spec, "Smaller limits").
+    cpp: { type: 'C++ Exception', text: [MESSAGE], noThread: true },
+  },
+  android: {
+    kotlin: { type: 'IllegalStateException', text: [MESSAGE], cause: 'IllegalArgumentException' },
+    // The SDK's part in C reports the crashed thread alone.
+    segv: { type: 'SIGSEGV', alone: true },
+  },
+};
 
-/** Builds the planted app, and keeps the ids of what it uploaded. */
-async function makeApp(system, reuse, dsn = DSN) {
-  const kept = join(tmpdir(), `ansari-phone-uploaded-${system}.json`);
-  const app = join(tmpdir(), `ansari-phone-copy-${system}`, 'apps', 'frontend');
-  if (reuse && existsSync(kept)) return { app, uploaded: JSON.parse(readFileSync(kept, 'utf8')) };
-  rmSync(kept, { force: true });
-  await phoneCopy(system);
-  plant(app, PLAN_PORT);
-  await generate(app, system, dsn);
-  plantProject(app, system);
-  const server = await startSentryServer({ accept: true });
-  const result = await build(app, system, { ...dsn, SENTRY_URL: server.url, SENTRY_AUTH_TOKEN: 'made-up-upload-token-534' });
-  await server.close();
-  if (result.status !== 0) {
-    const log = join(tmpdir(), `ansari-phone-build-${system}.log`);
-    writeFileSync(log, result.output);
-    throw new Error(`the planted app does not build: ${log}`);
-  }
-  if (system === 'android') copyFileSync(join(built(app, 'android'), 'app-release.apk'), APK);
-  const maps = (await Promise.all(server.files.filter(({ kind }) => kind === 'maps').map(idsInBundle))).flat();
-  if (dsn !== DSN) return { app, uploaded: { requests: server.requests.length } };
-  const uploaded = { maps, others: server.files.filter(({ kind }) => kind !== 'maps').map(({ kind, name, id }) => ({ kind, name, id })) };
-  writeFileSync(kept, JSON.stringify(uploaded));
-  return { app, uploaded };
+const isPrivate = (text) => markersIn(text).length > 0;
+
+/** An event as Sentry would store it: the rules of its project, run by its own library. */
+async function afterRules(event) {
+  const output = await must(python, ['-I', fileURLToPath(new URL('sentry-project/apply.py', import.meta.url))], { input: `${JSON.stringify(event)}\n` });
+  return JSON.parse(output.split('\n').find((line) => line.startsWith('{')));
 }
 
 /**
@@ -115,12 +128,13 @@ function reportOf(request) {
 const eventOf = (request) => JSON.parse(parseEnvelope(request.body).items.find((item) => item.header.type === 'event').body);
 
 /** One run of all checks on one phone. */
-function checks({ system, phone, collector, uploaded }) {
+function checks({ system, phone, collector, server }) {
   const { release, dist } = phone;
   const say = (name, ok, detail) => check(`${system}: ${name}`, ok, detail);
 
   /** For another phone than the first: its own ports. */
   const own = [`dsn=http://${KEY}@127.0.0.1:${phone.port}/42`, `plan=${phone.planPort}`];
+  const any = NATIVE[system];
 
   /** Launches, and gives what arrived from then on: `count` requests, and no more in the time after. */
   async function launch(words, { plan = {}, count = 1, stop = true } = {}) {
@@ -135,9 +149,9 @@ function checks({ system, phone, collector, uploaded }) {
   }
 
   /** A launch that ends by itself; gives what arrived while it ran. */
-  async function crash(words) {
+  async function crash(words, plan) {
     const from = collector.requests.length;
-    collector.plan = { failures: [] };
+    collector.plan = { failures: [], ...plan };
     const run = await phone.launch([...words, ...own]);
     const ended = await until(async () => !(await run.alive()));
     if (!ended) {
@@ -154,18 +168,240 @@ function checks({ system, phone, collector, uploaded }) {
   function promise(name, request, from) {
     const event = eventOf(request);
     const text = request.body.toString('utf8') + JSON.stringify(request.headers);
-    const found = [...markersIn(text), ...phone.privateIn(text)];
-    say(`${name}: nothing private in ${request.body.length} bytes`, found.length === 0, found.join(', '));
+    // A native crash holds more, which the rules at Sentry delete: see `nativeCrashes`.
+    const found = [...(text.includes(phone.name) ? ["the phone's name"] : []), ...(from === 'native' ? [] : [...markersIn(text), ...phone.privateIn(text)])];
+    say(`${name}: ${from === 'native' ? "the phone's name is not" : 'nothing private'} in ${request.body.length} bytes`, found.length === 0, found.join(', '));
     const wrong = wrongIn(request, system, from);
     const platforms = from === 'native' ? { ios: ['cocoa'], android: ['java', 'native'] }[system] : ['javascript'];
     if (!platforms.includes(event.platform)) wrong.push(`platform ${event.platform}`);
-    say(`${name}: one event, and no name that is not on the list`, wrong.length === 0, wrong.slice(0, 12).join('\n       '));
+    say(`${name}: one event, and no name that is not on the list`, wrong.length === 0, wrong.slice(0, 200).join('\n       '));
+    // Android's part in C does not know the build number.
+    const known = event.platform === 'native' ? undefined : dist;
     say(
       `${name}: ${event.release}, ${event.dist}, ${event.environment}`,
-      event.release === release && event.dist === dist && event.environment === 'staging',
-      `expected ${release}, ${dist}, staging`,
+      event.release === release && event.dist === known && event.environment === 'staging',
+      `expected ${release}, ${known}, staging`,
     );
     return event;
+  }
+
+  /** Runs a crash and the launch after it. */
+  async function crashAndRelaunch(kind, more = []) {
+    const first = await crash([`crash=${kind}`, 'after=up', ...more]);
+    const sent = first.requests().length;
+    const next = await launch([], { count: sent > 0 ? 0 : 1 });
+    return { ended: first.ended, requests: once(first.requests()), alive: next.alive };
+  }
+
+  async function nativeCrashes(kinds) {
+    for (const kind of kinds) {
+      const { type, text = [], noThread = false, alone = false, cause } = KINDS[system][kind];
+      const name = `native crash, ${kind}`;
+      const { ended, requests, alive } = await crashAndRelaunch(kind);
+      say(`${name}: arrives once, and the app opens again`, ended && requests.length === 1 && alive, `ended ${ended}, ${requests.length} requests, alive ${alive}`);
+      if (requests.length === 0) continue;
+      const event = promise(name, requests[0], 'native');
+      const { values } = event.exception;
+      const thrown = values.find((one) => one.type === type);
+      const caused = !cause || values.some((one) => one.type === cause);
+      say(`${name}: is called ${values.map((one) => one.type)}`, Boolean(thrown) && caused);
+      const frames = thrown?.stacktrace?.frames.length ?? 0;
+      const threads = event.threads?.values ?? [];
+      const crashed = threads.find((thread) => thread.crashed)?.stacktrace?.frames.length ?? 0;
+      const whole = alone ? frames > 0 && threads.length === 0 : noThread ? threads.length > 1 : threads.length > 1 && Math.max(frames, crashed) > 0;
+      say(`${name}: has ${frames} frames, ${crashed} on the crashed thread, and ${threads.length} threads, handled ${thrown?.mechanism?.handled}`, whole && thrown?.mechanism?.handled === false);
+
+      const { header } = parseEnvelope(requests[0].body);
+      const places = placesOf(event, isPrivate);
+      const found = markersIn(JSON.stringify(event));
+      say(`${name}: ${found.length} planted texts, in ${places.join(' and ') || 'no place'}`, places.length === text.length && places.every((place) => text.some((one) => place === one || place.startsWith(`${one}.`) || place.startsWith(`${one}(`))) && (text.length === 0 || found.length > 0) && !isPrivate(JSON.stringify([header, requests[0].headers])), `expected ${text.join(' and ') || 'none'}`);
+      if (python) {
+        const ids = phone.idsIn(JSON.stringify(event));
+        const values = [event.user?.id, event.contexts.device.id, event.contexts.app?.device_app_hash].filter(Boolean);
+        const left = await afterRules(event);
+        const stored = JSON.stringify(left);
+        const still = [...markersIn(stored), ...values.filter((id) => stored.includes(id))];
+        const kept = (left.exception.values.find((one) => one.type === type)?.stacktrace?.frames.length ?? 0) === frames && left.contexts.device.locale === event.contexts.device.locale;
+        say(`${name}: after the rules of the Sentry project no planted text is left, nor ${ids.join(' and ')}; the stack and the device are`, still.length === 0 && ids.includes('the installation id') && kept, `${still}; ${ids}; kept ${kept}`);
+      }
+      if (kind === any) ids(event);
+      if (kind === 'kotlin') {
+        const mapping = event.debug_meta?.images.find((image) => image.type === 'proguard')?.uuid;
+        say(`${name}: names the uploaded mapping file (${mapping})`, Boolean(mapping) && uploaded.others.some((one) => one.kind === 'mapping' && one.name.includes(mapping)), JSON.stringify(uploaded.others.filter((one) => one.kind === 'mapping')));
+      }
+    }
+  }
+
+  /** The symbols that were uploaded are those the event asks for (P11). */
+  function ids(event) {
+    const own = uploaded.others.filter(({ kind }) => kind === 'symbols').map(({ id }) => id.toLowerCase());
+    const ours = event.debug_meta.images.filter(({ code_file: file = '' }) => basename(file) === phone.binary && file.includes(system === 'ios' ? '/Ansari.app/' : '/chat.ansari.app-')).map(({ debug_id: id }) => id.toLowerCase());
+    const missing = ours.filter((id) => !own.includes(id));
+    say(`the native event names ${ours.length} files of the app, and the symbols of all were uploaded`, ours.length > 0 && missing.length === 0, `not uploaded: ${missing}`);
+  }
+
+  /** P2. The control defeats the SDK's own drop, and the copy must arrive with its text. */
+  async function fatalAsNative() {
+    const isNative = (request) => eventOf(request).platform !== 'javascript';
+    const { closed, requests } = await run([], { failures: ['error'], markers: true });
+    say('a fatal JavaScript error: no native copy of it arrives, also not after two more launches', closed && requests.length === 1 && !isNative(requests[0]), `closed ${closed}, ${requests.length} requests, ${requests.filter(isNative).length} native`);
+    const control = await run(['nodrop'], { failures: ['error'], markers: true });
+    const copies = control.requests.filter(isNative);
+    const found = [...new Set(copies.flatMap(({ body }) => markersIn(body.toString('utf8'))))];
+    say(`a fatal JavaScript error: with the SDK's own drop defeated ${copies.length} native copy arrives, and holds ${found.join(', ') || 'nothing private'}`, copies.length === 1 && found.includes('question'), `${control.requests.length} requests`);
+  }
+
+  /**
+   * P6: the options as native code has them, and again with every switch of
+   * phone-client.ts the other way round. Then what arrives, so that it is seen
+   * that this check would notice.
+   */
+  async function switches() {
+    const read = async (words) => {
+      await launch(['options', ...words], { count: 0 });
+      return phone.options();
+    };
+    const off = await read([]);
+    const turned = await read(['on']);
+    if (!off || !turned) return say('the options in native code could be read', false, JSON.stringify([Boolean(off), Boolean(turned)]));
+    const on = Object.fromEntries(Object.entries(turned).filter(([name, value]) => value !== off[name]));
+    if (asked.includes('write-options')) {
+      ALLOWED[system].options = { off: sorted(off), on: sorted(on) };
+      writeFileSync(new URL('../tests/fixtures/sentry-fields.json', import.meta.url), `${JSON.stringify(ALLOWED, null, 2)}\n`);
+    }
+    const expected = ALLOWED[system].options;
+    const differ = (given, list) => [...new Set([...Object.keys(given), ...Object.keys(list)])].filter((name) => given[name] !== list[name]).map((name) => `${name} is ${given[name]}, not ${list[name]}`);
+    say(`the ${Object.keys(off).length} options in native code are those on the list`, Object.keys(off).length > 0 && differ(off, expected.off).length === 0, differ(off, expected.off).join('\n       '));
+    say(`${Object.keys(on).length} of them follow the switches in JavaScript`, Object.keys(on).length > 0 && differ(on, expected.on).length === 0, differ(on, expected.on).join('\n       '));
+
+    // A crash after planted JavaScript added a breadcrumb.
+    const arrives = async (words) => {
+      await phone.fresh();
+      const from = collector.requests.length;
+      // Later than elsewhere: with everything on, JavaScript is slow to start.
+      await crash([`crash=${any}`, 'after=15', ...words], { markers: true });
+      await launch(words, { count: collector.requests.length > from ? 0 : 1 });
+      const parts = partsOf(once(collector.requests.slice(from)));
+      const events = collector.requests.slice(from).flatMap(({ body }) => parseEnvelope(body).items.filter((item) => item.header.type === 'event').map((item) => JSON.parse(item.body)));
+      return { kinds: [...new Set(parts.map(({ type }) => type))].sort(), crumbs: events.flatMap((event) => event.breadcrumbs?.values ?? event.breadcrumbs ?? []).length, seen: JSON.stringify(parts) };
+    };
+    const none = await arrives([]);
+    say(`with the switches as they are there arrive ${none.kinds.join(', ')}, and ${none.crumbs} breadcrumbs`, none.crumbs === 0 && none.kinds.join() === 'event', none.seen);
+    const all = await arrives(['on']);
+    say(`the control, with every switch on: there arrive ${all.kinds.join(', ')}`, all.kinds.includes('session') && all.kinds.some((kind) => !['event', 'session'].includes(kind)), all.seen);
+    // Alone: with all of them on, a crash on iOS arrives without what is on the scope.
+    const one = await arrives(['on=maxBreadcrumbs']);
+    say(`the control, with breadcrumbs on: ${one.crumbs} arrive`, one.crumbs > 0, one.seen);
+  }
+
+  /** What a launch of a build must not do when it is not to report (P8). */
+  async function reportsNothing(name, words, { bundle, url, wait = 0 }) {
+    const from = collector.requests.length;
+    collector.plan = { failures: ['known'] };
+    const { alive } = await phone.launch([...words, ...own], { url });
+    const loaded = await until(async () => Boolean(await phone.bundle()), TIMEOUT_MS + wait);
+    const ran = await phone.bundle();
+    await sleep(NOTHING_MS);
+    say(`${name}: it runs ${JSON.stringify(ran)}`, loaded && (await alive()) && Object.entries(bundle).every(([key, value]) => ran[key] === value), `expected ${JSON.stringify(bundle)}, alive ${await alive()}`);
+    const before = [await phone.log(), await phone.sentryFolders()];
+    await phone.signal();
+    const ended = await until(async () => !(await alive()));
+    const after = await phone.sentryFolders();
+    await phone.launch([...words, ...own], { url });
+    await sleep(NOTHING_MS + wait / 4);
+    await phone.stop();
+    say(`${name}: after a rejection, a native crash and another launch there is no Sentry folder, and nothing arrived`, ended && [...before, after, await phone.sentryFolders()].every((list) => list.length === 0) && collector.requests.length === from, `ended ${ended}; ${JSON.stringify(before)}; ${after}; ${collector.requests.length - from} requests`);
+  }
+
+  /** Offers an update, and launches until the app has it for its next launch. */
+  async function giveUpdate({ folder }) {
+    server.offer = updateOf(folder, system);
+    const { taken } = server;
+    collector.plan = { failures: [] };
+    await phone.launch(own);
+    const sent = await until(() => server.taken > taken);
+    await sleep(4_000);
+    await phone.stop();
+    say(`the update server was asked for the channel ${server.asked.at(-1)}, and gave its update`, sent);
+    return server.offer.manifest.id;
+  }
+
+  /** P8, and P11 for an update: the control is a release build that runs the same update. */
+  async function development() {
+    await phone.installNew({ channel: 'development' });
+    await reportsNothing('a build on the channel development', [], { bundle: { dev: false, channel: 'development', isEmbeddedLaunch: true } });
+    const id = await giveUpdate(updates.on);
+    await reportsNothing('a build on the channel development, with a published update', [], { bundle: { dev: false, channel: 'development', updateId: id } });
+
+    await phone.fresh();
+    const given = await giveUpdate(updates.on);
+    const { requests } = await launch([], { plan: { failures: ['known'] }, stop: false });
+    const ran = await phone.bundle();
+    say(`the control, a release build with the same update on the channel ${ran?.channel}: it runs it, and an error arrives`, ran?.updateId === given && ran.channel === CHANNEL && requests.length === 1, `${JSON.stringify(ran)}, ${requests.length} requests`);
+    if (requests.length === 1) {
+      const event = promise('an error in an update', requests[0], 'javascript');
+      const maps = (event.debug_meta?.images ?? []).map(({ debug_id: one }) => one);
+      say(`an error in an update: asks for the update's uploaded source map (${updates.on.maps}), and names the update`, maps.length > 0 && maps.every((one) => updates.on.maps.includes(one)) && !updates.on.maps.some((one) => uploaded.maps.includes(one)) && event.contexts?.ota_updates?.update_id === given, `${maps}; ${JSON.stringify(event.contexts?.ota_updates)}`);
+    }
+    const from = collector.requests.length;
+    await phone.signal();
+    await sleep(1_000);
+    const folders = await phone.sentryFolders();
+    await launch([], { count: collector.requests.length > from ? 0 : 1 });
+    say(`the control: a native crash in it leaves ${folders.join(' and ')}, and arrives`, folders.length > 0 && partsOf(once(collector.requests.slice(from))).some(({ native }) => native));
+  }
+
+  /** P8 in a real development build: it has the launcher, which opens a development server or a published update. */
+  async function developmentClient() {
+    server.offer = updateOf(updates.on.folder, system);
+    await phone.stop();
+    await phone.installNew({ channel: 'development', dev: true });
+    const url = `http://127.0.0.1:${phone.updatePort}/manifest`;
+    // Its launcher takes the channel away: the app must be silent all the same.
+    await reportsNothing('a development build that runs a published update', [], { url, wait: 40_000, bundle: { dev: false, channel: '', updateId: server.offer.manifest.id } });
+    // The control: the same without what keeps it silent.
+    await phone.fresh();
+    await phone.installNew({ channel: 'development', dev: true });
+    const from = collector.requests.length;
+    collector.plan = { failures: ['known'] };
+    await phone.launch(['nogate', ...own], { url });
+    const arrived = await until(() => collector.requests.length > from, 60_000);
+    const folders = await phone.sentryFolders();
+    await phone.stop();
+    say(`the control, with the gate taken out: it leaves ${folders.join(' and ') || 'nothing'}, and an error arrives`, arrived && folders.length > 0);
+    const metro = await startMetro(phone.metroPort);
+    try {
+      await phone.fresh();
+      await phone.installNew({ channel: 'development', dev: true });
+      await reportsNothing('a development build that runs a development bundle', [], { url: `http://127.0.0.1:${system === 'ios' ? phone.metroPort : METRO_PORT}`, wait: 60_000, bundle: { dev: true } });
+    } finally {
+      await metro.close();
+    }
+  }
+
+  /** P12, written down: the start of Sentry ends the app at every launch, and an update that turns reporting off is offered. */
+  async function failingStart() {
+    for (const [network, delay] of [['a fast network', 0], ['a network that takes 5 seconds for the bundle', 5_000]]) {
+      await phone.fresh();
+      Object.assign(server, { offer: updateOf(updates.off.folder, system), delay });
+      const words = [`crash=${any}`, 'after=start', ...own];
+      let launches = 0;
+      let alive = false;
+      while (!alive && launches < 4) {
+        launches += 1;
+        collector.plan = { failures: [] };
+        const one = await phone.launch(words);
+        alive = !(await until(async () => !(await one.alive()), 12_000));
+        if (launches === 1) say(`a start that ends the app: it does, with ${network}`, !alive);
+      }
+      const ran = await phone.bundle();
+      const log = await phone.log();
+      await phone.stop();
+      const arrived = alive && ran?.updateId === server.offer.manifest.id;
+      console.log(`     ${system}: P12: with ${network} the update that turns reporting off ${arrived ? `runs at launch ${launches}, and the app stays open` : `did not arrive in ${launches} launches`}`);
+      if (arrived) say('with that update Sentry is not started', log.length === 0, `${log}`);
+      server.delay = 0;
+    }
   }
 
   const FAILURES = ['rejection', 'known', 'string', 'boundary', 'error'];
@@ -379,7 +615,27 @@ function checks({ system, phone, collector, uploaded }) {
     say('without a DSN: and nothing of Sentry is on the phone', files.length === 0, files.map(({ path }) => path).join(', '));
   }
 
-  return { upgrade, controlAsInReality, controlOldDsn, cutOff, cannotDelete, beforeTheBundle, firstMoments, javaScript, limits, offline, noDsn };
+  return { upgrade, controlAsInReality, controlOldDsn, cutOff, cannotDelete, beforeTheBundle, firstMoments, javaScript, limits, offline, noDsn, nativeCrashes, fatalAsNative, switches, development, developmentClient, failingStart };
+}
+
+/** The development server, with the app's development bundle made. */
+async function startMetro(port) {
+  const child = spawn('npx', ['expo', 'start', '--dev-client', '--localhost', '--port', String(port)], { cwd: app, env: { ...cleanEnv(), ...BUILD_ENV, ...DSN }, stdio: 'ignore', detached: true });
+  const ended = new Promise((resolve) => child.on('close', resolve));
+  const close = async () => {
+    // With what it started: it is a group of its own.
+    if (child.exitCode === null) process.kill(-child.pid, 'SIGTERM');
+    await ended;
+  };
+  const answers = await until(() => fetch(`http://127.0.0.1:${port}/status`).then((one) => one.ok, () => false), 60_000);
+  if (!answers) {
+    await close();
+    throw new Error('the development server did not start');
+  }
+  // The first bundle takes long; the app would give up on it.
+  const manifest = await (await fetch(`http://127.0.0.1:${port}/`, { headers: { 'expo-platform': system, accept: 'application/expo+json,application/json' } })).json();
+  await (await fetch(manifest.launchAsset.url)).arrayBuffer();
+  return { close };
 }
 
 /** With its keys in order, so that two of them can be compared. */
@@ -393,7 +649,7 @@ const asked = process.argv.slice(2);
 const only = asked.find((word) => word.startsWith('only='))?.slice(5).split(',');
 const [system] = asked;
 if (!(system in NATIVE)) {
-  console.error('usage: node scripts/check-sentry-phone.mjs ios|android [sdk=<path>] [no-dsn] [reuse] [keep] [old=<path>] [only=<part>,…]');
+  console.error('usage: node scripts/check-sentry-phone.mjs ios|android [sdk=<path>] [old=<path>] [python=<path>] [no-dsn] [build] [reuse] [keep] [write-options] [only=<part>,…]');
   process.exit(2);
 }
 // Without the Play Store: only then may adb read the app's private files.
@@ -407,7 +663,8 @@ if (system === 'android' && !image) {
 /** Each emulator takes two. Far from 5554, where the ones that people start are. */
 const EMULATOR_PORT = 5640;
 const nothing = asked.includes('no-dsn');
-const { app, uploaded } = await makeApp(system, asked.includes('reuse') && !nothing, nothing ? NO_DSN : DSN);
+const python = asked.find((word) => word.startsWith('python='))?.slice(7);
+const { app, uploaded, updates } = await makeApp(system, { reuse: asked.includes('reuse') && !nothing, dsn: nothing ? NO_DSN : DSN, withDsn: !nothing, planPort: PLAN_PORT });
 if (asked.includes('build')) {
   console.log(`built for ${system}`);
   process.exit(0);
@@ -416,13 +673,17 @@ if (asked.includes('build')) {
 /** The parts, each on a freshly installed app. Named after their functions. */
 const oldApp = asked.find((word) => word.startsWith('old='))?.slice(4);
 const named = (...parts) => Object.fromEntries(parts.map((part) => [part, (all) => all[part]()]));
+const kinds = Object.keys(KINDS[system]);
 const PARTS = nothing
   ? named('noDsn')
   : {
       ...(oldApp ? named('upgrade', 'controlAsInReality', 'controlOldDsn', 'cutOff', 'cannotDelete') : {}),
-      ...named('javaScript', 'beforeTheBundle', 'firstMoments', 'limits', 'offline'),
+      crashes1: (all) => all.nativeCrashes(kinds.slice(0, 3)),
+      ...(kinds.length > 3 && { crashes2: (all) => all.nativeCrashes(kinds.slice(3)) }),
+      ...named('javaScript', 'fatalAsNative', 'switches', 'development', 'developmentClient', 'failingStart', 'beforeTheBundle', 'firstMoments', 'limits', 'offline'),
     };
 if (!oldApp && !nothing) console.log('     NOT CHECKED: the upgrade over the released app (P9). Give it with old=<path>.');
+if (!python && !nothing) console.log('     NOT CHECKED: that the rules of the Sentry project delete what is private (P4). Give it with python=<path>.');
 const unknown = (only ?? []).filter((part) => !(part in PARTS));
 if (unknown.length > 0) {
   console.error(`only= takes ${Object.keys(PARTS).join(', ')}; not ${unknown.join(', ')}`);
@@ -439,20 +700,23 @@ const PHONES = { ios: 2, android: 1 }[system];
 
 async function worker(index) {
   const [port, planPort] = [PORT + index * 10, PLAN_PORT + index * 10];
+  const [updatePort, metroPort] = [UPDATE_PORT + index * 10, METRO_PORT + index * 10];
   const collector = await startCollector({ port, planPort });
+  const server = await startUpdateServer(updatePort);
   try {
-    const ports = [[PORT, port], [PLAN_PORT, planPort]];
+    const ports = [[PORT, port], [PLAN_PORT, planPort], [UPDATE_PORT, updatePort], [METRO_PORT, metroPort]];
     const phone =
       system === 'ios'
-        ? await makeSimulator({ app: join(built(app, 'ios'), 'Ansari.app'), ports, version: VERSION, oldApp, must })
-        : await makeEmulator({ apk: APK, sdk, image, port: EMULATOR_PORT + index * 2, ports, version: VERSION, oldApp, must });
+        ? await makeSimulator({ app: join(built(app, 'ios'), 'Ansari.app'), devApp: join(built(app, 'ios', 'Debug'), 'Ansari.app'), ports, version: VERSION, oldApp, must })
+        : await makeEmulator({ apks: APKS, sdk, image, port: EMULATOR_PORT + index * 2, ports, version: VERSION, oldApp, must });
     try {
       // The emulator leads the built-in ports to this phone's; a Simulator shares this Mac's.
-      Object.assign(phone, system === 'ios' ? { port, planPort } : { port: PORT, planPort: PLAN_PORT });
-      const all = checks({ system, phone, collector, uploaded });
+      Object.assign(phone, { metroPort }, system === 'ios' ? { port, planPort, updatePort } : { port: PORT, planPort: PLAN_PORT, updatePort: UPDATE_PORT });
+      const all = checks({ system, phone, collector, server });
       for (let part = waiting.shift(); part; part = waiting.shift()) {
         collector.requests.length = 0;
         collector.offline = false;
+        Object.assign(server, { offer: null, delay: 0 });
         await phone.fresh();
         try {
           await PARTS[part](all);
@@ -466,6 +730,7 @@ async function worker(index) {
     }
   } finally {
     await collector.close();
+    await server.close();
   }
 }
 

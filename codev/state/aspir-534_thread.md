@@ -201,3 +201,26 @@ The rules that delete the message of a native crash live in Sentry's settings. T
 - Two things no selector can delete: the type and category of a breadcrumb, and the unfilled template of a message (`logentry.message`). Neither is in any captured report. Breadcrumbs are off.
 - A list of fields that the scrubbers must leave alone weakens only the default scrubbers, not our rules. The script still wants it empty.
 - 22 rules of the script were broken one at a time, and the tests caught 21. The other one hides the text of an unforeseen error, and no way to cause one was found. Nine mistakes planted in the list were each found by `apply.py --check`.
+
+## Step 5: proof on both systems
+
+`check-sentry-phone.mjs` reads the bytes of release builds at a collector on this machine. Every kind of native crash of the specification arrives once, in one event, on a Simulator (six kinds) and an emulator (two).
+
+- Planted text was found in two places only, the message and the extra data of an `NSException`, its names included. After the rules of `rules.json`, run with Sentry's own library, none was left, nor the installation id. Stack and device stay.
+- **No native copy of a fatal JavaScript error arrived.** With the SDK's own drop defeated one did, on both systems, with the whole planted text. So that drop is what holds it back, and this check belongs to every upgrade.
+- The names that may arrive are in `tests/fixtures/sentry-fields.json`, with a stricter list for JavaScript, and with every number and switch that the native SDK has while it runs (73 on iOS, 111 on Android). The control turns ours round and sees them change.
+- The ids in the reports are those of the uploaded files, for an update too.
+
+What was wrong and is changed:
+
+- **A development build that runs a published update would have reported.** Its launcher takes the build's channel away, so asking for the channel `development` was not enough. No channel means off now, unless the update module itself could not start. A build made by hand without a channel reports nothing. The plan's test, a release build with that channel, would have passed all the same: only a real development build showed it. With the gate taken out, the check sees the report.
+- **Metrics were on in Android's native half.** The option in JavaScript does not reach it. A manifest entry turns them off. Nothing had been sent.
+
+For information (P12): when Sentry's start ends the app at every launch, an update that turns reporting off ran at the second launch when the bundle came at once. When the bundle took five seconds it never arrived. **So such a fault may need a new build**, and `preview` on real phones comes before `production`.
+
+Surprises:
+
+- An update made from unchanged code has the same debug id as the build, so comparing ids proved nothing until the update differed.
+- With the SDK's memory introspection on, a crash on iOS carried planted text from the memory near it. The switch is off.
+- On Android 17 the launcher of a development build waits for the permission to use the local network.
+- 17 rules were broken one at a time, and the tests caught 14. Two have tests now, and one was a condition that was not needed.

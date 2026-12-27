@@ -9,6 +9,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,6 +125,16 @@ export function build(app, system, env, { configuration = 'Release', rerun = [],
     cwd: join(app, 'android'),
     env: all,
   });
+}
+
+/** Exports an update for these systems to `dist`, as the job that publishes one does. */
+export const exportUpdate = (app, dist, systems, env) =>
+  must('npx', ['expo', 'export', ...systems.flatMap((system) => ['--platform', system]), '--source-maps', 'external', '--output-dir', dist], { cwd: app, env: { ...BUILD_ENV, ...env } });
+
+/** Runs the tool with which that job uploads its source maps. */
+export function uploadUpdate(app, dist, env) {
+  const sdk = dirname(createRequire(join(app, 'package.json')).resolve('@sentry/react-native/package.json'));
+  return run(process.execPath, [join(sdk, 'scripts', 'expo-upload-sourcemaps.js'), dist], { cwd: app, env });
 }
 
 /** The debug ids of an uploaded source map bundle, which is a zip archive. */

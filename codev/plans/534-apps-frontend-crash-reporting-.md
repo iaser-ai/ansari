@@ -86,7 +86,7 @@ Changed or new:
 - `apps/frontend/lib/sentry/phone-client.ts`: one function that calls it and then `Sentry.init`, in that order and without waiting in between. When it returns `false`, `init` is not called at all on that launch and no listener is registered, so a fatal error closes the app at once, as without a DSN. `autoInitializeNativeSdk: true`, and every switch named, those that are off by default as well; the iOS ones that the SDK's types lack go in a small type of their own
 - **An error before the native part is ready.** The SDK drops such an event without a word (`sendEnvelope` returns while the native part is not up). So `capture` itself waits for the SDK's `onReady`, not only the transport: the system's and the app's details are asked from the native part before that. If `onReady` says that the native part was not started, what waited is let go and `flush` returns at once
 - `apps/frontend/lib/sentry/phone-reporter.ts`: that behaviour, and its comment on native code
-- `apps/frontend/lib/sentry/config.ts`: the constant that turns reporting off, and no reporting on the update channel `development`; `start.ts` gives it the channel from `expo-updates`
+- `apps/frontend/lib/sentry/config.ts`: the constant that turns reporting off, and no reporting on the update channel `development` or, since step 5, without a channel; `start.ts` gives it what `expo-updates` says
 - `apps/frontend/plugins/with-crash-reporting.js`: writes the seven manifest entries and `auto-init` = `false`, each exactly once or the prebuild fails, and keeps the upload steps
 - `apps/frontend/plugins/crash-reporting/config.js`: still checks the DSN and the environment, and fails the build on a wrong one. It no longer gives the plugin their values, only that there is a DSN, which is what keeps the DSN's value out of the fingerprint
 - `apps/frontend/package.json`, `pnpm-lock.yaml`: `@sentry/react-native` pinned to 8.28.1, `expo-file-system` as a direct dependency in Expo's version
@@ -213,7 +213,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 
 #### Files to Create / Modify
 
-- `apps/frontend/scripts/check-sentry-phone.mjs`, `scripts/sentry-phone/*`: every kind, planted text, the switches, the development builds, the update that turns reporting off; `update-server.mjs` (new), a local stand-in for the update server
+- `apps/frontend/scripts/check-sentry-phone.mjs`, `scripts/sentry-phone/*`: every kind, planted text, the switches, the development builds, the update that turns reporting off; `update-server.mjs` (new), a local stand-in for the update server; `make-app.mjs` (new), the builds
 - `apps/frontend/tests/fixtures/sentry-headers.json` becomes `sentry-fields.json`: the names of all fields and header fields that may arrive, for each system, with the SDK's version. **JavaScript events have a list of their own, as strict as now**: no value on an exception, no full path, and the ten device fields by name. `tests/sentry-headers.test.ts` becomes `sentry-fields.test.ts` and fails in CI on another version
 
 #### Acceptance Criteria
@@ -225,7 +225,7 @@ What leaves a phone is known, field by field, from the bytes of release builds.
 - [ ] P4: the planted text is found only in fields that `rules.json` names. After the rules are run on the same bytes with `apply.py`, it is found nowhere, names of extra data included. A new place fails the check
 - [ ] P5: a field name that is not in the fixture fails the check, in the event or the header
 - [ ] P6: no breadcrumb, attachment, recording, session, client report, log. **The phone's own name never arrives**, in a native crash or a JavaScript report; the test phones are given a planted one. **By evidence for each switch, never by the option object alone**: either something that arrives with it on and not with it off, or its value read in native code
-- [ ] P8: without a DSN nothing starts. A development build with a DSN starts nothing, also when it runs a published update from the stand-in server. A build made here has no channel of its own, so the test build is given `development`, as EAS would, and the check reads it back. A native crash in it leaves no Sentry folder; a release build with the same values is the control
+- [ ] P8: without a DSN nothing starts. A development build with a DSN starts nothing, also when it runs a published update from the stand-in server. A build made here has no channel of its own, so the test build is given `development`, as EAS would, and the check reads it back. **Added in step 5: a real development build too**, with its launcher, on a development bundle and on a published update, since the launcher takes the channel away. A native crash in it leaves no Sentry folder; a release build with the same values is the control
 - [ ] P12, for information: an app that fails at each launch, planted in Sentry's start; whether an update that turns reporting off still arrives, written down
 
 #### Test Plan

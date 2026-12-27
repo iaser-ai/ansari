@@ -14,12 +14,11 @@
  * @sentry/react-native or Expo.
  */
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { startSentryServer } from '../tests/fixtures/sentry-server.mjs';
-import { build, built, generate, idsInBundle, must, phoneCopy, run } from './phone-copy.mjs';
+import { build, built, exportUpdate, generate, idsInBundle, must, phoneCopy, run, uploadUpdate } from './phone-copy.mjs';
 
 const TOKEN = 'made-up-upload-token-534';
 const UNSET = Symbol('no token');
@@ -243,9 +242,8 @@ async function checkAndroid() {
 async function checkUpdate() {
   const app = await phoneCopy('update');
   const dist = join(app, 'dist');
-  await must('npx', ['expo', 'export', '--platform', 'ios', '--platform', 'android', '--source-maps', 'external', '--output-dir', dist], { cwd: app, env: { CI: '1', EXPO_NO_TELEMETRY: '1', ...DSN } });
-  const sdk = dirname(createRequire(join(app, 'package.json')).resolve('@sentry/react-native/package.json'));
-  const upload = (env) => run(process.execPath, [join(sdk, 'scripts', 'expo-upload-sourcemaps.js'), dist], { cwd: app, env: { ...DSN, ...env } });
+  await exportUpdate(app, dist, ['ios', 'android'], DSN);
+  const upload = (env) => uploadUpdate(app, dist, { ...DSN, ...env });
   await against(true, {}, async (env, { files }) => {
     const result = await upload(env);
     check("update: the upload succeeds when Sentry takes it", result.status === 0, tail(result));

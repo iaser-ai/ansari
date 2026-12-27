@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import appJson from '@/app.json';
+import easJson from '@/eas.json';
 import { ENVIRONMENTS, phoneConfig, reportingConfig, resolveConfig, webRelease } from './config';
 
 const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.us.sentry.io/42';
@@ -70,13 +71,22 @@ describe('reportingConfig', () => {
 
 describe('phoneConfig', () => {
   const LEGACY = 'https://abc@o1.ingest.us.sentry.io/7';
+  interface Profile { channel?: string; developmentClient?: boolean; extends?: string }
+  const PROFILES: Record<string, Profile> = easJson.build;
+  /** With what it takes from the profile it extends. */
+  const profile = (name: string): Profile => {
+    const own = PROFILES[name];
+    return own.extends ? { ...profile(own.extends), ...own } : own;
+  };
+  /** What `expo-updates` says of a build. */
+  const build = (channel: string | null, isEnabled = true) => () => ({ channel, isEnabled });
 
   it('reads the DSN by the name of its own, and has no release', () => {
     vi.stubGlobal('__DEV__', false);
     vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', LEGACY);
     vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN_NATIVE', ` ${DSN}\n`);
     vi.stubEnv('EXPO_PUBLIC_ENVIRONMENT', 'staging');
-    expect(phoneConfig(() => 'preview')).toEqual({ dsn: DSN, environment: 'staging' });
+    expect(phoneConfig(build('preview'))).toEqual({ dsn: DSN, environment: 'staging' });
     expect(reportingConfig()?.dsn).toBe(LEGACY);
   });
 
@@ -89,10 +99,10 @@ describe('phoneConfig', () => {
     vi.stubGlobal('__DEV__', dev);
     const env = { EXPO_PUBLIC_SENTRY_DSN: LEGACY, EXPO_PUBLIC_SENTRY_DSN_NATIVE: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging', ...change };
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-    const channel = vi.fn(() => 'preview');
-    expect(phoneConfig(channel)).toBeNull();
+    const updates = vi.fn(build('preview'));
+    expect(phoneConfig(updates)).toBeNull();
     // The update module is not loaded for nothing.
-    expect(channel).not.toHaveBeenCalled();
+    expect(updates).not.toHaveBeenCalled();
   });
 
   describe('with a good configuration in a release bundle', () => {
@@ -102,16 +112,33 @@ describe('phoneConfig', () => {
       vi.stubEnv('EXPO_PUBLIC_ENVIRONMENT', 'staging');
     });
 
-    it('is off on the channel of development builds, which can run a published update', () => {
-      expect(phoneConfig(() => 'development')).toBeNull();
+    it.each([
+      ['on the channel of development builds', 'development'],
+      ['without a channel: so it is in a development build that runs a published update', ''],
+      ['without a channel, as documented', null],
+    ])('is off %s', (_label, channel) => {
+      expect(phoneConfig(build(channel))).toBeNull();
     });
 
-    it.each(['preview', 'production', '', null])('is on on the channel %j', (channel) => {
-      expect(phoneConfig(() => channel)).toEqual({ dsn: DSN, environment: 'staging' });
+    // A profile without a channel would make builds that report nothing.
+    it.each(Object.keys(PROFILES))('is as it should be in a build of the EAS profile %s', (name) => {
+      const { channel, developmentClient } = profile(name);
+      expect(channel).toBeTruthy();
+      expect(phoneConfig(build(channel ?? ''))).toEqual(developmentClient ? null : { dsn: DSN, environment: 'staging' });
+    });
+
+    it('those profiles are the ones for testers and the stores, and one for development', () => {
+      const reporting = Object.keys(PROFILES).filter((name) => phoneConfig(build(profile(name).channel ?? '')));
+      expect(reporting).toEqual(['preview', 'preview-simulator', 'production-internal', 'production']);
+    });
+
+    it('is on where the update module could not start, which then has no channel', () => {
+      expect(phoneConfig(build('', false))).toEqual({ dsn: DSN, environment: 'staging' });
+      expect(phoneConfig(build('development', false))).toBeNull();
     });
 
     it('is off with the switch in the code', () => {
-      expect(phoneConfig(() => 'production', false)).toBeNull();
+      expect(phoneConfig(build('production'), false)).toBeNull();
     });
   });
 });

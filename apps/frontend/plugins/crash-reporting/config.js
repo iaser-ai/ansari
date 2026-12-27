@@ -22,6 +22,8 @@ const ANDROID_OFF = [
   'enable-root-check',
   'anr.enable',
   'memory-limiter.enable',
+  // On by default, and enableMetrics in JavaScript does not reach it.
+  'metrics.enabled',
   'breadcrumbs.user-interaction',
   'traces.frames-tracking',
 ].map((name) => `io.sentry.${name}`);

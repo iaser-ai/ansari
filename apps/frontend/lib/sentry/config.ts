@@ -66,16 +66,21 @@ export function reportingConfig(): ReportingConfig | null {
  * the legacy app is built from the same EAS environments, reads
  * EXPO_PUBLIC_SENTRY_DSN there, and reports to another project.
  *
- * `readChannel` gives the update channel of the build, and is called only with a
- * good configuration. A development build can run a published update, which is no
- * development bundle, so its channel is asked too.
+ * `readUpdates` gives what `expo-updates` says of the build, and is called only
+ * with a good configuration. A development build can run a published update, which
+ * is no development bundle. Its launcher then takes the build's channel away, so
+ * no channel means off as well: a build that is to report needs one, as every
+ * build from EAS has. Where `expo-updates` could not start (a full disk) there is
+ * none either, and the build runs its own bundle: that one reports.
  */
-export function phoneConfig(readChannel: () => string | null, on = PHONES_REPORT): PhoneConfig | null {
+export function phoneConfig(readUpdates: () => { channel: string | null; isEnabled: boolean }, on = PHONES_REPORT): PhoneConfig | null {
   if (!on) return null;
   const config = resolvePhoneConfig({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
     dev: __DEV__,
   });
-  return config && readChannel() !== 'development' ? config : null;
+  if (!config) return null;
+  const { channel, isEnabled } = readUpdates();
+  return channel === 'development' || (isEnabled && !channel) ? null : config;
 }

@@ -10,6 +10,6 @@ import { startPhoneReporting } from './phone-reporter';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 startPhoneReporting(
-  () => phoneConfig(() => (require('expo-updates') as typeof import('expo-updates')).channel),
+  () => phoneConfig(() => require('expo-updates') as typeof import('expo-updates')),
   () => require('./phone-client') as typeof import('./phone-client'),
 );

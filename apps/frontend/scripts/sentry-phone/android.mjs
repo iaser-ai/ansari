@@ -14,6 +14,8 @@ const ID = 'chat.ansari.app';
 const HOME = `/data/data/${ID}`;
 const SENTRY = `${HOME}/cache/sentry`;
 const FILES = `${HOME}/files`;
+/** The phone's own name, planted. */
+const DEVICE = 'planted-phone-name-534';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -21,10 +23,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * `sdk` is an Android SDK that holds `image`, one without the Play Store: the
  * check reads the app's private files, which needs root. `port` is the
  * emulator's own; `ports` the pairs of a port on the phone and the one on this
- * Mac that it leads to; `must` runs a program that has to work. `apk` is the
- * app, `oldApp` the released one.
+ * Mac that it leads to; `must` runs a program that has to work. `apks` are the
+ * app, `release`, the same on the channel `development`, and its `dev` build;
+ * `oldApp` the released one.
  */
-export async function makeEmulator({ apk, sdk, image, port, ports, version, oldApp, must }) {
+export async function makeEmulator({ apks, sdk, image, port, ports, version, oldApp, must }) {
   const serial = `emulator-${port}`;
   const name = `ansari-534-${port}`;
   const adb = (...args) => must(join(sdk, 'platform-tools', 'adb'), ['-s', serial, ...args]);
@@ -57,7 +60,6 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
     rmSync(avds, { recursive: true, force: true });
   };
 
-  let device;
   try {
     let up = false;
     for (const end = Date.now() + 180_000; !up && Date.now() < end; await sleep(1000)) {
@@ -69,8 +71,8 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
     for (const [phonePort, macPort] of ports) await adb('reverse', `tcp:${phonePort}`, `tcp:${macPort}`);
     // No dialog over the app after a crash.
     await shell('settings put global hide_error_dialogs 1');
-    await adb('install', apk);
-    device = (await shell('getprop ro.product.model')).trim();
+    for (const place of ['global device_name', 'secure bluetooth_name']) await shell(`settings put ${place} ${DEVICE}`);
+    await adb('install', apks.release);
     // The first start after the phone's own is slow. Not a check: no words are set.
     await shell(`am start -W -n ${ID}/.MainActivity`);
     await sleep(3_000);
@@ -94,16 +96,18 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
     release: `${ID}@${version}+${dist}`,
     /** A signal from outside, to the running app. */
     signal: async (name = 'SIGSEGV') => shell(`kill -${name.slice(3)} ${await pid()}`),
-    async launch(words) {
+    /** With `url`, a development build opens that instead of its list of servers. */
+    async launch(words, { url } = {}) {
       // As a person would: right after a crash the system still clears the old
       // process away, and takes the new one with it.
       await sleep(1_500);
       // As the app's own files: made by root they could not be read.
-      await shell(`mkdir -p ${FILES}; rm -f ${FILES}/planted-log; echo '${words.join(' ')}' > ${FILES}/planted-words; chown $(stat -c %U:%G ${HOME}) ${FILES} ${FILES}/planted-words; restorecon -R ${FILES}`);
+      await shell(`mkdir -p ${FILES}; rm -f ${FILES}/planted-log ${FILES}/planted-bundle ${FILES}/planted-options; echo '${words.join(' ')}' > ${FILES}/planted-words; chown $(stat -c %U:%G ${HOME}) ${FILES} ${FILES}/planted-words; restorecon -R ${FILES}`);
       // The system can have opened the app again by itself after a crash.
       await shell(`am force-stop ${ID}`);
       const before = await lastStarted();
-      await shell(`am start -n ${ID}/.MainActivity`);
+      const link = url ? ` -a android.intent.action.VIEW -d 'exp+ansari-chat://expo-development-client/?url=${encodeURIComponent(url)}'` : '';
+      await shell(`am start -n ${ID}/.MainActivity${link}`);
       // From the system's log: the process can be slow to start, or be gone
       // again before it is seen.
       let own = before;
@@ -119,13 +123,19 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
       installation = undefined;
     },
     /** The new app over what is there. */
-    async installNew() {
-      await adb('install', '-r', '-d', apk);
+    async installNew({ channel, dev = false } = {}) {
+      if (channel && !dev && channel !== 'development') throw new Error(`no app was built for ${channel}`);
+      await adb('install', '-r', '-d', dev ? apks.dev : channel ? apks.development : apks.release);
+      // Its launcher asks the person for it, and waits.
+      if (dev) await shell(`pm grant ${ID} android.permission.ACCESS_LOCAL_NETWORK`);
       // Android ends a process of a package that it still takes for changed.
       await sleep(3_000);
     },
     /** What the planted JavaScript wrote down in the last launch. */
     log: async () => ((await read(`${FILES}/planted-log`)) ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
+    /** Which bundle ran, as its JavaScript wrote it down; and the SDK's options, as native code did. */
+    bundle: async () => JSON.parse((await read(`${FILES}/planted-bundle`)) ?? 'null'),
+    options: async () => JSON.parse((await read(`${FILES}/planted-options`)) ?? 'null'),
     oldDsn: `http://fedcba9876543210fedcba9876543210@127.0.0.1:${ports[0][0]}/41`,
     /** Installs the released app afresh, lets it run offline, and crashes it. */
     async leaveOldApp() {
@@ -145,11 +155,16 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
       installation = (await read(`${HOME}/files/INSTALLATION`)) ?? installation;
       await shell(`am force-stop ${ID}`);
     },
+    /** The phone's name, which nothing may hold. */
+    name: DEVICE,
+    /** What is private in a report from JavaScript beside the markers and the name. */
     privateIn(text) {
       const plain = text.replaceAll('\\/', '/');
-      const things = { 'the model': device, 'the user of this Mac': `/${userInfo().username}/`, "the app's folder": '/data/app/', 'the private folder': `/data/user/0/${ID}`, 'the installation id': installation };
-      return Object.entries(things).filter(([, value]) => value && plain.includes(value)).map(([one]) => one);
+      const things = { 'the user of this Mac': `/${userInfo().username}/`, "the app's folder": '/data/app/', 'the private folder': `/data/user/0/${ID}` };
+      return [...Object.entries(things).filter(([, value]) => plain.includes(value)).map(([one]) => one), ...phone.idsIn(text)];
     },
+    /** What names this installation, and is in a native crash until a rule deletes it. */
+    idsIn: (text) => (installation && text.includes(installation) ? ['the installation id'] : []),
     /** Everything the SDK keeps on the phone; `raw` is what waits for the next launch, `file` names the file itself. */
     sentryFiles: async () =>
       (await list(SENTRY)).map(([, , , file, path]) => ({ file, path: path.replace(`${HOME}/`, ''), raw: /\/outbox\/|\.envelope$|\.dmp$/.test(path) })),
