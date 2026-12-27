@@ -28,3 +28,10 @@ The footer on Android at 320 dp: English on one line, the four Latin languages o
 
 Left alone, and told to the architect: at the largest text size the greeting on the home screen is
 covered by the suggestions, and the emblem reaches the status bar.
+
+## The pull request
+
+#594. Reviews: Gemini and Claude approved, Codex commented with no blocker. Its two points are taken:
+the unit test also refuses a limit below 1, which React Native reads as no limit, and the end-to-end
+check counts the disclaimer's own box among those that can cut it (shown to catch it).
+The greeting at the largest text size goes to the work on the largest text size.

@@ -23,6 +23,8 @@ describe('the home disclaimer at large text sizes (#591)', () => {
   });
 
   it('at no more than the size that was seen to fit', () => {
+    // Below 1, React Native takes the value for no limit at all.
+    expect(DISCLAIMER_MAX_SCALE).toBeGreaterThanOrEqual(1);
     expect(DISCLAIMER_MAX_SCALE).toBeLessThanOrEqual(1.5);
   });
 

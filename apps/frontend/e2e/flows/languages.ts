@@ -21,7 +21,7 @@ async function openIn(app: App, language: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** What of a text's lines cannot be read: past the window, cut by a box around it, or over the question box. */
+/** What of a text's lines cannot be read: past the window, cut by its own box or one around it, or over the question box. */
 const hiddenLines = (disclaimer: Locator) =>
   disclaimer.evaluate((text) => {
     const range = document.createRange();
@@ -29,7 +29,7 @@ const hiddenLines = (disclaimer: Locator) =>
     const lines = [...range.getClientRects()];
     if (!lines.length) return ['no text'];
     const boxes = [new DOMRect(0, 0, window.innerWidth, window.innerHeight)];
-    for (let box = text.parentElement; box; box = box.parentElement) {
+    for (let box: Element | null = text; box; box = box.parentElement) {
       if (getComputedStyle(box).overflow !== 'visible') boxes.push(box.getBoundingClientRect());
     }
     const field = document.querySelector('[data-testid="chat-input"]')!.getBoundingClientRect();
