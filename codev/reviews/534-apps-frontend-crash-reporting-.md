@@ -29,11 +29,11 @@ Without `EXPO_PUBLIC_SENTRY_DSN_NATIVE` nothing is started, sent or uploaded, so
 
 1. **The privacy of native crashes depends on settings in a website.** The comparison script and the audit log are the guard. On Android the project's IP setting is the only thing that keeps the address from being stored.
 2. **If Sentry's own start ends the app, that repeats at every launch.** An update that turns reporting off arrived at the second launch when its bundle came at once, and not in four launches when that took five seconds. Then only a new store build helps, so `preview` runs on real phones before `production`.
-3. **On a launch where the old app's files cannot be deleted, nothing is reported**, JavaScript errors included. The next launch tries again.
+3. **On a launch where the old app's files cannot be deleted, nothing is reported**, JavaScript errors included. The next launch tries again. A phone where it fails every time never reports, and nothing says so. This is on purpose: with the old files there, a private crash of the old app could be sent.
 4. A crash before JavaScript has started Sentry is not reported.
 5. A C++ exception on iOS arrives without the thread that threw. A crash in C or C++ on Android has the crashed thread only, and no app context.
 6. Android can send one report twice under the same id. Sentry lists it once, and its counter can say 2.
-7. A build without an update channel, as one made by hand has none, reports nothing.
+7. A build with updates and without an update channel, as one made by hand has none, reports nothing.
 8. A message cut exactly at the end of a line, whose next line has the form of a frame, cannot be told from a frame. What could leave is a word with the form of a function's name.
 
 ## The owner's steps

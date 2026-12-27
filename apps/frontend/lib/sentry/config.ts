@@ -70,8 +70,9 @@ export function reportingConfig(): ReportingConfig | null {
  * with a good configuration. A development build can run a published update, which
  * is no development bundle. Its launcher then takes the build's channel away, so
  * no channel means off as well: a build that is to report needs one, as every
- * build from EAS has. Where `expo-updates` could not start (a full disk) there is
- * none either, and the build runs its own bundle: that one reports.
+ * build from EAS has. Where `expo-updates` is turned off by configuration or could
+ * not start (a full disk) there is none either, and the build runs its own
+ * bundle: that one reports.
  */
 export function phoneConfig(readUpdates: () => { channel: string | null; isEnabled: boolean }, on = PHONES_REPORT): PhoneConfig | null {
   if (!on) return null;

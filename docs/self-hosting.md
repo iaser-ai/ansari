@@ -237,6 +237,7 @@ variables of the Sentry SDK that turn an upload off or change it are refused on 
 **A build needs an update channel to report.** Every build from EAS has one (`eas.json`). A release build
 made by hand without a channel reports nothing, and neither does one on the channel `development`. This
 keeps development builds silent: when one opens an update, its launcher takes the build's channel away.
+A build with updates turned off altogether (`updates.enabled` false) needs no channel and does report.
 
 **Set the deletion rules in your own Sentry project before you give anyone a build.** A native crash is
 sent as Sentry's SDK makes it. No code of this project sees it, and its message can quote what a person

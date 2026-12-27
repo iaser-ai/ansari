@@ -901,7 +901,8 @@ Cause a JavaScript error once more in the updated app: its stack trace must stil
 **The new app installs over the legacy one** and finds what it left. Before Sentry starts, JavaScript deletes
 the legacy app's Sentry folders, once. Checked with the real 3.5.0 app and a local collector: nothing of it
 arrived. The release filter is the second lock. **On a launch where the deletion fails, nothing is reported at
-all**, JavaScript errors included, and the next launch tries again.
+all**, JavaScript errors included, and the next launch tries again. A phone where it fails every time
+never reports, and nothing tells us so.
 
 **The upload token** is an organization token that can only upload. One token serves both EAS environments.
 A release build with the DSN uploads its source maps, symbols and Android's mapping file, and **fails**
