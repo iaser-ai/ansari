@@ -3,6 +3,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type ViewProps,
@@ -125,6 +126,15 @@ const NEW_QUESTION_GLYPH = 16;
 const COMPACT_FIELD_HEIGHT = 32;
 
 /**
+ * The text size from which the drawer's lower column scrolls as one (#589).
+ * The foot is pinned under the list and grows with the text, so past this it
+ * takes the height the past questions need: at the largest size, all of it.
+ * It sits between the largest ordinary size and the first accessibility one.
+ * The web's scale is always 1.
+ */
+const ONE_SCROLL_FROM = 1.4;
+
+/**
  * A layer that is still in the tree only because it has not finished
  * fading. Invisible must also mean unreadable and untabbable —
  * otherwise the collapsed strip still holds a search box that a
@@ -149,6 +159,13 @@ const DRAWER_PHASE = {
   wideLive: true,
   narrowLit: false,
   narrowLive: false,
+} as const;
+
+/** The one scroll behaves as the list it takes over from (see the `FlatList` below). */
+const ONE_SCROLL = {
+  showsVerticalScrollIndicator: false,
+  keyboardDismissMode: 'on-drag',
+  keyboardShouldPersistTaps: 'handled',
 } as const;
 
 /**
@@ -358,6 +375,9 @@ export function Sidebar({
   // about what is on screen right now.
   const railPhase = useSidebarPhase();
   const phase = drawer ? DRAWER_PHASE : railPhase;
+  const { fontScale } = useWindowDimensions();
+  const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
+  const WideColumn = oneScroll ? Animated.ScrollView : Animated.View;
 
   // Everything the reader watches is drawn from the one progress: the
   // rail's own width, the mark's single turn, and the two cross-fades.
@@ -689,9 +709,10 @@ export function Sidebar({
           />
           <Animated.Text
             {...askRoom}
-            numberOfLines={1}
+            numberOfLines={drawer ? undefined : 1}
             style={[
               styles.newQuestionText,
+              drawer && styles.newQuestionTextWraps,
               askRoom.style,
               wideFade,
               { color: colors.foreground },
@@ -762,8 +783,9 @@ export function Sidebar({
           it. Re-measuring this column frame by frame is what would make
           the list re-wrap and the callout squash mid-move. */}
         {phase.wideLit && (
-          <Animated.View
+          <WideColumn
             style={[styles.wideColumn, wideUntouchable, wideFade]}
+            {...(oneScroll ? ONE_SCROLL : null)}
             {...wideDormant}
           >
             <Text
@@ -795,7 +817,8 @@ export function Sidebar({
               <FlatList
                 data={conversations}
                 keyExtractor={(conversation: Conversation) => conversation.id}
-                style={styles.list}
+                style={[styles.list, oneScroll && styles.listWhole]}
+                scrollEnabled={!oneScroll}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
@@ -908,7 +931,7 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            titleAgainst
+                            titleAgainst || oneScroll
                               ? styles.rowTitleClear
                               : [
                                   TITLE_FADE[direction],
@@ -917,7 +940,7 @@ export function Sidebar({
                           ]}
                         >
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={oneScroll ? 3 : 1}
                             {...titlePin.props}
                             style={[
                               styles.rowText,
@@ -1199,7 +1222,7 @@ export function Sidebar({
                 </Text>
               </View>
             </View>
-          </Animated.View>
+          </WideColumn>
         )}
 
         {/* Last, so it paints over the column it shares a corner with,
@@ -1283,7 +1306,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: ICON_COLUMN,
+    // A least height, not a fixed one: the label grows with the text (#589).
+    minHeight: ICON_COLUMN,
+    paddingVertical: 8,
     // Puts the plus on the icon column's centre line, where the search
     // button below it also sits. There is no border to measure the
     // padding box in from any more, so the inset is the plain half of
@@ -1316,11 +1341,15 @@ const styles = StyleSheet.create({
     // label that shrinks would re-wrap on its way out.
     flexShrink: 0,
   },
+  // The drawer never narrows, and a large label is wider than its row.
+  newQuestionTextWraps: {
+    flexShrink: 1,
+  },
   // One slot, one height, both states drawn inside it — so the column
   // below does not step up or down as the two cross-fade.
   searchSlot: {
     alignSelf: 'stretch',
-    height: ICON_COLUMN,
+    minHeight: ICON_COLUMN,
     marginTop: 10,
   },
   searchNarrow: {
@@ -1328,10 +1357,9 @@ const styles = StyleSheet.create({
     start: 0,
     top: 0,
   },
+  // In the flow, so a field grown with the text takes its slot with it.
   searchWide: {
-    position: 'absolute',
-    start: 0,
-    top: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginVertical: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
   },
   // The field carries its own top margin for the rail's old stacking;
@@ -1353,6 +1381,10 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  // Inside the one scroll: its own full height.
+  listWhole: {
+    flex: 0,
   },
   listContent: {
     paddingBottom: 8,
@@ -1376,6 +1408,7 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 34,
     justifyContent: 'center',
+    paddingVertical: 6,
     // Even padding: no gutter is held back for the hover control, so a
     // title measures and truncates against the whole row and keeps that
     // measure whether or not the button is showing.

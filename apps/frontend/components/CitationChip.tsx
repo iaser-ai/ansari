@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, View, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
 import { Text } from '@/components/Text';
 import { tapHaptic } from '@/lib/haptics';
 import { useColors } from '@/hooks/useColors';
@@ -42,6 +42,9 @@ export function toSuperscript(value: number): string {
  * atomic inline, which a line may break in front of, so `AnswerProse`
  * sets the chip in one unbreakable run with the word before it.
  *
+ * The disc grows with the reader's text size (#589). Its figure does, line
+ * height included, and iOS draws no line at all in a box too short for it.
+ *
  * Hit area: the outer run is set a step above the answer's body size
  * and spaced with a hair space before and a thin space after, so the
  * target is a comfortable ~25pt run even though the disc is small.
@@ -62,6 +65,7 @@ export function CitationChip({
 }) {
   const colors = useColors();
   const t = useT();
+  const { fontScale } = useWindowDimensions();
   const [pressed, setPressed] = useState(false);
   const press = {
     onPress: () => {
@@ -102,7 +106,7 @@ export function CitationChip({
           {figure}
         </Text>
       ) : (
-        <View style={[styles.disc, styles.discNative, { backgroundColor: wash }]}>
+        <View style={[styles.disc, styles.discNative, discAt(fontScale), { backgroundColor: wash }]}>
           <Text {...press} style={[styles.discFigure, { color: ink }]}>
             {figure}
           </Text>
@@ -115,6 +119,15 @@ export function CitationChip({
 
 /** The disc's size: a little over the answer's x-height, so it never opens a line. */
 const DISC = 18;
+
+/** The native disc at a text size: every length the system does not scale itself. */
+const discAt = (scale: number) => ({
+  minWidth: DISC * scale,
+  height: DISC * scale,
+  paddingHorizontal: 4 * scale,
+  borderRadius: (DISC * scale) / 2,
+  transform: [{ translateY: -3 * scale }],
+});
 
 /**
  * On the web the disc is the <span> itself. `inline-flex` is not in
@@ -142,7 +155,6 @@ const styles = StyleSheet.create({
   discNative: {
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ translateY: -3 }],
   },
   discFigure: {
     fontSize: 11.5,

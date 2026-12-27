@@ -116,7 +116,7 @@ export function AnswerProse({
   const colors = useColors();
   const t = useT();
   const desktop = useDesktop();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const direction = useMemo(() => answerDirection(content), [content]);
   const blocks = useMemo(
     () => parseAnswer(content, { lift: direction === 'ltr' }),
@@ -127,6 +127,7 @@ export function AnswerProse({
     colors,
     desktop,
     width,
+    pillHeight: PILL_HEIGHT * fontScale,
     byMarker,
     onCitationPress,
     selectable,
@@ -164,6 +165,8 @@ interface Ctx {
   desktop: boolean;
   /** The window's width — what the phone's type scale is chosen against. */
   width: number;
+  /** A scripture pill's height at the reader's text size (#589). */
+  pillHeight: number;
   byMarker: Map<number, Citation>;
   onCitationPress: (citation: Citation) => void;
   selectable: boolean;
@@ -712,7 +715,12 @@ function renderScripture(
           ...rounded(RADIUS.lg),
           marginTop: first ? 0 : 20,
         },
-        pinned && styles.scripturePinned,
+        // Room inside the box for the upper half of its pill, and outside it
+        // for the lower half.
+        pinned && {
+          paddingBottom: 18 + ctx.pillHeight / 2,
+          marginBottom: 5 + ctx.pillHeight / 2,
+        },
       ]}
     >
       {renderBlocks(
@@ -756,11 +764,15 @@ function renderScripture(
         );
       })}
       {pinned && (
-        <View style={styles.pillRow} pointerEvents="box-none">
+        <View
+          style={[styles.pillRow, { height: ctx.pillHeight, bottom: -ctx.pillHeight / 2 }]}
+          pointerEvents="box-none"
+        >
           {citations.map((citation) => (
             <ScripturePill
               key={citation.marker}
               citation={citation}
+              height={ctx.pillHeight}
               onPress={ctx.onCitationPress}
             />
           ))}
@@ -807,7 +819,7 @@ function markersIn(blocks: Block[]): number[] {
   return [...seen];
 }
 
-/** A scripture pill's height; the box's lower edge runs through its middle. */
+/** A scripture pill's height at the default text size; the box's lower edge runs through its middle. */
 const PILL_HEIGHT = 30;
 
 /**
@@ -824,9 +836,11 @@ const PILL_HEIGHT = 30;
  */
 function ScripturePill({
   citation,
+  height,
   onPress,
 }: {
   citation: Citation;
+  height: number;
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
@@ -849,12 +863,13 @@ function ScripturePill({
       style={(state) => [
         styles.pill,
         {
+          height,
           backgroundColor: colors.background,
           borderColor: withAlpha(colors.accent, 0.55),
         },
         // The wash rides on top of the paper as a ring-less inner fill.
         {
-          boxShadow: `inset 0 0 0 ${PILL_HEIGHT}px ${withAlpha(
+          boxShadow: `inset 0 0 0 ${height}px ${withAlpha(
             colors.accent,
             state.pressed ? 0.26 : isHovered(state) ? 0.18 : 0.1,
           )}`,
@@ -1057,12 +1072,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 5,
   },
-  // Room inside the box for the upper half of its pill, and outside it
-  // for the lower half.
-  scripturePinned: {
-    paddingBottom: 18 + PILL_HEIGHT / 2,
-    marginBottom: 5 + PILL_HEIGHT / 2,
-  },
   // The pills ride the box's lower edge: the row is as tall as a pill
   // and hangs half below the box, so the hairline runs through their
   // middles.
@@ -1070,14 +1079,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     start: 12,
     end: 12,
-    bottom: -PILL_HEIGHT / 2,
-    height: PILL_HEIGHT,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
   },
   pill: {
-    height: PILL_HEIGHT,
     maxWidth: '100%',
     flexShrink: 1,
     justifyContent: 'center',
