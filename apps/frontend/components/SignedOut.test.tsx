@@ -1476,3 +1476,188 @@ describe('a follow-up in a conversation', () => {
     expect(after).not.toContain(CREATE);
   });
 });
+
+describe('another account signs in over an open conversation (#583)', () => {
+  const READ = `GET /api/v2/threads/${ID}`;
+  const SEND = `POST /api/v2/threads/${ID}/chat`;
+  const ANSWER = 'Zakat is a yearly alms.';
+  /** The rail (as the drawer, always at its full width) beside the app's pages, as the address has them. The conversation stays under another page. */
+  function App({ under = false }: { under?: boolean }) {
+    const { path } = useSyncExternalStore(route.subscribe, route.get);
+    return (
+      <>
+        <Sidebar drawer />
+        <AccountChrome />
+        {path === '/' ? <Home /> : (under || path !== '/about') && <Thread />}
+      </>
+    );
+  }
+  const settle = async () => {
+    for (let turn = 0; turn < 4; turn += 1) await pass();
+  };
+  const messages = [
+    { id: 'm1', role: 'user', content: ZAKAT },
+    { id: 'm2', role: 'assistant', content: ANSWER },
+  ];
+  /** Read by the one it belongs to, and refused to anybody else. */
+  const belongsTo = (owner: string, held = messages) => {
+    replies[READ] = async () =>
+      calls.at(-1)!.bearer === `Bearer ${jwtOf(owner)}`
+        ? json({ thread_id: ID, thread_name: 'Zakat', messages: held })
+        : json({ detail: 'Not found' }, 404);
+  };
+  const open = async (as: string, node = <App />) => {
+    agreed.add(`Bearer ${jwtOf('guest')}`).add(`Bearer ${jwtOf('amina')}`);
+    signedInGuest(as);
+    await show(node, `/chat/${ID}`, { id: ID, q: ZAKAT });
+  };
+  const logIn = async () => {
+    await act(async () => auth.login('amina@x.org', 'password'));
+    await settle();
+  };
+  const row = () => screen.queryByRole('button', { name: ZAKAT });
+  const asAmina = () =>
+    calls.filter((call) => call.bearer === `Bearer ${jwtOf('amina')}` && call.route.includes(ID));
+  const reads = () => calls.filter((call) => call.route === READ);
+
+  it('a guest\u2019s: home, with no row for it, and nothing asked of it as the account', async () => {
+    belongsTo('guest');
+    await open('guest');
+    expect(text()).toContain(ANSWER);
+    expect(row()).not.toBeNull();
+    await logIn();
+    expect(auth).toMatchObject({ status: 'signedIn', isGuest: false });
+    expect(route.get().path).toBe('/');
+    expect(text()).not.toContain(ZAKAT);
+    expect(asAmina()).toEqual([]);
+    expect(calls.filter((call) => call.route === LIST).at(-1)!.bearer).toBe(`Bearer ${jwtOf('amina')}`);
+    // No notice.
+    expect(getToasts()).toEqual([]);
+  });
+
+  it('one home has just made, not read yet: the same', async () => {
+    replies[READ] = () => new Promise(() => {});
+    openedFor(ID, ZAKAT, holderOf(jwtOf('guest')));
+    // The approval is the guest's, who is held as the page opens.
+    setAccessTokenGetter(() => jwtOf('guest'));
+    await open('guest');
+    expect(leaving()).toBe(true);
+    await logIn();
+    expect(route.get().path).toBe('/');
+    expect(asAmina()).toEqual([]);
+  });
+
+  it('under another page: that page stays, and home comes once the reader is back', async () => {
+    belongsTo('guest');
+    await open('guest', <App under />);
+    await act(async () => route.go('/about'));
+    await logIn();
+    expect(route.get().path).toBe('/about');
+    await act(async () => route.go({ pathname: '/chat/[id]', params: { id: ID, q: ZAKAT } }));
+    await settle();
+    expect(route.get().path).toBe('/');
+    expect(asAmina()).toEqual([]);
+  });
+
+  it('the account\u2019s own, which the guest was refused: it stays, and loads', async () => {
+    belongsTo('amina');
+    await open('guest');
+    expect(text()).not.toContain(ANSWER);
+    expect(row()).toBeNull();
+    await logIn();
+    expect(route.get().path).toBe(`/chat/${ID}`);
+    expect(text()).toContain(ANSWER);
+    expect(row()).not.toBeNull();
+  });
+
+  it('a guest\u2019s address opened by the account: no row for it', async () => {
+    belongsTo('guest');
+    await open('amina');
+    expect(row()).toBeNull();
+  });
+
+  it('the same account with a new token: it stays, and is not read again', async () => {
+    belongsTo('amina');
+    await open('amina');
+    const minted = `h.${btoa(JSON.stringify({ sub: 'amina', iat: 2 }))}.s`;
+    replies[TOKEN] = async () => json({ token: minted });
+    const { handleUnauthorized } = await import('@/lib/api/auth-bridge');
+    await act(async () => void (await handleUnauthorized()));
+    await settle();
+    expect(auth.session?.accessToken).toBe(minted);
+    expect(route.get().path).toBe(`/chat/${ID}`);
+    expect(text()).toContain(ANSWER);
+    expect(reads()).toHaveLength(1);
+  });
+
+  it('the same account with a new session: it stays, read once for the new session', async () => {
+    belongsTo('amina');
+    await open('amina');
+    replies[SIGN_IN] = async () => json({ token: 'amina-2', user: { id: 'amina' } });
+    replies[TOKEN] = async () => json({ token: jwtOf('amina') });
+    await logIn();
+    expect(auth.session?.sessionToken).toBe('amina-2');
+    expect(route.get().path).toBe(`/chat/${ID}`);
+    expect(text()).toContain(ANSWER);
+    // Every change of session empties the cache (`applySession`).
+    expect(reads()).toHaveLength(2);
+  });
+
+  it('a log-out from an account\u2019s own: home, signed out, and not read again', async () => {
+    belongsTo('amina');
+    await open('amina');
+    await click('logout-button');
+    expect(auth.status).toBe('signedOut');
+    expect(route.get().path).toBe('/');
+    expect(text()).not.toContain(ZAKAT);
+    expect(reads()).toHaveLength(1);
+  });
+
+  it('a session ended from elsewhere: the page asks for a log-in, and another account goes home', async () => {
+    belongsTo('guest');
+    await open('guest');
+    await act(async () => void (await auth.logout()));
+    await settle();
+    expect(route.get().path).toBe(`/chat/${ID}`);
+    expect(screen.queryByTestId('thread-signed-out')).not.toBeNull();
+    expect(row()).toBeNull();
+    await logIn();
+    expect(route.get().path).toBe('/');
+    expect(asAmina()).toEqual([]);
+  });
+
+  it.each(['is finished', 'breaks off'])(
+    'while an answer is being written, which then %s: nothing goes out for it as the account',
+    async (end) => {
+      belongsTo('guest', []);
+      let stream!: ReadableStreamDefaultController<Uint8Array>;
+      const say = (event: object) => stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+      replies[SEND] = async () =>
+        new Response(new ReadableStream({ start: (controller) => void (stream = controller) }), {
+          headers: { 'content-type': 'text/event-stream' },
+        });
+      await open('guest');
+      await settle();
+      const sends = () => calls.filter((call) => call.route === SEND).map((call) => call.bearer);
+      expect(sends()).toEqual([`Bearer ${jwtOf('guest')}`]);
+      await act(async () => say({ type: 'text', content: ANSWER }));
+      await pass(3_000);
+      expect(text()).toContain(ANSWER);
+
+      await logIn();
+      expect(route.get().path).toBe('/');
+      expect(text()).not.toContain(ANSWER);
+      await act(async () => {
+        if (end === 'breaks off') return stream.error(new TypeError('network'));
+        say({ type: 'done', message_id: 'm2' });
+        stream.close();
+      });
+      await pass(3_000);
+      expect(route.get().path).toBe('/');
+      expect(text()).not.toContain(ANSWER);
+      expect(getToasts()).toEqual([]);
+      expect(sends()).toHaveLength(1);
+      expect(asAmina()).toEqual([]);
+    },
+  );
+});
