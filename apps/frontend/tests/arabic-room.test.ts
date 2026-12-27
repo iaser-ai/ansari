@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { ROOM_ABOVE, ROOM_BELOW } from '@/components/Text';
 
 /**
- * No Arabic is cut off on iOS (#576). Two rules: every text is the shared
- * `Text` (or an `Animated.Text` given the same room), and the room it adds is
- * enough for every line height the app sets.
+ * No Arabic is cut off on iOS (#576) or Android (#590). Two rules: every text is the shared
+ * `Text` (or an `Animated.Text` given the same room), and the room it adds on
+ * iOS is enough for every line height the app sets.
  */
 const ROOT = resolve(__dirname, '..');
 // Every folder but the ones that ship no source of ours, so a new one is held to it.
@@ -120,7 +120,7 @@ function cut(line: number, [file, inkAbove, inkBelow]: (typeof FACES)[number], a
   return Math.max(inkAbove - (line - descent - lift) - above, inkBelow - (descent + lift) - below);
 }
 
-describe('Arabic on iOS', () => {
+describe('Arabic on the phones', () => {
   it('every text is the shared one', () => {
     const outside = files.filter((file) => file !== join('components', 'Text.tsx'));
     expect(folders).toEqual(expect.arrayContaining(['app', 'components', 'hooks', 'lib', 'constants']));

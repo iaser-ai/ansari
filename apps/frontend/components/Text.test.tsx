@@ -3,7 +3,7 @@ import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** The shared `Text` (#576): what it gives React Native's on iOS, and that it is React Native's elsewhere. */
+/** The shared `Text` (#576): what it gives React Native's on iOS and Android, and that it is React Native's on the web. */
 const native = vi.hoisted(() => ({ os: 'ios', rtl: false, fontScale: 1, drawn: [] as Record<string, unknown>[] }));
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
@@ -134,9 +134,38 @@ describe('Text on iOS', () => {
   });
 });
 
-describe.each(['android', 'web'])('Text on %s', (os) => {
+describe('Text on Android (#590)', () => {
+  beforeEach(() => Object.assign(native, { os: 'android', rtl: true }));
+
+  it('draws past its box, which stays the size it was, so no tap moves', async () => {
+    const { Text } = await load();
+    const own = { fontSize: 20, lineHeight: 26, marginTop: 5 };
+    const press = () => {};
+    render(<Text numberOfLines={2} style={own}>أمر <Text onPress={press}>أ</Text></Text>);
+    const [outer, link] = native.drawn;
+    expect(style(outer)).toEqual({ ...own, overflow: 'visible' });
+    expect(outer.numberOfLines).toBe(2);
+    expect(style(link)).toEqual({ overflow: 'visible' });
+    expect(link.onPress).toBe(press);
+    for (const props of native.drawn) expect(props.hitSlop).toBeUndefined();
+    expect(native.drawn).toHaveLength(2);
+  });
+
+  it('is still cut where its own style asks for it', async () => {
+    const { Text } = await load();
+    render(<Text style={{ overflow: 'hidden' }}>أ</Text>);
+    expect(style(native.drawn[0])).toEqual({ overflow: 'hidden' });
+  });
+
+  it('gives an animated text the same, and no room', async () => {
+    const { useArabicRoom } = await load();
+    expect(useArabicRoom({ style: { fontSize: 20 }, children: 'أمر' })).toEqual({ style: { overflow: 'visible' } });
+  });
+});
+
+describe('Text on the web', () => {
   it('is React Native\'s own', async () => {
-    native.os = os;
+    native.os = 'web';
     native.rtl = true;
     const { Text } = await load();
     const RN = await import('react-native');
