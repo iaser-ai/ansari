@@ -1,7 +1,7 @@
 id: bugfix-583
 title: apps-frontend-signing-in-from-
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-27T03:00:16.210Z'
-updated_at: '2026-12-27T03:02:18.203Z'
-phase_since: '2026-12-27T03:02:18.203Z'
+updated_at: '2026-12-27T03:36:40.549Z'
+phase_since: '2026-12-27T03:36:40.549Z'
