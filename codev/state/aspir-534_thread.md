@@ -234,3 +234,4 @@ Every document says what is true of the second version, but for the privacy page
 - `docs/self-hosting.md`: a self-hoster needs the same rules in their own project, and a build needs an update channel to report.
 - The guide still said that the DSN's value is part of the fingerprint. Only whether there is one is; a test holds that.
 - The phones' part of `arch.md` and the review are written anew. A search of the living documents and the comments for the first version's words finds none; the same search finds six lines in the old `arch.md`.
+- The scan before the push found a home path in four local commits: porch keeps the full path of each review file in `status.yaml` when a round ends with changes asked for. The commits from there on were made again without those lines, before anything was pushed. The files at the head are the same. No commit id named in these documents changed.
