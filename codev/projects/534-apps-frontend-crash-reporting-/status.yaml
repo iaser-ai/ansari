@@ -28,11 +28,11 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: false
+build_complete: true
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T06:31:30.142Z'
+updated_at: '2026-12-27T06:37:20.653Z'
 phase_since: '2026-12-27T06:30:26.656Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
