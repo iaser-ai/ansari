@@ -474,6 +474,20 @@ describe('Google on the web (callback-shaped)', () => {
     ).toBeTruthy();
   });
 
+  it('Google’s script never loads: the tint in its place goes as the unavailable copy comes (#586)', async () => {
+    const real = await vi.importActual<typeof import('@/lib/auth/providers/google.web')>(
+      '@/lib/auth/providers/google.web',
+    );
+    google.googleSignIn = real.googleSignIn as unknown as Record<string, unknown>;
+    raise();
+    expect(screen.getByTestId('auth-google-web').style.backgroundColor).not.toBe('');
+    expect(screen.queryByTestId('auth-google-unavailable')).toBeNull();
+    const script = document.head.querySelector<HTMLScriptElement>('script[src*="accounts.google.com"]');
+    await act(async () => script?.onerror?.(new Event('error')));
+    expect(screen.getByTestId('auth-google-unavailable')).toBeTruthy();
+    expect(screen.queryByTestId('auth-google-web')).toBeNull();
+  });
+
   it('the card opens clean again: the unavailable copy does not outlive the card', () => {
     raise();
     act(() => gis.props?.onUnavailable());

@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -16,6 +15,7 @@ import { withAlpha } from '@/lib/color';
 import { heading } from '@/lib/semantics';
 import { isHovered } from '@/lib/web';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 
 /**
  * The parts a long-form reading page is set from — About, and the Terms

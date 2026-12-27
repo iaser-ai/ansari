@@ -25,7 +25,7 @@ describe('the sign-in title', () => {
     expect(title).toMatch(/alignSelf: 'stretch'/);
     expect(title).toMatch(/textAlign: 'center'/);
     // The title is the element that wears it.
-    expect(SOURCE).toMatch(/style=\{\[styles\.title, \{ color: colors\.strongForeground \}\]\}/);
+    expect(SOURCE).toMatch(/style=\{\[styles\.title, \{ color: colors\.strongForeground \}, titleRoom\.style\]\}/);
   });
 
   it('FAILS on the old style (near miss: the same block with it)', () => {

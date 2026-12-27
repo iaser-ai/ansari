@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
+import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { useSourcePanelEdge } from '@/hooks/useSourcePanel';
 import { fonts } from '@/constants/colors';

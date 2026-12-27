@@ -134,11 +134,14 @@ export async function findMessagesByThread(threadId: string, exec: Executor = db
     .select(messageReadColumns)
     .from(messages)
     .where(eq(messages.threadId, threadId))
-    // id breaks created_at ties (one-transaction inserts share now()); every
-    // thread-order query uses this SAME order so message_index stays aligned (spec 168).
+    // created_at is the order; id only breaks ties, for rows stored before #303 and
+    // callers that insert one message. Every thread-order query uses this SAME order
+    // so message_index stays aligned (spec 168).
     .orderBy(messages.createdAt, messages.id);
 }
 
+// A caller that inserts more than one message in one transaction must pass createdAt
+// from ./message-clock: the default, now(), is the same for all of them (#303).
 export async function createMessage(data: NewMessage, exec: Executor = db): Promise<Message> {
   // Also update the thread's updatedAt
   await exec

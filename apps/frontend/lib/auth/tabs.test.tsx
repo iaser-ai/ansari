@@ -168,6 +168,7 @@ beforeEach(() => {
   world.holds.clear();
   world.guests = 0;
   minted = 0;
+  world.signUp.mockReset();
   world.signIn.mockImplementation(async (email: string) => {
     await world.holds.get(`answer ${email}`);
     const sessionToken = email === 'guest' ? `guest:${(world.guests += 1)}` : email;
@@ -474,6 +475,143 @@ describe('a guest in two tabs', () => {
     await b.hear();
     expect(b.holds()).toBeNull();
     expect(world.signIn).toHaveBeenCalledTimes(asked);
+  });
+});
+
+describe.each([
+  ['with the lock', () => {}],
+  ['without the lock', withoutLock],
+])('a first question in two tabs at once, %s (#567)', (_lock, arrange) => {
+  beforeEach(arrange);
+
+  /** The email of the guest whose credentials the browser has. */
+  const kept = () => (JSON.parse(localStorage.getItem('ansari.guestCredentials')!) as { email: string }).email;
+  const accountOf = (token: string | null) => token?.split(':')[0];
+  /**
+   * Each tab signs up a guest of its own. The answers are held, and so is each
+   * tab's token: also the one of a tab that signs in to the other's guest instead.
+   */
+  async function bothAsk() {
+    const emails: string[] = [];
+    const answers: (() => void)[] = [];
+    const tokens: (() => void)[] = [];
+    world.signUp.mockImplementation(async ({ email }: { email: string }) => {
+      const sessionToken = `${email}:up`;
+      emails.push(email);
+      tokens.push(hold(sessionToken));
+      answers.push(hold(`answer ${email}`));
+      await world.holds.get(`answer ${email}`);
+      return { sessionToken, ...nameOf('guest') };
+    });
+    let answered = 0;
+    world.signIn.mockImplementation(async (email: string) => {
+      const sessionToken = `${email}:in${(world.guests += 1)}`;
+      if (world.guests === 1) tokens[answered] = hold(sessionToken);
+      return { sessionToken, ...nameOf('guest') };
+    });
+    const a = await openTab('A');
+    const b = await openTab('B');
+    const guests: (string | undefined)[] = [];
+    const faults: unknown[] = [];
+    const ask = (tab: Tab, i: number) =>
+      tab.do((auth) =>
+        auth.loginAsGuest().then(
+          (guest) => void (guests[i] = accountOf(guest?.sessionToken ?? null)),
+          (fault) => void (faults[i] = fault),
+        ),
+      );
+    await ask(a, 0);
+    await ask(b, 1);
+    expect(new Set(emails).size).toBe(2);
+    const release = async (go: () => void) => {
+      go();
+      await settle();
+    };
+    return {
+      a,
+      b,
+      guests,
+      faults,
+      emails,
+      answer: (i: number) => ((answered = i), release(answers[i]!)),
+      /** The first tab gets to the storage first, so the second one loses. */
+      bothAnswer: () => ((answered = 1), release(() => answers.forEach((go) => go()))),
+      token: (i: number) => release(tokens[i]!),
+    };
+  }
+
+  it.each([
+    ['the first', 0, [0, 1]],
+    ['the first', 0, [1, 0]],
+    ['the second', 1, [0, 1]],
+    ['the second', 1, [1, 0]],
+  ] as const)('%s sign-up answers first (tab %i), tokens in the order %j: one guest, the stored one', async (_label, first, order) => {
+    const { a, b, guests, emails, answer, token } = await bothAsk();
+    await answer(first);
+    await answer(1 - first);
+    expect(stored()).toBeNull();
+    const winner = emails[first];
+    for (const i of order) {
+      await token(i);
+      // Whichever token comes first, its session is one of the stored guest.
+      expect(accountOf(stored())).toBe(winner);
+    }
+    expect(kept()).toBe(winner);
+    expect(guests).toEqual([winner, winner]);
+    // The session of the guest that lost is ended, and no other.
+    expect(world.signOut.mock.calls).toEqual([[`${emails[1 - first]}:up`]]);
+    expect([a.holds(), b.holds(), stored()].map(accountOf)).toEqual([winner, winner, winner]);
+    // When the session ends, the device comes back to the same guest.
+    world.dead.add(b.holds()!);
+    await b.unauthorized();
+    expect(accountOf(b.holds())).toBe(winner);
+  });
+
+  it('both sign-ups answer at once: neither save goes over the other', async () => {
+    const { a, b, guests, emails, bothAnswer, token } = await bothAsk();
+    await bothAnswer();
+    await token(0);
+    await token(1);
+    const winner = kept();
+    const loser = emails.find((email) => email !== winner);
+    expect(guests).toEqual([winner, winner]);
+    expect([a.holds(), b.holds(), stored()].map(accountOf)).toEqual([winner, winner, winner]);
+    expect(world.signOut.mock.calls).toEqual([[`${loser}:up`]]);
+  });
+
+  it('the stored guest cannot be signed in to: a fault, and not the guest that lost', async () => {
+    const { b, emails, faults, answer, token } = await bothAsk();
+    await answer(0);
+    const { AuthError } = await import('@/lib/auth/api');
+    world.signIn.mockRejectedValueOnce(new AuthError('later', 429, 'sign-in'));
+    await answer(1);
+    await token(1);
+    expect(world.signOut.mock.calls).toEqual([[`${emails[1]}:up`]]);
+    expect(b.holds()).toBeNull();
+    expect(stored()).toBeNull();
+    expect(kept()).toBe(emails[0]);
+    // The next tap is for the stored guest, with no other sign-up.
+    expect(faults[1]).toMatchObject({ status: 429, endpoint: 'sign-in' });
+    world.guests = 1;
+    await b.do((auth) => auth.loginAsGuest());
+    expect(accountOf(b.holds())).toBe(emails[0]);
+    expect(world.signUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('the stored guest is refused: a fault with nobody signed in, and the next tap makes a new one', async () => {
+    const { b, emails, faults, answer } = await bothAsk();
+    await answer(0);
+    // Refusals are told apart by class, so the error is tab B's own copy's.
+    const { AuthError } = await import('@/lib/auth/api');
+    world.signIn.mockRejectedValueOnce(new AuthError('gone', 401, 'sign-in'));
+    await answer(1);
+    expect(faults[1]).toMatchObject({ status: 0, copy: { key: 'auth:unreachable' } });
+    expect(b.holds()).toBeNull();
+    expect(localStorage.getItem('ansari.guestCredentials')).toBeNull();
+    await b.do((auth) => auth.loginAsGuest());
+    expect(emails).toHaveLength(3);
+    await answer(2);
+    expect(kept()).toBe(emails[2]);
   });
 });
 

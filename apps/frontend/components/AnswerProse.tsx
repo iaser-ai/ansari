@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import {
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type TextStyle,
@@ -28,6 +27,7 @@ import {
 } from '@/lib/markdown';
 import { CitationChip } from '@/components/CitationChip';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { footnoteLabel, sourceKindLabel } from '@/lib/footnote-groups';
 import { tapHaptic } from '@/lib/haptics';
 import { isHovered } from '@/lib/web';

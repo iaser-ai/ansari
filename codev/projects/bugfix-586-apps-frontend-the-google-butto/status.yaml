@@ -1,0 +1,25 @@
+id: bugfix-586
+title: apps-frontend-the-google-butto
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-26T21:53:51.090Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 587
+    approved_at: '2026-12-26T22:10:29.258Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-26T21:26:09.396Z'
+updated_at: '2026-12-26T22:10:30.826Z'
+phase_since: '2026-12-26T22:10:30.826Z'
+pr_history:
+  - phase: pr
+    pr_number: 587
+    branch: builder/bugfix-586
+    created_at: '2026-12-26T21:40:47.716Z'
+pr_ready_for_human: false
