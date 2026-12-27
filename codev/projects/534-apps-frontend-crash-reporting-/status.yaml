@@ -14,26 +14,26 @@ plan_phases:
     status: complete
   - id: project_rules
     title: The rules of the Sentry project, and the script that compares them
-    status: in_progress
+    status: complete
   - id: crash_proof
     title: Every crash kind, every field and every switch, on both systems
-    status: pending
+    status: in_progress
   - id: true_documents
     title: Documents and the privacy page
     status: pending
-current_plan_phase: project_rules
+current_plan_phase: crash_proof
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T05:04:19.989Z'
-phase_since: '2026-12-27T04:57:42.213Z'
+updated_at: '2026-12-27T05:04:25.890Z'
+phase_since: '2026-12-27T05:04:25.890Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -68,6 +68,8 @@ context_refreshes:
   - boundary: plan-phase:project_rules
     offered_at: '2026-12-27T04:57:42.147Z'
     acknowledged_at: '2026-12-27T04:58:27.927Z'
+  - boundary: plan-phase:crash_proof
+    offered_at: '2026-12-27T05:04:25.818Z'
 pr_history:
   - phase: review
     pr_number: 575
