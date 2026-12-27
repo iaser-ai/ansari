@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 
-const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<string, unknown>[] }));
+const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<string, unknown>[], questions: ['A past question'], scrollTo: vi.fn(), type: (_text: string) => {} }));
 
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
@@ -38,9 +38,15 @@ vi.mock('react-native', async (importOriginal) => {
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: phone.fontScale }),
     View: kept('div'),
     Pressable: kept('div'),
-    ScrollView: kept('div', 'scroll'),
+    ScrollView: ({ ref, ...props }: Props & { ref?: React.Ref<unknown> }) => {
+      React.useImperativeHandle(ref, () => ({ scrollTo: phone.scrollTo }));
+      return kept('div', 'scroll')(props);
+    },
     Text: kept('span'),
-    TextInput: kept('span', 'field'),
+    TextInput: ({ onChangeText, ...props }: Props) => {
+      phone.type = onChangeText as (text: string) => void;
+      return kept('span', 'field')(props);
+    },
     FlatList: (props: Props) => {
       phone.lists.push(props);
       const renderItem = props.renderItem as (row: { item: unknown }) => React.ReactNode;
@@ -88,7 +94,7 @@ vi.mock('@/lib/api', () => ({
   useDeleteConversation: () => ({}),
   useListConversations: () => ({
     isLoading: false,
-    data: [{ id: 'a', title: 'A past question', preview: '', updatedAt: '' }],
+    data: phone.questions.map((title) => ({ id: title, title, preview: '', updatedAt: '' })),
   }),
 }));
 vi.mock('@/hooks/useSidebarCollapsed', () => ({
@@ -107,11 +113,13 @@ import type { Citation } from '@/lib/api';
 
 /** The largest text size iOS offers, as a scale. */
 const LARGEST = 3.571;
+/** What a flexible box needs inside a scroll, where there is no height left over to take. */
+const OWN_HEIGHT = { flexGrow: 0, flexBasis: 'auto' };
 
-const box = (element: Element): Record<string, number> =>
+const box = (element: Element): Record<string, unknown> =>
   JSON.parse(element.closest('[data-style]')!.getAttribute('data-style')!);
 
-beforeEach(() => Object.assign(phone, { os: 'ios', fontScale: 1, lists: [] }));
+beforeEach(() => Object.assign(phone, { os: 'ios', fontScale: 1, lists: [], questions: ['A past question'] }));
 afterEach(cleanup);
 
 describe('the drawer', () => {
@@ -143,7 +151,20 @@ describe('the drawer', () => {
     expect(scroll()!.contains(screen.getByTestId('list'))).toBe(true);
     expect(scroll()!.contains(screen.getByTestId('sidebar-logout-button'))).toBe(true);
     expect(phone.lists.at(-1)!.scrollEnabled).toBe(false);
-    expect((StyleSheet.flatten(phone.lists.at(-1)!.style as object) as { flex: number }).flex).toBe(0);
+    expect(StyleSheet.flatten(phone.lists.at(-1)!.style as object)).toMatchObject(OWN_HEIGHT);
+  });
+
+  it('gives the words for an empty list their own height in that scroll', () => {
+    phone.questions = [];
+    draw(LARGEST);
+    expect(box(screen.getByText('Your questions will collect here.').parentElement!)).toMatchObject(OWN_HEIGHT);
+  });
+
+  it('brings what a search finds to the top of that scroll', () => {
+    draw(LARGEST);
+    act(() => phone.type('nothing like it'));
+    expect(screen.getByText('Nothing matches that yet.')).toBeTruthy();
+    expect(phone.scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
   });
 
   it("lets the language's own name go under the word when the two are wider than the row", () => {
@@ -183,6 +204,13 @@ describe("an answer's source marks", () => {
     const disc = box(figure.parentElement!);
     expect(disc.height).toBeCloseTo(18 * fontScale);
     expect(disc.minWidth).toBeCloseTo(18 * fontScale);
+  });
+
+  it('keeps the size of the disc and the pill at a text size below the default', () => {
+    phone.fontScale = 0.823;
+    draw('Prose that cites. [1]\n\n> قَدْ أَفْلَحَ ٱلْمُؤْمِنُونَ\n> Successful indeed are the believers. [1]');
+    expect(box(screen.getAllByText('1')[0].parentElement!)).toMatchObject({ height: 18, minWidth: 18, borderRadius: 9 });
+    expect(box(screen.getByTestId('scripture-source-1')).height).toBe(30);
   });
 
   it("lets the figure's own line set the disc's height on Android, which scales large type by less", () => {
