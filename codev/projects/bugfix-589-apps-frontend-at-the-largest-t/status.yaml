@@ -11,5 +11,10 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-27T03:00:28.012Z'
-updated_at: '2026-12-27T04:11:27.889Z'
+updated_at: '2026-12-27T04:16:57.832Z'
 phase_since: '2026-12-27T04:11:27.889Z'
+pr_history:
+  - phase: pr
+    pr_number: 597
+    branch: builder/bugfix-589
+    created_at: '2026-12-27T04:16:57.766Z'
