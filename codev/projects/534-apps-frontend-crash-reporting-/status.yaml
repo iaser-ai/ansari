@@ -1,30 +1,39 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: standard_start
+    title: The standard start, no native code, and the old app's files over the real old app
+    status: in_progress
+  - id: error_code_tag
+    title: The error's code in a tag, and JavaScript names only
+    status: pending
+  - id: build_uploads
+    title: Uploads for builds and updates
+    status: pending
+  - id: project_rules
+    title: The rules of the Sentry project, and the script that compares them
+    status: pending
+  - id: crash_proof
+    title: Every crash kind, every field and every switch, on both systems
+    status: pending
+  - id: true_documents
+    title: Documents and the privacy page
+    status: pending
+current_plan_phase: standard_start
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: REQUEST_CHANGES
-      - model: codex
-        verdict: REQUEST_CHANGES
-      - model: claude
-        verdict: REQUEST_CHANGES
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T03:00:07.289Z'
-phase_since: '2026-12-26T06:26:18.016Z'
+updated_at: '2026-12-27T03:00:07.364Z'
+phase_since: '2026-12-27T03:00:07.364Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
@@ -47,6 +56,8 @@ context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T06:26:17.971Z'
     acknowledged_at: '2026-12-26T06:27:32.112Z'
+  - boundary: enter:implement
+    offered_at: '2026-12-27T03:00:07.321Z'
 pr_history:
   - phase: review
     pr_number: 575
