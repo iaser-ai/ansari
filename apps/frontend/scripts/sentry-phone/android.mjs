@@ -152,10 +152,20 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
     sentryFiles: async () =>
       (await list(SENTRY)).map(([, , , file, path]) => ({ file, path: path.replace(`${HOME}/`, ''), raw: /\/outbox\/|\.envelope$|\.dmp$/.test(path) })),
     sentryFolders: async () => ((await there(SENTRY)) ? ['sentry'] : []),
-    /** When the marker was made, and the SDK's folder, in milliseconds. */
+    /**
+     * When the marker was made, and the oldest thing in the SDK's folder was
+     * written, in milliseconds. Android's `stat` does not say when a file was
+     * made; the marker is never written again, and the folder was gone before.
+     */
     async times() {
-      const born = async (path) => Number((await shell(`stat -c %W ${path} 2>/dev/null || true`)).trim()) * 1000 || undefined;
-      return { marker: await born(`${FILES}/old-sentry-files-deleted`), folder: (await born(SENTRY)) ?? Infinity };
+      const written = async (command) => {
+        const lines = (await shell(`${command} 2>/dev/null || true`)).split('\n').map((line) => line.trim()).filter(Boolean);
+        const times = lines.map((line) => Date.parse(line.replace(/^(\S+) (\d+:\d+:\d+\.\d{3})\d* ([+-]\d\d)(\d\d)$/, '$1T$2$3:$4')));
+        if (times.some(Number.isNaN)) throw new Error(`stat said ${lines[0]}`);
+        return times;
+      };
+      const [marker] = await written(`stat -c %y ${FILES}/old-sentry-files-deleted`);
+      return { marker, folder: Math.min(...(await written(`find ${SENTRY} -exec stat -c %y {} +`))) };
     },
     /** Takes from the app the right to delete what is in it, or gives it back. */
     lockOldFiles: (locked) => shell(`chmod ${locked ? 555 : 755} ${SENTRY}`),

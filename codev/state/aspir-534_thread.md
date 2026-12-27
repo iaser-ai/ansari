@@ -148,3 +148,20 @@ Six phases. The first one stops the project if the old app's files cannot be del
 - Sentry publishes the library that applies its deletion rules (`sentry-relay`). Run on the captured reports, the rules delete what they should, with one mistake found: `contexts.'user info'.**` empties the values and leaves the names, which can hold text. The rule without the stars deletes both. The specification is corrected.
 - The plan's reviews and the security architect changed it in several places: an early JavaScript error waits until the native part is ready, since the SDK drops it without a word; the rules have to be set at Sentry before the merge.
 - 2026-12-27: the owner agreed to the summary. The device's details, language, time zone and the app's permissions are kept. The build starts.
+
+## Step 1 of the second version: the standard start, over the real old app
+
+JavaScript now deletes the old app's Sentry folders and then starts the native SDK. No Swift or Kotlin of ours is left. **The condition of this version is met on both systems**, on a Simulator and an emulator, in release builds, over the real 3.5.0 app built from `legacy/frontend-app`:
+
+- The old app left 5 or 6 reports (Android 12 or 13), 7 files of recordings (Android 8) and one unsent crash. After the upgrade none of it arrived, its files were gone, and a new error of this app did arrive.
+- **The deletion is needed on iOS.** With it turned off and the two apps on their own DSNs, as in reality, the old crash arrived in the new project, with the release 3.5.0. Reports and recordings did not. On Android nothing arrived, as expected: its files stayed where they were.
+- With the deletion off and the old DSN given to this app, the leftovers did arrive on both systems, on Android a recording too. So the check can see them.
+- A deletion that was cut off is finished at the next launch. When the files cannot be deleted, nothing of Sentry starts, and the app runs. A report of this app that waits is not deleted by the next launch.
+- A native crash before the bundle loads leaves no Sentry folder. Five seconds later the same crash does, and arrives.
+- An error before the native part is up waits for it and arrives once, with the system's and the app's details.
+
+Surprises:
+
+- **A check that expects nothing must wait longer than the thing would take.** Mine closed the app after 2.5 seconds, and the planted rejection comes after 3.5. "Sends nothing" was true for the wrong reason. It waits nine seconds now.
+- Android's `stat` does not say when a file was made. The check of the marker's age compares the times of writing there.
+- The old Android app builds only when `libworklets.so` is copied to the folder that the old build expects. For iOS, every pod's deployment target is raised on the command line. The app's own code is unchanged but for a planted report and tag.

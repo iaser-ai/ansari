@@ -239,7 +239,7 @@ function checks({ system, phone, collector, uploaded }) {
     const log = await phone.log();
     const { marker, folder } = await phone.times();
     say(`${name}: the deletion ended, then Sentry started: ${log.join(', ')}`, START.every((step, index) => log.filter((line) => line !== 'early error')[index] === step));
-    say(`${name}: the marker is ${((folder - marker) / 1000).toFixed(1)} s older than Sentry's folder`, marker > 0 && folder >= marker && folder < Infinity, `${marker}, ${folder}`);
+    say(`${name}: the marker is ${((folder - marker) / 1000).toFixed(1)} s older than what is in Sentry's folder`, marker > 0 && folder >= marker && folder < Infinity, `${marker}, ${folder}`);
   }
 
   /** What arrived, item by item: which app it is from, and what it is. */
