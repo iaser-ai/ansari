@@ -835,7 +835,10 @@ error's code: the web that runs now sends it in the field that is deleted. After
 `error_code`.
 
 **Run the same comparison before every release of the apps, once a week, and after every change in the
-project's settings**, and read Sentry's audit log for such changes. Read also who may change them.
+project's settings**, and read Sentry's audit log for such changes. Read also who may change them. It needs the
+read-only token of step 3 in `SENTRY_READ_TOKEN`, which is the owner's to make. The main architect can run the
+comparison once the token is on their machine, put there by the owner's own hand: **never send it in a
+message**.
 
 **After the merge (owner), in this order:**
 
