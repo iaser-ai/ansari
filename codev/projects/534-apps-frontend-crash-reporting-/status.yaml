@@ -1,7 +1,7 @@
 id: '534'
 title: apps-frontend-crash-reporting-
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: standard_start
     title: The standard start, no native code, and the old app's files over the real old app
@@ -20,20 +20,20 @@ plan_phases:
     status: complete
   - id: true_documents
     title: Documents and the privacy page
-    status: in_progress
-current_plan_phase: true_documents
+    status: complete
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-25T07:23:39.618Z'
-updated_at: '2026-12-27T06:37:20.653Z'
-phase_since: '2026-12-27T06:30:26.656Z'
+updated_at: '2026-12-27T06:37:33.716Z'
+phase_since: '2026-12-27T06:37:33.716Z'
 context_refreshes:
   - boundary: plan-phase:shared_scrub
     offered_at: '2026-12-25T08:05:14.511Z'
