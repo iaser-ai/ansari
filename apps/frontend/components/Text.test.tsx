@@ -155,8 +155,21 @@ describe('Text on Android (#590)', () => {
 
   it('is still cut where its own style asks for it', async () => {
     const { Text } = await load();
-    render(<Text style={{ overflow: 'hidden' }}>أ</Text>);
+    vi.useFakeTimers();
+    const { rerender } = render(<Text style={{ overflow: 'hidden' }}>أ</Text>);
     expect(style(native.drawn[0])).toEqual({ overflow: 'hidden' });
+    rerender(<Text style={{ overflow: 'hidden' }}>أمر</Text>);
+    vi.advanceTimersByTime(300);
+    expect(native.painted).toEqual([{ style: { overflow: 'hidden' } }]);
+  });
+
+  it('gives its caller the native text, once', async () => {
+    const { Text } = await load();
+    const ref = vi.fn();
+    const { rerender } = render(<Text ref={ref}>أ</Text>);
+    rerender(<Text ref={ref}>أمر</Text>);
+    expect(ref).toHaveBeenCalledTimes(1);
+    expect(ref.mock.calls[0]![0]).toHaveProperty('setNativeProps');
   });
 
   it('gives an animated text the same, and no room', async () => {

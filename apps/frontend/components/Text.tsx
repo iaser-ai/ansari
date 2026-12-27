@@ -32,13 +32,14 @@ import {
  * views take every touch in their box (`hitSlop` cannot shrink them), so the
  * room of one link would take the taps of the link above it.
  *
- * What this rests on, which no test here can see. Look at Arabic on iOS after
+ * What this rests on, which no test here can see. Look at Arabic on both after
  * an upgrade of React Native:
  *
  * - The blank line above a text with a link is a paragraph of its own, ended by
  *   its newline. That is what keeps its line height from setting the text's.
  * - iOS scales a line height with the text, so the blank line stays as tall as
  *   the negative margin that takes it back.
+ * - On Android, `setNativeProps` still reaches a text (`useRepaint`).
  *
  * What to know when using it, on iOS:
  *
@@ -52,8 +53,8 @@ import {
  */
 const { OS } = Platform;
 
-/** Under a text's own style, so one that asks to be cut still is. */
-const UNCUT: TextStyle = { overflow: 'visible' };
+/** Past the box on Android, unless the text's own style asks to be cut. */
+const uncut = (style: StyleProp<TextStyle>): TextStyle => ({ overflow: StyleSheet.flatten(style)?.overflow ?? 'visible' });
 
 /**
  * The room above and below, as shares of the font size: enough for every face
@@ -168,7 +169,7 @@ function usePlainRoom(props: RoomProps & { children: string }): Omit<Room, 'lead
   return I18nManager.isRTL || mayHoldArabic(props.children) ? arabicRoom(props.style, scale) : NONE;
 }
 
-/** Longer than the app's fades of a text (`DURATION.state`), in milliseconds. */
+/** In milliseconds. Longer than the fades a text has today (`DURATION.state`); 300 was seen to be enough. */
 const REST = 300;
 
 /**
@@ -186,7 +187,7 @@ const REST = 300;
  * This can go when `onDraw` no longer cuts a text that has no layout: open a
  * source from an answer with Arabic in it, close it, and look at the first lines.
  */
-function useRepaint(children: React.ReactNode, inside = false) {
+function useRepaint({ children, style }: Pick<TextProps, 'children' | 'style'>, inside = false) {
   const text = React.useRef<NativeTextInstance>(null);
   const drawn = React.useRef(false);
   const cut = !inside && (I18nManager.isRTL || mayHoldArabic(children));
@@ -195,14 +196,14 @@ function useRepaint(children: React.ReactNode, inside = false) {
     const updated = drawn.current;
     drawn.current = true;
     if (!updated || !cut) return;
-    const rested = setTimeout(() => text.current?.setNativeProps({ style: UNCUT }), REST);
+    const rested = setTimeout(() => text.current?.setNativeProps({ style: uncut(style) }), REST);
     return () => clearTimeout(rested);
   });
   return text;
 }
 
-function useUncut({ children }: { children: string }): Omit<Room, 'lead'> {
-  return { style: UNCUT, ref: useRepaint(children) };
+function useUncut(props: RoomProps & { children: string }): Omit<Room, 'lead'> {
+  return { style: uncut(props.style), ref: useRepaint(props) };
 }
 
 /**
@@ -249,10 +250,10 @@ function Paragraph(props: NativeTextProps) {
 
 /** Android's: past its box, and painted again when an update has cut it (`useRepaint`). */
 function UncutText({ ref, ...props }: NativeTextProps) {
-  const own = useRepaint(props.children, React.useContext(InsideText));
-  React.useImperativeHandle(ref, () => own.current!);
+  const own = useRepaint(props, React.useContext(InsideText));
+  React.useImperativeHandle(ref, () => own.current!, [own]);
   return (
-    <NativeText {...props} ref={own} style={[UNCUT, props.style]}>
+    <NativeText {...props} ref={own} style={[props.style, uncut(props.style)]}>
       <InsideText.Provider value>{props.children}</InsideText.Provider>
     </NativeText>
   );
