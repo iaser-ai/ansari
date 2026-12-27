@@ -1,7 +1,7 @@
 id: '263'
 title: apps-frontend-end-to-end-tests
 protocol: aspir
-phase: verify
+phase: verified
 plan_phases:
   - id: harness
     title: 'Harness: export, servers, mock, guards and the Open flow'
@@ -30,8 +30,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:17:49.944Z'
-updated_at: '2026-12-27T00:08:53.729Z'
-phase_since: '2026-12-27T00:08:53.729Z'
+updated_at: '2026-12-27T00:11:19.387Z'
+phase_since: '2026-12-27T00:11:19.387Z'
 context_refreshes:
   - boundary: plan-phase:desktop_flows
     offered_at: '2026-12-26T10:51:32.887Z'
@@ -51,3 +51,5 @@ pr_history:
     branch: builder/aspir-263
     created_at: '2026-12-26T11:40:30.013Z'
 pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested
