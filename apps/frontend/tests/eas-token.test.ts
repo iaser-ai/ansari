@@ -69,9 +69,10 @@ describe('who can start a job that sees the upload token', () => {
 });
 
 describe('the uploads', () => {
-  it('the update job uploads its source maps', () => {
+  it('the update job uploads its source maps, and the one for no crash reporting does not', () => {
     expect(withoutComments(read(EAS, 'update.yml')).match(/^ {6}upload_sentry_sourcemaps: (.*)$/gm)).toEqual([
       '      upload_sentry_sourcemaps: true',
+      '      upload_sentry_sourcemaps: false',
     ]);
   });
 

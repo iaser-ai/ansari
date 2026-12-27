@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_API_URL, DEFAULT_AUTH_URL, resolveAuthUrl, resolveBaseUrl } from '@/lib/api/config';
-import { STAGING_DEFAULTS, UPLOAD_SWITCHES, channelOf, checkPhoneEnv, checkUploads } from './check-phone-env.mjs';
+import { LEFT, REFUSED, STAGING_DEFAULTS, channelOf, checkCrashReporting, checkPhoneEnv } from './check-phone-env.mjs';
 
 const API = 'EXPO_PUBLIC_API_URL';
 const AUTH = 'EXPO_PUBLIC_AUTH_URL';
@@ -149,25 +149,56 @@ describe('channelOf', () => {
   });
 });
 
-describe('the uploads to Sentry', () => {
-  const DSN = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1' };
+describe('crash reporting (#534)', () => {
+  const ON = { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1', EXPO_PUBLIC_ENVIRONMENT: 'staging' };
 
-  it.each(UPLOAD_SWITCHES)('%s fails with a DSN, whatever its value, which is not shown', (name) => {
-    const errors = checkUploads({ ...DSN, [name]: 'some-value' });
+  it.each(Object.keys(REFUSED))('%s fails with a DSN, whatever its value, which is not shown', (name) => {
+    const errors = checkCrashReporting({ ...ON, [name]: 'some-value' }, 'preview');
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(name);
     expect(errors[0]).not.toContain('some-value');
-    expect(checkUploads({ [name]: 'true' })).toEqual([]);
-    expect(checkUploads({ ...DSN, [name]: '' })).toEqual([]);
+    expect(checkCrashReporting({ [name]: 'true' }, 'preview')).toEqual([]);
+    expect(checkCrashReporting({ ...ON, [name]: '' }, 'preview')).toEqual([]);
   });
 
-  it('every switch that the installed SDK reads is on the list', () => {
-    const sdk = ['scripts/sentry-xcode.sh', 'scripts/sentry-xcode-debug-files.sh', 'sentry.gradle.kts']
+  it("every variable that the installed SDK's build steps read is refused or left on purpose", () => {
+    const sdk = ['scripts/sentry-xcode.sh', 'scripts/sentry-xcode-debug-files.sh', 'scripts/collect-modules.sh', 'sentry.gradle.kts']
       .map((file) => read(`node_modules/@sentry/react-native/${file}`))
       .join('\n');
-    const found = [...new Set(sdk.match(/\bSENTRY_(?:ALLOW|DISABLE|SKIP)_\w+/g))];
-    expect(found).toContain('SENTRY_DISABLE_AUTO_UPLOAD');
-    expect(found.filter((name) => !UPLOAD_SWITCHES.includes(name))).toEqual([]);
+    // What the scripts only set for themselves.
+    const own = /_(?:PACKAGE_PATH|COMMAND_OUTPUT|DESTINATION_PATH|MESSAGE_POSTFIX|FILE_NAME)$/;
+    const found = [...new Set(sdk.match(/(?<![A-Z_])SENTRY_[A-Z_]+/g))].filter((name) => !own.test(name));
+    expect(found.sort()).toEqual([...Object.keys(REFUSED), ...Object.keys(LEFT)].sort());
+  });
+
+  it.each([
+    ['production', 'production', true],
+    ['production', 'staging', false],
+    ['production', '', false],
+    ['preview', 'staging', true],
+    ['preview', 'production', false],
+    ['preview', '', false],
+    ['preview', 'Staging', false],
+    ['development', 'development', true],
+    ['development', 'production', false],
+  ])('on the channel %s, the environment %j: %s', (channel, environment, passes) => {
+    const errors = checkCrashReporting({ ...ON, EXPO_PUBLIC_ENVIRONMENT: environment }, channel);
+    expect(errors).toHaveLength(passes ? 0 : 1);
+    if (!passes) expect(errors[0]).toContain('EXPO_PUBLIC_ENVIRONMENT');
+    expect(checkCrashReporting({ EXPO_PUBLIC_ENVIRONMENT: environment }, channel)).toEqual([]);
+  });
+
+  it.each(['https://sentry.io/42', 'made-up-credential', 'http://abc@example.org/1'])('a malformed DSN fails and is not shown: %s', (dsn) => {
+    const errors = checkCrashReporting({ ...ON, EXPO_PUBLIC_SENTRY_DSN_NATIVE: dsn }, 'preview');
+    expect(errors).toEqual(['EXPO_PUBLIC_SENTRY_DSN_NATIVE is not a Sentry DSN.']);
+    expect(checkCrashReporting({ ...ON, EXPO_PUBLIC_SENTRY_DSN_NATIVE: ` ${ON.EXPO_PUBLIC_SENTRY_DSN_NATIVE}\n` }, 'preview')).toEqual([]);
+  });
+
+  it('an update needs its token; a build finds out itself', () => {
+    expect(checkCrashReporting(ON, 'preview', { update: true })).toEqual([expect.stringMatching(/^SENTRY_AUTH_TOKEN is not set/)]);
+    expect(checkCrashReporting({ ...ON, SENTRY_AUTH_TOKEN: 'made-up' }, 'preview', { update: true })).toEqual([]);
+    expect(checkCrashReporting(ON, 'preview')).toEqual([]);
+    expect(checkCrashReporting({}, 'preview', { update: true })).toEqual([]);
   });
 });
 
@@ -196,11 +227,18 @@ describe('where it runs on EAS', () => {
     });
 
     it('fails when an upload to Sentry is turned off', () => {
-      const env = { ...PRODUCTION, EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1' };
+      const env = { ...PRODUCTION, EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1', EXPO_PUBLIC_ENVIRONMENT: 'production' };
       expect(build('production', env).status).toBe(0);
       const off = build('production', { ...env, SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
       expect(off.status).toBe(1);
       expect(off.stderr).toContain('SENTRY_DISABLE_AUTO_UPLOAD is set');
+    });
+
+    it('fails for a malformed DSN, unprinted, before anything is installed', () => {
+      const wrong = build('preview', { EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'made-up-credential', EXPO_PUBLIC_ENVIRONMENT: 'staging' });
+      expect(wrong.status).toBe(1);
+      expect(wrong.stderr).toContain('EXPO_PUBLIC_SENTRY_DSN_NATIVE is not a Sentry DSN');
+      expect(wrong.stdout + wrong.stderr).not.toContain('made-up-credential');
     });
 
     it('fails without a profile, even with the production pair', () => {
@@ -213,7 +251,7 @@ describe('where it runs on EAS', () => {
   describe('an update: the job the publish needs', () => {
     const workflow = read('.eas/workflows/update.yml');
     const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
-    const [check, update] = jobs.split(/^ {2}update:$/m);
+    const [check, update, withoutReports] = jobs.split(/^ {2}(?:update|update_without_crash_reporting):$/m);
     const command = /^ +run: (node scripts\/check-phone-env\.mjs .+)$/m.exec(check)?.[1] ?? 'exit 99';
 
     it('reads the same EAS environment as the publish, which waits for it', () => {
@@ -222,9 +260,40 @@ describe('where it runs on EAS', () => {
       expect(check).toMatch(environment);
       expect(check).toMatch(/^ {6}UPDATE_CHANNEL: \$\{\{ inputs\.channel \}\}$/m);
       expect(check).not.toMatch(/^ +if:/m);
-      expect(update).toMatch(environment);
-      expect(update).toMatch(/^ {4}needs: \[check_addresses\]$/m);
-      expect(update).toMatch(/^ {6}channel: \$\{\{ inputs\.channel \}\}$/m);
+      for (const publish of [update, withoutReports]) {
+        expect(publish).toMatch(environment);
+        expect(publish).toMatch(/^ {4}needs: \[check_addresses\]$/m);
+        expect(publish).toMatch(/^ {6}channel: \$\{\{ inputs\.channel \}\}$/m);
+      }
+      expect(jobs.match(/^ {4}type: update$/gm)).toHaveLength(2);
+    });
+
+    it('publishes once: with the upload when crash reporting is on, and without it when it is off (#534)', () => {
+      const condition = (state) => `    if: \${{ needs.check_addresses.outputs.crash_reporting == '${state}' }}\n`;
+      expect(update).toContain(condition('on'));
+      expect(update).toMatch(/^ {6}upload_sentry_sourcemaps: true$/m);
+      expect(withoutReports).toContain(condition('off'));
+      expect(withoutReports).toMatch(/^ {6}upload_sentry_sourcemaps: false$/m);
+      expect(check).toContain('      crash_reporting: ${{ steps.crash_reporting.outputs.state }}\n');
+      const step = /^ +id: crash_reporting\n +run: (.+)$/m.exec(check)?.[1] ?? 'exit 99';
+      // EAS runs a step in bash, where its set-output is a command.
+      const bash = (before, env) =>
+        spawnSync('bash', ['-c', `set-output() { echo "$1=$2"; }\n${before}${step}`], { cwd: ROOT, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+      const state = (env) => bash('', env);
+      expect(state({}).stdout).toBe('state=off\n');
+      // What the old app may have left there changes nothing.
+      expect(state({ SENTRY_ORG: 'old-org', SENTRY_PROJECT: 'old-app', SENTRY_AUTH_TOKEN: 'made-up', EXPO_PUBLIC_SENTRY_DSN: 'https://abc@example.org/1' }).stdout).toBe('state=off\n');
+      expect(state({ EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1' }).stdout).toBe('state=on\n');
+      // A check that cannot run fails its job, and nothing is published.
+      expect(bash('node() { return 1; }\n', {})).toMatchObject({ status: 1, stdout: '' });
+    });
+
+    it('with a DSN and no token, it fails before anything is published', () => {
+      const env = { UPDATE_CHANNEL: 'preview', EXPO_PUBLIC_SENTRY_DSN_NATIVE: 'https://abc@example.org/1', EXPO_PUBLIC_ENVIRONMENT: 'staging' };
+      const result = shell(command, env);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('SENTRY_AUTH_TOKEN is not set');
+      expect(shell(command, { ...env, SENTRY_AUTH_TOKEN: 'made-up' }).status).toBe(0);
     });
 
     it('fails unset and staging on production, and keeps the defaults on preview', () => {

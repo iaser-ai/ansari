@@ -178,3 +178,14 @@ The rule that deletes messages at Sentry can now act on every report without tak
 - 26 rules were broken one at a time, and the tests caught 25. The one they missed, a message like a frame with no frames after it, has a test now.
 
 `check-sentry-phone.mjs` expects the tag and the ten fields, and it was not run for this step. It runs in step 5, with every kind of crash.
+
+## Step 3: uploads for builds and updates
+
+A build or an update now either uploads what makes its reports readable, or fails.
+
+- The iOS symbol step also fails when the app's own symbols were not ready, or are not among the uploaded files. The SDK's step waits ten seconds, warns, and uploads the others: in the check, 46 other files were taken and the app's own were missing.
+- Before a build or an update starts, `check-phone-env.mjs` refuses a malformed DSN (not printed), an environment that is not one of the three or does not fit the channel, and every variable that changes or turns off an upload. An update also needs its token there, since its own job would find out only after publishing. A test holds that each variable the SDK's build steps read is either refused or left on purpose.
+- `update.yml` has two publishing jobs, with the upload and without it, chosen by whether there is a DSN. **This was not run on EAS**: the first `preview` update shows it. If neither job runs, nothing is published.
+- What the checks start has none of a developer's own Sentry variables.
+- `check-phone-uploads.mjs` passed with real builds for iOS (20 checks) and Android (16), and for the update's upload tool (4), against the local stand-in for Sentry.
+- 21 rules were broken one at a time, and the tests caught 19. The two they missed have tests now: a step that fails after it uploaded, and no symbols found beside "nothing to upload".

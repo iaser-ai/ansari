@@ -8,6 +8,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
+import { cleanEnv } from '../phone-copy.mjs';
+
 const ID = 'chat.ansari.app';
 const HOME = `/data/data/${ID}`;
 const SENTRY = `${HOME}/cache/sentry`;
@@ -44,7 +46,7 @@ export async function makeEmulator({ apk, sdk, image, port, ports, version, oldA
     }).map(([key, value]) => `${key}=${value}\n`).join(''),
   );
   const emulator = spawn(join(sdk, 'emulator', 'emulator'), ['-avd', name, '-port', String(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics'], {
-    env: { ...process.env, ANDROID_AVD_HOME: avds, ANDROID_SDK_ROOT: sdk, ANDROID_HOME: sdk },
+    env: { ...cleanEnv(), ANDROID_AVD_HOME: avds, ANDROID_SDK_ROOT: sdk, ANDROID_HOME: sdk },
     stdio: 'ignore',
   });
   const ended = new Promise((resolve) => emulator.on('close', resolve));

@@ -257,13 +257,22 @@ describe('what cannot be put in place', () => {
 describe('the iOS symbol step', () => {
   /** Runs our step around a stand-in for the SDK's, as Xcode does. */
   const run = (sdk: string) => {
-    const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', failingSymbolStep(sdk)], { encoding: 'utf8' });
+    const env = { PATH: process.env.PATH, DWARF_DSYM_FILE_NAME: 'Ansari.app.dSYM' } as unknown as NodeJS.ProcessEnv;
+    const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', failingSymbolStep(sdk)], { encoding: 'utf8', env });
     return { failed: status !== 0, output: stdout + stderr };
   };
 
+  const FOUND = "echo 'output: sentry-cli - > Found 10 debug information files'";
+  const READY = "echo 'Verified main app dSYM is complete: Ansari.app.dSYM'";
+  const TIMEOUT = "echo 'warning: Timeout waiting for dSYM files after 10.5s (10 attempts)'";
+  const uploaded = (path: string) => `echo 'output: sentry-cli -   UPLOADED e9c450a3-a13f-3121-ad2f-becea8f4e470 (${path}; arm64 debug companion)'`;
+  const OWN = uploaded('Ansari.app.dSYM/Contents/Resources/DWARF/Ansari');
+  const OTHER = uploaded('hermesvm.framework.dSYM/Contents/Resources/DWARF/hermesvm');
+  const lines = (...all: string[]) => all.join('\n');
+
   it.each([
-    ['an upload', "echo 'output: sentry-cli - > Found 61 debug information files'"],
-    ['an upload of ten files', "echo 'output: sentry-cli - > Found 10 debug information files'"],
+    ["an upload with the app's own symbols", lines(READY, FOUND, OTHER, OWN)],
+    ['a build that was uploaded before', lines(READY, FOUND, "echo 'output: sentry-cli - > Nothing to upload, all files are on the server'")],
     ['a development build', "echo 'Skipping debug files upload for *Debug* configuration'"],
     ['uploads turned off', "echo 'SENTRY_DISABLE_AUTO_UPLOAD=true, skipping debug files upload'"],
   ])('%s succeeds', (_label, sdk) => {
@@ -273,8 +282,14 @@ describe('the iOS symbol step', () => {
   it.each([
     ['a refused upload, which the SDK ends with success', "echo 'error: sentry-cli - error: API request failed'"],
     ['a refusal that the SDK was told to allow', "echo 'warning: sentry-cli - Debug files upload failed'"],
-    ['no symbols, which sentry-cli takes for success', "echo 'output: sentry-cli - > Found 0 debug information files'"],
+    ['no symbols, which sentry-cli takes for success', lines(READY, "echo 'output: sentry-cli - > Found 0 debug information files'")],
+    ['a timeout, then an upload of other files', lines(TIMEOUT, FOUND, OTHER)],
+    ["a timeout, then an upload that has the app's own, which may be half written", lines(TIMEOUT, FOUND, OTHER, OWN)],
+    ['a wait that was turned off', lines("echo 'SENTRY_DSYM_WAIT_ENABLED=false, skipping dSYM wait check'", FOUND, OWN)],
+    ["an upload without the app's own", lines(READY, FOUND, OTHER)],
+    ['no symbols found, and so nothing to upload', lines(READY, "echo 'output: sentry-cli - > Found 0 debug information files'", "echo 'output: sentry-cli - > Nothing to upload, all files are on the server'")],
     ['a step that fails', 'echo before; exit 3'],
+    ['a step that fails after its upload', lines(READY, FOUND, OWN, 'exit 3')],
     ['a step that says nothing', ':'],
     ['only the trace of the line that would say so', "echo \"+ echo 'Skipping debug files upload for *Debug* configuration'\""],
   ])('%s fails, and its output is shown', (_label, sdk) => {
@@ -287,6 +302,7 @@ describe('the iOS symbol step', () => {
     const step = readFileSync(join(ROOT, 'node_modules/@sentry/react-native/scripts/sentry-xcode-debug-files.sh'), 'utf8');
     for (const line of [
       `awk '{print "output: sentry-cli - " $0}'`,
+      'echo "Verified main app dSYM is complete: $dsym_file_name"',
       'echo "Skipping debug files upload for *Debug* configuration"',
       'echo "SENTRY_DISABLE_AUTO_UPLOAD=true, skipping debug files upload"',
     ]) {

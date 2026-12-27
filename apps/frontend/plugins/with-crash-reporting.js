@@ -35,8 +35,10 @@ const SYMBOL_STEP = 'sentry-xcode-debug-files.sh';
 
 /**
  * The SDK's step for the iOS symbols prints a refused upload and then ends as
- * if it had worked. This one succeeds only when that step says that it
- * uploaded, or that this build has nothing to upload.
+ * if it had worked, and after a wait it uploads whatever symbols are there. This
+ * one succeeds only when the app's own symbols were complete before the upload
+ * and are among the files that Sentry took or had, or when this build has
+ * nothing to upload.
  */
 function failingSymbolStep(step) {
   return `sdk_step() {
@@ -46,12 +48,19 @@ output=$(sdk_step 2>&1)
 status=$?
 printf '%s\\n' "$output"
 [ $status -eq 0 ] || exit $status
-if printf '%s\\n' "$output" | grep -q 'Found 0 debug information files'; then
-  echo "error: crash reporting: no debug symbols were found to upload"
+says() { printf '%s\\n' "$output" | grep -qE "$1"; }
+says '^(Skipping debug files upload for |SENTRY_DISABLE_AUTO_UPLOAD=true, )' && exit 0
+if ! says '^output: sentry-cli - ' || says 'Found 0 debug information files'; then
+  echo "error: crash reporting: the debug symbols were not uploaded"
   exit 1
 fi
-printf '%s\\n' "$output" | grep -qE '^(output: sentry-cli - |Skipping debug files upload for |SENTRY_DISABLE_AUTO_UPLOAD=true, )' && exit 0
-echo "error: crash reporting: the debug symbols were not uploaded"
+if ! says '^Verified main app dSYM is complete: '; then
+  echo "error: crash reporting: the app's own debug symbols were not ready for the upload"
+  exit 1
+fi
+says '^output: sentry-cli - > Nothing to upload, all files are on the server' && exit 0
+printf '%s\\n' "$output" | grep '^output: sentry-cli -   UPLOADED ' | grep -qF "($DWARF_DSYM_FILE_NAME/" && exit 0
+echo "error: crash reporting: the app's own debug symbols are not among the uploaded files"
 exit 1`;
 }
 

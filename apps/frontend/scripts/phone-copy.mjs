@@ -17,10 +17,19 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(APP, '..', '..');
 const MARK = '.ansari-phone-copy';
 
+/**
+ * This process' environment without what a developer may have set for Sentry:
+ * no build or tool started here may reach the real one, or take its settings.
+ */
+export function cleanEnv() {
+  const own = /^SENTRY_|^EXPO_PUBLIC_SENTRY_|^EXPO_PUBLIC_ENVIRONMENT$/;
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !own.test(name)));
+}
+
 /** Runs a program to its end: `{ status, output }`, with both streams in `output`. An undefined variable is unset. */
 export function run(command, args, { cwd, env = {}, input } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { cwd, env: { ...cleanEnv(), ...env }, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     const chunks = [];
     child.stdout.on('data', (chunk) => chunks.push(chunk));
     child.stderr.on('data', (chunk) => chunks.push(chunk));
@@ -64,10 +73,7 @@ export async function phoneCopy(system) {
   return app;
 }
 
-/**
- * What every build here has in its environment. A developer's own Sentry
- * variables are blanked: these builds must not reach the real one.
- */
+/** What every build here has in its environment, beside what `run` leaves of the developer's own. */
 export const BUILD_ENV = {
   CI: '1',
   EXPO_NO_TELEMETRY: '1',

@@ -161,6 +161,12 @@ async function checkIos() {
     const step = await symbolStep(app, env);
     check('ios: the symbol step alone fails with an empty token', step.status !== 0 && step.output.includes('Invalid token'), tail(step));
   });
+  await against(true, {}, async (env, server) => {
+    // The SDK's step waits ten seconds for it, warns, and uploads the others.
+    const step = await symbolStep(app, { ...env, DWARF_DSYM_FILE_NAME: 'Late.app.dSYM' });
+    const others = server.files.filter(({ kind }) => kind === 'symbols').length;
+    check(`ios: the symbol step alone fails when the app's own symbols are late, though ${others} others are uploaded`, step.status !== 0 && others > 0 && step.output.includes("own debug symbols were not ready"), tail(step));
+  });
   await refusedBuild('a refused source map', app, 'ios', (kind) => kind !== 'maps', TOKEN, ['No maps here']);
   const others = await refusedBuild('refused symbols alone', app, 'ios', (kind) => kind !== 'symbols', TOKEN, ['No symbols here', 'the debug symbols were not uploaded']);
   check('ios: in that build the source map was taken, so the symbol step failed it', others.includes('maps'));

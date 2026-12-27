@@ -7,14 +7,15 @@
     // Both are outside this package, so by default they are not in its task
     // hash: without them here, an edit to only a document left the hash as it
     // was, and a warm cache replayed the check green. tests/eas-token.test.ts
-    // reads the GitHub workflows, for who can start a job that sees the token.
+    // reads all of .github: who can start a job that sees the token, and that
+    // nothing there turns an upload off.
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env.ci",
         "$TURBO_ROOT$/RELEASE.md",
         "$TURBO_ROOT$/docs/self-hosting.md",
-        "$TURBO_ROOT$/.github/workflows/*.yml"
+        "$TURBO_ROOT$/.github/**"
       ]
     },
 
@@ -26,7 +27,7 @@
         ".env.ci",
         "$TURBO_ROOT$/RELEASE.md",
         "$TURBO_ROOT$/docs/self-hosting.md",
-        "$TURBO_ROOT$/.github/workflows/*.yml"
+        "$TURBO_ROOT$/.github/**"
       ]
     },
 
