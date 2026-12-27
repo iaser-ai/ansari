@@ -46,3 +46,8 @@
 - **Found while checking that:** a search made after scrolling down left what it found above the screen. A search now brings the
   column to its top.
 - **Default size again on the final code:** 0 pixels on iOS and on the web at both widths; on Android only the status bar.
+- **Second round:** Gemini and Claude approve. Codex asks for one virtualized list with the foot as its footer, for the measured
+  cost above. Not taken here, and put to the architect: it moves about 150 lines of the foot's markup, the cost is only at the
+  accessibility sizes and only with hundreds of questions, and the drawer answers at once meanwhile. React Native's warning about a
+  list inside a scroll does not apply: it is skipped when the inner list does not scroll, and the log has none.
+- **Known limit:** the 1.4 was judged on an iPhone 17e. A shorter phone shows fewer questions at 1.35, as it does today.
