@@ -1,7 +1,7 @@
 id: bugfix-590
 title: apps-frontend-android-cuts-the
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-27T03:00:39.711Z'
-updated_at: '2026-12-28T22:18:08.932Z'
-phase_since: '2026-12-27T04:57:55.261Z'
+updated_at: '2026-12-28T22:18:18.270Z'
+phase_since: '2026-12-28T22:18:18.270Z'
 pr_history:
   - phase: pr
     pr_number: 598
