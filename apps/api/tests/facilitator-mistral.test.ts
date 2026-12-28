@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   /** What each Gemini call does, in order; with none left, it fails. */
   gemini: [] as Array<'empty' | 'fail' | 'answer'>,
   geminiCalls: 0,
+  inklingBodies: [] as unknown[],
 }));
 
 vi.mock('@sentry/nextjs', () => ({
@@ -84,6 +85,7 @@ vi.mock('@/lib/ai/mistral-client', async (importOriginal) => {
 
 import * as Sentry from '@sentry/nextjs';
 import type { ToolCallRecord } from '../db/schema/messages';
+import { streamGemini } from '../lib/ai/gemini-client';
 import { streamMistral } from '../lib/ai/mistral-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../lib/ai/prompts/facilitator';
 import {
@@ -159,6 +161,7 @@ beforeEach(() => {
     }
     if (url === INKLING_URL) {
       inklingCalls++;
+      h.inklingBodies.push(JSON.parse(init?.body as string));
       return new Response('inkling failed', { status: 500 });
     }
     if (url.startsWith(SEARCH_URL)) {
@@ -454,6 +457,7 @@ describe('the time budget', () => {
       { role: 'user', content: 'What is sabr?' },
       SEARCH_TURN,
       ...toolMessages(done.toolCalls),
+      { role: 'user', content: expect.stringMatching(/^You have run out of time to gather more sources\. .*Do not call any tools\./) },
     ]);
     // The first search ran; the second was skipped, and still has its answer.
     expect(closing.messages[3]!.content).toContain('A verse found for patience');
@@ -484,6 +488,38 @@ describe('the time budget', () => {
     doneOf(await onMistral());
     expect(vi.mocked(streamMistral).mock.calls.map(([, options]) => options?.timeoutMs)).toEqual(expected);
   });
+});
+
+describe('a closing call that calls a tool all the same, as Mistral does live', () => {
+  const calls = { tool_calls: [toolCall('call-c', 'search_quran', '{"query":"trials"}')] };
+  it.each([
+    ['alone', stream(chunk(calls, 'tool_calls'))],
+    ['after announcing it', stream(chunk({ content: "I'll check other passages. " }), chunk(calls, 'tool_calls'))],
+  ])('fails the request: %s', async (_name, closing) => {
+    fakeClock();
+    onSearch = () => vi.setSystemTime(NOW + SOFT_DEADLINE_MS);
+    replies = [searchTurn, closing, answer('never asked for')];
+    expect(errorOf(await onMistral())).toMatchObject({
+      data: FAILURE_TEXTS.takingTooLong,
+      failure: { condition: 'SynthesisIncomplete' },
+    });
+    expectOnlyMistral(2);
+  });
+});
+
+it("the other models' closing calls get no message of their own", async () => {
+  fakeClock();
+  h.gemini = ['answer'];
+  // Deadlines already behind: the first call is the closing one.
+  await run({ provider: 'gemini', budgetMs: 1_000, reserveMs: 1_000 });
+  h.inklingBodies = [];
+  await run({ provider: 'inkling', budgetMs: 1_000, reserveMs: 1_000 });
+  const [message, options] = vi.mocked(streamGemini).mock.calls[0]!;
+  expect(message).toBe('');
+  expect(options!.tools).toBeUndefined();
+  expect(options!.history).toHaveLength(1);
+  expect(h.inklingBodies).toHaveLength(1);
+  expect((h.inklingBodies[0] as SentBody).messages.map((m) => m.role)).toEqual(['system', 'user']);
 });
 
 describe('the model that is named', () => {

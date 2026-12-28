@@ -45,7 +45,7 @@ For a request that names the Mistral id:
 - An empty final answer is retried once, on Mistral. This is what a request pinned to one Gemini model gets. The second rung, Inkling, does not exist for it, whether or not Inkling is configured.
 - A terminal error is not rescued by any provider. The request ends in the route's existing 500, `code: facilitator_failed`.
 - One HTTP attempt is made per call, whatever it fails with; repeating a request is the harness's decision.
-- A call that fails before the time budget's soft deadline (95 seconds by default) fails the request. A call that fails at or after it, for any reason, leads to the one closing synthesis pass, as it does today for every model. That pass is also a call to Mistral, so an answer that comes of it is still Mistral's. This is kept as it is so that the three ids differ in the model alone.
+- A call that fails before the time budget's soft deadline (95 seconds by default) fails the request. A call that fails at or after it, for any reason, leads to the one closing synthesis pass, as it does today for every model. That pass is also a call to Mistral, so an answer that comes of it is still Mistral's. This is kept as it is so that the three ids differ in the model alone, but for one message: in that pass Mistral gets the closing instruction twice, in the system prompt as the others do and again as the last user message. Without it Mistral called tools although none were offered (4 of 4 live calls), and the request failed; with it, it answered (3 of 3). If it calls a tool all the same, the request fails, even with text beside the call.
 
 And in the other direction: Mistral serves no request that does not name its id. `PRIMARY_BACKEND` does not accept `mistral`. Neither the ladder nor the rescue can select it. No other route offers it.
 
@@ -156,9 +156,9 @@ An out-of-range value fails validation; nothing is clamped. The timeout caps a c
 ## Assumptions
 
 - The model is in public preview (released 2026-12-17). Its id, limits and accepted parameters can change. The id, URL, cap and effort can be changed by variable; the set of effort values cannot.
-- Not stated in Mistral's API documentation, taken from Mistral's own published code or model card, and to be confirmed by the live check: the refusal of `temperature` and `top_p`; the values `low`, `high` and `max` for this model; and that a user message may follow tool results (R7). The last is the largest risk: a refusal would fail every request that searches.
-- Not documented at all: whether tool calls stream whole or in fragments (both are handled), which too-long wording this model uses (both are recognised), whether usage reports reasoning tokens, and whether a request may hold earlier tool calls while declaring no tools, as the synthesis pass does.
-- Usage: Mistral counts reasoning inside `completion_tokens`. Its documented usage object has no separate reasoning count, so `reasoning_tokens` may read 0, which then means "not reported".
+- Not stated in Mistral's API documentation, taken from Mistral's own published code or model card, the refusal of `temperature` and `top_p`; the values `low`, `high` and `max` for this model; and that a user message may follow tool results (R7). Two live probes on 2026-12-28 confirmed all of it but `top_p`, which was not tried.
+- Not documented at all: whether tool calls stream whole or in fragments (both are handled) and which too-long wording this model uses (both are recognised). The probes settled two more: usage reports reasoning tokens, and a request may hold earlier tool calls while declaring no tools.
+- Usage: Mistral counts reasoning inside `completion_tokens` and, though undocumented, reports it apart as `reasoning_tokens`. Both are passed on as sent, as for Inkling. Gemini's `completion_tokens` leaves reasoning out, so only `total_tokens` compares across the ids.
 
 ## Solution Approaches
 

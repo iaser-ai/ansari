@@ -209,7 +209,7 @@ const streamChunkSchema = z.object({
       prompt_tokens: z.number(),
       completion_tokens: z.number(),
       total_tokens: z.number(),
-      // Not in Mistral's documentation; read in case it is sent.
+      // Not in Mistral's documentation, but sent. It is part of `completion_tokens`, as Inkling's is.
       completion_tokens_details: z.object({ reasoning_tokens: z.number().nullish() }).nullish(),
     })
     .nullish()

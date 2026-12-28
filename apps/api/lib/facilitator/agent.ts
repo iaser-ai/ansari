@@ -757,7 +757,9 @@ export async function* runFacilitator(
       // Tools omitted → the model cannot emit a functionCall, so it must answer from context.
       // Once the request escalated to Inkling (#74/#79 — ladder rung or error rescue),
       // synthesis stays there: Gemini already failed this request and must not be re-asked.
-      const stream = openStream('', {
+      // Mistral calls tools it was not offered (#605, seen live: 4 of 4). It answers when the
+      // instruction is also the last message (3 of 3); the other two are sent what they always were.
+      const stream = openStream(backend === 'mistral' ? SYNTHESIS_DIRECTIVE : '', {
         systemPrompt: `${systemPrompt}\n\n${SYNTHESIS_DIRECTIVE}`,
         history: synthesisHistory,
         timeoutMs: remainingMs,
@@ -788,10 +790,13 @@ export async function* runFacilitator(
     //    without one is truncated (the Inkling last rung now throws on early EOF, but a
     //    streamGemini cut can still end silently), and
     //  - the visible text must clear the same degenerate-final gate the main loop applies
-    //    (classifyDegenerateFinal: not empty, not a lone punctuation fragment).
+    //    (classifyDegenerateFinal: not empty, not a lone punctuation fragment), and
+    //  - on Mistral, no tool may have been called: text beside a call announces a search
+    //    that will not happen (#605).
     // Otherwise a clean bounded error, never silence and never a truncated/degenerate reply
     // shipped as a successful `done`.
-    if (!synthResponse || classifyDegenerateFinal(synthText) !== null) {
+    const calledTools = backend === 'mistral' && !!synthResponse && synthResponse.toolCalls.length > 0;
+    if (!synthResponse || calledTools || classifyDegenerateFinal(synthText) !== null) {
       logShortCircuit('error');
       yield {
         type: 'error',
