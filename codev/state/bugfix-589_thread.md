@@ -62,3 +62,11 @@
 - **Android, 307 questions at font 2.0**, `removeClippedSubviews` off in the one scroll: every row looked at was drawn, the last
   included; a swipe and a tap at the end of the list landed on their own rows.
 - **Lesson:** a default-size comparison has to cover each script, because a font's line height moves a layout without any wrap.
+
+## Develop merged in, 2026-12-29
+
+- #594 (the home disclaimer) and #598 (Android draws Arabic marks past the text's box) came in with no conflicts, and the PR's
+  own changed lines are the same as before. Unit tests, types and the end-to-end suite pass on the merged code. #598 gives no
+  text a new size, so the drawer was not looked at again on a device.
+- The end-to-end suite uses fixed ports. With another run on the machine it fails almost whole with "Port 4730 … is taken" and
+  a list of tests that says nothing of the cause: look for that line first.
