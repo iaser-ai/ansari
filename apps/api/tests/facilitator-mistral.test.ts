@@ -97,6 +97,7 @@ import { FAILURE_TEXTS } from '../lib/report/failure-texts';
 import {
   answer,
   chunk,
+  cutStream,
   FAILURES,
   RESPONSE_MODEL,
   stream,
@@ -412,6 +413,32 @@ describe('every failure of a call', () => {
 });
 
 describe('the time budget', () => {
+  it('is not spent on a connection that stalls after a complete tool turn: the tools still run', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+    const searchedAt: number[] = [];
+    onSearch = () => searchedAt.push(Date.now() - NOW);
+    replies = [
+      cutStream(
+        [
+          chunk({ content: [thinking('Two searches.')] }),
+          chunk({ tool_calls: TWO_SEARCHES }, 'tool_calls', usage(80, 10)),
+        ],
+        'hang'
+      ),
+      answer('Sabr is patience.'),
+    ];
+    let settled = false;
+    const request = onMistral().finally(() => (settled = true));
+    while (!settled) await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(doneOf(await request).finalText).toBe('Sabr is patience.');
+    expectOnlyMistral(2);
+    expect(searchedAt).toHaveLength(2);
+    expect(Math.max(...searchedAt)).toBeLessThan(10_000);
+    // An ordinary next call, not the closing one.
+    expect(mistralBodies[1]).toHaveProperty('tools');
+  });
+
   it('running out while tools run: the closing call carries the turn, its ids and its results', async () => {
     fakeClock();
     onSearch = () => vi.setSystemTime(NOW + SOFT_DEADLINE_MS);

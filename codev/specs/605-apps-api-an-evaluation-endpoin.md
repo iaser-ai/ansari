@@ -104,7 +104,7 @@ Each of these is an error of the call, never a short answer. What an error of a 
 
 Mistral's code is used only if it is one to six digits, the form of every code Mistral documents; anything else is left out. No text from Mistral goes into an error, not even into its message: a validation answer can echo the input. The client reads that text for one purpose, to recognise a prompt that is too long, and then drops it. The caller is given fixed wording, as for every failure.
 
-A stream with a `finish_reason` is complete whether or not `[DONE]` follows, and a last line without a newline is read like any other.
+A stream with a `finish_reason` is complete whether or not `[DONE]` follows, and a last line without a newline is read like any other. After it the client reads on for at most three seconds, enough for the usage: a connection that stalls there must not use up the time in which the turn's tools could run.
 
 A connection that fails before any answer keeps the runtime's own error, whose code (`ECONNREFUSED` and the like) already reaches the log.
 

@@ -340,6 +340,13 @@ class ToolCallAssembler {
   }
 }
 
+/**
+ * How long to read on once a `finish_reason` proves the answer complete. The usage
+ * may still come, but a connection that stalls here would hold back a tool turn
+ * until no time is left to run its tools.
+ */
+const TRAILING_FRAMES_MS = 3_000;
+
 /** One call to Mistral: one HTTP attempt, whatever it fails with. */
 export async function* streamMistral(
   message: string,
@@ -367,6 +374,7 @@ export async function* streamMistral(
     timedOut = true;
     controller.abort();
   }, timeoutMs);
+  let trailingTimer: ReturnType<typeof setTimeout> | undefined;
 
   try {
     let res: Response;
@@ -418,7 +426,10 @@ export async function* streamMistral(
         }
       }
       for (const piece of choice.delta?.tool_calls ?? []) assembler.add(piece);
-      if (choice.finish_reason) finishReason = mapFinishReason(choice.finish_reason);
+      if (choice.finish_reason) {
+        finishReason = mapFinishReason(choice.finish_reason);
+        trailingTimer ??= setTimeout(() => controller.abort(), TRAILING_FRAMES_MS);
+      }
     }
 
     if (finishReason === undefined) {
@@ -451,6 +462,7 @@ export async function* streamMistral(
     yield { type: 'done', response };
   } finally {
     clearTimeout(timer);
+    clearTimeout(trailingTimer);
     // For a stream given up on before its end: the connection is not left open.
     controller.abort();
   }

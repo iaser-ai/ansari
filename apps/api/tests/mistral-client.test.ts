@@ -102,6 +102,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -274,6 +275,30 @@ describe('the end of a stream', () => {
 
   it('is complete when the time runs out after the finish_reason', async () => {
     expect(responseOf(await run(cutStream([finished], 'hang'), { timeoutMs: 20 })).text).toBe('Alms.');
+  });
+
+  it('waits only a few seconds for what may follow the finish_reason, however long the call may take', async () => {
+    vi.useFakeTimers();
+    const usageFrame = { model: RESPONSE_MODEL, choices: [], ...usage(7, 3) };
+    let settled = false;
+    const call = run(cutStream([finished, usageFrame], 'hang'), { timeoutMs: 90_000 }).finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(settled).toBe(true);
+    expect(responseOf(await call)).toMatchObject({ text: 'Alms.', usage: { totalTokenCount: 10 } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not shorten the wait for a finish_reason that has not come', async () => {
+    vi.useFakeTimers();
+    const call = failure(run(cutStream([chunk({ content: 'Alms.' })], 'hang'), { timeoutMs: 90_000 }));
+    let settled = false;
+    void call.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(89_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await call).toMatchObject({ code: 'mistral_timeout' });
   });
 
   it('reads the usage from a frame of its own, and reports none when there is none or it is unreadable', async () => {
