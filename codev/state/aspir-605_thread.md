@@ -65,3 +65,23 @@ connection closes when the consumer stops early.
 Fourteen single changes to the client were each tried against the tests. Thirteen failed a test at
 once; the fourteenth showed a case that passed for the wrong reason, which is now fixed. The tests
 also found one real bug: a chunk without `model` was refused (zod wants the key even for `unknown`).
+
+## 2026-12-28: Phase 3, the facilitator
+
+`backend` (`gemini`, `inkling` or `mistral`) replaces the boolean. It is fixed when the request
+starts and changes only from Gemini to Inkling, in two places that both require Gemini. One helper
+opens every call. `config` can only select Inkling or Gemini: anything else reads as Gemini, as it
+did before. My first version passed the value through, and 96 tests in suites whose mocked config has
+no `primaryBackend` failed; no assertion was changed to fix that.
+
+The plan's "prove the guards bite" checks, one change at a time, each restored:
+
+- Rescue condition back to "not on Inkling": 34 tests fail, the failure table seeing one call to Inkling.
+- "Inkling available" no longer excluding Mistral: the two-empty-finals test fails, because a third
+  call is made and answers.
+- That one and the switch condition together: the same test fails, the request now being on Inkling.
+- The switch condition alone: nothing fails, as the plan says. Both are kept.
+
+Eight more single changes (timeout, effort, the logged model id, a copied history turn, and so on)
+each fail a test. One passed at first: not clearing the answering model before the closing call. It
+has a test now, for that call and for an ordinary next call.
