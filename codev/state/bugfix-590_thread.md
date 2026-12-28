@@ -43,3 +43,10 @@
 - **The final code on a new emulator, Urdu:** Terms and Privacy each opened its page, "Not now" closed the card and sent
   nothing, "I agree" was sent once. After closing a source the marks are whole, at the default and the largest size.
 - **Flaky:** a timing test in `lib/citations.test.ts` missed its limit by 45 ms once, beside an Android build.
+
+## Before the merge
+
+- The owner approved the `pr` gate on 2026-12-28, 22:17 UTC.
+- **Left for later:** text made selectable is still cut on Android; a link's underline can sit under the wrong words in a
+  right-to-left line; holding an answer after "Select text" opens the menu again. The repaint can go when React Native's
+  `onDraw` no longer cuts a text that has no layout (`useRepaint` says how to check).
