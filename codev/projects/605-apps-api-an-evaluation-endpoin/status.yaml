@@ -8,26 +8,26 @@ plan_phases:
     status: complete
   - id: mistral_client
     title: Mistral streaming client
-    status: in_progress
+    status: complete
   - id: facilitator_backend
     title: Facilitator runs a whole request on Mistral
-    status: pending
+    status: in_progress
   - id: endpoint
     title: The model id on /v1/chat/completions, proven end to end
     status: pending
-current_plan_phase: mistral_client
+current_plan_phase: facilitator_backend
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:41:37.022Z'
-phase_since: '2026-12-28T11:30:05.427Z'
+updated_at: '2026-12-28T11:41:40.541Z'
+phase_since: '2026-12-28T11:41:40.541Z'
 answers_due: 605-plan-iter1-
 force_advanced:
   phase: plan
@@ -45,3 +45,5 @@ context_refreshes:
   - boundary: plan-phase:mistral_client
     offered_at: '2026-12-28T11:30:05.395Z'
     acknowledged_at: '2026-12-28T11:30:50.673Z'
+  - boundary: plan-phase:facilitator_backend
+    offered_at: '2026-12-28T11:41:40.495Z'
