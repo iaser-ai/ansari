@@ -85,3 +85,17 @@ The plan's "prove the guards bite" checks, one change at a time, each restored:
 Eight more single changes (timeout, effort, the logged model id, a copied history turn, and so on)
 each fail a test. One passed at first: not clearing the answering model before the closing call. It
 has a test now, for that call and for an ordinary next call.
+
+## 2026-12-28: Phase 4, the endpoint
+
+`ansari-facilitator-mistral` is served. `reasoning_effort` passes the request schema as any value and
+is read for this id alone, so the other two ids ignore it whatever it holds. A bad effort is 400
+before the key is looked at. The 503 has its own entry in the failure texts.
+
+`mistral-endpoint.test.ts` runs the real route down to the stored row over pglite, and once against a
+real loopback server that sends two parallel calls in interleaved fragments, cut inside lines and
+inside Arabic letters. Planted markers (reasoning, echoed input) are searched for in the response, the
+rows, the log and Sentry; the search is first shown to find a marker in each.
+
+Twelve single changes to the route and the client were tried against these tests; each fails at least
+one. No existing assertion was changed: the lists of failure answers and wordings gained one entry.

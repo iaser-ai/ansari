@@ -24,7 +24,7 @@ Responses stream over SSE, threads and messages persist to Postgres, and the sea
 | Feedback & prefs | `POST /api/v2/feedback`, `GET/PUT /api/v2/preferences` |
 | Terms | `GET /api/v2/terms/acceptance` (has the caller agreed to the current terms), `POST` with `{ "version": "<the version shown>" }` (record it; `409` if the terms have changed since, `422` if the version is missing or malformed). Recorded, not enforced: no other route reads it |
 | App support | `GET /api/v2/app-check` (version/maintenance gate) |
-| OpenAI-compat | `POST /api/v1/chat/completions` (for API clients such as evaluation harnesses; requires an `api` service key as `Authorization: Bearer <key>`, one per client, verified at apps/auth on every request, see `docs/self-hosting.md`) |
+| OpenAI-compat | `POST /api/v1/chat/completions` (for API clients such as evaluation harnesses; requires an `api` service key as `Authorization: Bearer <key>`, one per client, verified at apps/auth on every request; `model` is `ansari-facilitator`, `ansari-facilitator-inkling` or `ansari-facilitator-mistral`; see `docs/self-hosting.md`) |
 | MCP-style | `POST /api/v2/mcp-complete` (stateless completion for AI-skill integrations; requires an `ansari-mcp` service key as `Authorization: Bearer <key>`, verified at apps/auth, see `docs/self-hosting.md`) |
 | Admin | `GET /api/v2/admin/stats`, `/admin/analytics` dashboard |
 

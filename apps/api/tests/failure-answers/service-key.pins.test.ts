@@ -28,6 +28,15 @@ vi.mock('@/lib/ai/inkling-client', async (importOriginal) => ({
   },
 }));
 
+const isMistralConfigured = vi.fn();
+vi.mock('@/lib/ai/mistral-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/mistral-client')>()),
+  isMistralConfigured: () => isMistralConfigured(),
+  streamMistral: () => {
+    throw new Error('test: Mistral is not reached here');
+  },
+}));
+
 // The engine is a stand-in for the pins of status, shape and text. The runs
 // "through the engine" at the end of the file put the real one back, with a
 // model that fails beneath it.
@@ -83,6 +92,7 @@ beforeEach(() => {
   checkApiKey.mockResolvedValue({ verdict: 'valid', key: { clientId: 'pin-client', keyId: 'pin-key' } });
   verifyServiceKey.mockResolvedValue({ valid: true, clientId: 'pin-client', keyId: 'pin-key' });
   isInklingConfigured.mockReturnValue(true);
+  isMistralConfigured.mockReturnValue(true);
   createThread.mockResolvedValue({ id: 'thread-1' });
 });
 
@@ -115,6 +125,10 @@ pinGroup('service-key', {
   'completions-503-model': () => {
     isInklingConfigured.mockReturnValue(false);
     return postCompletions({ ...QUESTION, model: 'ansari-facilitator-inkling' });
+  },
+  'completions-503-mistral': () => {
+    isMistralConfigured.mockReturnValue(false);
+    return postCompletions({ ...QUESTION, model: 'ansari-facilitator-mistral' });
   },
   'completions-500-engine': () => {
     runFacilitator.mockImplementation(engineError);

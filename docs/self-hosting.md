@@ -433,8 +433,8 @@ three things:
 
 The client sends the key as `Authorization: Bearer <key>` (what an OpenAI client does with its
 API key). For every request `apps/api` asks `apps/auth`, `POST /api/service/verify-key` with
-`{"key": "...", "permissions": {"api": ["complete"]}}`. Answers are in the OpenAI error
-shape, with nothing persisted and no model call on any of them:
+`{"key": "...", "permissions": {"api": ["complete"]}}`. A key that is not served gets one of these
+answers, in the OpenAI error shape, with nothing persisted and no model call on any of them:
 
 | Status | `code` | When |
 |---|---|---|
@@ -451,7 +451,26 @@ is cached, so a revoked key stops at its next request (a key revoked while it is
 rate-limited gets `429` instead of `401` until that time passes, at most one window). The initial limits
 (`API_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
 flags of the script and can be changed per key without a deploy. `GET` on the route stays an
-unauthenticated health check.
+unauthenticated health check, which also lists the model ids.
+
+`model` in the request names the model that answers, through the same pipeline each time (system
+prompt, search tools, citations). Any other value is `400` `model_not_found`:
+
+| `model` | Answered by |
+|---|---|
+| omitted, or `ansari-facilitator` | The server's primary backend (`PRIMARY_BACKEND`, Gemini by default), with its fallbacks |
+| `ansari-facilitator-inkling` | Inkling only. If it fails, the request fails |
+| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails |
+
+For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: `low`, `high` or
+`max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`
+`invalid_body`. For the other two ids the field is ignored. `temperature`, `top_p` and `seed` have
+no effect for any id, and Mistral samples at its own fixed temperature, so an evaluation should ask
+each question more than once.
+
+A model that is not configured on the server is `503`, with nothing persisted and no model call:
+`inkling_not_configured` (no `INKLING_API_KEY` or `TINKER_API_KEY`) or `mistral_not_configured` (no
+`MISTRAL_API_KEY`).
 
 Issuing the service user and a key, the handoff to a client's operator, limits, alerts and
 rotation: `docs/cutover/service-keys-runbook.md`, section "The `api` key".
