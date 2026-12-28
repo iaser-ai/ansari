@@ -144,6 +144,17 @@ One round each for the spec and the plan, as the protocol sets, and the PR's rou
 #### Claude (APPROVE)
 - **Concern**: `mistral_malformed` can also mean a tool call cut off by the completion cap (optional) → **Addressed**: in the live check's table.
 
+### Review Phase, the PR (Round 2)
+
+#### Gemini (APPROVE)
+- No concerns raised.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a turn that reaches the output cap with a complete tool call still runs the tool and goes on, where R9 reads as if it must fail or end with its text → **Rebutted**: Gemini and Inkling do exactly this, and R9 says the cap is treated "as today". The final answer is a complete turn of Mistral's own, so ending the request would mark Mistral down for something the other two are allowed. A call that the cap cut off does fail. R9 now says both, and each has a test.
+
+#### Claude (APPROVE)
+- No concerns raised.
+
 ## Lessons Learned
 
 ### What Went Well

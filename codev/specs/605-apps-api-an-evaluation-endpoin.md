@@ -108,7 +108,7 @@ A stream with a `finish_reason` is complete whether or not `[DONE]` follows, and
 
 A connection that fails before any answer keeps the runtime's own error, whose code (`ECONNREFUSED` and the like) already reaches the log.
 
-`finish_reason` of `length` or `model_length` is treated as the output cap is today: with no visible text the request fails; with some, the text is the answer.
+`finish_reason` of `length` or `model_length` is treated as the output cap is today: with no visible text the request fails; with some, the text is the answer. That is about a turn that calls no tools. A tool call that arrived whole before the cap is run and the request goes on, as for the other ids; one that the cap cut off has arguments that cannot be read, and is `mistral_malformed`.
 
 ### R10. A request that is too long
 

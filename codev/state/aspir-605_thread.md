@@ -113,3 +113,7 @@ A call that fails after the soft deadline left its text in front of the closing 
 read the facilitator's `finalText`, not what the route returns. The Mistral client now holds its text
 until the answer is proven complete; 23 tests fail on the old client. The other two ids have the same
 defect on develop and are left as they are, because the issue says so: a follow-up for the owner.
+
+Second round: Gemini and Claude approve. Codex wants a turn that hits the output cap to run no tools.
+Not taken: the other two models run a call that arrived whole, and the comparison must treat all three
+alike. The spec now says so, and two tests pin it (a whole call runs, a cut-off one fails).

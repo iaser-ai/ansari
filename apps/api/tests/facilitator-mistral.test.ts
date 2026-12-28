@@ -355,6 +355,20 @@ describe('a request on Mistral', () => {
     expect(errorOf(await onMistral()).data).toBe(FAILURE_TEXTS.emptyAnswer);
     expectOnlyMistral(1);
   });
+
+  it('runs a tool call that arrived whole before the output cap, as the other models do', async () => {
+    const call = toolCall('call-a', 'search_quran', '{"query":"patience"}');
+    replies = [stream(chunk({ tool_calls: [call] }, 'length')), answer('Sabr is patience.')];
+    expect(doneOf(await onMistral()).finalText).toBe('Sabr is patience.');
+    expectOnlyMistral(2);
+  });
+
+  it('fails when the output cap cut the tool call off', async () => {
+    const call = toolCall('call-a', 'search_quran', '{"query":"pati');
+    replies = [stream(chunk({ content: 'Let me look. ', tool_calls: [call] }, 'length')), answer('never asked for')];
+    expect(errorOf(await onMistral())).toMatchObject({ failure: { error: { code: 'mistral_malformed' } } });
+    expectOnlyMistral(1);
+  });
 });
 
 describe('every failure of a call', () => {
