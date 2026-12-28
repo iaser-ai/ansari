@@ -14,7 +14,7 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:06:36.572Z'
+updated_at: '2026-12-28T11:07:19.755Z'
 phase_since: '2026-12-28T11:06:36.572Z'
 answers_due: 605-specify-iter1-
 force_advanced:
@@ -26,3 +26,4 @@ force_advanced:
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-28T11:06:36.533Z'
+    acknowledged_at: '2026-12-28T11:07:19.710Z'
