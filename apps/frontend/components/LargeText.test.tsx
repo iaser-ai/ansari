@@ -95,8 +95,10 @@ vi.mock('@/lib/auth/context', () => ({
   useAuth: () => ({ status: 'signedIn', session: {}, isGuest: false, resuming: false }),
 }));
 vi.mock('@/lib/api', () => ({
+  getGetConversationQueryKey: () => [],
   getListConversationsQueryKey: () => [],
   useDeleteConversation: () => ({}),
+  useGetConversation: () => ({}),
   useListConversations: () => ({
     isLoading: false,
     data: phone.questions.map((title) => ({ id: title, title, preview: '', updatedAt: '' })),
