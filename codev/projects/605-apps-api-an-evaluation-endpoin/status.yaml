@@ -11,23 +11,23 @@ plan_phases:
     status: complete
   - id: facilitator_backend
     title: Facilitator runs a whole request on Mistral
-    status: in_progress
+    status: complete
   - id: endpoint
     title: The model id on /v1/chat/completions, proven end to end
-    status: pending
-current_plan_phase: facilitator_backend
+    status: in_progress
+current_plan_phase: endpoint
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:55:07.810Z'
-phase_since: '2026-12-28T11:41:40.541Z'
+updated_at: '2026-12-28T11:55:11.604Z'
+phase_since: '2026-12-28T11:55:11.604Z'
 answers_due: 605-plan-iter1-
 force_advanced:
   phase: plan
@@ -48,3 +48,5 @@ context_refreshes:
   - boundary: plan-phase:facilitator_backend
     offered_at: '2026-12-28T11:41:40.495Z'
     acknowledged_at: '2026-12-28T11:42:19.427Z'
+  - boundary: plan-phase:endpoint
+    offered_at: '2026-12-28T11:55:11.560Z'
