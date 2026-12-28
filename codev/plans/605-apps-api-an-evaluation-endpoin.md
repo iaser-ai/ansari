@@ -78,7 +78,7 @@ The six variables of R11 parse, fail loudly out of range, and are declared and d
 
 #### Files to Create / Modify
 
-- `apps/api/lib/ai/openai-wire.ts` (new): `ssePayload`, `sseData`, `toJsonSchema` and `toOpenAiTools`, moved without edits from the Inkling client.
+- `apps/api/lib/ai/openai-wire.ts` (new): `ssePayload`, `sseData`, `toJsonSchema` with its `SchemaLike` type, and `toOpenAiTools`, moved without edits from the Inkling client. Like the client, it imports nothing from `next` and reads no config when loaded, because `apps/eval` compiles the engine.
 - `apps/api/lib/ai/inkling-client.ts`: imports them. No other line changes.
 - `apps/api/lib/ai/mistral-client.ts` (new): `streamMistral(message, options)`, `isMistralConfigured()`, `MistralError`.
 - `apps/api/tests/helpers/mistral.ts` (new): stream builders and the table of failures (R9: what the stand-in sends, the `code` expected). Phases 2, 3 and 4 run the same table.
@@ -86,25 +86,26 @@ The six variables of R11 parse, fail loudly out of range, and are declared and d
 
 #### Implementation notes
 
-**Request.** Exactly the fields of R6. `redirect: 'manual'`, so a redirect is a failed status and not a second attempt.
+**Request.** Exactly the fields of R6. `redirect: 'manual'`, so a redirect is a failed status and not a second attempt. With no time left (`timeoutMs` of 0 or less) nothing is sent and the call fails with `mistral_timeout`.
 
-**Errors.** `MistralError` has a fixed message and a string `code`. `lib/report` logs only an error's name and `code`, and only a code of at most 64 characters from a safe set, which every code here meets. Mistral's own code is read from `code` or `error.code`, as a string or a number, and kept only as one to six digits. An error body is read for that code and for the too-long wording, then dropped; no `cause` is attached. An error frame is one with an `error` value or with `object: "error"`. A frame that is valid JSON but has no `choices` list is malformed.
+**Errors.** `MistralError` has a fixed message and a string `code`. `lib/report` logs only an error's name and `code`, and only a code of at most 64 characters from a safe set, which every code here meets. Mistral's own code is read from `code` or `error.code`, as a string or a number, and kept only as one to six digits. An error body is read for that code and for the too-long wording, then dropped; no `cause` is attached. An error frame is one with an `error` value or with `object: "error"`. A frame that is valid JSON but has no `choices` list is malformed; an empty list is accepted (a frame that carries only usage).
 
 **Which failure wins.**
 
 - Before the response headers: our timer gives `mistral_timeout`; anything else is rethrown as the runtime raised it.
-- After a success status, before a `finish_reason`: our timer gives `mistral_timeout`; a broken or ended body gives `mistral_stream_cut`.
-- After a `finish_reason`: the answer is complete, and a broken body or the timer no longer fails it. An error frame still does.
+- After a success status, before a `finish_reason`: our timer gives `mistral_timeout`; a broken or ended body, or no body at all, gives `mistral_stream_cut`.
+- `finish_reason` of `error` or an unknown one throws at once, so nothing that follows can hide it.
+- After any other `finish_reason`: the answer is complete, and a broken body or the timer no longer fails it. An error frame or a malformed one still does: only errors of reading are dropped, never a `MistralError` of ours.
 - On a failed status, the status decides, even if its body cannot be read.
 - On leaving the generator, for any reason, the timer is cleared and the request aborted, so a consumer that stops early holds no connection.
 
 **Content.** `delta.content` may be null, a string or a list. In a list, `text` is yielded, the text inside `thinking` is accumulated, and any other type is skipped. A `thinking` value that is not a list is malformed.
 
-**Tool calls.** Pieces are joined by id, or, without an id, to the latest call at their index (0 if absent). An id that is empty or the string `null` counts as absent. `arguments` as an object is taken whole; as strings, the pieces are joined and parsed once the stream ends. Calls are yielded after the stream ends, as Inkling's are.
+**Tool calls.** Pieces are joined by id, or, without an id, to the latest call at their index (0 if absent). An id that is empty or the string `null` counts as absent. `arguments` as an object is taken whole; as strings, the pieces are joined and parsed once the stream ends. Either way the result must be a plain object: null, a list, a number and an empty string are `mistral_malformed` (R9 read as written; every tool of ours needs an argument). Calls are yielded after the stream ends, as Inkling's are.
 
-**Replay.** For a turn that called tools, the reasoning, its signature and the call ids go into a module-level `WeakMap` keyed by the turn's `rawPayload` object. The facilitator pushes that same object into its history (`agent.ts`, `geminiHistory.push(response.rawPayload)`) and nothing copies it, so the next call finds it by identity; the entry goes when the request does. The Gemini-format turn itself holds only text and calls. Each tool result takes the next id of the turn before it. A call or result with no held id throws `mistral_history_unmatched`.
+**Replay.** For a turn that called tools, the reasoning, its signature and the call ids go into a module-level `WeakMap` keyed by the turn's `rawPayload` object. The facilitator pushes that same object into its history (`agent.ts`, `geminiHistory.push(response.rawPayload)`) and nothing copies it, so the next call finds it by identity; the entry goes when the request does. The Gemini-format turn itself holds only text and calls. Each tool result takes the next id of the turn before it, and its `tool` message carries that id and the tool's `name` (Inkling's has no name). A call or result with no held id throws `mistral_history_unmatched`.
 
-**Model id.** The response's `model` is used only if it has the form of a model id (letters, digits and `. _ : / -`, at most 100), because an existing log line of the facilitator prints it. Otherwise the configured id is used.
+**Model id.** The response's `model`, exactly as sent, is what is stored (R4); the configured id if it is absent, empty or not a string. It is text from Mistral, so it is never logged: Phase 3 prints the configured id in log lines.
 
 **Finish reasons.** `stop` and `tool_calls` become `STOP`, `length` and `model_length` become `MAX_TOKENS`: the words the facilitator's existing empty-answer code reads.
 
@@ -131,8 +132,10 @@ The six variables of R11 parse, fail loudly out of range, and are declared and d
 - history from a caller: plain text turns; a tool call or result with no held id throws;
 - the failure table; also a body that breaks before and after the `finish_reason`, a `finish_reason` without `[DONE]`, a last line without a newline, a redirect, a refused connection keeping its own code;
 - both too-long wordings; near misses (another 400, the same words with status 500) are not "too long";
+- arguments that are null, a list, a number or empty; a success status without a body; a frame with an empty `choices`; an unknown `finish_reason` followed by a broken body; no time left (no `fetch`);
 - no planted input echo in any error's message, code, `cause` or JSON;
-- one `fetch` per call in every failure; the request is aborted when the consumer stops early.
+- the response's model id, and the configured one when it is absent;
+- one `fetch` per call in every failure of the table; the request is aborted when the consumer stops early.
 
 ### Phase 3: Facilitator runs a whole request on Mistral
 
@@ -157,17 +160,17 @@ No route or type outside `apps/api` reads `ModelProvider` (searched). The one co
 
 | Place in `agent.ts` | Becomes |
 |---|---|
-| Opening the stream, main loop and synthesis | one helper that switches on `backend`; the Gemini and Inkling branches pass the options they pass today |
+| Opening the stream, main loop and synthesis | one helper that switches on `backend`; the Gemini and Inkling branches pass the options they pass today. Mistral's timeout is `Math.min(time left, config.mistral.timeoutMs)`: the time to the soft deadline in the main loop, to the hard deadline in synthesis (R11) |
 | `currentProvenance` | Mistral: the response's model id, else the configured one |
 | `answeringGeminiModel` set after a response, both places | set for Gemini and Mistral, renamed `answeringModel`; Inkling still names its configured model |
 | `logEscalatedAnswer` | only when `backend === 'inkling'` and the request did not start there |
-| Empty final: model named in the log | by `backend` |
+| Empty final: models named in the log line and its Sentry message | by `backend`; for Mistral the configured id, never the response's |
 | Empty final: Inkling available | also requires that the request is not on Mistral; checked first, so `isInklingConfigured()` and its one-time warning are not reached. Mistral then gets one retry |
 | Empty final: switch to Inkling | requires `backend === 'gemini'` |
 | Rescue after an error | requires `backend === 'gemini'` |
 
 - `config.mistral` is read only when `backend` is `mistral`: many suites mock `config` without it.
-- `model` (a pinned Gemini model) with any provider but Gemini throws, as it does for Inkling. `reasoningEffort` with any other provider throws.
+- `model` (a pinned Gemini model) with `provider: 'mistral'` throws, as it does with `'inkling'`; without a `provider` it works as today, which `apps/eval` relies on. A `reasoningEffort` that is not `undefined` throws unless the request is on Mistral: the route's literal always has the key, `undefined` for the other two ids.
 - `userFacingModelError` also recognises a `MistralError` whose code is `mistral_prompt_too_long`. The two text patterns stay as they are.
 
 #### Deliverables
@@ -180,23 +183,25 @@ No route or type outside `apps/api` reads `ModelProvider` (searched). The one co
 
 - [ ] At the level of the facilitator: S3, S4, S8, S10, S11.
 - [ ] All existing facilitator, provenance and `primary-backend` suites pass without a changed assertion (S13).
-- [ ] The guards are proven to bite: with the rescue's condition set back to "not on Inkling", and separately the empty-final one, a named test fails. Both are restored, and the result is recorded in the thread.
+- [ ] The guards are proven to bite, one change at a time, each restored and recorded in the thread. Rescue condition back to "not on Inkling": a failure-table test sees a call to Inkling. "Inkling available" no longer excluding Mistral: the two-empty-finals test sees a third call. That one and the switch condition together: the same test sees a call to Inkling. (The switch condition alone changes nothing while the other holds; both are kept.)
 - [ ] Typecheck (also of `apps/eval`, which compiles this file), lint, build and tests pass.
 
 #### Test Plan
 
-`tests/facilitator-mistral.test.ts`: real loop, real clients for Mistral and Inkling, real tools, a `fetch` stub that dispatches by URL, and a counted stand-in for `streamGemini` (the pattern of `tests/primary-backend.test.ts`). Inkling and Gemini are both configured throughout.
+`tests/facilitator-mistral.test.ts`: real loop, real clients for Mistral and Inkling, real tools, a `fetch` stub that dispatches by URL, and a counted stand-in for `streamGemini` (the pattern of `tests/primary-backend.test.ts`). `config` is mocked, so a timeout below the real floor of 30 seconds can be set. Inkling and Gemini are both configured throughout.
 
 - a tool round with two parallel calls, then an answer: both tools run, the second request carries reasoning, text, ids, results and then the continuation instruction, in that order;
 - an empty final then an answer: two Mistral calls. Two empty finals: an error after exactly two. Nothing to Gemini or Inkling;
-- every row of the failure table before the soft deadline: one Mistral call, an `error` event carrying that code, no other provider called. The timeout row uses a small configured timeout;
-- a 429 and a cut stream after the soft deadline: exactly one more call, to Mistral, without `tools`, and its answer is the result. The clock is faked and moved by the stand-in, as in `facilitator-budget.test.ts`, so the test does not depend on machine load;
+- every row of the failure table before the soft deadline: one Mistral call, an `error` event carrying that code, no other provider called. The timeout row sets a configured timeout of a few milliseconds against a stream that never ends;
+- every row again, failing after the soft deadline: exactly one more call, to Mistral, without `tools`, and its answer is the result. The clock is faked and moved by the stand-in, as in `facilitator-budget.test.ts`, so the test does not depend on machine load;
+- the timeout, by reading what the client is given: a configured value below the time left wins, and one above it does not, in the main loop and in synthesis;
 - the budget reached while tools run: the synthesis pass replays the held turn and its ids;
 - a synthesis pass that fails, and one refused as too long: that pass's own sentence;
 - provenance: from the response, from the configuration when absent, on `error` events;
 - the other direction: a Gemini request that fails, that ends empty twice, and an Inkling request that fails, each with Mistral configured, with Inkling configured and not: no request to Mistral;
 - a marker in reasoning is in no event and in no `rawPayload` or tool record;
-- the option combinations that throw.
+- the option combinations that throw, and those that must not (`model` alone; `reasoningEffort: undefined` with each provider);
+- a response model id that holds a marker is in the provenance and in no log line or Sentry message.
 
 `tests/facilitator-prompt-too-large.test.ts`: the Mistral code gives the plain sentence; another Mistral code gives the default.
 
@@ -213,7 +218,7 @@ A caller can use `ansari-facilitator-mistral`, and the whole path is tested thro
 - `apps/api/src/app/api/v1/chat/completions/route.ts`: the third id; `reasoning_effort` in the schema as an optional unknown value; the check, the 503, the listing, the header comment.
 - `apps/api/lib/report/failure-texts.ts`: `mistralNotConfigured`, naming the model id and `MISTRAL_API_KEY`.
 - `apps/api/tests/failure-answers/answers.ts`, `no-error-text.test.ts`, `service-key.pins.test.ts`: the new answer, `completions-503-mistral`, and its wording. These lists must name every wording, so they grow; no existing entry changes.
-- `apps/api/tests/openai-compat.test.ts`: added cases only.
+- `apps/api/tests/openai-compat.test.ts`: added cases, and `MISTRAL_API_KEY` unset before each test, as `TINKER_API_KEY` is.
 - `apps/api/tests/mistral-endpoint.test.ts` (new).
 - `docs/self-hosting.md`: in the endpoint's section, the three ids, `reasoning_effort`, and the two model-related `503` codes.
 - `apps/api/README.md`: the endpoint's row names the model ids.
@@ -240,10 +245,11 @@ A caller can use `ansari-facilitator-mistral`, and the whole path is tested thro
 
 `tests/openai-compat.test.ts` (facilitator mocked): the id reaches the facilitator as `provider: 'mistral'`; each effort, `null` and absent; bad efforts of every JSON type are 400 `invalid_body`, with and without a key configured; any value is ignored for the other ids; 503 with nothing stored and no model call; Inkling's 503 as before; the unknown-id message and the listing hold the three ids in order.
 
-`tests/mistral-endpoint.test.ts`: the real route, facilitator, tools, Mistral and Inkling clients, config and reporting module, with pglite for the database. Stand-ins: `fetch` by URL (Mistral, Inkling, the search provider, the key check at apps/auth), `streamGemini` counted, Sentry and `console` captured.
+`tests/mistral-endpoint.test.ts`: the real route, facilitator, tools, Mistral and Inkling clients, config and reporting module, with pglite for the database. Stand-ins: `fetch` by URL (Mistral, Inkling, the search provider, the key check at apps/auth), `streamGemini` counted, Sentry and `console` captured. `resetReportFloor()` runs before each case: the reporter sends only the first event at a place in a window.
 
 - a search and an answer: the response compared whole, the stored thread and messages, `model_provider`, `model_id`, usage;
-- every row of the failure table: 500 `facilitator_failed`, one Mistral call, no other provider, the code in the log and in the Sentry event, no assistant row;
+- the same over a real connection: a loopback HTTP server stands in for Mistral, `MISTRAL_BASE_URL` points at it, and its stream is written in pieces that split lines and interleave the fragments of two parallel calls. The second request must carry each result under its own call's id and name;
+- four failures that differ for the route: a 422 that echoes the input, an error frame, a cut stream, a prompt too long: 500 `facilitator_failed`, one Mistral call, no other provider, the code in the log and in the Sentry event, no assistant row. The rest of the table is Phase 3's: the route treats every `error` event alike;
 - planted markers, one in reasoning and one in an echoed input (in a message, and in a `code`), are in no response, row, log line or Sentry call. The search is first shown to find a marker planted in each of the four;
 - both too-long wordings; the thread history limit still answers 400 first;
 - letter-answer mode with `max_tokens: 16`: the request to Mistral carries the configured cap;
@@ -261,7 +267,7 @@ A caller can use `ansari-facilitator-mistral`, and the whole path is tested thro
 | S7 | `mistral-client.test.ts`, `facilitator-mistral.test.ts` |
 | S8 | `mistral-endpoint.test.ts` (the row in pglite) |
 | S9 | `openai-compat.test.ts`, `mistral-client.test.ts` |
-| S10 | `mistral-client.test.ts`, `facilitator-mistral.test.ts`, `mistral-endpoint.test.ts` |
+| S10 | `facilitator-mistral.test.ts` (every row, on both sides of the deadline), `mistral-client.test.ts`, `mistral-endpoint.test.ts` (what is logged) |
 | S11 | `facilitator-mistral.test.ts`, `mistral-endpoint.test.ts` |
 | S12 | `mistral-config.test.ts` |
 | S13 | the existing suites; the diff of `tests/` is checked for changed assertions |
@@ -270,7 +276,11 @@ A caller can use `ansari-facilitator-mistral`, and the whole path is tested thro
 ## After the phases
 
 - **Review**: the exact live check for staging (R7's message order first, then the other unconfirmed points of the spec's Assumptions), and the plain statement that no live call was made.
-- **Verify, before the merge**: the PR's head running as a real Next.js server against two local stand-ins, one for Mistral's endpoint (the loopback exemption allows http) and one for the key check at apps/auth. This also shows that the production bundle reads the stream as the tests do. The stand-ins are scratch files and are not committed.
+- **Verify, before the merge**: the PR's head running as a real Next.js server against two local stand-ins, one for Mistral's endpoint (the loopback exemption allows http) and one for the key check at apps/auth. The request includes a tool round: the model calls a tool that searches Usul, whose address `USUL_BASE_URL` points at a stand-in too. No database is needed: a request that cannot be logged is still answered, and the stored row is proven in Phase 4. This also shows that the production bundle reads the stream as the tests do. The stand-ins are scratch files and are not committed.
+
+## Running the checks
+
+One test command at a time, with `--maxWorkers=2`. Full test runs and builds wait while the one-minute load is above 48 or less than 15 GB of memory is available (the architect's limit of 2026-12-28, in place of the issue's 30).
 
 ## Risks and Mitigation
 

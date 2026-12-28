@@ -151,7 +151,7 @@ An out-of-range value fails validation; nothing is clamped. The timeout caps a c
 - Inkling's behaviour and variables do not change. The mobile contract is frozen. No response shape changes beyond the new id.
 - No live call to Mistral, no key, no Railway variable and no production log is available to the builder.
 - Failure answers use fixed wordings and go through the reporting module; no user content in logs or Sentry.
-- Tests run one command at a time with two workers; heavy work waits while the one-minute load is above 30.
+- Tests run one command at a time with two workers; heavy work waits while the one-minute load is above 48 or less than 15 GB of memory is available (the architect's limit of 2026-12-28, in place of the issue's 30).
 
 ## Assumptions
 

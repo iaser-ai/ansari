@@ -37,3 +37,9 @@ from answering a Mistral request.
 
 Found on the way and fixed in Phase 1: `docs/self-hosting.md` lists `TINKER_API_KEY` twice and
 gives an old default for `GEMINI_MODEL`.
+
+Plan review: Codex asked for changes, Gemini and Claude commented; all three ran. All three caught
+that one of the "prove the guard bites" checks could not fail, because an earlier condition already
+kept Mistral out of that branch. Also added: the timeout rule for Mistral's calls, a test over a
+real loopback connection, and the response's model id stored as sent but never logged.
+The load limit for heavy work is now 48, or 15 GB of available memory (architect).
