@@ -117,3 +117,7 @@ defect on develop and are left as they are, because the issue says so: a follow-
 Second round: Gemini and Claude approve. Codex wants a turn that hits the output cap to run no tools.
 Not taken: the other two models run a call that arrived whole, and the comparison must treat all three
 alike. The spec now says so, and two tests pin it (a whole call runs, a cut-off one fails).
+
+Third round: Gemini and Claude approve, Codex comments. Its one point, refusing text that follows a
+`finish_reason`, is not taken: nothing is known to follow it, and a refusal could only fail good answers.
+Next is the `pr` gate, which is the owner's. After it: the PR's head running against stand-ins.

@@ -155,6 +155,14 @@ One round each for the spec and the plan, as the protocol sets, and the PR's rou
 #### Claude (APPROVE)
 - No concerns raised.
 
+### Review Phase, the PR (Round 3)
+
+#### Gemini (APPROVE), Claude (APPROVE)
+- No concerns raised. Both agree with the answer on the output cap.
+
+#### Codex (COMMENT)
+- **Concern**: text or tool calls that arrive after a `finish_reason` are still taken; reject them (not blocking) → **Rebutted**: in Mistral's documented stream the `finish_reason` is on the last chunk, so nothing is known to follow it but usage. Refusing a complete answer for it would add a failure that only a live call could show to be right or wrong.
+
 ## Lessons Learned
 
 ### What Went Well
