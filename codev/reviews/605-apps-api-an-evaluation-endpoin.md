@@ -31,7 +31,8 @@ If it is 500 `facilitator_failed`, find the log line `[chat-completions] facilit
 | `mistral_http_404…`, or a 400 on every question | The model id may have changed (public preview) | Check the id in Mistral's model list; set `MISTRAL_MODEL` |
 | `mistral_http_429…` | Mistral's rate limit. There is no retry, on purpose | Repeat more slowly |
 | `mistral_http_400…` or `mistral_http_422…` here, while question 2 succeeds | Most likely the message order | Open an issue. The change is known: put the continuation instruction in the system prompt for Mistral (spec, R7) |
-| `mistral_malformed`, `mistral_stream_cut`, `mistral_finish_unknown` | The stream differs from the documentation | Open an issue with the code |
+| `mistral_malformed` | The stream differs from the documentation, or a tool call was cut off by the completion cap | Try a higher `MISTRAL_MAX_TOKENS` or `"reasoning_effort":"low"`; if it stays, open an issue with the code |
+| `mistral_stream_cut`, `mistral_finish_unknown` | The stream differs from the documentation | Open an issue with the code |
 | `mistral_timeout` | No complete answer in the time left | Try `"reasoning_effort":"low"` |
 
 **2. A question that needs no search**, to tell a refusal of the message order from a refusal of anything else:
@@ -85,18 +86,18 @@ For the evaluation itself: this model samples at a fixed temperature of 1.0, so 
 - [x] S13: no line was removed or changed in any existing test file; five gained lines, two of them lists of answers and wordings.
 - [x] S14: the section above.
 
-The whole diff was read again against the spec in this phase; nothing had to change. Security: the key goes only to an https URL or to this machine, redirects are not followed, and no text from Mistral reaches a log, Sentry or a caller other than as the answer.
+The whole diff was read again against the spec in this phase. The PR review then found one defect in it, now fixed (below). Security: the key goes only to an https URL or to this machine, redirects are not followed, and no text from Mistral reaches a log, Sentry or a caller other than as the answer.
 
 ## Deviations from Plan
 
 - **Phase 1**: none.
-- **Phase 2**: none.
+- **Phase 2**: changed after the PR review. The client yields a call's text once, when the answer is proven complete, and not piece by piece.
 - **Phase 3**: the facilitator reads `config.primaryBackend` as `inkling` or else `gemini`, and does not pass it through, because many suites mock `config` without it. As a side effect `mistral` could not be selected there even if validation let it in.
 - **Phase 4**: one more sentence of `docs/self-hosting.md` was reworded, so that its table of refusals reads as the service key's only. It had claimed to cover the whole endpoint.
 
 ## Consultation Feedback
 
-One round each for the spec and the plan, as the protocol sets. Phases had no consultation of their own. No `CONSULT_ERROR`. The full answers are in `codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-rebuttals.md` and `605-plan-iter1-rebuttals.md`.
+One round each for the spec and the plan, as the protocol sets, and the PR's rounds. Phases had no consultation of their own. No `CONSULT_ERROR`. The full answers are in `codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-rebuttals.md` and `605-plan-iter1-rebuttals.md`.
 
 ### Specify Phase (Round 1)
 
@@ -132,6 +133,17 @@ One round each for the spec and the plan, as the protocol sets. Phases had no co
 - **Concern**: the guard check, the timeout test's setup, Mistral's timeout cap, empty `arguments` → **Addressed**.
 - **Concern**: running the failure table a third time adds nothing → **Addressed**: Phase 4 keeps four rows.
 
+### Review Phase, the PR (Round 1)
+
+#### Gemini (APPROVE)
+- **Concern**: also compare the number of held ids with the number of calls, in case something ever changes the turn's parts (optional) → **Rebutted**: both lists are built together from the same calls and nothing changes them, so no test could reach the check.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a call that fails after the soft deadline leaves its text in front of the closing pass's answer, in the response and in the stored row; in letter-answer mode a stray "A" could win over the right letter → **Addressed**: the client holds a call's text until the answer is proven complete. Text before a successful tool call is kept. Two endpoint tests check the response and the row, and the failure tables of the client and the facilitator now check that a failed call yields nothing. On the old client 23 tests fail, those among them. The other two ids behave as Codex describes today; the issue says they must not change, so that is a follow-up.
+
+#### Claude (APPROVE)
+- **Concern**: `mistral_malformed` can also mean a tool call cut off by the completion cap (optional) → **Addressed**: in the live check's table.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -145,6 +157,8 @@ One round each for the spec and the plan, as the protocol sets. Phases had no co
 - **Reasoning has to go back to Mistral and nowhere else.** The Gemini-format turn is stored and shown, so it cannot hold it. The client keeps it beside the turn, keyed by the object itself.
 - **"Not on Inkling" meant "on Gemini".** With a third provider, two guards would have let Inkling answer a Mistral request. Every reader of the flag was listed in the plan before the edit.
 - **96 tests failed on a mocked `config` without `primaryBackend`.** Resolved in the facilitator, with no assertion changed.
+
+- **The late-failure tests passed while the endpoint's answer was wrong.** They read the facilitator's `finalText`; the route joins the `text` events. The tests now read both.
 
 ### What Would Be Done Differently
 
@@ -162,12 +176,13 @@ One round each for the spec and the plan, as the protocol sets. Phases had no co
 
 ## Lessons Learned Updates
 
-Routed: cold (`lessons-learned.md`, new section *Mistral evaluation model (spec 605)*), six lessons, each with its tag, when it applies and where it came from:
+Routed: cold (`lessons-learned.md`, new section *Mistral evaluation model (spec 605)*), seven lessons, each with its tag, when it applies and where it came from:
 
 - [From 605] When a two-way flag gains a third value, rewrite every "not A" as the case it meant.
 - [From 605] Before planning a "break the guard" check, ask whether another guard hides it.
 - [From 605] Read a provider's own published client and validator, not only its API pages.
 - [From 605] Give a provider's failures codes of your own, and keep none of its text.
+- [From 605] Assert on what the caller receives, not on an inner field that should equal it.
 - [From 605] In zod 4 an object key typed `z.unknown()` must be present.
 - [From 605] Many suites mock `config` with only the fields they need, so a new read of it must accept a missing one.
 
@@ -180,4 +195,5 @@ No flaky tests encountered.
 ## Follow-up Items
 
 - The live check above, by whoever holds the key.
+- For `ansari-facilitator` and `ansari-facilitator-inkling`, a call cut off at the soft deadline after it has written some text still leaves that text in front of the closing answer. The same holds wherever a route joins the `text` events (`v2/mcp-complete` and the thread routes). It is older than this work, it changes what the other ids answer, and on a streaming route the text is already on the screen, so it needs a decision of its own. For an evaluation: in this rare case a Mistral answer is clean and a Gemini one may not be.
 - `INKLING_BASE_URL` accepts `http://localhost.example.com`: its rule compares a prefix, not the host. Only an operator sets it. Left alone because the issue says that Inkling's variables do not change.

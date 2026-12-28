@@ -305,7 +305,7 @@ describe('a request on Mistral', () => {
     expect(mistralBodies.map((b) => b.reasoning_effort)).toEqual(['low', 'low']);
 
     expect(events.map((e) => e.type)).toEqual([
-      'text', 'tool_use', 'tool_use', 'tool_result', 'tool_result', 'text', 'text', 'done',
+      'text', 'tool_use', 'tool_use', 'tool_result', 'tool_result', 'text', 'done',
     ]);
     expect(done).toMatchObject({
       finalText: 'Sabr is patience.',
@@ -383,12 +383,15 @@ describe('every failure of a call', () => {
   it.each(FAILURES)('after it leads to one closing call, to Mistral: $name', async (row) => {
     fakeClock();
     replies = [afterSoftDeadline(shortTimeoutFor(row)), answer('Sabr is patience.')];
-    const done = doneOf(await onMistral());
+    const events = await onMistral();
+    const done = doneOf(events);
     expectOnlyMistral(2);
     expect(done).toMatchObject({
       finalText: 'Sabr is patience.',
       provenance: { provider: 'mistral', modelId: RESPONSE_MODEL },
     });
+    // The route's answer is every `text` event: the failed call left none.
+    expect(events.flatMap((event) => (event.type === 'text' ? [event.data] : [])).join('')).toBe('Sabr is patience.');
     expect(mistralBodies[0]).toHaveProperty('tools');
     expect(mistralBodies[1]).not.toHaveProperty('tools');
   });

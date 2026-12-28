@@ -59,6 +59,7 @@ import { API_TEST_CLIENT_ID, installApiKeyStub, withApiKey } from './helpers/api
 import {
   answer,
   chunk,
+  cutStream,
   ECHO,
   FAILURES,
   RESPONSE_MODEL,
@@ -191,6 +192,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -391,6 +393,31 @@ describe('a request for the Mistral id', () => {
     });
     expectCalls({ mistral: 0 });
     expect(await threadRows()).toEqual([]);
+  });
+
+  it.each([
+    { name: 'the whole answer', fields: {}, partial: 'Prayer is', closing: 'Sabr is patience.', expected: 'Let me look. Sabr is patience.' },
+    // The first letter that stands alone is the answer, so a leftover "A" would win.
+    { name: 'a letter', fields: { max_tokens: 16 }, partial: 'A is wrong', closing: 'B', expected: 'B' },
+  ])('a call that fails after the soft deadline leaves nothing in the closing answer: $name', async ({ fields, partial, closing, expected }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const cut = cutStream([chunk({ content: partial })]);
+    replies = [
+      searchTurn,
+      (init) => {
+        vi.setSystemTime(Date.now() + 100_000);
+        return cut(init);
+      },
+      answer(closing),
+    ];
+    const { status, json } = await ask(fields);
+
+    expect(status).toBe(200);
+    expectCalls({ mistral: 3 });
+    expect(json.choices[0].message.content).toBe(expected);
+    expect((await messageRows()).filter((row) => row.role === 'assistant').map((row) => row.content)).toEqual([
+      [{ type: 'text', text: expected }],
+    ]);
   });
 
   it('the thread history limit answers first', async () => {

@@ -81,7 +81,7 @@ Mistral 5 Flash takes `reasoning_effort` of `low`, `high` or `max`, and its reas
 - This reasoning is held apart from the Gemini-format turn, in memory, for the life of the request. It is sent to Mistral only. Between requests nothing is held: the endpoint is stateless and a caller's history is text.
 - A tool call or result in history for which no Mistral id is held is an error, not something to repair: this endpoint's incoming history is text only, so no supported request can produce one.
 - After each tool round the pipeline sends its fixed continuation instruction as a user message, as for the other models. Mistral's published validator accepts a user message after tool results; its documentation does not say. If the live check shows a refusal, the fallback is to append that instruction to the system prompt for Mistral, the way the synthesis pass already adds its own instruction. It is not built ahead of that evidence.
-- The answer is put together by the route as for the other ids: all visible text the request streamed, which can include a sentence written before a tool call. That is what the other ids return, so the comparison is of like with like.
+- The answer is put together by the route as for the other ids: all visible text the request streamed, which can include a sentence written before a tool call. That is what the other ids return, so the comparison is of like with like. One difference, added in the PR review: text of a Mistral call that then fails is not part of the answer. Without that, a call cut off at the soft deadline would leave its fragment in front of the closing pass's answer. The other two ids have that defect today and are not changed here.
 
 ### R8. Reasoning never leaves
 

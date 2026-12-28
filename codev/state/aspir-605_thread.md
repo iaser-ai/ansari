@@ -107,3 +107,9 @@ changed a line. The review holds the live check for staging, its first question 
 search: that is the only way to learn whether Mistral takes a user message after tool results.
 `arch.md` and `lessons-learned.md` have their entries. Left as a follow-up: Inkling's URL rule compares
 a prefix, not the host.
+
+PR #606 is open. First review round: Gemini and Claude approve, Codex asks for one change, and is right.
+A call that fails after the soft deadline left its text in front of the closing answer. The tests had
+read the facilitator's `finalText`, not what the route returns. The Mistral client now holds its text
+until the answer is proven complete; 23 tests fail on the old client. The other two ids have the same
+defect on develop and are left as they are, because the issue says so: a follow-up for the owner.

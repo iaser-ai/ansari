@@ -203,7 +203,7 @@ describe('the request', () => {
 });
 
 describe('content', () => {
-  it('yields the text of strings and lists, and nothing of the reasoning', async () => {
+  it('yields the text of strings and lists at once, and nothing of the reasoning', async () => {
     const events = await run(
       stream(
         chunk({ role: 'assistant', content: '' }),
@@ -215,11 +215,7 @@ describe('content', () => {
         chunk({ content: '' }, 'stop', usage(100, 20))
       )
     );
-    expect(events.slice(0, -1)).toEqual([
-      { type: 'text', data: 'Zakat ' },
-      { type: 'text', data: 'is ' },
-      { type: 'text', data: 'alms.' },
-    ]);
+    expect(events.slice(0, -1)).toEqual([{ type: 'text', data: 'Zakat is alms.' }]);
     expect(responseOf(events)).toEqual({
       text: 'Zakat is alms.',
       toolCalls: [],
@@ -442,8 +438,16 @@ describe('sending a turn back', () => {
 });
 
 describe('failures', () => {
-  it.each(FAILURES)('$name: $code, after one request', async ({ reply: r, code, timesOut }) => {
-    const error = await failure(run(r, timesOut ? { timeoutMs: 20 } : {}));
+  it.each(FAILURES)('$name: $code, after one request and no event', async ({ reply: r, code, timesOut }) => {
+    reply(r);
+    const events: GeminiStreamEvent[] = [];
+    const error = await failure(
+      (async () => {
+        for await (const event of streamMistral('q', timesOut ? { timeoutMs: 20 } : {})) events.push(event);
+      })()
+    );
+    // Not even the text that had arrived: a closing call may still answer.
+    expect(events).toEqual([]);
     expect(error).toBeInstanceOf(MistralError);
     expect(error).toMatchObject({ code, message: 'Mistral call failed' });
     expect(error).not.toHaveProperty('cause');
@@ -480,18 +484,6 @@ describe('failures', () => {
   });
 });
 
-describe('leaving a call', () => {
-  it('aborts the request when the consumer stops early', async () => {
-    reply(cutStream([chunk({ content: 'Alms.' })], 'hang'));
-    for await (const event of streamMistral('q')) {
-      expect(event).toEqual({ type: 'text', data: 'Alms.' });
-      expect(fetchMock.mock.calls[0]![1].signal!.aborted).toBe(false);
-      break;
-    }
-    expect(fetchMock.mock.calls[0]![1].signal!.aborted).toBe(true);
-  });
-});
-
 describe('over a real connection', () => {
   let server: Server;
   let requests: string[];
@@ -509,8 +501,9 @@ describe('over a real connection', () => {
       if (req.url === '/redirect') {
         res.writeHead(307, { Location: '/elsewhere' }).end();
       } else {
+        // Neither stream is ended by the server.
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-        res.write(`data: ${JSON.stringify(chunk({ content: 'Alms.' }))}\n\n`);
+        res.write(`data: ${JSON.stringify(chunk({ content: req.url === '/malformed' ? 5 : 'Alms.' }))}\n\n`);
       }
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -528,11 +521,9 @@ describe('over a real connection', () => {
     expect(requests).toEqual(['/redirect']);
   });
 
-  it('closes the connection when the consumer stops early', async () => {
-    for await (const event of streamMistral('q')) {
-      expect(event).toEqual({ type: 'text', data: 'Alms.' });
-      break;
-    }
+  it('closes the connection when it gives up on a stream before its end', async () => {
+    h.mistral.baseUrl += '/malformed';
+    expect(await failure(collect('q'))).toMatchObject({ code: 'mistral_malformed' });
     await closed;
   });
 

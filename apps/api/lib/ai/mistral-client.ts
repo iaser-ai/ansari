@@ -16,6 +16,11 @@
  *   turn that called the tools, so it is held here, beside that turn (`heldTurns`).
  * - Tool results name their call by Mistral's own id, held in the same place.
  *
+ * And its text is yielded whole, once the answer is proven complete. A call that
+ * fails after the soft deadline is followed by a closing call, whose answer would
+ * otherwise begin with what the failed one had written. The endpoint does not
+ * stream, so nobody waits for the first word.
+ *
  * Every failure is a `MistralError`, whose `code` is all that is known of it:
  * Mistral's text can echo the input, so none of it is kept. The one exception is
  * a connection that fails before any answer, which keeps the runtime's own error.
@@ -405,7 +410,6 @@ export async function* streamMistral(
       for (const part of typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content) {
         if (part.type === 'text' && part.text) {
           text += part.text;
-          yield { type: 'text', data: part.text };
         } else if (part.type === 'thinking') {
           for (const thought of part.thinking) {
             if (thought.type === 'text') reasoning += thought.text;
@@ -422,6 +426,8 @@ export async function* streamMistral(
     }
 
     const { toolCalls, callIds } = assembler.finish();
+    // Nothing can fail from here on.
+    if (text) yield { type: 'text', data: text };
     for (const data of toolCalls) yield { type: 'tool_call', data };
 
     const parts: NonNullable<Content['parts']> = [
@@ -445,7 +451,7 @@ export async function* streamMistral(
     yield { type: 'done', response };
   } finally {
     clearTimeout(timer);
-    // For a consumer that stops early: the connection is not left open.
+    // For a stream given up on before its end: the connection is not left open.
     controller.abort();
   }
 }
