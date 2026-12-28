@@ -1529,8 +1529,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: COLOPHON_GAP,
   },
-  // Longer in some languages than the rail is wide (Arabic, Urdu, Tamil,
-  // #499): one link per line, each at its own width.
+  // Longer than the rail is wide in every language but English (#499,
+  // #591): one link per line, each at its own width.
   colophonLinksStacked: {
     flexDirection: 'column',
     alignItems: 'flex-start',
