@@ -5,8 +5,8 @@ import type { LayoutChangeEvent } from "react-native";
  * How the rail's colophon links lie (#499, stage 2 re-run finding a).
  *
  * The three links (About · Terms · Privacy) sit on one line when the whole
- * line fits the rail. When it does not (Arabic, Urdu and Tamil at phone
- * width), they are stacked, one link per line and no separators, rather
+ * line fits the rail. When it does not (every language but English,
+ * with today's words: #591), they are stacked, one link per line and no separators, rather
  * than left to wrap: a wrapping row leaves a separator at the end of a
  * line and one link alone on the next.
  */
