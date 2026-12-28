@@ -31,3 +31,6 @@ not see it: use `<Sidebar drawer />`, as the older tests do.
 and this change's own lines are the same as before. The unit tests and all 41 end-to-end
 tests pass on the result. The end-to-end suite has fixed ports, so two builders cannot run
 it at once: "Port 4730 is taken" on every test is a sibling's run, not a fault. Wait for it.
+
+**Approved.** The owner approved the PR gate (2026-12-28, 22:44 UTC). CI was green on the
+head with develop merged in. Merging by merge commit once the final record's checks pass.
