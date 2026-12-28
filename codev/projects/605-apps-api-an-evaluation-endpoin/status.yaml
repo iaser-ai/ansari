@@ -1,36 +1,33 @@
 id: '605'
 title: apps-api-an-evaluation-endpoin
 protocol: aspir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: mistral_config
+    title: Mistral configuration, validated and documented
+    status: in_progress
+  - id: mistral_client
+    title: Mistral streaming client
+    status: pending
+  - id: facilitator_backend
+    title: Facilitator runs a whole request on Mistral
+    status: pending
+  - id: endpoint
+    title: The model id on /v1/chat/completions, proven end to end
+    status: pending
+current_plan_phase: mistral_config
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: COMMENT
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-plan-iter1-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-plan-iter1-codex.txt
-      - model: claude
-        verdict: COMMENT
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-plan-iter1-claude.txt
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:14:15.691Z'
-phase_since: '2026-12-28T11:06:36.572Z'
+updated_at: '2026-12-28T11:14:15.803Z'
+phase_since: '2026-12-28T11:14:15.803Z'
 answers_due: 605-plan-iter1-
 force_advanced:
   phase: plan
@@ -42,3 +39,5 @@ context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-28T11:06:36.533Z'
     acknowledged_at: '2026-12-28T11:07:19.710Z'
+  - boundary: enter:implement
+    offered_at: '2026-12-28T11:14:15.753Z'
