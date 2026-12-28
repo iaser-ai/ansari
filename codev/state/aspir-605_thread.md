@@ -99,3 +99,11 @@ rows, the log and Sentry; the search is first shown to find a marker in each.
 
 Twelve single changes to the route and the client were tried against these tests; each fails at least
 one. No existing assertion was changed: the lists of failure answers and wordings gained one entry.
+
+## 2026-12-28: review
+
+The whole diff was read again against the spec; nothing had to change. No existing test lost or
+changed a line. The review holds the live check for staging, its first question one that needs a
+search: that is the only way to learn whether Mistral takes a user message after tool results.
+`arch.md` and `lessons-learned.md` have their entries. Left as a follow-up: Inkling's URL rule compares
+a prefix, not the host.

@@ -1,0 +1,183 @@
+# Review: an evaluation endpoint for Mistral 5 Flash (#605)
+
+## Summary
+
+`POST /v1/chat/completions` serves a third model id, `ansari-facilitator-mistral`, which runs the whole Ansari pipeline on Mistral 5 Flash. No other model ever answers such a request, and Mistral answers no other. It was built in four phases, all commits in one PR.
+
+**No live call to Mistral was made.** The builder has no key. Everything below is proven against stand-ins written from Mistral's documentation and published code. What only a live call can confirm is in the next section, to be run on staging once the key is there.
+
+## Live check on staging
+
+Whoever holds an `api` service key runs this after the merge, with `MISTRAL_API_KEY` set on staging's apps/api. `$API` is staging's API origin and `$KEY` the service key.
+
+```bash
+ask() { curl -sS -w '\nHTTP %{http_code}, %{time_total}s\n' "$API/api/v1/chat/completions" \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "$1"; }
+```
+
+**1. A question that needs a search. Run this first.** It is the largest unknown: after each tool round the pipeline sends a user message, and Mistral's documentation does not say that one may follow tool results.
+
+```bash
+ask '{"model":"ansari-facilitator-mistral","messages":[{"role":"user","content":"What does the Quran say about patience in hardship? Search the Quran and cite the verses."}]}'
+```
+
+Expected: 200, `"model":"ansari-facilitator-mistral"`, an answer that cites verses, and nothing in it that reads like the model thinking aloud.
+
+If it is 500 `facilitator_failed`, find the log line `[chat-completions] facilitator error:` and read its `code`:
+
+| `code` | Meaning | What to do |
+|---|---|---|
+| `mistral_http_401…`, `mistral_http_403…` | The key is refused | Check `MISTRAL_API_KEY` |
+| `mistral_http_404…`, or a 400 on every question | The model id may have changed (public preview) | Check the id in Mistral's model list; set `MISTRAL_MODEL` |
+| `mistral_http_429…` | Mistral's rate limit. There is no retry, on purpose | Repeat more slowly |
+| `mistral_http_400…` or `mistral_http_422…` here, while question 2 succeeds | Most likely the message order | Open an issue. The change is known: put the continuation instruction in the system prompt for Mistral (spec, R7) |
+| `mistral_malformed`, `mistral_stream_cut`, `mistral_finish_unknown` | The stream differs from the documentation | Open an issue with the code |
+| `mistral_timeout` | No complete answer in the time left | Try `"reasoning_effort":"low"` |
+
+**2. A question that needs no search**, to tell a refusal of the message order from a refusal of anything else:
+
+```bash
+ask '{"model":"ansari-facilitator-mistral","messages":[{"role":"user","content":"Reply with one short greeting. Do not search."}]}'
+```
+
+**3. The other efforts.** Question 1 again with `"reasoning_effort":"low"`, then `"max"`. (`high` is the default.) Expected: 200 for both. `max` may use up the 120-second budget; then the answer comes from the closing call or the request fails. `FACILITATOR_REQUEST_BUDGET_MS` raises the budget. `"reasoning_effort":"medium"` must be 400 `invalid_body`.
+
+**4. Several searches in one question**, for parallel tool calls:
+
+```bash
+ask '{"model":"ansari-facilitator-mistral","messages":[{"role":"user","content":"Compare what the Quran and the hadith say about honesty in trade. Search both and cite both."}]}'
+```
+
+Expected: 200, with verses and hadith cited.
+
+**5. The closing call**, which sends earlier tool calls while offering no tools; Mistral does not say that this is accepted. Set `FACILITATOR_REQUEST_BUDGET_MS=45000` on staging for this one check (the model then has 20 seconds before the closing call), and ask question 4 with `"reasoning_effort":"max"`. Expected: the log line `[facilitator] request-budget short-circuit`, and 200. If the log line reports no tool call, the check has shown nothing: raise the budget a little and repeat. Remove the variable afterwards.
+
+**6. The stored rows and the usage:**
+
+```sql
+SELECT created_at, model_provider, model_id, input_tokens, output_tokens, thinking_tokens
+FROM messages WHERE role = 'assistant' AND model_provider = 'mistral'
+ORDER BY created_at DESC LIMIT 10;
+```
+
+Expected: one row for each 200 above and none for a failure; `model_id` is what Mistral's response names. `thinking_tokens` of 0 means that Mistral does not report reasoning apart from `output_tokens`, not that there was none.
+
+**7. The other two ids.** `ansari-facilitator` still answers, and its row does not say `mistral`.
+
+Not reachable by this check: which wording Mistral uses for a prompt that is too long (both known ones are recognised). The pipeline refuses a request at about 200,000 tokens, well below the model's 1M window.
+
+For the evaluation itself: this model samples at a fixed temperature of 1.0, so ask each question more than once.
+
+## Spec Compliance
+
+- [x] S1: a tool round and an answer through the real route, in the unchanged shape (Phase 4, `mistral-endpoint.test.ts`).
+- [x] S2: exactly the fields of R6, bodies compared whole (Phases 2 and 4).
+- [x] S3: no failure of a Mistral request reaches Gemini or Inkling, with both configured (Phase 3, every row of the failure table; Phase 4).
+- [x] S4: no request for another id reaches Mistral, with Inkling configured and not (Phases 3 and 4).
+- [x] S5: 503 `mistral_not_configured`, nothing stored, no model called; Inkling's 503 unchanged (Phase 4).
+- [x] S6: planted reasoning is in no event, row, response or log line, and is in the next request to Mistral (Phases 2 to 4).
+- [x] S7: parallel calls, whole and in fragments, each result under its own call's id (Phases 2 to 4).
+- [x] S8: `model_provider` and the model id of Mistral's response in the stored row, read from pglite (Phase 4).
+- [x] S9: `reasoning_effort` (Phase 4; Phase 2 for what is sent).
+- [x] S10: each failure has its `code`, after one call before the soft deadline, and leads to one closing call to Mistral after it. Echoed input reaches no log line and no Sentry event (Phases 2 to 4).
+- [x] S11: both too-long wordings give the plain sentence (Phases 3 and 4).
+- [x] S12: defaults, bounds, URL rule, and the three places each variable is declared (Phase 1).
+- [x] S13: no line was removed or changed in any existing test file; five gained lines, two of them lists of answers and wordings.
+- [x] S14: the section above.
+
+The whole diff was read again against the spec in this phase; nothing had to change. Security: the key goes only to an https URL or to this machine, redirects are not followed, and no text from Mistral reaches a log, Sentry or a caller other than as the answer.
+
+## Deviations from Plan
+
+- **Phase 1**: none.
+- **Phase 2**: none.
+- **Phase 3**: the facilitator reads `config.primaryBackend` as `inkling` or else `gemini`, and does not pass it through, because many suites mock `config` without it. As a side effect `mistral` could not be selected there even if validation let it in.
+- **Phase 4**: one more sentence of `docs/self-hosting.md` was reworded, so that its table of refusals reads as the service key's only. It had claimed to cover the whole endpoint.
+
+## Consultation Feedback
+
+One round each for the spec and the plan, as the protocol sets. Phases had no consultation of their own. No `CONSULT_ERROR`. The full answers are in `codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-rebuttals.md` and `605-plan-iter1-rebuttals.md`.
+
+### Specify Phase (Round 1)
+
+#### Gemini (REQUEST_CHANGES)
+- **Concern**: error codes beyond HTTP statuses, and whether a provider's code is safe to log → **Addressed**: a fixed code for every failure; Mistral's own only as one to six digits.
+- **Concern**: when a stream counts as complete → **Addressed**: `finish_reason` decides, `[DONE]` does not.
+- **Concern**: too-long wordings, source of `max_tokens`, replay format, validation order, URL near misses → **Addressed**: each stated in the spec.
+- **Concern**: credentials inside the base URL → **Rebutted**: the runtime's `fetch` refuses such a URL, so it fails loudly.
+- **Concern**: keep made-up tool-call ids; perhaps cut the per-request effort → **Rebutted**: no supported request needs made-up ids, and Codex asked to drop them; the issue prefers a per-request effort.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: a late error leads to the synthesis pass → **Addressed** in the text; the behaviour is kept, because it is the same for every model and that pass is also Mistral's.
+- **Concern**: which text is the answer → **Addressed**: stated; as for the other ids.
+- **Concern**: provider error fields can carry the input → **Addressed**: none of Mistral's text enters an error.
+- **Concern**: drop made-up ids → **Addressed**.
+
+#### Claude (COMMENT)
+- **Concern**: a user message after tool results may be refused → **Addressed**: a fallback is stated and is the first live check. It is not built ahead of evidence.
+- **Concern**: codes for every failure, unknown finish reasons, behaviour after the soft deadline, synthesis without tools → **Addressed**.
+
+### Plan Phase (Round 1)
+
+#### Gemini (COMMENT)
+- **Concern**: tool message `name`, empty `choices`, errors after a `finish_reason`, option guards, report floor → **Addressed**.
+- **Concern**: cut the code for unmatched history and the check on a running server → **Rebutted**: the first is the one failure that would mean a defect of ours; the second is required before the merge.
+
+#### Codex (REQUEST_CHANGES)
+- **Concern**: the timeout at both call sites; provenance and log labels; a tool round over a real connection; a guard check that could not fail → **Addressed**.
+- **Concern**: the unknown-model test sends an id that is served → **Rebutted**: it sends a deliberate misspelling, `ansari-facilitator-inklng`.
+- **Concern**: defer the two documentation corrections → **Rebutted**: the project fixes small adjacent defects in place and names them.
+
+#### Claude (COMMENT)
+- **Concern**: the guard check, the timeout test's setup, Mistral's timeout cap, empty `arguments` → **Addressed**.
+- **Concern**: running the failure table a third time adds nothing → **Addressed**: Phase 4 keeps four rows.
+
+## Lessons Learned
+
+### What Went Well
+
+- Reading Mistral's published client and message validator settled what the API pages leave out: the refused sampling parameters, the second too-long wording and the message order.
+- One table of failures, used by the client's and the facilitator's tests, kept "every failure" meaning the same thing in both.
+- Changing one line at a time and watching the tests found two tests that passed for the wrong reason or were missing, and showed that the isolation guards bite.
+
+### Challenges Encountered
+
+- **Reasoning has to go back to Mistral and nowhere else.** The Gemini-format turn is stored and shown, so it cannot hold it. The client keeps it beside the turn, keyed by the object itself.
+- **"Not on Inkling" meant "on Gemini".** With a third provider, two guards would have let Inkling answer a Mistral request. Every reader of the flag was listed in the plan before the edit.
+- **96 tests failed on a mocked `config` without `primaryBackend`.** Resolved in the facilitator, with no assertion changed.
+
+### What Would Be Done Differently
+
+- Check in the plan that each planned "break the guard" test can fail. One could not.
+- Look at how the existing suites mock `config` before changing how it is read.
+
+### Methodology Improvements
+
+- None needed. The context refresh at each phase boundary worked because the state file held the open items and the thread held the reasons.
+
+## Architecture Updates
+
+- Routed: cold (`arch.md`, *Gemini facilitator & message history*): how the Mistral request is isolated, what the client holds and why, and what never reaches a log.
+- Hot (`arch-critical.md`): no change. No fact there became wrong, and an evaluation-only model id is not something every builder must know.
+
+## Lessons Learned Updates
+
+Routed: cold (`lessons-learned.md`, new section *Mistral evaluation model (spec 605)*), six lessons, each with its tag, when it applies and where it came from:
+
+- [From 605] When a two-way flag gains a third value, rewrite every "not A" as the case it meant.
+- [From 605] Before planning a "break the guard" check, ask whether another guard hides it.
+- [From 605] Read a provider's own published client and validator, not only its API pages.
+- [From 605] Give a provider's failures codes of your own, and keep none of its text.
+- [From 605] In zod 4 an object key typed `z.unknown()` must be present.
+- [From 605] Many suites mock `config` with only the fields they need, so a new read of it must accept a missing one.
+
+Hot (`lessons-critical.md`): no lesson added. The map entry for spec 168 now names the new section too, so the number of topics is unchanged.
+
+## Flaky Tests
+
+No flaky tests encountered.
+
+## Follow-up Items
+
+- The live check above, by whoever holds the key.
+- `INKLING_BASE_URL` accepts `http://localhost.example.com`: its rule compares a prefix, not the host. Only an operator sets it. Left alone because the issue says that Inkling's variables do not change.
