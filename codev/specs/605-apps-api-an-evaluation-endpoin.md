@@ -44,21 +44,22 @@ For a request that names the Mistral id:
 - Every call (tool rounds, the retry, the synthesis pass) goes to Mistral.
 - An empty final answer is retried once, on Mistral. This is what a request pinned to one Gemini model gets. The second rung, Inkling, does not exist for it, whether or not Inkling is configured.
 - A terminal error is not rescued by any provider. The request ends in the route's existing 500, `code: facilitator_failed`.
-- One HTTP attempt is made per call. A 429 or 5xx from Mistral fails the request; repeating it is the harness's decision.
+- One HTTP attempt is made per call, whatever it fails with; repeating a request is the harness's decision.
+- A call that fails before the time budget's soft deadline (95 seconds by default) fails the request. A call that fails at or after it, for any reason, leads to the one closing synthesis pass, as it does today for every model. That pass is also a call to Mistral, so an answer that comes of it is still Mistral's. This is kept as it is so that the three ids differ in the model alone.
 
 And in the other direction: Mistral serves no request that does not name its id. `PRIMARY_BACKEND` does not accept `mistral`. Neither the ladder nor the rescue can select it. No other route offers it.
 
-What enforces both: the provider is fixed when the request starts, and the only code that changes it afterwards applies to requests being served by Gemini.
+What enforces both: the provider is fixed when the request starts, and the only code that changes it afterwards requires that the request is at that moment being served by Gemini (not merely that it is not being served by Inkling).
 
 ### R4. Provenance
 
-`model_provider` is `mistral`. `model_id` is the `model` value Mistral's own response carries, or the configured id if the response has none. No migration is needed: the columns are free text. A failed request stores no assistant row, as today.
+`model_provider` is `mistral`. `model_id` is the `model` value Mistral's own response carries, or the configured id if the response has none. No migration is needed: the columns are free text, and only the code's type for the provider gains a value. A failed request stores no assistant row, as today.
 
 ### R5. Reasoning effort
 
 Mistral 5 Flash takes `reasoning_effort` of `low`, `high` or `max`, and its reasoning cannot be turned off.
 
-- The caller may send `reasoning_effort` with one of these values. Any other value, for the Mistral id, is 400 `invalid_body` with a message naming the field and the three values. `null` counts as absent.
+- The caller may send `reasoning_effort` with one of these values. Any other value of any JSON type, for the Mistral id, is 400 `invalid_body`, also on a server where Mistral is not configured, with a message naming the field and the three values. `null` counts as absent.
 - Absent: `MISTRAL_REASONING_EFFORT` applies, default `high`.
 - The effort is always sent to Mistral explicitly, because Mistral's sources disagree about what applies when it is omitted.
 - For the other two ids the field stays ignored, whatever it holds, as today.
@@ -67,6 +68,7 @@ Mistral 5 Flash takes `reasoning_effort` of `low`, `high` or `max`, and its reas
 ### R6. The request sent to Mistral
 
 - `POST` to `MISTRAL_BASE_URL` with a bearer token: `model`, `messages`, `max_tokens`, `reasoning_effort`, `stream: true`, and `tools` where the pipeline offers tools. Nothing else. Mistral's schema forbids unknown fields, and `stream_options`, which Inkling is sent, is not in it.
+- `max_tokens` is always `MISTRAL_MAX_TOKENS`. The caller's `max_tokens` keeps its one present use, a hint for letter-answer mode, and is never forwarded: reasoning counts against the cap, so a caller's 16 would leave no answer.
 - No `temperature` and no `top_p`. This model refuses any value but 1.0. So answers are sampled at 1.0 and, unlike Inkling's at 0, vary from run to run; an evaluation should repeat each question. The caller's `temperature`, `top_p` and `seed` have no effect, as for the other ids.
 
 ### R7. Tools and history
@@ -74,8 +76,12 @@ Mistral 5 Flash takes `reasoning_effort` of `low`, `high` or `max`, and its reas
 - History stays in the one Gemini format. Tool declarations, tool calls and tool results are converted on the way out, and the model turn on the way back.
 - Parallel calls are supported: each result goes back as its own `tool` message, carrying the `tool_call_id` of its call and the tool's name.
 - Within one request, a turn that called tools is sent back to Mistral as it came: its reasoning, its text and its calls under Mistral's own ids. Mistral's documentation says that stripping the reasoning "significantly degrades output quality", which would make the evaluation unfair to the model.
+- What is sent back is one assistant message: a list with one `thinking` chunk holding the turn's whole reasoning (with its signature if Mistral gave one) and one `text` chunk holding its whole text, each only if there was any; an empty string if there was neither. Chunks of an unknown type are neither shown nor sent back.
+- Mistral's `arguments` may be a JSON string or an object; both are accepted. A streamed piece of a call belongs to the call whose id it carries, or, without an id, to the latest call at its index, so two calls that arrive without an index are not merged.
 - This reasoning is held apart from the Gemini-format turn, in memory, for the life of the request. It is sent to Mistral only. Between requests nothing is held: the endpoint is stateless and a caller's history is text.
-- A call in history for which no Mistral id is held gets a made-up id of nine letters and digits, the strictest format Mistral has required.
+- A tool call or result in history for which no Mistral id is held is an error, not something to repair: this endpoint's incoming history is text only, so no supported request can produce one.
+- After each tool round the pipeline sends its fixed continuation instruction as a user message, as for the other models. Mistral's published validator accepts a user message after tool results; its documentation does not say. If the live check shows a refusal, the fallback is to append that instruction to the system prompt for Mistral, the way the synthesis pass already adds its own instruction. It is not built ahead of that evidence.
+- The answer is put together by the route as for the other ids: all visible text the request streamed, which can include a sentence written before a tool call. That is what the other ids return, so the comparison is of like with like.
 
 ### R8. Reasoning never leaves
 
@@ -83,25 +89,31 @@ Reasoning arrives in `delta.content` as a list of chunks: `thinking` chunks, the
 
 ### R9. Failures
 
-Each of these ends the request as a failure, never as a short answer:
+Each of these is an error of the call, never a short answer. What an error of a call leads to is in R3. Each error has a fixed `code`, so that the log and Sentry can tell them apart:
 
-| Event | Result |
+| Event | `code` |
 |---|---|
-| Any HTTP status but success | error |
-| An error frame inside the stream | error |
-| `finish_reason: error` | error |
-| The stream ends with no `finish_reason` | error (cut connection) |
-| A malformed stream chunk, or tool arguments that are not a JSON object | error |
-| No answer within the call's timeout | error, or the synthesis pass where the request's time budget is spent, as today |
+| Any HTTP status but success | `mistral_http_<status>`, then `_<Mistral's code>` where the body gives one |
+| An error frame inside the stream | `mistral_stream_error`, then `_<Mistral's code>` where the frame gives one |
+| `finish_reason: error` | `mistral_finish_error` |
+| A `finish_reason` other than `stop`, `tool_calls`, `length`, `model_length` or `error` | `mistral_finish_unknown` |
+| The stream ends with no `finish_reason` (cut connection), even if `[DONE]` was sent | `mistral_stream_cut` |
+| A malformed stream chunk; a tool call without a name or id, or with arguments that are not a JSON object | `mistral_malformed` |
+| No complete answer within the call's timeout | `mistral_timeout` |
+| A prompt refused as too long (R10) | `mistral_prompt_too_long` |
+
+Mistral's code is used only if it is one to six digits, the form of every code Mistral documents; anything else is left out. No text from Mistral goes into an error, not even into its message: a validation answer can echo the input. The client reads that text for one purpose, to recognise a prompt that is too long, and then drops it. The caller is given fixed wording, as for every failure.
+
+A stream with a `finish_reason` is complete whether or not `[DONE]` follows, and a last line without a newline is read like any other.
+
+A connection that fails before any answer keeps the runtime's own error, whose code (`ECONNREFUSED` and the like) already reaches the log.
 
 `finish_reason` of `length` or `model_length` is treated as the output cap is today: with no visible text the request fails; with some, the text is the answer.
 
-The error carries a `code` made of the HTTP status and Mistral's own error code where it gives them (for example `mistral_http_400_3051`), so that the log and Sentry can tell a refused key, a rate limit and a refused parameter apart. Its message is built only from the known fields `message`, `msg`, `type`, `code` and `loc`, never from the raw body, because a validation answer can echo the input. The caller is given fixed wording, as for every failure.
-
 ### R10. A request that is too long
 
-- The pipeline's own limit comes first: from 200,000 estimated tokens the route answers 400 `context_length_exceeded` before any model is called. Mistral 5 Flash's window is 1M tokens, so this limit is reached first in practice.
-- If Mistral does refuse a prompt as too long (HTTP 400, in one of two wordings, both containing "maximum context length"), the request fails with 500 `facilitator_failed` and the existing plain sentence that the conversation is too long. This recognition applies to Mistral's errors only.
+- The pipeline's own limit comes first: from `THREAD_HISTORY_BLOCK_TOKENS` estimated tokens (200,000 by default) in the incoming messages the route answers 400 `context_length_exceeded` before any model is called. Mistral 5 Flash's window is 1M tokens, so this limit is reached first in practice. Tool results added later are not counted by it, today or here.
+- If Mistral does refuse a prompt as too long (HTTP 400 with a message containing "maximum context length"; the two known forms are `Prompt <N> > <M> maximum context length` and `Prompt contains <N> tokens and 0 draft tokens, too large for model with <M> maximum context length`), the request fails with 500 `facilitator_failed` and the existing plain sentence that the conversation is too long. This recognition applies to Mistral's errors only. A refusal during the synthesis pass gets that pass's own sentence, that the answer is taking too long, as for the other models.
 
 ### R11. Configuration
 
@@ -127,7 +139,7 @@ An out-of-range value fails validation; nothing is clamped. The timeout caps a c
 - [ ] S7. Parallel tool calls, whole or in fragments, are dispatched, and each result carries its own call's id.
 - [ ] S8. The stored row has `model_provider: mistral` and the model id from Mistral's response.
 - [ ] S9. `reasoning_effort`: each allowed value reaches Mistral, a bad one is 400 for the Mistral id, and any value is ignored for the other two.
-- [ ] S10. Each row of R9 ends in a failure, with the `code` described there; a planted input echo in a validation answer reaches no log.
+- [ ] S10. Each row of R9 fails the request when it happens before the soft deadline, after exactly one call, with the `code` given there. After the soft deadline it leads to one synthesis call, to Mistral. Input echoed by Mistral, in a message or in a `code`, reaches no log line and no Sentry event.
 - [ ] S11. Both too-long wordings give the plain sentence.
 - [ ] S12. Every variable's default, bounds and URL rule are tested, and each is in the three places of R11.
 - [ ] S13. Every existing Inkling and routing test passes without a change to what it asserts, except where one lists the served ids or the failure wordings.
@@ -144,8 +156,8 @@ An out-of-range value fails validation; nothing is clamped. The timeout caps a c
 ## Assumptions
 
 - The model is in public preview (released 2026-12-17). Its id, limits and accepted parameters can change. The id, URL, cap and effort can be changed by variable; the set of effort values cannot.
-- Not stated in Mistral's API documentation, taken from Mistral's own published code or model card, and to be confirmed by the live check: the refusal of `temperature` and `top_p`; the values `low`, `high` and `max` for this model; and that a user message may follow tool results, which the pipeline sends after every tool round.
-- Not documented at all: whether tool calls stream whole or in fragments (both are handled), which too-long wording this model uses (both are recognised), and whether usage reports reasoning tokens.
+- Not stated in Mistral's API documentation, taken from Mistral's own published code or model card, and to be confirmed by the live check: the refusal of `temperature` and `top_p`; the values `low`, `high` and `max` for this model; and that a user message may follow tool results (R7). The last is the largest risk: a refusal would fail every request that searches.
+- Not documented at all: whether tool calls stream whole or in fragments (both are handled), which too-long wording this model uses (both are recognised), whether usage reports reasoning tokens, and whether a request may hold earlier tool calls while declaring no tools, as the synthesis pass does.
 - Usage: Mistral counts reasoning inside `completion_tokens`. Its documented usage object has no separate reasoning count, so `reasoning_tokens` may read 0, which then means "not reported".
 
 ## Solution Approaches
@@ -192,14 +204,14 @@ All against a stand-in for Mistral's endpoint.
 2. Reasoning alone, reasoning and text in one list, then strings; an unknown chunk type; an extra `p` field in chunks.
 3. Two parallel calls; a call in fragments; arguments as an object; malformed arguments; a call without a name.
 4. The second request to Mistral replays reasoning, text and ids, then the results, in order.
-5. HTTP 400, 401, 422 with echoed input, 429, 500; an error frame; `finish_reason: error`; a cut stream; a missing `[DONE]` after a `finish_reason`; a final line without a newline; a timeout.
+5. HTTP 400, 401, 422 with echoed input, 429, 500; an error frame, with and without a code; `finish_reason: error`; an unknown `finish_reason` after visible text; a cut stream, with and without `[DONE]`; a timeout. Read as complete: a `finish_reason` without `[DONE]`; a final line without a newline.
 6. Empty final once, then an answer; empty final twice, then failure.
-7. The time budget running out: the synthesis pass runs on Mistral, without tools.
+7. The time budget running out: the synthesis pass runs on Mistral, without tools. A 429 on each side of the soft deadline.
 8. Isolation in both directions (S3, S4), with every provider configured.
 9. Not configured; bad and null `reasoning_effort`; the listing; an unknown id.
-10. Configuration defaults, bounds and URL rule, with near misses such as `http://localhost.example.com`.
+10. Configuration defaults, bounds and URL rule, with near misses such as `http://localhost.example.com` and `http://127.0.0.1.example.com`.
 
-Live check, by whoever holds the key, on staging after the merge: written out in the review.
+Live check, by whoever holds the key, on staging after the merge: written out in the review. Its first question is one that needs a search, because that exercises the tool-result order of R7.
 
 ## Risks and Mitigation
 

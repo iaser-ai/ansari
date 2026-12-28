@@ -22,3 +22,8 @@ Spec drafted. What Mistral's documents settled:
 - `reasoning_effort` is `low`, `high` or `max`, chosen per request, default `high`.
 - `lib/report` logs an error's name and `code` only, so the client puts Mistral's status and error
   code in `code`. Otherwise a bad key and a rate limit would look the same in the log.
+
+Spec review: Codex and Gemini asked for changes, Claude commented; all three ran. Main changes:
+every failure has a fixed code and no text from Mistral enters an error; made-up tool-call ids are
+gone; behaviour after the soft deadline stays the same as for the other models and is now stated.
+Largest risk left: Mistral refusing a user message after tool results. Only the live check can tell.
