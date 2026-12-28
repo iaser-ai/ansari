@@ -1,7 +1,7 @@
 id: '605'
 title: apps-api-an-evaluation-endpoin
 protocol: aspir
-phase: specify
+phase: plan
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -10,27 +10,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: REQUEST_CHANGES
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-codex.txt
-      - model: claude
-        verdict: COMMENT
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-claude.txt
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:06:36.496Z'
-phase_since: '2026-12-28T10:54:53.590Z'
+updated_at: '2026-12-28T11:06:36.572Z'
+phase_since: '2026-12-28T11:06:36.572Z'
 answers_due: 605-specify-iter1-
 force_advanced:
   phase: specify
@@ -38,3 +23,6 @@ force_advanced:
   max_iterations: 1
   rebuttal_file: 605-specify-iter1-rebuttals.md
   at: '2026-12-28T11:06:36.455Z'
+context_refreshes:
+  - boundary: enter:plan
+    offered_at: '2026-12-28T11:06:36.533Z'
