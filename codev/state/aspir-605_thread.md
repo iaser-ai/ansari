@@ -1,0 +1,24 @@
+# aspir-605 thread
+
+Issue #605: a third model id, `ansari-facilitator-mistral`, on apps/api's `/v1/chat/completions`.
+
+## 2026-12-28: specify
+
+- Read the Inkling path (#74, #79, #90, #95, #399): the client, the facilitator's `useInklingRung`
+  flag, the route's model routing, config, the failure-text table and the tests that pin them.
+- Mistral's own documentation is being read before the spec is written: the model id, reasoning
+  output, tool-call rules and the too-long answer are taken from there, not from memory.
+- From the architect (owner's rule): no `Co-Authored-By` and no "Generated with Claude Code" line
+  in any commit or in the PR body. When the plan exists, send the architect one line with the
+  estimate of when the PR will be ready.
+
+Spec drafted. What Mistral's documents settled:
+
+- The id is `mistral-5-flash`; `mistral-5-0-flash` is an alias of it. Both public reports were right.
+- A sibling client, not a shared one. Mistral sends reasoning as chunks inside `content`, forbids
+  unknown fields (Inkling's `stream_options` among them) and wants reasoning replayed with tool calls.
+- The model refuses any `temperature` but 1.0 (from Mistral's own client code; its docs do not say
+  so). Answers vary from run to run, so an evaluation has to repeat questions.
+- `reasoning_effort` is `low`, `high` or `max`, chosen per request, default `high`.
+- `lib/report` logs an error's name and `code` only, so the client puts Mistral's status and error
+  code in `code`. Otherwise a bad key and a rate limit would look the same in the log.
