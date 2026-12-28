@@ -98,7 +98,7 @@ Each of these is an error of the call, never a short answer. What an error of a 
 | `finish_reason: error` | `mistral_finish_error` |
 | A `finish_reason` other than `stop`, `tool_calls`, `length`, `model_length` or `error` | `mistral_finish_unknown` |
 | The stream ends with no `finish_reason` (cut connection), even if `[DONE]` was sent | `mistral_stream_cut` |
-| A malformed stream chunk; a tool call without a name or id, or with arguments that are not a JSON object | `mistral_malformed` |
+| A malformed stream chunk; a tool call without a name or id, or with arguments that are not a JSON object; a `finish_reason` of `tool_calls` without a call | `mistral_malformed` |
 | No complete answer within the call's timeout | `mistral_timeout` |
 | A prompt refused as too long (R10) | `mistral_prompt_too_long` |
 

@@ -505,6 +505,18 @@ describe('a closing call that calls a tool all the same, as Mistral does live', 
     });
     expectOnlyMistral(2);
   });
+
+  it('fails the request when it says so and sends no call', async () => {
+    fakeClock();
+    onSearch = () => vi.setSystemTime(NOW + SOFT_DEADLINE_MS);
+    const announced = stream(chunk({ content: "I'll check other passages." }), chunk({}, 'tool_calls'));
+    replies = [searchTurn, announced, answer('never asked for')];
+    expect(errorOf(await onMistral())).toMatchObject({
+      data: FAILURE_TEXTS.takingTooLong,
+      failure: { error: { name: 'MistralError', code: 'mistral_malformed' } },
+    });
+    expectOnlyMistral(2);
+  });
 });
 
 it("the other models' closing calls get no message of their own", async () => {

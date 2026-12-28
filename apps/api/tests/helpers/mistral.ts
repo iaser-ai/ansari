@@ -156,6 +156,7 @@ export const FAILURES: Failure[] = [
   { name: 'content that is a number', reply: stream(chunk({ content: 5 }, 'stop')), code: 'mistral_malformed' },
   { name: 'a text chunk without text', reply: stream(chunk({ content: [{ type: 'text' }] }, 'stop')), code: 'mistral_malformed' },
   { name: 'a thinking value that is not a list', reply: stream(chunk({ content: [{ type: 'thinking', thinking: ECHO }] }, 'stop')), code: 'mistral_malformed' },
+  { name: 'finish_reason tool_calls with text and no call', reply: stream(chunk({ content: "I'll check other passages." }), chunk({}, 'tool_calls')), code: 'mistral_malformed' },
   { name: 'a tool call without a name', reply: badCall({ id: 'a', function: { arguments: '{}' } }), code: 'mistral_malformed' },
   { name: 'a tool call without an id', reply: badCall(toolCall(undefined, 'search_quran', '{"query":"q"}')), code: 'mistral_malformed' },
   { name: 'a tool call whose id is empty', reply: badCall(toolCall('', 'search_quran', '{"query":"q"}')), code: 'mistral_malformed' },

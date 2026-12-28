@@ -260,7 +260,8 @@ describe('the end of a stream', () => {
     ['length', 'MAX_TOKENS'],
     ['model_length', 'MAX_TOKENS'],
   ])('reads finish_reason %s as %s', async (reason, mapped) => {
-    expect(responseOf(await run(stream(chunk({ content: 'Alms.' }, reason)))).finishReason).toBe(mapped);
+    const calls = reason === 'tool_calls' ? { tool_calls: [toolCall('a', 'search_quran', '{"query":"zakat"}')] } : {};
+    expect(responseOf(await run(stream(chunk({ content: 'Alms.', ...calls }, reason)))).finishReason).toBe(mapped);
   });
 
   const finished = chunk({ content: 'Alms.' }, 'stop');

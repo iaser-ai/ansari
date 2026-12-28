@@ -397,6 +397,7 @@ export async function* streamMistral(
     let signature: string | undefined;
     let modelId = settings.model;
     let finishReason: string | undefined;
+    let saysToolCalls = false;
     let usage: GeminiUsageMetadata | undefined;
     const assembler = new ToolCallAssembler();
 
@@ -428,6 +429,7 @@ export async function* streamMistral(
       for (const piece of choice.delta?.tool_calls ?? []) assembler.add(piece);
       if (choice.finish_reason) {
         finishReason = mapFinishReason(choice.finish_reason);
+        saysToolCalls = choice.finish_reason === 'tool_calls';
         trailingTimer ??= setTimeout(() => controller.abort(), TRAILING_FRAMES_MS);
       }
     }
@@ -437,6 +439,8 @@ export async function* streamMistral(
     }
 
     const { toolCalls, callIds } = assembler.finish();
+    // The text beside a call that did not come announces a search. It is no answer.
+    if (saysToolCalls && toolCalls.length === 0) throw new MistralError('mistral_malformed');
     // Nothing can fail from here on.
     if (text) yield { type: 'text', data: text };
     for (const data of toolCalls) yield { type: 'tool_call', data };
