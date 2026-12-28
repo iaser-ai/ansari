@@ -43,3 +43,10 @@ that one of the "prove the guard bites" checks could not fail, because an earlie
 kept Mistral out of that branch. Also added: the timeout rule for Mistral's calls, a test over a
 real loopback connection, and the response's model id stored as sent but never logged.
 The load limit for heavy work is now 48, or 15 GB of available memory (architect).
+
+## 2026-12-28: Phase 1, configuration
+
+The six `MISTRAL_*` variables parse, fail out of range, and are declared in `turbo.json`,
+`.env.example` and `docs/self-hosting.md`. Nothing reads them yet. The URL rule compares the parsed
+host, so `http://localhost.example.com` is refused; Inkling's prefix rule accepts it and is left alone.
+The two doc defects found while planning are fixed.
