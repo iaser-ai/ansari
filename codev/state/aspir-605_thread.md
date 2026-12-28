@@ -50,3 +50,18 @@ The six `MISTRAL_*` variables parse, fail out of range, and are declared in `tur
 `.env.example` and `docs/self-hosting.md`. Nothing reads them yet. The URL rule compares the parsed
 host, so `http://localhost.example.com` is refused; Inkling's prefix rule accepts it and is left alone.
 The two doc defects found while planning are fixed.
+
+## 2026-12-28: Phase 2, the client
+
+`mistral-client.ts` makes one call; `openai-wire.ts` holds the helpers moved unedited out of the
+Inkling client, whose diff is those removals and one import. Every stream chunk is checked against a
+schema, so anything malformed is one code. A stream is complete only with a `finish_reason`; after
+it a broken body or the timer no longer fails the answer, an error frame still does.
+
+The stand-in and the table of failures are in `tests/helpers/mistral.ts`, for the next two phases
+too. Four tests use a real loopback server: a redirect, a refused connection, a timeout, and that the
+connection closes when the consumer stops early.
+
+Fourteen single changes to the client were each tried against the tests. Thirteen failed a test at
+once; the fourteenth showed a case that passed for the wrong reason, which is now fixed. The tests
+also found one real bug: a chunk without `model` was refused (zod wants the key even for `unknown`).
