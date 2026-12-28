@@ -79,18 +79,26 @@ ORDER BY created_at DESC LIMIT 10;
 
 Expected: one row for each 200 above and none for a failure; `model_id` is what Mistral's response names; `thinking_tokens` above 0.
 
-**5. The other two ids.** `ansari-facilitator` still answers, and its row does not say `mistral`.
+**5. The other two ids.** Ask question 1 with `"model":"ansari-facilitator"`, and with `"model":"ansari-facilitator-inkling"` where Inkling is configured, then read the rows of all three:
+
+```sql
+SELECT created_at, model_provider, model_id FROM messages
+WHERE role = 'assistant' ORDER BY created_at DESC LIMIT 3;
+```
+
+Expected: `ansari-facilitator` is `gemini` with the model in `GEMINI_MODEL`, unless a fallback answered: then `model_id` is the one in `GEMINI_FALLBACK_MODEL`, or the provider is `inkling`. `ansari-facilitator-inkling` is `inkling`. Neither is ever `mistral`.
 
 Not reachable by this check: which wording Mistral uses for a prompt that is too long (both known ones are recognised). The pipeline refuses a request at about 200,000 tokens, well below the model's 1M window.
 
 ### For the evaluation itself
 
+- **Read `model_provider` and `model_id` of each stored row, not the response's `model`.** The response repeats the id that was asked for. A request for `ansari-facilitator` can be answered by the Gemini fallback model or, after empty answers or an error, by Inkling, and still says `ansari-facilitator`. For a model-to-model comparison report those samples apart. The Mistral and Inkling ids have no fallback: a sample is that model's or a failure. The two columns name the model of the request's last call.
 - **Compare `total_tokens`, not `completion_tokens`.** Mistral counts reasoning inside `completion_tokens`, as Inkling does; for `ansari-facilitator` on Gemini `completion_tokens` leaves reasoning out. The numbers are passed on as each provider sends them. `completion_tokens_details.reasoning_tokens` holds the reasoning, where the provider reports it.
 - Ask each question more than once: this model samples at a fixed temperature of 1.0.
 
 ## The real server, before the merge
 
-Run on commit `3a2ef5a2`, the last one that changes code: the production build under `next start`, `NODE_ENV=production`, a real Postgres with the repository's migrations, and local stand-ins for Mistral, the key check and Usul.
+Run on commit `0d4179d8`, the last one that changes code: the production build under `next start`, `NODE_ENV=production`, a real Postgres with the repository's migrations, and local stand-ins for Mistral, the key check and Usul.
 
 | Request | Seen |
 |---|---|
@@ -201,6 +209,8 @@ One round each for the spec and the plan, as the protocol sets, and the PR's rou
 
 - **Concern** (Codex): a stalled connection after a complete tool turn uses up the time in which the tools could run → **Addressed**: three seconds at most after the `finish_reason`. A facilitator test has a stall after a tool turn; on the old client no search ran.
 - **Finding** (live): the closing call called tools it was not offered, so the request failed → **Addressed**, as described above. Text beside such a call was even returned as the answer; that now fails.
+- **Concern** (Codex, second reading): `finish_reason: tool_calls` without a call was read as a normal end, so a search announcement could be returned as the answer → **Addressed**: it is `mistral_malformed`, with a test for the ordinary call and one for the closing call.
+- **Concern** (Codex, second reading): the default id can be answered by a fallback while the response still names it → **Addressed** in *For the evaluation itself* and in step 5 of the live check.
 - **Finding** (live): `reasoning_tokens` is reported and is part of `completion_tokens` → **Addressed** in the text. The mapping stays, as it is Inkling's too.
 
 ## Lessons Learned

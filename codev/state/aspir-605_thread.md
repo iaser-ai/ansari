@@ -142,3 +142,9 @@ and 401. No reasoning, echo or key in any response, log line or database dump. T
 a production build logs a shortened class name for every custom error; the code is intact. Left alone.
 
 Tests on that commit: apps/api 2,676 passed, 17 skipped (they need a real Postgres); apps/eval 150 passed.
+
+Second reading by the integration review: a turn that ends in `finish_reason: tool_calls` and holds no
+call was taken for an answer; it is `mistral_malformed` now. One of my own tests had that combination as
+valid. The review now says to compare models by the stored `model_provider` and `model_id`, since the
+default id can be answered by a fallback. The server run was repeated on commit 0d4179d8, the last one
+that changes code, with the same results. Tests there: apps/api 2,680 passed, 17 skipped; apps/eval 150.
