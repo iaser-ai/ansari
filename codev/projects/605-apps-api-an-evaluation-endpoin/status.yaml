@@ -19,44 +19,17 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-28T12:21:11.505Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 606
   verify-approval:
     status: pending
-iteration: 3
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: APPROVE
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter1-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter1-codex.txt
-      - model: claude
-        verdict: APPROVE
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter1-claude.txt
-  - iteration: 2
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: APPROVE
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter2-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter2-codex.txt
-      - model: claude
-        verdict: APPROVE
-        file: >-
-          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-review-iter2-claude.txt
+iteration: 1
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T12:19:29.750Z'
+updated_at: '2026-12-28T12:21:11.557Z'
 phase_since: '2026-12-28T12:06:29.520Z'
 answers_due: 605-plan-iter1-
 force_advanced:
@@ -89,3 +62,4 @@ pr_history:
     pr_number: 606
     branch: builder/aspir-605
     created_at: '2026-12-28T12:09:39.790Z'
+pr_ready_for_human: true
