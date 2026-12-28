@@ -70,3 +70,7 @@
   text a new size, so the drawer was not looked at again on a device.
 - The end-to-end suite uses fixed ports. With another run on the machine it fails almost whole with "Port 4730 … is taken" and
   a list of tests that says nothing of the cause: look for that line first.
+- #593 (the guest's conversation) came in later the same day, also with no conflicts, though it changes the drawer. The drawer reads
+  a new hook, so `LargeText.test.tsx`, which stands in for the whole API module, failed until it had that hook too. A clean merge
+  is not a passing one.
+- The merged head with #598 was looked at on an Android emulator after all, at font 1.0 and 2.0, English and Arabic: nothing overlaps.
