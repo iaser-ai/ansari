@@ -26,3 +26,8 @@ the page asking for a log-in; another account logging in there now goes home too
 
 **A test trap.** With reanimated mocked, the desktop rail is dormant and role queries do
 not see it: use `<Sidebar drawer />`, as the older tests do.
+
+**Before the owner's decision.** develop merged in twice (#594, then #598): no conflicts,
+and this change's own lines are the same as before. The unit tests and all 41 end-to-end
+tests pass on the result. The end-to-end suite has fixed ports, so two builders cannot run
+it at once: "Port 4730 is taken" on every test is a sibling's run, not a fault. Wait for it.
