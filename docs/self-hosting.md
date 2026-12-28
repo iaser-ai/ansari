@@ -466,7 +466,8 @@ For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: 
 `max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`
 `invalid_body`. For the other two ids the field is ignored. `temperature`, `top_p` and `seed` have
 no effect for any id, and Mistral samples at its own fixed temperature, so an evaluation should ask
-each question more than once.
+each question more than once. Compare token counts by `total_tokens`: `completion_tokens` includes
+reasoning for Inkling and Mistral and leaves it out for Gemini.
 
 A model that is not configured on the server is `503`, with nothing persisted and no model call:
 `inkling_not_configured` (no `INKLING_API_KEY` or `TINKER_API_KEY`) or `mistral_not_configured` (no

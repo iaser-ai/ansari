@@ -121,3 +121,24 @@ alike. The spec now says so, and two tests pin it (a whole call runs, a cut-off 
 Third round: Gemini and Claude approve, Codex comments. Its one point, refusing text that follows a
 `finish_reason`, is not taken: nothing is known to follow it, and a refusal could only fail good answers.
 Next is the `pr` gate, which is the owner's. After it: the PR's head running against stand-ins.
+
+## 2026-12-28: integration review, live probes, and the real server
+
+Two probe scripts, not committed, were run by a key holder: the client's own bodies, sent to Mistral.
+Accepted: a user message after tool results, all three efforts. Not as expected: the closing call,
+which offers no tools, called tools 4 times out of 4, so every request at its soft deadline would have
+failed. Repeating the closing instruction as the last user message gave three direct answers of three;
+`tool_choice: none` gave text that often only announced more searches. The first is built, for Mistral
+alone. A tool call there now fails the request even with text beside it: before, "I'll check other
+passages" was returned as the answer.
+
+From the integration review: after a `finish_reason` the client waits three seconds at most, so a stalled
+connection no longer eats the time for the tools.
+
+Verify, on commit 3a2ef5a2: the production build under `next start` with a real Postgres and stand-ins
+for Mistral, the key check and Usul. Seen: a tool round answered and stored; the stall answered in
+3.2 s; time running out answered by the closing call; a refusal 500, a missing key 503, bad input 400
+and 401. No reasoning, echo or key in any response, log line or database dump. The run also showed that
+a production build logs a shortened class name for every custom error; the code is intact. Left alone.
+
+Tests on that commit: apps/api 2,676 passed, 17 skipped (they need a real Postgres); apps/eval 150 passed.
