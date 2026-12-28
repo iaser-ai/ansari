@@ -44,8 +44,10 @@ import { PressableScale } from '@/components/PressableScale';
 import { SwipeToReveal } from '@/components/SwipeToReveal';
 import { Text, useArabicRoom } from '@/components/Text';
 import {
+  getGetConversationQueryKey,
   getListConversationsQueryKey,
   useDeleteConversation,
+  useGetConversation,
   useListConversations,
   type Conversation,
 } from '@/lib/api';
@@ -241,6 +243,11 @@ export function Sidebar({
   const conversationsQuery = useListConversations(undefined, {
     query: { enabled: session !== null },
   });
+  // What the open thread has read, never asked for from here. A conversation the
+  // account does not have is never read, so it gets no row (#583).
+  const { data: activeConversation } = useGetConversation(activeConversationId ?? '', {
+    query: { enabled: false, queryKey: getGetConversationQueryKey(activeConversationId ?? '') },
+  });
   // A returning guest's list is on its way, so it is not called empty yet.
   const listPending = conversationsQuery.isLoading || (!session && resuming);
   const deleteConversation = useDeleteConversation({
@@ -262,6 +269,7 @@ export function Sidebar({
     if (
       session &&
       activeConversationId &&
+      activeConversation &&
       activeTitle &&
       !all.some((conversation) => conversation.id === activeConversationId)
     ) {
@@ -281,7 +289,7 @@ export function Sidebar({
         conversation.title.toLowerCase().includes(needle) ||
         conversation.preview.toLowerCase().includes(needle),
     );
-  }, [conversationsQuery.data, query, session, activeConversationId, activeTitle]);
+  }, [conversationsQuery.data, query, session, activeConversationId, activeConversation, activeTitle]);
 
   const confirmDelete = (conversation: Conversation) => {
     tapHaptic();
