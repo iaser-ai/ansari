@@ -27,3 +27,13 @@ Spec review: Codex and Gemini asked for changes, Claude commented; all three ran
 every failure has a fixed code and no text from Mistral enters an error; made-up tool-call ids are
 gone; behaviour after the soft deadline stays the same as for the other models and is now stated.
 Largest risk left: Mistral refusing a user message after tool results. Only the live check can tell.
+
+## 2026-12-28: plan
+
+Four phases: configuration, the client, the facilitator, the endpoint. The facilitator's boolean
+"on Inkling" becomes a three-valued `backend`; its rescue and its second retry then require Gemini,
+not merely "not Inkling". That edit has a phase of its own because it is what keeps another model
+from answering a Mistral request.
+
+Found on the way and fixed in Phase 1: `docs/self-hosting.md` lists `TINKER_API_KEY` twice and
+gives an old default for `GEMINI_MODEL`.
