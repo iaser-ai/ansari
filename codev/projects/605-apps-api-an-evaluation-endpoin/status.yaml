@@ -10,13 +10,13 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:10:39.470Z'
+updated_at: '2026-12-28T11:13:36.397Z'
 phase_since: '2026-12-28T11:06:36.572Z'
-answers_due: 605-specify-iter1-
+answers_due: 605-plan-iter1-
 force_advanced:
   phase: specify
   iteration: 1
