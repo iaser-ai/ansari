@@ -1,7 +1,7 @@
 id: '605'
 title: apps-api-an-evaluation-endpoin
 protocol: aspir
-phase: implement
+phase: review
 plan_phases:
   - id: mistral_config
     title: Mistral configuration, validated and documented
@@ -14,20 +14,20 @@ plan_phases:
     status: complete
   - id: endpoint
     title: The model id on /v1/chat/completions, proven end to end
-    status: in_progress
-current_plan_phase: endpoint
+    status: complete
+current_plan_phase: null
 gates:
   pr:
     status: pending
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T12:06:25.780Z'
-phase_since: '2026-12-28T11:55:11.604Z'
+updated_at: '2026-12-28T12:06:29.520Z'
+phase_since: '2026-12-28T12:06:29.520Z'
 answers_due: 605-plan-iter1-
 force_advanced:
   phase: plan
@@ -51,3 +51,5 @@ context_refreshes:
   - boundary: plan-phase:endpoint
     offered_at: '2026-12-28T11:55:11.560Z'
     acknowledged_at: '2026-12-28T11:55:50.589Z'
+  - boundary: enter:review
+    offered_at: '2026-12-28T12:06:29.452Z'
