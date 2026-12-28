@@ -11,9 +11,30 @@ gates:
     status: pending
 iteration: 1
 build_complete: true
-history: []
+history:
+  - iteration: 1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-gemini.txt
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-codex.txt
+      - model: claude
+        verdict: COMMENT
+        file: >-
+          /home/codev/Development/iaser/ansari/.builders/aspir-605/codev/projects/605-apps-api-an-evaluation-endpoin/605-specify-iter1-claude.txt
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-28T11:06:36.123Z'
+updated_at: '2026-12-28T11:06:36.496Z'
 phase_since: '2026-12-28T10:54:53.590Z'
 answers_due: 605-specify-iter1-
+force_advanced:
+  phase: specify
+  iteration: 1
+  max_iterations: 1
+  rebuttal_file: 605-specify-iter1-rebuttals.md
+  at: '2026-12-28T11:06:36.455Z'
