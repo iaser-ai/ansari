@@ -134,6 +134,17 @@ beforeAll(async () => {
       model_id text,
       created_at timestamp with time zone DEFAULT now()
     );
+    CREATE TABLE tool_call_orphans (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      thread_id uuid NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      reason text NOT NULL,
+      source text,
+      client text,
+      tool_calls jsonb NOT NULL,
+      model_provider text,
+      model_id text,
+      created_at timestamp with time zone DEFAULT now()
+    );
   `);
 });
 
@@ -217,6 +228,8 @@ async function ask(fields: Record<string, unknown> = {}) {
 type Row = Record<string, unknown>;
 const threadRows = async () => (await client.query<Row>('SELECT * FROM threads')).rows;
 const messageRows = async () => (await client.query<Row>('SELECT * FROM messages ORDER BY created_at')).rows;
+/** The searches of a turn that failed (#612): it has no assistant row to keep them. */
+const orphanRows = async () => (await client.query<Row>('SELECT * FROM tool_call_orphans')).rows;
 
 /** Who was asked, and that nothing was fetched from an address this suite does not know. */
 function expectCalls(expected: { mistral: number; gemini?: number; inkling?: number }) {
@@ -240,6 +253,7 @@ async function placesHolding(marker: string, response: string): Promise<string[]
       await threadRows(),
       await messageRows(),
     ]),
+    'orphan rows': written(await orphanRows()),
     log: written(consoleSpies.map((spy) => spy.mock.calls)),
     Sentry: written(Object.values(Sentry).map((spy) => vi.mocked(spy as () => void).mock.calls)),
   };
@@ -487,6 +501,17 @@ describe('a request for the Mistral id that fails', () => {
     expect(status).toBe(500);
     expectCalls({ mistral: 2 });
     expect(JSON.stringify(mistralBodies[1])).toContain(REASONING);
+    // The searches were kept: without this row the check below would have nothing to look at.
+    expect(await orphanRows()).toEqual([
+      expect.objectContaining({
+        reason: 'error',
+        model_provider: 'mistral',
+        tool_calls: ['patience', 'gratitude'].flatMap((query) => [
+          expect.objectContaining({ type: 'tool_use', name: 'search_quran', input: { query } }),
+          expect.objectContaining({ type: 'tool_result', status: 'ok' }),
+        ]),
+      }),
+    ]);
     expect(await placesHolding(REASONING, text)).toEqual([]);
     expect(await placesHolding(ECHO, text)).toEqual([]);
   });
@@ -498,6 +523,15 @@ describe('a request for the Mistral id that fails', () => {
 
     await client.query('INSERT INTO users (email) VALUES ($1)', [`${marker}@example.com`]);
     expect(await placesHolding(marker, '')).toEqual(['rows']);
+    await client.exec('DELETE FROM users');
+
+    await client.query(
+      `WITH u AS (INSERT INTO users (email) VALUES ('someone@example.com') RETURNING id),
+            t AS (INSERT INTO threads (user_id) SELECT id FROM u RETURNING id)
+       INSERT INTO tool_call_orphans (thread_id, reason, tool_calls) SELECT id, 'error', $1::jsonb FROM t`,
+      [JSON.stringify([{ type: 'tool_use', id: 'a', name: 'search_quran', input: { query: marker } }])]
+    );
+    expect(await placesHolding(marker, '')).toEqual(['orphan rows']);
     await client.exec('DELETE FROM users');
 
     console.warn('a line', { error: new Error('outer', { cause: new Error(marker) }) });
