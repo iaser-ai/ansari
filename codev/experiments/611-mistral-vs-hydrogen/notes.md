@@ -161,13 +161,23 @@ architect's word and hour.
 
 Mistral twice and Hydrogen once on the 607, and Mistral once on the first 200 of the agreeing order, with
 today's instructions: 2,021 calls. The two Mistral arms give the sampling noise, and each half's own
-baseline for the test of a change. At the times stored for the same questions it takes about 3 hours 45
-minutes at 2 at a time. It must be complete before the new instructions are deployed.
+baseline for the test of a change. At the times stored for the same questions it takes about 1 hour
+50 minutes at 4 at a time. It must be complete before the new instructions are deployed.
 
 The body is the one the benchmark sent: one user message, `max_tokens` 10, `temperature` 0.0 and a seed.
 None of the three changes an answer in our route, for either model. `temperature` and `seed` are checked
 for range and never read again. `max_tokens` is read in one place, to turn on the single-letter mode at
 16 or below; the form of the question turns that on by itself for all 7,070. It is never passed to a model.
+
+### Requests to Mistral behind one answer
+
+From the code: one with no search, and one more for each search round, whatever the number of searches in
+it. The closing call takes the place of the next one; it is an extra one only when the time ran out during a
+call. An empty answer is asked for once more. At most 11.
+
+Rounds are not stored. Estimated from the input tokens (each request repeats the prompt and what came
+before), and checked by the tokens written for search calls, the 7,095 Mistral answers took about 10,800 requests,
+1.5 an answer, and the control's 1,414 would take about 3,800, 2.7 an answer.
 
 ### The two halves
 
@@ -195,7 +205,7 @@ questions are read from the tuning half only.
 
 ### The runner
 
-A script beside the export: 2 requests at a time, resumable, no call without two explicit flags. It
+A script beside the export: 4 requests at a time, resumable, no call without two explicit flags. It
 starts at most 50 a minute and was tested against a local stand-in only (26 checks; the key is searched for in every output). It asks the
 arms in one mixed order, so an hour's load falls on all alike. It stops by itself when answers given without
 a search do not cost exactly the input tokens stored for the same question: then the endpoint is not being
