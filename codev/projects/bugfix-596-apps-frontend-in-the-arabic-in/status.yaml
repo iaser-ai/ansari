@@ -1,7 +1,7 @@
 id: bugfix-596
 title: apps-frontend-in-the-arabic-in
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:07:48.754Z'
-updated_at: '2026-12-29T21:07:48.803Z'
-phase_since: '2026-12-29T21:07:48.803Z'
+updated_at: '2026-12-29T21:17:58.729Z'
+phase_since: '2026-12-29T21:17:58.729Z'
