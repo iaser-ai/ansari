@@ -169,6 +169,18 @@ None of the three changes an answer in our route, for either model. `temperature
 for range and never read again. `max_tokens` is read in one place, to turn on the single-letter mode at
 16 or below; the form of the question turns that on by itself for all 7,070. It is never passed to a model.
 
+### The control run (2026-12-29, in progress)
+
+- **Two revisions.** Started at 16:33 UTC on `945c0d57`. `cc49ea5b` (dependency security fixes, no change under
+  the API's own code) was merged at 17:03:25 UTC and deployed during the run.
+- **Token check.** Mistral's answers without a search cost exactly what they did on 29 December. Hydrogen's cost
+  exactly 3 tokens more than in November. The cause is not known: the prompt, tool declarations, single-letter line
+  and SDK version are unchanged in the repository since then, and November's rows name neither model nor
+  revision. So a Hydrogen letter that changed since November is not chance alone.
+- **Refusals.** The API key's limiter counts calls and starts again only after a minute with none, so a steady
+  run is refused at its 301st call and pauses for a minute. First at 16:52:31 UTC. A refused question reaches no
+  model and is asked again at the end.
+
 ### Requests to Mistral behind one answer
 
 From the code: one with no search, and one more for each search round, whatever the number of searches in
