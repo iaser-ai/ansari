@@ -4,6 +4,7 @@ import {
   Platform,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
   type TextInputInstance,
   type TextInputKeyPressEvent,
@@ -282,6 +283,15 @@ function ComposerSurface({
   );
 }
 
+/** The tallest the field grows, at the normal text size. */
+const FIELD_MAX = 110;
+
+/**
+ * ...and at `fontScale`: room for two lines, at 1.5 times the text's size each, so
+ * that large text is not cut in the middle of the placeholder (#595).
+ */
+const fieldMax = (fontScale: number) => Math.max(FIELD_MAX, 2 * 16 * 1.5 * fontScale + 20);
+
 /**
  * The shared composer: one compact bar on every platform — the question
  * field and the brass send disc side by side, the card hugging the
@@ -330,10 +340,11 @@ export function ChatInput({
     if (restored) setText(afterSettled(text, restored));
   }
   const [focused, setFocused] = useState(false);
+  const { fontScale } = useWindowDimensions();
   // Web autogrow: react-native-web's <textarea> keeps its browser
   // default height instead of sizing to content, so on web the bar
   // is given its content's height here: 42 (one line, matching the send
-  // button) up to the shared 110 cap. Measured whenever the text changes,
+  // button) up to the shared cap. Measured whenever the text changes,
   // not only when it is typed: a question can be put back into the field.
   // Collapsed for the reading, because a box never reports less than its own
   // height and would not shrink again. Native multiline autogrows on its own.
@@ -343,7 +354,7 @@ export function ChatInput({
     const box = document.getElementById(fieldID);
     if (!box) return;
     box.style.height = '0px';
-    box.style.height = `${Math.min(110, Math.max(42, box.scrollHeight))}px`;
+    box.style.height = `${Math.min(FIELD_MAX, Math.max(42, box.scrollHeight))}px`;
   }, [text, fieldID]);
   const canSend = text.trim().length > 0 && !sending && !disabled;
   // Empty, the field runs with the interface (its placeholder is interface
@@ -404,6 +415,7 @@ export function ChatInput({
       {...fieldPin.props}
       style={[
         styles.input,
+        { maxHeight: fieldMax(fontScale) },
         Platform.OS === 'web' && styles.inputWeb,
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
         fieldPin.style,
@@ -502,7 +514,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontFamily: fonts.body,
-    maxHeight: 110,
     paddingVertical: 10,
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
