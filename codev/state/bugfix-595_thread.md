@@ -51,4 +51,16 @@
   sideways drag for themselves. The default size does the same.
 - **Trap: a development bundle takes its addresses from `.env.local` whatever is passed inline**, `EXPO_NO_DOTENV=1` included.
   Move the file aside, and look for the hosts in the bundle before the first launch.
-- **Not seen:** iOS at 320 points, a real phone. Android is still to be looked at.
+- **Not seen:** iOS at 320 points, a real phone.
+
+## Android, and "Latest" at the default size, 2026-12-29 UTC
+
+- **Android, an emulator at its largest setting (2.0):** at 360 x 640 the whole home screen fits in English. At 320 wide it scrolls in
+  Indonesian, with whole suggestions, and in Arabic it fits, with the question box above the keyboard.
+- **The greeting's step at 1.5 cannot be met on the settings tried.** By the numbers its drawn size falls there from 33 to 28.5 points
+  (from 36 on phones of 414 points and wider). iOS has no setting between 1.35 and 1.79, and on Android it grew from 1.5 to
+  1.8 to 2.0 at 360 and 417 wide.
+- **"Latest" at the default size, iOS, English and Arabic:** hidden behind the raised keyboard on develop, above the question box now. With the
+  keyboard down the pictures are the same byte for byte. It is a commit of its own, so that the owner can refuse it.
+- **Seen on Android, on develop too, and left:** from a text scale of 1.5 the greeting's last line loses the foot of its "g".
+- **Not compared:** Android at the default size against develop.
