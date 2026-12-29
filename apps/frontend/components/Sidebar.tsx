@@ -5,8 +5,8 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type FlatListInstance,
   type LayoutChangeEvent,
-  type ScrollViewInstance,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -137,8 +137,7 @@ const HEADING_GAP_LEAST = 3;
  * The foot is pinned under the list and grows with the text, so past this it
  * takes the height the past questions need: at the largest size, all of it.
  * It sits between the largest ordinary size and the first accessibility one.
- * The web's scale is always 1. Crossing it, which takes a trip to the phone's
- * settings, mounts the column afresh.
+ * The web's scale is always 1.
  */
 const ONE_SCROLL_FROM = 1.4;
 
@@ -167,13 +166,6 @@ const DRAWER_PHASE = {
   wideLive: true,
   narrowLit: false,
   narrowLive: false,
-} as const;
-
-/** The one scroll behaves as the list it takes over from (see the `FlatList` below). */
-const ONE_SCROLL = {
-  showsVerticalScrollIndicator: false,
-  keyboardDismissMode: Platform.OS === 'web' ? 'none' : 'on-drag',
-  keyboardShouldPersistTaps: 'handled',
 } as const;
 
 /**
@@ -391,12 +383,11 @@ export function Sidebar({
   const phase = drawer ? DRAWER_PHASE : railPhase;
   const { fontScale } = useWindowDimensions();
   const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
-  const WideColumn = oneScroll ? Animated.ScrollView : Animated.View;
-  const column = useRef<ScrollViewInstance>(null);
+  const list = useRef<FlatListInstance>(null);
   // What a search finds is at the top of the one scroll, wherever that was.
   const search = (next: string) => {
     setQuery(next);
-    column.current?.scrollTo({ y: 0, animated: false });
+    if (oneScroll) list.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   // Everything the reader watches is drawn from the one progress: the
@@ -611,6 +602,428 @@ export function Sidebar({
     </Animated.View>
   );
 
+  const heading = (
+    <Text
+      style={[styles.sectionLabel, { color: colors.mutedForeground }]}
+    >
+      {railSectionLabel(query)}
+    </Text>
+  );
+
+  const renderRow = ({ item }: { item: Conversation }) => {
+    // A finger cannot hover, so a drawer's rows carry
+    // their actions button openly rather than waiting for
+    // a cursor that will never arrive.
+    const armed =
+      drawer || hovered === item.id || actionFocused === item.id;
+    // Showing the button is not the same as lighting the
+    // row, and only a cursor lights one. In the drawer,
+    // where every row is armed, washing them all would
+    // stack three filled pills edge to edge and read as
+    // one striped block — and it would say "here" about
+    // the whole list, which is what the open row's own,
+    // stronger wash is for.
+    const lit = hovered === item.id || actionFocused === item.id;
+    const open = item.id === activeConversationId;
+    // The gestures are the drawer's, and the phone's. A
+    // rail beside a page has a cursor over it: hover
+    // already reveals the control, and a mouse dragged
+    // sideways across a list is not a gesture anyone
+    // makes.
+    const gestures = drawer && Platform.OS !== 'web';
+    const swipedOpen = revealed === item.id;
+    // A title is the reader's own question: it reads in
+    // its own script's direction, not the interface's.
+    const titlePin = pinTextDirection(item.title);
+    // A title in the other script starts at the interface's
+    // end, under the actions button, so it holds that side
+    // clear and keeps its whole first word (#499 stage 2,
+    // finding 1). The text runs in its own direction; the
+    // row (the button's side, the gutter) follows the
+    // interface.
+    const titleAgainst = runsAgainst(item.title, direction);
+    const row = (
+      // The row and its actions button are siblings, not nested:
+      // a button inside a button is invalid HTML, and RNW renders
+      // both as real <button> elements on the web.
+      <View
+        style={styles.rowWrap}
+        onPointerEnter={() => setHovered(item.id)}
+        onPointerLeave={() =>
+          setHovered((current) =>
+            current === item.id ? null : current,
+          )
+        }
+      >
+        <PressableScale
+          onPress={() => {
+            // A row standing open is showing something;
+            // the tap that follows is for putting it away.
+            if (swipedOpen) {
+              setRevealed(null);
+              return;
+            }
+            onNavigate?.();
+            const target = {
+              pathname: '/chat/[id]' as const,
+              params: { id: item.id },
+            };
+            // From the ask, push — the home screen stays mounted
+            // beneath the thread, as the rest of the app expects.
+            // From one thread to another, replace, so hopping
+            // around the rail does not pile up a back stack.
+            if (activeConversationId) router.replace(target);
+            else router.push(target);
+          }}
+          // Held down, a row offers what its own control
+          // offers. One action for both ways in, and for
+          // the swipe: three routes to the same
+          // confirmation, not three behaviours.
+          onLongPress={
+            gestures ? () => confirmDelete(item) : undefined
+          }
+          accessibilityRole="button"
+          accessibilityLabel={item.title}
+          style={(state) => [
+            styles.row,
+            // A row a thumb has to hit, rather than one a
+            // cursor can land on precisely.
+            drawer && styles.rowTouch,
+            {
+              // What is being read is simply the lit row: a
+              // steady wash a step above the one hover gives,
+              // so the list says where you are without a second
+              // place to say it.
+              backgroundColor: withAlpha(
+                colors.foreground,
+                open ? 0.09 : lit ? 0.045 : 0,
+              ),
+              opacity: state.pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          {/* The title owns the whole row, so its tail runs under
+        the actions button rather than stopping short of a
+        control that is not there. When the button arrives
+        the ink dissolves beneath it. */}
+          <View
+            style={[
+              styles.rowTitle,
+              titleAgainst || oneScroll
+                ? styles.rowTitleClear
+                : [
+                    TITLE_FADE[direction],
+                    armed ? titleFadeArmed : titleFadeAtRest,
+                  ],
+            ]}
+          >
+            <Text
+              numberOfLines={oneScroll ? 3 : 1}
+              {...titlePin.props}
+              style={[
+                styles.rowText,
+                {
+                  color: open
+                    ? colors.foreground
+                    : colors.secondaryForeground,
+                  fontFamily: open
+                    ? fonts.bodyMedium
+                    : fonts.body,
+                },
+                titlePin.style,
+              ]}
+            >
+              {titlePin.mark}
+              {item.title}
+            </Text>
+          </View>
+        </PressableScale>
+
+        {/* What can be done to a row belongs on the row. It
+      surfaces on hover rather than sitting there always, so
+      a list at rest is a list of questions and not a column
+      of controls. */}
+        <PressableScale
+          onPress={() => confirmDelete(item)}
+          accessibilityRole="button"
+          accessibilityLabel={t('sidebar:deleteThread', {
+            title: isolateText(item.title),
+          })}
+          testID={`conversation-actions-${item.id}`}
+          onFocus={() => setActionFocused(item.id)}
+          onBlur={() =>
+            setActionFocused((id) => (id === item.id ? null : id))
+          }
+          style={(state) => [
+            styles.rowAction,
+            {
+              opacity: armed ? 1 : 0,
+              backgroundColor: withAlpha(
+                colors.foreground,
+                isHovered(state) ? 0.1 : 0,
+              ),
+            },
+          ]}
+          // Invisible is untouchable: while the row is at rest the
+          // button must not swallow a click meant for the title.
+          pointerEvents={armed ? 'auto' : 'none'}
+        >
+          <Feather
+            name="more-horizontal"
+            size={15}
+            color={colors.mutedForeground}
+          />
+        </PressableScale>
+      </View>
+    );
+
+    if (!gestures) return row;
+
+    // The swipe is the third way to the one destructive
+    // action, and the least discoverable, so it changes
+    // nothing else: the visible control stays exactly
+    // where it was for the readers who never find it, and
+    // both still ask before deleting anything.
+    return (
+      <SwipeToReveal
+        enabled
+        open={swipedOpen}
+        onOpenChange={(next) =>
+          setRevealed((current) =>
+            next ? item.id : current === item.id ? null : current,
+          )
+        }
+        action={{
+          label: t('delete'),
+          accessibilityLabel: t('sidebar:deleteThread', {
+            title: isolateText(item.title),
+          }),
+          onPress: () => {
+            setRevealed(null);
+            confirmDelete(item);
+          },
+        }}
+      >
+        {row}
+      </SwipeToReveal>
+    );
+  };
+
+  // What stands where the rows will be: held rows on a first load only —
+  // `isLoading` is false the moment there is data, so a background refresh
+  // never blanks a list the reader is already looking down — or the words for
+  // a list with nothing in it.
+  const listState = listPending ? (
+    <Placeholder style={oneScroll ? undefined : [styles.list, styles.listContent]}>
+      {RAIL_PLACEHOLDER_TITLES.map((width, index) => (
+        <View key={index} style={styles.row}>
+          <PlaceholderLine width={width} lineHeight={18} />
+        </View>
+      ))}
+    </Placeholder>
+  ) : conversations.length === 0 ? (
+    <View style={[styles.listState, oneScroll && styles.listStateWhole]}>
+      <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+        {query.trim() ? t('sidebar:noMatch') : t('sidebar:empty')}
+      </Text>
+    </View>
+  ) : null;
+
+  const foot = (
+    <>
+      {/* Signed out, the reason to have an account, said where the
+    questions the account would keep are listed. Signed in, who
+    you are and the way out. No card around either: the rail's own
+    glass is the surface, and the button underneath is the one
+    thing here to press. */}
+      <View style={styles.footer}>
+        {hasRealAccount ? (
+          <>
+            <Text
+              style={[styles.calloutTitle, { color: colors.foreground }]}
+              numberOfLines={1}
+            >
+              {accountName}
+            </Text>
+            <Text
+              style={[
+                styles.calloutText,
+                { color: colors.mutedForeground },
+              ]}
+            >
+              {t('sidebar:syncNote')}
+            </Text>
+
+            <PressableScale
+              onPress={signOut}
+              accessibilityRole="button"
+              testID="sidebar-logout-button"
+              style={(state) => [
+                styles.loginButton,
+                {
+                  backgroundColor: withAlpha(
+                    colors.foreground,
+                    isHovered(state) ? 0.2 : 0.12,
+                  ),
+                  opacity: state.pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.loginText, { color: colors.foreground }]}
+              >
+                {t('logOut')}
+              </Text>
+            </PressableScale>
+            <PressableScale
+              onPress={openDeleteAccount}
+              accessibilityRole="link"
+              testID="sidebar-delete-account"
+              style={(state) => [
+                styles.deleteLink,
+                { opacity: state.pressed ? 0.6 : isHovered(state) ? 1 : 0.8 },
+              ]}
+            >
+              <Text
+                style={[styles.deleteText, { color: colors.mutedForeground }]}
+              >
+                {t('sidebar:deleteAccount')}
+              </Text>
+            </PressableScale>
+          </>
+        ) : (
+          <>
+            <Text
+              style={[styles.calloutTitle, { color: colors.foreground }]}
+            >
+              {t('sidebar:keepTitle')}
+            </Text>
+            <Text
+              style={[
+                styles.calloutText,
+                { color: colors.mutedForeground },
+              ]}
+            >
+              {t('sidebar:keepBody')}
+            </Text>
+
+            <PressableScale
+              onPress={goToLogin}
+              accessibilityRole="button"
+              testID="sidebar-login-button"
+              style={(state) => [
+                styles.loginButton,
+                {
+                  // Same borderless recipe as the new-chat button
+                  // above it, so the rail's two buttons stay one
+                  // material rather than two.
+                  backgroundColor: withAlpha(
+                    colors.foreground,
+                    isHovered(state) ? 0.2 : 0.12,
+                  ),
+                  opacity: state.pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.loginText, { color: colors.foreground }]}
+              >
+                {t('logIn')}
+              </Text>
+            </PressableScale>
+          </>
+        )}
+      </View>
+
+      {/* The interface language: shown only when there is a choice
+          to make, or in a build that shows drafts (#499). The
+          language in force is named in its own words beside it. */}
+      {languageRowShown() ? (
+        <PressableScale
+          onPress={openLanguage}
+          accessibilityRole="button"
+          accessibilityLabel={t('language')}
+          testID="sidebar-language"
+          style={(state) => [
+            styles.languageRow,
+            oneScroll && styles.languageRowLarge,
+            { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
+          ]}
+        >
+          <Feather name="globe" size={14} color={colors.mutedForeground} />
+          <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+            {t('language')}
+          </Text>
+          {/* The endonym in its own direction and, for a screen reader, its own voice, as the sheet's rows. */}
+          <Text
+            accessibilityLanguage={language}
+            style={[
+              styles.footerLinkText,
+              { color: colors.mutedForeground, writingDirection: directionOf(language) },
+            ]}
+          >
+            {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
+          </Text>
+        </PressableScale>
+      ) : null}
+
+      {/* The rail's colophon, sharing its line with the toggle: the
+          foot of a page carries the imprint and the small print,
+          and one row of it is worth more than three stacked
+          lines. The rule sits above it rather than above the
+          callout, so it separates the two things the rail says
+          about itself from the one thing it asks of the reader.
+
+          The indent clears the toggle's column exactly, so the
+          two sit side by side without either being placed
+          relative to the other — the toggle is absolute and does
+          not move, and this simply starts where it ends. */}
+      <View style={[styles.colophon, { borderTopColor: colors.border }]}>
+        <View style={styles.colophonRow}>
+          <View
+            onLayout={colophon.onRow}
+            style={colophon.stacked ? styles.colophonLinksStacked : styles.colophonLinks}
+            testID={colophon.stacked ? 'colophon-links-stacked' : 'colophon-links'}
+          >
+            {footerLink(
+              t('about'),
+              () => router.push('/about'),
+              'about-button',
+              colophon.onLink(0),
+            )}
+            {separator(colophon.onSeparator)}
+            {footerLink(
+              t('terms'),
+              () => router.push('/terms'),
+              'terms-button',
+              colophon.onLink(1),
+            )}
+            {separator()}
+            {footerLink(
+              t('privacy'),
+              () => router.push('/privacy'),
+              'privacy-button',
+              colophon.onLink(2),
+            )}
+          </View>
+          {/* The imprint is the quietest thing the rail says: half the
+              muted ink, so it sits under the links beside it rather
+              than level with them. Half of the mode's own muted
+              colour, not a fixed grey, so it stays a step behind at
+              night too. */}
+          <Text
+            style={[
+              styles.copyright,
+              { color: withAlpha(colors.mutedForeground, 0.5) },
+            ]}
+          >
+            {t('sidebar:colophon', { year })}
+          </Text>
+        </View>
+      </View>
+    </>
+  );
+
   return (
     <Animated.View
       style={[
@@ -804,49 +1217,26 @@ export function Sidebar({
           it. Re-measuring this column frame by frame is what would make
           the list re-wrap and the callout squash mid-move. */}
         {phase.wideLit && (
-          <WideColumn
+          <Animated.View
             style={[styles.wideColumn, wideUntouchable, wideFade]}
-            {...(oneScroll ? { ...ONE_SCROLL, ref: column } : null)}
             {...wideDormant}
           >
-            <Text
-              style={[styles.sectionLabel, { color: colors.mutedForeground }]}
-            >
-              {railSectionLabel(query)}
-            </Text>
-
-            {listPending ? (
-              // A first load only — `isLoading` is false the moment
-              // there is data, so a background refresh never blanks a
-              // list the reader is already looking down.
-              <Placeholder
-                style={[styles.list, styles.listContent, oneScroll && styles.listWhole]}
-              >
-                {RAIL_PLACEHOLDER_TITLES.map((width, index) => (
-                  <View key={index} style={styles.row}>
-                    <PlaceholderLine width={width} lineHeight={18} />
-                  </View>
-                ))}
-              </Placeholder>
-            ) : conversations.length === 0 ? (
-              <View style={[styles.listState, oneScroll && styles.listWhole]}>
-                <Text
-                  style={[styles.emptyText, { color: colors.mutedForeground }]}
-                >
-                  {query.trim() ? t('sidebar:noMatch') : t('sidebar:empty')}
-                </Text>
-              </View>
+            {!oneScroll && heading}
+            {listState && !oneScroll ? (
+              listState
             ) : (
               <FlatList
-                data={conversations}
+                ref={list}
+                data={listState ? [] : conversations}
                 keyExtractor={(conversation: Conversation) => conversation.id}
-                style={[styles.list, oneScroll && styles.listWhole]}
-                scrollEnabled={!oneScroll}
-                // On by default on Android, where it hides rows outside the
-                // list's own window: inside the one scroll that is not the
-                // window the reader sees.
-                removeClippedSubviews={oneScroll ? false : undefined}
-                contentContainerStyle={styles.listContent}
+                style={styles.list}
+                contentContainerStyle={oneScroll ? undefined : styles.listContent}
+                // In the one scroll the heading and the foot are the list's own
+                // ends, so it still draws only the rows near the screen (#607).
+                ListHeaderComponent={oneScroll ? heading : undefined}
+                ListEmptyComponent={listState ?? undefined}
+                ListFooterComponent={oneScroll ? foot : undefined}
+                ListFooterComponentStyle={styles.footAfterList}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
                 // a finger arriving in it is either reaching past the
@@ -859,398 +1249,11 @@ export function Sidebar({
                 // it shorter would blur the search mid-word (#202).
                 keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
                 keyboardShouldPersistTaps="handled"
-                renderItem={({ item }: { item: Conversation }) => {
-                  // A finger cannot hover, so a drawer's rows carry
-                  // their actions button openly rather than waiting for
-                  // a cursor that will never arrive.
-                  const armed =
-                    drawer || hovered === item.id || actionFocused === item.id;
-                  // Showing the button is not the same as lighting the
-                  // row, and only a cursor lights one. In the drawer,
-                  // where every row is armed, washing them all would
-                  // stack three filled pills edge to edge and read as
-                  // one striped block — and it would say "here" about
-                  // the whole list, which is what the open row's own,
-                  // stronger wash is for.
-                  const lit = hovered === item.id || actionFocused === item.id;
-                  const open = item.id === activeConversationId;
-                  // The gestures are the drawer's, and the phone's. A
-                  // rail beside a page has a cursor over it: hover
-                  // already reveals the control, and a mouse dragged
-                  // sideways across a list is not a gesture anyone
-                  // makes.
-                  const gestures = drawer && Platform.OS !== 'web';
-                  const swipedOpen = revealed === item.id;
-                  // A title is the reader's own question: it reads in
-                  // its own script's direction, not the interface's.
-                  const titlePin = pinTextDirection(item.title);
-                  // A title in the other script starts at the interface's
-                  // end, under the actions button, so it holds that side
-                  // clear and keeps its whole first word (#499 stage 2,
-                  // finding 1). The text runs in its own direction; the
-                  // row (the button's side, the gutter) follows the
-                  // interface.
-                  const titleAgainst = runsAgainst(item.title, direction);
-                  const row = (
-                    // The row and its actions button are siblings, not nested:
-                    // a button inside a button is invalid HTML, and RNW renders
-                    // both as real <button> elements on the web.
-                    <View
-                      style={styles.rowWrap}
-                      onPointerEnter={() => setHovered(item.id)}
-                      onPointerLeave={() =>
-                        setHovered((current) =>
-                          current === item.id ? null : current,
-                        )
-                      }
-                    >
-                      <PressableScale
-                        onPress={() => {
-                          // A row standing open is showing something;
-                          // the tap that follows is for putting it away.
-                          if (swipedOpen) {
-                            setRevealed(null);
-                            return;
-                          }
-                          onNavigate?.();
-                          const target = {
-                            pathname: '/chat/[id]' as const,
-                            params: { id: item.id },
-                          };
-                          // From the ask, push — the home screen stays mounted
-                          // beneath the thread, as the rest of the app expects.
-                          // From one thread to another, replace, so hopping
-                          // around the rail does not pile up a back stack.
-                          if (activeConversationId) router.replace(target);
-                          else router.push(target);
-                        }}
-                        // Held down, a row offers what its own control
-                        // offers. One action for both ways in, and for
-                        // the swipe: three routes to the same
-                        // confirmation, not three behaviours.
-                        onLongPress={
-                          gestures ? () => confirmDelete(item) : undefined
-                        }
-                        accessibilityRole="button"
-                        accessibilityLabel={item.title}
-                        style={(state) => [
-                          styles.row,
-                          // A row a thumb has to hit, rather than one a
-                          // cursor can land on precisely.
-                          drawer && styles.rowTouch,
-                          {
-                            // What is being read is simply the lit row: a
-                            // steady wash a step above the one hover gives,
-                            // so the list says where you are without a second
-                            // place to say it.
-                            backgroundColor: withAlpha(
-                              colors.foreground,
-                              open ? 0.09 : lit ? 0.045 : 0,
-                            ),
-                            opacity: state.pressed ? 0.7 : 1,
-                          },
-                        ]}
-                      >
-                        {/* The title owns the whole row, so its tail runs under
-                      the actions button rather than stopping short of a
-                      control that is not there. When the button arrives
-                      the ink dissolves beneath it. */}
-                        <View
-                          style={[
-                            styles.rowTitle,
-                            titleAgainst || oneScroll
-                              ? styles.rowTitleClear
-                              : [
-                                  TITLE_FADE[direction],
-                                  armed ? titleFadeArmed : titleFadeAtRest,
-                                ],
-                          ]}
-                        >
-                          <Text
-                            numberOfLines={oneScroll ? 3 : 1}
-                            {...titlePin.props}
-                            style={[
-                              styles.rowText,
-                              {
-                                color: open
-                                  ? colors.foreground
-                                  : colors.secondaryForeground,
-                                fontFamily: open
-                                  ? fonts.bodyMedium
-                                  : fonts.body,
-                              },
-                              titlePin.style,
-                            ]}
-                          >
-                            {titlePin.mark}
-                            {item.title}
-                          </Text>
-                        </View>
-                      </PressableScale>
-
-                      {/* What can be done to a row belongs on the row. It
-                    surfaces on hover rather than sitting there always, so
-                    a list at rest is a list of questions and not a column
-                    of controls. */}
-                      <PressableScale
-                        onPress={() => confirmDelete(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('sidebar:deleteThread', {
-                          title: isolateText(item.title),
-                        })}
-                        testID={`conversation-actions-${item.id}`}
-                        onFocus={() => setActionFocused(item.id)}
-                        onBlur={() =>
-                          setActionFocused((id) => (id === item.id ? null : id))
-                        }
-                        style={(state) => [
-                          styles.rowAction,
-                          {
-                            opacity: armed ? 1 : 0,
-                            backgroundColor: withAlpha(
-                              colors.foreground,
-                              isHovered(state) ? 0.1 : 0,
-                            ),
-                          },
-                        ]}
-                        // Invisible is untouchable: while the row is at rest the
-                        // button must not swallow a click meant for the title.
-                        pointerEvents={armed ? 'auto' : 'none'}
-                      >
-                        <Feather
-                          name="more-horizontal"
-                          size={15}
-                          color={colors.mutedForeground}
-                        />
-                      </PressableScale>
-                    </View>
-                  );
-
-                  if (!gestures) return row;
-
-                  // The swipe is the third way to the one destructive
-                  // action, and the least discoverable, so it changes
-                  // nothing else: the visible control stays exactly
-                  // where it was for the readers who never find it, and
-                  // both still ask before deleting anything.
-                  return (
-                    <SwipeToReveal
-                      enabled
-                      open={swipedOpen}
-                      onOpenChange={(next) =>
-                        setRevealed((current) =>
-                          next ? item.id : current === item.id ? null : current,
-                        )
-                      }
-                      action={{
-                        label: t('delete'),
-                        accessibilityLabel: t('sidebar:deleteThread', {
-                          title: isolateText(item.title),
-                        }),
-                        onPress: () => {
-                          setRevealed(null);
-                          confirmDelete(item);
-                        },
-                      }}
-                    >
-                      {row}
-                    </SwipeToReveal>
-                  );
-                }}
+                renderItem={renderRow}
               />
             )}
-
-            {/* Signed out, the reason to have an account, said where the
-          questions the account would keep are listed. Signed in, who
-          you are and the way out. No card around either: the rail's own
-          glass is the surface, and the button underneath is the one
-          thing here to press. */}
-            <View style={styles.footer}>
-              {hasRealAccount ? (
-                <>
-                  <Text
-                    style={[styles.calloutTitle, { color: colors.foreground }]}
-                    numberOfLines={1}
-                  >
-                    {accountName}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.calloutText,
-                      { color: colors.mutedForeground },
-                    ]}
-                  >
-                    {t('sidebar:syncNote')}
-                  </Text>
-
-                  <PressableScale
-                    onPress={signOut}
-                    accessibilityRole="button"
-                    testID="sidebar-logout-button"
-                    style={(state) => [
-                      styles.loginButton,
-                      {
-                        backgroundColor: withAlpha(
-                          colors.foreground,
-                          isHovered(state) ? 0.2 : 0.12,
-                        ),
-                        opacity: state.pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.loginText, { color: colors.foreground }]}
-                    >
-                      {t('logOut')}
-                    </Text>
-                  </PressableScale>
-                  <PressableScale
-                    onPress={openDeleteAccount}
-                    accessibilityRole="link"
-                    testID="sidebar-delete-account"
-                    style={(state) => [
-                      styles.deleteLink,
-                      { opacity: state.pressed ? 0.6 : isHovered(state) ? 1 : 0.8 },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.deleteText, { color: colors.mutedForeground }]}
-                    >
-                      {t('sidebar:deleteAccount')}
-                    </Text>
-                  </PressableScale>
-                </>
-              ) : (
-                <>
-                  <Text
-                    style={[styles.calloutTitle, { color: colors.foreground }]}
-                  >
-                    {t('sidebar:keepTitle')}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.calloutText,
-                      { color: colors.mutedForeground },
-                    ]}
-                  >
-                    {t('sidebar:keepBody')}
-                  </Text>
-
-                  <PressableScale
-                    onPress={goToLogin}
-                    accessibilityRole="button"
-                    testID="sidebar-login-button"
-                    style={(state) => [
-                      styles.loginButton,
-                      {
-                        // Same borderless recipe as the new-chat button
-                        // above it, so the rail's two buttons stay one
-                        // material rather than two.
-                        backgroundColor: withAlpha(
-                          colors.foreground,
-                          isHovered(state) ? 0.2 : 0.12,
-                        ),
-                        opacity: state.pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.loginText, { color: colors.foreground }]}
-                    >
-                      {t('logIn')}
-                    </Text>
-                  </PressableScale>
-                </>
-              )}
-            </View>
-
-            {/* The interface language: shown only when there is a choice
-                to make, or in a build that shows drafts (#499). The
-                language in force is named in its own words beside it. */}
-            {languageRowShown() ? (
-              <PressableScale
-                onPress={openLanguage}
-                accessibilityRole="button"
-                accessibilityLabel={t('language')}
-                testID="sidebar-language"
-                style={(state) => [
-                  styles.languageRow,
-                  oneScroll && styles.languageRowLarge,
-                  { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
-                ]}
-              >
-                <Feather name="globe" size={14} color={colors.mutedForeground} />
-                <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
-                  {t('language')}
-                </Text>
-                {/* The endonym in its own direction and, for a screen reader, its own voice, as the sheet's rows. */}
-                <Text
-                  accessibilityLanguage={language}
-                  style={[
-                    styles.footerLinkText,
-                    { color: colors.mutedForeground, writingDirection: directionOf(language) },
-                  ]}
-                >
-                  {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
-                </Text>
-              </PressableScale>
-            ) : null}
-
-            {/* The rail's colophon, sharing its line with the toggle: the
-                foot of a page carries the imprint and the small print,
-                and one row of it is worth more than three stacked
-                lines. The rule sits above it rather than above the
-                callout, so it separates the two things the rail says
-                about itself from the one thing it asks of the reader.
-
-                The indent clears the toggle's column exactly, so the
-                two sit side by side without either being placed
-                relative to the other — the toggle is absolute and does
-                not move, and this simply starts where it ends. */}
-            <View style={[styles.colophon, { borderTopColor: colors.border }]}>
-              <View style={styles.colophonRow}>
-                <View
-                  onLayout={colophon.onRow}
-                  style={colophon.stacked ? styles.colophonLinksStacked : styles.colophonLinks}
-                  testID={colophon.stacked ? 'colophon-links-stacked' : 'colophon-links'}
-                >
-                  {footerLink(
-                    t('about'),
-                    () => router.push('/about'),
-                    'about-button',
-                    colophon.onLink(0),
-                  )}
-                  {separator(colophon.onSeparator)}
-                  {footerLink(
-                    t('terms'),
-                    () => router.push('/terms'),
-                    'terms-button',
-                    colophon.onLink(1),
-                  )}
-                  {separator()}
-                  {footerLink(
-                    t('privacy'),
-                    () => router.push('/privacy'),
-                    'privacy-button',
-                    colophon.onLink(2),
-                  )}
-                </View>
-                {/* The imprint is the quietest thing the rail says: half the
-                    muted ink, so it sits under the links beside it rather
-                    than level with them. Half of the mode's own muted
-                    colour, not a fixed grey, so it stays a step behind at
-                    night too. */}
-                <Text
-                  style={[
-                    styles.copyright,
-                    { color: withAlpha(colors.mutedForeground, 0.5) },
-                  ]}
-                >
-                  {t('sidebar:colophon', { year })}
-                </Text>
-              </View>
-            </View>
-          </WideColumn>
+            {!oneScroll && foot}
+          </Animated.View>
         )}
 
         {/* Last, so it paints over the column it shares a corner with,
@@ -1427,9 +1430,9 @@ const styles = StyleSheet.create({
   list: {
     flex: 1,
   },
-  // Inside the one scroll: its own full height. `flex: 0` is not that on
-  // every platform, so the parts are spelled out.
-  listWhole: {
+  // Inside the one scroll there is no height left over to take, so it keeps
+  // its own. `flex: 0` is not that on every platform: the parts are spelled out.
+  listStateWhole: {
     flex: undefined,
     flexGrow: 0,
     flexShrink: 0,
@@ -1437,6 +1440,10 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 8,
+  },
+  // The same gap, where the foot is the list's own.
+  footAfterList: {
+    paddingTop: 8,
   },
   listState: {
     flex: 1,
