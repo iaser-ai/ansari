@@ -96,6 +96,14 @@ export async function reachTheHomeScreen(app: App): Promise<void> {
       return { language, hidden };
     }).toEqual({ language, hidden: [] });
   }
+  // The menu button scrolls away with the page here, and is back at its top: in part, where a long disclaimer leaves the
+  // page less height than the button's.
+  const menu = page.getByTestId('menu-button').filter({ visible: true });
+  await app.check('the menu button has scrolled away', menu).not.toBeInViewport();
+  await page.getByTestId('home-scroll').evaluate((scroll) => scroll.scrollTo(0, 0));
+  await app.check('the menu button is back', menu).toBeInViewport({ ratio: 0.5 });
+  await menu.tap();
+  await app.check('it opens the drawer', page.getByTestId('new-chat-button')).toBeInViewport();
 }
 
 /** How the drawer's footer links lie: `line`, `stack`, or what is wrong with them. */
