@@ -146,6 +146,8 @@ use `localhost`, which the app needs for a secure context.
 Playwright's version is exact, the one `apps/mcp` uses. After changing it, run
 `pnpm exec playwright test harness` first: `App.stopsAt`, which every fault test
 goes through, reads the first line of Playwright's error text.
+The CI job's image carries the version too: move the tag in
+`.github/workflows/frontend-e2e.yml` with it, or the `repo scans` check fails.
 
 - **Nothing leaves the machine.** A request to any other address is blocked and
   fails the test. So does a request the mock does not know, one it refuses that
@@ -155,6 +157,8 @@ goes through, reads the first line of Playwright's error text.
   add an assertion that matters, add the fault that it catches.
 - **In CI** it is a workflow of its own, `frontend end-to-end (Playwright)`, and not
   a required check. A failed run keeps its report and traces for seven days.
+  It runs in Playwright's own image, which has the browsers and their system
+  packages in it (#608).
 
 What a pass does not show:
 
