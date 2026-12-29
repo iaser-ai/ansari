@@ -11,9 +11,10 @@ migration runbook were both proven in real releases on 2026-08-02.
   `gitleaks (secret scan)`, `api (lint, typecheck, test, build)`,
   `auth (lint, typecheck, test, build)`, `frontend (lint, typecheck)`,
   `eval (lint, typecheck, test)`, `repo scans (lint, typecheck, test)` and
-  `whatsapp service (lint, typecheck, test, build)`. Two more checks are
-  not required: `MCP application` (`.github/workflows/mcp.yml`) and
-  `API image (upload stage reaches Sentry)` (`.github/workflows/api-image.yml`), which run
+  `whatsapp service (lint, typecheck, test, build)`. Three more checks are
+  not required: `MCP application` (`.github/workflows/mcp.yml`),
+  `API image (upload stage reaches Sentry)` (`.github/workflows/api-image.yml`) and
+  `frontend end-to-end (Playwright)` (`.github/workflows/frontend-e2e.yml`), which run
   only on pull requests that touch their paths. No CI job builds, lints or tests
   the old projects under `legacy/`.
 

@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
 import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
+import { MISMATCH_WARNING_INTERVAL_MS } from '@/lib/auth-service/keyed-route';
 import { clientSystemAccount } from '@/lib/auth/system-accounts';
 import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, PRODUCTION_REQUIRED_VARS } from '@/lib/config';
 
@@ -1133,7 +1134,7 @@ describe('the service-keys runbook: the api key (#441)', () => {
   });
 
   it("states the route's answers and the per-IP cap as the code has them", () => {
-    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts');
+    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts') + read('apps/api/lib/auth-service/keyed-route.ts');
     // The cap's default, from the config schema itself.
     const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
     expect(cap).toBe(600);
@@ -1166,11 +1167,22 @@ describe('the service-keys runbook: the api key (#441)', () => {
     for (const logged of ['[api-key] chat-completions key verdict', 'api_key_verdict', 'chat-completions client mismatch']) {
       expect(section, logged).toContain(logged);
     }
-    // The log lines and the warning are built from the route's name in the gate.
+    // The log lines and the warning are built from the route's name.
     expect(route).toContain("const ROUTE = 'chat-completions';");
     expect(route).toContain('`[api-key] ${route} key verdict`');
     expect(route).toContain("Sentry.setTag('api_key_verdict', check.verdict)");
     expect(route).toContain('`${route} client mismatch`');
+  });
+
+  it('states the mismatch warning of both keyed routes as once per key, per instance', () => {
+    const minutes = MISMATCH_WARNING_INTERVAL_MS / 60_000;
+    for (const route of ['chat-completions', 'mcp-complete']) {
+      expect(doc, route).toMatch(
+        new RegExp(
+          `\`${route} client mismatch\`, at most once per key every ${minutes} minutes on each apps/api\\s+instance:\\s+the record is in process memory, so a restart clears it`
+        )
+      );
+    }
   });
 
   it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {

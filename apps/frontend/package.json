@@ -26,7 +26,8 @@
     "format:check": "prettier --check .",
     "gen:types": "uniwind generate-artifacts --css ./src/global.css --dts ./uniwind-types.d.ts && node scripts/gen-i18n-types.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "pnpm run gen:types && node e2e/export.mjs && playwright test"
   },
   "dependencies": {
     "@expo-google-fonts/amiri": "^0.4.1",
@@ -90,6 +91,7 @@
   "devDependencies": {
     "@ansari/eslint-config": "workspace:*",
     "@ansari/tsconfig": "workspace:*",
+    "@playwright/test": "1.64.0",
     "@sentry/cli": "3.8.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",

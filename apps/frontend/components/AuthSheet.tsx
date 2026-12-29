@@ -4,7 +4,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
@@ -60,6 +59,7 @@ import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { Field } from '@/components/AuthField';
+import { Text, useArabicRoom } from '@/components/Text';
 import { t as translate, Trans, useT } from '@/lib/i18n';
 
 // Turning between "Log in" and "Sign up" is the same card showing its
@@ -353,9 +353,11 @@ export function AuthSheet() {
     setBusy(null);
   };
 
-  if (!shown) return null;
-
   const isRegister = shown === 'register';
+  const title = isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
+  const titleRoom = useArabicRoom({ style: styles.title, children: title });
+
+  if (!shown) return null;
 
   const switchFace = () => {
     if (busyRef.current) return;
@@ -518,8 +520,6 @@ export function AuthSheet() {
 
   const locked = busy !== null;
 
-  const title = isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
-
   const header = (
     <View style={styles.header}>
       <View style={styles.headerText}>
@@ -528,7 +528,8 @@ export function AuthSheet() {
           key={shown}
           entering={faceEnter}
           {...heading(2)}
-          style={[styles.title, { color: colors.strongForeground }]}
+          {...titleRoom}
+          style={[styles.title, { color: colors.strongForeground }, titleRoom.style]}
         >
           {title}
         </Animated.Text>

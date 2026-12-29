@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -76,6 +75,7 @@ import { KeyboardAvoidingViewCompat } from '@/components/KeyboardAvoidingViewCom
 import { PressableScale } from '@/components/PressableScale';
 import { ShareSheet } from '@/components/ShareSheet';
 import { ScrollEdgeFade } from '@/components/ScrollEdgeFade';
+import { Text } from '@/components/Text';
 import { GeneratingMark, ThinkingLine } from '@/components/ThinkingLine';
 import {
   getGetConversationQueryKey,
@@ -211,7 +211,6 @@ export default function ChatScreen() {
   const leavingNow = useFollowUpLeaving();
   const [leaving, setLeaving] = useState(false);
   if (leavingNow && !leaving) setLeaving(true);
-  const signedOut = session === null || leavingNow || leaving;
   const { id, q: carried } = useLocalSearchParams<{ id: string; q?: string }>();
   const conversationId = id ?? '';
   // The question in the address opens the thread when home let it through, or
@@ -219,6 +218,20 @@ export default function ChatScreen() {
   // about first (#484), and until then nothing is drawn of it.
   // Whom home let it through for: it goes from them, or not at all (#535).
   const [askedBy] = useState(() => openedBy(conversationId, carried));
+  // Whose conversation this is known to be (#583): home made it for them, or it
+  // was read as them. With another account held it is not read, and the page is
+  // left. One never read here may be the new account's own, so it is read.
+  const account = session && jwtSub(session.accessToken);
+  const [owned, setOwned] = useState(() => (askedBy ? { conversationId, by: askedBy } : null));
+  const notTheirs =
+    !!account && owned?.conversationId === conversationId && !owned.by.is(session.accessToken);
+  const signedOut = session === null || leavingNow || leaving || notTheirs;
+  // Once the reader is on this page, if another lies over it. A follow-up on its
+  // way to the home composer is taken there by `TermsStepHost`, once.
+  const goHome = notTheirs && focused && !leavingNow && !leaving;
+  useEffect(() => {
+    if (goHome) router.replace('/');
+  }, [goHome]);
   const [opening, setOpening] = useState<'yes' | 'no' | 'undecided'>(() =>
     askedBy ? 'yes' : 'undecided',
   );
@@ -245,7 +258,7 @@ export default function ChatScreen() {
   // The answer exactly as the model has written it so far. What is shown
   // (`streamingText`) is cleaned of unbacked citation text, and that cleaning
   // is always redone over the whole raw text — never over the already-cleaned
-  // text, which has lost the context a "Citations:" heading cut depends on.
+  // text, which has lost the context a source-list heading cut depends on.
   // Reset wherever `streamingText` is.
   const rawStreamText = useRef('');
   // A follow-up typed into the thread this turn, held here until the
@@ -354,12 +367,15 @@ export default function ChatScreen() {
     },
   });
 
+  if (account && conversationQuery.data && owned?.conversationId !== conversationId) {
+    setOwned({ conversationId, by: holderOf(session.accessToken) });
+  }
+
   // A guest whose session dies in the middle of a conversation is signed back
   // in to (`reviveGuest` in lib/auth/useGuestSession.ts), which empties the cache. What
   // was on the page stays there meanwhile, instead of blanking and coming back:
   // for a guest only, only while it is being signed in again, and then only until
   // its own read answers. Anyone else's session never sees it.
-  const account = session && jwtSub(session.accessToken);
   if (opening === 'undecided' && !signedOut && conversationQuery.data) {
     setOpening(conversationQuery.data.messages.length > 0 ? 'yes' : 'no');
   }
@@ -688,7 +704,7 @@ export default function ChatScreen() {
   // nothing to show; with a question in hand there always is.
   const showLoadingScreen =
     !stillDrawn &&
-    (signedOut ? resuming || leavingNow || leaving : conversationQuery.isLoading && !q);
+    (signedOut ? resuming || leavingNow || leaving || notTheirs : conversationQuery.isLoading && !q);
 
   // Arriving from the ask, the question and the waiting line are
   // already on screen — the home screen drew them, in these positions,

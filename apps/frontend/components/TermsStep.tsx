@@ -6,13 +6,13 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressableScale } from '@/components/PressableScale';
 import { InlineLink } from '@/components/ReadingPage';
+import { Text } from '@/components/Text';
 import { fonts } from '@/constants/colors';
 import { FEEDBACK_EMAIL, TERMS } from '@/constants/legal';
 import { DURATION } from '@/constants/motion';
@@ -553,13 +553,6 @@ function Card({
   );
 }
 
-/**
- * iOS clips a text at its box, and a fixed line height leaves the first line
- * no room for what Arabic writes above an alef: the hamza of "أمر" was cut
- * off. The padding gives it room and the margin takes the space back.
- */
-const HEADROOM = { paddingTop: 8, marginTop: -8 };
-
 const styles = StyleSheet.create({
   // Over the rail (30) and under the notices (1000).
   cover: {
@@ -581,14 +574,12 @@ const styles = StyleSheet.create({
     ...rounded(RADIUS.xl),
   },
   title: {
-    ...HEADROOM,
     fontSize: 23,
     lineHeight: 30,
     fontFamily: fonts.display,
     textAlign: 'center',
   },
   sentence: {
-    ...HEADROOM,
     fontSize: 15,
     lineHeight: 23,
     fontFamily: fonts.body,
@@ -634,7 +625,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footerText: {
-    ...HEADROOM,
     fontSize: 13,
     lineHeight: 19,
     fontFamily: fonts.body,

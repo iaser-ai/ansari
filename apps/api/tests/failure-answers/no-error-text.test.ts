@@ -87,6 +87,8 @@ describe('the failure texts table', () => {
       emptyAnswerRetry: 'The model returned an empty answer. Please retry.',
       modelNotConfigured:
         "Model 'ansari-facilitator-inkling' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).",
+      mistralNotConfigured:
+        "Model 'ansari-facilitator-mistral' is not configured on this server (MISTRAL_API_KEY unset).",
       emptyAnswer: 'The model returned an empty answer. Please try again.',
       safetyBlocked: 'The response was blocked by the provider. Please rephrase your question and try again.',
       takingTooLong: 'This is taking longer than expected. Please try again.',

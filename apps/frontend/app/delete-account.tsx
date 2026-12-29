@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { useAuth } from '@/lib/auth/context';
@@ -17,6 +17,7 @@ import { AccountDeleteNotSentError, AccountSessionEndedError } from '@/lib/auth/
 import { openAuthSheet } from '@/lib/authSheet';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
 
 type Step = 'start' | 'confirm' | 'apple-choice';

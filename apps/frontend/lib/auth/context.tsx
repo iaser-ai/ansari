@@ -289,6 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     attempts,
     sessionRef,
     startSession,
+    endOnServer,
     storage,
   });
 

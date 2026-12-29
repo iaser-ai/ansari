@@ -25,6 +25,22 @@ function isWebOrigin(value: string): boolean {
   );
 }
 
+/** The reasoning efforts Mistral 5 Flash takes; its reasoning cannot be turned off (#605). */
+export const MISTRAL_REASONING_EFFORTS = ['low', 'high', 'max'] as const;
+export type MistralReasoningEffort = (typeof MISTRAL_REASONING_EFFORTS)[number];
+
+/**
+ * https, or http to this machine. The bearer token is sent to this URL. The
+ * parsed host is compared, not a prefix: `http://localhost.example.com` is
+ * another machine.
+ */
+function isHttpsOrLoopback(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, hostname } = new URL(value);
+  if (protocol === 'https:') return true;
+  return protocol === 'http:' && (hostname === 'localhost' || /^127(\.\d{1,3}){3}$/.test(hostname));
+}
+
 /** The service-wide per-IP cap when `API_IP_RATE_LIMIT_PER_MINUTE` is unset: twice an `api` key's initial window. */
 export const DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE = 600;
 
@@ -133,6 +149,36 @@ export const envSchema = z.object({
       'https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1/chat/completions'
     ),
   INKLING_API_KEY: z.string().min(1, 'INKLING_API_KEY must not be empty when set').optional(),
+
+  // AI - Mistral (#605), for evaluation only: it answers requests that name
+  // `ansari-facilitator-mistral` on /v1/chat/completions and no others. It is
+  // no value of PRIMARY_BACKEND, no fallback and no rescue. Without a key those
+  // requests get 503. Out-of-range values fail at parse, no clamping.
+  MISTRAL_API_KEY: z.string().min(1, 'MISTRAL_API_KEY must not be empty when set').optional(),
+  MISTRAL_MODEL: z.string().min(1, 'MISTRAL_MODEL must not be empty').default('mistral-5-flash'),
+  MISTRAL_BASE_URL: z
+    .string()
+    .refine(
+      isHttpsOrLoopback,
+      'MISTRAL_BASE_URL must be a full https URL (http is allowed only for localhost and 127.x.x.x)'
+    )
+    .default('https://api.mistral.ai/v1/chat/completions'),
+  // Reasoning counts against this cap, so a low one leaves no visible answer.
+  MISTRAL_MAX_TOKENS: z.coerce
+    .number()
+    .int('MISTRAL_MAX_TOKENS must be an integer')
+    .min(8192, 'MISTRAL_MAX_TOKENS must be in the 8192-256000 window')
+    .max(256000, 'MISTRAL_MAX_TOKENS must be in the 8192-256000 window')
+    .default(32768),
+  // Caps one call; never extends it past what is left of the request's budget.
+  MISTRAL_TIMEOUT_MS: z.coerce
+    .number()
+    .int('MISTRAL_TIMEOUT_MS must be an integer')
+    .min(30000, 'MISTRAL_TIMEOUT_MS must be in the 30000-600000 window')
+    .max(600000, 'MISTRAL_TIMEOUT_MS must be in the 30000-600000 window')
+    .default(180000),
+  // Used when the request sends no `reasoning_effort`.
+  MISTRAL_REASONING_EFFORT: z.enum(MISTRAL_REASONING_EFFORTS).default('high'),
 
   // Islamic Tools
   KALEMAT_API_KEY: z.string().min(1, 'KALEMAT_API_KEY is required'),
@@ -325,6 +371,19 @@ export const config = {
       model: env.INKLING_MODEL,
       maxTokens: env.INKLING_MAX_TOKENS,
       timeoutMs: env.INKLING_TIMEOUT_MS,
+    };
+  },
+
+  /** Mistral, for the evaluation model id only (#605). No `apiKey`: not configured. */
+  get mistral() {
+    const env = getEnv();
+    return {
+      apiKey: env.MISTRAL_API_KEY,
+      baseUrl: env.MISTRAL_BASE_URL,
+      model: env.MISTRAL_MODEL,
+      maxTokens: env.MISTRAL_MAX_TOKENS,
+      timeoutMs: env.MISTRAL_TIMEOUT_MS,
+      reasoningEffort: env.MISTRAL_REASONING_EFFORT,
     };
   },
 
