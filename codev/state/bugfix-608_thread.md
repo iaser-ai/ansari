@@ -38,3 +38,6 @@ push failed, and `gh run download` with an empty run id then fetched some other 
 which looked like the answer.
 
 **Reviews.** gemini, codex and claude approved. Two stale comments mended.
+
+**Approved.** The owner approved the PR gate (2026-12-29, 08:36 UTC). CI was green on the head
+the approval was given on. Merging by merge commit once `codev check pr` is clear.
