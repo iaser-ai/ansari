@@ -21,7 +21,8 @@
 - **Seen on the real shared-conversation screen** in Arabic, with every request answered in the app, and at the largest text size.
   The Simulator build was older than one native module (`expo-application`), which was swapped for a stand-in while testing.
 - **Other texts have the same fault, and were left alone.** Measured in Noto: a suggestion chip's style is high by 6.0, a sign-in
-  title's by 7.8. By a scan of the styles, 34 others on the interface faces have a line shorter than the face asks for. Best
+  title's by 7.8. By a scan of the styles, 34 on the interface
+  faces, these two among them, have a line shorter than the face asks for; the list and the method are in the PR. Best
   settled in one place, before Arabic or Urdu is offered.
 - **Not checked:** a real iPhone; Android and the web on a device (the change does not reach them, which a test holds); the
   signed-in conversation and the home screen's lifted question, which draw the same component.
