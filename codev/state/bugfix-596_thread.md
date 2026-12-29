@@ -24,8 +24,7 @@
   title's by 7.8. By a scan of the styles, 34 on the interface
   faces, these two among them, have a line shorter than the face asks for; the list and the method are in the PR. Best
   settled in one place, before Arabic or Urdu is offered.
-- **Not checked:** a real iPhone; Android and the web on a device (the change does not reach them, which a test holds); the
-  signed-in conversation and the home screen's lifted question, which draw the same component.
+- **Not checked:** a real iPhone; Android and the web on a device (the change does not reach them, which a test holds).
 
 ## Review, 2026-12-29
 
@@ -35,3 +34,11 @@
 - **Open question from the same review, not tested:** a question in a third script (Tamil, Chinese) in the Arabic interface is set in a
   face of iOS's own, and the shift could leave it low by up to about 5 points.
 - The code was tidied after the Simulator run; the values it gives the text are the same, which the tests hold.
+
+## A second look, 2026-12-29
+
+- **The final code on the two screens left:** the question lifted from the home screen, and a signed-in conversation. English is high by
+  1.2, Arabic low by 2.3, Urdu low by 0.8, the same as before the tidying.
+- **`EXPO_NO_DOTENV=1` does not keep `.env.local` out of a development bundle:** Expo compiles the file in as a module, and it wins over
+  inline values. Move the file aside, clear Metro's cache, and search the bundle for hosts before the first launch.
+- Do not swap the entry file under a running Metro: it failed with "Got unexpected undefined" until restarted.
