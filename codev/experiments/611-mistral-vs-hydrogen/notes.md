@@ -315,31 +315,35 @@ start on Mistral. The tests compare the whole system prompt each provider is sen
 in the closing call, with the shared prompt. Five deliberate mistakes (rules in the closing call, for
 every provider, for Inkling, over a route's own prompt, and missing) each fail at least one test.
 
-### Pass marks for A, on the proving half and the agreeing sample (accepted before any run)
+### Pass marks for A (accepted 2026-12-29, before any run)
 
-1. Source questions: Mistral searches on at least 80% (22% on 29 December). If not, A was not followed
-   and nothing else about it can be read.
-2. Source questions of the proving half (42): agreement with Hydrogen beats the average of the two
-   control arms by at least 10 questions. Agreement is a fair measure here because Hydrogen was right on
-   all 84.
-3. Agreeing sample: no more letters change than between two runs with today's instructions.
-   That needs a second unchanged run on the sample, made before the new instructions are deployed.
-   Proposed size: the first 200 of the seeded order.
-4. BATIK 100 of 100. No more failed or slow requests (95 seconds or more) than in the control. Counted on the
-   same 806 answers in both: the proving half twice and the agreeing sample once. The control had 11 slow
-   and none failed. (Its two failures were in the tuning half.)
+Read from step 2, the proof: the proving half asked twice, the agreeing sample once. The first two are read
+over both runs of the proving half together, not in each run. Its 42 source questions give 84 answers, and 84 stays
+the denominator: a question that got no answer, or whose record is missing, counts as not searched and as not
+agreeing, and is reported. (How the runs combine and how gaps count was spelled out in review, also before any run.)
 
-**Marks 3 and 4 have three zones** (accepted 2026-12-29, 18:55 UTC, before any run; they replace the counts
-above). As first written they were too tight: a change that does nothing would exceed the control's count about
-half the time, and with two failures in 1,414 answers at least one in 806 is expected two times in three. A count
-above the pass that chance explains (one-sided Fisher's exact test against the control, p of 0.05 or more) is
-undecided. Undecided is reported as undecided, never as a pass.
+1. **Followed.** Mistral searches in at least 80% of the 84 source answers, so in 68 or more (22% of source questions
+   on 29 December). If not, A was not followed and nothing else about it can be read.
+2. **Better.** On source questions at least 62 of the 84 answers agree with Hydrogen, an average of 31 of 42 a run. That
+   is 10 more than the control's average of 21.0 (18 and 24). Agreement is a fair measure here because, by the
+   published scores, Hydrogen was right on all 84 source questions that differ.
+3. **No harm to what was right.** Letters changed in the agreeing sample, against 29 December. A question without an answer
+   counts as changed.
+4. **No worse to use.** BATIK 100 of 100; answers of 95 seconds or more; failed requests.
 
-| | Control | Passes | Undecided | Fails |
+Marks 3 and 4 have three zones (accepted 18:55 UTC). As first written, "no more than in the control", they were too tight:
+a change that does nothing would exceed the control's count about half the time. A count above the pass that
+chance explains is undecided. Undecided is reported as undecided, never as a pass.
+
+| | Baseline | Passes | Undecided | Fails |
 |---|---|---|---|---|
-| Letters changed, of 200 | 6 | up to 6 | 7 to 14 | 15 or more |
-| 95 seconds or more, of 806 | 11 | up to 11 | 12 to 21 | 22 or more |
-| Failed, of 806 | 0 here, 2 of all 1,414 | up to 1 | 2 to 5 | 6 or more |
+| Letters changed, of 200 | 6 of the same 200 | up to 6 | 7 to 14 | 15 or more |
+| 95 seconds or more, of 806 | 11 of the same 806 | up to 11 | 12 to 21 | 22 or more |
+| Failed, of 806 | 2 of all 1,414 | up to 1 | 2 to 5 | 6 or more |
+
+The failing count is the first with p below 0.05 in a one-sided Fisher's exact test against the baseline beside it. For
+failures that is the whole control on purpose, not the matched 806. They are rare and had no failure among
+them, though at the control's rate at least one is expected two times in three; zero would be luck, not a baseline.
 
 The price: a true rise from 3% to 6% of changed letters would mostly end as undecided.
 
