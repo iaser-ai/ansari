@@ -1,7 +1,7 @@
 id: bugfix-610
 title: close-the-security-alerts-newe
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T16:17:30.340Z'
-updated_at: '2026-12-29T16:17:30.371Z'
-phase_since: '2026-12-29T16:17:30.371Z'
+updated_at: '2026-12-29T16:19:38.155Z'
+phase_since: '2026-12-29T16:19:38.155Z'
