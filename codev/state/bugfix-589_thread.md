@@ -74,3 +74,9 @@
   a new hook, so `LargeText.test.tsx`, which stands in for the whole API module, failed until it had that hook too. A clean merge
   is not a passing one.
 - The merged head with #598 was looked at on an Android emulator after all, at font 1.0 and 2.0, English and Arabic: nothing overlaps.
+
+## Before the merge
+
+- The owner approved the `pr` gate on 2026-12-29, 02:51 UTC. The merge follows on the head porch names, once its checks pass.
+- **Left for their own work:** one list with the drawer's foot as its footer, for very long histories; the home screen at the
+  largest text size; an English question sitting high in its bubble in the Arabic interface on iOS.
