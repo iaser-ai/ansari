@@ -13,3 +13,5 @@
   the failure is reported, but the stored answer is lost with the records, as on the other routes.
 - Build and the full test suite passed on the change itself; `develop` (dependency updates only) was merged in after
   that, and the pull request's CI runs on the result.
+- Reviews of PR #613: Claude approved; Codex commented that a stalled orphan write delays the 500 (left, as
+  `/v2/mcp-complete` does the same); the Gemini reviewer did not run, its tool is not signed in here.
