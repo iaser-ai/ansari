@@ -142,6 +142,13 @@ const HEADING_GAP_LEAST = 3;
 const ONE_SCROLL_FROM = 1.4;
 
 /**
+ * The drawer's foot, as the last item of the one scroll. Not as the list's
+ * footer: that follows whatever row is the last one drawn, so in a quick scroll
+ * "Log out" passed by in the middle of the past questions (#607).
+ */
+const FOOT = 'foot';
+
+/**
  * A layer that is still in the tree only because it has not finished
  * fading. Invisible must also mean unreadable and untabbable —
  * otherwise the collapsed strip still holds a search box that a
@@ -612,10 +619,10 @@ export function Sidebar({
   );
 
   // The list is given no `extraData`: a row already drawn is drawn again only
-  // because this is a new function whenever something it reads has changed (the
+  // because `renderItem` is a new function whenever something it reads has changed (the
   // hovered, focused, swiped-open or open row). Memoised by hand with a
   // dependency left out, it would freeze the rows on the screen.
-  const renderRow = ({ item }: { item: Conversation }) => {
+  const renderRow = (item: Conversation) => {
     // A finger cannot hover, so a drawer's rows carry
     // their actions button openly rather than waiting for
     // a cursor that will never arrive.
@@ -1232,16 +1239,20 @@ export function Sidebar({
             ) : (
               <FlatList
                 ref={list}
-                data={listState ? [] : conversations}
-                keyExtractor={(conversation: Conversation) => conversation.id}
+                // In the one scroll the heading and the foot are part of the list,
+                // so it still draws only the rows near the screen (#607).
+                data={oneScroll ? [...(listState ? [] : conversations), FOOT] : conversations}
+                keyExtractor={(item: Conversation | typeof FOOT) => (item === FOOT ? FOOT : item.id)}
                 style={styles.list}
                 contentContainerStyle={oneScroll ? undefined : styles.listContent}
-                // In the one scroll the heading and the foot are the list's own
-                // ends, so it still draws only the rows near the screen (#607).
-                ListHeaderComponent={oneScroll ? heading : undefined}
-                ListEmptyComponent={listState ?? undefined}
-                ListFooterComponent={oneScroll ? foot : undefined}
-                ListFooterComponentStyle={oneScroll ? styles.footAfterList : undefined}
+                ListHeaderComponent={
+                  oneScroll ? (
+                    <>
+                      {heading}
+                      {listState}
+                    </>
+                  ) : undefined
+                }
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
                 // a finger arriving in it is either reaching past the
@@ -1254,7 +1265,9 @@ export function Sidebar({
                 // it shorter would blur the search mid-word (#202).
                 keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
                 keyboardShouldPersistTaps="handled"
-                renderItem={renderRow}
+                renderItem={({ item }: { item: Conversation | typeof FOOT }) =>
+                  item === FOOT ? <View style={styles.footAfterList}>{foot}</View> : renderRow(item)
+                }
               />
             )}
             {!oneScroll && foot}
@@ -1446,7 +1459,7 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 8,
   },
-  // The same gap, where the foot is the list's own.
+  // The same gap, where the foot is in the list.
   footAfterList: {
     paddingTop: 8,
   },

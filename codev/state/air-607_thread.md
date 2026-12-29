@@ -7,8 +7,8 @@ not close it.
 **Cause.** From a text scale of 1.4 the drawer's column was a scroll with the list inside it, and the list was told not to scroll
 (#589). A list that does not scroll has no window, so it draws every row.
 
-**Change.** At those sizes the list is the column: the heading is its header and the foot its footer. It scrolls by itself, so it
-draws only the rows near the screen. Below 1.4 the tree is as it was: heading, list, foot. The heading, a row, the words for an
+**Change.** At those sizes the list is the column: the heading is its header and the foot its last item (first its footer, which
+was wrong: see the look on Android). It scrolls by itself, so it draws only the rows near the screen. Below 1.4 the tree is as it was: heading, list, foot. The heading, a row, the words for an
 empty list and the foot became named pieces, so most of the diff is moved lines (read it with `git diff -w --color-moved`).
 
 **Decided.** The new-question button and the search stay pinned above the scroll, as #589 left them. The issue offers them as the
@@ -50,5 +50,22 @@ now it looks for them. Named in the PR: on Android the list at large sizes takes
 - The list is given no `extraData`: a drawn row follows the swiped-open and open rows only because the row function is new when they
   change. A comment says so, and two tests fail if that function is frozen. The test's list had to skip unchanged rows, as the real
   one does, before it could see this.
-- **A change nobody had named:** crossing 1.4 while the app runs no longer builds the column afresh, so the list keeps its place.
-- The look on Android, and the swipe to delete, are owed before the owner is asked.
+- **A change nobody had named:** crossing 1.4 while the app runs no longer builds the column afresh, so the list is no longer
+  sent back to its top. It keeps its place only roughly: row 35 became row 23 after a trip to the default size and back.
+
+## The look on Android, and iOS again, 2026-12-30
+
+**It found a fault in this change.** React Native's list puts its footer after the last row *drawn*, not after the last row. In a quick
+scroll the foot, "Log out" and all, passed by between the questions, after row 279 or 311 of 507: in 3 of 3 recordings. The foot is now the
+list's last item, and items are drawn in order. After that: 0 early sightings in 752 frames on Android and 1257 on iOS.
+
+- **A check that hid it:** the first iOS run called the end reached at the first sight of the foot. A check for the end has to see the
+  last row. The recording, read frame by frame, is what showed it.
+- **Android emulator (API 37), 507 conversations, text at 2.0, opening the drawer (1 run each, Arabic):** develop 7.1 s of processor time and 388 MB
+  more; now 1.1 s and 48 MB.
+- **Both phones, English and Arabic, largest size:** rows stay drawn in a fast scroll on Android (tallest gap 10% of the list); the end is reached with
+  row 507 above the foot. A swipe to delete and a long press ask about their own row (English on both; Arabic in the narrow view).
+- **320 x 568, Arabic, largest:** on Android this is a true display size, on iOS a temporary box. In the one-line view on iOS the swipe
+  opens and its button asks about the right row.
+- **Default size:** 0 pixels differ from develop on iOS (English) and on Android (Arabic) in 2 of 3 runs. In the first Android run "Delete account"
+  had lost its underline; not seen again, cause not known.

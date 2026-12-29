@@ -53,21 +53,20 @@ vi.mock('react-native', async (importOriginal) => {
       phone.type = onChangeText as (text: string) => void;
       return kept('span', 'field')(props);
     },
-    // The drawer gives the header, the empty state and the footer as elements; the
-    // real list also takes component types there, which this one does not draw.
+    // The drawer gives the header as an element, and no empty state or footer; the
+    // real list takes those too, and component types, which this one does not draw.
     FlatList: ({ ref, ...props }: Props & { ref?: React.Ref<unknown> }) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: phone.scrollToOffset }));
       phone.lists.push(props);
       const renderItem = props.renderItem as (row: { item: unknown }) => React.ReactNode;
-      const data = props.data as { id: string }[];
+      const data = props.data as unknown[];
+      const keyOf = props.keyExtractor as (item: unknown) => string;
       return (
         <div data-testid="list">
           {props.ListHeaderComponent as React.ReactNode}
-          {data.length === 0 && (props.ListEmptyComponent as React.ReactNode)}
           {data.map((item) => (
-            <Row key={item.id} item={item} renderItem={renderItem} extraData={props.extraData} />
+            <Row key={keyOf(item)} item={item} renderItem={renderItem} extraData={props.extraData} />
           ))}
-          {props.ListFooterComponent as React.ReactNode}
         </div>
       );
     },
@@ -223,6 +222,15 @@ describe('the drawer', () => {
       rerender(<Sidebar drawer />);
       expect(list()).toBe(before);
     }
+  });
+
+  // A list's footer comes after the last row DRAWN, so in a quick scroll it was seen between the questions.
+  it('gives the foot as the last item, never as the footer', () => {
+    phone.questions = ['A past question', 'Another one'];
+    draw(LARGEST);
+    const { data, keyExtractor, ...rest } = phone.lists.at(-1)! as { data: unknown[]; keyExtractor: (item: unknown) => string };
+    expect(data.map(keyExtractor)).toEqual(['A past question', 'Another one', 'foot']);
+    expect(rest).not.toHaveProperty('ListFooterComponent');
   });
 
   it('keeps the foot in that scroll while the past questions load', () => {
