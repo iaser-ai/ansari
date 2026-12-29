@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+
+const phone = vi.hoisted(() => ({ fontScale: 1 }));
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 375, height: 667, scale: 2, fontScale: phone.fontScale }),
+}));
 
 vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native');
@@ -23,7 +29,11 @@ vi.mock('@/components/BrassSendButton', () => ({ BrassSendButton: () => null }))
 
 import { ChatInput } from './ChatInput';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  phone.fontScale = 1;
+});
 
 /** A browser's box: never reports less than its own height. */
 function browserHeights() {
@@ -53,4 +63,16 @@ it('fits its text on the web when a question is put back, and again when it goes
   // No taller than the bar's cap.
   rerender(field('1\n2\n3\n4\n5\n6\n7', false));
   expect(height()).toBe('110px');
+});
+
+it.each([
+  [0.82, 110],
+  [1, 110],
+  [1.353, 110],
+  // Two lines of Inter there are 138 points, with the field's 20 of padding (#595).
+  [3.571, 191],
+])('lets the field grow to two lines of text at a scale of %s', (fontScale, most) => {
+  phone.fontScale = fontScale;
+  render(<ChatInput onSend={() => 'keep'} sending={false} />);
+  expect(Math.round(parseFloat(getComputedStyle(screen.getByTestId('chat-input')).maxHeight))).toBe(most);
 });
