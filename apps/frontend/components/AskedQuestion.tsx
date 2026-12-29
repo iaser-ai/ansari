@@ -6,21 +6,6 @@ import { fonts } from '@/constants/colors';
 import { RADIUS, rounded } from '@/constants/radius';
 import { pinTextDirection } from '@/lib/pin-direction';
 
-const FONT_SIZE = 15;
-const LINE_HEIGHT = 22;
-/** The line Noto Sans Arabic asks for, as a share of the font size: its ascent and descent, in every weight. */
-const NOTO_LINE = 2.112;
-/**
- * How far the words are let down, at the default text size (#596). A
- * right-to-left interface sets them in Noto Sans Arabic, whose own line is
- * taller than the bubble's. iOS stands such a line on the face's descent, and
- * React Native centres only a line that is taller than its face
- * (`RCTApplyBaselineOffsetForRange`), so the words sat high. Android and the
- * web take half of what is missing from each side; this does the same.
- */
-const LET_DOWN =
-  Platform.OS === 'ios' && I18nManager.isRTL ? (FONT_SIZE * NOTO_LINE - LINE_HEIGHT) / 2 : 0;
-
 /**
  * The reader's own words.
  *
@@ -73,7 +58,12 @@ export function AskedQuestion({
     <Text
       selectable={selectable}
       {...pinned.props}
-      style={[styles.text, { color: colors.secondaryForeground }, pinned.style, LET_DOWN ? { top: LET_DOWN * fontScale } : null]}
+      style={[
+        styles.text,
+        { color: colors.secondaryForeground },
+        pinned.style,
+        LET_DOWN ? { top: LET_DOWN * fontScale } : null,
+      ]}
     >
       {pinned.mark}
       {text}
@@ -108,8 +98,26 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   text: {
-    fontSize: FONT_SIZE,
-    lineHeight: LINE_HEIGHT,
+    fontSize: 15,
+    lineHeight: 22,
     fontFamily: fonts.bodyMedium,
   },
 });
+
+/**
+ * The line Noto Sans Arabic asks for, as a share of the font size: its ascent
+ * and descent. It is `fonts.bodyMedium` in a right-to-left interface
+ * (`constants/colors.ts`); the test holds this against the font file.
+ */
+const NOTO_LINE = 2.112;
+/**
+ * How far the words are let down, at the default text size (#596). Noto's own
+ * line is taller than the bubble's. iOS stands such a line on the face's
+ * descent, and React Native centres only a line that is taller than its face
+ * (`RCTApplyBaselineOffsetForRange`), so the words sat high. Android and the
+ * web take half of what is missing from each side; this does the same.
+ */
+const LET_DOWN =
+  Platform.OS === 'ios' && I18nManager.isRTL
+    ? (styles.text.fontSize * NOTO_LINE - styles.text.lineHeight) / 2
+    : 0;
