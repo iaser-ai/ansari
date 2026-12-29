@@ -126,7 +126,7 @@ const MARKS = Symbol.for('ansari-api/report/marks');
 function processMarks(): Marks {
   const host = globalThis as { [MARKS]?: Marks };
   if (!host[MARKS]) {
-    // Not writable, configurable or enumerable: it cannot be replaced or listed.
+    // Not writable or configurable, so it cannot be replaced; not enumerable, so no copy of the global's properties takes it along.
     Object.defineProperty(host, MARKS, {
       value: Object.freeze({ reported: new WeakSet<object>(), built: new WeakSet<object>() }),
     });
@@ -287,7 +287,7 @@ export function createReporter({
   };
 }
 
-/** The service's reporter: one floor per process. */
+/** The service's reporter: one floor per process and per bundle that holds this module. */
 let reporter = createReporter();
 
 /** Starts the service's floor again, with every window closed. For tests: a test that counts events needs a window of its own. */

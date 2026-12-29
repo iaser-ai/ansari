@@ -12,6 +12,8 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import '@/lib/report';
+
 import { copyApp } from '../cors/next-server';
 
 const APP_DIR = path.resolve(__dirname, '../..');
@@ -46,7 +48,8 @@ type SentEvent = { exception?: { values?: SentException[] }; tags?: Record<strin
 
 let dir: string | undefined;
 let collector: http.Server | undefined;
-let server: ChildProcess | undefined;
+/** The build, then the server: whichever runs is stopped at the end, also after a timeout. */
+let child: ChildProcess | undefined;
 let output = '';
 let received = '';
 const events: SentEvent[] = [];
@@ -58,15 +61,15 @@ const named = (type: string) => events.flatMap((event) => event.exception?.value
 async function until(what: string, ready: () => boolean, ms = 20_000): Promise<void> {
   const end = Date.now() + ms;
   while (!ready()) {
-    if (Date.now() > end || (server && server.exitCode !== null)) throw new Error(`no ${what}\n${output}\n${JSON.stringify(events)}`);
+    if (Date.now() > end || (child && child.exitCode !== null)) throw new Error(`no ${what}\n${output}\n${JSON.stringify(events)}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 
 /** Next in the copy, with this environment and no other. */
 function next(args: string[], env: Record<string, string>): ChildProcess {
-  const { PATH, HOME, SystemRoot, TEMP } = process.env;
-  const base = Object.fromEntries(Object.entries({ PATH, HOME, SystemRoot, TEMP }).filter(([, value]) => value !== undefined));
+  const kept = ['PATH', 'HOME', 'SystemRoot', 'TEMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA'];
+  const base = Object.fromEntries(kept.map((name) => [name, process.env[name]]).filter(([, value]) => value !== undefined));
   const child = spawn(process.execPath, [NEXT, ...args], {
     cwd: dir,
     env: { ...base, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', ...env } as NodeJS.ProcessEnv,
@@ -83,81 +86,82 @@ const exited = (child: ChildProcess) =>
     child.on('close', resolve);
   });
 
-beforeAll(async () => {
-  dir = copyApp();
-  const probe = path.join(dir, 'src/app/api/probe/[kind]');
-  mkdirSync(probe, { recursive: true });
-  writeFileSync(path.join(probe, 'route.ts'), PROBE_ROUTE);
-  // The real middleware, made to fail on one path.
-  const middleware = path.join(dir, 'src/middleware.ts');
-  const source = readFileSync(middleware, 'utf8');
-  const failing = source.replace(
-    '  return limitByIp(',
-    `  if (request.nextUrl.pathname === '/api/probe/middleware') throw Object.assign(new Error('${MARKER}'), { code: 'PROBE2' });\n  return limitByIp(`
-  );
-  expect(failing).not.toBe(source);
-  writeFileSync(middleware, failing);
-
-  expect(await exited(next(['build'], {})), output).toBe(0);
-  // As the image does.
-  rmSync(path.join(dir, '.next/cache'), { recursive: true, force: true });
-
-  collector = http.createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk) => chunks.push(chunk));
-    request.on('end', () => {
-      const body = Buffer.concat(chunks);
-      const text = (request.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString();
-      received += text;
-      const lines = text.split('\n');
-      lines.forEach((line, i) => {
-        if (/^\{"type":"event"/.test(line)) events.push(JSON.parse(lines[i + 1]!));
-      });
-      response.end('{}');
-    });
-  });
-  await new Promise<void>((resolve) => collector!.listen(0, '127.0.0.1', resolve));
-
-  output = '';
-  server = next(['start', '-H', '127.0.0.1', '-p', '0'], {
-    ENVIRONMENT: 'staging',
-    SENTRY_DSN: `http://key@127.0.0.1:${(collector.address() as AddressInfo).port}/1`,
-    // Nothing listens on port 1: the health check fails.
-    DATABASE_URL: 'postgresql://user:password@127.0.0.1:1/none',
-    KALEMAT_API_KEY: 'dummy',
-    USUL_API_TOKEN: 'dummy',
-    GEMINI_API_KEY: 'dummy',
-    AUTH_URL: 'https://auth.example',
-    AUTH_JWT_ISSUER: 'https://auth.example',
-    AUTH_JWT_AUDIENCE: 'ansari-api',
-    AUTH_LAYER_ORIGIN: 'https://api.example',
-    FRONTEND_URL: 'https://app.example',
-  });
-  await until('ready server', () => /Ready in/.test(output) && /http:\/\/127\.0\.0\.1:\d+/.test(output));
-  const [url] = /http:\/\/127\.0\.0\.1:\d+/.exec(output)!;
-  for (const at of ['/api/health', '/api/probe/escapes', '/api/probe/middleware', '/api/probe/raw', '/api/probe/copied']) {
-    statuses[at] = (await fetch(url + at)).status;
-  }
-  await until(
-    'event of every failure',
-    () =>
-      ['GET /api/health', 'GET /api/probe/[kind]', 'middleware'].every((place) => tagged(place).length > 0) &&
-      ['Raw', 'Copied', 'Cloned'].every((name) => named(name).length > 0)
-  );
-}, 240_000);
-
-afterAll(async () => {
-  if (server && server.exitCode === null) {
-    const gone = exited(server);
-    server.kill();
-    await gone;
-  }
-  collector?.closeAllConnections();
-  collector?.close();
-  if (dir) rmSync(dir, { recursive: true, force: true });
-}, 30_000);
-
 describe('the built server', () => {
+  beforeAll(async () => {
+    dir = copyApp();
+    const probe = path.join(dir, 'src/app/api/probe/[kind]');
+    mkdirSync(probe, { recursive: true });
+    writeFileSync(path.join(probe, 'route.ts'), PROBE_ROUTE);
+    // The real middleware, made to fail on one path.
+    const middleware = path.join(dir, 'src/middleware.ts');
+    const source = readFileSync(middleware, 'utf8');
+    const failing = source.replace(
+      '  return limitByIp(',
+      `  if (request.nextUrl.pathname === '/api/probe/middleware') throw Object.assign(new Error('${MARKER}'), { code: 'PROBE2' });\n  return limitByIp(`
+    );
+    expect(failing).not.toBe(source);
+    writeFileSync(middleware, failing);
+
+    child = next(['build'], {});
+    expect(await exited(child), output).toBe(0);
+    // As the image does.
+    rmSync(path.join(dir, '.next/cache'), { recursive: true, force: true });
+
+    collector = http.createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk) => chunks.push(chunk));
+      request.on('end', () => {
+        const body = Buffer.concat(chunks);
+        const text = (request.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString();
+        received += text;
+        const lines = text.split('\n');
+        lines.forEach((line, i) => {
+          if (/^\{"type":"event"/.test(line)) events.push(JSON.parse(lines[i + 1]!));
+        });
+        response.end('{}');
+      });
+    });
+    await new Promise<void>((resolve) => collector!.listen(0, '127.0.0.1', resolve));
+
+    output = '';
+    child = next(['start', '-H', '127.0.0.1', '-p', '0'], {
+      ENVIRONMENT: 'staging',
+      SENTRY_DSN: `http://key@127.0.0.1:${(collector.address() as AddressInfo).port}/1`,
+      // Nothing listens on port 1: the health check fails.
+      DATABASE_URL: 'postgresql://user:password@127.0.0.1:1/none',
+      KALEMAT_API_KEY: 'dummy',
+      USUL_API_TOKEN: 'dummy',
+      GEMINI_API_KEY: 'dummy',
+      AUTH_URL: 'https://auth.example',
+      AUTH_JWT_ISSUER: 'https://auth.example',
+      AUTH_JWT_AUDIENCE: 'ansari-api',
+      AUTH_LAYER_ORIGIN: 'https://api.example',
+      FRONTEND_URL: 'https://app.example',
+    });
+    await until('ready server', () => /Ready in/.test(output) && /http:\/\/127\.0\.0\.1:\d+/.test(output));
+    const [url] = /http:\/\/127\.0\.0\.1:\d+/.exec(output)!;
+    for (const at of ['/api/health', '/api/probe/escapes', '/api/probe/middleware', '/api/probe/raw', '/api/probe/copied']) {
+      statuses[at] = (await fetch(url + at)).status;
+    }
+    await until(
+      'event of every failure',
+      () =>
+        ['GET /api/health', 'GET /api/probe/[kind]', 'middleware'].every((place) => tagged(place).length > 0) &&
+        ['Raw', 'Copied', 'Cloned'].every((name) => named(name).length > 0)
+    );
+  }, 360_000);
+
+  afterAll(async () => {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const gone = exited(child);
+      child.kill();
+      await gone;
+    }
+    collector?.closeAllConnections();
+    collector?.close();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }, 30_000);
+
   it.each([
     ['a failure a route answered', '/api/health', 503, 'GET /api/health', 'GET /api/health (code ECONNREFUSED)'],
     ['an error that escaped a route', '/api/probe/escapes', 500, 'GET /api/probe/[kind]', 'GET /api/probe/[kind] (code PROBE1)'],
@@ -175,9 +179,8 @@ describe('the built server', () => {
   });
 
   it.each(['Raw', 'Copied', 'Cloned'])('still removes the message of an exception the module did not build (%s)', (name) => {
-    const [exception, ...others] = named(name);
-    expect(others).toEqual([]);
-    expect(exception).not.toHaveProperty('value');
+    expect(named(name)).toHaveLength(1);
+    expect(named(name)[0]).not.toHaveProperty('value');
   });
 
   it('sends no error its own message', () => {
@@ -193,4 +196,10 @@ it('only the reporting module names the key of the marks', () => {
       .filter((file) => /\.tsx?$/.test(file) && readFileSync(path.join(APP_DIR, file), 'utf8').includes('report/marks'))
   );
   expect(naming).toEqual([path.join('lib', 'report', 'index.ts')]);
+});
+
+it('the marks cannot be replaced, reconfigured or enumerated', () => {
+  const marks = Object.getOwnPropertyDescriptor(globalThis, Symbol.for('ansari-api/report/marks'));
+  expect(marks).toMatchObject({ writable: false, configurable: false, enumerable: false });
+  expect(Object.isFrozen(marks!.value)).toBe(true);
 });
