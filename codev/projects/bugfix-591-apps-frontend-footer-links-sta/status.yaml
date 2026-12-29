@@ -1,0 +1,25 @@
+id: bugfix-591
+title: apps-frontend-footer-links-sta
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-27T04:01:45.114Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 594
+    approved_at: '2026-12-28T22:12:10.455Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-27T03:00:51.910Z'
+updated_at: '2026-12-28T22:12:19.054Z'
+phase_since: '2026-12-28T22:12:19.054Z'
+pr_history:
+  - phase: pr
+    pr_number: 594
+    branch: builder/bugfix-591
+    created_at: '2026-12-27T03:47:41.078Z'
+pr_ready_for_human: false

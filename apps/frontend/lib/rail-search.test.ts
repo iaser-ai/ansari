@@ -30,6 +30,7 @@ describe('Sidebar wiring (issue #235)', () => {
   });
 
   it('gives the rail search field a clear action that empties the query', () => {
-    expect(source).toMatch(/onClear=\{\(\) => setQuery\(''\)\}/);
+    expect(source).toMatch(/onClear=\{\(\) => search\(''\)\}/);
+    expect(source).toMatch(/const search = \(next: string\) => \{\s*setQuery\(next\);/);
   });
 });

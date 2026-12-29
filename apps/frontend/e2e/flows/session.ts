@@ -45,11 +45,9 @@ export async function logInAndOut(app: App): Promise<void> {
   first.finish(REPLY);
   await app.check("the guest's question is listed", page.getByRole('button', { name: QUESTION, exact: true })).toBeVisible();
 
-  // Home first. Signing in over the guest's own open question leaves that question
-  // in the rail, from the address, until the reader goes elsewhere: a bug in the
-  // app (#583). When it is mended, take this step out.
-  await page.getByTestId('new-chat-button').click();
+  // Over the guest's own open question, which the account does not have (#583).
   await logIn(app);
+  await app.poll('signing in goes home', () => new URL(page.url()).pathname).toBe('/');
   await app.check("the guest's question is not the account's", page.getByRole('button', { name: QUESTION, exact: true })).toHaveCount(0);
 
   // Logging out also goes home, which puts a new page up, with an empty question box.
