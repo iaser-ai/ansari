@@ -70,6 +70,8 @@ export const FAILURE_TEXTS = table({
   emptyAnswerRetry: 'The model returned an empty answer. Please retry.',
   modelNotConfigured:
     "Model 'ansari-facilitator-inkling' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).",
+  mistralNotConfigured:
+    "Model 'ansari-facilitator-mistral' is not configured on this server (MISTRAL_API_KEY unset).",
 
   // The engine's wordings
   emptyAnswer: 'The model returned an empty answer. Please try again.',

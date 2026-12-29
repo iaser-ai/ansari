@@ -82,8 +82,8 @@ export function toolCallsOrNull(records: ToolCallRecord[] | null | undefined): T
   return records && records.length > 0 ? records : null;
 }
 
-/** Serving backends a turn can be produced by (issue #99). */
-export type ModelProvider = 'gemini' | 'inkling';
+/** Serving backends a turn can be produced by (issue #99); Mistral only for an evaluation request that names it (#605). */
+export type ModelProvider = 'gemini' | 'inkling' | 'mistral';
 
 /**
  * Provenance of the model that produced a turn (issue #99): carried on the
@@ -94,6 +94,7 @@ export type ModelProvider = 'gemini' | 'inkling';
  * usage fingerprints or Sentry events. On the gemini path `modelId` is the model
  * that answered the turn's final call (issue #402): GEMINI_FALLBACK_MODEL when
  * gemini-client failed over to it (#45), otherwise the configured or pinned model.
+ * On the mistral path it is the model Mistral's response names (#605).
  * A call that failed without a response names the model it asked for. Rows written
  * before #402 name the configured primary even where the fallback answered.
  */

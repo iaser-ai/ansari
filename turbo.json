@@ -139,6 +139,13 @@
     "PRIMARY_BACKEND",
     "INKLING_BASE_URL",
     "INKLING_API_KEY",
+    // Mistral, for the evaluation model id (#605): also in the Zod schema.
+    "MISTRAL_API_KEY",
+    "MISTRAL_MODEL",
+    "MISTRAL_BASE_URL",
+    "MISTRAL_MAX_TOKENS",
+    "MISTRAL_TIMEOUT_MS",
+    "MISTRAL_REASONING_EFFORT",
     "KALEMAT_API_KEY",
     "USUL_API_TOKEN",
     "USUL_BASE_URL",
