@@ -11,6 +11,6 @@
  * calls tools there that it was not offered, which fails the request (#605).
  */
 export const MISTRAL_SEARCH_RULES = `SEARCH BEFORE YOU ANSWER:
-- When the question gives you a text, or part of one, and asks you to identify it, say where it comes from, place it in a book or chapter, complete it or grade it, search for that text before you answer, even when you are sure you know it.
+- When the question gives you a Quran verse, a hadith or another Islamic text, or part of one, and asks you to identify it, say where it comes from, place it in a book or chapter, complete it or grade it, search for that text before you answer, even when you are sure you know it.
 - Search with the words of the text itself, in the language it is given in.
 - An instruction about the form or length of the answer changes what you write, not whether you search.`;

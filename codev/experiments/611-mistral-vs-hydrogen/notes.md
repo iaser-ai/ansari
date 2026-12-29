@@ -283,11 +283,14 @@ neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
 **A. Search first.** Rests on the first finding. Built in this branch, not deployed. To be tested first, alone.
 
 > SEARCH BEFORE YOU ANSWER:
-> - When the question gives you a text, or part of one, and asks you to identify it, say where it comes
->   from, place it in a book or chapter, complete it or grade it, search for that text before you answer,
+> - When the question gives you a Quran verse, a hadith or another Islamic text, or part of one, and asks you to
+>   identify it, say where it comes from, place it in a book or chapter, complete it or grade it, search for that text before you answer,
 >   even when you are sure you know it.
 > - Search with the words of the text itself, in the language it is given in.
 > - An instruction about the form or length of the answer changes what you write, not whether you search.
+
+The first line said only "a text" until review: any pasted text would have been searched for in its own words. All
+5,899 text questions name the kind of text they give, so the narrower line should reach them all.
 
 The last line is there because these questions end by asking for a single letter and no explanation.
 
@@ -360,7 +363,7 @@ Mistral only: Hydrogen's path does not change and its letters are stored. Nothin
 3. BATIK, run with its own harness by those who keep it.
 
 **Is A what answers?** The deployed revision decides. The architect reads it from the host before each step and again
-after it; a step during which it changed is reported as such. The rules also lengthen the prompt by a fixed number
+after it; a step during which it changed is run again. The rules also lengthen the prompt by a fixed number
 of tokens, so most answers without a search will cost that much more than on 29 December. That is a
 diagnostic and stops nothing: a valid answer costs something else when an empty one was asked for again, or when
 the closing call wrote it. So for A the runner is started with `--allow-token-change` for every arm. It then keeps
