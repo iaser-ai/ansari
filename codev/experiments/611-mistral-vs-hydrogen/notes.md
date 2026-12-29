@@ -329,17 +329,19 @@ every provider, for Inkling, over a route's own prompt, and missing) each fail a
    same 806 answers in both: the proving half twice and the agreeing sample once. The control had 11 slow
    and none failed. (Its two failures were in the tuning half.)
 
-**Marks 3 and 4 are too tight as they stand** (found in review, before any run). A change that does nothing would
-exceed the control's count about half the time, and with two failures in 1,414 answers at least one in 806 is
-expected two times in three. Proposed, not yet accepted: at or below the control passes; a count above it that
-chance explains (one-sided Fisher's exact test, p of 0.05 or more) is reported as undecided, not as a pass; beyond
-that it fails.
+**Marks 3 and 4 have three zones** (accepted 2026-12-29, 18:55 UTC, before any run; they replace the counts
+above). As first written they were too tight: a change that does nothing would exceed the control's count about
+half the time, and with two failures in 1,414 answers at least one in 806 is expected two times in three. A count
+above the pass that chance explains (one-sided Fisher's exact test against the control, p of 0.05 or more) is
+undecided. Undecided is reported as undecided, never as a pass.
 
-| | Control | Undecided | Fails |
-|---|---|---|---|
-| Letters changed, of 200 | 6 | 7 to 14 | 15 or more |
-| 95 seconds or more, of 806 | 11 | 12 to 21 | 22 or more |
-| Failed, of 806 | 2 of all 1,414 | 2 to 5 | 6 or more |
+| | Control | Passes | Undecided | Fails |
+|---|---|---|---|---|
+| Letters changed, of 200 | 6 | up to 6 | 7 to 14 | 15 or more |
+| 95 seconds or more, of 806 | 11 | up to 11 | 12 to 21 | 22 or more |
+| Failed, of 806 | 0 here, 2 of all 1,414 | up to 1 | 2 to 5 | 6 or more |
+
+The price: a true rise from 3% to 6% of changed letters would mostly end as undecided.
 
 If A misses its marks, its rules are taken out or reworded. They do not stay in the code unproven.
 
