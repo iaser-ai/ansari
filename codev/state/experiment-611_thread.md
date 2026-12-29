@@ -3,7 +3,7 @@
 ## 2026-12-29: hypotheses, then the first finding
 
 The builder prompt names a spec file that does not exist. Issue #611 and its first comment are the spec.
-Hypotheses and criteria were committed before the data was opened (`7d6dea13`).
+Hypotheses and criteria were committed before the data was opened (the commit marked `[Phase: hypothesis]`).
 
 The searches are not stored for these requests, but input tokens separate "no search" from "searched"
 without overlap for both models. The result is two problems, not one:
@@ -51,3 +51,9 @@ The API key's limiter is not a rate: it counts calls and forgets only after a mi
 client is refused at its 301st call however slowly it asks.
 
 Next is the export of the searches. Draft B waits for it.
+
+## 2026-12-29: instructions A up for review, not merged
+
+One pull request: A with its tests, the leak-check gap, and the notes. Every added line and every commit
+was compared with all 7,069 paired questions for a shared run of five words. Merging deploys A to staging and
+ends the control's baseline, so it waits for the owner's word.
