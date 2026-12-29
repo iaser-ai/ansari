@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { parse } from 'yaml';
 
 export const REPO_ROOT = path.resolve(__dirname, '../../..');
 
@@ -281,4 +282,50 @@ export function termsVersionProblems({ version, recordedSha256, shownDate, text 
     );
   }
   return problems;
+}
+
+// ── Scan 10: the end-to-end job's image is the installed Playwright's (#608) ──
+
+export const E2E_WORKFLOW = '.github/workflows/frontend-e2e.yml';
+export const LOCKFILE = 'pnpm-lock.yaml';
+
+const PLAYWRIGHT_IMAGE = /^mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-[a-z]+$/;
+
+type Workflow = {
+  jobs?: Record<string, { container?: string | { image?: string }; steps?: { run?: string }[] }>;
+};
+type Lockfile = {
+  importers?: Record<string, Record<'dependencies' | 'devDependencies', Record<string, { version: string }> | undefined>>;
+};
+
+/**
+ * What is wrong between the end-to-end workflow and the lockfile, one line each;
+ * empty when the job runs in Playwright's image for the exact version the
+ * lockfile installs in apps/frontend, and installs no browser or system package.
+ */
+export function playwrightImageProblems(workflowText: string, lockfileText: string): { image?: string; installed?: string; problems: string[] } {
+  const job = (parse(workflowText) as Workflow | null)?.jobs?.['frontend-e2e'];
+  const frontend = (parse(lockfileText) as Lockfile | null)?.importers?.['apps/frontend'];
+  const locked = frontend?.devDependencies?.['@playwright/test'] ?? frontend?.dependencies?.['@playwright/test'];
+  // pnpm writes the peers it resolved after the version: `1.2.3(react@19.0.0)`.
+  const installed = locked?.version.replace(/\(.*$/, '');
+  const image = typeof job?.container === 'string' ? job.container : job?.container?.image;
+  const problems: string[] = [];
+  if (!job) problems.push(`${E2E_WORKFLOW} has no job \`frontend-e2e\``);
+  if (!installed) problems.push(`${LOCKFILE} installs no @playwright/test in apps/frontend`);
+  if (job && !image) problems.push('the end-to-end job runs in no container image');
+  if (image) {
+    const version = PLAYWRIGHT_IMAGE.exec(image)?.[1];
+    if (!version) problems.push(`the end-to-end job's image is not \`mcr.microsoft.com/playwright:v<version>-<ubuntu>\`: ${image}`);
+    else if (installed && version !== installed) {
+      problems.push(
+        `the end-to-end job's image is Playwright ${version}, but the lockfile installs @playwright/test ${installed}: ` +
+          `set the image in ${E2E_WORKFLOW} to v${installed}`
+      );
+    }
+  }
+  for (const { run } of job?.steps ?? []) {
+    if (run && /\bplaywright(@\S+)?\s+install|\bapt(-get)?\s/.test(run)) problems.push(`the end-to-end job installs what its image already has: ${run.trim()}`);
+  }
+  return { image, installed, problems };
 }
