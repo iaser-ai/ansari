@@ -122,11 +122,12 @@ function suiteStrings(): Set<string> {
   const root = path.resolve(__dirname, '..');
   const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
     .split('\n')
-    .filter((file) => /\.test\.\w+$|fixtures|^e2e\/|sample-citations/.test(file));
+    .filter((file) => /\.test\.\w+$|fixtures|^e2e\/|sample-citations/.test(file))
+    .filter((file) => /\.(?:tsx?|mjs|md)$/.test(file));
   const found = new Set<string>();
   for (const file of files) {
     const source = readFileSync(path.join(root, file), 'utf8');
-    if (!/\.(?:tsx?|mjs)$/.test(file)) {
+    if (file.endsWith('.md')) {
       found.add(source);
       continue;
     }
@@ -226,7 +227,9 @@ const SHORT = 250;
  * The run grows 16 times, so work in step with it grows 16 times and work with
  * its square 256 times. The bar is the middle of the two: four times away from
  * each. It is a ratio of the process's own CPU time, not of the clock, so
- * neither a slow machine nor a busy one moves it.
+ * neither a slow machine nor a busy one moves it. That holds while vitest gives
+ * each test file a process of its own (its default pool, `forks`); under
+ * `threads` the other files' work would be counted too.
  */
 const BAR = 64;
 
