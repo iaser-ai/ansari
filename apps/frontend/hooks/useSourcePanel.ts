@@ -11,6 +11,8 @@ import {
 } from 'react-native-reanimated';
 import { SOURCE_PANEL_MIN_WIDTH, SOURCE_PANEL_WIDTH } from '@/constants/layout';
 import { SPRING } from '@/constants/motion';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { towardEnd } from '@/lib/i18n/flip';
 
 /**
  * Whether an answer's sources present as a panel beside the reading
@@ -67,8 +69,10 @@ export function useSourcePanelProgress(): SharedValue<number> {
 
 /** How far the page holds its content clear of the panel. */
 export function useSourcePanelInset() {
+  // CSS's logical names, as in `useSidebarInset` (and for the same reason).
+  // The panel exists only on the web (`useSourcePanelPresentation`).
   return useAnimatedStyle(() => ({
-    paddingRight: SOURCE_PANEL_WIDTH * progress.get(),
+    paddingInlineEnd: SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 
@@ -78,15 +82,22 @@ export function useSourcePanelInset() {
  */
 export function useSourcePanelEdge(base: number) {
   return useAnimatedStyle(() => ({
-    right: base + SOURCE_PANEL_WIDTH * progress.get(),
+    insetInlineEnd: base + SOURCE_PANEL_WIDTH * progress.get(),
   }));
 }
 
-/** The panel's own travel: fully off the right edge at rest. */
+/**
+ * The panel's own travel: fully off the end edge at rest (the right in
+ * LTR, the left in RTL; a transform is physical, so it is flipped here).
+ */
 export function useSourcePanelSlide() {
-  return useAnimatedStyle(() => ({
-    transform: [{ translateX: SOURCE_PANEL_WIDTH * (1 - progress.get()) }],
-  }));
+  const toEnd = towardEnd(useInterfaceDirection());
+  return useAnimatedStyle(
+    () => ({
+      transform: [{ translateX: toEnd * SOURCE_PANEL_WIDTH * (1 - progress.get()) }],
+    }),
+    [toEnd],
+  );
 }
 
 /**

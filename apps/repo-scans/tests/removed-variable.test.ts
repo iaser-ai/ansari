@@ -1,6 +1,7 @@
 // The removal scan of spec 441 (§8, scenario 24): the static leaderboard
 // secret's variable is named by no code, configuration, env template or current
-// document. It reads every file git tracks, so a builder's untracked scratch
+// document. It reads every file git tracks outside `legacy/` (the old
+// projects: no check reads them, issue #462), so a builder's untracked scratch
 // files are never read; historical records are excluded by path and the three
 // legitimate mentions by an explicit allowance each.
 //
@@ -11,27 +12,16 @@
 // It runs uncached (issue #458): its input is the whole tracked tree, which no
 // list of turbo inputs can name, so this package's `test` task is `cache: false`
 // and tests/task-config.test.ts pins that.
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   REMOVED_VARIABLE,
   REMOVED_VARIABLE_ALLOWED,
-  REMOVED_VARIABLE_RECORD_DIRS,
-  REPO_ROOT,
+  RECORD_DIRS,
+  UNSCANNED_DIRS,
   removedVariableHits,
+  readTracked,
   trackedFiles,
 } from './scan';
-
-/** Every tracked regular file with its text. Bytes are read as latin1: the name is ASCII, so no file type needs skipping. */
-function readTracked(): { path: string; text: string }[] {
-  return trackedFiles().flatMap((file) => {
-    const abs = path.join(REPO_ROOT, file);
-    // A tracked path can be absent from the working tree (deleted, not yet committed) or a submodule directory.
-    if (!existsSync(abs) || !statSync(abs).isFile()) return [];
-    return [{ path: file, text: readFileSync(abs, 'latin1') }];
-  });
-}
 
 const ENV_TEMPLATE = 'apps/api/.env.example';
 
@@ -90,12 +80,27 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
 
   it('excludes the historical records by path, and nothing beside them', () => {
     const line = `the route compares against ${REMOVED_VARIABLE}`;
-    for (const dir of REMOVED_VARIABLE_RECORD_DIRS) {
+    for (const dir of RECORD_DIRS) {
       expect(removedVariableHits([{ path: `${dir}441-x.md`, text: line }]), dir).toMatchObject({ hits: {}, scanned: 0 });
     }
     for (const current of ['codev/resources/arch.md', 'codev/specs-notes.md', 'docs/codev/specs/x.md']) {
       expect(removedVariableHits([{ path: current, text: line }]).hits, current).toEqual({ [current]: [line] });
     }
+  });
+
+  it('leaves legacy/ out: a line that is a hit anywhere else is not reported there (#462)', () => {
+    const line = `const key = process.env.${REMOVED_VARIABLE};`;
+    expect(UNSCANNED_DIRS).toEqual(['legacy/']);
+    for (const path of ['legacy/whatsapp/src/config.py', 'legacy/frontend-web/src/app/_layout.tsx', 'legacy/x.ts']) {
+      expect(removedVariableHits([{ path, text: line }]), path).toMatchObject({ hits: {}, scanned: 0 });
+    }
+    // Only the top-level directory: the same line under any other path is a hit.
+    for (const path of ['apps/whatsapp/src/config.ts', 'apps/legacy/x.ts', 'legacy.ts', 'docs/legacy/x.md', 'legacy-notes/x.md']) {
+      expect(removedVariableHits([{ path, text: line }]).hits, path).toEqual({ [path]: [line] });
+    }
+    // And the tree walk opens no file there, while git does track some.
+    expect(trackedFiles().some((file) => file.startsWith('legacy/'))).toBe(true);
+    expect(files.some((file) => file.path.startsWith('legacy/'))).toBe(false);
   });
 
   it('an allowance covers its file, or its one exact line, and nothing else', () => {
@@ -127,10 +132,11 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
     const count = Object.values(hits).reduce((n, lines) => n + lines.length, 0);
     console.info(
       `[source-scan] ${REMOVED_VARIABLE}: ${count} hits in ${scanned} current files ` +
-        `(${files.length} tracked, ${files.length - scanned} historical records excluded, ${used.size} of ${REMOVED_VARIABLE_ALLOWED.length} allowances used)`
+        `(${files.length} tracked outside legacy/, ${files.length - scanned} historical records excluded, ${used.size} of ${REMOVED_VARIABLE_ALLOWED.length} allowances used)`
     );
     expect(hits).toEqual({});
-    expect(scanned).toBeGreaterThan(1500);
+    // 929 on 2026-12-02, after legacy/ (646 files) left the scan (#462).
+    expect(scanned).toBeGreaterThan(850);
     expect([...used].sort()).toEqual(REMOVED_VARIABLE_ALLOWED.map((_, index) => index));
   });
 });

@@ -8,7 +8,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAuth, schema, type Auth, type Db } from '../../src/index';
-import { DEFAULT_RULE, ROUTER_RULES } from '../../src/limits';
+import { DEFAULT_RULE, ROUTER_RULES, SIGN_IN_SOCIAL_PER_IP, SIGN_IN_SOCIAL_REFUSED_PER_IP } from '../../src/limits';
 import { drizzleFor, migrate, setAuthEnv } from '../helpers/auth-db';
 import { BASE, call, type CallOptions } from '../helpers/http';
 
@@ -37,7 +37,8 @@ const LAYER_CALLS: Record<string, CallOptions> = {
 };
 
 /** A path under the router's default rule. */
-const ok = (ip: string, headers?: Record<string, string>) => call(auth, '/ok', { ip, headers });
+// A path under the per-IP default with no rule of its own (`/ok` until #467 refused it).
+const probe = (ip: string, headers?: Record<string, string>) => call(auth, '/jwks', { ip, headers });
 
 async function rateLimitKeys(): Promise<string[]> {
   return (await db.select({ key: schema.rateLimit.key }).from(schema.rateLimit)).map((r) => r.key);
@@ -54,9 +55,15 @@ describe('rate-limit configuration', () => {
     });
   });
 
-  it('switches the router limiter off on exactly the paths the layer calls', () => {
-    expect(Object.keys(ROUTER_RULES).sort()).toEqual(Object.keys(LAYER_CALLS).sort());
-    for (const rule of Object.values(ROUTER_RULES)) expect(rule).toBe(false);
+  it('switches the router limiter off on exactly the paths the layer calls, and has one per-IP rule, for /sign-in/social (#466)', () => {
+    const { '/sign-in/social': social, ...layer } = ROUTER_RULES;
+    expect(Object.keys(layer).sort()).toEqual(Object.keys(LAYER_CALLS).sort());
+    for (const rule of Object.values(layer)) expect(rule).toBe(false);
+    // The layer never calls /sign-in/social; the app does, directly (S6).
+    expect(Object.keys(LAYER_CALLS)).not.toContain('/sign-in/social');
+    expect(social).toEqual(SIGN_IN_SOCIAL_PER_IP);
+    expect(SIGN_IN_SOCIAL_PER_IP).toEqual({ window: 60, max: 60 });
+    expect(SIGN_IN_SOCIAL_REFUSED_PER_IP).toEqual({ window: 60, max: 10 });
   });
 
   it('reads the client IP from x-real-ip only, with no trusted proxies', () => {
@@ -78,10 +85,10 @@ describe('no per-IP limit on a path the layer calls, the default included', () =
 
   it(`any other path keeps the per-IP default: request ${DEFAULT_RULE.max + 1} is 429`, async () => {
     const ip = '203.0.113.20';
-    for (let i = 0; i < DEFAULT_RULE.max; i++) expect((await ok(ip)).status).toBe(200);
-    expect((await ok(ip)).status).toBe(429);
+    for (let i = 0; i < DEFAULT_RULE.max; i++) expect((await probe(ip)).status).toBe(200);
+    expect((await probe(ip)).status).toBe(429);
     // Another client is unaffected.
-    expect((await ok('203.0.113.21')).status).toBe(200);
+    expect((await probe('203.0.113.21')).status).toBe(200);
   });
 
   it('/get-session, which the layer never calls, is under the default too', async () => {
@@ -96,18 +103,18 @@ describe('no per-IP limit on a path the layer calls, the default included', () =
 
 describe('the bucket is X-Real-IP, never X-Forwarded-For', () => {
   it('a request with a two-entry X-Forwarded-For is keyed by its X-Real-IP', async () => {
-    await ok('203.0.113.40', { 'x-forwarded-for': '10.9.9.9, 10.8.8.8' });
+    await probe('203.0.113.40', { 'x-forwarded-for': '10.9.9.9, 10.8.8.8' });
     const keys = await rateLimitKeys();
-    expect(keys).toContain('203.0.113.40|/ok');
+    expect(keys).toContain('203.0.113.40|/jwks');
     expect(keys.some((k) => k.startsWith('10.'))).toBe(false);
     expect(keys.some((k) => k.startsWith('no-trusted-ip'))).toBe(false);
   });
 
   it('forging X-Forwarded-For does not move a client out of its exhausted bucket', async () => {
     const ip = '203.0.113.50';
-    for (let i = 0; i < DEFAULT_RULE.max; i++) await ok(ip);
+    for (let i = 0; i < DEFAULT_RULE.max; i++) await probe(ip);
     for (const forged of ['198.51.100.1', '198.51.100.2, 198.51.100.3']) {
-      expect((await ok(ip, { 'x-forwarded-for': forged })).status).toBe(429);
+      expect((await probe(ip, { 'x-forwarded-for': forged })).status).toBe(429);
     }
   });
 });

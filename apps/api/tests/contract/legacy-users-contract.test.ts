@@ -231,11 +231,10 @@ describe('POST /v2/users/login', () => {
 });
 
 describe('POST /v2/users/refresh_token', () => {
-  it('exchanges a refresh token for a working pair, with no `status` key', async () => {
+  it('exchanges a refresh token for a working pair, with `status: "success"`', async () => {
     await harness.seedUser({ email: 'amina@example.com', password: PASSWORD, firstName: 'Amina', lastName: 'Khan' });
     const { refresh_token } = await loginAs('amina@example.com');
     const body = expectWire(await harness.call('refresh_token', { body: { refresh_token } }), 'refresh_token.ok');
-    expect(body).not.toHaveProperty('status');
     expectWire(await harness.call('me.get', { token: body.access_token as string }), 'me.get.ok');
     // The returned refresh token is itself usable for the next cycle.
     expectWire(
@@ -542,6 +541,28 @@ describe('client flows, recorded as sequences', () => {
 
     const refresh = await harness.call('refresh_token', { body: { refresh_token: phone.refresh_token } });
     expectWire(refresh, 'refresh_token.rejected');
+  });
+
+  // legacy/frontend-web ApiService.refreshAccessToken (src/services/ApiService.ts:102-114; the `status` check is :110):
+  // a non-OK answer, or one whose `status` is not 'success', throws
+  // TokenRefreshError and the app resets auth; only then are the tokens saved.
+  // Issue #480: without `status` every refresh signed the person out.
+  it('legacy web cycle: the refresh answer passes the web app\'s check and the new pair works', async () => {
+    await harness.seedUser({ email: 'amina@example.com', password: PASSWORD });
+    const session = await loginAs('amina@example.com');
+    harness.expireAccessToken();
+
+    const response = await harness.call('refresh_token', { body: { refresh_token: session.refresh_token } });
+    const data = response.body as { status?: unknown; access_token: string; refresh_token: string };
+    const webAppAccepts = response.status >= 200 && response.status < 300 && data.status === 'success';
+    expect(webAppAccepts, 'legacy web refreshAccessToken would throw TokenRefreshError').toBe(true);
+
+    const retry = await harness.call('threads.get', { token: data.access_token });
+    expect(retry.status).toBe(200);
+    expectWire(
+      await harness.call('refresh_token', { body: { refresh_token: data.refresh_token } }),
+      'refresh_token.ok'
+    );
   });
 
   // apps/api/src/app/admin/analytics/page.tsx posts to login and sends the

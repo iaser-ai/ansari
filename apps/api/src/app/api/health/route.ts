@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
+import { failureAnswer } from '@/lib/report/answers';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Never serve this probe from a build-time cache — it must reflect live DB state
 // on every request (Railway gates deploys on it via railway.toml).
@@ -37,7 +40,7 @@ async function pingDatabase(): Promise<void> {
   }
 }
 
-export async function GET() {
+export const GET = withReporting(PLACES.healthGet, async function GET() {
   const timestamp = new Date().toISOString();
 
   try {
@@ -48,15 +51,11 @@ export async function GET() {
       timestamp,
     });
   } catch (error) {
-    // Log the real cause server-side; never leak DB internals in the response body.
-    console.error('Health check failed:', error);
-    return NextResponse.json(
-      {
-        status: 'error',
-        service: 'ansari-backend',
-        timestamp,
-      },
-      { status: 503 }
+    // The cause is reported server-side; the response body never carries DB internals.
+    return failureAnswer(
+      PLACES.healthGet,
+      { error, logAs: 'Health check failed:' },
+      { shape: 'status-only', status: 503, service: 'ansari-backend', timestamp }
     );
   }
-}
+});

@@ -1,0 +1,113 @@
+The base specification (Phases 1–5) is thorough, well-structured, and aligned with the SPIR template. **Amendment 1** addresses the UX issue cleanly in principle and materially improves abuse resistance (drive-by visits no longer consume sign-up quota or write rows to either database). However, verifying Amendment 1 against the actual frontend code reveals several internal contradictions and underspecified transitions that should be resolved before human approval and implementation.
+
+---
+
+### 1. Internal Contradictions & Ambiguities
+
+1. **Pending question lifecycle contradicts itself (Amendment 1, Item 6 vs. *When something fails* & Item 5).**
+   - Item 6 states: *"A question waits only as long as its card. It is dropped from waiting on 'Not now', on a log-out and **when the card closes for any other reason**."*
+   - That directly conflicts with three other rules in Amendment 1:
+     - **Second recording failure:** *"After a second the question is sent and the next one asks again."* (Notably, the accompanying Plan Phase 7 already tripped on Item 6 and wrote *"The pending question is cleared ... when the card closes after a second failure"*, contradicting the spec.)
+     - **Server version mismatch:** *"A visitor's guest is created, nothing is recorded, and the question is sent."*
+     - **Reading `/terms`, `/privacy`, or visiting `/forgot-password`:** the card hides on `isTermsStepFreePath` routes, yet Item 5 says the waiting question survives going to `/forgot-password` and back, and reading `/terms` from the card should not discard the question either.
+   - **Fix:** Replace *"when the card closes for any other reason"* with an explicit list of what **sends** the waiting question (agreement recorded, second recording failure, server version mismatch, sign-in from the card settled), what **keeps** it waiting (navigating to `/terms`, `/privacy`, `/forgot-password`), and what **drops** it ("Not now"/Escape/back, log-out, sign-in not started from the card, session ending).
+
+2. **Undefined behavior when an unagreed guest sends a follow-up in `/chat/[id]` and chooses "Log in" on the card.**
+   - Amendment 1 states that `"Send"` includes *"a follow-up in a thread"*, and that `"Log in"` on the card sends the waiting question *"from the account they signed in to there, once its own check is settled."*
+   - In [chat/[id].tsx](apps/frontend/app/chat/%5Bid%5D.tsx#L318-L407), a follow-up posts to the current `conversationId`, which belongs to the **guest** account. After signing in to a different real account via the card, `applySession` clears the query cache and that thread does not belong to the new account — sending the follow-up to `conversationId` will fail with 403/404.
+   - **Fix:** Specify what happens in this case — e.g., switching accounts from a follow-up card starts a new conversation on the newly signed-in account with that question, or drops the follow-up and navigates to `/`.
+
+3. **Navigation and account chrome remain interactive on `/terms` and `/privacy` while a question is waiting.**
+   - In [public-paths.ts](apps/frontend/lib/public-paths.ts#L16-L26) and [_layout.tsx](apps/frontend/app/_layout.tsx#L250-L251), `/terms` and `/privacy` are in `isTermsStepFreePath` (so the card hides), but **not** in `isPublicPath` (so `Sidebar` and `AccountChrome` remain visible and interactive).
+   - If a visitor clicks "Terms of Service" from the card and then clicks "Log in" in `AccountChrome`/`Sidebar` or navigates elsewhere via `Sidebar`, the spec should confirm that such a sign-in drops the waiting question (honoring Item 4: *"A sign-in that did not start from the card never sends it"*) and clarify whether navigating to `/` from `/terms` re-shows the card with the pending question.
+
+4. **"The next one asks again" after a second recording failure is ambiguous for guests.**
+   - Amendment 1 says: *"After a second [recording failure] the question is sent and **the next one** asks again."*
+   - In the current [useTermsStep.ts](apps/frontend/hooks/useTermsStep.ts#L54-L66), closing after `MAX_FAILURES` stores `closedOn = data` and only resets when a new `fetchTermsStatus()` runs (on `AppState` active or next launch). For a guest sending a second question in the **same session**, clarifying whether "the next one" means the very next question (requiring a reset/re-check per send) or the next status check (foreground/restart) avoids a silent discrepancy.
+
+---
+
+### 2. Technical Feasibility & Edge Cases
+
+1. **10-second timeout vs. retry race & credential-overwrite hazard on guest sign-up.**
+   - Amendment 1 specifies both:
+     - *"A sign-up answers after its 10 seconds. Its credentials are saved and nothing else happens. A retry uses that guest."*
+     - *"A failed creation ... can be retried and never makes a second guest."*
+   - In [api.ts](apps/frontend/lib/auth/api.ts#L334-L350), `authApi.signUp` has no timeout or abort signal. If the UI stops waiting at 10s without aborting the request, and the user immediately taps "I agree" again at 11s while the first sign-up is still in flight:
+     - Joining the still-in-flight promise guarantees one guest, **unless** the first TCP connection hangs indefinitely (which would make every retry time out forever).
+     - Starting a fresh sign-up on retry avoids hanging forever, **but** can create two guests, and if the late first sign-up resolves *after* the retry saved its guest credentials, blindly saving the late credentials would **overwrite** the active guest's stored credentials in [store.ts](apps/frontend/lib/auth/store.ts#L183-L187) and orphan the user's conversation.
+   - **Fix:** State the intended rule explicitly (e.g., late sign-up saves credentials **only if no guest credentials are already stored**, and accept that a retry started while a timed-out sign-up is still pending may leave an unreachable guest just like a never-answering sign-up).
+
+2. **`Retry-After` cooldown on 429 is not wired in `authApi` and leaves edge cases open.**
+   - Amendment 1 requires: *"The button works again after the wait the answer gives, or a minute if it gives none."*
+   - In [api.ts](apps/frontend/lib/auth/api.ts#L275-L287), `toAuthError` converts 429 into `AuthError` without preserving `Retry-After` / `X-Retry-After` (only `revokeApple` reads `x-retry-after`). Also, on web cross-origin requests, `apps/auth` must expose that header via `Access-Control-Expose-Headers` for the browser to read it.
+   - The spec also doesn't say whether the cooldown persists if the user taps "Not now" and sends again, whether a malformed/huge header is clamped, or whether the fixed copy (*"Please wait a minute"*) is still shown when the server returns a different duration.
+
+3. **Stored guest resume during a send (after log-out or launch-time offline failure).**
+   - When the app is signed out with stored guest credentials (after log-out, or because `apps/auth` was unreachable at launch) and the user presses Send:
+     - What timeout applies to `resumeGuest()` before `fetchTermsStatus()`? (Does it get its own 10s limit, or share the 3s status wait?)
+     - If `resumeGuest()` gets a **401** (credentials refused) on send, does that same send immediately open the visitor card after clearing the stale credentials, or show "Couldn't start that question" and wait for a second send? (The wording *"they are forgotten and the person is a new visitor, who gets the card when they ask"* is slightly ambiguous on whether *this* ask gets the card.)
+     - If `apps/auth` returns a transient error on launch, and then the user sends a question and it fails again, the spec says *"the existing 'Couldn't start that question' notice shows, with no card"* — confirm this also applies if `resumeGuest()` fails after a log-out, and what happens if the user is sending a follow-up vs. a new question.
+
+4. **Two tabs on the web when Tab B signs into an unagreed real account.**
+   - Amendment 1 says a signed-out Tab A checks storage before showing a card and uses a session saved by Tab B. If Tab B signed into a **real account that has not agreed**, Tab A must check that account's terms status and show the non-dismissable signed-in card rather than sending the question immediately. Worth stating explicitly so it doesn't collide with Item 4.
+
+5. **Guest session expiry mid-conversation.**
+   - In [context.tsx](apps/frontend/lib/auth/context.tsx#L146-L163), a 401 from `/token` inside `refresh()` clears the session (`queryClient.clear()`, `status = 'signedOut'`) and returns `null`, causing the in-flight `apiFetch`/`streamChat` call to throw. If `resumeGuest()` only runs asynchronously *after* `status` becomes `'signedOut'`, the user's open conversation in [chat/[id].tsx](apps/frontend/app/chat/%5Bid%5D.tsx) will clear its query cache and fail the active send (showing `SendFailure` / loading). Specify whether the expired guest recovers transparently before the request fails, or whether showing loading/retry while preserving the thread URL is acceptable.
+
+6. **Minor factual/copy gaps.**
+   - **Storage errors:** In [store.ts](apps/frontend/lib/auth/store.ts#L53-L61), `StorageUnavailableError` is only thrown when `globalThis.localStorage` is missing on web; a `QuotaExceededError` / `SecurityError` on `setItem` or a native `SecureStore` failure throws a raw platform error, which [authErrorText](apps/frontend/lib/auth/error-text.ts#L47-L51) surfaces as raw `error.message`. Ensure the spec requires fixed storage-error copy for *any* credential-save failure so raw OS/browser text is not shown.
+   - **New copy not listed in D7:** Exact English copy for `"Not now"` and for the signed-out `/chat/[id]` state (*"saying the conversation needs its account, with 'Log in' and the usual way home"*) is not specified.
+   - **ID collision:** Amendment 1 uses **A1 / A2** for owner decisions while the Plan already uses **A1–A4** for architect decisions; renaming Amendment 1's decisions (e.g., D8/D9) avoids confusion.
+   - **Signed-out `/chat/[id]?q=...`:** In [chat/[id].tsx](apps/frontend/app/chat/%5Bid%5D.tsx#L535), `showLoadingScreen` checks `conversationQuery.isLoading && !q`. When signed out, the "needs its account" state should take precedence over rendering `q`.
+
+---
+
+### 3. Security Considerations
+
+- **Strengths:** Delaying guest provisioning until "I agree" closes the unauthenticated sign-up amplification vector. Requiring the recorded agreement and outgoing question to verify they still belong to the same account prevents cross-account agreement attribution and message leakage.
+- **Gap to close:** As noted in §2.1, a late-resolving guest sign-up (>10s) must never overwrite credentials already written to storage by a newer session/retry, and storage write failures should map to fixed copy rather than raw platform exceptions.
+
+---
+
+### 4. Testing Strategy
+
+- The original *Test Scenarios* section (1–18) still reflects pre-Amendment 1 behavior (e.g., item 9 expects a new guest to see the card on arrival), while Amendment 1 adds a separate *Added success criteria* checklist. Reconciling or annotating Scenario 9 will prevent stale test expectations.
+- Add explicit criteria/scenarios for:
+  1. Unagreed guest sending a follow-up in `/chat/[id]` and choosing "Log in" to a real account.
+  2. Visitor navigating from the card to `/terms` or `/privacy`, then either returning (question kept) or signing in via `AccountChrome`/`Sidebar` (question dropped).
+  3. Two tabs: Tab A signed out, Tab B signs into an unagreed real account, Tab A sends a question (non-dismissable card shown, question not sent prematurely).
+  4. Late-resolving (>10s) sign-up after a retry has already saved credentials (active credentials preserved).
+
+---
+
+### 5. What Can Be Cut
+
+1. **Parsing server `Retry-After` and running a per-header client-side cooldown timer on "I agree" after a 429.**
+   - Requires extending `AuthError` / `authApi.signUp` and verifying CORS `Access-Control-Expose-Headers` on `apps/auth`. Showing the fixed `auth:tooMany` error and letting the user retry manually (or using a simple fixed cooldown) is significantly simpler.
+   - *What would be lost:* automatic button disablement matched to the exact server reset window; a user repeatedly tapping during a 429 would issue extra rejected requests.
+2. **Preserving the waiting question across navigation to `/forgot-password` and back.**
+   - A password reset leaves the app for email and a reset link (often in another tab), and [forgot-password.tsx](apps/frontend/app/forgot-password.tsx#L61-L64) returns via `router.replace('/')`. Keeping the pending question alive across that route adds lifecycle complexity around when a hidden card drops vs. keeps its question.
+   - *What would be lost:* a user who accidentally taps "Forgot password" and immediately clicks "Back to sign in" would have to re-enter or re-tap their question.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Amendment 1 has a direct internal contradiction on pending-question dismissal (already misread in the plan), leaves follow-up + "Log in" on a guest thread undefined, and needs clearer rules for `/terms` chrome, late sign-up credential saves, and 429 cooldown feasibility.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- Amendment 1 Item 6 ("dropped ... when the card closes for any other reason") contradicts *When something fails* (second recording failure and version mismatch both close the card and **send** the question) and Item 5 (temporarily hiding on `/terms`, `/privacy`, `/forgot-password`); Plan Phase 7 already misimplemented the second-failure case because of this.
+- An unagreed guest sending a follow-up in `/chat/[id]` and choosing "Log in" on the card cannot send that follow-up to the guest's `conversationId` from the newly signed-in real account; behavior for this path is unspecified.
+- `/terms` and `/privacy` hide the card (`isTermsStepFreePath`) while keeping `Sidebar` and `AccountChrome` visible and clickable (not in `isPublicPath`); behavior when signing in or navigating from those pages while a question is waiting is unspecified.
+- The 10s sign-up timeout + late credential save conflicts with retry/single-guest guarantees unless the spec defines retry behavior while a timed-out sign-up is still in flight and forbids late responses from overwriting already-saved guest credentials.
+- Minor gaps to settle before planning: whether "the next one asks again" after a second recording failure means the next question in the same session or the next foreground/restart check; `Retry-After` extraction/CORS/cooldown rules on 429 (or cut it); and fixed copy for all storage-write failures and new Amendment 1 strings.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the gemini review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

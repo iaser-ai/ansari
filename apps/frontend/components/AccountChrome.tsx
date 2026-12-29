@@ -1,13 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import Animated from 'react-native-reanimated';
+import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { useSourcePanelEdge } from '@/hooks/useSourcePanel';
 import { fonts } from '@/constants/colors';
 import { isHovered } from '@/lib/web';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
+import { useT } from '@/lib/i18n';
 
 /**
  * Account chrome: the way in, kept in the top-right corner where a
@@ -28,6 +30,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 export function AccountChrome() {
   const colors = useColors();
   const { status, session, isGuest, logout } = useAuth();
+  const t = useT();
   // A guest is on a throwaway account — offer sign-in, not a name + "log out".
   const hasRealAccount = status === 'signedIn' && !isGuest;
   // The corner belongs to the page, so it travels with it: when the
@@ -39,7 +42,7 @@ export function AccountChrome() {
     [session?.firstName, session?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || 'Signed in';
+      .join(' ') || t('sidebar:signedIn');
 
   return (
     <Animated.View style={[styles.wrap, edge]}>
@@ -66,7 +69,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.foreground }]}>
-              Log out
+              {t('logOut')}
             </Text>
           </Pressable>
         </>
@@ -82,7 +85,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.mutedForeground }]}>
-              Log in
+              {t('logIn')}
             </Text>
           </Pressable>
 
@@ -96,7 +99,7 @@ export function AccountChrome() {
             ]}
           >
             <Text style={[styles.linkText, { color: colors.foreground }]}>
-              Sign up
+              {t('signUp')}
             </Text>
           </Pressable>
         </>

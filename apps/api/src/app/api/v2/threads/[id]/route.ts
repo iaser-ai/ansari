@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import {
   findThreadById,
@@ -39,7 +42,7 @@ function formatMessageContent(content: ContentBlock[]): string | ContentBlock[] 
 }
 
 // GET /api/v2/threads/[id] - Get thread with messages
-export async function GET(request: NextRequest, context: RouteContext) {
+export const GET = withReporting(PLACES.threadGet, async function GET(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -73,17 +76,21 @@ export async function GET(request: NextRequest, context: RouteContext) {
       })),
     });
   } catch (error) {
-    console.error('Get thread error:', error);
-    return createErrorResponse('Failed to get thread', 500);
+    return failureAnswer(
+      PLACES.threadGet,
+      { error, logAs: 'Get thread error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.getThread
+    );
   }
-}
+});
 
 const updateThreadSchema = z.object({
   name: z.string().optional(),
 });
 
 // PATCH /api/v2/threads/[id] - Update thread (rename)
-export async function PATCH(request: NextRequest, context: RouteContext) {
+export const PATCH = withReporting(PLACES.threadPatch, async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -113,10 +120,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updated_at: thread.updatedAt?.toISOString(),
     });
   } catch (error) {
-    console.error('Update thread error:', error);
-    return createErrorResponse('Failed to update thread', 500);
+    return failureAnswer(
+      PLACES.threadPatch,
+      { error, logAs: 'Update thread error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.updateThread
+    );
   }
-}
+});
 
 const chatSchema = z.object({
   content: z.string().min(1, 'Content is required'),
@@ -131,7 +142,7 @@ const STREAM_HEADERS = {
 
 // POST /api/v2/threads/[id] - Send a message and get streaming response
 // (Frontend calls this endpoint, not /threads/[id]/chat)
-export async function POST(request: NextRequest, context: RouteContext) {
+export const POST = withReporting(PLACES.threadPost, async function POST(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -260,10 +271,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
               case 'done':
                 if (fullText.trim().length === 0) {
-                  console.error('[chat] empty facilitator answer', { threadId });
-                  Sentry.captureMessage('chat empty answer', { level: 'error', extra: { threadId } });
                   safeEnqueue(
-                    encoder.encode('\n\nError: The model returned an empty answer. Please try again.')
+                    failureAnswer(
+                      PLACES.threadPostStream,
+                      { condition: 'EmptyAnswer', logAs: '[chat] empty facilitator answer', fields: { threadId } },
+                      { shape: 'appended-text' },
+                      FAILURE_TEXTS.emptyAnswer
+                    )
                   );
                   safeClose();
                   // No assistant row for an empty final — the turn's tool records go to
@@ -306,7 +320,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
                 break;
 
               case 'error':
-                safeEnqueue(encoder.encode(`\n\nError: ${event.data}`));
+                // The engine's failure is reported here, where the client is told.
+                safeEnqueue(
+                  failureAnswer(
+                    PLACES.threadPost,
+                    { ...engineFailure(event.failure), logAs: '[chat] facilitator error:', fields: { threadId } },
+                    { shape: 'appended-text' },
+                    event.data
+                  )
+                );
                 safeClose();
                 // Tool records from a failed turn (spec 73) — after the client is closed out.
                 await persistOrphanToolCalls({
@@ -323,10 +345,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
           safeClose();
         } catch (error) {
-          console.error('Stream error:', error);
-          Sentry.captureException(error);
           safeEnqueue(
-            encoder.encode(`\n\nError: ${error instanceof Error ? error.message : 'Unknown error'}`)
+            failureAnswer(
+              PLACES.threadPostStream,
+              { error, logAs: 'Stream error:' },
+              { shape: 'appended-text' }
+            )
           );
           safeClose();
         } finally {
@@ -337,14 +361,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return new Response(stream, { headers: STREAM_HEADERS });
   } catch (error) {
-    console.error('Chat error:', error);
-    Sentry.captureException(error);
-    return createErrorResponse('Failed to process chat message', 500);
+    return failureAnswer(
+      PLACES.threadPost,
+      { error, logAs: 'Chat error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.processChatMessage
+    );
   }
-}
+});
 
 // DELETE /api/v2/threads/[id] - Delete thread
-export async function DELETE(request: NextRequest, context: RouteContext) {
+export const DELETE = withReporting(PLACES.threadDelete, async function DELETE(request: NextRequest, context: RouteContext) {
   try {
     const authResult = await requireUser(request);
     if ('error' in authResult) {
@@ -361,7 +388,11 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ message: 'Thread deleted successfully' });
   } catch (error) {
-    console.error('Delete thread error:', error);
-    return createErrorResponse('Failed to delete thread', 500);
+    return failureAnswer(
+      PLACES.threadDelete,
+      { error, logAs: 'Delete thread error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.deleteThread
+    );
   }
-}
+});

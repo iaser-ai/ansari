@@ -20,7 +20,11 @@ export interface HistoryMessage {
   rawPayload?: Content | null;
 }
 
-/** The part of `FacilitatorStreamEvent` the harness reads. */
+/**
+ * The part of `FacilitatorStreamEvent` the harness reads. That type is a union
+ * by `type`; this one stays flat on purpose, every kind's own field optional:
+ * each member of the union is assignable to it, and the tests index it.
+ */
 export interface FacilitatorEvent {
   type: 'text' | 'tool_use' | 'tool_result' | 'done' | 'error';
   data: string;

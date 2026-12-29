@@ -32,8 +32,22 @@ export function requireClientIp(production: boolean) {
   };
 }
 
+/**
+ * `::ffff:808:127.0.0.1` → `::ffff:808:7f00:1`: a trailing dotted IPv4 as its
+ * two 16-bit groups (better-auth's `replaceDottedIPv4Tail`), so it counts as two
+ * groups when `::` is expanded.
+ */
+function replaceDottedIPv4Tail(ip: string): string {
+  const tailStart = ip.lastIndexOf(':') + 1;
+  const tail = ip.slice(tailStart);
+  if (!isIPv4(tail)) return ip;
+  const [a = 0, b = 0, c = 0, d = 0] = tail.split('.').map(Number);
+  return `${ip.slice(0, tailStart)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+}
+
 /** `2001:db8::1` → the eight 4-digit groups (better-auth's `expandIPv6`). */
-function expandIPv6(ip: string): string[] {
+function expandIPv6(input: string): string[] {
+  const ip = replaceDottedIPv4Tail(input);
   if (!ip.includes('::')) return ip.split(':').map((g) => g.padStart(4, '0'));
   const [head = '', tail = ''] = ip.split('::');
   const left = head ? head.split(':') : [];
@@ -64,9 +78,12 @@ function mappedIPv4(ip: string): string | null {
 
 /**
  * The rate-limit bucket for an IP, grouped exactly as better-auth's
- * `normalizeIP` groups it (`@better-auth/core` `dist/utils/ip.mjs`): IPv4 as
- * is; an IPv4-mapped IPv6 address, dotted or hex, as its IPv4; any other IPv6
- * address by its /64, so one host cannot rotate through its own prefix.
+ * `normalizeIP` groups it (`@better-auth/core` 1.7.29 `dist/utils/ip.mjs`):
+ * IPv4 as is; an IPv4-mapped IPv6 address, dotted or hex, as its IPv4; any other
+ * IPv6 address by its /64, so one host cannot rotate through its own prefix.
+ * Since @better-auth/core 1.7.26 ("Fixed IPv6 addresses with a dotted IPv4 tail
+ * being misread as IPv4-mapped"), a dotted IPv4 tail is two groups before `::`
+ * is expanded; this mirror follows it.
  */
 export function ipBucket(ip: string): string {
   if (isIPv4(ip)) return ip;

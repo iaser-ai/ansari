@@ -48,7 +48,9 @@ describe('railway.toml and the Dockerfile', () => {
   });
 
   it('rebuild on a change to anything the image contains', () => {
-    for (const pattern of ['"apps/whatsapp/**"', '"packages/**"', '"pnpm-lock.yaml"', '".dockerignore"']) {
+    // Leading slashes: Railway stores each pattern exactly as written, and the dashboard
+    // (the live configuration) has them with the slash. This file mirrors it character for character.
+    for (const pattern of ['"/apps/whatsapp/**"', '"/packages/**"', '"/pnpm-lock.yaml"', '"/.dockerignore"']) {
       expect(railway).toContain(pattern);
     }
   });
@@ -95,8 +97,8 @@ describe('the CI job', () => {
     expect(ci).toContain("grep -v '^#' apps/whatsapp/.env.ci >> \"$GITHUB_ENV\"");
   });
 
-  it('keeps the Python service\'s own job under its own name', () => {
-    expect(ci).toContain('name: whatsapp (lint, format, test)');
+  it('has its own name, and no job builds the deleted Python service (#462: CI runs nothing on legacy/)', () => {
+    expect(ci).not.toContain('name: whatsapp (lint, format, test)');
     expect(ci).toContain('name: whatsapp service (lint, typecheck, test, build)');
   });
 });

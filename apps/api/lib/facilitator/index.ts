@@ -1,1 +1,7 @@
-export { runFacilitator, type Message, type FacilitatorStreamEvent } from './agent';
+export {
+  runFacilitator,
+  type FacilitatorFailure,
+  type FacilitatorStreamEvent,
+  type FacilitatorUsage,
+  type Message,
+} from './agent';

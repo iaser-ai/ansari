@@ -18,6 +18,7 @@
  * and thoughtSignature blobs in stored payloads.
  */
 import { config } from '../config';
+import { logLine } from '../report';
 import { convertToGeminiHistory } from './history';
 import type { FacilitatorStreamEvent, Message } from './agent';
 
@@ -74,10 +75,13 @@ export function estimateHistoryTokens(messages: Message[]): number {
  * thread on every later turn and the thread could never be used again. A refused
  * message is answered with HISTORY_MESSAGE_TOO_LONG_MESSAGE and nothing is saved.
  */
-export function incomingMessageTooLong(text: string, threadId: string): boolean {
+export function incomingMessageTooLong(text: string, threadId?: string): boolean {
   const estimatedTokens = Math.ceil(Buffer.byteLength(text, 'utf8') / BYTES_PER_TOKEN);
   if (estimatedTokens < config.threadHistory.blockTokens) return false;
-  console.warn('[history-limit] incoming message refused', { threadId, estimatedTokens });
+  logLine('warn', '[history-limit] incoming message refused', {
+    ...(threadId ? { threadId } : {}),
+    estimatedTokens,
+  });
   return true;
 }
 
@@ -98,10 +102,10 @@ export function assessHistory(messages: Message[]): HistoryAssessment {
  * after `done`; streamed only, the block would be replaced there by a retry prompt.
  *
  * The warning is the answer's FIRST paragraph, sent just ahead of its first text. It
- * cannot follow the answer: the web app cuts a "Citations" heading and everything
+ * cannot follow the answer: the web app cuts the model's source list and everything
  * after it from what it shows (apps/frontend/lib/citations.ts), which would take a
- * trailing warning with it on every answer that cites a source. It is never the
- * whole of an answer: an empty answer stays empty for the routes' own handling.
+ * trailing warning with it on every answer that cites a source. It is never the whole
+ * of an answer: an empty answer stays empty for the routes' own handling.
  */
 export async function* limitThreadTurn(
   messages: Message[],
@@ -114,7 +118,7 @@ export async function* limitThreadTurn(
     return;
   }
 
-  console.warn('[history-limit] thread history over a threshold', { threadId, verdict, estimatedTokens });
+  logLine('warn', '[history-limit] thread history over a threshold', { threadId, verdict, estimatedTokens });
 
   if (verdict === 'block') {
     yield { type: 'text', data: HISTORY_BLOCK_MESSAGE };

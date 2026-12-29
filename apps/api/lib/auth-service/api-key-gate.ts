@@ -1,11 +1,12 @@
 import type { NextRequest } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
-import { parseClientId } from '@ansari/types/attribution';
-import { CLIENT_HEADER } from '@/lib/attribution';
 import { config } from '@/lib/config';
+import { logLine } from '@/lib/report';
+import type { Failure } from '@/lib/report/answers';
+import { KEY_VERIFY_UNAVAILABLE } from '@/lib/report/places';
 import { AuthServiceUnavailableError, verifyServiceKey } from './client';
-import { bearerOf, rateLimitedFor, rememberRateLimited } from './limited-keys';
-import { shouldWarnMismatch } from './mismatch-warnings';
+import { bearerOf } from './keyed-route';
+import { rateLimitedFor, rememberRateLimited } from './limited-keys';
 
 /**
  * The API-key gate (#441, Amendment A): any route that is reached with an
@@ -20,7 +21,9 @@ import { shouldWarnMismatch } from './mismatch-warnings';
  * - `limited`: the key is at its rate-limit window (told by apps/auth, or
  *   remembered from its last answer with no call made) or its daily budget;
  * - `unverified`: apps/auth gave no usable answer, is not configured on this
- *   server, or the check failed in any other way.
+ *   server, or the check failed in any other way. The verdict carries what
+ *   failed, for the route to report with its 503: the gate itself reports
+ *   nothing, so the failure is one log line and one event, not two.
  */
 export type ApiKeyVerdict = 'valid' | 'missing' | 'refused' | 'limited' | 'unverified';
 
@@ -29,7 +32,8 @@ export type ApiKey = { clientId: string; keyId: string };
 
 export type ApiKeyCheck =
   | { verdict: 'valid'; key: ApiKey }
-  | { verdict: 'missing' | 'refused' | 'unverified' }
+  | { verdict: 'missing' | 'refused' }
+  | { verdict: 'unverified'; failure: Failure }
   | { verdict: 'limited'; limit: 'rate'; retryAfterMs: number }
   | { verdict: 'limited'; limit: 'budget' };
 
@@ -64,19 +68,28 @@ async function verdictFor(request: NextRequest, route: string): Promise<ApiKeyCh
     rememberRateLimited(token, result.retryAfterMs);
     return { verdict: 'limited', limit: 'rate', retryAfterMs: result.retryAfterMs };
   } catch (error) {
+    // Nothing here may carry the caller's key. An outage is a named condition
+    // with apps/auth's status; any other error is handed over whole, and the
+    // reporter keeps its name, code and call sites only.
     if (error instanceof AuthServiceUnavailableError) {
-      console.warn(`[api-key] ${route} key verify unavailable`, { status: error.status });
-    } else {
-      // Only the error's name on the log line: nothing there may carry the caller's key.
-      console.error(
-        authServiceConfigured()
+      return {
+        verdict: 'unverified',
+        failure: {
+          condition: KEY_VERIFY_UNAVAILABLE,
+          logAs: `[api-key] ${route} key verify unavailable`,
+          fields: { status: error.status },
+        },
+      };
+    }
+    return {
+      verdict: 'unverified',
+      failure: {
+        error,
+        logAs: authServiceConfigured()
           ? `[api-key] ${route} key check failed`
           : `[api-key] ${route} key check failed: apps/auth is not configured (AUTH_URL and its companions)`,
-        { name: error instanceof Error ? error.name : typeof error }
-      );
-      Sentry.captureException(error);
-    }
-    return { verdict: 'unverified' };
+      },
+    };
   }
 }
 
@@ -86,34 +99,16 @@ async function verdictFor(request: NextRequest, route: string): Promise<ApiKeyCh
  * It fails closed: nothing but a valid verdict from apps/auth is `valid`, and
  * any failure of the check itself (apps/auth not configured on this server
  * included) is `unverified`, never a throw. `route` names the caller in the
- * log lines.
+ * log lines. An `unverified` verdict is not reported here: the route reports
+ * its `failure` when it answers.
  */
 export async function checkApiKey(request: NextRequest, route: string): Promise<ApiKeyCheck> {
   const check = await verdictFor(request, route);
   Sentry.setTag('api_key_verdict', check.verdict);
-  console.log(
+  logLine(
+    'log',
     `[api-key] ${route} key verdict`,
     check.verdict === 'valid' ? { verdict: check.verdict, keyId: check.key.keyId } : { verdict: check.verdict }
   );
   return check;
-}
-
-/**
- * Who a verified key's request is attributed to: the key's client id, which
- * apps/auth returned and the verify client checked against the client-id rule.
- * The request never decides. `X-Ansari-Client` is parsed alone; one that is
- * malformed or names another client raises a mismatch warning carrying ids
- * only (never the raw value), at most once per key per 5 minutes, and is
- * otherwise ignored.
- */
-export function apiKeyClient(request: NextRequest, key: ApiKey, route: string): string {
-  Sentry.setTag('client', key.clientId);
-  const header = parseClientId(request.headers.get(CLIENT_HEADER), null);
-  if (header.kind !== 'absent' && header.clientId !== key.clientId && shouldWarnMismatch(key.keyId)) {
-    Sentry.captureMessage(`${route} client mismatch`, {
-      level: 'warning',
-      tags: { client: key.clientId, header_client: header.clientId },
-    });
-  }
-  return key.clientId;
 }

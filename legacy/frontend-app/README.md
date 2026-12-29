@@ -233,6 +233,28 @@ npm run update:preview       # Preview channel
 npm run update:production    # Production channel
 ```
 
+### Keep the fingerprint matching the store builds
+
+The app's `runtimeVersion` uses the `fingerprint` policy, so an update reaches only the installed
+builds whose fingerprint equals the tree's. The fingerprint covers native config, native
+dependencies **and the `scripts` block of `package.json`**: adding, removing or editing a script
+there makes every update miss every installed build until a new store build ships.
+`src/storeFingerprint.test.ts` pins the current store builds' hashes and fails when the tree drifts.
+
+So the block stays as the store build has it. Run these directly instead of adding shortcuts:
+
+```bash
+npx jest                                     # tests
+node scripts/generateLkHadithLineMap.mjs     # regenerate src/data/lkHadithLineMap.json
+eas submit --platform all                    # submit store builds
+```
+
+Before publishing an update, check it against the store build:
+
+```bash
+eas fingerprint:compare --build-id <store build id>
+```
+
 ## 🤝 Contributing
 
 1. Create a feature branch from `develop`

@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "Close error details",
+  "errorDetails": "Error Details",
+  "goHome": "Go to home screen!",
+  "linkNotOpened": "Link could not be opened",
+  "noMailApp": "No mail app is set up",
+  "notFound": "This screen doesn't exist.",
+  "notFoundTitle": "Oops!",
+  "reloadToContinue": "Please reload the app to continue.",
+  "somethingWentWrong": "Something went wrong",
+  "storageUnavailable": "Local storage is unavailable; the session cannot be saved.",
+  "tryAgain": "Try Again",
+  "viewErrorDetails": "View error details"
+}

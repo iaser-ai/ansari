@@ -3,7 +3,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -23,6 +22,10 @@ import { heading } from '@/lib/semantics';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { HeaderBar } from '@/components/HeaderBar';
+import { Text } from '@/components/Text';
+import { useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { backChevron } from '@/lib/i18n/flip';
 
 /**
  * A page that holds one short account form — the two halves of a password
@@ -44,6 +47,8 @@ export function AuthPage({
   children: React.ReactNode;
 }) {
   const colors = useColors();
+  const t = useT();
+  const direction = useInterfaceDirection();
   const desktop = useDesktop();
   const insets = useSafeAreaInsets();
   const sidebarInset = useSidebarInset();
@@ -90,7 +95,7 @@ export function AuthPage({
           <View
             style={[
               styles.header,
-              { top: insets.top + 6, left: phoneGutter(width), right: phoneGutter(width) },
+              { top: insets.top + 6, start: phoneGutter(width), end: phoneGutter(width) },
             ]}
             pointerEvents="box-none"
           >
@@ -98,9 +103,9 @@ export function AuthPage({
               onPress={goBack}
               size={38}
               testID="back-button"
-              accessibilityLabel="Back"
+              accessibilityLabel={t('back')}
             >
-              <Feather name="chevron-left" size={20} color={colors.foreground} />
+              <Feather name={backChevron(direction)} size={20} color={colors.foreground} />
             </GlassCircleButton>
           </View>
         </>

@@ -1,0 +1,63 @@
+### Overall Assessment
+
+This is a thorough, well-sequenced plan that aligns closely with the approved spec (including D1–D7 and all five guest points G1–G5) and accurately reflects the repository's existing patterns and guardrails:
+- Backend files and invariants check out directly against the tree (`33 → 35` handlers in [inventory.pins.test.ts](apps/api/tests/failure-answers/inventory.pins.test.ts#L56-L57), `DEPLOYED_THROUGH` in [migration-schema-parity.test.ts](apps/api/tests/migration/migration-schema-parity.test.ts#L48), exact `FAILURE_TEXTS` pinning in [no-error-text.test.ts](apps/api/tests/failure-answers/no-error-text.test.ts#L53-L90), and snapshot state in [_journal.json](apps/api/drizzle/meta/_journal.json) / [0010_snapshot.json](apps/api/drizzle/meta/0010_snapshot.json)).
+- Keeping [context.tsx](apps/frontend/lib/auth/context.tsx) untouched and rendering the cover as a plain view rather than a second `Modal` are strong architectural choices.
+
+Inspecting the target files turned up **four concrete codebase-specific gotchas** (plus two smaller details) that should be accounted for before/during implementation.
+
+---
+
+### Technical Findings (Verified Against Disk)
+
+1. **React Query defaults will refetch unexpectedly unless explicitly disabled (Phase 3)**
+   - In [_layout.tsx](apps/frontend/app/_layout.tsx#L53-L70), `queryClient` overrides only `retry`; TanStack Query's defaults (`refetchOnWindowFocus: true`, `refetchOnReconnect: true`, `staleTime: 0`) remain active.
+   - The plan states *"It refetches when `AppState` becomes active, only if the last answer was not `accepted: true` and no tap is in progress. Nothing else refetches it."* Without explicit `refetchOnWindowFocus: false`, `refetchOnReconnect: false`, and `staleTime: Infinity` on the `useTermsStep` query, web window focus will refetch even after `accepted: true` (violating the spec's *"After `accepted: true` it does not ask again until the next start or sign-in"*) and could refetch mid-POST or immediately after a two-failure dismissal.
+
+2. **`_layout.tsx` auth scope, `flex: 1`, and `zIndex` stacking (Phase 4)**
+   - **Keying scope:** `RootLayout` in [_layout.tsx](apps/frontend/app/_layout.tsx#L305-L361) renders `<RouteAuthProvider>` (which mounts `<AuthProvider>`), so `RootLayout` itself cannot call `useAuth()` to read `session?.sessionToken`. Put a small host component inside `RouteAuthProvider` (mirroring `RouteAuthProvider` itself, e.g., `TermsStepHost`) that reads `useAuth()` and renders `<TermsStep key={session.sessionToken} />` only when `status === 'signedIn' && session !== null`. Ensure `terms-step-layout.test.ts` expects that structure.
+   - **Stacking order:** `UnderCover` wraps `<AuthGate><AppFrame>…</AppFrame></UnderCover>`, where [AccountChrome.tsx](apps/frontend/components/AccountChrome.tsx#L118) uses `zIndex: 25`, [SidebarDrawer.tsx](apps/frontend/components/SidebarDrawer.tsx#L120) uses `zIndex: 29`, `Sidebar` uses `zIndex: 30`, and [ToastStack.tsx](apps/frontend/components/ToastStack.tsx#L417) uses `zIndex: 1000`. Unless `TermsStep` declares an explicit `zIndex` between `30` and `1000` (e.g., `500`), standing chrome inside `AppFrame` can paint above the cover.
+   - **Layout height:** `UnderCover` needs `style={{ flex: 1 }}` so wrapping `<AuthGate>` does not collapse full-height flex layouts.
+
+3. **Do not disable `useOverlayFocus` on `TermsStep` while `AuthSheet` is open (Phase 4)**
+   - The plan says *"While the sheet is open, the card's focus trap and back handler stand down. They return when it closes."*
+   - [useOverlayFocus.ts](apps/frontend/hooks/useOverlayFocus.ts#L50-L156) **already** maintains a module-level overlay `stack` so only the topmost overlay handles `Tab` and `Escape`, and its effect cleanup calls `returnTo.focus()`.
+   - If `TermsStep` flips `useOverlayFocus`'s `open` argument to `false` when `AuthSheet` opens: (a) `TermsStep`'s cleanup runs `returnTo.focus()` against the inert app behind the cover, disturbing `document.activeElement` as `AuthSheet` captures its own `returnTo`; and (b) when `AuthSheet` closes and `TermsStep` re-enables `useOverlayFocus`, `TermsStep` loses its original pre-cover `returnTo` (e.g., the composer) and jumps focus to its first element instead of the "Log in" button.
+   - **Fix:** Keep `useOverlayFocus(shown, noop)` continuously active on `TermsStep` while `AuthSheet` is open (relying on the built-in stack on web), and only stand down Android's `BackHandler` while `AuthSheet` is open.
+   - **Related web focus detail:** When `TermsStep` finally closes after agreeing, React runs `useEffect` cleanups before effects. If `UnderCover` removes `inert` only in `useEffect`, `TermsStep`'s `useOverlayFocus` cleanup will call `returnTo.focus()` while `UnderCover` is still `inert`, dropping focus to `document.body`. Removing `inert` in `useLayoutEffect` (or updating the DOM attribute before focus restoration) avoids this.
+
+4. **Isolated `request.json()` error handling in `POST /api/v2/terms/acceptance` (Phase 2)**
+   - Phase 2 notes the route is modelled on [v2/preferences/route.ts](apps/api/src/app/api/v2/preferences/route.ts#L42-L54). That file calls bare `await request.json()` inside the outer `try/catch`, which turns missing or non-JSON bodies into `500`. Make sure `POST /api/v2/terms/acceptance` wraps `request.json()` in its own `try/catch` returning `422 { detail: "Invalid terms version" }` (the planned route tests will also catch this).
+
+5. **Small transport detail for hanging 401 refresh + 10 s timeout (Phase 3)**
+   - In [http.ts](apps/frontend/lib/api/http.ts#L18-L35), check `options?.signal?.aborted` both **before** calling `handleUnauthorized()` (avoiding a wasted refresh on an already-aborted call) and **after** `await handleUnauthorized()` (preventing a retry with the next account's token or after a 10 s timeout).
+   - When `fetchTermsStatus`/`acceptTerms` races `apiFetch` against the 10 s timeout/abort so a hanging `handleUnauthorized()` settles at 10 s, attach a no-op `.catch(() => {})` to the abandoned `apiFetch` promise so a late rejection does not surface as an `UnhandledPromiseRejection` in Node/Vitest.
+
+---
+
+### Phase Breakdown, Risks, Testing, and What Can Be Cut
+
+- **Spec coverage & ordering:** Every server and app success criterion is mapped cleanly to a phase and test file. Phase 1 → 5 dependencies are sound; flagging A1–A4 upfront (especially the migration snapshot trick and A3 for Android/VoiceOver) avoids late surprises.
+- **Testing strategy:** Strong across all layers — pglite migration parity, real-Postgres lock-ordered deletion/concurrency races, `apps/auth` JWT harness, faked-time frontend transport/hook tests, real-`AuthProvider` component tests, and source-scan proofs with planted near-misses. Adding one assertion to `TermsStep.test.tsx` confirming web focus returns cleanly to the previously focused element after agreeing (and returns to "Log in" after closing `AuthSheet`) would lock down Finding 3.
+- **What can be cut:** The web focus-trap stand-down logic when `AuthSheet` opens (Phase 4) can be cut completely in favor of `useOverlayFocus`'s existing stack; nothing is lost and it avoids the focus-restoration bug above. Everything else in the plan is directly justified by the spec or existing repository invariants.
+
+---
+VERDICT: COMMENT
+SUMMARY: Sound, spec-aligned plan with verified repo paths; fold in concrete adjustments for React Query refetch defaults, `_layout.tsx` auth scope and `zIndex`, `useOverlayFocus` stack nesting, and `request.json()` 422 handling.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `useTermsStep` must explicitly set `refetchOnWindowFocus: false`, `refetchOnReconnect: false`, and `staleTime: Infinity`, because `queryClient` in `apps/frontend/app/_layout.tsx` leaves React Query's automatic refetches enabled.
+- `RootLayout` is outside `RouteAuthProvider` (so keying on `session.sessionToken` needs a child host component), `UnderCover` needs `flex: 1`, and `TermsStep` needs an explicit `zIndex` between `Sidebar` (`30`) and `ToastStack` (`1000`).
+- Do not toggle `useOverlayFocus` off on `TermsStep` while `AuthSheet` is open — `useOverlayFocus` already stacks overlays, and toggling it off corrupts `returnTo` focus restoration (also remove `inert` before `useOverlayFocus` cleanup runs on dismiss).
+- Unlike `v2/preferences/route.ts`, `POST /api/v2/terms/acceptance` must isolate `await request.json()` in its own `try/catch` to return 422 instead of 500 on missing/non-JSON bodies.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the gemini review (#1649).
+A consultant reviews the tree; it must never write to it. 2 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

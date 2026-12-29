@@ -1,9 +1,11 @@
-// Service API keys (spec 329, plan phase 1): the @better-auth/api-key 1.7.7
+// Service API keys (spec 329, plan phase 1): the @better-auth/api-key 1.7.29
 // behaviours the later phases build on, pinned against a real (pglite)
 // database built from the auth journal. Each block names the plan probe it
 // pins; a plugin bump that changes one fails here before anything depends on it.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { PGlite } from '@electric-sql/pglite';
@@ -74,13 +76,65 @@ const count = async (id: string) =>
   (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM auth.apikey WHERE id = $1`, [id]))
     .rows[0]!.n;
 
+/** The one better-auth version the repository pins and installs (issue #467). */
+const BETTER_AUTH_VERSION = '1.7.29';
+
+type Manifest = { name?: string; version?: string; dependencies?: Record<string, string> };
+
+const readManifest = (path: string): Manifest => JSON.parse(readFileSync(path, 'utf8')) as Manifest;
+
+/**
+ * The installed version of `name` as `from` resolves it. The packages export no
+ * `package.json`, so this resolves the entry point and walks up to the manifest
+ * that names the package.
+ */
+function installedVersion(name: string, from: string): string | undefined {
+  let dir = dirname(createRequire(from).resolve(name));
+  while (dir !== dirname(dir)) {
+    const path = join(dir, 'package.json');
+    if (existsSync(path) && readManifest(path).name === name) return readManifest(path).version;
+    dir = dirname(dir);
+  }
+  return undefined;
+}
+
 describe('version pin', () => {
-  it('pins @better-auth/api-key to exactly the better-auth version', () => {
-    const pkg = JSON.parse(
-      readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')
-    ) as { dependencies: Record<string, string> };
-    expect(pkg.dependencies['@better-auth/api-key']).toBe('1.7.7');
-    expect(pkg.dependencies['better-auth']).toBe('1.7.7');
+  const packageManifest = fileURLToPath(new URL('../../package.json', import.meta.url));
+  const appManifest = fileURLToPath(new URL('../../../../apps/auth/package.json', import.meta.url));
+
+  it('pins every better-auth package to one exact version, in packages/auth and apps/auth', () => {
+    const pkg = readManifest(packageManifest).dependencies ?? {};
+    const app = readManifest(appManifest).dependencies ?? {};
+    expect({
+      'packages/auth better-auth': pkg['better-auth'],
+      'packages/auth @better-auth/expo': pkg['@better-auth/expo'],
+      'packages/auth @better-auth/api-key': pkg['@better-auth/api-key'],
+      'apps/auth better-auth': app['better-auth'],
+    }).toEqual({
+      'packages/auth better-auth': BETTER_AUTH_VERSION,
+      'packages/auth @better-auth/expo': BETTER_AUTH_VERSION,
+      'packages/auth @better-auth/api-key': BETTER_AUTH_VERSION,
+      'apps/auth better-auth': BETTER_AUTH_VERSION,
+    });
+  });
+
+  // The installed copies, not only the pins: a second @better-auth/core (or one
+  // at another version) breaks APIError identity and hook dispatch.
+  it('installs that version of better-auth, its plugins and the @better-auth/core better-auth runs on', () => {
+    const betterAuthEntry = createRequire(packageManifest).resolve('better-auth');
+    expect({
+      'better-auth': installedVersion('better-auth', packageManifest),
+      '@better-auth/expo': installedVersion('@better-auth/expo', packageManifest),
+      '@better-auth/api-key': installedVersion('@better-auth/api-key', packageManifest),
+      '@better-auth/core (better-auth)': installedVersion('@better-auth/core', betterAuthEntry),
+      'better-auth (apps/auth)': installedVersion('better-auth', appManifest),
+    }).toEqual({
+      'better-auth': BETTER_AUTH_VERSION,
+      '@better-auth/expo': BETTER_AUTH_VERSION,
+      '@better-auth/api-key': BETTER_AUTH_VERSION,
+      '@better-auth/core (better-auth)': BETTER_AUTH_VERSION,
+      'better-auth (apps/auth)': BETTER_AUTH_VERSION,
+    });
   });
 });
 
@@ -315,7 +369,7 @@ describe('no phone number anywhere (spec 329 §5, owner amendment 2)', () => {
     const signUp = await call(auth, '/sign-up/email', {
       body: { name: 'Probe', email, password, phone_number: number, phoneNumber: number },
     });
-    // better-auth 1.7.7 drops body fields that no schema field declares and signs up as
+    // better-auth 1.7.29 drops body fields that no schema field declares and signs up as
     // usual (observed 2026-10-30: 200). Pinned, so a later version that stores or refuses
     // them is noticed here.
     expect(signUp.status).toBe(200);

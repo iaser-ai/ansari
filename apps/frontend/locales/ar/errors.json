@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "إغلاق تفاصيل الخطأ",
+  "errorDetails": "تفاصيل الخطأ",
+  "goHome": "اذهب إلى الشاشة الرئيسية!",
+  "linkNotOpened": "تعذّر فتح الرابط",
+  "noMailApp": "لا يوجد تطبيق بريد مُعدّ",
+  "notFound": "هذه الشاشة غير موجودة.",
+  "notFoundTitle": "عذرًا!",
+  "reloadToContinue": "يُرجى إعادة تحميل التطبيق للمتابعة.",
+  "somethingWentWrong": "حدث خطأ ما",
+  "storageUnavailable": "التخزين المحلي غير متاح؛ لا يمكن حفظ الجلسة.",
+  "tryAgain": "حاول مجددًا",
+  "viewErrorDetails": "عرض تفاصيل الخطأ"
+}

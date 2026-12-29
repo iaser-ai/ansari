@@ -1,0 +1,68 @@
+I'll start by reading the diff and the supporting codev documents.I read the diff file and then the actual source, tests, spec, plan, and review document on disk. Notes below; the verdict is at the end.
+
+## What I verified
+
+**Server.** The table (`terms_acceptances`), its `(user_id, terms_version)` unique constraint, and the FK with `ON DELETE cascade` match the spec's table exactly. The unique index doubles as the `user_id` prefix index, so the cascade and `getAcceptance` both have a usable index — nothing missing there. `recordAcceptance` is `ON CONFLICT DO NOTHING RETURNING` + a read-back, with `23503` → `null` → 401, which is the spec's deletion-race rule. The route orders `requireUser` → body → version → write, so a bad token is 401 whatever the body is (`terms-acceptance-routes.test.ts` pins that). The new route is covered by the service-wide per-IP cap because `src/middleware.ts` matches `/api/:path*` — no per-route limiter was needed, and the spec's "no new limit" holds.
+
+**The `resolve-user.ts` fix.** The reasoning is right and narrow: after a unique violation the transaction is dead, so `findUserById(sub)` runs on the pool afterwards; `ON CONFLICT` stays on `(id)`, so a genuine foreign email conflict still alerts. The fallback `refusalForHolder(...) ?? alertRefusal('email-conflict', …)` covers the case where the own row has since gone. The accepted residue (winner commits → account deleted → loser looks itself up → one false alert) is correctly identified as unreachable-in-practice and is written down in the review and in `arch.md`.
+
+**App.** `useOverlayFocus(..., { land: 'box' })` returns `undefined` on native, so the `document.getElementById` effect in `TermsStep` short-circuits on iOS/Android — no `document` reference leaks to native. `limited()` in `lib/api/terms.ts` has no TDZ problem (`timer` is assigned before `onOuterAbort` can run) and handles both outcomes of the abandoned work, so no unhandled rejection. The `apiFetch` change acts only for an aborted caller, and `terms.test.ts` pins today's refresh-and-retry for everyone else. `UnderCover`'s `inert` is applied from the store's notification rather than a render, with the focus target captured before `inert` steals it.
+
+**Tests.** This is the strongest part. `useTermsStep.test.tsx` runs the real transport, query client, schemas and `AuthProvider` with only `fetch`, storage and the clock stubbed, and covers every row of the spec's *What the controls do* — including the two cases most implementations get wrong: a 401 arriving after the next account is in place (no second POST, asserted on the bearer) and a hanging refresh settling at the limit. The Postgres integration test forces each interleaving by holding a transaction open until `pg_stat_activity` shows the other statement on a `Lock`, rather than sleeping. The `X-Ansari-Client` containment is a TypeScript-AST scan over the app with a planted line and a near-miss. The failure-answer inventory (33 → 35), `ROUTE_FILES`, `PLACE_OF` and `TEXT_OF` are all updated, so the pins are not silently skipped.
+
+**Bookkeeping.** All five plan phases are `complete` in `status.yaml`, the review document exists and is comprehensive, `DEPLOYED_THROUGH` moves with the migration (plan A1, architect-approved), the `0013`/`idx: 11` naming is explained by #524 holding `0012` today and the journal already has a gap at `0005`, and the scan is listed in `apps/repo-scans/README.md` and named in `ci.yml`. No `TODO`, `REVIEW:`, `console.log` or debug code in the changed source.
+
+## Notes (none blocking)
+
+1. **The only real gate is operational, not code.** `apps/api/drizzle/0013_terms_acceptances.sql` is applied nowhere, and staging deploys on every merge to `develop`. The PR says this loudly and `RELEASE.md` gives the exact `psql` and the `\d` verification. Nothing here can prove the table exists; the architect has to confirm it before merging. Code arriving first degrades to "status unreadable → ask nobody", which `terms-acceptance-routes.test.ts` actually exercises by renaming the table away.
+
+2. **`EFFECTIVE_DATE` is still shared by `TERMS` and `PRIVACY`** (`constants/legal.ts:17`, used at 52 and 285), with no comment at the constant saying that moving it now asks every account to agree again. Scan 9 catches it with a clear message rather than letting it pass silently, and the plan deliberately lists `constants/legal.ts` as *not changed*, so I would **not** change it here — but it is worth confirming #468 (the privacy-date split) is tracked, since that file is where a future editor will be standing.
+
+3. `Sheet.tsx`'s new effect carries an `eslint-disable-next-line react-hooks/exhaustive-deps` for the omitted `onClose`. That file already had three, so it is in keeping; mentioning it only so it is a choice and not an oversight.
+
+4. `TermsStep`'s `if (holding !== (shown && (holding || !sheetOpen))) setHolding(!holding)` is a legitimate render-phase adjustment but is very dense for what it does. The comment above it carries the reasoning, so this is taste, not a defect.
+
+5. I could not run lint, typecheck or the suites in this session — there is no shell here. The pass claim rests on the review document and the platform-walk record in `codev/state/spir-484_thread.md`.
+
+## On the deferred checks
+
+The review and PR are honest about what was not run: VoiceOver, a real iPhone, real Google/Apple sign-in, and TalkBack-by-swipe, each with a reason and an owner decision (main-15, A3) behind it. Android *was* run on an emulator, which is the spec criterion the plan refused to waive on its own authority. That is the right way to carry an unmet check into review rather than quietly dropping it.
+
+---
+VERDICT: APPROVE
+SUMMARY: Correct, narrowly scoped implementation with unusually strong tests and documentation; the only open item is the human-applied staging migration the PR already flags.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None blocking. Gate: `0013_terms_acceptances.sql` must be applied to staging before merge (staging auto-deploys on merge to `develop`) — operational, already stated in the PR and `RELEASE.md`.
+- Optional: `EFFECTIVE_DATE` (shared by `TERMS` and `PRIVACY`) carries no in-file note that moving it now re-asks every account; scan 9 catches it, and the plan froze that file, so best left to #468.
+- Minor: new `eslint-disable react-hooks/exhaustive-deps` in `Sheet.tsx` (consistent with the file's three existing ones).
+- Not verifiable here: lint/typecheck/test results and the platform walk — no shell in this session; relying on the review document.
+
+PR_SUMMARY: |
+  ## Summary
+  The new app now asks every account, guests included, to agree to the current terms, and `apps/api` records who agreed to which version, when, and from which client. Agreement is **recorded, not enforced**: no route refuses anyone for want of it, the frozen `/v2/users` contract is untouched, and nothing under `legacy/` changes. A short card covers the app — without unmounting it, so a typed question survives — until the person agrees, and it fails open whenever the status cannot be read.
+
+  ## Key Changes
+  - **Record:** new app-database table `terms_acceptances` (one row per account and version, never updated, cascade-deleted with the account) plus migration `0013_terms_acceptances.sql`, applied by a human before the code deploys.
+  - **Routes:** `GET` and `POST /api/v2/terms/acceptance`. The client sends the version it displayed as a check only (409 if it is not current, 422 if missing or malformed); the server stores its own version, time and client id.
+  - **Version:** `CURRENT_TERMS` in `apps/api`, `2026-10-06`, tied to the terms' text, its effective date and its SHA-256 by a new uncached repo-wide scan (scan 9).
+  - **Card:** `TermsStep` + `UnderCover` + the `termsCover` store — an opaque layer over a still-mounted app (`inert` on web, hidden from screen readers on phones), undismissable, with "I agree", "Log in"/"Log out" and a quiet "Delete account"; no sheet but the sign-in sheet presents while it is up.
+  - **Two fixes found on the way:** `resolve-user.ts` no longer refuses the loser of a first-request race that collides on its own new row's email, and `apiFetch` neither refreshes nor retries for a caller that has aborted (a retry after a log-out would have carried the next account's token).
+  - Strings in English plus drafts in the seven other languages; `RELEASE.md`, `arch.md`, `arch-critical.md`, lessons and the app READMEs updated.
+
+  ## Test Plan
+  - `apps/api`: `terms-acceptance-routes.test.ts` (real `apps/auth`, real JWTs, pglite built from the real migrations) covers status, the stored row for each client id, 409/422 writing nothing, 401, 503, and a reported 500 with no database text.
+  - `apps/api`: `terms-acceptances.postgres.integration.test.ts` forces each race on a real Postgres with separate connections, including the deletion-first order through the POST handler (401, not 500, no row). Needs `POSTGRES_TEST_URL`; required in CI.
+  - `apps/frontend`: `useTermsStep.test.tsx`, `terms.test.ts`, `TermsStep.test.tsx`, `TermsStep.native.test.tsx`, `UnderCover.test.tsx`, `Sheet.cover.test.tsx` — every control path, the 10-second limit, a hanging refresh, account switches and late answers, Android back, the keyboard, and focus containment.
+  - Manual: the full walk on web (desktop and phone width), Safari on the iOS Simulator, the iOS Simulator app and an Android emulator, in light and dark and in Arabic, with rows checked for all three client ids.
+  - Before merging: apply the migration to staging per `RELEASE.md`, "The terms agreement release (#484)", then verify with `\d public.terms_acceptances`. After merging, on staging: real Google and Apple sign-in, VoiceOver, a real iPhone, and TalkBack by swipe.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-launch.json
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

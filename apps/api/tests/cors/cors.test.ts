@@ -91,6 +91,12 @@ let server: NextTestServer;
 
 beforeAll(async () => {
   server = await startNextServer();
+  // Warm the dev server before the first test (#449): the first request pays
+  // for compiling /instrumentation and /middleware, which under a full parallel
+  // run on Windows can outlast a test's own budget. A server that never answers
+  // fails at 100 s, inside the hook's 120 s; the first compile alone can take
+  // 60 s under a full parallel run.
+  await fetch(server.url + '/api/health', { signal: AbortSignal.timeout(100_000) }).then((res) => res.arrayBuffer());
 }, 120_000);
 
 afterAll(async () => {

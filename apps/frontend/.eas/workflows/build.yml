@@ -2,8 +2,13 @@
 # RELEASE.md, "Native builds and updates"); can also be run by hand with
 # `eas workflow:run .eas/workflows/build.yml -F platform=ios -F profile=development`.
 #
-# Profiles are the four in eas.json. Build numbers come from EAS
+# Profiles are the five in eas.json (`preview-simulator` is `preview` built
+# for the iOS Simulator). Build numbers come from EAS
 # (`appVersionSource: remote`); only `production` auto-increments.
+#
+# The API and auth addresses are checked inside each build, by the
+# `eas-build-pre-install` script in package.json (#529), so a build started
+# by hand is checked too. Updates have no such hook: see update.yml.
 name: Build
 
 on:
@@ -26,6 +31,7 @@ on:
         options:
           - development
           - preview
+          - preview-simulator
           - production-internal
           - production
 

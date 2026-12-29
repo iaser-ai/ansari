@@ -1,8 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
 import { RADIUS, rounded } from '@/constants/radius';
+import { pinTextDirection } from '@/lib/pin-direction';
 
 /**
  * The reader's own words.
@@ -48,11 +50,16 @@ export function AskedQuestion({
       ...rounded(RADIUS.lg),
     },
   ];
+  // The question reads in its own script's direction, whichever way the
+  // interface runs.
+  const pinned = pinTextDirection(text);
   const words = (
     <Text
       selectable={selectable}
-      style={[styles.text, { color: colors.secondaryForeground }]}
+      {...pinned.props}
+      style={[styles.text, { color: colors.secondaryForeground }, pinned.style]}
     >
+      {pinned.mark}
       {text}
     </Text>
   );

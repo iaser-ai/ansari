@@ -18,12 +18,14 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@ansari/server-errors": "workspace:*",
     "@ansari/types": "workspace:*",
-    "@better-auth/api-key": "1.7.7",
-    "@better-auth/expo": "1.7.7",
+    "@better-auth/api-key": "1.7.29",
+    "@better-auth/expo": "1.7.29",
     "bcrypt": "^6.0.0",
-    "better-auth": "1.7.7",
+    "better-auth": "1.7.29",
     "drizzle-orm": "^0.45.2",
+    "jose": "^6.2.9",
     "pg": "^8.17.2",
     "resend": "^6.9.3",
     "zod": "^4.6.7"

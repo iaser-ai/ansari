@@ -8,6 +8,7 @@ import {
   authTokenSchema,
   signOutSchema,
 } from '../api/wire-schemas';
+import type { ProviderIdToken, ProviderName } from './providers/types';
 
 /**
  * The `apps/auth` (better-auth) client. One transport on web, iOS and
@@ -45,25 +46,81 @@ export interface AuthSession {
 export type AuthEndpoint =
   | 'sign-in'
   | 'sign-up'
+  | 'sign-in-social'
   | 'token'
   | 'sign-out'
   | 'request-password-reset'
   | 'reset-password';
 
 /**
+ * The catalogue key of an auth failure's text (#499). Named here as string
+ * literals: this module imports nothing from the app (see the top), and the
+ * screens that show it pass `key` to `t`, so `tsc` checks each one exists.
+ * `lib/auth/copy-keys.test.ts` checks that each key's English is the
+ * `message` the same error carries.
+ */
+export type AuthCopyKey =
+  | 'auth:banned'
+  | 'auth:providerEmailTaken'
+  | 'auth:providerRefused'
+  | 'auth:resetEmailFailed'
+  | 'auth:resetFailed'
+  | 'auth:serverEmailTaken'
+  | 'auth:serverInvalidEmail'
+  | 'auth:serverInvalidEmailOrPassword'
+  | 'auth:serverInvalidResetToken'
+  | 'auth:serverInvalidToken'
+  | 'auth:serverPasswordTooLong'
+  | 'auth:serverPasswordTooShort'
+  | 'auth:serverTokenExpired'
+  | 'auth:serverUserExists'
+  | 'auth:serverUserExistsUseAnother'
+  | 'auth:sessionEnded'
+  | 'auth:signInFailed'
+  | 'auth:signOutFailed'
+  | 'auth:signUpFailed'
+  | 'auth:tooMany'
+  | 'auth:unavailable'
+  | 'auth:unreachable';
+
+/** What a screen shows for an auth failure, in the interface's language. */
+export type AuthCopy = { key: AuthCopyKey; params?: { provider: string } };
+
+/**
  * A human-readable auth failure. `status` is the HTTP status, or 0 when no
  * usable response arrived (network failure, unexpected body); `endpoint`
  * says which call failed, so a caller can tell "this password no longer
  * verifies" (401 from sign-in) from everything transient.
+ *
+ * `message` is the English text, as it always was. `copy`, when set, names
+ * the same text in the catalogue; a screen shows `t(copy.key, copy.params)`
+ * and falls back to `message` when there is none (a server message this
+ * client does not know).
  */
 export class AuthError extends Error {
   readonly name = 'AuthError';
   readonly status: number;
   readonly endpoint: AuthEndpoint;
-  constructor(message: string, status: number, endpoint: AuthEndpoint, cause?: unknown) {
+  readonly copy?: AuthCopy;
+  /** The server's own code, on an email call it answered. Never shown. */
+  readonly code?: string;
+  /** How long a 429 says to wait, when it says so. */
+  readonly retryAfterSeconds?: number;
+  constructor(
+    message: string,
+    status: number,
+    endpoint: AuthEndpoint,
+    cause?: unknown,
+    copy?: AuthCopy,
+    code?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message, cause === undefined ? undefined : { cause });
     this.status = status;
     this.endpoint = endpoint;
+    if (copy) this.copy = copy;
+    if (code) this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -78,6 +135,165 @@ const UNREACHABLE = "Couldn't reach Ansari. Check your connection and try again.
 const UNAVAILABLE = 'Sign-in is unavailable right now. Please try again shortly.';
 const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
 
+/** Each fixed copy's English, by its catalogue key. */
+const FIXED = {
+  'auth:tooMany': TOO_MANY,
+  'auth:unavailable': UNAVAILABLE,
+  'auth:unreachable': UNREACHABLE,
+  'auth:signInFailed': 'Could not sign you in. Please try again.',
+  'auth:signUpFailed': 'Could not create your account. Please try again.',
+  'auth:sessionEnded': 'Your session has ended. Please sign in again.',
+  'auth:signOutFailed': 'Could not sign you out.',
+  'auth:resetEmailFailed': 'Could not send the reset email. Please try again.',
+  'auth:resetFailed': 'Could not reset your password. Please try again.',
+} as const satisfies Partial<Record<AuthCopyKey, string>>;
+
+type FixedKey = keyof typeof FIXED;
+
+/**
+ * The server messages a screen may show translated (#499): better-auth's
+ * email-flow codes and apps/auth's own. A message is translated only when
+ * BOTH its code and its exact English are listed: a server whose wording
+ * changes is shown as it speaks, in English, never under a key whose text
+ * says something else. apps/auth/tests/frontend-client.test.ts pins the
+ * ones apps/auth actually serves.
+ */
+export const SERVER_COPY: readonly { code: string; message: string; key: AuthCopyKey }[] = [
+  { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password', key: 'auth:serverInvalidEmailOrPassword' },
+  // apps/auth's one answer for a taken or reserved address (EMAIL_TAKEN_MESSAGE).
+  { code: 'USER_ALREADY_EXISTS', message: 'An account with this email already exists', key: 'auth:serverEmailTaken' },
+  { code: 'USER_ALREADY_EXISTS', message: 'User already exists.', key: 'auth:serverUserExists' },
+  {
+    code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL',
+    message: 'User already exists. Use another email.',
+    key: 'auth:serverUserExistsUseAnother',
+  },
+  { code: 'PASSWORD_TOO_SHORT', message: 'Password too short', key: 'auth:serverPasswordTooShort' },
+  { code: 'PASSWORD_TOO_LONG', message: 'Password too long', key: 'auth:serverPasswordTooLong' },
+  { code: 'INVALID_EMAIL', message: 'Invalid email', key: 'auth:serverInvalidEmail' },
+  // apps/auth's INVALID_RESET_TOKEN_MESSAGE, under better-auth's code.
+  { code: 'INVALID_TOKEN', message: INVALID_RESET_TOKEN_MESSAGE, key: 'auth:serverInvalidResetToken' },
+  { code: 'INVALID_TOKEN', message: 'Invalid token', key: 'auth:serverInvalidToken' },
+  { code: 'TOKEN_EXPIRED', message: 'Token expired', key: 'auth:serverTokenExpired' },
+  // The admin plugin's default ban message, which apps/auth keeps.
+  {
+    code: 'BANNED_USER',
+    message: 'You have been banned from this application. Please contact support if you believe this is an error.',
+    key: 'auth:banned',
+  },
+];
+
+function fixedError(key: FixedKey, status: number, endpoint: AuthEndpoint, cause?: unknown): AuthError {
+  return new AuthError(FIXED[key], status, endpoint, cause, { key });
+}
+
+/** The failure a call ends in when it is given up without an answer. */
+export function noAnswerError(endpoint: AuthEndpoint): AuthError {
+  return fixedError('auth:unreachable', 0, endpoint);
+}
+
+const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
+
+/**
+ * The fixed copy for a provider sign-in (#466, spec section 1). It is chosen
+ * from the status and `code` alone: unlike the email calls, the server's own
+ * message (better-auth's "account not linked", for one) never reaches a person.
+ */
+export const providerCopy = {
+  refused: (provider: ProviderName) =>
+    `Couldn't sign in with ${PROVIDER_LABEL[provider]}. Use your email below.`,
+  emailTaken:
+    'An Ansari account already uses this email. Sign in the way you did before, or choose Forgot password to set a password.',
+  /**
+   * What a banned email sign-in shows today: the admin plugin's default
+   * message, which apps/auth keeps (no `bannedUserMessage`).
+   * apps/auth/tests/frontend-client.test.ts pins the two equal.
+   */
+  banned:
+    'You have been banned from this application. Please contact support if you believe this is an error.',
+  tooMany: 'Too many attempts. Please wait a minute and try again.',
+  unreachable: "Couldn't reach Ansari. Check your connection and try again.",
+} as const;
+
+function errorCode(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function providerError(error: unknown, provider: ProviderName): AuthError {
+  const endpoint: AuthEndpoint = 'sign-in-social';
+  if (!(error instanceof ApiError)) {
+    // No response, or a 200 of the wrong shape.
+    return new AuthError(providerCopy.unreachable, 0, endpoint, error, { key: 'auth:unreachable' });
+  }
+  const { status } = error;
+  const code = errorCode(error.data);
+  if (status === 429) {
+    return new AuthError(providerCopy.tooMany, status, endpoint, undefined, { key: 'auth:tooMany' });
+  }
+  if (status >= 500) {
+    return new AuthError(providerCopy.unreachable, status, endpoint, undefined, { key: 'auth:unreachable' });
+  }
+  if (status === 401 && code === 'OAUTH_LINK_ERROR') {
+    return new AuthError(providerCopy.emailTaken, status, endpoint, undefined, { key: 'auth:providerEmailTaken' });
+  }
+  if (status === 403 && code === 'BANNED_USER') {
+    return new AuthError(providerCopy.banned, status, endpoint, undefined, { key: 'auth:banned' });
+  }
+  return new AuthError(providerCopy.refused(provider), status, endpoint, undefined, {
+    key: 'auth:providerRefused',
+    params: { provider: PROVIDER_LABEL[provider] },
+  });
+}
+
+/**
+ * The request body, built field by field so its key set is exactly S9's:
+ * `provider`, and `idToken` holding the token, the nonce and, only when
+ * there is one, Apple's first-authorization name.
+ */
+export function providerSignInBody(provider: ProviderName, idToken: ProviderIdToken) {
+  const name = idToken.user?.name;
+  const firstName = typeof name?.firstName === 'string' ? name.firstName : undefined;
+  const lastName = typeof name?.lastName === 'string' ? name.lastName : undefined;
+  const hasName = firstName !== undefined || lastName !== undefined;
+  return {
+    provider,
+    idToken: {
+      token: idToken.token,
+      nonce: idToken.nonce,
+      ...(hasName
+        ? {
+            user: {
+              name: {
+                ...(firstName === undefined ? {} : { firstName }),
+                ...(lastName === undefined ? {} : { lastName }),
+              },
+            },
+          }
+        : {}),
+    },
+  };
+}
+
+/**
+ * Whether the caller's own account has an Apple identity that can be
+ * disconnected at deletion (S10's `apple_linked`). `unknown` when it could
+ * not be read; the deletion flow then deletes as today (spec section 5).
+ */
+export type AppleLinked = 'linked' | 'not-linked' | 'unknown';
+
+/**
+ * The answer to `POST /api/account/apple/revoke`, as the deletion flow needs
+ * it. A status (and `code`, and `X-Retry-After` in seconds) is carried as
+ * given; what each one means is decided in `lib/auth/delete-with-apple.ts`.
+ * The server's message is never read.
+ */
+export type AppleRevokeAnswer =
+  | { kind: 'revoked' }
+  | { kind: 'answered'; status: number; code?: string; retryAfterSeconds?: number }
+  | { kind: 'no-answer' };
+
 /** better-auth's error body is `{code, message}`. */
 function serverMessage(data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
@@ -85,15 +301,30 @@ function serverMessage(data: unknown): string | undefined {
   return typeof message === 'string' && message.trim() ? message : undefined;
 }
 
-function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: string): AuthError {
+/** The seconds an `X-Retry-After` gives, or undefined when it gives none that can be read. */
+function retryAfterSeconds(header: string | null): number | undefined {
+  if (header === null || header.trim() === '') return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
+function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey): AuthError {
   if (error instanceof ApiError) {
-    if (error.status === 429) return new AuthError(TOO_MANY, 429, endpoint);
-    if (error.status >= 500) return new AuthError(UNAVAILABLE, error.status, endpoint);
-    return new AuthError(serverMessage(error.data) ?? fallback, error.status, endpoint);
+    if (error.status === 429) {
+      const copy = { key: 'auth:tooMany' } as const;
+      const wait = retryAfterSeconds(error.headers.get('x-retry-after'));
+      return new AuthError(TOO_MANY, 429, endpoint, undefined, copy, undefined, wait);
+    }
+    if (error.status >= 500) return fixedError('auth:unavailable', error.status, endpoint);
+    const message = serverMessage(error.data);
+    if (message === undefined) return fixedError(fallback, error.status, endpoint);
+    const code = errorCode(error.data);
+    const known = SERVER_COPY.find((entry) => entry.code === code && entry.message === message);
+    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key }, code);
   }
   // No response (fetch threw) or a body of the wrong shape (ZodError,
   // ResponseParseError): nothing the account did, so status 0.
-  return new AuthError(UNREACHABLE, 0, endpoint, error);
+  return fixedError('auth:unreachable', 0, endpoint, error);
 }
 
 export interface AuthApiOptions {
@@ -106,8 +337,25 @@ export interface AuthApiOptions {
 export interface AuthApi {
   signIn(email: string, password: string): Promise<AuthSession>;
   signUp(input: RegisterInput): Promise<AuthSession>;
+  /**
+   * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
+   * is an `AuthError` carrying section 1's fixed copy.
+   */
+  signInWithProvider(
+    provider: ProviderName,
+    idToken: ProviderIdToken,
+    signal?: AbortSignal,
+  ): Promise<AuthSession>;
+  /** `apple_linked` from `GET /api/account/me`, with the caller's own JWT. */
+  appleLinked(jwt: string): Promise<AppleLinked>;
+  /**
+   * Disconnects the caller's own Apple identity (S10) with a fresh Apple
+   * authorization code. The body is exactly `{code, client}`. Never throws.
+   */
+  revokeApple(jwt: string, code: string, client: 'ios' | 'web'): Promise<AppleRevokeAnswer>;
   /** A fresh apps/api JWT for a live session. */
-  mintJwt(sessionToken: string): Promise<string>;
+  mintJwt(sessionToken: string, signal?: AbortSignal): Promise<string>;
+  /** Ends one session. In a browser the request outlives the page that sent it. */
   signOut(sessionToken: string): Promise<void>;
   /** Asks for a reset email. Answers the same whether or not the account exists. */
   requestPasswordReset(email: string): Promise<void>;
@@ -141,7 +389,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         return toSession(raw);
       } catch (error) {
-        throw toAuthError(error, 'sign-in', 'Could not sign you in. Please try again.');
+        throw toAuthError(error, 'sign-in', 'auth:signInFailed');
       }
     },
 
@@ -160,19 +408,93 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         return toSession(raw, input);
       } catch (error) {
-        throw toAuthError(error, 'sign-up', 'Could not create your account. Please try again.');
+        throw toAuthError(error, 'sign-up', 'auth:signUpFailed');
       }
     },
 
-    async mintJwt(sessionToken) {
+    async signInWithProvider(provider, idToken, signal) {
+      try {
+        const raw = await customFetch<unknown>(url('/sign-in/social'), {
+          method: 'POST',
+          headers: { ...headers(), 'content-type': 'application/json' },
+          body: JSON.stringify(providerSignInBody(provider, idToken)),
+          signal,
+        });
+        return toSession(raw);
+      } catch (error) {
+        throw providerError(error, provider);
+      }
+    },
+
+    async appleLinked(jwt) {
+      try {
+        const raw = await customFetch<unknown>(`${baseUrl}/api/account/me`, {
+          method: 'GET',
+          headers: { 'X-Ansari-Client': clientId, authorization: `Bearer ${jwt}` },
+        });
+        const linked = (raw as { apple_linked?: unknown } | null)?.apple_linked;
+        if (linked === true) return 'linked';
+        if (linked === false || linked === undefined) return 'not-linked';
+        return 'unknown';
+      } catch {
+        return 'unknown';
+      }
+    },
+
+    async revokeApple(jwt, code, client) {
+      // Plain fetch, with customFetch's transport rules (no cookies, the
+      // bearer, the client id): only a 204 means revoked, and customFetch
+      // does not tell a 204 from any other answer without a body.
+      let response: Response;
+      try {
+        response = await fetch(`${baseUrl}/api/account/apple/revoke`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: {
+            'X-Ansari-Client': clientId,
+            authorization: `Bearer ${jwt}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ code, client }),
+        });
+      } catch {
+        return { kind: 'no-answer' };
+      }
+      if (response.status === 204) return { kind: 'revoked' };
+      let data: unknown = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+      const errorCodeValue = errorCode(data);
+      const header = response.headers.get('x-retry-after');
+      // Absent: no wait was given. Present but unreadable: treated as an
+      // unbounded wait, so "try again" is not offered.
+      const retryAfter =
+        header == null || header.trim() === ''
+          ? undefined
+          : Number.isFinite(Number(header)) && Number(header) >= 0
+            ? Number(header)
+            : Number.POSITIVE_INFINITY;
+      return {
+        kind: 'answered',
+        status: response.status,
+        ...(errorCodeValue ? { code: errorCodeValue } : {}),
+        ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
+      };
+    },
+
+    async mintJwt(sessionToken, signal) {
       try {
         const raw = await customFetch<unknown>(url('/token'), {
           method: 'GET',
           headers: headers(sessionToken),
+          signal,
         });
         return authTokenSchema.parse(raw).token;
       } catch (error) {
-        throw toAuthError(error, 'token', 'Your session has ended. Please sign in again.');
+        throw toAuthError(error, 'token', 'auth:sessionEnded');
       }
     },
 
@@ -182,10 +504,11 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
           method: 'POST',
           headers: headers(sessionToken),
           body: '{}',
+          keepalive: true,
         });
         signOutSchema.parse(raw);
       } catch (error) {
-        throw toAuthError(error, 'sign-out', 'Could not sign you out.');
+        throw toAuthError(error, 'sign-out', 'auth:signOutFailed');
       }
     },
 
@@ -201,7 +524,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         throw toAuthError(
           error,
           'request-password-reset',
-          'Could not send the reset email. Please try again.',
+          'auth:resetEmailFailed',
         );
       }
     },
@@ -215,7 +538,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
         });
         authStatusSchema.parse(raw);
       } catch (error) {
-        throw toAuthError(error, 'reset-password', 'Could not reset your password. Please try again.');
+        throw toAuthError(error, 'reset-password', 'auth:resetFailed');
       }
     },
   };

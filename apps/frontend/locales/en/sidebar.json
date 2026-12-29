@@ -1,0 +1,21 @@
+{
+  "askAnsari": "Ask Ansari",
+  "closeMenu": "Close menu",
+  "collapse": "Collapse sidebar",
+  "colophon": "© {{year}} AH · Ansari",
+  "deleteAccount": "Delete account",
+  "deleteConfirm": "Delete conversation?",
+  "deleteThread": "Delete {{title}}",
+  "empty": "Your questions will collect here.",
+  "expand": "Expand sidebar",
+  "keepBody": "Sign in and your questions stay with you, with their sources attached.",
+  "keepTitle": "Keep what you've learned",
+  "noMatch": "Nothing matches that yet.",
+  "questions": "Questions",
+  "search": "Search",
+  "searchQuestions": "Search questions",
+  "searchResults": "Search results",
+  "signedIn": "Signed in",
+  "syncNote": "Your questions follow you across devices.",
+  "yourQuestions": "Your questions"
+}

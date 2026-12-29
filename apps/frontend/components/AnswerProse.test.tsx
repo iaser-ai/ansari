@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { View } from 'react-native';
 
 vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
 // The scripture pill dips under the finger through reanimated, which is
@@ -85,8 +86,11 @@ function cssOf(el: HTMLElement, property: string): string {
 }
 
 /** The root text element (a block) whose text starts with `text`. */
+/** The answer's blocks: every element pinned to a direction but the answer's own root. */
+const BLOCKS = '[dir]:not([data-testid="answer-root"])';
+
 function blockStartingWith(container: HTMLElement, text: string): HTMLElement {
-  const match = Array.from(container.querySelectorAll<HTMLElement>('[dir]')).find(
+  const match = Array.from(container.querySelectorAll<HTMLElement>(BLOCKS)).find(
     (el) => el.textContent?.startsWith(text),
   );
   if (!match) throw new Error(`no block starting with ${text}`);
@@ -318,5 +322,141 @@ describe('AnswerProse scripture source pill (issue #228)', () => {
     renderWith(`Prose that cites. [1]`);
     expect(screen.getByTestId('citation-chip-1')).toBeTruthy();
     expect(screen.queryByTestId('scripture-source-1')).toBeNull();
+  });
+});
+
+describe('AnswerProse layout direction (#499 phase 6)', () => {
+  const ARABIC_ANSWER = [
+    'الصلاة عماد الدين وهي أول ما يحاسب عليه العبد.',
+    '',
+    '> قال العلماء إن الصلاة صلة بين العبد وربه.',
+    '',
+    '1. الطهارة',
+    '2. استقبال القبلة',
+  ].join('\n');
+  const ENGLISH_ANSWER = [
+    'Prayer is the pillar of the religion.',
+    '',
+    '> The scholars said prayer is a bond between a servant and his Lord.',
+    '',
+    '1. Purity',
+    '2. Facing the qibla',
+  ].join('\n');
+
+  /** The answer rendered inside an interface that runs `interfaceDir`. */
+  function renderIn(content: string, interfaceDir: 'ltr' | 'rtl') {
+    return render(
+      <View {...({ dir: interfaceDir } as object)} style={{ direction: interfaceDir }}>
+        <AnswerProse content={content} byMarker={new Map()} onCitationPress={() => {}} />
+      </View>,
+    ).container;
+  }
+
+  const rootOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-testid="answer-root"]')!;
+
+  /** The element carrying a react-native-web atomic class for this style key. */
+  const byStyleKey = (container: HTMLElement, key: string) =>
+    Array.from(container.querySelectorAll<HTMLElement>(`[class*="r-${key}-"]`));
+
+  /**
+   * A property's value on an element from its inline style or its own
+   * atomic (`r-…`) classes, which outrank react-native-web's base class
+   * (that one sets every View's `flex-direction: column`).
+   */
+  function styleOf(el: HTMLElement, property: string): string {
+    const inline = el.style.getPropertyValue(property);
+    if (inline) return inline;
+    const pattern = new RegExp(`(?:^|[;{\\s])${property}:\\s*([^;}]+)`);
+    const atomic = Array.from(el.classList).filter((c) => c.startsWith('r-'));
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const rule of Array.from(sheet.cssRules)) {
+        const m = pattern.exec(rule.cssText);
+        if (m && atomic.some((c) => rule.cssText.startsWith(`.${c} `))) return m[1]!.trim();
+      }
+    }
+    return '';
+  }
+
+  /**
+   * How an answer laid itself out. react-native-web compiles a logical
+   * style to the physical side for the direction it is rendered in (its
+   * class keeps the logical name), so the side each rule landed on is
+   * what shows the direction it was laid out by.
+   */
+  function layoutOf(container: HTMLElement) {
+    const [quote] = byStyleKey(container, 'borderInlineStartWidth');
+    const [marker] = byStyleKey(container, 'marginInlineEnd');
+    /** The side `prefix-{left,right}suffix` is set on, or `none`. */
+    const side = (el: HTMLElement | undefined, prefix: string, suffix = '') =>
+      el === undefined
+        ? 'missing'
+        : styleOf(el, `${prefix}-left${suffix}`)
+          ? 'left'
+          : styleOf(el, `${prefix}-right${suffix}`)
+            ? 'right'
+            : 'none';
+    const logicalPadding = quote && byStyleKey(container, 'paddingInlineStart').includes(quote);
+    return {
+      dir: rootOf(container).getAttribute('dir'),
+      direction: styleOf(rootOf(container), 'direction'),
+      quoteRule: side(quote, 'border', '-width'),
+      quotePadding: logicalPadding ? side(quote, 'padding') : 'missing',
+      quoteRuleColour: side(quote, 'border', '-color'),
+      markerGap: side(marker, 'margin'),
+      markerAlign: marker ? styleOf(marker, 'align-items') : 'missing',
+      listRow: marker ? styleOf(marker.parentElement!, 'flex-direction') : 'missing',
+      reversed: Array.from(container.querySelectorAll<HTMLElement>('*')).filter((el) =>
+        /reverse/.test(styleOf(el, 'flex-direction')),
+      ).length,
+    };
+  }
+
+  const RTL_LAYOUT = {
+    dir: 'rtl',
+    direction: 'rtl',
+    quoteRule: 'right',
+    quotePadding: 'right',
+    quoteRuleColour: 'right',
+    markerGap: 'left',
+    markerAlign: 'flex-end',
+    listRow: 'row',
+    reversed: 0,
+  };
+  const LTR_LAYOUT = {
+    dir: 'ltr',
+    direction: 'ltr',
+    quoteRule: 'left',
+    quotePadding: 'left',
+    quoteRuleColour: 'left',
+    markerGap: 'right',
+    markerAlign: 'flex-end',
+    listRow: 'row',
+    reversed: 0,
+  };
+
+  it('lays out an Arabic answer right-to-left with logical styles and no row-reverse', () => {
+    expect(layoutOf(renderAnswer(ARABIC_ANSWER))).toEqual(RTL_LAYOUT);
+  });
+
+  it('lays out an English answer left-to-right with the same styles', () => {
+    expect(layoutOf(renderAnswer(ENGLISH_ANSWER))).toEqual(LTR_LAYOUT);
+  });
+
+  it('keeps an Arabic answer right-to-left whichever way the interface runs', () => {
+    const underRtl = layoutOf(renderIn(ARABIC_ANSWER, 'rtl'));
+    cleanup();
+    const underLtr = layoutOf(renderIn(ARABIC_ANSWER, 'ltr'));
+    expect(underRtl).toEqual(RTL_LAYOUT);
+    expect(underLtr).toEqual(RTL_LAYOUT);
+  });
+
+  it('keeps an English answer left-to-right in a right-to-left interface', () => {
+    expect(layoutOf(renderIn(ENGLISH_ANSWER, 'rtl'))).toEqual(LTR_LAYOUT);
+  });
+
+  it('keeps code left-to-right inside a right-to-left answer', () => {
+    const container = renderAnswer(`${ARABIC_ANSWER}\n\n\`\`\`\nconst x = 1;\n\`\`\``);
+    expect(blockStartingWith(container, 'const x').getAttribute('dir')).toBe('ltr');
   });
 });

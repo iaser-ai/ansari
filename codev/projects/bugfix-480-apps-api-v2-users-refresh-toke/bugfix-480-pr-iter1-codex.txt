@@ -1,0 +1,21 @@
+---
+VERDICT: APPROVE
+SUMMARY: Minimal, correct fix with deterministic regression coverage and consistent contract documentation.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+
+PR_SUMMARY: |
+  ## Summary
+  Fixes #480. Refresh responses now include `status: "success"`, preventing legacy web users from being signed out at JWT expiry.
+
+  ## Root Cause
+  Legacy web rejects successful refresh responses lacking `status === "success"`.
+
+  ## Fix
+  Added the status field and updated the frozen contract, tests, and historical documentation.
+
+  ## Test Plan
+  - Contract test reproduces the legacy web acceptance check and fails without the route fix.
+  - Contract/layer tests, full API suite, lint, typecheck, and build pass.

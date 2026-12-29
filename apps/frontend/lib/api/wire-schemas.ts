@@ -124,6 +124,15 @@ export const sharedThreadSchema = z.object({
 });
 
 /**
+ * `POST /threads/{id}/share` (#319). `share_url` must be a whole http(s)
+ * address: an older apps/api answers with a bare path, which is no use once
+ * pasted, so it is refused here and shown as a failure, never copied.
+ */
+export const createdShareSchema = z.object({
+  share_url: z.string().regex(/^https?:\/\/[^/\s]+\/\S+$/i),
+});
+
+/**
  * `GET /share/{id}/documents` (spec 168) — the citable sources copied into the
  * snapshot at share time, keyed by `message_index` alone (a position in share
  * GET's `messages`).
@@ -137,7 +146,7 @@ export const sharedDocumentsSchema = z.object({
   ),
 });
 
-// --- Auth (apps/auth, better-auth 1.7.7) -------------------------------------
+// --- Auth (apps/auth, better-auth 1.7.29) ------------------------------------
 
 /**
  * `POST /api/auth/sign-in/email` and `POST /api/auth/sign-up/email`. `token`
@@ -167,6 +176,17 @@ export const authStatusSchema = z.object({
 export const signOutSchema = z.object({
   success: z.boolean(),
 });
+
+/**
+ * `GET` and `POST /api/v2/terms/acceptance` (#484): the version of the terms
+ * the server holds as current, and whether this account has agreed to it.
+ */
+export const termsAcceptanceSchema = z.object({
+  current_version: z.string().min(1),
+  accepted: z.boolean(),
+  accepted_at: z.string().nullable(),
+});
+export type WireTermsAcceptance = z.infer<typeof termsAcceptanceSchema>;
 
 /** Endpoints returning a bare `{ message }` — `DELETE /threads/{id}`. */
 export const messageResponseSchema = z.object({

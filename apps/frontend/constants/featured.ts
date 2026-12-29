@@ -22,94 +22,118 @@
  *
  * Kept newest first, which is the order the page reads them in.
  */
+import { t } from '@/lib/i18n';
+
 export interface FeaturedItem {
-  /** As the piece calls itself. */
-  title: string;
+  /** As the piece calls itself, never translated (#499). */
+  readonly title: string;
   /**
    * Where it appeared, and what kind of thing it is. The kind is
    * carried by these words alone — no badges, no labels, no tags.
+   * Read from the catalogue in the language in force.
    */
-  venue: string;
-  /** One human line on what is actually in it. */
-  description: string;
+  readonly venue: string;
+  /** One human line on what is actually in it, from the catalogue. */
+  readonly description: string;
   /** ISO `YYYY-MM-DD`. The page shows the month and the year. */
-  date: string;
-  href: string;
+  readonly date: string;
+  readonly href: string;
 }
 
 export const FEATURED: readonly FeaturedItem[] = [
   {
     title: 'The New AI Empires',
-    venue: 'The Thinking Muslim, podcast',
-    description:
-      "An hour with Ansari's author on who is shaping the world's AI, and what that does to education, politics and religious authority.",
+    get venue() {
+      return t('about:featuredEmpiresVenue');
+    },
+    get description() {
+      return t('about:featuredEmpiresDescription');
+    },
     date: '2026-07-17',
     href: 'https://www.youtube.com/watch?v=4tHAm2o1Uyg',
   },
   {
     title: 'Ansari: A Retrieval-Grounded Islamic AI Assistant',
-    venue: 'arXiv, paper with Elsayed, Al Nahas and Haress',
-    description:
-      'The technical account: how Ansari is built and deployed, and what 140,000 conversations taught the people running it.',
+    get venue() {
+      return t('about:featuredPaperVenue');
+    },
+    get description() {
+      return t('about:featuredPaperDescription');
+    },
     date: '2026-06-30',
     href: 'https://arxiv.org/abs/2608.20390',
   },
   {
     title: 'Islam and AI',
-    venue: 'Belief in the Future, podcast hosted by DZ Kalman',
-    description:
-      'A conversation about how a faith without a single authority is settling on its norms for AI, with the maker of Ansari.',
+    get venue() {
+      return t('about:featuredBeliefVenue');
+    },
+    get description() {
+      return t('about:featuredBeliefDescription');
+    },
     date: '2026-06-26',
     href: 'https://www.timesofisrael.com/spotlight/islam-and-ai-w-waleed-kadous',
   },
   {
     title: 'How Islam Helps Us Think and Work in the Age of AI',
-    venue: 'Productive Muslim, essay with Mohammed Faris',
-    description:
-      "Working with AI as something entrusted to you, and giving part of the time it frees back to the ummah, with Ansari as one author's example.",
+    get venue() {
+      return t('about:featuredProductiveVenue');
+    },
+    get description() {
+      return t('about:featuredProductiveDescription');
+    },
     date: '2026-05-04',
     href: 'https://productivemuslim.com/age-of-ai/',
   },
   {
     title: 'Faith and Algorithms',
-    venue: 'MuslimMatters, essay',
-    description:
-      'An argument for an Islamic ethics of AI, which takes Ansari as its worked example of the principles in code.',
+    get venue() {
+      return t('about:featuredFaithVenue');
+    },
+    get description() {
+      return t('about:featuredFaithDescription');
+    },
     date: '2025-12-30',
     href: 'https://muslimmatters.org/2025/12/30/can-you-fatwah-shop-with-ai/',
   },
   {
     title: 'Lessons learned building a practical AI assistant',
-    venue: 'Medium, written by Waleed Kadous',
-    description:
-      'An early account of the first year of Ansari: what it was for, what surprised him, and what he would do differently.',
+    get venue() {
+      return t('about:featuredLessonsVenue');
+    },
+    get description() {
+      return t('about:featuredLessonsDescription');
+    },
     date: '2024-02-29',
     href: 'https://waleedk.medium.com/what-ive-learned-building-a-real-ai-assistant-5d520b0e6a46',
   },
   {
     title: 'Ansari: Practical experiences with an LLM-based Islamic Assistant',
-    venue:
-      'IMAN 2023, the International Conference on Islamic Applications in Computer Science and Technologies, conference talk',
-    description:
-      "Slides from Ansari's first conference talk: how it was assembled, and what its first months of questions showed.",
+    get venue() {
+      return t('about:featuredImanVenue');
+    },
+    get description() {
+      return t('about:featuredImanDescription');
+    },
     date: '2023-12-04',
     href: 'https://www.slideshare.net/slideshow/ansari-practical-experiences-with-an-llmbased-islamic-assistant/264284588',
   },
 ];
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+/** The month names, read in the language in force; one literal key each so `tsc` checks them. */
+const MONTHS: readonly (() => string)[] = [
+  () => t('about:month01'),
+  () => t('about:month02'),
+  () => t('about:month03'),
+  () => t('about:month04'),
+  () => t('about:month05'),
+  () => t('about:month06'),
+  () => t('about:month07'),
+  () => t('about:month08'),
+  () => t('about:month09'),
+  () => t('about:month10'),
+  () => t('about:month11'),
+  () => t('about:month12'),
 ];
 
 /**
@@ -119,9 +143,9 @@ const MONTHS = [
  * into the month before.
  */
 export function featuredMonth(date: string): string {
-  const [year, month] = date.split('-');
+  const [year = '', month] = date.split('-');
   const name = MONTHS[Number(month) - 1];
-  return name ? `${name} ${year}` : year;
+  return name ? t('about:monthYear', { month: name(), year }) : year;
 }
 
 /** The year alone, for the column an entry hangs from. */

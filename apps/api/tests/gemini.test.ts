@@ -381,7 +381,12 @@ describe('Transient 429 recovery (retry + model fallback)', () => {
     expect(res.text).toBe('answer from gemini-primary'); // recovered
     expect(res.modelId).toBe('gemini-primary');
     expect(sdk.calls).toBe(2); // one 429, then success on retry
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('RESOURCE_EXHAUSTED'));
+    // The retry line names the attempt and carries the error's name, never its text.
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[gemini\] callGemini: transient error on gemini-primary \(attempt 1\/4\), retrying in \d+ms$/),
+      { name: 'Error' }
+    );
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('answered by fallback'));
     warn.mockRestore();
   });

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 
 import type { PGlite } from '@electric-sql/pglite';
 
-import type { Auth, Db, EmailMessage, Mailer } from '@ansari/auth';
+import type { Auth, Db, EmailMessage, Mailer, SocialDeps } from '@ansari/auth';
 
 import {
   drizzleFor,
@@ -14,7 +14,7 @@ import {
   setAuthEnv,
 } from '../../../../packages/auth/tests/helpers/auth-db';
 import type { FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
-import { createApp, createServiceAuth } from '../../src/app';
+import { createApp, createServiceAuth, type AppOptions } from '../../src/app';
 import type { VerifyOptions } from '../../src/routes/service-verify';
 import type { ExchangeOptions } from '../../src/routes/whatsapp';
 
@@ -28,6 +28,8 @@ export type Service = {
   db: Db;
   auth: Auth;
   publicUrl: string;
+  /** The listening server, for a test that must watch a request on the server side. */
+  server: Server;
   /** Every reset email the service handed to its mailer, in order. */
   mail: EmailMessage[];
   close: () => Promise<void>;
@@ -43,11 +45,24 @@ export type ServiceOptions = {
   exchange?: ExchangeOptions;
   /** The verify route's alerts (per served service) and clock. */
   verify?: VerifyOptions;
+  /** Google and Apple (#466): the key fetch, clock and log writers. */
+  socialDeps?: SocialDeps;
+  /** The social sign-in path's clock. */
+  social?: AppOptions['social'];
+  /** The service's one 5xx reporter (#470), given to the app and to the key caches. */
+  reportServerError?: AppOptions['reportServerError'];
+  /** S10's Apple revocation: config, fetch, alert, clock. */
+  account?: AppOptions['account'];
 };
 
-function listen(app: { listen: (port: number, cb: () => void) => Server }): Promise<Server> {
-  return new Promise((resolve) => {
-    const server = app.listen(0, () => resolve(server));
+type Listenable = { listen: (port: number, host: string, cb: (error?: Error) => void) => Server };
+
+function listen(app: Listenable): Promise<Server> {
+  return new Promise((resolve, reject) => {
+    // The address the tests dial. Without a host the server takes every
+    // interface, and macOS lets another process bind 127.0.0.1 on the same
+    // port, before or after, and gives it these tests' calls (#580).
+    const server = app.listen(0, '127.0.0.1', (error) => (error ? reject(error) : resolve(server)));
     // fetch reuses pooled sockets; at Node's 5 s default the server can close
     // an idle one just as the client reuses it (ECONNRESET), and event-loop lag
     // under the full turbo run widens that window. close() still drops idle
@@ -59,7 +74,7 @@ function listen(app: { listen: (port: number, cb: () => void) => Server }): Prom
 const urlOf = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 /** Serves another app (e.g. over the same db with other options) on an ephemeral port; close it when done. */
-export async function serveApp(app: { listen: (port: number, cb: () => void) => Server }): Promise<{ url: string; close: () => Promise<void> }> {
+export async function serveApp(app: Listenable): Promise<{ url: string; close: () => Promise<void> }> {
   const server = await listen(app);
   return { url: urlOf(server), close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
@@ -76,14 +91,24 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     alert: options.alert,
     failedSignInAlert: options.failedSignInAlert,
     mailer: options.mailer ?? capture,
+    social: options.socialDeps,
+    reportServerError: options.reportServerError,
   });
-  const appOptions = { production: options.production ?? false, exchange: options.exchange, verify: options.verify };
+  const appOptions = {
+    production: options.production ?? false,
+    exchange: options.exchange,
+    verify: options.verify,
+    social: options.social,
+    account: options.account,
+    reportServerError: options.reportServerError,
+  };
   const publicServer = await listen(createApp({ auth, db }, appOptions));
   return {
     client,
     db,
     auth,
     publicUrl: urlOf(publicServer),
+    server: publicServer,
     mail,
     async close() {
       await new Promise((r) => publicServer.close(r));

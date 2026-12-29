@@ -9,6 +9,7 @@ import { createDb, getEnv } from '@ansari/auth';
 import { initSentry } from './alerts';
 import { createApp, createServiceAuth } from './app';
 import { assertSchema } from './boot';
+import { createServerErrorReporter } from './server-errors';
 
 const env = getEnv();
 initSentry(env.SENTRY_DSN, env.ENVIRONMENT);
@@ -20,10 +21,13 @@ initSentry(env.SENTRY_DSN, env.ENVIRONMENT);
 // migration is definitely missing.
 const db = createDb();
 
-const auth = createServiceAuth(db);
+// One floored reporter for the whole service (#470): the routes get it through
+// createApp, and the social providers' key caches through createServiceAuth.
+const reportServerError = createServerErrorReporter();
+const auth = createServiceAuth(db, { reportServerError });
 
 if (!(await assertSchema(db))) process.exit(1);
 
-createApp({ auth, db }).listen(env.PORT, () => {
+createApp({ auth, db }, { reportServerError }).listen(env.PORT, () => {
   console.log(`auth service listening on port ${env.PORT}`);
 });

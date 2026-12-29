@@ -165,7 +165,9 @@ describe('0009 scaffold cleanup (scenario 15)', () => {
         await db.close();
       }
     }
-  });
+    // Four more pglite databases, each migrated from zero: under a full parallel
+    // run on Windows this body crossed the suite-wide 30 s (#449).
+  }, 120_000);
 
   it('drops empty scaffold tables and nothing else', async () => {
     await migrateThrough(client, LAST_LEGACY);

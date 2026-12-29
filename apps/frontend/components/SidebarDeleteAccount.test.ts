@@ -16,7 +16,9 @@ function footerBranches(text: string): { real: string; other: string } {
   const start = text.indexOf('{hasRealAccount ? (');
   if (start < 0) throw new Error('no account footer');
   const split = text.indexOf(') : (', start);
-  const end = text.indexOf(')}', split);
+  // The ternary closes on a line of its own: a bare `)}` search would stop
+  // inside the branch, at the first `{t('…')}` (#499).
+  const end = split + text.slice(split).search(/\n\s*\)\}/);
   return { real: text.slice(start, split), other: text.slice(split, end) };
 }
 
@@ -35,8 +37,8 @@ describe('rail "Delete account" entry (issue #306)', () => {
 
   it('the scan tells the branches apart (near-miss: the link in the guest branch)', () => {
     const planted = source.replace(
-      'Keep what you&apos;ve learned',
-      'Keep what you&apos;ve learned testID="sidebar-delete-account"',
+      "{t('sidebar:keepTitle')}",
+      "{t('sidebar:keepTitle')} testID=\"sidebar-delete-account\"",
     );
     expect(planted).not.toBe(source);
     expect(footerBranches(planted).other).toContain('sidebar-delete-account');

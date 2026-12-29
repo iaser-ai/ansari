@@ -1,0 +1,21 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: The amendment covers the specification well, but core async ownership and pending-question mechanics are not yet concrete enough to implement safely.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- **The session/storage race design is incomplete.** In `lib/auth/context.tsx`, `saveSession()` writes multiple storage keys before `applySession()`. An attempt-counter check after saving cannot prevent a guest save/rollback from interleaving with a newer email or provider login and clearing or overwriting its storage. Specify serialization or generation-owned persistence, including the exact ordering for rollback, concurrent real-account saves, and late guest sign-up answers.
+- **The 10/30-second guest sign-up lifecycle needs an explicit algorithm.** The plan does not explain how `guestInFlight` remains joinable after the 10-second UI timeout, is abandoned at 30 seconds, retains credentials after a failed save, and prevents an old and replacement sign-up from both observing “no stored guest” and saving different accounts.
+- **The pending-question/composer contract is underspecified.** `ChatInput.tsx` currently calls `onSend()` and immediately clears its local text. The plan must define a concrete controlled or asynchronous interface so `keep` restores the question without flicker or loss, while `send` clears it exactly once. It should also define the `askGate` state machine for navigation, legal-page round trips, sheet cancellation/success, follow-up relocation, reload, logout, and account changes—not leave these semantics solely to tests.
+- **The Phase 7 file list is inaccurate.** The plan says `toAuthError` will carry `X-Retry-After`, but that function and `AuthError` live in `apps/frontend/lib/auth/api.ts`, which is not listed. If `openAuthSheet()` must globally ignore opens while agreement is busy, `lib/authSheet.ts` also needs modification or the plan must describe another enforceable mechanism.
+- **Phase 6 is not independently usable.** It deliberately leaves visitors unable to ask until Phase 7. Either combine Phases 6 and 7 into one commit-sized implementation phase or describe a temporary compatible seam so each committed phase remains functional.
+- **Cuttable scope:** the original Phase 5 walk and pre-amendment guest guidance are now historical and superseded by Phase 8. Marking them completed/history—or removing duplicate future validation—would reduce ambiguity without losing coverage; Phase 8 remains required for the amended UX.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the codex review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

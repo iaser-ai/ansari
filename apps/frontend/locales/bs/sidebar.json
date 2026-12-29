@@ -1,0 +1,21 @@
+{
+  "askAnsari": "Pitajte Ansarija",
+  "closeMenu": "Zatvori meni",
+  "collapse": "Skupi bočnu traku",
+  "colophon": "© {{year}}. h. g. · Ansari",
+  "deleteAccount": "Izbriši račun",
+  "deleteConfirm": "Izbrisati nit?",
+  "deleteThread": "Izbriši {{title}}",
+  "empty": "Ovdje će se skupljati vaša pitanja.",
+  "expand": "Proširi bočnu traku",
+  "keepBody": "Prijavite se i vaša pitanja ostaju s vama, zajedno s izvorima.",
+  "keepTitle": "Sačuvajte ono što ste naučili",
+  "noMatch": "Još ništa ne odgovara pretrazi.",
+  "questions": "Pitanja",
+  "search": "Pretraga",
+  "searchQuestions": "Pretraži pitanja",
+  "searchResults": "Rezultati pretrage",
+  "signedIn": "Prijavljeni ste",
+  "syncNote": "Vaša pitanja vas prate na svim uređajima.",
+  "yourQuestions": "Vaša pitanja"
+}

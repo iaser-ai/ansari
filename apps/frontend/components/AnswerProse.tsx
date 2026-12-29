@@ -2,13 +2,13 @@ import React, { useMemo } from 'react';
 import {
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { useDesktop } from '@/hooks/useDesktop';
 import { fonts } from '@/constants/colors';
 import { answerLeading, answerSize } from '@/constants/layout';
@@ -16,6 +16,7 @@ import { withAlpha } from '@/lib/color';
 import { openExternalLink } from '@/lib/link';
 import { heading } from '@/lib/semantics';
 import { answerDirection, isMostlyArabic, splitArabicRuns } from '@/lib/script';
+import { pinDirection, type Direction } from '@/lib/pin-direction';
 import {
   parseAnswer,
   type Block,
@@ -26,6 +27,7 @@ import {
 } from '@/lib/markdown';
 import { CitationChip } from '@/components/CitationChip';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { footnoteLabel, sourceKindLabel } from '@/lib/footnote-groups';
 import { tapHaptic } from '@/lib/haptics';
 import { isHovered } from '@/lib/web';
@@ -86,7 +88,10 @@ import { RADIUS, rounded } from '@/constants/radius';
  * translation sharing a block with the Arabic it translates was set
  * right-to-left. Arabic inside a left-to-right block still reads
  * right-to-left within the line; that much the bidi algorithm does on
- * its own once the block's direction is fixed.
+ * its own once the block's direction is fixed. The answer's root is
+ * pinned the same way, so its layout (a list's markers, a quotation's
+ * rule, a table's columns) runs in the answer's direction, whichever
+ * way the interface around it reads.
  *
  * Text selection: `user-select` inherits on the web and a selectable
  * <Text> carries down to its children on native, so `selectable` on
@@ -109,8 +114,9 @@ export function AnswerProse({
   selectable?: boolean;
 }) {
   const colors = useColors();
+  const t = useT();
   const desktop = useDesktop();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const direction = useMemo(() => answerDirection(content), [content]);
   const blocks = useMemo(
     () => parseAnswer(content, { lift: direction === 'ltr' }),
@@ -121,6 +127,7 @@ export function AnswerProse({
     colors,
     desktop,
     width,
+    pillHeight: PILL_LINE * Math.max(1, fontScale) + PILL_AIR,
     byMarker,
     onCitationPress,
     selectable,
@@ -128,18 +135,38 @@ export function AnswerProse({
     script: direction === 'ltr' ? 'prose' : 'none',
     centered: false,
     pinnedMarkers: NO_MARKERS,
+    linkHint: t('answer:opensInBrowser'),
   };
 
-  return <>{renderBlocks(blocks, ctx, 0)}</>;
+  // The answer's own direction lays out everything inside it — a list's
+  // hanging markers, a quotation's rule — so an answer reads the same in
+  // either interface: `direction` for native layout, `dir` on the web,
+  // where it also scopes each block's `start` and `end`.
+  return (
+    <View
+      testID="answer-root"
+      {...(Platform.OS === 'web' ? { dir: direction } : null)}
+      style={{ direction }}
+    >
+      {renderBlocks(blocks, ctx, 0)}
+    </View>
+  );
 }
 
 // ---------------------------------------------------------------------------
 
 interface Ctx {
   colors: ReturnType<typeof useColors>;
+  /**
+   * A link's spoken hint, read through the component's `t` so a language
+   * change re-renders it (a module-level `t` call here would be memoized).
+   */
+  linkHint: string;
   desktop: boolean;
   /** The window's width — what the phone's type scale is chosen against. */
   width: number;
+  /** A scripture pill's height at the reader's text size (#589). */
+  pillHeight: number;
   byMarker: Map<number, Citation>;
   onCitationPress: (citation: Citation) => void;
   selectable: boolean;
@@ -161,34 +188,6 @@ interface Ctx {
    * not drawn again inside the text the box holds.
    */
   pinnedMarkers: ReadonlySet<number>;
-}
-
-type Direction = 'ltr' | 'rtl';
-
-/**
- * What pins a root <Text> to a base direction, per platform.
- *
- * The web takes the `dir` attribute (react-native-web otherwise writes
- * `dir="auto"`), iOS takes `writingDirection`, and Android takes
- * neither, so there the block opens with an invisible directional mark,
- * which its first-strong-character rule then reads. Copy and Share use
- * the message's own text, so the mark never leaves the screen.
- */
-function pinDirection(direction: Direction): {
-  props: object;
-  style: TextStyle | null;
-  mark: string | null;
-} {
-  return {
-    props: Platform.OS === 'web' ? { dir: direction } : {},
-    style: Platform.OS === 'ios' ? { writingDirection: direction } : null,
-    mark:
-      Platform.OS === 'android'
-        ? direction === 'ltr'
-          ? '\u200E'
-          : '\u200F'
-        : null,
-  };
 }
 
 /**
@@ -341,7 +340,7 @@ function renderSpans(
             pressRetentionOffset={{ top: 14, bottom: 14, left: 10, right: 10 }}
             suppressHighlighting
             accessibilityRole="link"
-            accessibilityHint="Opens in your browser"
+            accessibilityHint={ctx.linkHint}
             style={[styles.link, { color: ctx.colors.link }]}
           >
             {inner}
@@ -462,7 +461,6 @@ function renderBlock(
   const size = bodySize(desktop, ctx.width);
   const leading = answerLeading(desktop, ctx.width);
   const pinned = pinDirection(ctx.direction);
-  const rtl = ctx.direction === 'rtl';
 
   switch (block.type) {
     case 'paragraph':
@@ -564,33 +562,31 @@ function renderBlock(
           {block.items.map((item, i) => (
             <View
               key={i}
-              style={[
-                styles.listRow,
-                rtl && styles.listRowRtl,
-                i > 0 && styles.listRowGap,
-              ]}
+              style={[styles.listRow, i > 0 && styles.listRowGap]}
             >
-              <Text
-                selectable={ctx.selectable}
-                {...pinned.props}
-                style={[
-                  styles.listMarker,
-                  rtl && styles.listMarkerRtl,
-                  pinned.style,
-                  {
-                    fontSize: block.ordered ? size * 0.92 : size * 0.9,
-                    lineHeight: leading,
-                    color: withAlpha(colors.foreground, 0.62),
-                    fontFamily: block.ordered ? fonts.proseMedium : fonts.prose,
-                  },
-                ]}
-              >
-                {block.ordered
-                  ? `${block.start + i}.`
-                  : depth > 0
-                    ? '\u25E6'
-                    : '\u2022'}
-              </Text>
+              <View style={styles.listMarker}>
+                <Text
+                  selectable={ctx.selectable}
+                  {...pinned.props}
+                  style={[
+                    pinned.style,
+                    {
+                      fontSize: block.ordered ? size * 0.92 : size * 0.9,
+                      lineHeight: leading,
+                      color: withAlpha(colors.foreground, 0.62),
+                      fontFamily: block.ordered
+                        ? fonts.proseMedium
+                        : fonts.prose,
+                    },
+                  ]}
+                >
+                  {block.ordered
+                    ? `${block.start + i}.`
+                    : depth > 0
+                      ? '\u25E6'
+                      : '\u2022'}
+                </Text>
+              </View>
               <View style={styles.listContent}>
                 {renderBlocks(item.blocks, ctx, depth + 1)}
               </View>
@@ -612,9 +608,8 @@ function renderBlock(
         <View
           key={key}
           style={[
-            rtl ? styles.quoteRtl : styles.quote,
-            rtl ? { borderRightColor: rule } : { borderLeftColor: rule },
-            { marginTop: first ? 0 : 20 },
+            styles.quote,
+            { borderStartColor: rule, marginTop: first ? 0 : 20 },
           ]}
         >
           {renderBlocks(block.blocks, ctx, depth)}
@@ -720,7 +715,12 @@ function renderScripture(
           ...rounded(RADIUS.lg),
           marginTop: first ? 0 : 20,
         },
-        pinned && styles.scripturePinned,
+        // Room inside the box for the upper half of its pill, and outside it
+        // for the lower half.
+        pinned && {
+          paddingBottom: 18 + ctx.pillHeight / 2,
+          marginBottom: 5 + ctx.pillHeight / 2,
+        },
       ]}
     >
       {renderBlocks(
@@ -764,11 +764,15 @@ function renderScripture(
         );
       })}
       {pinned && (
-        <View style={styles.pillRow} pointerEvents="box-none">
+        <View
+          style={[styles.pillRow, { height: ctx.pillHeight, bottom: -ctx.pillHeight / 2 }]}
+          pointerEvents="box-none"
+        >
           {citations.map((citation) => (
             <ScripturePill
               key={citation.marker}
               citation={citation}
+              height={ctx.pillHeight}
               onPress={ctx.onCitationPress}
             />
           ))}
@@ -815,8 +819,17 @@ function markersIn(blocks: Block[]): number[] {
   return [...seen];
 }
 
-/** A scripture pill's height; the box's lower edge runs through its middle. */
-const PILL_HEIGHT = 30;
+/**
+ * A scripture pill's line, which grows with the text, and the air above and
+ * below it, which does not: 30 at the default size, and never less. The box's lower edge runs
+ * through the pill's middle.
+ *
+ * Android grows this line by less than the scale it reports, so there the pill
+ * has a little more air, which does no harm. A citation's disc has to be told
+ * apart (`CitationChip`): any height too many puts it in the line above.
+ */
+const PILL_LINE = 18;
+const PILL_AIR = 12;
 
 /**
  * The source of a scripture box, on the box's own edge.
@@ -832,12 +845,15 @@ const PILL_HEIGHT = 30;
  */
 function ScripturePill({
   citation,
+  height,
   onPress,
 }: {
   citation: Citation;
+  height: number;
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const label = footnoteLabel(citation);
   const kind = sourceKindLabel(citation.sourceType);
   return (
@@ -848,16 +864,21 @@ function ScripturePill({
       }}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel={`Source ${citation.marker}: ${kind}, ${citation.reference}`}
+      accessibilityLabel={t('answer:sourcePill', {
+        marker: citation.marker,
+        kind,
+        reference: isolateText(citation.reference),
+      })}
       style={(state) => [
         styles.pill,
         {
+          height,
           backgroundColor: colors.background,
           borderColor: withAlpha(colors.accent, 0.55),
         },
         // The wash rides on top of the paper as a ring-less inner fill.
         {
-          boxShadow: `inset 0 0 0 ${PILL_HEIGHT}px ${withAlpha(
+          boxShadow: `inset 0 0 0 ${height}px ${withAlpha(
             colors.accent,
             state.pressed ? 0.26 : isHovered(state) ? 0.18 : 0.1,
           )}`,
@@ -1060,27 +1081,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 5,
   },
-  // Room inside the box for the upper half of its pill, and outside it
-  // for the lower half.
-  scripturePinned: {
-    paddingBottom: 18 + PILL_HEIGHT / 2,
-    marginBottom: 5 + PILL_HEIGHT / 2,
-  },
   // The pills ride the box's lower edge: the row is as tall as a pill
   // and hangs half below the box, so the hairline runs through their
   // middles.
   pillRow: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: -PILL_HEIGHT / 2,
-    height: PILL_HEIGHT,
+    start: 12,
+    end: 12,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
   },
   pill: {
-    height: PILL_HEIGHT,
     maxWidth: '100%',
     flexShrink: 1,
     justifyContent: 'center',
@@ -1091,7 +1103,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: PILL_LINE,
   },
   // Level with the kind label beside it — same face, size and tracking —
   // so the number and the word read as one label, not a footnote mark
@@ -1152,34 +1164,25 @@ const styles = StyleSheet.create({
   listRowGap: {
     marginTop: 7,
   },
-  // The hanging indent: a fixed, right-aligned marker column, so a
-  // wrapped line begins under the first word rather than under the
-  // bullet, and two-digit numbers stay aligned with single digits.
+  // The hanging indent: a fixed marker column, its markers set against
+  // the text, so a wrapped line begins under the first word rather than
+  // under the bullet, and two-digit numbers stay aligned with single
+  // digits. The row and the column's end follow the answer's direction,
+  // so a right-to-left answer hangs its markers on the right. The marker
+  // is aligned by its box (`alignItems`), not by `textAlign`: the
+  // platforms disagree on whether a physical `textAlign` follows a
+  // subtree's direction, and Yoga's `flex-end` does on all three.
   listMarker: {
     minWidth: 17,
-    marginRight: 9,
-    textAlign: 'right',
-  },
-  // An answer that reads right-to-left hangs its markers on the right.
-  listRowRtl: {
-    flexDirection: 'row-reverse',
-  },
-  listMarkerRtl: {
-    marginRight: 0,
-    marginLeft: 9,
-    textAlign: 'left',
+    marginEnd: 9,
+    alignItems: 'flex-end',
   },
   listContent: {
     flex: 1,
   },
   quote: {
-    borderLeftWidth: 2,
-    paddingLeft: 16,
-    marginBottom: 5,
-  },
-  quoteRtl: {
-    borderRightWidth: 2,
-    paddingRight: 16,
+    borderStartWidth: 2,
+    paddingStart: 16,
     marginBottom: 5,
   },
   codeBlock: {
@@ -1216,13 +1219,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tableCellGap: {
-    paddingRight: 14,
+    paddingEnd: 14,
   },
   tableCellText: {
     fontFamily: fonts.prose,
   },
-  // The stacked form: one record per row, each field a label hanging to
-  // the left of its value, records parted by a hairline.
+  // The stacked form: one record per row, each field a label hanging
+  // before its value, records parted by a hairline.
   tableRecordGap: {
     borderTopWidth: StyleSheet.hairlineWidth,
     marginTop: 12,
@@ -1234,13 +1237,13 @@ const styles = StyleSheet.create({
   },
   tableFieldLabel: {
     flex: 0.72,
-    paddingRight: 12,
+    paddingEnd: 12,
   },
   tableFieldValue: {
     flex: 1,
   },
   // A break between passages, not a divider: short, centred, and set
-  // apart from the left-aligned hairline that opens the footnotes.
+  // apart from the start-aligned hairline that opens the footnotes.
   rule: {
     width: 64,
     height: StyleSheet.hairlineWidth,

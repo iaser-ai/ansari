@@ -3,8 +3,10 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -17,6 +19,7 @@ import { fonts } from '@/constants/colors';
 import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH } from '@/constants/layout';
 import { coinTurnAt, DURATION, EASE_OUT } from '@/constants/motion';
 import { hijriYear } from '@/lib/hijri';
+import { useColophonStack } from '@/lib/colophon-layout';
 import {
   narrowInkAt,
   setSidebarCollapsed,
@@ -34,18 +37,23 @@ import { landmark } from '@/lib/semantics';
 import { railSectionLabel } from '@/lib/rail-search';
 import { useAuth } from '@/lib/auth/context';
 import { openAuthSheet } from '@/lib/authSheet';
+import { directionOf, languageRowShown, selectableLanguages } from '@/lib/i18n/languages';
+import { openLanguageSheet } from '@/lib/languageSheet';
 import { SearchField } from '@/components/SearchField';
 import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeToReveal } from '@/components/SwipeToReveal';
+import { Text, useArabicRoom } from '@/components/Text';
 import {
+  getGetConversationQueryKey,
   getListConversationsQueryKey,
   useDeleteConversation,
+  useGetConversation,
   useListConversations,
   type Conversation,
 } from '@/lib/api';
-import React, { useMemo, useState, type ComponentProps } from 'react';
+import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -53,6 +61,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { RADIUS, rounded } from '@/constants/radius';
 import { ANSARI_MARK_EMBLEM_HEIGHT } from '@/constants/ansariMark';
+import { isolateText, useLanguage, useT } from '@/lib/i18n';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import type { Direction } from '@/lib/i18n/flip';
+import { pinTextDirection, runsAgainst } from '@/lib/pin-direction';
 
 /**
  * The rail's gutter, the same in both states. Nothing inside it may
@@ -115,6 +127,20 @@ const NEW_QUESTION_GLYPH = 16;
 
 /** `SearchField`'s own compact height, which the search slot centres. */
 const COMPACT_FIELD_HEIGHT = 32;
+/** The air above the list's heading, under the search field. */
+const HEADING_GAP = 18;
+/** The least of it that a field taller than its slot leaves clear. */
+const HEADING_GAP_LEAST = 3;
+
+/**
+ * The text size from which the drawer's lower column scrolls as one (#589).
+ * The foot is pinned under the list and grows with the text, so past this it
+ * takes the height the past questions need: at the largest size, all of it.
+ * It sits between the largest ordinary size and the first accessibility one.
+ * The web's scale is always 1. Crossing it, which takes a trip to the phone's
+ * settings, mounts the column afresh.
+ */
+const ONE_SCROLL_FROM = 1.4;
 
 /**
  * A layer that is still in the tree only because it has not finished
@@ -141,6 +167,13 @@ const DRAWER_PHASE = {
   wideLive: true,
   narrowLit: false,
   narrowLive: false,
+} as const;
+
+/** The one scroll behaves as the list it takes over from (see the `FlatList` below). */
+const ONE_SCROLL = {
+  showsVerticalScrollIndicator: false,
+  keyboardDismissMode: Platform.OS === 'web' ? 'none' : 'on-drag',
+  keyboardShouldPersistTaps: 'handled',
 } as const;
 
 /**
@@ -197,6 +230,9 @@ export function Sidebar({
   nativeID?: string;
 }) {
   const colors = useColors();
+  const t = useT();
+  const direction = useInterfaceDirection();
+  const language = useLanguage();
   const insets = useSafeAreaInsets();
   // The open conversation, straight from the URL. `q` is the question
   // the reader just typed, carried on the route while the thread is
@@ -207,7 +243,7 @@ export function Sidebar({
   const activeConversationId = typeof id === 'string' ? id : undefined;
   const activeTitle = typeof q === 'string' ? q : undefined;
   const queryClient = useQueryClient();
-  const { status, session, isGuest, logout } = useAuth();
+  const { status, session, isGuest, resuming, logout } = useAuth();
   // A guest is signed in to a throwaway account, so the rail offers the
   // "keep your questions" sign-in upsell, exactly as for a signed-out app —
   // not a name and a "log out".
@@ -225,7 +261,18 @@ export function Sidebar({
   // row, because two rows open at once is a list that has come apart.
   const [revealed, setRevealed] = useState<string | null>(null);
 
-  const conversationsQuery = useListConversations();
+  // Read only with a session: without one there is nothing to list, and the
+  // request would be refused (#484).
+  const conversationsQuery = useListConversations(undefined, {
+    query: { enabled: session !== null },
+  });
+  // What the open thread has read, never asked for from here. A conversation the
+  // account does not have is never read, so it gets no row (#583).
+  const { data: activeConversation } = useGetConversation(activeConversationId ?? '', {
+    query: { enabled: false, queryKey: getGetConversationQueryKey(activeConversationId ?? '') },
+  });
+  // A returning guest's list is on its way, so it is not called empty yet.
+  const listPending = conversationsQuery.isLoading || (!session && resuming);
   const deleteConversation = useDeleteConversation({
     mutation: {
       onSuccess: () =>
@@ -243,7 +290,9 @@ export function Sidebar({
   const conversations = useMemo(() => {
     const all = [...(conversationsQuery.data ?? [])];
     if (
+      session &&
       activeConversationId &&
+      activeConversation &&
       activeTitle &&
       !all.some((conversation) => conversation.id === activeConversationId)
     ) {
@@ -254,21 +303,23 @@ export function Sidebar({
         updatedAt: new Date().toISOString(),
       } as Conversation);
     }
-    const needle = query.trim().toLocaleLowerCase();
+    // Locale-invariant folding (#499): a Turkish interface must not stop
+    // "Islam" matching "islam". The same as the host's fold in English.
+    const needle = query.trim().toLowerCase();
     if (!needle) return all;
     return all.filter(
       (conversation) =>
-        conversation.title.toLocaleLowerCase().includes(needle) ||
-        conversation.preview.toLocaleLowerCase().includes(needle),
+        conversation.title.toLowerCase().includes(needle) ||
+        conversation.preview.toLowerCase().includes(needle),
     );
-  }, [conversationsQuery.data, query, activeConversationId, activeTitle]);
+  }, [conversationsQuery.data, query, session, activeConversationId, activeConversation, activeTitle]);
 
   const confirmDelete = (conversation: Conversation) => {
     tapHaptic();
     confirmDestructive(
-      'Delete conversation?',
+      t('sidebar:deleteConfirm'),
       conversation.title,
-      'Delete',
+      t('delete'),
       () => deleteConversation.mutate({ conversationId: conversation.id }),
     );
   };
@@ -289,10 +340,20 @@ export function Sidebar({
   const signOut = async () => {
     onNavigate?.();
     // Home first: an account-owned thread left mounted would refetch under
-    // the new (signed-out / guest) principal and drop to its load-error
-    // screen. `logout()` clears the query cache, so nothing stale survives.
+    // no session and turn into its "log in" state. `logout()` clears the query cache, so nothing stale survives.
     router.replace('/');
     await logout();
+  };
+
+  // The language sheet opens once the drawer has started closing, as the
+  // sign-in sheet does, so two overlays never animate at once (#499).
+  const openLanguage = () => {
+    if (onNavigate) {
+      onNavigate();
+      setTimeout(openLanguageSheet, DURATION.exit);
+    } else {
+      openLanguageSheet();
+    }
   };
 
   // Account deletion is a page of its own (#306): the same address the
@@ -310,7 +371,7 @@ export function Sidebar({
     [session?.firstName, session?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || 'Signed in';
+      .join(' ') || t('sidebar:signedIn');
 
   // Dated the way the material it draws on is dated. Read once per
   // mount: the rail is not open across a turn of the year often enough
@@ -328,6 +389,15 @@ export function Sidebar({
   // about what is on screen right now.
   const railPhase = useSidebarPhase();
   const phase = drawer ? DRAWER_PHASE : railPhase;
+  const { fontScale } = useWindowDimensions();
+  const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
+  const WideColumn = oneScroll ? Animated.ScrollView : Animated.View;
+  const column = useRef<ScrollViewInstance>(null);
+  // What a search finds is at the top of the one scroll, wherever that was.
+  const search = (next: string) => {
+    setQuery(next);
+    column.current?.scrollTo({ y: 0, animated: false });
+  };
 
   // Everything the reader watches is drawn from the one progress: the
   // rail's own width, the mark's single turn, and the two cross-fades.
@@ -404,6 +474,7 @@ export function Sidebar({
   const wideFade = useAnimatedStyle(() => ({
     opacity: wideInkAt(progress.get()),
   }));
+  const askRoom = useArabicRoom({ style: styles.newQuestionText, children: t('sidebar:askAnsari') });
   const narrowFade = useAnimatedStyle(() => ({
     opacity: narrowInkAt(progress.get()),
   }));
@@ -467,30 +538,44 @@ export function Sidebar({
   // page, and drawing them as controls would give the rail's quietest
   // corner more weight than the one thing in it worth pressing. They
   // brighten to full ink under the cursor, which is all a link owes.
-  const footerLink = (label: string, onPress: () => void, testID: string) => (
-    <PressableScale
-      onPress={() => {
-        onNavigate?.();
-        onPress();
-      }}
-      accessibilityRole="button"
-      testID={testID}
-      style={(state) => [
-        styles.footerLink,
-        { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
-      ]}
-    >
-      <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
-        {label}
-      </Text>
-    </PressableScale>
+  const footerLink = (
+    label: string,
+    onPress: () => void,
+    testID: string,
+    onLayout: (event: LayoutChangeEvent) => void,
+  ) => (
+    <View onLayout={onLayout}>
+      <PressableScale
+        onPress={() => {
+          onNavigate?.();
+          onPress();
+        }}
+        accessibilityRole="button"
+        testID={testID}
+        style={(state) => [
+          styles.footerLink,
+          { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.68 },
+        ]}
+      >
+        <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+          {label}
+        </Text>
+      </PressableScale>
+    </View>
   );
 
-  const separator = (
-    <Text style={[styles.footerLinkText, { color: colors.mutedForeground }]}>
-      ·
-    </Text>
-  );
+  // One line when it fits, else one link per line with no separators
+  // (`lib/colophon-layout.ts`): never a dot at a line's end or a lone link.
+  const colophon = useColophonStack(3, COLOPHON_GAP);
+  const separator = (onLayout?: (event: LayoutChangeEvent) => void) =>
+    colophon.stacked ? null : (
+      <Text
+        onLayout={onLayout}
+        style={[styles.footerLinkText, { color: colors.mutedForeground }]}
+      >
+        ·
+      </Text>
+    );
 
   // Pinned to the trailing edge at the head of the rail, so it keeps the
   // same inset from the border whatever width the rail is and rides that
@@ -508,7 +593,7 @@ export function Sidebar({
         onFocus={() => summonToggle(true)}
         onBlur={() => summonToggle(false)}
         accessibilityRole="button"
-        accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        accessibilityLabel={collapsed ? t('sidebar:expand') : t('sidebar:collapse')}
         testID="sidebar-toggle"
         style={(state) => [
           styles.iconButtonStacked,
@@ -540,7 +625,7 @@ export function Sidebar({
           // along its border, a cut-out panel casts a line. A solid
           // sheet is the opposite case — it needs the rule, because a
           // highlight on an opaque edge is invisible.
-          borderRightColor: drawer ? colors.border : colors.glassRim,
+          borderEndColor: drawer ? colors.border : colors.glassRim,
         },
         style,
       ]}
@@ -550,7 +635,7 @@ export function Sidebar({
       // question history without reading the page first; it is named
       // because a landmark with no name is announced as "navigation"
       // and nothing else.
-      {...landmark('navigation', 'Your questions')}
+      {...landmark('navigation', t('sidebar:yourQuestions'))}
       // Over the page, the rail is the only thing on it: a screen
       // reader that could still reach the thread underneath would be
       // reading a page the finger cannot touch.
@@ -618,10 +703,11 @@ export function Sidebar({
             router.replace('/');
           }}
           accessibilityRole="button"
-          accessibilityLabel="Ask Ansari"
+          accessibilityLabel={t('sidebar:askAnsari')}
           testID="new-chat-button"
           style={(state) => [
             styles.newQuestion,
+            oneScroll && styles.newQuestionLarge,
             {
               // No ring: the fill is the button. It is washed firmer
               // than it was behind the ring so the shape still reads on
@@ -643,19 +729,22 @@ export function Sidebar({
             style={styles.newQuestionIcon}
           />
           <Animated.Text
-            numberOfLines={1}
+            {...askRoom}
+            numberOfLines={drawer ? undefined : 1}
             style={[
               styles.newQuestionText,
+              drawer && styles.newQuestionTextWraps,
+              askRoom.style,
               wideFade,
               { color: colors.foreground },
             ]}
           >
-            Ask Ansari
+            {t('sidebar:askAnsari')}
           </Animated.Text>
         </PressableScale>
 
-        {/* The field and the strip's search button occupy one slot of a
-          fixed height, so neither state's chrome shifts the column
+        {/* The field and the strip's search button occupy one slot of one
+          least height, so neither state's chrome shifts the column
           beneath it while the two cross-fade. */}
         <View style={styles.searchSlot}>
           {phase.narrowLit && (
@@ -666,7 +755,7 @@ export function Sidebar({
               <PressableScale
                 onPress={() => setSidebarCollapsed(false)}
                 accessibilityRole="button"
-                accessibilityLabel="Search questions"
+                accessibilityLabel={t('sidebar:searchQuestions')}
                 testID="search-button"
                 style={(state) => [
                   styles.iconButtonStacked,
@@ -690,7 +779,7 @@ export function Sidebar({
 
           {phase.wideLit && (
             <Animated.View
-              style={[styles.searchWide, wideUntouchable, wideFade]}
+              style={[styles.searchWide, oneScroll && styles.searchClear, wideUntouchable, wideFade]}
               {...wideDormant}
             >
               {/* Deliberately unlike the button above it: recessed rather
@@ -700,10 +789,10 @@ export function Sidebar({
               <SearchField
                 size="compact"
                 value={query}
-                onChangeText={setQuery}
-                placeholder="Search"
-                accessibilityLabel="Search questions"
-                onClear={() => setQuery('')}
+                onChangeText={search}
+                placeholder={t('sidebar:search')}
+                accessibilityLabel={t('sidebar:searchQuestions')}
+                onClear={() => search('')}
                 style={styles.searchFieldReset}
               />
             </Animated.View>
@@ -715,8 +804,9 @@ export function Sidebar({
           it. Re-measuring this column frame by frame is what would make
           the list re-wrap and the callout squash mid-move. */}
         {phase.wideLit && (
-          <Animated.View
+          <WideColumn
             style={[styles.wideColumn, wideUntouchable, wideFade]}
+            {...(oneScroll ? { ...ONE_SCROLL, ref: column } : null)}
             {...wideDormant}
           >
             <Text
@@ -725,11 +815,13 @@ export function Sidebar({
               {railSectionLabel(query)}
             </Text>
 
-            {conversationsQuery.isLoading ? (
+            {listPending ? (
               // A first load only — `isLoading` is false the moment
               // there is data, so a background refresh never blanks a
               // list the reader is already looking down.
-              <Placeholder style={[styles.list, styles.listContent]}>
+              <Placeholder
+                style={[styles.list, styles.listContent, oneScroll && styles.listWhole]}
+              >
                 {RAIL_PLACEHOLDER_TITLES.map((width, index) => (
                   <View key={index} style={styles.row}>
                     <PlaceholderLine width={width} lineHeight={18} />
@@ -737,20 +829,23 @@ export function Sidebar({
                 ))}
               </Placeholder>
             ) : conversations.length === 0 ? (
-              <View style={styles.listState}>
+              <View style={[styles.listState, oneScroll && styles.listWhole]}>
                 <Text
                   style={[styles.emptyText, { color: colors.mutedForeground }]}
                 >
-                  {query.trim()
-                    ? 'Nothing matches that yet.'
-                    : 'Your questions will collect here.'}
+                  {query.trim() ? t('sidebar:noMatch') : t('sidebar:empty')}
                 </Text>
               </View>
             ) : (
               <FlatList
                 data={conversations}
                 keyExtractor={(conversation: Conversation) => conversation.id}
-                style={styles.list}
+                style={[styles.list, oneScroll && styles.listWhole]}
+                scrollEnabled={!oneScroll}
+                // On by default on Android, where it hides rows outside the
+                // list's own window: inside the one scroll that is not the
+                // window the reader sees.
+                removeClippedSubviews={oneScroll ? false : undefined}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
@@ -786,6 +881,16 @@ export function Sidebar({
                   // makes.
                   const gestures = drawer && Platform.OS !== 'web';
                   const swipedOpen = revealed === item.id;
+                  // A title is the reader's own question: it reads in
+                  // its own script's direction, not the interface's.
+                  const titlePin = pinTextDirection(item.title);
+                  // A title in the other script starts at the interface's
+                  // end, under the actions button, so it holds that side
+                  // clear and keeps its whole first word (#499 stage 2,
+                  // finding 1). The text runs in its own direction; the
+                  // row (the button's side, the gutter) follows the
+                  // interface.
+                  const titleAgainst = runsAgainst(item.title, direction);
                   const row = (
                     // The row and its actions button are siblings, not nested:
                     // a button inside a button is invalid HTML, and RNW renders
@@ -853,12 +958,17 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            titleFade,
-                            armed ? titleFadeArmed : titleFadeAtRest,
+                            titleAgainst || oneScroll
+                              ? styles.rowTitleClear
+                              : [
+                                  TITLE_FADE[direction],
+                                  armed ? titleFadeArmed : titleFadeAtRest,
+                                ],
                           ]}
                         >
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={oneScroll ? 3 : 1}
+                            {...titlePin.props}
                             style={[
                               styles.rowText,
                               {
@@ -869,8 +979,10 @@ export function Sidebar({
                                   ? fonts.bodyMedium
                                   : fonts.body,
                               },
+                              titlePin.style,
                             ]}
                           >
+                            {titlePin.mark}
                             {item.title}
                           </Text>
                         </View>
@@ -883,7 +995,9 @@ export function Sidebar({
                       <PressableScale
                         onPress={() => confirmDelete(item)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete ${item.title}`}
+                        accessibilityLabel={t('sidebar:deleteThread', {
+                          title: isolateText(item.title),
+                        })}
                         testID={`conversation-actions-${item.id}`}
                         onFocus={() => setActionFocused(item.id)}
                         onBlur={() =>
@@ -929,8 +1043,10 @@ export function Sidebar({
                         )
                       }
                       action={{
-                        label: 'Delete',
-                        accessibilityLabel: `Delete ${item.title}`,
+                        label: t('delete'),
+                        accessibilityLabel: t('sidebar:deleteThread', {
+                          title: isolateText(item.title),
+                        }),
                         onPress: () => {
                           setRevealed(null);
                           confirmDelete(item);
@@ -964,7 +1080,7 @@ export function Sidebar({
                       { color: colors.mutedForeground },
                     ]}
                   >
-                    Your questions follow you across devices.
+                    {t('sidebar:syncNote')}
                   </Text>
 
                   <PressableScale
@@ -985,7 +1101,7 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log out
+                      {t('logOut')}
                     </Text>
                   </PressableScale>
                   <PressableScale
@@ -1000,7 +1116,7 @@ export function Sidebar({
                     <Text
                       style={[styles.deleteText, { color: colors.mutedForeground }]}
                     >
-                      Delete account
+                      {t('sidebar:deleteAccount')}
                     </Text>
                   </PressableScale>
                 </>
@@ -1009,7 +1125,7 @@ export function Sidebar({
                   <Text
                     style={[styles.calloutTitle, { color: colors.foreground }]}
                   >
-                    Keep what you&apos;ve learned
+                    {t('sidebar:keepTitle')}
                   </Text>
                   <Text
                     style={[
@@ -1017,8 +1133,7 @@ export function Sidebar({
                       { color: colors.mutedForeground },
                     ]}
                   >
-                    Sign in and your questions stay with you, with their
-                    sources attached.
+                    {t('sidebar:keepBody')}
                   </Text>
 
                   <PressableScale
@@ -1042,12 +1157,44 @@ export function Sidebar({
                     <Text
                       style={[styles.loginText, { color: colors.foreground }]}
                     >
-                      Log in
+                      {t('logIn')}
                     </Text>
                   </PressableScale>
                 </>
               )}
             </View>
+
+            {/* The interface language: shown only when there is a choice
+                to make, or in a build that shows drafts (#499). The
+                language in force is named in its own words beside it. */}
+            {languageRowShown() ? (
+              <PressableScale
+                onPress={openLanguage}
+                accessibilityRole="button"
+                accessibilityLabel={t('language')}
+                testID="sidebar-language"
+                style={(state) => [
+                  styles.languageRow,
+                  oneScroll && styles.languageRowLarge,
+                  { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
+                ]}
+              >
+                <Feather name="globe" size={14} color={colors.mutedForeground} />
+                <Text style={[styles.footerLinkText, { color: colors.foreground }]}>
+                  {t('language')}
+                </Text>
+                {/* The endonym in its own direction and, for a screen reader, its own voice, as the sheet's rows. */}
+                <Text
+                  accessibilityLanguage={language}
+                  style={[
+                    styles.footerLinkText,
+                    { color: colors.mutedForeground, writingDirection: directionOf(language) },
+                  ]}
+                >
+                  {selectableLanguages().find((l) => l.code === language)?.endonym ?? ''}
+                </Text>
+              </PressableScale>
+            ) : null}
 
             {/* The rail's colophon, sharing its line with the toggle: the
                 foot of a page carries the imprint and the small print,
@@ -1062,23 +1209,30 @@ export function Sidebar({
                 not move, and this simply starts where it ends. */}
             <View style={[styles.colophon, { borderTopColor: colors.border }]}>
               <View style={styles.colophonRow}>
-                <View style={styles.colophonLinks}>
+                <View
+                  onLayout={colophon.onRow}
+                  style={colophon.stacked ? styles.colophonLinksStacked : styles.colophonLinks}
+                  testID={colophon.stacked ? 'colophon-links-stacked' : 'colophon-links'}
+                >
                   {footerLink(
-                    'About',
+                    t('about'),
                     () => router.push('/about'),
                     'about-button',
+                    colophon.onLink(0),
                   )}
-                  {separator}
+                  {separator(colophon.onSeparator)}
                   {footerLink(
-                    'Terms',
+                    t('terms'),
                     () => router.push('/terms'),
                     'terms-button',
+                    colophon.onLink(1),
                   )}
-                  {separator}
+                  {separator()}
                   {footerLink(
-                    'Privacy',
+                    t('privacy'),
                     () => router.push('/privacy'),
                     'privacy-button',
+                    colophon.onLink(2),
                   )}
                 </View>
                 {/* The imprint is the quietest thing the rail says: half the
@@ -1092,11 +1246,11 @@ export function Sidebar({
                     { color: withAlpha(colors.mutedForeground, 0.5) },
                   ]}
                 >
-                  © {year} AH · Ansari
+                  {t('sidebar:colophon', { year })}
                 </Text>
               </View>
             </View>
-          </Animated.View>
+          </WideColumn>
         )}
 
         {/* Last, so it paints over the column it shares a corner with,
@@ -1110,6 +1264,9 @@ export function Sidebar({
   );
 }
 
+/** The gap between the colophon's links and separators. */
+const COLOPHON_GAP = 5;
+
 const styles = StyleSheet.create({
   // Absolute rather than a flex sibling: the ask measures its own stage
   // to glide the composer into the thread's position, and a rail in the
@@ -1118,10 +1275,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
+    start: 0,
     width: SIDEBAR_WIDTH,
     zIndex: 30,
-    borderRightWidth: StyleSheet.hairlineWidth,
+    borderEndWidth: StyleSheet.hairlineWidth,
   },
   // The clip, and everything the rail lays out, one box in from the
   // glass. Wide content keeps its full-width measure at every width the
@@ -1156,7 +1313,7 @@ const styles = StyleSheet.create({
   railToggle: {
     position: 'absolute',
     top: TOGGLE_TOP,
-    right: RAIL_PAD,
+    end: RAIL_PAD,
   },
   expandField: {
     cursor: 'pointer',
@@ -1177,14 +1334,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: ICON_COLUMN,
+    // A least height, not a fixed one: the label grows with the text (#589).
+    // The padding stays small: a line of Arabic or Urdu is up to 31 points
+    // tall at the default size, and must still fit the least height.
+    minHeight: ICON_COLUMN,
+    paddingVertical: 3,
     // Puts the plus on the icon column's centre line, where the search
     // button below it also sits. There is no border to measure the
     // padding box in from any more, so the inset is the plain half of
     // what the glyph leaves over; the hairline correction that used to
     // sit here would now push the plus off centre by the width it was
     // put there to take back.
-    paddingLeft: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
+    paddingStart: (ICON_COLUMN - NEW_QUESTION_GLYPH) / 2,
     ...rounded(RADIUS.sm),
     overflow: 'hidden',
     cursor: 'pointer',
@@ -1210,23 +1371,41 @@ const styles = StyleSheet.create({
     // label that shrinks would re-wrap on its way out.
     flexShrink: 0,
   },
+  newQuestionLarge: {
+    paddingVertical: 8,
+  },
+  // The drawer never narrows, and a large label is wider than its row.
+  newQuestionTextWraps: {
+    flexShrink: 1,
+    marginEnd: 8,
+  },
   // One slot, one height, both states drawn inside it — so the column
   // below does not step up or down as the two cross-fade.
   searchSlot: {
     alignSelf: 'stretch',
-    height: ICON_COLUMN,
+    minHeight: ICON_COLUMN,
     marginTop: 10,
   },
   searchNarrow: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: 0,
   },
+  // In the flow, so a field grown with the text takes its slot with it.
+  // Android draws the field taller than the slot at the default size (40, and
+  // 49 in Arabic), and it has always reached into the heading's gap. It still
+  // may, so nothing moves there; the slot grows once the gap is used up.
   searchWide: {
-    position: 'absolute',
-    left: 0,
-    top: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginTop: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginBottom:
+      Platform.OS === 'android'
+        ? HEADING_GAP_LEAST - HEADING_GAP
+        : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
+  },
+  // Rows scroll right up to the slot then, so nothing may reach past it.
+  searchClear: {
+    marginBottom: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
   },
   // The field carries its own top margin for the rail's old stacking;
   // the slot places it now.
@@ -1238,7 +1417,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionLabel: {
-    marginTop: 18,
+    marginTop: HEADING_GAP,
     marginBottom: 6,
     paddingHorizontal: 6,
     fontSize: 12,
@@ -1247,6 +1426,14 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  // Inside the one scroll: its own full height. `flex: 0` is not that on
+  // every platform, so the parts are spelled out.
+  listWhole: {
+    flex: undefined,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
   },
   listContent: {
     paddingBottom: 8,
@@ -1270,11 +1457,12 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 34,
     justifyContent: 'center',
+    paddingVertical: 6,
     // Even padding: no gutter is held back for the hover control, so a
     // title measures and truncates against the whole row and keeps that
     // measure whether or not the button is showing.
-    paddingLeft: 8,
-    paddingRight: 8,
+    paddingStart: 8,
+    paddingEnd: 8,
     ...rounded(RADIUS.sm),
     cursor: 'pointer',
   },
@@ -1284,13 +1472,20 @@ const styles = StyleSheet.create({
   rowTitle: {
     alignSelf: 'stretch',
   },
+  // A title in the other script than the interface's ends where the
+  // button sits, so it stops short of it instead of fading under it: the
+  // button (24 wide, 4 in from the row's edge) and a 4px gap, less the
+  // row's own 8px end padding.
+  rowTitleClear: {
+    paddingEnd: 24,
+  },
   rowText: {
     fontSize: 13,
     lineHeight: 18,
   },
   rowAction: {
     position: 'absolute',
-    right: 4,
+    end: 4,
     width: 24,
     height: 24,
     alignItems: 'center',
@@ -1322,10 +1517,31 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     paddingHorizontal: 6,
   },
+  // At the large text sizes the language's own name goes under the word (#589).
+  languageRowLarge: {
+    flexWrap: 'wrap',
+  },
+  languageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    // The callout's and the colophon's inset, so the three share one edge.
+    paddingHorizontal: 6,
+    marginBottom: 4,
+    cursor: 'pointer',
+  },
   colophonLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    columnGap: COLOPHON_GAP,
+  },
+  // Longer than the rail is wide in every language but English (#499,
+  // #591): one link per line, each at its own width.
+  colophonLinksStacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   footerLink: {
     paddingVertical: 3,
@@ -1387,29 +1603,42 @@ const styles = StyleSheet.create({
 const FADE_CLEAR = 20;
 const FADE_LENGTH = 38;
 
-const TITLE_MASK = `linear-gradient(to right, #000 calc(100% - ${
-  FADE_CLEAR + FADE_LENGTH
-}px), transparent calc(100% - ${FADE_CLEAR}px))`;
+/**
+ * The mask runs from the start edge to the end edge, where the actions
+ * button lands (#499): toward the right in LTR, toward the left in RTL,
+ * and anchored at the start, so the part sized past the row (at rest)
+ * hangs off the end. CSS gradients and mask positions are physical, so
+ * both are chosen by the interface direction.
+ */
+const titleMask = (toward: 'right' | 'left') =>
+  `linear-gradient(to ${toward}, #000 calc(100% - ${
+    FADE_CLEAR + FADE_LENGTH
+  }px), transparent calc(100% - ${FADE_CLEAR}px))`;
 
 const titleFadeArmed =
   Platform.OS === 'web'
     ? ({ maskSize: '100% 100%' } as unknown as ViewStyle)
     : null;
 
-const titleFade =
+const fadeFor = (dir: Direction) =>
   Platform.OS === 'web'
     ? ({
-        maskImage: TITLE_MASK,
+        // physical-direction: a CSS mask is physical; the side is chosen by direction.
+        maskImage: titleMask(dir === 'rtl' ? 'left' : 'right'),
+        maskPosition: dir === 'rtl' ? '100% 0' : '0 0',
         maskRepeat: 'no-repeat',
         // A gradient swapped for another gradient jumps; a length
         // interpolates. So the mask never changes — it is simply sized
         // wider than the row at rest, which parks its fade off the
-        // right edge, and slides back in as the button arrives.
+        // end edge, and slides back in as the button arrives.
         transitionProperty: '-webkit-mask-size, mask-size',
         transitionDuration: '160ms',
         transitionTimingFunction: 'ease-out',
       } as unknown as ViewStyle)
     : null;
+
+/** The fade for each direction, built once. */
+export const TITLE_FADE = { ltr: fadeFor('ltr'), rtl: fadeFor('rtl') } as const;
 
 const titleFadeAtRest =
   Platform.OS === 'web'

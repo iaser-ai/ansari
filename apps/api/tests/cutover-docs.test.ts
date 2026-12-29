@@ -5,8 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
 import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
+import { MISMATCH_WARNING_INTERVAL_MS } from '@/lib/auth-service/keyed-route';
 import { clientSystemAccount } from '@/lib/auth/system-accounts';
-import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE } from '@/lib/config';
+import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, PRODUCTION_REQUIRED_VARS } from '@/lib/config';
 
 // The Better Auth cutover runbooks (spec 300, plan phase 12) are executed
 // mid-window by an operator who cannot stop to hunt for a file. Every repo
@@ -184,7 +185,7 @@ describe('the window runbook', () => {
 
   it('production web goes offline by legacy web\'s own flag, staging by the detach; the open-tab residual is stated (owner, 2026-11-21; #416)', () => {
     const step3 = steps[stepOf(/Maintenance mode on, web off/) - 1] as string;
-    // backend's flag still does nothing for web: legacy web never asks app-check.
+    // backend's flag still does nothing for legacy web (production): it never asks app-check. apps/frontend (staging web) follows it (#419).
     expect(step3).toContain('apps/api/src/app/api/v2/app-check/route.ts');
     expect(read('apps/api/src/app/api/v2/app-check/route.ts')).toMatch(/maintenanceMode/);
     // Production: the legacy web service's own MAINTENANCE_MODE, service-scoped; staging keeps the detach.
@@ -222,14 +223,13 @@ describe('the window runbook', () => {
     for (const rel of [RUNBOOK, GUIDE, ROLLBACK, 'RELEASE.md']) {
       expect(read(rel), rel).toMatch(/EXPO_PUBLIC_MAINTENANCE_MODE`\s+(?:set\s+)?on the\s+service has \*\*no effect\*\*|EXPO_PUBLIC_MAINTENANCE_MODE`\s+(?:set\s+)?on the\s+service has no effect/);
     }
-    expect(read('legacy/frontend-web/Dockerfile')).not.toMatch(/ARG EXPO_PUBLIC_MAINTENANCE_MODE/);
     expect((steps[0] as string)).toContain('**No `EXPO_PUBLIC_MAINTENANCE_MODE` variable is\n    left on the service**');
     expect(step3).toMatch(/\*\*production:\*\* `MAINTENANCE_MODE=false` on the\s+legacy web service too/);
-    // The switch the runbook relies on exists in the tree.
-    expect(read('legacy/frontend-web/Dockerfile')).toMatch(/ENV EXPO_PUBLIC_MAINTENANCE_MODE=\$MAINTENANCE_MODE/);
-    expect(read('legacy/frontend-web/src/app/_layout.tsx')).toMatch(/if \(maintenanceMode\) \{\s*return fontsLoaded \? <MaintenanceScreen \/>/);
+    // No test reads legacy/frontend-web to see that the switch is still there (owner, 2026-12-02;
+    // #462: no check reads the contents of a file under legacy/). Step 1 tells the operator to look.
     // Step 1: the switch is ready, service-scoped, and the api origin is confirmed.
     const step1 = steps[0] as string;
+    expect(step1).toMatch(/No test checks that the\s+legacy web sources still honour the flag/);
     expect(step1).toContain('**Production: legacy web\'s maintenance switch is ready**');
     expect(step1).toContain('legacy/frontend-web/src/components/MaintenanceScreen.tsx && echo web-has-switch');
     expect(step1).toMatch(/\*\*Its `EXPO_PUBLIC_API_V2_URL` is an absolute api origin\*\*/);
@@ -240,11 +240,18 @@ describe('the window runbook', () => {
     const block = step3.match(/```bash\n(web_flag\(\) \{[\s\S]*?)```/)?.[1];
     expect(block, 'the web_flag functions are in step 3').toBeDefined();
     // A stub curl stands in for the web domain: "/" serves an index naming one bundle, which holds BUNDLE.
-    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') =>
-      spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
+    const run = (bundle: string, fn: 'web_flag_on' | 'web_flag_off') => {
+      const result = spawnSync('bash', ['-c', `curl() { case "$2" in */) echo '<script src="/_expo/static/js/web/entry-0a1b.js">' ;; *) printf '%s' "$BUNDLE" ;; esac; }\n${block}\n${fn} https://web.example`], {
         env: { PATH: process.env.PATH ?? '', BUNDLE: bundle },
         encoding: 'utf8',
+        timeout: 20_000,
       });
+      // A timeout gives status null and empty stdout, which matches the expected
+      // [false, ''] of most forms, so a hung shell must fail here instead (#449).
+      expect(result.error, `${fn} on ${bundle} did not finish`).toBeUndefined();
+      expect(result.signal, `${fn} on ${bundle} was killed`).toBeNull();
+      return result;
+    };
     const forms: Array<[string, 'on' | 'off' | 'neither']> = [
       ['a,MAINTENANCE_MODE:()=>E("true")}', 'on'],
       ['a,MAINTENANCE_MODE:()=>E("True")}', 'on'],
@@ -308,7 +315,9 @@ describe('the window runbook', () => {
     for (const rel of [RUNBOOK, ROLLBACK, GUIDE]) {
       expect(read(rel), rel).not.toMatch(/returns? only `backend` and(?:\s+the)?\s+web(?:\s+service)?|return `backend` and the web service to the deployments/);
     }
-  });
+    // 22 forms, each a bash spawn: a cold MSYS bash on Windows is slow, and the
+    // suite-wide 30 s is a coin flip under a full parallel run (#449).
+  }, 120_000);
 
   it('step 13 turns legacy web\'s flag off in production, with a failed-rebuild case; 12a is skipped in production (owner, 2026-11-21)', () => {
     const step13 = steps[stepOf(/^\d+\. Web back$/) - 1] as string;
@@ -907,7 +916,6 @@ describe('the deployment guide names every variable the new code requires', () =
   const backend = section.slice(section.indexOf('**`backend`'), section.indexOf('**`auth`'));
   const auth = section.slice(section.indexOf('**`auth`'), section.indexOf('**The web service'));
 
-  const apiVars = [...(read('apps/api/lib/config.ts').match(/AUTH_SERVICE_VARS = \[([\s\S]*?)\]/)?.[1] ?? '').matchAll(/'([A-Z_]+)'/g)].map((m) => m[1] as string);
   // Every field of apps/auth's env schema that is not `.optional()`.
   const authSchema = read('packages/auth/src/env.ts');
   const fields = [...authSchema.matchAll(/^\s+([A-Z_]+): z/gm)];
@@ -916,16 +924,20 @@ describe('the deployment guide names every variable the new code requires', () =
     .map((m) => m[1] as string);
 
   it('reads the lists from the code', () => {
-    expect(apiVars).toEqual(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN']);
+    expect(PRODUCTION_REQUIRED_VARS).toEqual(expect.arrayContaining(['AUTH_URL', 'FRONTEND_URL']));
     expect(authVars).toContain('BETTER_AUTH_SECRET');
     expect(authVars).not.toContain('SENTRY_DSN');
     expect(authVars).not.toContain('MARKETMAKER_URL');
   });
 
-  it.each(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN'])('backend gets %s, in the guide and in runbook step 1', (name) => {
-    expect(apiVars).toContain(name);
+  it.each(PRODUCTION_REQUIRED_VARS)('backend gets %s, in the guide and in runbook step 1', (name) => {
     expect(backend).toContain(`| \`${name}\` |`);
     expect(runbook.slice(runbook.indexOf('## 1. '), runbook.indexOf('## 2. '))).toContain(`\`${name}`);
+  });
+
+  it('neither document says the contract PR removes FRONTEND_URL (#319)', () => {
+    expect(backend).toContain('`FRONTEND_URL` stays for good');
+    expect(runbook).toContain('`FRONTEND_URL` for good');
   });
 
   it('auth gets every required variable of its env schema', () => {
@@ -1122,7 +1134,7 @@ describe('the service-keys runbook: the api key (#441)', () => {
   });
 
   it("states the route's answers and the per-IP cap as the code has them", () => {
-    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts');
+    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts') + read('apps/api/lib/auth-service/keyed-route.ts');
     // The cap's default, from the config schema itself.
     const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
     expect(cap).toBe(600);
@@ -1155,11 +1167,22 @@ describe('the service-keys runbook: the api key (#441)', () => {
     for (const logged of ['[api-key] chat-completions key verdict', 'api_key_verdict', 'chat-completions client mismatch']) {
       expect(section, logged).toContain(logged);
     }
-    // The log lines and the warning are built from the route's name in the gate.
+    // The log lines and the warning are built from the route's name.
     expect(route).toContain("const ROUTE = 'chat-completions';");
     expect(route).toContain('`[api-key] ${route} key verdict`');
     expect(route).toContain("Sentry.setTag('api_key_verdict', check.verdict)");
     expect(route).toContain('`${route} client mismatch`');
+  });
+
+  it('states the mismatch warning of both keyed routes as once per key, per instance', () => {
+    const minutes = MISMATCH_WARNING_INTERVAL_MS / 60_000;
+    for (const route of ['chat-completions', 'mcp-complete']) {
+      expect(doc, route).toMatch(
+        new RegExp(
+          `\`${route} client mismatch\`, at most once per key every ${minutes} minutes on each apps/api\\s+instance:\\s+the record is in process memory, so a restart clears it`
+        )
+      );
+    }
   });
 
   it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {
@@ -1296,6 +1319,10 @@ describe('review round 1 of PR #422: the rollback after the 2026-11-21 window', 
       expect(rollback, part).toContain(part);
     }
     expect(rollback).toContain('legacy/whatsapp/src/ansari_whatsapp/services/auth_client_real.py');
+    // The Python service was deleted at the 2026-12-19 cutover; the runbook says so and names the
+    // TypeScript files that now carry the same exchange-then-401 behaviour.
+    expect(rollback).toContain('**Since 2026-12-19 the paths above are historical:**');
+    expect(rollback).toContain('apps/whatsapp/src/services/authClient.ts');
     expect(rollback).toContain('27531c8f:apps/api/src/app/api/v2/mcp-complete/route.ts');
     // (The claims were read from 27531c8f by hand; the api CI job's checkout is shallow, so no git lookup here.)
     expect(runbook).toMatch(/\*\*Since 2026-11-21, after the window: the drop deletes the production service keys\.\*\*/);

@@ -128,7 +128,7 @@ describe('development origins are never trusted in production', () => {
 });
 
 // #266: better-auth skips the origin check under NODE_ENV=test unless
-// `advanced.disableOriginCheck` is set (dist/context/create-context.mjs:211),
+// `advanced.disableOriginCheck` is set (1.7.29 dist/context/create-context.mjs:212),
 // so an origin test passed whatever the config said. createAuth() now sets it to
 // false explicitly, and these requests are rejected for real.
 describe('a cookie-bearing request from an untrusted origin is rejected (#266)', () => {

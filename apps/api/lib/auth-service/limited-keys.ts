@@ -1,26 +1,4 @@
 import { createHash } from 'node:crypto';
-import type { NextRequest } from 'next/server';
-import { isServiceKeyShape } from '@/lib/auth-service/client';
-
-/**
- * What the keyed routes (`/v2/mcp-complete`, `/v1/chat/completions`) share
- * before they ask apps/auth about a key: reading the bearer, and the memory of
- * a rate-limit answer (#441).
- */
-
-/**
- * The bearer token, or null when the header is absent or malformed
- * (case-insensitive scheme, one token, no whitespace) or the token is outside
- * the envelope apps/auth's verify route reads (printable ASCII, 1–256
- * characters). Such a token can never be a key; sent on, apps/auth would answer
- * 400 and the request would get a 503 instead of the 401 it deserves.
- */
-export function bearerOf(request: NextRequest): string | null {
-  const header = request.headers.get('authorization');
-  if (header === null) return null;
-  const token = /^Bearer ([^\s]+)$/i.exec(header)?.[1];
-  return token !== undefined && isServiceKeyShape(token) ? token : null;
-}
 
 /**
  * The memory of a rate-limit answer (spec 441 §2). At apps/auth a verify

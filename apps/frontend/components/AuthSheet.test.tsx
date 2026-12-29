@@ -19,6 +19,7 @@ vi.mock('react-native-reanimated', async () => {
     default: { View, Text },
     FadeIn: chain(),
     ReduceMotion: { System: 'system' },
+    useReducedMotion: () => false,
     Easing: { bezier: () => () => 0 },
     cubicBezier: () => 'ease-out',
     useAnimatedStyle: (fn: () => object) => fn(),
@@ -69,9 +70,23 @@ vi.mock('@/components/Sheet', () => ({
 
 const login = vi.fn(async () => {});
 const register = vi.fn(async () => {});
-const loginAsGuest = vi.fn(async () => {});
+const submitProviderToken = vi.fn(async () => {});
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ login, register, loginAsGuest }),
+  useAuth: () => ({ login, register, submitProviderToken }),
+}));
+// The provider modules are covered by their own suites; here only which
+// buttons the card offers on a plain-http page (AuthSheet.providers.test.tsx
+// covers the https page and every attempt).
+const prepareAppleSignIn = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/auth/providers/apple', () => ({
+  prepareAppleSignIn,
+  startAppleSignIn: vi.fn(),
+}));
+vi.mock('@/lib/auth/providers/google', () => ({
+  googleSignIn: {
+    kind: 'rendered',
+    Button: () => <div data-testid="gis-button" />,
+  },
 }));
 
 import { AuthSheet } from '@/components/AuthSheet';
@@ -87,6 +102,7 @@ afterEach(() => {
   act(() => closeAuthSheet());
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 function raise(face: 'login' | 'register') {
@@ -137,31 +153,26 @@ describe('AuthSheet (issue #245)', () => {
     );
   });
 
-  it('leads with Apple, then Google, both above the email form', () => {
-    raise('register');
-    const apple = screen.getByTestId('auth-apple');
-    const google = screen.getByTestId('auth-google');
-    const firstField = screen.getByTestId('first-name-input');
-    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(apple.compareDocumentPosition(google) & follows).toBeTruthy();
-    expect(google.compareDocumentPosition(firstField) & follows).toBeTruthy();
-    expect(screen.getByText('or continue with email')).toBeTruthy();
+  it('with no provider configured: no provider button and no divider', () => {
+    raise('login');
+    expect(screen.queryByTestId('auth-apple')).toBeNull();
+    expect(screen.queryByTestId('auth-google')).toBeNull();
+    expect(screen.queryByTestId('gis-button')).toBeNull();
+    expect(screen.queryByTestId('auth-divider')).toBeNull();
+    expect(screen.queryByText('or continue with email')).toBeNull();
+    expect(screen.getByTestId('email-input')).toBeTruthy();
   });
 
-  it.each(['Apple', 'Google'])(
-    'says %s is not available yet, and signs nobody in',
-    (provider) => {
-      raise('login');
-      fireEvent.click(screen.getByTestId(`auth-${provider.toLowerCase()}`));
-      expect(
-        screen.getByTestId('auth-provider-unavailable').textContent,
-      ).toContain(`Sign in with ${provider} isn't available yet`);
-      expect(login).not.toHaveBeenCalled();
-      expect(register).not.toHaveBeenCalled();
-      expect(loginAsGuest).not.toHaveBeenCalled();
-      expect(mode).toBe('login');
-    },
-  );
+  it('on a plain-http page Apple is not offered, even when configured; Google is', () => {
+    expect(window.location.protocol).toBe('http:');
+    vi.stubEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'chat.ansari.web');
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', 'web.apps.googleusercontent.com');
+    raise('login');
+    expect(screen.queryByTestId('auth-apple')).toBeNull();
+    expect(prepareAppleSignIn).not.toHaveBeenCalled();
+    expect(screen.getByTestId('gis-button')).toBeTruthy();
+    expect(screen.getByText('or continue with email')).toBeTruthy();
+  });
 
   it('asks for both fields before trying', () => {
     raise('login');
@@ -206,11 +217,35 @@ describe('AuthSheet (issue #245)', () => {
     expect(mode).toBe('login');
   });
 
-  it('continues as a guest and puts the sheet away', async () => {
+  it('a late success from a closed card leaves the one opened since (#535)', async () => {
+    let land!: () => void;
+    login.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)));
     raise('login');
-    fireEvent.click(screen.getByTestId('auth-guest'));
-    await waitFor(() => expect(mode).toBeNull());
-    expect(loginAsGuest).toHaveBeenCalledTimes(1);
+    type('email-input', 'a@example.com');
+    type('password-input', 'password1');
+    fireEvent.click(screen.getByTestId('auth-submit'));
+    act(() => closeAuthSheet());
+    act(() => openAuthSheet('register'));
+    await act(async () => land());
+    expect(mode).toBe('register');
+  });
+
+  it('a log-in that resolves closes its card and shows no error, whoever is signed in then (#535)', async () => {
+    // A beaten one resolves too, and nobody is signed in here. The race with a
+    // log-out is held by the LOG_OUT rows of `lib/auth/last-started.test.tsx`.
+    login.mockResolvedValueOnce(undefined);
+    raise('login');
+    type('email-input', 'a@example.com');
+    type('password-input', 'password1');
+    await act(async () => void fireEvent.click(screen.getByTestId('auth-submit')));
+    expect(mode).toBeNull();
+    expect(screen.queryByTestId('auth-error')).toBeNull();
+  });
+
+  it('offers no guest: the app is open without an account (#484)', () => {
+    raise('login');
+    expect(screen.queryByTestId('auth-guest')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/guest/i);
   });
 
   it('closes from its own close control', () => {

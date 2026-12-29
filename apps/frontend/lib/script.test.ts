@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerDirection,
+  firstStrongDirection,
   isArabicPassageLine,
   splitTrailingReference,
   isMostlyArabic,
@@ -115,5 +116,29 @@ describe('splitTrailingReference', () => {
       line: `${AYAH} ()`,
       reference: null,
     });
+  });
+});
+
+describe('firstStrongDirection (#499, stage 2 re-run finding b)', () => {
+  it.each([
+    ['القرآن Al-Fatihah 1:1', 'rtl'],
+    ['Al-Fatihah 1:1 القرآن', 'ltr'],
+    ['2:255 البقرة', 'rtl'],
+    ['«الفاتحة» is the opening', 'rtl'],
+    ['١٢ Bukhari', 'ltr'],
+    ['', 'ltr'],
+    ['1:1 — ؟', 'ltr'],
+    ['\u200FHello', 'rtl'],
+    ['\u200Eالسلام', 'ltr'],
+    ['\u2068Hello\u2069 عليكم', 'rtl'],
+    ['שלום world', 'rtl'],
+    ['نماز Prayer', 'rtl'],
+  ])('%j → %s', (text, direction) => {
+    expect(firstStrongDirection(text)).toBe(direction);
+  });
+
+  it('differs from the majority rule on exactly the mixed case the Mac saw', () => {
+    expect(answerDirection('القرآن Al-Fatihah 1:1')).toBe('ltr');
+    expect(firstStrongDirection('القرآن Al-Fatihah 1:1')).toBe('rtl');
   });
 });

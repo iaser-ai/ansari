@@ -1,0 +1,12 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Comprehensive and well-tested specification, but several contradictory requirements would lead to incorrect RTL behavior or undefined native failure handling.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- **The drawer side is specified incorrectly.** `SidebarDrawer.tsx` currently enters from the physical left, while `EdgeSwipe.tsx` starts at the left edge. To preserve English and mirror Arabic, both must use the logical **start** side. Requiring the drawer to enter from the **end** would move it to the right in English, contradicting “no visible change,” and separate it from its opening edge gesture.
+- **Native direction changes conflict with the storage-failure requirement.** The spec says a failed storage write still applies the choice for the session, but an RTL/LTR change requires a reload. A failed write cannot survive that reload; forcing RTL anyway risks restarting with the old language and new direction. Define an explicit outcome, such as refusing the direction-changing reload when persistence fails while allowing same-direction changes in memory.
+- **Correct the preferences endpoint throughout Desired State.** The verified route and existing frontend convention are `/api/v2/preferences`, not `/v2/preferences`.
+- **Clarify the web-font success criterion.** A single static web deployment that supports live language switching must contain the language font assets, although it can avoid declaring, fetching, or registering them until needed. Replace “absent from the web bundle while English is active” with a measurable requirement such as “no language-specific font network request or registration occurs while English is active.” Likewise, loading native faces conditionally reduces runtime cost, not binary size.
+- **Clarify invalid account preferences.** The synchronization rules cover an offered server language and no server language, but not a present yet unoffered/unknown value. State explicitly that it is ignored and whether the valid device choice should overwrite it.
+- **Potential scope cut:** account preference synchronization is independent of catalogue conversion and RTL support. Deferring it would substantially reduce startup and race-handling complexity, at the cost of cross-device language convergence.

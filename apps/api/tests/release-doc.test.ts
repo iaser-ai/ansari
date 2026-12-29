@@ -113,6 +113,7 @@ describe('RELEASE.md consistency', () => {
       'apps/api/drizzle/0000_baseline.sql',
       'apps/api/sentry.server.config.ts',
       'docs/self-hosting.md',
+      'docs/social-sign-in-runbook.md',
     ];
     for (const rel of referenced) {
       expect(doc, `expected RELEASE.md to reference ${rel}`).toContain(rel);
@@ -133,9 +134,9 @@ describe('RELEASE.md consistency', () => {
       backend: 'apps/api/railway.toml',
       frontend: 'apps/frontend/railway.toml',
       auth: 'apps/auth/railway.toml',
-      whatsapp: 'legacy/whatsapp/railway.toml',
-      // The TypeScript port (#358). It has its own name until cutover, because both services exist side by side until then.
-      'whatsapp-ts': 'apps/whatsapp/railway.toml',
+      // The TypeScript service (#358). It took the `whatsapp` dashboard service at the
+      // production cutover on 2026-12-19; the Python service and its toml are gone.
+      whatsapp: 'apps/whatsapp/railway.toml',
       mcp: 'apps/mcp/railway.toml',
     };
 
@@ -180,10 +181,13 @@ describe('RELEASE.md consistency', () => {
       expect(doc).toContain('| `MCP_ALLOWED_HOSTS` | `mcp-staging.askansari.ai`');
       expect(doc).toContain('| `ANSARI_API_BASE_URL` | `https://api-staging.askansari.ai`');
       expect(doc).toContain('| `ANSARI_CLIENT` | `ansari-mcp-staging` |');
-      // The release maps the platform's commit in the dashboard, never in code (#377).
-      expect(doc).toContain('| `ANSARI_RELEASE` | `${{RAILWAY_GIT_COMMIT_SHA}}`');
-      expect(doc).not.toContain('`ANSARI_RELEASE` is **not** set');
+      // The Dockerfile maps the platform's commit: a dashboard reference to it is empty (#548).
+      expect(doc).toContain('| `ANSARI_RELEASE` | **Not set; remove it if present.**');
       expect(doc).not.toContain('falls back to `RAILWAY_GIT_COMMIT_SHA`');
+      // What the mapping depends on, as an owner step.
+      const label = doc.split('\n## The release label release (#548)')[1]?.split('\n## ')[0];
+      expect(label).toContain('**no custom start command**');
+      expect(label).toContain('**Deploy from GitHub**');
       expect(doc).toContain('`https://<domain>/mcp`');
       expect(doc.replace(/\n> /g, ' ')).toContain('set `PORT=3000` as a service variable so Railway does not assign its own');
     });

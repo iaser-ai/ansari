@@ -17,7 +17,7 @@ import type { AnsariClient } from '../../src/services/ansariClient';
 import { AnsariClientMock } from '../../src/services/ansariClient';
 import { AuthClientMock, type AuthClient } from '../../src/services/authClient';
 import { MetaApiServiceMock, type MetaApiService } from '../../src/services/metaApiService';
-import { FIXED_NOW_UNIX } from '../fixtures/pythonOracle';
+import { FIXED_NOW_UNIX } from '../fixtures/expectedOutputs';
 import { capturingLogger } from './network';
 
 /**
@@ -98,6 +98,8 @@ export function sign(body: string | Buffer, secret = APP_SECRET): string {
 
 export interface TestApp {
   url: string;
+  /** The listening server, for a test that must watch a request on the server side. */
+  server: Server;
   env: Env;
   background: BackgroundTasks;
   log: ReturnType<typeof capturingLogger>;
@@ -142,7 +144,7 @@ export async function startApp(
   const background = new BackgroundTasks({ logger: log.logger, reportError });
   const manager = new ConversationManager({
     config: env,
-    ansariClient: options.ansariClient ?? new AnsariClientMock({ logger: log.logger, now: () => NOW }),
+    ansariClient: options.ansariClient ?? new AnsariClientMock({ logger: log.logger }),
     authClient: options.authClient ?? new AuthClientMock(),
     metaApi: options.metaApi ?? metaMock,
     logger: log.logger,
@@ -156,6 +158,7 @@ export async function startApp(
 
   return {
     url,
+    server,
     env,
     background,
     log,

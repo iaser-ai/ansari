@@ -21,6 +21,8 @@ export default defineConfig({
     // Default env is node; component tests opt into jsdom via a
     // `// @vitest-environment jsdom` header comment.
     environment: 'node',
+    // A digest that a simulated clock need not wait for (#535).
+    setupFiles: ['tests/setup/digest.ts'],
     include: [
       'lib/**/*.test.{ts,tsx}',
       'components/**/*.test.{ts,tsx}',
@@ -28,6 +30,10 @@ export default defineConfig({
       'constants/**/*.test.{ts,tsx}',
       // Build scripts (plain Node ESM, e.g. the Dockerfile.web env guard).
       'scripts/**/*.test.mjs',
+      // Whole-app scans and bundle checks (#466).
+      'tests/**/*.test.{ts,tsx}',
+      // The app config (#466): app.config.ts over app.json.
+      'app.config.test.ts',
     ],
   },
 });

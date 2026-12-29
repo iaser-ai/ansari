@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "Tutup detail kesalahan",
+  "errorDetails": "Detail Kesalahan",
+  "goHome": "Ke layar beranda!",
+  "linkNotOpened": "Tautan tidak dapat dibuka",
+  "noMailApp": "Belum ada aplikasi email yang disiapkan",
+  "notFound": "Layar ini tidak ada.",
+  "notFoundTitle": "Ups!",
+  "reloadToContinue": "Silakan muat ulang aplikasi untuk melanjutkan.",
+  "somethingWentWrong": "Terjadi kesalahan",
+  "storageUnavailable": "Penyimpanan lokal tidak tersedia; sesi tidak dapat disimpan.",
+  "tryAgain": "Coba Lagi",
+  "viewErrorDetails": "Lihat detail kesalahan"
+}

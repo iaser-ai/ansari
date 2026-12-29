@@ -301,7 +301,7 @@ makes the drop fail fast instead of queueing behind the live service's queries.
 
 **Restart after the re-apply: not needed, from the code.** The running process keeps its
 connection pool. Our code makes no named prepared statements (no `.prepare(` under
-`packages/auth/src` or `apps/auth/src`). better-auth (1.7.7) reads the signing key from
+`packages/auth/src` or `apps/auth/src`). better-auth (1.7.7, and still at 1.7.29) reads the signing key from
 `auth.jwks` on every sign (`plugins/jwt/sign.mjs`, through its adapter), and its JWKS endpoint
 creates a new key pair when the table is empty (`plugins/jwt/index.mjs`). The drop empties
 `auth.jwks` and every session. [`release-record.md`](release-record.md)'s JWKS 500 before the
@@ -348,7 +348,11 @@ all is a failure); the users-and-accounts count prints `0`; the JWKS probe print
   a list that by then has new entries.
 - **Production: legacy web's maintenance switch is ready** (owner, 2026-11-21; #416, PR #418). The
   legacy web service takes itself offline at step 3 with its own build-time `MAINTENANCE_MODE`
-  (`legacy/frontend-web/Dockerfile:18,30`, read by `src/utils/getEnv.ts`), so:
+  (`legacy/frontend-web/Dockerfile:18,30`, read by `src/utils/getEnv.ts`). No test checks that the
+  legacy web sources still honour the flag (#462: no check reads the contents of a file under
+  `legacy/`), so before relying on it, read those two Dockerfile lines and
+  `legacy/frontend-web/src/app/_layout.tsx` at the web commit recorded above and confirm the flag
+  still reaches the build and still returns the maintenance screen. Then:
   - **Its live deployment carries the switch:** for the web commit recorded above,
     `git cat-file -e <web commit>:legacy/frontend-web/src/components/MaintenanceScreen.tsx && echo web-has-switch`
     prints `web-has-switch`. The switch reaches the service when #418's merge to `main` deploys
@@ -531,10 +535,11 @@ all is a failure); the users-and-accounts count prints `0`; the JWKS probe print
   what serves production WhatsApp today. `origin/main` has no `legacy/whatsapp` and no WhatsApp
   reference under `apps/api/src` or `apps/api/lib` (`git grep -i whatsapp origin/main -- apps/api/src apps/api/lib`
   prints nothing; the same pattern on `origin/main` matches the `ansari-3-announce.md` files under
-  `legacy/`, so it can match).
+  `legacy/`, so it can match). **Since 2026-12-19 this is settled:** production WhatsApp is
+  `apps/whatsapp` (the TypeScript service, #358), and `legacy/whatsapp` is deleted.
 - **`backend` keeps its legacy variables** `JWT_SECRET`, `ACCESS_TOKEN_EXPIRY_HOURS`,
-  `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`, `RESEND_API_KEY` and `FRONTEND_URL` until the
-  contract PR: the legacy code serves until step 10, and the rollback redeploys it. It does not
+  `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS` and `RESEND_API_KEY` until the
+  contract PR, and `FRONTEND_URL` for good (since #319 the new code requires it too, for share links): the legacy code serves until step 10, and the rollback redeploys it. It does not
   boot without `JWT_SECRET`, and its admin access and reset emails need the others.
 - `CORS_ORIGIN` on `auth` lists the **real web origins** (`packages/auth/src/env.ts` requires
   it). No CI check can see this. In this release no production web client calls `auth`
@@ -588,7 +593,9 @@ code). Then take web offline, by environment:
   name from it, overwriting anything else (`legacy/frontend-web/Dockerfile:18,30`). A quoted value
   (`"true"`) is not an on-value: the build shows the app.
 - **Staging: detach the web domain from the staging web service.** It serves `apps/frontend`, which
-  has no such switch (#419). Step 13 re-attaches it to the same service.
+  follows `backend`'s `MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from this step until
+  `backend`'s flag goes off at step 15, the staging web app shows the maintenance screen even with
+  its domain attached. Step 13 re-attaches the domain to the same service.
 
 Each web flag change is a **full image rebuild**: the `ARG` and `ENV` lines sit above `npm ci`
 and the build in `legacy/frontend-web/Dockerfile`, so nothing is cached past them. Steps 3 and 13
@@ -695,7 +702,9 @@ the window. A sign-up before the copy is copied; **any sign-up between the copy 
 **What takes web offline, and what does not (owner, 2026-11-21).** Read from the tree:
 - `backend`'s `MAINTENANCE_MODE` changes only the `/api/v2/app-check` answer. Its only readers are
   `apps/api/lib/config.ts`, which exposes it as `appVersion.maintenanceMode`, and
-  `apps/api/src/app/api/v2/app-check/route.ts:21` (answered at `:26` and `:66`). This holds on
+  `apps/api/src/app/api/v2/app-check/route.ts:21` (answered at `:26` and `:66`). The
+  `apps/frontend` web app reads that answer too, and shows the maintenance screen on it
+  (`apps/frontend/lib/app-check/`, #419). The list of readers in `apps/api` holds on
   `develop` and on `origin/main` (`git grep -n MAINTENANCE_MODE <ref> -- apps/api/lib apps/api/src`
   and `git grep -n maintenanceMode <ref> -- apps/api/lib apps/api/src`). No route refuses because
   of it: the api keeps serving every route.
@@ -703,7 +712,8 @@ the window. A sign-up before the copy is copied; **any sign-up between the copy 
   `git grep -n -i -E "app-check|app_check" <ref> -- legacy/frontend-web` prints nothing for
   `origin/develop` or `origin/main`. The same pattern on `legacy/frontend-app` finds its call
   (`src/services/ApiService.ts:181`), so the scan can match. `backend`'s flag therefore does
-  nothing for web.
+  nothing for legacy web, which is production's web app. `apps/frontend`, staging's web app, follows
+  it (#419).
 - **Legacy web's own flag (production).** The legacy web service's `MAINTENANCE_MODE` reaches the
   build as `EXPO_PUBLIC_MAINTENANCE_MODE` (`legacy/frontend-web/Dockerfile:18,30`) and is on for
   `true`, `True` or `1` only (`src/utils/getEnv.ts`, `parseMaintenanceMode`). When it is on, the
@@ -1162,6 +1172,14 @@ service.
 answer, step 3) and the alerts are still silenced (until step 16). Step 14's smoke test runs
 alongside real users.
 
+> **Staging: run step 15 before step 14 (#419).** The staging web app (`apps/frontend`) follows
+> `backend`'s `MAINTENANCE_MODE`, which is still `true` here, so step 14's flows would meet the
+> maintenance screen. On staging only: set `backend`'s flag off (step 15), see its `app-check` probe
+> print `false`, then run step 14. Production keeps the order 13, 14, 15: legacy web never asks
+> `app-check`, and `backend`'s flag keeps the released phone apps out until the smoke tests have
+> passed. A window that puts `apps/frontend` on the production web domain needs an order of its own
+> (#305): this one does not carry over to it.
+
 **Check:** production: step 3's OFF check prints `web-flag-OFF`, and a fresh private window on
 the web domain shows legacy web's app, not the maintenance screen; staging: the web domain serves
 the staging web service. Before web is declared back, production:
@@ -1218,15 +1236,17 @@ delete, a sign-in with that account **fails**. The page alone does not show the 
 succeeded: legacy web's delete page goes to `/welcome` even when the `DELETE` failed (the thunk is
 dispatched without `.unwrap()`, `src/hooks/useDeleteAccount.ts:12`;
 `src/app/(app)/delete-account.tsx:34-35`). On staging, step 14 runs on the staging web service
-(`apps/frontend`). Legacy web against the new `apps/api` has not been run on staging (#416,
+(`apps/frontend`), after step 15 (see step 13). Legacy web against the new `apps/api` has not been run on staging (#416,
 evidence still blank).
 **Abort:** follow [`rollback.md`](rollback.md).
 
 ## 15. Maintenance mode off
 
 Set `MAINTENANCE_MODE=false` on `backend` (Railway redeploys the current deployment with it).
-Apps that showed the maintenance screen show it until they are relaunched. Web is not affected:
-legacy web never asks `app-check` (step 3), and its own flag went off at step 13.
+Apps that showed the maintenance screen show it until they are relaunched. Production
+web is not affected: legacy web never asks `app-check` (step 3), and
+its own flag went off at step 13. Staging web (`apps/frontend`) does follow this flag (#419), which
+is why staging runs this step before step 14.
 
 **Check:** step 3's `app-check` probe prints `false` on both domains, and a released mobile
 build, relaunched, signs in through `/v2/users/login` (the compatibility layer) and loads its

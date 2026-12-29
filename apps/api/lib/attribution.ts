@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/nextjs';
 import type { NextRequest } from 'next/server';
+import { diagnostic } from './report';
 import {
   CLIENT_HEADER,
   CLIENT_SRC_PARAM,
@@ -54,10 +55,6 @@ export function getClientId(request: NextRequest): string | null {
   const via =
     parsed.source === 'header' ? `${CLIENT_HEADER} header` : `${CLIENT_SRC_PARAM} query param`;
   Sentry.setTag('client', INVALID_CLIENT);
-  Sentry.captureMessage(`invalid ${via}`, {
-    level: 'warning',
-    tags: { client: INVALID_CLIENT },
-    extra: { rawTruncated: parsed.raw.slice(0, 32) },
-  });
+  diagnostic(`invalid ${via}`, 'warning', { rawTruncated: parsed.raw.slice(0, 32) }, { client: INVALID_CLIENT });
   return INVALID_CLIENT;
 }

@@ -104,7 +104,7 @@ vi.mock('@/lib/ai/inkling-client', () => ({
 }));
 
 vi.mock('@/lib/ai/prompts/facilitator', () => ({
-  FACILITATOR_SYSTEM_PROMPT: 'BASE_PROMPT',
+  FACILITATOR_SYSTEM_PROMPT: 'BASE_PROMPT\nCITATION FORMAT (VERY IMPORTANT):',
   TOOL_CONTINUATION_DIRECTIVE: 'CONTINUATION_DIRECTIVE',
 }));
 
@@ -235,7 +235,8 @@ describe('runFacilitator with a pinned model (issue #393)', () => {
     expect(h.calls).toHaveLength(1);
     const last = events.at(-1)!;
     expect(last.type).toBe('error');
-    expect(last.data).toContain('RESOURCE_EXHAUSTED');
+    expect(last.data).toBe('Something went wrong. Please try again.');
+    expect((last as { failure?: { error?: Error } }).failure?.error?.message).toContain('RESOURCE_EXHAUSTED');
   });
 
   it('selects Gemini even when PRIMARY_BACKEND is inkling', async () => {

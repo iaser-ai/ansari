@@ -1,0 +1,27 @@
+{
+  "name": "@ansari/server-errors",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "What a service logs and sends to Sentry for a server error: the scrubbed error, and the floor on events. Pure, no runtime dependency.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@ansari/eslint-config": "workspace:*",
+    "@ansari/tsconfig": "workspace:*",
+    "@vitest/coverage-v8": "^5.1.1",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "^5.1.1"
+  }
+}

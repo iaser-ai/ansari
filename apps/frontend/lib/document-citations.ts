@@ -1,13 +1,15 @@
 import type { Citation } from '@/lib/api/types';
 import type { WireDocument } from '@/lib/api/wire-schemas';
 import {
-  CITATIONS_SECTION,
+  citationsSectionStart,
   LK_ID,
   stripInlineCitationMetadata,
   stripUnbackedCitations,
 } from '@/lib/citations';
+import { stripTranslationNotes } from '@/lib/translation-notes';
 import { surahName } from '@/lib/surah-names';
 import { isMostlyArabic } from '@/lib/script';
+import { isolateText, t } from '@/lib/i18n';
 
 /**
  * Real sources behind an answer (issue #161).
@@ -135,15 +137,38 @@ export function parseGrades(raw: string | undefined): string[] {
   return grades;
 }
 
-/** The `Grade: … (+N more)` summary `toCitationFields` ends a hadith title with. */
+/** The `Grade: … (+N more)` summary `toCitationFields` ends a hadith title with, in English. */
 const GRADE_SUMMARY = /(?:^| · )Grade: .*$/;
+
+/**
+ * A hadith's grades as the one-line summary its title ends with: the first
+ * verdict, and a count of the rest. The grades themselves are reference
+ * data and stay as served; the words around them are the interface's.
+ */
+export function gradeSummary(grades: string[]): string | undefined {
+  if (grades.length === 0) return undefined;
+  const grade = grades.length > 1
+    ? t('answer:gradeMore', { grade: isolateText(grades[0]!), count: grades.length - 1 })
+    : isolateText(grades[0]!);
+  return t('answer:gradeSummary', { grade });
+}
 
 /**
  * A source's title for a view that lists its grades in full — the summary
  * would only repeat them. Unchanged for a source with a single grade.
+ *
+ * The summary is matched in the interface's language, and in English for a
+ * title built before the language changed.
  */
 export function titleWithoutGrades(citation: Citation): string {
-  return citation.grades ? citation.sourceTitle.replace(GRADE_SUMMARY, '') : citation.sourceTitle;
+  const title = citation.sourceTitle;
+  if (!citation.grades) return title;
+  const summary = gradeSummary(citation.grades);
+  if (summary !== undefined) {
+    if (title === summary) return '';
+    if (title.endsWith(` · ${summary}`)) return title.slice(0, -(summary.length + 3));
+  }
+  return title.replace(GRADE_SUMMARY, '');
 }
 
 type CitationFields = Omit<Citation, 'id' | 'marker'>;
@@ -166,9 +191,11 @@ function toCitationFields(p: ParsedDocument): CitationFields {
       return {
         sourceType: 'quran',
         reference: p.verse
-          ? `Qur'an ${name ? `${name} ` : ''}${p.verse[0]}:${p.verse[1]}`
+          ? t('answer:quranReference', {
+              place: isolateText(`${name ? `${name} ` : ''}${p.verse[0]}:${p.verse[1]}`),
+            })
           : doc.title,
-        sourceTitle: "The Holy Qur'an",
+        sourceTitle: t('answer:quranTitle'),
         arabicText: str(json.ar),
         translationText: str(json.en) ?? '',
         url: p.verse ? `https://quran.com/${p.verse[0]}/${p.verse[1]}` : undefined,
@@ -195,10 +222,7 @@ function toCitationFields(p: ParsedDocument): CitationFields {
         : head;
       // One line whatever the grading: the first verdict and a count of
       // the rest. The folio lists them all from `grades`.
-      const grade =
-        grades.length > 1
-          ? `Grade: ${grades[0]} (+${grades.length - 1} more)`
-          : grades[0] && `Grade: ${grades[0]}`;
+      const grade = gradeSummary(grades);
       const detail = [chapter, grade].filter(Boolean);
       return {
         sourceType: 'hadith',
@@ -228,13 +252,25 @@ function toCitationFields(p: ParsedDocument): CitationFields {
   }
 }
 
+/**
+ * The passage a card shows, without the footnote marks some translations are
+ * served with (#506). Only what is shown: matching reads titles and ids.
+ */
+function withoutNotes(fields: CitationFields): CitationFields {
+  return {
+    ...fields,
+    ...(fields.arabicText ? { arabicText: stripTranslationNotes(fields.arabicText) } : {}),
+    translationText: stripTranslationNotes(fields.translationText),
+  };
+}
+
 // --- Resolving the model's markers ------------------------------------------
 
 /** A line that starts a list entry: `[1] …`, `1. …`, `1) …`, bold or bulleted. */
 const ENTRY_START =
   /^[ \t]*(?:[-*][ \t]+)?(?:\*\*|__)?(?:\[(\d{1,4})\]|(\d{1,4})[.)])(?:\*\*|__)?[ \t]*(.*)$/;
 
-/** The model's "Citations:" section as `N → entry text` (continuation lines joined). */
+/** The model's source list as `N → entry text` (continuation lines joined). */
 function parseCitationEntries(section: string): Map<number, string> {
   const entries = new Map<number, string>();
   let current: number | null = null;
@@ -328,11 +364,12 @@ function numbered(
 /**
  * An answer's displayed text and citations, given its real documents.
  *
- * - Markers whose "Citations:" entry names exactly one document stay inline,
+ * - Markers whose source-list entry names exactly one document stay inline,
  *   renumbered 1..k by first appearance; the pills share those numbers.
  * - Unresolved markers are removed individually.
  * - Documents no marker cites follow as pills k+1..n, in document order.
- * - The model's "Citations:" section is always removed — the pills replace it.
+ * - The model's source list (`citationsSectionStart`) is always removed, with
+ *   anything after it — the pills replace it.
  * - If nothing resolves (no section, or none of it matches), every marker is
  *   removed and every document is listed in document order.
  */
@@ -342,18 +379,18 @@ export function resolveCitations(
   messageId: string,
 ): { content: string; citations: Citation[] } {
   const parsed = documents.map(parseDocument);
-  const fields = parsed.map(toCitationFields);
+  const fields = parsed.map((p) => withoutNotes(toCitationFields(p)));
 
-  const section = CITATIONS_SECTION.exec(content);
+  const start = citationsSectionStart(content);
   const resolved = new Map<number, number>(); // model marker → document index
-  if (section) {
-    for (const [marker, entry] of parseCitationEntries(section[0])) {
+  if (start !== null) {
+    for (const [marker, entry] of parseCitationEntries(content.slice(start))) {
       const index = matchEntry(entry, parsed);
       if (index !== null) resolved.set(marker, index);
     }
   }
 
-  if (resolved.size === 0) {
+  if (start === null || resolved.size === 0) {
     return {
       content: stripUnbackedCitations(content),
       citations: numbered(
@@ -363,7 +400,7 @@ export function resolveCitations(
     };
   }
 
-  const body = stripInlineCitationMetadata(content.slice(0, section!.index).trimEnd());
+  const body = stripInlineCitationMetadata(content.slice(0, start).trimEnd());
   const order: number[] = []; // document indexes, by first inline appearance
   const text = body.replace(INLINE_MARKER, (_match, space: string, n: string) => {
     const index = resolved.get(Number(n));

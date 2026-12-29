@@ -14,6 +14,7 @@ import { eq } from 'drizzle-orm';
 import { db, type Executor } from './index';
 import { messages, type DocumentContentBlock } from '@/db/schema/messages';
 import type { DocumentBlock } from '../tools/types';
+import { logLine } from '../report';
 
 /**
  * Why a tool_result record contributed no documents. A closed set of literals:
@@ -172,7 +173,7 @@ export async function findCitableDocumentsByThread(
     const { documents, rejected } = deriveCitableDocuments(row.toolCalls);
     const reasons = [...new Set(rejected)].filter((r) => r !== LEGACY);
     if (reasons.length > 0) {
-      console.warn('[citable-documents] tool records skipped', { messageId: row.id, reasons });
+      logLine('warn', '[citable-documents] tool records skipped', { messageId: row.id, reasons });
     }
     if (documents.length > 0) out.push({ messageId: row.id, messageIndex, documents });
   });

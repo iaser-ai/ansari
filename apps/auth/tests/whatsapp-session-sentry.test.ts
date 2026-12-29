@@ -63,6 +63,8 @@ describe('Sentry events from the exchange', () => {
 
     const serialized = JSON.stringify(envelopes);
     expect(serialized).toContain('ineligible-user');
+    // The alert is this 500's report (#470): no second event for it.
+    expect(serialized).not.toContain('"server-error"');
     for (const needle of [sub, bsuid, key, key.slice(3, 20), token]) {
       expect(serialized).not.toContain(needle);
     }
@@ -78,6 +80,7 @@ describe('Sentry events from the exchange', () => {
       body: { userId: owner.id, prefix: 'ansari_wa_', permissions: { whatsapp: ['mint'] }, rateLimitEnabled: false },
     });
     await service.client.query('delete from auth.account where user_id = $1', [owner.id]);
+    const before = envelopes.length;
 
     const bsuid = 'US.48151623420815162342';
     const phone = '15550001111';
@@ -91,6 +94,8 @@ describe('Sentry events from the exchange', () => {
 
     const serialized = JSON.stringify(envelopes);
     expect(serialized).toContain(EXCHANGE_ALERT_MESSAGE);
+    // The 500 itself is one event too (#470), beside the alert.
+    expect(JSON.stringify(envelopes.slice(before)).split('"server-error":"whatsapp-exchange"')).toHaveLength(2);
     for (const needle of [bsuid, phone, key, key.slice(3, 20), 'phone_number', 'bsuid']) {
       expect(serialized).not.toContain(needle);
     }

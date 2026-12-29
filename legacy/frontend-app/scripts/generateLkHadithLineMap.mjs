@@ -9,7 +9,7 @@
  * linked to its exact line on GitHub.
  *
  * Usage:
- *   npm run generate:lk-map                                  # fetches the corpus at PINNED_SHA into a temp dir
+ *   node scripts/generateLkHadithLineMap.mjs                 # fetches the corpus at PINNED_SHA into a temp dir
  *   node scripts/generateLkHadithLineMap.mjs --corpus <dir>  # uses a local clone (HEAD must equal PINNED_SHA)
  *
  * Line numbers are only valid for the corpus at PINNED_SHA; if the corpus ever updates, bump

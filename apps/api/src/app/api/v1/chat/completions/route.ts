@@ -5,12 +5,15 @@
  * partner integration) drive the real Ansari facilitator (Gemini 3.x +
  * Islamic tools) through a standard OpenAI request/response shape.
  *
- * Two model ids are served (issue #74): 'ansari-facilitator' (the default
- * pipeline — Gemini primary unless the server runs the experimentation-only
- * PRIMARY_BACKEND=inkling switch, issue #95) and 'ansari-facilitator-inkling'
- * (identical pipeline with the Inkling model as primary for the whole
- * request — never silently falling back to Gemini). Unknown ids are
- * rejected with 400.
+ * Three model ids are served (issues #74, #605): 'ansari-facilitator' (the
+ * default pipeline — Gemini primary unless the server runs the
+ * experimentation-only PRIMARY_BACKEND=inkling switch, issue #95),
+ * 'ansari-facilitator-inkling' and 'ansari-facilitator-mistral' (the identical
+ * pipeline with that model for the whole request, and no other model ever
+ * answering in its place). Unknown ids are rejected with 400.
+ *
+ * `reasoning_effort` ('low', 'high' or 'max') is honoured for the Mistral id
+ * only; for the other two it is ignored, whatever it holds.
  *
  * What is preserved: the request body matches the public OpenAI Chat
  * Completions schema (model/messages/temperature/max_tokens/seed), and
@@ -35,27 +38,38 @@ import { randomUUID } from 'crypto';
 import {
   runFacilitator,
   type Message,
-  type FacilitatorStreamEvent,
+  type FacilitatorFailure,
+  type FacilitatorUsage,
 } from '@/lib/facilitator/agent';
 import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitator/history-limit';
 import { db } from '@/lib/db/index';
 import { createThread, createMessage } from '@/lib/db/threads';
 import { clientOwnerId } from '@/lib/db/client-owners';
-import { apiKeyClient, checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
+import { messageClock } from '@/lib/db/message-clock';
+import { checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
+import { keyAttribution } from '@/lib/auth-service/keyed-route';
 import { isInklingConfigured } from '@/lib/ai/inkling-client';
-import type { ContentBlock } from '@/db/schema/messages';
-import { config } from '@/lib/config';
+import { isMistralConfigured } from '@/lib/ai/mistral-client';
+import { logLine, report } from '@/lib/report';
+import { engineFailure, failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
+import type { ContentBlock, ModelProvenance, ModelProvider } from '@/db/schema/messages';
+import { config, MISTRAL_REASONING_EFFORTS, type MistralReasoningEffort } from '@/lib/config';
 
 /** This route's name in the key gate's log lines. */
 const ROUTE = 'chat-completions';
 
-// Served model ids (issue #74 scope amendment). Both run the identical full
-// Ansari pipeline (facilitator + Islamic tools + prod prompt rules); they
+// Served model ids (issue #74 scope amendment, issue #605). All run the identical
+// full Ansari pipeline (facilitator + Islamic tools + prod prompt rules); they
 // differ ONLY in the primary model for the whole request. Unknown ids fail
 // fast with 400 — a typo must never silently fall back to Gemini, or the
 // caller's results would misattribute the answers.
 const GEMINI_MODEL_ID = 'ansari-facilitator';
 const INKLING_MODEL_ID = 'ansari-facilitator-inkling';
+const MISTRAL_MODEL_ID = 'ansari-facilitator-mistral';
+const MODEL_IDS: readonly string[] = [GEMINI_MODEL_ID, INKLING_MODEL_ID, MISTRAL_MODEL_ID];
 
 // Triggers letter-answer mode: either the harness asked for a tiny
 // completion, or the prompt looks like a multiple-choice question.
@@ -99,6 +113,8 @@ const requestSchema = z.object({
   max_tokens: z.number().int().min(1).max(32768).optional(),
   seed: z.number().int().optional(),
   stream: z.boolean().optional(),
+  // Any value passes here: only the Mistral id reads it (`mistralEffort`).
+  reasoning_effort: z.unknown().optional(),
 });
 
 type OpenAIRequest = z.infer<typeof requestSchema>;
@@ -139,7 +155,12 @@ function keyRefusal(check: Exclude<ApiKeyCheck, { verdict: 'valid' }>): NextResp
     case 'refused':
       return openAIError('Invalid or missing API key.', 401, 'invalid_request_error', 'invalid_api_key');
     case 'unverified':
-      return openAIError('Authentication service unavailable.', 503, 'server_error', 'auth_unavailable');
+      return failureAnswer(
+        PLACES.serviceKeyVerify,
+        check.failure,
+        { shape: 'openai-error', status: 503, type: 'server_error', code: 'auth_unavailable' },
+        FAILURE_TEXTS.authUnavailableSentence
+      );
     case 'limited':
       return check.limit === 'budget'
         ? openAIError(
@@ -216,26 +237,45 @@ function toFacilitatorMessages(messages: OpenAIRequest['messages']): Message[] {
 }
 
 /**
- * Run the facilitator to completion and aggregate text + usage.
+ * The effort a request for the Mistral id asks for (#605): `undefined` when it
+ * names none (`null` counts as none), `'invalid'` for anything but one of the
+ * three values.
+ */
+function mistralEffort(value: unknown): MistralReasoningEffort | undefined | 'invalid' {
+  if (value === undefined || value === null) return undefined;
+  return MISTRAL_REASONING_EFFORTS.find((effort) => effort === value) ?? 'invalid';
+}
+
+type Collected = { text: string; usage?: FacilitatorUsage; provenance?: ModelProvenance };
+/** The engine's `error` event: its text for the caller and what failed, for the route to report. */
+type EngineFailed = { failed: { text: FailureText; failure: FacilitatorFailure } };
+
+/**
+ * Run the facilitator to completion and aggregate text, usage and the model
+ * that served the answer. A facilitator `error` is returned, not thrown, so the
+ * route reports what failed.
  */
 async function collectResponse(
   messages: Message[],
-  provider: 'gemini' | 'inkling'
-): Promise<{ text: string; usage?: NonNullable<FacilitatorStreamEvent['usage']> }> {
+  provider: ModelProvider,
+  reasoningEffort: MistralReasoningEffort | undefined
+): Promise<Collected | EngineFailed> {
   let fullText = '';
-  let usage: FacilitatorStreamEvent['usage'];
+  let usage: FacilitatorUsage | undefined;
+  let provenance: ModelProvenance | undefined;
 
-  for await (const event of runFacilitator(messages, undefined, { provider })) {
+  for await (const event of runFacilitator(messages, undefined, { provider, reasoningEffort })) {
     if (event.type === 'text') {
       fullText += event.data;
     } else if (event.type === 'error') {
-      throw new Error(event.data);
+      return { failed: { text: event.data, failure: engineFailure(event.failure) } };
     } else if (event.type === 'done') {
       usage = event.usage;
+      provenance = event.provenance;
     }
   }
 
-  return { text: fullText, usage };
+  return { text: fullText, usage, provenance };
 }
 
 /**
@@ -250,7 +290,7 @@ function extractLetter(text: string): string {
   return match ? match[1] : text.trim();
 }
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+export const POST = withReporting(PLACES.chatCompletionsPost, async function POST(request: NextRequest): Promise<NextResponse> {
   // The per-IP cap has already run, in the service-wide middleware
   // (`src/middleware.ts`), before this call to apps/auth can be made.
   const check = await checkApiKey(request, ROUTE);
@@ -259,7 +299,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // The stored `source` and `client` are both the key's client id (#441,
   // Amendment A2): the name of the client the key was issued to, as apps/auth
   // returned it. Nothing in the request decides either.
-  const client = apiKeyClient(request, check.key, ROUTE);
+  const client = keyAttribution(request, check.key, ROUTE);
   const source = client;
 
   let body: unknown;
@@ -296,28 +336,49 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   // Model routing (issue #74): omitted model → the original Gemini-backed
-  // pipeline; the two served ids select the primary provider for the whole
+  // pipeline; a served id selects the primary provider for the whole
   // request; anything else is an explicit 400 (see MODEL_ID comment above).
   const requestedModel = req.model ?? GEMINI_MODEL_ID;
-  if (requestedModel !== GEMINI_MODEL_ID && requestedModel !== INKLING_MODEL_ID) {
+  if (!MODEL_IDS.includes(requestedModel)) {
     return openAIError(
-      `Unknown model '${requestedModel}'. Available models: ${GEMINI_MODEL_ID}, ${INKLING_MODEL_ID}.`,
+      `Unknown model '${requestedModel}'. Available models: ${MODEL_IDS.join(', ')}.`,
       400,
       'invalid_request_error',
       'model_not_found'
     );
   }
-  // 'ansari-facilitator-inkling' forces Inkling; the default id follows the
+  const onMistral = requestedModel === MISTRAL_MODEL_ID;
+  const reasoningEffort = onMistral ? mistralEffort(req.reasoning_effort) : undefined;
+  if (reasoningEffort === 'invalid') {
+    return openAIError(
+      `reasoning_effort: must be one of ${MISTRAL_REASONING_EFFORTS.join(', ')}`,
+      400,
+      'invalid_request_error',
+      'invalid_body'
+    );
+  }
+  // The Inkling and Mistral ids force their model; the default id follows the
   // env-gated PRIMARY_BACKEND switch (issue #95) — under PRIMARY_BACKEND=inkling
   // no request on this server touches Gemini at all.
-  const provider =
-    requestedModel === INKLING_MODEL_ID ? ('inkling' as const) : config.primaryBackend;
+  const provider: ModelProvider = onMistral
+    ? 'mistral'
+    : requestedModel === INKLING_MODEL_ID
+      ? 'inkling'
+      : config.primaryBackend;
   if (provider === 'inkling' && !isInklingConfigured()) {
-    return openAIError(
-      `Model '${INKLING_MODEL_ID}' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).`,
-      503,
-      'server_error',
-      'inkling_not_configured'
+    return failureAnswer(
+      PLACES.chatCompletionsPost,
+      { condition: 'ModelNotConfigured' },
+      { shape: 'openai-error', status: 503, type: 'server_error', code: 'inkling_not_configured' },
+      FAILURE_TEXTS.modelNotConfigured
+    );
+  }
+  if (provider === 'mistral' && !isMistralConfigured()) {
+    return failureAnswer(
+      PLACES.chatCompletionsPost,
+      { condition: 'ModelNotConfigured' },
+      { shape: 'openai-error', status: 503, type: 'server_error', code: 'mistral_not_configured' },
+      FAILURE_TEXTS.mistralNotConfigured
     );
   }
 
@@ -336,7 +397,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // long is refused as invalid input rather than sent to a model.
   const history = assessHistory(facilitatorMessages);
   if (history.verdict === 'block') {
-    console.warn('[history-limit] request refused', {
+    logLine('warn', '[history-limit] request refused', {
       route: 'chat-completions',
       estimatedTokens: history.estimatedTokens,
     });
@@ -351,6 +412,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // Log to DB so API-key traffic is observable in admin stats.
   // Failure to log is non-fatal — the caller still gets their answer.
   let threadId: string | undefined;
+  const nextCreatedAt = messageClock();
   try {
     // The client's own system user (one per client id); the key's client id picks it.
     const systemUserId = await clientOwnerId(client);
@@ -369,6 +431,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             content: [{ type: 'text', text: m.content }],
             source,
             client,
+            createdAt: nextCreatedAt(),
           },
           tx
         );
@@ -376,21 +439,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return thread.id;
     });
   } catch (err) {
-    console.error('[chat-completions] failed to log inbound messages:', err);
-    Sentry.captureException(err);
+    report(PLACES.chatCompletionsInboundLog, err, { logAs: '[chat-completions] failed to log inbound messages:' });
   }
 
-  let result: { text: string; usage?: NonNullable<FacilitatorStreamEvent['usage']> };
+  const facilitatorFailed = { shape: 'openai-error', status: 500, type: 'server_error', code: 'facilitator_failed' } as const;
+  let result: Collected;
   try {
-    result = await collectResponse(facilitatorMessages, provider);
+    const collected = await collectResponse(facilitatorMessages, provider, reasoningEffort);
+    if ('failed' in collected) {
+      return failureAnswer(
+        PLACES.chatCompletionsPost,
+        { ...collected.failed.failure, logAs: '[chat-completions] facilitator error:' },
+        facilitatorFailed,
+        collected.failed.text
+      );
+    }
+    result = collected;
   } catch (err) {
-    console.error('[chat-completions] facilitator error:', err);
-    Sentry.captureException(err);
-    return openAIError(
-      err instanceof Error ? err.message : 'Internal facilitator error.',
-      500,
-      'server_error',
-      'facilitator_failed'
+    return failureAnswer(
+      PLACES.chatCompletionsPost,
+      { error: err, logAs: '[chat-completions] facilitator error:' },
+      facilitatorFailed
     );
   }
 
@@ -409,10 +478,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         outputTokens: result.usage?.candidatesTokenCount ?? null,
         thinkingTokens: result.usage?.thoughtsTokenCount ?? null,
         totalTokens: result.usage?.totalTokenCount ?? null,
+        // Per-turn model provenance (issue #104); NULL, never '', when absent.
+        modelProvider: result.provenance?.provider ?? null,
+        modelId: result.provenance?.modelId ?? null,
+        createdAt: nextCreatedAt(),
       });
     } catch (err) {
-      console.error('[chat-completions] failed to log assistant message:', err);
-      Sentry.captureException(err);
+      report(PLACES.chatCompletionsAssistantLog, err, {
+        logAs: '[chat-completions] failed to log assistant message:',
+      });
     }
   }
 
@@ -421,9 +495,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     id: `chatcmpl-${randomUUID()}`,
     object: 'chat.completion' as const,
     created: Math.floor(Date.now() / 1000),
-    // Per OpenAI spec, `model` in the response is the id of the model
-    // that actually served the request. With strict id validation above,
-    // the validated requested id IS the serving id (issue #74).
+    // The validated id the caller asked for (issue #74): it names one of this
+    // endpoint's pipelines, not the model that wrote the answer. PRIMARY_BACKEND
+    // or a rescue can serve `ansari-facilitator` on Inkling; the model that did
+    // is on the stored assistant row (`model_provider`, `model_id`; issue #104).
     model: requestedModel,
     choices: [
       {
@@ -445,19 +520,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   };
 
   return NextResponse.json(responseBody, { status: 200 });
-}
+});
 
 // Health check: GET responds with a tiny JSON body so a client
 // can verify the route exists before doing any auth-sensitive call. It takes
 // no key and makes no call to apps/auth.
-export async function GET(): Promise<NextResponse> {
+export const GET = withReporting(PLACES.chatCompletionsGet, async function GET(): Promise<NextResponse> {
   return NextResponse.json(
     {
       object: 'endpoint',
       name: 'ansari-facilitator',
-      models: [GEMINI_MODEL_ID, INKLING_MODEL_ID],
+      models: MODEL_IDS,
       healthy: true,
     },
     { status: 200 }
   );
-}
+});

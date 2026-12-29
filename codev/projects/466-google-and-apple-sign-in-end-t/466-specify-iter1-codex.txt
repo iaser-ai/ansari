@@ -1,0 +1,9 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Strong specification, but three security and end-to-end contract defects need correction before planning.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- S3 incorrectly requires every Google token to contain `azp`. Google documents it as required only when presenter and audience differ, so valid web tokens may omit it. Permit absent `azp` when `aud` is the web client, while requiring and validating it for native presenters. Update the “no azp” success criterion. [Google OIDC reference](https://developers.google.com/identity/openid-connect/openid-connect)
+- D3b does not fit the actual deletion path. `apps/frontend/lib/auth/delete-account.ts` calls apps/api, whose route deletes app data before calling apps/auth and forwards no authorization code. Specify changes to apps/api, payload forwarding, retry/idempotency behavior, and web/iOS reauthorization—or choose D3c. This also conflicts with the stated unchanged `/v2/users` contract and listed affected areas.
+- S6 gives cached provider keys no maximum age. A removed or compromised key could remain accepted for the process lifetime. Define bounded freshness, concurrent-fetch coalescing, behavior when refresh fails with a matching stale key, and tests for key removal as well as addition.

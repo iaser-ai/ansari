@@ -4,13 +4,14 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { apiKey } from '@better-auth/api-key';
 import { admin } from 'better-auth/plugins';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   API_KEY_ENDPOINT_COUNT,
   API_KEY_OPTIONS,
   API_KEY_PATHS,
   BLOCKED_AUTH_PATHS,
+  UNUSED_AUTH_PATHS,
   createAuth,
   JWT_EXPIRATION,
   type Auth,
@@ -24,6 +25,15 @@ import {
   TEST_JWT_ISSUER,
 } from '../helpers/auth-db';
 import { BASE } from '../helpers/http';
+import {
+  APPLE_BUNDLE,
+  APPLE_SERVICES_ID,
+  clearSocialEnv,
+  GOOGLE_ANDROID,
+  GOOGLE_IOS,
+  GOOGLE_WEB,
+  SOCIAL_ENV,
+} from '../social/helpers';
 
 let client: PGlite;
 let auth: Auth;
@@ -62,6 +72,21 @@ describe('createAuth() options', () => {
     expect(ep?.requireEmailVerification).toBeUndefined();
   });
 
+  // The router awaits `ctx.checkSchema()` before every routed request (better-auth
+  // 1.7.29 dist/api/index.mjs:172); the drizzle adapter's check compares schema.ts
+  // with the model better-auth expects. It must be on, so it cannot pass by not
+  // running, and it must find nothing (#467).
+  it('keeps the request-time schema check on, and schema.ts passes it', async () => {
+    expect(auth.options.advanced?.database).not.toHaveProperty('validateSchema');
+    const context = (await auth.$context) as { checkSchema?: () => Promise<void> | undefined };
+    expect(typeof context.checkSchema).toBe('function');
+    await expect(Promise.resolve(context.checkSchema?.())).resolves.toBeUndefined();
+  });
+
+  it('lets every error that is not an APIError leave the router, unlogged (#470: apps/auth logs and reports it)', () => {
+    expect(auth.options.onAPIError).toEqual({ throw: true });
+  });
+
   it('keeps sessions 30 days, refreshed after 1 day', () => {
     expect(auth.options.session).toMatchObject({ expiresIn: 30 * 86_400, updateAge: 86_400 });
   });
@@ -82,12 +107,20 @@ describe('createAuth() options', () => {
     ]);
   });
 
-  it('disables every admin and api-key endpoint, change-email, update-user and change-password on the router', () => {
+  it('disables every admin and api-key endpoint, change-email, update-user, change-password and the unused routes on the router', () => {
     const adminPaths = Object.values(admin().endpoints).map((e) => e.path);
     expect(adminPaths).toContain('/admin/impersonate-user');
     expect(adminPaths).toContain('/admin/set-role');
-    const blocked = [...adminPaths, ...API_KEY_PATHS, '/change-email', '/update-user', '/change-password'];
-    expect(auth.options.disabledPaths).toEqual(expect.arrayContaining(blocked));
+    const blocked = [
+      ...adminPaths,
+      ...API_KEY_PATHS,
+      '/change-email',
+      '/update-user',
+      '/change-password',
+      ...UNUSED_AUTH_PATHS,
+    ];
+    expect(UNUSED_AUTH_PATHS).toHaveLength(19);
+    expect(auth.options.disabledPaths).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).toEqual(blocked);
     expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);
   });
@@ -135,5 +168,84 @@ describe('createAuth() options', () => {
     });
     expect(JWT_EXPIRATION).toBe('15m');
     expect(typeof options.jwt.definePayload).toBe('function');
+  });
+});
+
+describe('ID-token providers (#466)', () => {
+  type ProviderOptions = {
+    clientId?: unknown;
+    audience?: unknown;
+    clientSecret?: unknown;
+    verifyIdToken?: unknown;
+    getUserInfo?: unknown;
+    requireEmailVerification?: unknown;
+    disableImplicitSignUp?: unknown;
+    disableSignUp?: unknown;
+  };
+  const providers = (a: Auth) => (a.options.socialProviders ?? {}) as Record<string, ProviderOptions>;
+
+  function authWith(vars: Record<string, string>): Auth {
+    setAuthEnv(BASE);
+    clearSocialEnv();
+    Object.assign(process.env, vars);
+    return createAuth(drizzleFor(client));
+  }
+
+  afterEach(() => {
+    clearSocialEnv();
+    setAuthEnv(BASE);
+    vi.restoreAllMocks();
+  });
+
+  it('with no ids set, no provider is registered', () => {
+    expect(providers(auth)).toEqual({});
+  });
+
+  it('the audiences equal the env-derived lists exactly: Google web first, then iOS, then Android; Apple bundle ids, then the Services ID', () => {
+    const a = authWith({
+      GOOGLE_CLIENT_ID: ` ${GOOGLE_WEB} `,
+      GOOGLE_IOS_CLIENT_ID: `${GOOGLE_IOS}, ,${GOOGLE_IOS}`,
+      GOOGLE_ANDROID_CLIENT_ID: `${GOOGLE_ANDROID},${GOOGLE_WEB},android-2`,
+      APPLE_CLIENT_ID: APPLE_SERVICES_ID,
+      APPLE_APP_BUNDLE_IDENTIFIER: `${APPLE_BUNDLE}, ${APPLE_BUNDLE},`,
+    });
+    const { google, apple } = providers(a);
+    expect(google?.clientId).toEqual([GOOGLE_WEB, GOOGLE_IOS, GOOGLE_ANDROID, 'android-2']);
+    expect(apple?.clientId).toEqual([APPLE_BUNDLE, APPLE_SERVICES_ID]);
+    expect(apple?.audience).toEqual([APPLE_BUNDLE, APPLE_SERVICES_ID]);
+  });
+
+  it("each provider uses Ansari's verifier and profile step, no secret, and no email-verification rule", () => {
+    const a = authWith({ ...SOCIAL_ENV });
+    for (const id of ['google', 'apple']) {
+      const p = providers(a)[id];
+      expect(typeof p?.verifyIdToken).toBe('function');
+      expect(typeof p?.getUserInfo).toBe('function');
+      expect(p?.clientSecret).toBeUndefined();
+      // 403 EMAIL_NOT_VERIFIED needs the provider's own flag (link-account.mjs:363-368).
+      expect(p?.requireEmailVerification).toBeUndefined();
+      // A new identity with a new email creates an account.
+      expect(p?.disableImplicitSignUp).toBeUndefined();
+      expect(p?.disableSignUp).toBeUndefined();
+    }
+  });
+
+  it('never joins at sign-in, and a returning sign-in writes no account update', () => {
+    expect(auth.options.account?.accountLinking).toEqual({ disableImplicitLinking: true });
+    expect(auth.options.account?.updateAccountOnSignIn).toBe(false);
+    expect(typeof auth.options.databaseHooks?.account?.create?.before).toBe('function');
+  });
+
+  it('a half-configured provider is not registered, and one warning names only the variable', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = authWith({ GOOGLE_IOS_CLIENT_ID: 'ios-only.apps', GOOGLE_ANDROID_CLIENT_ID: 'android-only.apps' });
+    expect(providers(a)).toEqual({});
+    expect(warn.mock.calls).toEqual([['[social] Google sign-in is off: GOOGLE_CLIENT_ID is not set.']]);
+  });
+
+  it('a configured deployment warns about nothing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    authWith({ ...SOCIAL_ENV });
+    expect(warn).not.toHaveBeenCalled();
   });
 });

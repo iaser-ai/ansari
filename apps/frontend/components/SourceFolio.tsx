@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
+import { alignTo } from '@/constants/text-align';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { openExternalLink } from '@/lib/link';
 import { PressableScale } from '@/components/PressableScale';
 import { toSuperscript } from '@/components/CitationChip';
+import { Text } from '@/components/Text';
 import type { Citation } from '@/lib/api';
 import { titleWithoutGrades } from '@/lib/document-citations';
+import { pinTextDirection } from '@/lib/pin-direction';
 import { sourceKindLabel } from '@/lib/footnote-groups';
 
 /**
@@ -32,6 +37,15 @@ import { sourceKindLabel } from '@/lib/footnote-groups';
  */
 export function SourceFolio({ citation }: { citation: Citation }) {
   const colors = useColors();
+  const t = useT();
+  const interfaceDirection = useInterfaceDirection();
+
+  // Reference data is shown as served, so it reads AND aligns by its own
+  // script, never the interface's (#499 stage 2, finding 6): an English
+  // translation in the Arabic interface sits at the left, as on the web.
+  const referencePin = pinTextDirection(citation.reference);
+  const titlePin = pinTextDirection(titleWithoutGrades(citation));
+  const translationPin = pinTextDirection(citation.translationText ?? '');
 
   return (
     <View style={styles.folio} testID={`source-folio-${citation.marker}`}>
@@ -44,7 +58,11 @@ export function SourceFolio({ citation }: { citation: Citation }) {
         <Text style={[styles.kind, { color: colors.mutedForeground }]}>
           {sourceKindLabel(citation.sourceType)}
         </Text>
-        <Text style={[styles.reference, { color: colors.strongForeground }]}>
+        <Text
+          {...referencePin.props}
+          style={[styles.reference, { color: colors.strongForeground }, referencePin.style]}
+        >
+          {referencePin.mark}
           <Text style={[styles.marker, { color: colors.accent }]}>
             {toSuperscript(citation.marker)}
             {'\u2009'}
@@ -54,24 +72,37 @@ export function SourceFolio({ citation }: { citation: Citation }) {
         {/* A hadith graded several times lists every verdict below, so
             its title drops the one-line summary the pill shows. */}
         {titleWithoutGrades(citation) !== '' && (
-          <Text style={[styles.sourceTitle, { color: colors.mutedForeground }]}>
+          <Text
+            {...titlePin.props}
+            style={[styles.sourceTitle, { color: colors.mutedForeground }, titlePin.style]}
+          >
+            {titlePin.mark}
             {titleWithoutGrades(citation)}
           </Text>
         )}
         {citation.grades && (
           <View style={styles.grades} testID={`source-grades-${citation.marker}`}>
             <Text style={[styles.gradesLabel, { color: colors.mutedForeground }]}>
-              Grades
+              {t('answer:grades')}
             </Text>
-            {citation.grades.map((grade, index) => (
-              <Text
-                key={index}
-                style={[styles.grade, { color: colors.mutedForeground }]}
-              >
-                {index + 1}.{'\u2002'}
-                {grade}
-              </Text>
-            ))}
+            {citation.grades.map((grade, index) => {
+              const gradePin = pinTextDirection(grade);
+              return (
+                <Text
+                  key={index}
+                  {...gradePin.props}
+                  style={[
+                    styles.grade,
+                    { color: colors.mutedForeground },
+                    gradePin.style,
+                  ]}
+                >
+                  {gradePin.mark}
+                  {index + 1}.{'\u2002'}
+                  {grade}
+                </Text>
+              );
+            })}
           </View>
         )}
       </View>
@@ -93,7 +124,7 @@ export function SourceFolio({ citation }: { citation: Citation }) {
               simply on — on a phone as well as under a cursor. */}
           <Text
             selectable
-            style={[styles.arabic, { color: colors.cardForeground }]}
+            style={[styles.arabic, { color: colors.cardForeground, textAlign: alignTo('rtl', interfaceDirection) }]}
           >
             {citation.arabicText}
           </Text>
@@ -102,12 +133,15 @@ export function SourceFolio({ citation }: { citation: Citation }) {
 
       <Text
         selectable
+        {...translationPin.props}
         style={[
           styles.translation,
           { color: colors.cardForeground },
           citation.arabicText ? styles.translationSpacing : null,
+          translationPin.style,
         ]}
       >
+        {translationPin.mark}
         {citation.translationText}
       </Text>
 
@@ -131,6 +165,7 @@ export function SourceFolio({ citation }: { citation: Citation }) {
  */
 function SourceLink({ citation }: { citation: Citation }) {
   const colors = useColors();
+  const t = useT();
   const [hovered, setHovered] = useState(false);
   const ink = hovered ? colors.strongForeground : colors.mutedForeground;
 
@@ -143,7 +178,9 @@ function SourceLink({ citation }: { citation: Citation }) {
       style={(state) => [styles.link, { opacity: state.pressed ? 0.55 : 1 }]}
       testID={`source-open-${citation.marker}`}
       accessibilityRole="link"
-      accessibilityLabel={`Read the full source for ${citation.reference}`}
+      accessibilityLabel={t('answer:readFullSourceFor', {
+        reference: isolateText(citation.reference),
+      })}
     >
       <Text
         style={[
@@ -151,7 +188,7 @@ function SourceLink({ citation }: { citation: Citation }) {
           { color: ink, textDecorationColor: colors.accent },
         ]}
       >
-        Read the full source
+        {t('answer:readFullSource')}
       </Text>
       <Feather
         name="arrow-up-right"
@@ -231,7 +268,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 52,
     fontFamily: fonts.arabic,
-    textAlign: 'right',
+    // Aligned at render by its own script (`alignTo`): the right, always.
     writingDirection: 'rtl',
   },
   // The translation reads in the answer's own voice, because that is

@@ -12,9 +12,16 @@
  * back. The shape is just enough to set the page: sections under a
  * heading, each a run of paragraphs and bulleted lists, and an inline
  * part where a span of text is a link.
+ *
+ * Keep this file import-free: `apps/repo-scans` imports it to hold the text, its
+ * date and the server's version together, and its cached typecheck is keyed on
+ * this file alone, so a change in something imported here would go unseen (#484).
  */
 
+/** The Terms' date. It changes only when the Terms do. */
 export const EFFECTIVE_DATE = '2026-10-06';
+/** The Privacy Policy's own date: crash reports were added (#468). */
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-25';
 export const FEEDBACK_EMAIL = 'feedback@askansari.ai';
 
 /** A span of a paragraph: plain words, an in-app link, or an address. */
@@ -282,7 +289,7 @@ export const TERMS: LegalDoc = {
 
 export const PRIVACY: LegalDoc = {
   title: 'Ansari Privacy Policy',
-  effectiveDate: EFFECTIVE_DATE,
+  effectiveDate: PRIVACY_EFFECTIVE_DATE,
   preamble: [
     {
       type: 'p',
@@ -366,6 +373,9 @@ export const PRIVACY: LegalDoc = {
             ],
             [
               'Safety resources: Ansari may display crisis helpline information or other safety resources during a session. If this involves a request to an external helpline directory, only a country code is transmitted. No user identifiers or conversation content are shared.',
+            ],
+            [
+              'Crash reports: when the app fails, it sends a technical report to Sentry, the service we use to find and fix faults. The report contains the type of failure, when it happened, where in the app and its code, and the version of the app and of your device or browser. It does not contain your conversations, your name or your email address.',
             ],
           ],
         },

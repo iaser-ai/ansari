@@ -4,13 +4,13 @@
  * Python tests ported: the webhook cases in `test_whatsapp_service.py` (phone-hidden user, missing `from` and
  * `from_user_id`) and `test_meta_sender_logging.py` (no phone number or BSUID in log text). Those tests drove the whole
  * FastAPI app; here the parser is tested on its own, against what Python's `parse_meta_payload` returned for a table of
- * bodies (`tests/fixtures/pythonOracle.ts`). The HTTP responses built from these results are tested with the app.
+ * bodies (`tests/fixtures/expectedOutputs.ts`). The HTTP responses built from these results are tested with the app.
  */
 import { describe, expect, it } from 'vitest';
 import { Secret } from '../src/config';
 import { InvalidMetaPayloadError, UnexpectedMetaPayloadError } from '../src/errors';
 import { parseMetaPayload, type WebhookConfig } from '../src/webhook/parseWebhook';
-import { PARSER_CASES } from './fixtures/pythonOracle';
+import { PARSER_CASES } from './fixtures/expectedOutputs';
 
 function config(replyByPhone: boolean): WebhookConfig {
   return { META_BUSINESS_PHONE_NUMBER_ID: new Secret('123456789'), META_REPLY_BY_PHONE: replyByPhone };

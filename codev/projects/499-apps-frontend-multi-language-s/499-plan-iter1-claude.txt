@@ -1,0 +1,84 @@
+I'll review the plan against the spec and verify the claims about the codebase.I read the plan against the actual tree. The research behind it is unusually good — I verified several of its load-bearing claims and they hold. Below are the ones that don't.
+
+## Verified correct (so you don't re-check these)
+
+- **RNW logical mapping.** `react-native-web@0.21.4/dist/exports/StyleSheet/preprocess.js:94-115` maps `marginStart→marginInlineStart`, `start→insetInlineStart`, `borderTopStartRadius→borderStartStartRadius`, `borderStartWidth→borderInlineStartWidth`. Exactly as claimed, and `borderStartWidth` covers the quote rule.
+- **`apps/auth` pin.** `apps/auth/turbo.json:25-27` lists the inputs; `apps/auth/tests/frontend-client.test.ts:494-529` walks the import graph of `api.ts`/`client-id-values.ts`/`guest.ts`, resolves relative imports by appending `.ts` (so a `.json` import would throw outright), and **refuses `@/` imports** at line 514. The plan's constraint on `api.ts` is precisely right.
+- **`expo-updates` is already a dependency** (`package.json:56`) — phase 6's `reloadAsync()` adds no package.
+- **better-auth 1.7.29 codes** exist at the cited path (`INVALID_TOKEN`, `TOKEN_EXPIRED`, `PASSWORD_TOO_LONG`, `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`); `BANNED_USER` is apps/auth's, as the plan says.
+- **No horizontal safe-area insets anywhere in the app** — the classic `paddingStart: insets.left` RTL trap doesn't apply here. Worth knowing.
+- Vitest config claims, `resolveJsonModule: true` (`packages/tsconfig/base.json:8`), `hooks/useScreenLandmark.ts` shape, and the physical-direction counts (I count 74 raw `left/right` hits across 21 files, consistent with the plan's ~95 including radii and `textAlign`).
+
+## Issues
+
+### 1. Typed interpolation from JSON catalogues cannot work as described (blocking)
+
+Phase 1's deliverable is the spec's hard criterion: *"`tsc` fails … on a key whose `{{placeholder}}` is not passed."* The fallback is *"`useT()` wraps `t` with a template-literal type that extracts placeholders from the English JSON."*
+
+With `resolveJsonModule`, TypeScript types a JSON module's string values as `string`, not as string literals. There is nothing for a template-literal type to extract. Neither i18next 27's own typing nor the plan's fallback can see `{{count}}` inside a JSON value. Unknown-*key* rejection works (object keys survive); missing-*interpolation* rejection does not.
+
+The plan needs a named mechanism. The repo already has the idiom: `gen:types` generates `uniwind-types.d.ts` and `turbo.json` declares it as a `dependsOn` edge of `build`. A `locales/en/*.json → lib/i18n/resources.d.ts` generator (literal-typed) wired the same way, plus a test that the generated file is current, would satisfy both halves. Please pick a route in the plan rather than leaving phase 1's "decisive type test" resting on a fallback that has nothing to work with.
+
+### 2. The literal scan's triggers name an API that doesn't exist (blocking)
+
+The plan: *"literal first arguments to `showToast`/`showNotice`/`announce`."*
+
+- `showToast` does not exist. The API is `toast` = `Object.assign(...)` (`lib/toast.ts:277`), called as `toast.error("Couldn't start that question", { detail: 'Check your connection and ask again.', action: { label: 'Try again', … } })` (`app/index.tsx:436-439`). Copy lives in the first argument **and** in `detail` **and** in `action.label`.
+- `confirmDestructive(title, message, actionLabel, onConfirm)` (`lib/notice.ts:23`) is invoked with three user-facing literals at `Sidebar.tsx:268-271` — not covered at all.
+- Also uncovered by the stated trigger list: copy held in module constants and maps (`api.ts:79 UNREACHABLE`, `providerCopy`, `PROVIDER_LABEL`) and in `Error`-subclass `super()` messages (`lib/auth/errors.ts:21` — *"We couldn't reach Ansari, so nothing was deleted. Try again."*, which is in Appendix A).
+
+This scan is the spec's enforcement mechanism for everything added after this issue. Fix the enumeration, and state the residual blind spot (sentence-shaped literals in plain constants) explicitly so it's a known limit rather than a silent one.
+
+### 3. `textAlign` has no single cross-platform logical value (blocking, but cheap)
+
+The plan: *"`textAlign: 'left'`→`'auto'` where it is the natural alignment, `'right'` → the logical end."*
+
+- RNW 0.21 `Text` accepts `'center'|'end'|'inherit'|'justify'|'justify-all'|'left'|'right'|'start'` (`dist/exports/Text/types.js.flow:26`); `textAlign` is passed through verbatim. `'auto'` is invalid CSS there — it happens to fall back to RNW's default `'start'`, i.e. right by accident.
+- RN native accepts `'auto'|'left'|'right'|'center'|'justify'` and does **not** accept `'start'`/`'end'`.
+
+So "the logical end" has no value at all. There are only three non-answer sites (`about.tsx:510`, `LegalPage.tsx:343`, `SourceFolio.tsx:234`) plus two in `AnswerProse.tsx:1161,1170`, so the fix is small — but the plan should name the helper (a `Platform.select` pair, e.g. `textStart`/`textEnd` in `constants/`), say where it lives, and allow it in the scan.
+
+### 4. No build-time HTML injection mechanism exists (medium)
+
+Phase 6: *"The build script injects `locales/offered.json` so the script can't offer what the app doesn't."* There is no such script. `public/index.html` is static; Expo substitutes only `%LANG_ISO_CODE%` and `%WEB_TITLE%`; nothing in `apps/frontend/scripts/` touches the file. Name the mechanism and say what happens on the dev server, where an export-time step wouldn't run. The cheapest option may be no injection at all: a literal code list inside the inline script, kept in step with `offered.json` by a unit test (which you're already writing).
+
+### 5. Phase 7 is a 24-file refactor described as a one-liner (medium)
+
+`fonts.body*`/`fonts.display*` appears **73 times across 24 files**, and essentially all of them are inside module-level `StyleSheet.create` objects (`Sidebar.tsx:1208, 1245, 1262, 1337, 1349, 1357, 1363, 1368`, and so on — 11 in `Sidebar`, 11 in `AuthSheet`, 6 in `AuthPage`). Moving to `useFonts()` means lifting those entries out of static stylesheets into render-time composition in every one of those files — touching every English surface — while phase 7's only regression check is `fontsFor('en')` deep-equalling today's map. No English no-visible-change criterion.
+
+Two asks: (a) add an English regression criterion to phase 7, and (b) at least evaluate the cheaper shape before committing — register the language face **under the same family name** rather than swapping the name at call sites. On native, `useAppFonts` can map `Inter_400Regular → NotoSansArabic_400Regular` when Arabic is active; on web, `useAppFonts.web.ts` can add an extra `@font-face` with the same `font-family` and an Arabic `unicode-range` (the web `@font-face` block is already generated there, and `index.html` already declares these families by the exact names in `constants/colors.ts`). That leaves all 73 call sites and every static stylesheet untouched and makes phase 7 near-zero-risk. It also means no `fontsFor` in `constants/colors.ts`, which the plan's own docs section commits to documenting — so decide before phase 7, not during.
+
+### 6. Native config changes bypass `app.config.test.ts` (medium)
+
+Phases 4 and 6 change `app.json` (the `expo-localization` plugin, `supportsRTL`, Android `supportsRtl`), but the plan never mentions `apps/frontend/app.config.test.ts` — which already runs a real `expo prebuild` and introspects the iOS entitlements, Info.plist and Podfile (`app.config.test.ts:174-204`), and pins `APP_JSON.plugins` exactly at lines 99-103. Adding a prebuild pin that `supportsRTL` reaches Info.plist and `supportsRtl` reaches the manifest is cheap given the harness exists, and it is **the only automated check of native RTL config available on a machine with no Android SDK, Xcode or idb** — which is the plan's own highest-impact risk. Add it to phase 6 (and check whether line 110's pin list needs the plugin).
+
+### 7. Phase 2 as one commit (suggestion)
+
+~400 strings across ~50 files in a single commit is hard to review and hard to bisect. The namespaces are already cut by surface (`common`, `home`, `chat`, `answer`, `sidebar`, `auth`, `account`, `about`, `errors`, `topics`); splitting into two or three commits along those lines costs nothing — add the scan last, in the commit that completes the set. The spec's own risk table flags PR size.
+
+### 8. Small corrections
+
+- **`turbo.json` already carries `EXPO_PUBLIC_*`** (line 196), so phase 4's "add `EXPO_PUBLIC_I18N_ALL_LANGUAGES` to `globalEnv`" is redundant. Drop it, or say why the wildcard is insufficient. (`scripts/check-web-env.mjs:29` only enforces a *required* list, so nothing else needs it either.)
+- **Scan scope.** The literal scan walks `app, components, hooks, lib, constants`, but `tests/native-lazy-imports.test.ts:18` treats `src` as shipped too. Say why `src` is out (it's probably just `global.css`, but state it).
+- **Exit condition.** After phase 8, `offered.json` is still `["en"]`, so the merged PR ships no new language to readers. That is spec-faithful, but it deserves one explicit sentence so the architect confirms it rather than discovers it.
+- `lib/announce.ts`, `lib/toast.ts`, `lib/messageActions.ts`, `lib/askExit.ts` aren't in phase 2's file list; I found no copy in them, so this looks right — worth a line saying it was checked.
+
+### 9. Two things I couldn't settle by reading
+
+- **`accessibilityLanguage` inheritance on iOS.** The plan puts it on each screen root via `useScreenLandmark`. UIKit does not reliably propagate it to descendant accessibility elements. Your VoiceOver criterion in phase 6 will catch it, but have a fallback in mind (per-`Text` application, or the app-level locale) so the discovery doesn't strand phase 6.
+- **Live web direction change through Reanimated worklets.** `SidebarDrawer.tsx:67-70` captures `SIDEBAR_WIDTH` as a module constant inside `useAnimatedStyle`. Swapping it for a `useInterfaceDirection()` value relies on Reanimated's Babel-generated dependency capture re-creating the worklet on change; on web there's no reload to paper over a stale capture. Worth one explicit test case in phase 6 (switch to Arabic live, then open the drawer).
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Thoroughly researched plan with sound staging, but three stated mechanisms don't work against this tree — typed interpolation can't be derived from JSON modules, the literal scan's triggers name a toast API that doesn't exist, and there's no cross-platform logical `textAlign` value.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- Phase 1's typed-interpolation requirement is unachievable as described: `resolveJsonModule` widens JSON values to `string`, so neither i18next's typing nor the planned template-literal fallback can extract `{{placeholder}}`. Needs a codegen'd `resources.d.ts` (the `gen:types`/`uniwind-types.d.ts` idiom) or equivalent.
+- The literal scan's trigger list names `showToast`, which does not exist. The real API is `toast`/`toast.success`/`toast.error` (`lib/toast.ts:277`) with copy also in `detail` and `action.label`; `confirmDestructive` (`lib/notice.ts:23`, used `Sidebar.tsx:268-271`) and `Error` `super()` copy (`lib/auth/errors.ts:21`) are uncovered.
+- `textAlign: 'auto'` is not a valid RNW value and `'start'/'end'` are not valid RN native values, so "textAlign → the logical end" has no implementation. Only 5 sites; name a `Platform.select` helper and allowlist it in the scan.
+- Phase 6's "the build script injects `locales/offered.json`" invents a build step that does not exist; `public/index.html` has no transform hook beyond Expo's two placeholders, and nothing covers the dev server.
+- Phase 7 understates its blast radius: 73 `fonts.body*/display*` references across 24 files sit inside module-level `StyleSheet.create`. Add an English no-visible-change criterion, and evaluate registering the language face under the existing family names (native alias + web `unicode-range`) to avoid the rewrite entirely.
+- Phases 4 and 6 change native config but never touch `app.config.test.ts`, the one harness that already runs a real prebuild — and the only automated RTL-config check possible without a Mac or Android SDK.
+- Minor: `EXPO_PUBLIC_*` is already in `turbo.json` `globalEnv` (line 196), making the proposed addition redundant; scan scope omits `src` without saying why; the PR's exit condition (zero new languages offered) should be stated explicitly.

@@ -9,7 +9,7 @@ import { apiKey } from '@better-auth/api-key';
 import { expo } from '@better-auth/expo';
 import { APIError, BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
+import { createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
 import { admin, bearer, jwt } from 'better-auth/plugins';
 import { z } from 'zod';
 
@@ -29,6 +29,9 @@ import {
 import { isReservedAddress, normalizeEmail } from './reserved';
 import { createResetPasswordSender, resendMailer, type Mailer } from './reset-email';
 import * as schema from './schema';
+import { resolveSocialConfig } from './social/config';
+import { socialProviders, type SocialDeps, type SocialSetup } from './social/providers';
+import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
 
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
@@ -48,6 +51,17 @@ export {
 } from './reserved';
 export * as users from './users';
 export * as serviceUsers from './service-users';
+export { resolveSocialConfig, type SocialConfig } from './social/config';
+export type { SocialDeps } from './social/providers';
+export { APPLE_JWKS_URL, JwksCache, type KeyCacheDeps } from './social/jwks-cache';
+export { verifyAppleTokenResponse, type VerifiedClaims } from './social/verify';
+export {
+  INVALID_SOCIAL_REQUEST,
+  isSocialSignInBody,
+  NONCE_MAX_LENGTH,
+  NONCE_MIN_LENGTH,
+  NAME_PART_MAX_LENGTH,
+} from './social/shape';
 export * as whatsapp from './whatsapp';
 export * from './lifetimes';
 export {
@@ -147,7 +161,32 @@ export type AuthExtensions = {
   after?: (ctx: AuthHookContext) => Promise<void>;
   /** Delivers the reset email. Defaults to Resend with RESEND_API_KEY. */
   mailer?: Mailer;
+  /** The providers' key fetch, clock and role-line writer; the real ones by default. */
+  social?: SocialDeps;
 };
+
+/** The ID-token providers (#466). Only these rows are stripped of provider tokens (S5). */
+export const SOCIAL_PROVIDER_IDS: readonly string[] = ['google', 'apple'];
+
+/**
+ * S5: an account row for Google or Apple is written with no provider token.
+ * better-auth would store the verified ID token and whatever access or
+ * refresh token the request carried (better-auth 1.7.29
+ * oauth2/link-account.mjs:305-314). Every other row, a `credential` row with
+ * its password above all, passes through untouched.
+ */
+export function stripProviderTokens<T extends { providerId?: string }>(account: T): T {
+  if (!account.providerId || !SOCIAL_PROVIDER_IDS.includes(account.providerId)) return account;
+  return {
+    ...account,
+    accessToken: null,
+    refreshToken: null,
+    idToken: null,
+    accessTokenExpiresAt: null,
+    refreshTokenExpiresAt: null,
+    scope: null,
+  };
+}
 
 /**
  * Router paths that never answer: the whole admin plugin surface, the
@@ -187,12 +226,85 @@ export const API_KEY_PATHS: readonly string[] = Object.values(apiKey(API_KEY_OPT
   .map((endpoint) => (endpoint as { path?: string }).path)
   .filter((path): path is string => typeof path === 'string');
 
+/**
+ * Every routed Better Auth path is in exactly one of three sets (#467):
+ * used, kept with no client, or refused. `tests/config/routes.test.ts` fails on
+ * a routed path in none of them, so a better-auth bump that adds a route must
+ * classify it.
+ *
+ * Used: the routes an Ansari client calls over HTTP. apps/frontend calls them
+ * through `lib/auth/api.ts`; apps/api's `/v2/users` layer calls the first five
+ * (`lib/auth-service/legacy.ts`) and reads `/jwks` to verify JWTs
+ * (`lib/auth/verify-jwt.ts`). The released mobile app reaches apps/auth only
+ * through that layer.
+ */
+export const USED_AUTH_PATHS: readonly string[] = [
+  '/sign-in/email',
+  '/sign-up/email',
+  '/token',
+  '/request-password-reset',
+  '/reset-password',
+  '/sign-out',
+  '/jwks',
+  // Google and Apple, ID-token mode only (#466): S2 refuses a request without
+  // `idToken`, so the browser code flow never starts.
+  '/sign-in/social',
+];
+
+/**
+ * Routed, called by no Ansari client, and kept for now, each with its reason.
+ */
+export const KEPT_AUTH_PATHS: Readonly<Record<string, string>> = {
+  '/get-session':
+    "the test suites' session probe (token exposure, session slide, the default rate-limit rule, a key is never a session); refusing it means re-pointing those probes first",
+};
+
+/**
+ * Routed endpoints no Ansari client has ever called (#467), refused by exact
+ * path. Social sign-in (#466) opens only `/sign-in/social`, in ID-token mode;
+ * `/callback/:id` and `/error` stay refused, because the browser code flow
+ * they complete is never started.
+ */
+export const UNUSED_AUTH_PATHS: readonly string[] = [
+  '/account-info',
+  '/delete-user',
+  '/delete-user/callback',
+  '/error',
+  '/expo-authorization-proxy',
+  '/get-access-token',
+  '/link-social',
+  '/list-accounts',
+  '/list-sessions',
+  '/ok',
+  '/refresh-token',
+  '/revoke-other-sessions',
+  '/revoke-session',
+  '/revoke-sessions',
+  '/send-verification-email',
+  '/unlink-account',
+  '/update-session',
+  '/verify-email',
+  '/verify-password',
+];
+
+/**
+ * Parametric routes no Ansari client calls. `disabledPaths` matches a concrete
+ * path exactly, so it can never match `/callback/google`; apps/auth refuses
+ * every path under each one's prefix (`UNUSED_AUTH_ROUTE_PREFIXES`) instead.
+ * The bare `POST /reset-password` is used and stays open.
+ */
+export const UNUSED_PARAMETRIC_AUTH_PATHS: readonly string[] = ['/callback/:id', '/reset-password/:token'];
+export const UNUSED_AUTH_ROUTE_PREFIXES: readonly string[] = UNUSED_PARAMETRIC_AUTH_PATHS.map((path) =>
+  path.slice(0, path.indexOf(':'))
+);
+
 export const BLOCKED_AUTH_PATHS: readonly string[] = [
   ...ADMIN_PATHS,
   ...API_KEY_PATHS,
   '/change-email',
   '/update-user',
   '/change-password',
+  ...UNUSED_AUTH_PATHS,
 ];
 
 /**
@@ -240,6 +352,12 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
   // no visible error. Tie cookie security to the actual transport: Secure iff
   // the service is served over HTTPS (its baseURL is https).
   const secureCookies = env.BETTER_AUTH_URL.startsWith('https://');
+
+  // Google and Apple, each only when its ids are set (#466). A half-configured
+  // provider is left out, with one warning naming the missing variable.
+  const social = resolveSocialConfig(env);
+  for (const warning of social.warnings) console.warn(`[social] ${warning}`);
+  const socialSetup = socialProviders(social, extensions.social);
 
   return betterAuth({
     database: drizzleAdapter(db, {
@@ -297,6 +415,22 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // No verification email is ever sent, to a copied user or anyone else
     // (scenario 9i): there is no sendVerificationEmail at all.
     emailVerification: { sendOnSignUp: false },
+    // Ansari's verifier and profile step for each configured provider
+    // (social/providers.ts). `disableImplicitSignUp` stays default: a new
+    // identity with a new email creates an account.
+    socialProviders: socialSetup.providers,
+    account: {
+      // A provider identity is never joined to an existing account at sign-in
+      // (#466, D1 option A): an email match with no account row for this
+      // (provider, sub) is refused before any write (better-auth 1.7.29
+      // oauth2/link-account.mjs:169-177), whatever either side's
+      // email_verified says. Copied accounts carry email_verified = true
+      // although no email was ever proven.
+      accountLinking: { disableImplicitLinking: true },
+      // A returning sign-in writes nothing to the account row (S5;
+      // link-account.mjs:244-262).
+      updateAccountOnSignIn: false,
+    },
     // 30 days, slid forward at most once a day by any session use, including
     // the session → JWT exchange at /token. Better Auth's defaults are 7d / 1d.
     session: { expiresIn: SESSION_LIFETIME_SECONDS, updateAge: SESSION_UPDATE_AGE_SECONDS },
@@ -306,6 +440,13 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // error must never reach a log line, and better-auth logs caught errors
     // as they are (spec 329).
     logger: { log: logBetterAuth },
+    // An error that is not an APIError leaves auth.handler instead of being
+    // logged here (better-auth `api/index.mjs` onError logs a message that
+    // names a column or table as it is) and printed raw by better-call
+    // (`router.mjs`, `# SERVER_ERROR`). APIErrors and redirects still become
+    // their answers. apps/auth's `authHandler` (#470) catches what leaves,
+    // logs `{name, code}`, reports it and answers the same empty 500.
+    onAPIError: { throw: true },
     rateLimit: {
       enabled: true,
       storage: 'database',
@@ -317,6 +458,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       before: createAuthMiddleware(async (ctx) => {
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
+        if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx, socialSetup.keysAvailable);
         if (ctx.path === '/reset-password') {
           return resetGuard(asBody(ctx.body), ctx.query, ctx.context);
         }
@@ -349,6 +491,11 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       }),
     },
     databaseHooks: {
+      account: {
+        create: {
+          before: async (account) => ({ data: stripProviderTokens(account) }),
+        },
+      },
       user: {
         create: {
           before: async (user, ctx) => {
@@ -393,7 +540,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     plugins: [
       expo(),
       // `requireSignature` stays UNSET: the compatibility layer holds the raw
-      // session token (the legacy refresh_token), and better-auth 1.7.7 accepts
+      // session token (the legacy refresh_token), and better-auth 1.7.29 accepts
       // an unsigned bearer only then (dist/plugins/bearer/index.mjs:34-37).
       bearer(),
       jwt({
@@ -482,6 +629,35 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
   if (newPassword === undefined) return;
   const strength = checkPasswordStrength(newPassword);
   if (!strength.valid) throw weakPassword(strength.suggestions);
+}
+
+/**
+ * `/sign-in/social` (#466), in this order, nothing outbound before the last:
+ *
+ * 1. S2's shape (400, the one fixed body).
+ * 2. S8, the origin rule of email sign-in: better-auth's own
+ *    `formCsrfMiddleware`, called as it is, so a change to the rule reaches
+ *    both routes together. better-auth 1.7.29 applies it to `/sign-in/email`
+ *    (`use: [formCsrfMiddleware]`, dist/api/routes/sign-in.mjs:246) but not to
+ *    `/sign-in/social` (no `use`, :118-149). Its 403 is a refusal; apps/auth
+ *    counts it on the final answer.
+ * 3. Whether the named provider's signing keys can be had, only for a
+ *    well-formed request from an admitted origin, so neither a malformed nor a
+ *    refused request causes an outbound fetch; it reads nothing of the token. No keys
+ * is an outage, not a refusal: 503, which apps/auth answers with its fixed
+ * body and does not count. It must be thrown here: a throw from the verifier
+ * is swallowed into a 401 (@better-auth/core 1.7.29
+ * dist/oauth2/verify-id-token.mjs:88-98, api/routes/sign-in.mjs:161-163),
+ * while a before-hook APIError keeps its own status (better-auth 1.7.29
+ * dist/api/dispatch.mjs:106-108, outside the endpoint's catch at :255).
+ */
+async function socialSignInGuard(ctx: AuthHookContext, keysAvailable: SocialSetup['keysAvailable']) {
+  const body: unknown = ctx.body;
+  if (!isSocialSignInBody(body)) throw invalidSocialRequest();
+  await formCsrfMiddleware(ctx as Parameters<typeof formCsrfMiddleware>[0]);
+  if ((await keysAvailable(body.provider)) === false) {
+    throw new APIError('SERVICE_UNAVAILABLE', { message: 'Sign-in is unavailable', code: 'SERVICE_UNAVAILABLE' });
+  }
 }
 
 function invalidResetToken(): APIError {

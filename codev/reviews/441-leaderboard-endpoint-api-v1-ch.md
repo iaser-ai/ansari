@@ -195,37 +195,77 @@ After the review round, the owner decided in the builder's session that the lead
 
 **Merged.** The owner approved the `pr` gate on `eacca4a1`. PR #457 was merged into `develop` with a regular merge commit, `5db988f8`, on head `dd81ca15` (`eacca4a1` plus porch's own status commit), with CI green on that head. Both architects had accepted the final code.
 
-**Staging keys came after the merge, knowingly.** `RELEASE.md` orders key issuance before the merge. For staging the owner chose to issue the key after it, because staging has no API clients; until the key existed the endpoint answered 401 to everything. This applies to staging only. Production's keys are still to be issued before production's release.
+**Staging keys came after the merge, knowingly.** `RELEASE.md` orders key issuance before the merge. For staging the owner chose to issue the key after it, because staging has no API clients; until the key existed the endpoint answered 401 to everything. This applies to staging only. For production, the owner states the `api` key (client id `leaderboard`) was issued before production's release (see "Production release" below).
 
 **What the builder checked from outside, before any key existed** (2026-12-02, about 01:50 to 01:56 UTC, against `api-staging.askansari.ai`): `GET /api/health` 200 six times; `GET /api/v1/chat/completions` 200 with the endpoint body; 46 keyless `POST`s, all 401 `invalid_api_key`. **None of this distinguishes the new revision from the old one**: the old code gave the same answers with its variable set and had no limit on keyless requests. It shows only that the service was up and refusing.
 
 **The staging run: the owner's, in the owner's words.** Relayed by the security architect on 2026-12-02: the owner reports **"created and tested service key in staging"**, and asks to verify 441 and clean up. A new `api` key is served only by the merged code, so this confirms that staging runs it. No key appears in this record or anywhere in the repository.
 
-**Itemised by the owner afterwards** (relayed by the security architect, 2026-12-02): the run was **normal requests with the new key only, and they were served**. The burst, the revoked key and the streamed chat turn were **not run**.
+**Itemised by the owner afterwards** (relayed by the security architect, 2026-12-02): the run was **normal requests with the new key only, and they were served**. The burst, the revoked key and the streamed chat turn were **not run** at that point. Two of them were run later the same day (next paragraphs).
+
+**The staging checks, 2026-12-02, on `develop` `22ebe3e3`.** Measured as below; who ran each is named. No key, email address or IP address is in this record.
+
+- **One streamed chat turn through the per-IP middleware** (the main architect): `POST /api/v2/threads/<id>/chat` as a signed-in throwaway account, deleted afterwards. 200, `content-type: text/event-stream`, 26 `data` lines over 25 distinct arrival times between 5.13 s and 11.40 s: incremental, not buffered.
+- **The per-IP cap** (the main architect): 640 keyless `POST`s to `/api/v1/chat/completions` from one address in one minute: 600 answered 401, 40 answered 429; one more request after them answered 429 with `Retry-After: 47`.
+- **A burst past the key's window** (the owner, with the staging leaderboard key, limits 300 per 60 s and 50,000 per day): 330 requests with an empty JSON body in about 10 s: 300 answered 400 `invalid_body`, 30 answered 429. The next request answered 429, `Retry-After: 59`, message "Rate limit reached for this API key. Retry after the time in the Retry-After header.", code `rate_limit_exceeded`.
+  - *Note:* an earlier attempt the same day was answered by the per-IP cap instead (276 × 400, 54 × 429, answered with the per-IP cap's message, "Rate limit reached for requests from this IP address"; no IP address was printed), because other requests from the same address were already counted in that minute. The cause of that overlap is not established.
+- **Not run:** a revoked key answering 401. Multiple-choice and long-form questions were not distinguished.
 
 | Item (spec scenario 25, and the review round's addition) | State |
 |---|---|
 | A key is issued on staging and normal requests with it are served | **Done by the owner; served** |
-| One multiple-choice question and one long-form question, as such | Not distinguished in the owner's report ("normal requests") |
-| A burst past the key's window, answered 429 with `Retry-After` | **Not run. Open before production.** |
-| `remaining` before and after; the alerts | Not reported. Open with the burst. |
-| A revoked key answered 401 | **Not run. Open before production.** |
-| One streamed chat turn through the middleware (`text/event-stream`, arriving incrementally) | **Not run. Open before production.** |
+| One multiple-choice question and one long-form question, as such | Not distinguished (neither in the owner's "normal requests" nor in the 2026-12-02 checks) |
+| A burst past the key's window, answered 429 with `Retry-After` | **Done by the owner, 2026-12-02:** 300 × 400 then 30 × 429; next request 429, `Retry-After: 59`, `rate_limit_exceeded` |
+| The per-IP cap on `/api/v1/chat/completions` | **Done by the main architect, 2026-12-02:** 600 × 401 then 40 × 429; next request 429, `Retry-After: 47` |
+| `remaining` before and after; the alerts | Not reported |
+| A revoked key answered 401 | **Not run.** Accepted open by the owner at production's release (below); still open |
+| One streamed chat turn through the middleware (`text/event-stream`, arriving incrementally) | **Done by the main architect, 2026-12-02:** 200, `text/event-stream`, 26 `data` lines over 25 arrival times, 5.13 s to 11.40 s |
 | Bearer strictness on a real client (extra spaces or a tab after `Bearer` now 401) | Not reported |
 
-None of the open items is recorded as passed. `RELEASE.md` makes production's keys wait on staging's run (step 6), so the three items marked open stand between this release and production: they are the owner's to run on staging, or to record as accepted open. The builder ran none of the items: it holds no staging key and was given none.
+The builder ran none of these items: it holds no staging key and was given none.
 
-**The removed variable on staging.** The owner states that `LEADERBOARD_API_KEY` was never set on staging's `backend`, only on production's. So `RELEASE.md` step 7 is a no-op for staging, and production's variable stays set until production's own release. Two things follow, and one does not agree with an earlier line of this project:
+### Production release (2026-12-02)
+
+**Released, on the owner's word.** The main architect pushed `develop` `22ebe3e3` to `main` as a fast-forward of 176 commits from `3b77c3a8`, at 03:54:32Z. No migration. Railway's statuses on that commit: mcp success 03:55:11Z, whatsapp 03:55:31Z, auth-prod 03:55:43Z, api 03:56:24Z. `backend` deployed automatically; auth was live before api.
+
+**The production key.** The owner states the production `api` key (client id `leaderboard`) was issued before the release. How it was issued is not recorded.
+
+**Accepted open by the owner.** The owner released with the revoked-key check and the edge two-client distinctness check (`RELEASE.md` step 10, #439) open, accepted as such (owner's word "let's release", 2026-12-02).
+
+**Probes after the push:**
+
+- api health 200 on `api.askansari.ai` and on `api-35.ansari.chat`, `maintenance_mode` false.
+- auth health 200, JWKS 200, `account/me` 401 without a token.
+- auth's verify-key answered 400 to the `api` permission set before the push and 200 after.
+- `/api/v1/chat/completions`: `GET` 200; `POST` with no key 401 `invalid_api_key`.
+- MCP health 200, `tools/list` 200.
+
+**Production smoke** (the main architect, a throwaway account deleted afterwards): register 200; login; `users/me` 200; a thread created; one streamed chat turn 200 `text/event-stream`, 34 lines over 33 distinct arrival times between 2.32 s and 13.30 s; the thread read back with a user and an assistant message; delete 200; login after delete 401.
+
+The security architect's independent probes at 03:57Z agreed.
+
+**After the release, on the owner's statement** (2026-12-02, not measured by an architect):
+
+- The owner made a real call to production's `/api/v1/chat/completions` with the production `api` key, and it succeeded.
+- The owner deleted `LEADERBOARD_API_KEY` from production's `backend`. Consequence: redeploying the previous `backend` would now answer the endpoint with 503 `not_configured`, so a rollback needs the variable set again first (`RELEASE.md`, Rollback).
+
+**The removed variable on staging.** The owner states that `LEADERBOARD_API_KEY` was never set on staging's `backend`, only on production's. So `RELEASE.md` step 7 is a no-op for staging; production's variable was deleted after production's release (owner's statement, below). Two things follow, and one does not agree with an earlier line of this project:
 
 - The spec's Current State says the secret "is set on production and staging (verified 2026-11-26: POST without a key is 401, not 503)". If the variable was never set on staging, that inference was wrong for staging, or the 401 seen then had another cause. It was an inference from a status code, not a reading of Railway's variables; the owner's statement is the better source.
 - With the variable unset, the old code answered a keyless `POST` with 503 `not_configured`, not 401. The builder's keyless `POST`s at 01:50 to 01:56 UTC were all 401. On the owner's statement, that is some evidence that staging was already running the merged code then. It is recorded as that and no more; the owner's served requests with a new key are the confirmation.
 
-**Still owed before production** (owner): production's keys issued before production's release (`create-key api … --client-id leaderboard` for the leaderboard); the two-client distinctness row in `docs/cutover/edge-check.md` closed or recorded as accepted open (`RELEASE.md` step 10); the secret-scanning pattern `ansari_api_` registered; the three open staging items above (burst to 429, revoked key, streamed chat turn) run or recorded as accepted open; production's `LEADERBOARD_API_KEY` variable left set until production's own release, then deleted (staging has none to delete).
+**Still open after production's release (2026-12-02):**
+
+- The revoked-key check (accepted open at the release).
+- The edge two-client distinctness check, `docs/cutover/edge-check.md` (#439; accepted open at the release).
+- Owner steps: register the `ansari_api_` secret-scanning pattern; tell the client's operator to switch to the new key (not confirmed).
+
+Done after the release, on the owner's statement: one real call with the production `api` key (succeeded); `LEADERBOARD_API_KEY` deleted from production's `backend` (staging had none to delete).
 
 ### Not done here
 
-- **`docs/cutover/edge-check.md`, the two-client distinctness row**: owed by the owner (it needs a second network). `RELEASE.md` step 10 requires it closed, or recorded as accepted open, before production.
-- **The staging run** (scenario 25): see "Verify phase" above. The owner ran normal requests with a new staging key and they were served. The burst to 429, the revoked key and the streamed chat turn were not run and are open before production.
+- **`docs/cutover/edge-check.md`, the two-client distinctness row**: owed by the owner (it needs a second network, #439). The owner released production with it accepted open (`RELEASE.md` step 10).
+- **The staging run** (scenario 25): see "Verify phase" above. The streamed chat turn, the per-IP cap and the burst past the key's window were run on staging on 2026-12-02; the revoked key was not, and is still open.
 - **`refresh_token` with an unparseable body answers 500** (the route's catch-all). Pre-existing, seen in a first production-shaped run that sent no body, unrelated to the middleware, not changed.
 - The Gemini review lane has not run in any round of this project.
 
@@ -252,7 +292,7 @@ None of the open items is recorded as passed. `RELEASE.md` makes production's ke
 - [x] No response, log line, Sentry event or column holds a key or a 16-character window of it (leak scans, Phases 2 and 4)
 - [x] `LEADERBOARD_API_KEY` appears nowhere current; a tested scan proves it (Phases 4, 5)
 - [x] Both services boot under `NODE_ENV=production` from a cold build with the variable absent, and apps/api with it present (Phase 5)
-- [ ] The staging run with an issued key: **not yet done.** Staging deploys from `develop`, so it runs in the verify phase and needs a staging key issued by the operator before the merge. Production's keys are issued only after it.
+- [ ] The staging run with an issued key: **partly done** (verify phase, 2026-12-02): served requests, the burst past the key's window to 429, the per-IP cap and the streamed chat turn; the revoked key not run, and multiple-choice and long-form not distinguished. Production was released the same day with the revoked-key check accepted open.
 - [x] Runbook, self-hosting guide, arch docs and release notes updated (Phase 5)
 
 ### The removal scan (scenario 24)
@@ -463,8 +503,8 @@ None failed under the serial check that gated every phase. Under the default par
 
 ## Follow-up Items
 
-- **Verify phase:** the staging run of scenario 25 (one multiple-choice and one long-form question; a burst past the key's window; `remaining` before and after; the alerts; a revoked key; whether Railway's edge throttles apps/api's calls to apps/auth, which the repository cannot show). Record it here with no key in the record.
-- **Owner steps** (`RELEASE.md`): issue keys before each merge; delete the variable per environment after that environment's release; register the `ansari_api_` secret-scanning pattern (it was `ansari_lb_` before Amendment A); close the edge-check two-client row or record it accepted open before production (`RELEASE.md` step 10).
+- **Verify phase, what remains of scenario 25** (recorded above, 2026-12-02): a revoked key answered 401; one multiple-choice and one long-form question as such; `remaining` before and after; the alerts; whether Railway's edge throttles apps/api's calls to apps/auth, which the repository cannot show.
+- **Owner steps** (`RELEASE.md`), after production's release of 2026-12-02 (the variable's deletion from production's `backend` is done, owner's statement): register the `ansari_api_` secret-scanning pattern (it was `ansari_lb_` before Amendment A); tell the client's operator to switch; close the edge-check two-client row (#439), which the owner accepted open for the release (`RELEASE.md` step 10).
 - A dedicated uncached scan task, so the API test task's inputs can shrink again (Claude, phase 5 round 3).
 - `legacy/*/*` and `legacy/*/.*` are broad input globs; safe today because `legacy/` apps are outside the workspace and are not built here (Claude, phase 5 round 3).
 - `mcp-complete`'s client-mismatch warning fires once per request; the leaderboard's is deduplicated per key (Claude, PR review).

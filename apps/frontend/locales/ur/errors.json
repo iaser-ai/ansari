@@ -1,0 +1,14 @@
+{
+  "closeErrorDetails": "خرابی کی تفصیلات بند کریں",
+  "errorDetails": "خرابی کی تفصیلات",
+  "goHome": "ہوم اسکرین پر جائیں!",
+  "linkNotOpened": "لنک نہیں کھل سکا",
+  "noMailApp": "کوئی میل ایپ سیٹ اپ نہیں ہے",
+  "notFound": "یہ اسکرین موجود نہیں۔",
+  "notFoundTitle": "اوہ!",
+  "reloadToContinue": "جاری رکھنے کے لیے براہ کرم ایپ دوبارہ لوڈ کریں۔",
+  "somethingWentWrong": "کچھ غلط ہو گیا",
+  "storageUnavailable": "لوکل اسٹوریج دستیاب نہیں؛ سیشن محفوظ نہیں کیا جا سکتا۔",
+  "tryAgain": "دوبارہ کوشش کریں",
+  "viewErrorDetails": "خرابی کی تفصیلات دیکھیں"
+}

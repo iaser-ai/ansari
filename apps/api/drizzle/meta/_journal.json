@@ -78,6 +78,13 @@
       "when": 1792137140279,
       "tag": "0011_better_auth_window",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798093013045,
+      "tag": "0013_terms_acceptances",
+      "breakpoints": true
     }
   ]
 }

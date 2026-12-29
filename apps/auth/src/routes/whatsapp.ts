@@ -26,7 +26,7 @@
 // Better Auth's handler path, so no router per-IP rule applies: the WhatsApp
 // service calls from one egress IP, and the key's own limits and the per-user
 // budget are the throttle.
-import { consumeWindow, limits, redactError, serviceUsers, whatsapp, type Environment } from '@ansari/auth';
+import { consumeWindow, limits, serviceUsers, whatsapp, type Environment } from '@ansari/auth';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 
 import {
@@ -36,6 +36,7 @@ import {
   type KeyRefusalCode,
 } from '../alerts';
 import type { ServiceDeps } from '../app';
+import type { ReportServerError } from '../server-errors';
 import { createApiKeyRelationCheck } from './apikey-relation';
 
 export { WHATSAPP_SESSION_PATH };
@@ -85,6 +86,11 @@ function exchangeBody(body: unknown): ExchangeBody | null {
 
 const unauthorized = (res: Response) => res.status(401).json({ message: 'Unauthorized' });
 const invalidRequest = (res: Response) => res.status(400).json({ message: 'Invalid request' });
+/**
+ * The name its 5xx reports go under (server-errors.ts, #470); an outcome's 500
+ * adds its kind (a report carries no message). `ineligible` has its own alert.
+ */
+const WHATSAPP_EXCHANGE = 'whatsapp-exchange';
 const internalError = (res: Response) => res.status(500).json({ message: 'Internal error' });
 
 /**
@@ -92,7 +98,12 @@ const internalError = (res: Response) => res.status(500).json({ message: 'Intern
  * whose stored prefix names it, or a legacy prefix while the window is open, is
  * served. createApp passes it; it is the one place it is set.
  */
-export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptions, environment: Environment): Router {
+export function whatsappRouter(
+  { auth, db }: ServiceDeps,
+  options: ExchangeOptions,
+  environment: Environment,
+  reportServerError: ReportServerError
+): Router {
   const alerts = options.alerts ?? createExchangeAlerts();
   const now = options.now ?? Date.now;
   const router = Router();
@@ -105,7 +116,7 @@ export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptio
   }
 
   function fail(res: Response, err: unknown): void {
-    console.error('whatsapp exchange failed:', err instanceof Error ? redactError(err) : { name: 'unknown' });
+    reportServerError(WHATSAPP_EXCHANGE, err, 'whatsapp exchange failed:');
     if (!res.headersSent) internalError(res);
   }
 
@@ -181,16 +192,19 @@ export function whatsappRouter({ auth, db }: ServiceDeps, options: ExchangeOptio
           res.status(403).json({ message: 'Forbidden' });
           return;
         case 'ineligible':
+          // The alert is this 500's report: no second event for it.
           alerts.ineligibleUser(userId, outcome.reason);
           internalError(res);
           return;
         case 'user-gone':
+          reportServerError(`${WHATSAPP_EXCHANGE}-user-gone`, new Error());
           internalError(res);
           return;
         default: {
           // A new outcome kind fails to compile here, and answers 500 rather than hanging.
           const unhandled: never = outcome;
           void unhandled;
+          reportServerError(`${WHATSAPP_EXCHANGE}-unhandled-outcome`, new Error());
           internalError(res);
           return;
         }

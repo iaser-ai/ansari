@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
+import { Text } from '@/components/Text';
 import { tapHaptic } from '@/lib/haptics';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { withAlpha } from '@/lib/color';
 import type { Citation } from '@/lib/api';
@@ -40,6 +42,9 @@ export function toSuperscript(value: number): string {
  * atomic inline, which a line may break in front of, so `AnswerProse`
  * sets the chip in one unbreakable run with the word before it.
  *
+ * The disc grows with the reader's text size (#589). Its figure does, line
+ * height included, and iOS draws no line at all in a box too short for it.
+ *
  * Hit area: the outer run is set a step above the answer's body size
  * and spaced with a hair space before and a thin space after, so the
  * target is a comfortable ~25pt run even though the disc is small.
@@ -59,6 +64,8 @@ export function CitationChip({
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
+  const t = useT();
+  const { fontScale } = useWindowDimensions();
   const [pressed, setPressed] = useState(false);
   const press = {
     onPress: () => {
@@ -78,7 +85,10 @@ export function CitationChip({
       pressRetentionOffset={{ top: 14, bottom: 14, left: 10, right: 10 }}
       suppressHighlighting
       accessibilityRole="link"
-      accessibilityLabel={`Source ${citation.marker}: ${citation.reference}`}
+      accessibilityLabel={t('answer:sourceChip', {
+        marker: citation.marker,
+        reference: isolateText(citation.reference),
+      })}
       style={styles.run}
       testID={`citation-chip-${citation.marker}`}
     >
@@ -96,7 +106,7 @@ export function CitationChip({
           {figure}
         </Text>
       ) : (
-        <View style={[styles.disc, styles.discNative, { backgroundColor: wash }]}>
+        <View style={[styles.disc, styles.discNative, discAt(Math.max(1, fontScale)), { backgroundColor: wash }]}>
           <Text {...press} style={[styles.discFigure, { color: ink }]}>
             {figure}
           </Text>
@@ -109,6 +119,22 @@ export function CitationChip({
 
 /** The disc's size: a little over the answer's x-height, so it never opens a line. */
 const DISC = 18;
+
+/**
+ * The native disc at a text size: the lengths the system does not scale itself.
+ * iOS grows all type by the scale it reports, so the disc's size is known.
+ * Android grows large type by less, so there the figure's line gives the height
+ * (the least height is in `disc`), and the lift, taken from the text's own
+ * baseline, stays as it is. Below the default size it keeps its size: it is
+ * small already.
+ */
+const discAt = (scale: number) => ({
+  paddingHorizontal: 4 * scale,
+  borderRadius: (DISC * scale) / 2,
+  ...(Platform.OS === 'ios'
+    ? { minWidth: DISC * scale, height: DISC * scale, transform: [{ translateY: -3 * scale }] }
+    : { transform: [{ translateY: -3 }] }),
+});
 
 /**
  * On the web the disc is the <span> itself. `inline-flex` is not in
@@ -129,14 +155,13 @@ const styles = StyleSheet.create({
   // A disc for one figure, a stadium for two.
   disc: {
     minWidth: DISC,
-    height: DISC,
+    minHeight: DISC,
     paddingHorizontal: 4,
     borderRadius: DISC / 2,
   },
   discNative: {
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ translateY: -3 }],
   },
   discFigure: {
     fontSize: 11.5,

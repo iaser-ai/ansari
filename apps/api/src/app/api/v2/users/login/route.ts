@@ -2,16 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveUser } from '@/lib/auth/resolve-user';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
-import {
-  LEGACY_DETAIL,
-    mintJwt,
-  signIn,
-  tooManyRequestsResponse,
-  unavailableResponse,
-} from '@/lib/auth-service/legacy';
+import { LEGACY_DETAIL, mintJwt, signIn, tooManyRequestsResponse, unavailableResponse } from '@/lib/auth-service/legacy';
 import { limitLegacyRoute } from '@/lib/auth-service/limits';
 import { createErrorResponse } from '@/lib/error-response';
-import { safeErrorMeta } from '@/lib/log';
+import { failureAnswer } from '@/lib/report/answers';
+import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
+import { PLACES } from '@/lib/report/places';
+import { withReporting } from '@/lib/report/route';
 
 // Legacy login over apps/auth (spec 300, plan phase 8): sign in, exchange the
 // session for a JWT, and read the names from the app row (created on first use
@@ -23,7 +20,7 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export async function POST(request: NextRequest) {
+export const POST = withReporting(PLACES.usersLoginPost, async function POST(request: NextRequest) {
   const limited = limitLegacyRoute(request, 'login');
   if (limited) return limited;
 
@@ -43,7 +40,13 @@ export async function POST(request: NextRequest) {
     if (!accessToken) throw new AuthServiceUnavailableError(401);
 
     const resolved = await resolveUser(result.userId, accessToken);
-    if (resolved.kind === 'unavailable') return unavailableResponse();
+    if (resolved.kind === 'unavailable') {
+      return unavailableResponse({
+        error: resolved.error,
+        logAs: 'Login: apps/auth unavailable',
+        fields: { status: resolved.error.status },
+      });
+    }
     // An account apps/api refuses (a tombstone, an email conflict) cannot log in.
     if (resolved.kind === 'refused') return createErrorResponse(LEGACY_DETAIL.invalidCredentials, 401);
 
@@ -57,10 +60,17 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {
-      console.error('Login: apps/auth unavailable', { status: error.status });
-      return unavailableResponse();
+      return unavailableResponse({
+        error,
+        logAs: 'Login: apps/auth unavailable',
+        fields: { status: error.status },
+      });
     }
-    console.error('Login error:', safeErrorMeta(error));
-    return createErrorResponse('Login failed', 500);
+    return failureAnswer(
+      PLACES.usersLoginPost,
+      { error, logAs: 'Login error:' },
+      { shape: 'detail', status: 500 },
+      FAILURE_TEXTS.login
+    );
   }
-}
+});

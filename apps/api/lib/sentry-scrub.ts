@@ -1,4 +1,6 @@
-import type { Event, NodeOptions } from "@sentry/nextjs";
+import type { ErrorEvent, Event, EventHint, NodeOptions } from "@sentry/nextjs";
+
+import { stripUnbuiltExceptionMessages } from "./report/backstop";
 
 // The client IP travels in x-real-ip (Railway's edge) and x-forwarded-for;
 // `sendDefaultPii: false` means Sentry should not receive it. The SDK drops
@@ -78,12 +80,13 @@ export function scrubSpan<S extends { data?: Record<string, unknown> }>(span: S)
  * streamed `attributes` format (a test pins the lifecycle). Never set
  * `dataCollection` partially here: any value switches every category it omits
  * to collect-all (user info, bodies, GenAI inputs and outputs, database query
- * data).
+ * data). `beforeSend` then runs the backstop (#479, lib/report/backstop.ts):
+ * an exception the reporting module did not build leaves without its message.
  */
 export const SENTRY_REQUEST_PRIVACY = {
   maxBreadcrumbs: 0,
   beforeBreadcrumb: () => null,
-  beforeSend: scrubRequestEvent,
+  beforeSend: (event: ErrorEvent, hint: EventHint) => stripUnbuiltExceptionMessages(scrubRequestEvent(event), hint),
   beforeSendTransaction: scrubRequestEvent,
   beforeSendSpan: scrubSpan,
 } satisfies NodeOptions;

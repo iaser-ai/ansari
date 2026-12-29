@@ -11,6 +11,7 @@
 // route (#314, #441) raises the same per-key kinds through the same factory,
 // once per service it serves, each with its own thresholds, message and tags.
 import { limits, serviceUsers } from '@ansari/auth';
+import { createFixedWindowTally, type FixedWindowTally } from '@ansari/server-errors';
 import * as Sentry from '@sentry/node';
 
 export type ListWalkAlert = {
@@ -223,11 +224,11 @@ export type KeyAlertOptions<A extends { kind: string }> = {
   now?: () => number;
 };
 
+// The fixed-window tally lives in @ansari/server-errors, which apps/api shares (#479).
+export { createFixedWindowTally, type FixedWindowTally };
+
 /** The shared core, plus the fixed-window tally a service's own kinds use. */
-type KeyAlertCore = KeyAlerts & {
-  /** Count one event in `name`'s fixed window; true the first time the count reaches `threshold`. */
-  tally(name: string, threshold: number): boolean;
-};
+type KeyAlertCore = KeyAlerts & { tally: FixedWindowTally };
 
 /**
  * A key-holding route's alerts, deduplicated in process. The per-key counts
@@ -248,20 +249,7 @@ function createKeyAlerts<A extends { kind: string }>({
   const windowMs = limits.EXCHANGE_ALERT_WINDOW * 1000;
   const keyWindowFiredAt = new Map<string, number>();
   const keyDailyFiredFor = new Map<string, string>();
-  const windows = new Map<string, { start: number; count: number; fired: boolean }>();
-
-  function tally(name: string, threshold: number): boolean {
-    const at = now();
-    let window = windows.get(name);
-    if (!window || at - window.start >= windowMs) {
-      window = { start: at, count: 0, fired: false };
-      windows.set(name, window);
-    }
-    window.count += 1;
-    if (window.fired || window.count < threshold) return false;
-    window.fired = true;
-    return true;
-  }
+  const tally = createFixedWindowTally(windowMs, now);
 
   const windowSeconds = limits.EXCHANGE_ALERT_WINDOW;
 
@@ -384,4 +372,43 @@ export function createVerifyAlerts(
 /** The MCP instance (#314): MCP thresholds, its message and `mcp-verify-*` tags. */
 export function createMcpVerifyAlerts(options: McpVerifyAlertOptions = {}): McpVerifyAlerts {
   return createVerifyAlerts('ansari-mcp', options);
+}
+
+// Disconnecting Apple at account deletion (#466, S10): Apple unreachable or
+// refusing, at either stage. Raised by the revoke handler itself, at most once
+// per EXCHANGE_ALERT_WINDOW, on a tally of its own, so it neither suppresses
+// nor is suppressed by the other kinds that share the window length. Its
+// fields are these and nothing else: no code, token, client secret, Apple
+// `sub`, email or user id.
+export type AppleRevokeAlert = {
+  kind: 'apple-revoke-failed';
+  stage: 'token' | 'revoke';
+  /** Apple's HTTP status; 0 when Apple was unreachable. */
+  appleStatus: number;
+  windowSeconds: number;
+};
+
+export const APPLE_REVOKE_ALERT_MESSAGE = 'auth: Apple revocation failed';
+
+export function sendAppleRevokeAlert(alert: AppleRevokeAlert): void {
+  console.warn(APPLE_REVOKE_ALERT_MESSAGE, alert);
+  Sentry.captureMessage(`${APPLE_REVOKE_ALERT_MESSAGE}: ${alert.kind}`, {
+    level: 'warning',
+    tags: { alert: 'apple-revoke' },
+    extra: { ...alert },
+  });
+}
+
+export type AppleRevokeAlertOptions = {
+  send?: (alert: AppleRevokeAlert) => void;
+  now?: () => number;
+};
+
+/** Report one failure; the first in each window sends the alert. */
+export function createAppleRevokeAlerts({ send = sendAppleRevokeAlert, now = Date.now }: AppleRevokeAlertOptions = {}) {
+  const tally = createFixedWindowTally(limits.EXCHANGE_ALERT_WINDOW * 1000, now);
+  return (stage: AppleRevokeAlert['stage'], appleStatus: number): void => {
+    if (!tally('apple-revoke-failed', 1)) return;
+    send({ kind: 'apple-revoke-failed', stage, appleStatus, windowSeconds: limits.EXCHANGE_ALERT_WINDOW });
+  };
 }

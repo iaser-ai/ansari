@@ -1,0 +1,77 @@
+I'll verify the spec's claims against the actual codebase.I verified the spec's Current State claims against the tree. They hold up unusually well: `createAuth()` has no `socialProviders`/`account` block, `BLOCKED_AUTH_PATHS` lacks every OAuth route, `ROUTER_RULES` has exactly the five `false` paths, `account` carries both unique constraints, `app.json` is static with `fingerprint`, `authSessionSchema` parses `{token, user:{id, first_name, last_name}}` non-strictly (so `redirect: false` passes), all referenced test files exist, and `better-auth` is pinned at `1.7.7` in `packages/auth/package.json`. The route-enumeration pattern S1 needs already exists in `blocked-paths.test.ts` (it walks `admin().endpoints` and the running `auth.api`), and none of the routes S1 proposes to block (`/refresh-token`, `/get-access-token`, `/list-accounts`, `/account-info`, `/link-social`, `/unlink-account`) is called from any live source — only from codev documents. Structure matches the template headings exactly.
+
+Four things are genuine WHAT-level gaps, not plan detail.
+
+## 1. The crypto dependency is never named, and the spec's own fallback makes that fatal
+
+Section 4 requires "32 random bytes from the platform's cryptographic generator" and "Apple is given the SHA-256 hex of the nonce", with "no generator available → `unavailable`" and "The app never signs in without a nonce." Current State says "No Apple, Google or crypto module is installed" — and that is right: `pnpm-lock.yaml` has no match for `expo-crypto`, `expo-standard-web-crypto` or `react-native-get-random-values`, and the repo's own `lib/auth/guest.ts:18` documents the situation explicitly:
+
+> Randomness uses `crypto.getRandomValues` when present (web, and native with a **polyfill**) and falls back to `Math.random`
+
+`Math.random` is not acceptable for this nonce, and Hermes has no `crypto.subtle`, so the SHA-256 hex Apple needs has no implementation on device at all. As written, the native path's only reachable branch is `unavailable`.
+
+Fix: name the module (`expo-crypto` gives both `getRandomBytesAsync` and `digestStringAsync`) and say which generator and digest each platform uses. Also add it to the "new native modules need new store builds" list.
+
+## 2. D1-A's copy is wrong for the provider→provider collision, which is the common iOS case
+
+> "An Ansari account already uses this email. Sign in with your email and password."
+
+On iOS both buttons are present. A person who signed up with Google and later taps Apple (or the reverse) hits this 401 — and their account **has no password**. The copy sends them to a credential that does not exist, and nothing in the sheet tells them what will work. The spec already contains the mechanism that rescues them ("Password reset for an account with no password"), so the fix is small: point the copy at Forgot password, e.g. *"An Ansari account already uses this email. Use 'Forgot password?' to set a password, then sign in below."* D1-A's stated cost ("existing users cannot use Google or Apple for their existing account") should also name this case, because it is not about legacy users — it is created by this feature on first release.
+
+## 3. Apple's first/last name: the spec contradicts its own fact table
+
+The fact table says "Apple's name reaches the profile mapper only as one joined string." The Profile section then requires `first_name`/`last_name` to be filled from `idToken.user.name.{firstName,lastName}`. Both cannot be true through the mapper. The builder has to either read the raw body in a hook or split the joined string — and if it is a split, "Mary Jane Smith" needs a stated rule. This is a WHAT: which field each name part lands in. Decide it in the spec.
+
+## 4. S3 + S6 silently make Ansari the owner of ID-token verification
+
+The spec's own fact table establishes that better-auth (a) does not check `azp` for Google and (b) "Neither provider caches its key set: each verification fetches it." S3 requires the `azp` check and S6 requires an in-memory key set with a 30-second refetch bound. Together those are only satisfiable by replacing the verification — a custom `verifyIdToken` for both providers, i.e. Ansari-owned signature/iss/aud/exp/nonce/azp checking plus a JWKS cache. Yet S3 is phrased as if better-auth verifies ("within the verifier's 30-second clock tolerance").
+
+This matters at spec level because it changes what is being built (a security-critical verifier, not a configuration), what must be tested, and the dependency list: `jose` is not a direct dependency of `packages/auth` (only `better-auth`, `@better-auth/api-key`, `@better-auth/expo`, `bcrypt`, `drizzle-orm`, `pg`, `resend`, `zod`), and relying on better-auth's transitive copy would be a new rule for this repo. Say plainly which component verifies, and add the dependency.
+
+## Comments (not blocking)
+
+**The 10/min per-IP reasoning ignores carrier NAT.** `limits.ts`'s header is emphatic that no limit on a path the app reaches may be keyed by client IP, because that puts many users in one bucket. The spec's escape — "`apps/api`'s legacy layer never calls this path" — is true but only removes *one* of the two shared-IP sources. The frontend calls apps/auth directly (`lib/auth/api.ts` builds absolute apps/auth URLs), so mobile users sit behind CGNAT where hundreds can share a public address, and `ipAddressHeaders: ['x-real-ip']` will see that one address. "Ten leaves room for a household or office behind one address" is the wrong model for the traffic this path will actually get. Q6 should present that to the owner, and the number is probably higher (or should count refusals only, as `SIGN_IN_PER_EMAIL` does).
+
+**Web deletion under D3b is unspecified.** `deleteAccount` exists in `lib/auth/context.tsx` and the web app has it. D3b covers iOS (ask Apple) and Android (skip), and section 5 (Web) never mentions deletion. Sign in with Apple JS can produce a code on web, so this is a real branch: say whether web asks, or say web skips revocation like Android.
+
+**Env naming.** `GOOGLE_CLIENT_ID` sits in a `globalEnv` list that already holds `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_APPLICATION_CREDENTIALS` and `GOOGLE_APPLICATION_CREDENTIALS_JSON` for apps/api's Gemini/Vertex path. `GOOGLE_WEB_CLIENT_ID` would both disambiguate and match the client-side `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, which currently names the same value differently on the two sides. Same for `APPLE_CLIENT_ID` vs `EXPO_PUBLIC_APPLE_SERVICES_ID`.
+
+**The dynamic app config has an invariant the spec does not carry.** `createAuth()` has a load-bearing comment: the custom scheme "MUST match apps/frontend/app.json (`"scheme": "ansarichat"`) … a mismatch fails origin validation in production." The app.json → app.config.ts conversion must preserve `scheme`, `slug`, the EAS `projectId` and the `updates.url` verbatim. Worth one line, because this is the kind of thing a config rewrite loses silently and only production notices. Related: adding native modules moves the `fingerprint` runtime version, so released binaries stop receiving OTA updates built from this branch — the spec says OTA cannot deliver the feature, but not that it also cannot deliver anything else shipped alongside it.
+
+**`lib/auth/api.ts` prefers the server's message.** `toAuthError` does `serverMessage(error.data) ?? fallback` for every 4xx. The section 2 table is fixed client-side copy keyed on status *and* `code` (plain 401 vs `OAUTH_LINK_ERROR` vs `USER_ALREADY_EXISTS`). Say that `signInWithProvider` deliberately does not surface the server message, since it departs from the module's existing habit — and since better-auth's own text ("account not linked") must never reach a user.
+
+**Two small accuracy nits in Current State.** `lib/auth/api.ts` goes through `customFetch` (`vendor/api-client-react/custom-fetch`), not "plain `fetch`" — that wrapper is what sets `credentials: 'omit'` and raises the `ApiError` the copy table depends on. And `react-native-nitro-google-signin` brings `react-native-nitro-modules` as a second new native dependency whose version is tied to RN 0.88.1; the build-check assumption should name it, since that is the likelier failure.
+
+**Concurrency criterion.** "each request ends in a session for that user or a refusal" is satisfied by a 500 from the `unique(provider_id, account_id)` violation. Either say the loser gets a session (retry after the conflict) or accept the 500 explicitly.
+
+## What I'd cut
+
+- **D3b is the clearest cut.** It adds three env variables, an Apple `.p8` secret, a field on `GET /api/account/me`, two new parameters on `DELETE /api/account`, an outbound exchange-and-revoke, an alert, and a platform-dependent UX branch — onto a spec that already spans an upgrade, a new auth surface, three platforms and an operator runbook. Guideline 5.1.1(v) requires in-app deletion, which already exists; revocation is Apple's guidance layered on top. Option **c** with the owner's recorded acceptance would cut the most risk per line lost.
+- **The better-auth upgrade.** The spec establishes that every behavioural claim already holds at 1.7.7, so the feature does not need the upgrade — yet the upgrade carries the top-ranked risk in the table ("changes behaviour the released app depends on", Medium/High) and a stop-and-ask-the-owner clause. If the real driver is a security fix in 1.7.8–1.7.30, record it; otherwise it reads like it belongs in its own issue, which would also let the staging check against the released app happen without a feature waiting behind it.
+- **"A contract test loads the installed Google library's JavaScript with only the native boundary stubbed, and pins the literals and methods the module relies on."** The most brittle criterion in the list, and the device checks already cover what it is reaching for. Lost: early warning on a library upgrade changing a method name — which a typecheck largely gives you anyway.
+
+Everything else — S1's classification test, S4's `(provider_id, sub)` identity, S5's null token columns, the `azp` rule, D1-A as the default, Q5's refusal of unvouched emails, the trimmed-id rule against the iOS URL-scheme crash — is well judged and well grounded in the code.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Exceptionally well-grounded spec, but the native crypto dependency is unnamed (making the native path unreachable as written), D1-A's error copy sends passwordless users to a password, Apple's name mapping contradicts the spec's own fact table, and S3+S6 silently hand ID-token verification to Ansari without saying so.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- No crypto module is named for the nonce (32 random bytes) or Apple's SHA-256 hex. `pnpm-lock.yaml` has no `expo-crypto`/`get-random-values` entry, `lib/auth/guest.ts:18` documents native `crypto.getRandomValues` as polyfill-dependent, and Hermes has no `crypto.subtle` — so the spec's "no generator → `unavailable`" rule makes `unavailable` the only reachable native branch. Name the module and the per-platform generator and digest.
+- D1-A's copy ("Sign in with your email and password") is shown to accounts created by the *other* provider, which have no password. On iOS both buttons are present, so this is a first-release path, not a legacy one. Point the copy at Forgot password, and name the provider→provider case in D1-A's stated cost.
+- Apple's name: the fact table says it reaches the profile mapper as one joined string, while the Profile section requires `first_name`/`last_name` from `name.firstName`/`name.lastName`. Resolve which, and if it is a split, state the split rule.
+- S3's `azp` check and S6's cached key set are both impossible through better-auth's verifier (per the spec's own fact table), so they imply an Ansari-owned `verifyIdToken` plus a JWKS cache and a new direct `jose` dependency (`packages/auth/package.json` has none). State who verifies; it changes the security surface and the test strategy.
+- The 10/min per-IP rule is justified only against apps/api's egress IP; the frontend calls apps/auth directly, so carrier NAT puts many users on one `x-real-ip` — exactly the hazard `limits.ts`'s header warns about. Fix the reasoning before the owner decides Q6.
+- Web account deletion under D3b is unspecified (iOS asks Apple, Android skips, web unmentioned) although the web app has `deleteAccount`.
+- Scope: D3b and the 1.7.7→1.7.30 upgrade are both separable; the upgrade is not needed for the feature by the spec's own analysis yet carries the top risk in the table. Record the driver or split it.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - codev/specs/466-google-and-apple-sign-in-end-t.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

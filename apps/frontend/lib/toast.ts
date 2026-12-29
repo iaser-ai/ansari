@@ -204,6 +204,18 @@ export function removeToast(id: string) {
   publish(toasts.filter((candidate) => candidate.id !== id));
 }
 
+/**
+ * Drops every notice at once, clocks and all, for when the whole app is put
+ * away (#530): a notice kept for a screen reader, or whose action belongs to
+ * a screen that is gone, must not come back with it.
+ */
+export function clearToasts() {
+  for (const id of [...timers.keys()]) clearTimer(id);
+  // The finger that was holding the stack went with it.
+  paused = false;
+  if (toasts.length) publish([]);
+}
+
 function lifetime(kind: ToastKind, options: ToastOptions): number {
   if (options.duration !== undefined) return options.duration;
   // A screen reader reads the stack at its own pace, and a notice that

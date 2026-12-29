@@ -1,0 +1,102 @@
+id: '479'
+title: apps-api-report-every-caught-5
+protocol: spir
+phase: verified
+plan_phases:
+  - id: phase_1
+    title: Failure answer pins
+    status: complete
+  - id: phase_2
+    title: Shared server-errors package, adopted by apps/auth
+    status: complete
+  - id: phase_3
+    title: apps/api reporting module
+    status: complete
+  - id: phase_4
+    title: Route wrapper and answer helper, adopted by the user and account routes
+    status: complete
+  - id: phase_5
+    title: Thread, share and service-key routes report through the module
+    status: complete
+  - id: phase_6
+    title: Engine and lib report through the module
+    status: complete
+  - id: phase_7
+    title: Auth-service layer and middleware
+    status: complete
+  - id: phase_8
+    title: Standing checks, eval guard and docs
+    status: complete
+  - id: phase_9
+    title: Fixed wording for failure answers
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-12-11T23:06:49.922Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    approved_at: '2026-12-15T03:34:55.499Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-15T03:44:38.543Z'
+    reviewers: >-
+      2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh);
+      changes still requested by codex, claude
+    approved_at: '2026-12-15T06:23:46.915Z'
+  pr:
+    status: approved
+    requested_at: '2026-12-15T12:44:48.631Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy CLI not found (install: https://antigravity.google/cli/install.sh)'
+    pr: 493
+    approved_at: '2026-12-15T21:18:57.327Z'
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-11T22:55:21.554Z'
+updated_at: '2026-12-15T21:19:56.145Z'
+force_advanced:
+  phase: plan
+  iteration: 1
+  max_iterations: 1
+  rebuttal_file: 479-plan-iter1-rebuttals.md
+  at: '2026-12-15T03:44:35.649Z'
+context_refreshes:
+  - boundary: plan-phase:phase_2
+    at: '2026-12-15T07:23:50.765Z'
+    acknowledged_at: '2026-12-15T07:25:01.087Z'
+  - boundary: plan-phase:phase_3
+    at: '2026-12-15T08:01:33.939Z'
+    acknowledged_at: '2026-12-15T08:03:04.815Z'
+  - boundary: plan-phase:phase_4
+    at: '2026-12-15T08:50:21.436Z'
+    acknowledged_at: '2026-12-15T08:51:11.199Z'
+  - boundary: plan-phase:phase_5
+    at: '2026-12-15T09:24:25.579Z'
+    acknowledged_at: '2026-12-15T09:24:39.561Z'
+  - boundary: plan-phase:phase_6
+    at: '2026-12-15T09:50:35.725Z'
+    acknowledged_at: '2026-12-15T09:51:25.508Z'
+  - boundary: plan-phase:phase_7
+    at: '2026-12-15T10:31:27.435Z'
+    acknowledged_at: '2026-12-15T10:33:36.615Z'
+  - boundary: plan-phase:phase_8
+    at: '2026-12-15T11:04:02.232Z'
+    acknowledged_at: '2026-12-15T11:05:32.937Z'
+  - boundary: plan-phase:phase_9
+    at: '2026-12-15T11:44:55.544Z'
+    acknowledged_at: '2026-12-15T11:45:59.621Z'
+  - boundary: enter:review
+    at: '2026-12-15T12:30:25.952Z'
+    acknowledged_at: '2026-12-15T12:31:48.803Z'
+pr_history:
+  - phase: implement
+    pr_number: 493
+    branch: builder/spir-479
+    created_at: '2026-12-15T07:53:49.822Z'
+pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested

@@ -17,7 +17,9 @@ import {
   decodeDeleteResult,
   decodeHealth,
 } from '@/lib/api/decode';
-import { SUGGESTED_TOPICS } from '@/lib/suggested-topics';
+import type { Holder } from '@/lib/auth/jwt-sub';
+import { suggestedTopics } from '@/lib/suggested-topics';
+import { useLanguage } from '@/lib/i18n';
 import type {
   Conversation,
   ConversationDetail,
@@ -101,16 +103,24 @@ export function useGetConversation(
   });
 }
 
-type CreateConversationVariables = { data: CreateConversationRequest };
+type CreateConversationVariables = {
+  data: CreateConversationRequest;
+  /** Whom it is made for: it is not sent as anybody else (#535). */
+  holder: Holder;
+  /** Aborted once the conversation is no longer wanted. */
+  signal?: AbortSignal;
+};
 
 export function useCreateConversation(
   options?: MutationHookOptions<Conversation, CreateConversationVariables>,
 ): UseMutationResult<Conversation, Error, CreateConversationVariables> {
   return useMutation({
-    mutationFn: async ({ data }) => {
+    mutationFn: async ({ data, holder, signal }) => {
       const raw = await apiFetch<unknown>('/api/v2/threads', {
         method: 'POST',
         body: JSON.stringify({ name: data.title }),
+        holder,
+        signal,
       });
       return decodeConversation(raw);
     },
@@ -140,6 +150,8 @@ export function useDeleteConversation(
 type SendMessageVariables = {
   conversationId: string;
   data: SendMessageRequest;
+  /** Who asks: it is not sent as anybody else (#535). */
+  holder: Holder;
 };
 
 type SendMessageOptions = MutationHookOptions<MessageExchange, SendMessageVariables> & {
@@ -158,11 +170,12 @@ export function useSendMessage(
   options?: SendMessageOptions,
 ): UseMutationResult<MessageExchange, Error, SendMessageVariables> {
   return useMutation({
-    mutationFn: async ({ conversationId, data }) => {
+    mutationFn: async ({ conversationId, data, holder }) => {
       const answer = await streamChat({
         baseUrl: resolveBaseUrl(),
         threadId: conversationId,
         message: data.content,
+        holder,
         onEvent: options?.onEvent,
       });
       // The chat screen ignores this return value (it invalidates the detail
@@ -199,11 +212,16 @@ export function useSendMessage(
 export function useListSuggestedQuestions(
   options?: QueryHookOptions<SuggestedTopic[]>,
 ): UseQueryResult<SuggestedTopic[], Error> {
+  // Keyed by the interface language, so a change of language builds the
+  // list again in the new one rather than serving the cached old one.
+  const language = useLanguage();
   return useQuery({
-    queryKey: getListSuggestedQuestionsQueryKey(),
-    queryFn: async () => SUGGESTED_TOPICS,
+    queryFn: async () => suggestedTopics(),
     staleTime: Infinity,
     ...options?.query,
+    // After the caller's options: a key without the language would serve
+    // the list in the language it was first built in.
+    queryKey: [...getListSuggestedQuestionsQueryKey(), language],
   });
 }
 

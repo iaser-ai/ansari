@@ -1,21 +1,29 @@
 import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
+import { useLanguage, useT } from '@/lib/i18n';
 
 export default function NotFoundScreen() {
   const colors = useColors();
+  const t = useT();
+  const language = useLanguage();
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Stack.Screen options={{ title: t('errors:notFoundTitle') }} />
+      <View
+        // VoiceOver reads the screen in the interface language (#499).
+        accessibilityLanguage={language}
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <Text style={[styles.title, { color: colors.foreground }]}>
-          This screen doesn&apos;t exist.
+          {t('errors:notFound')}
         </Text>
 
         <Link href="/" style={styles.link}>
           <Text style={[styles.linkText, { color: colors.link }]}>
-            Go to home screen!
+            {t('errors:goHome')}
           </Text>
         </Link>
       </View>

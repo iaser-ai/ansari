@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { API_CORS_HEADERS } from './cors-headers';
 import { createRateLimiter, getClientIp } from './rate-limit';
+import { logLine } from './report';
 
 /**
  * The service-wide per-IP cap (#441, Amendment A3): the rules the middleware
@@ -163,7 +164,7 @@ function logRefusal(rule: IpRule, path: string): void {
   const last = lastRefusalLog.get(rule);
   if (last !== undefined && now - last < REFUSAL_LOG_INTERVAL_MS) return;
   lastRefusalLog.set(rule, now);
-  console.warn('[ip-rate-limit] refused', { rule, path });
+  logLine('warn', '[ip-rate-limit] refused', { rule, path });
 }
 
 /** The count in a middleware bucket. Used in tests. */

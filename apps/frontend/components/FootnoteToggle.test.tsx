@@ -25,7 +25,6 @@ function renderToggle(expanded: boolean, onPress = vi.fn()) {
   render(
     <FootnoteToggle
       kind="hadith"
-      label="Hadith"
       hidden={6}
       expanded={expanded}
       onPress={onPress}

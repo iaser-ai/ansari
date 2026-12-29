@@ -8,10 +8,10 @@ name: EAS Build
 #
 # The expo-github-action `token:` input is the ONLY place EXPO_TOKEN is used.
 # Never add `set -x`, env dumps or debug output to this job.
-# EXPO_TOKEN is read from the GitHub Environment the job runs in, mapped from
-# the profile: development -> development, preview -> preview,
-# production-internal and production -> production (whose required reviewer
-# must approve the run).
+# EXPO_TOKEN is a repository-level secret, the same in every GitHub Environment.
+# The job still names an Environment, mapped from the profile: development ->
+# development, preview and preview-simulator -> preview, production-internal
+# and production -> production. None of them is protected, so no run waits for an approval.
 
 on:
   workflow_dispatch:
@@ -33,6 +33,7 @@ on:
         options:
           - development
           - preview
+          - preview-simulator
           - production-internal
           - production
 
@@ -55,14 +56,14 @@ jobs:
   dispatch:
     name: dispatch EAS build (${{ inputs.platform }}, ${{ inputs.profile }})
     runs-on: ubuntu-latest
-    environment: ${{ inputs.profile == 'development' && 'development' || inputs.profile == 'preview' && 'preview' || 'production' }}
+    environment: ${{ inputs.profile == 'development' && 'development' || (inputs.profile == 'preview' || inputs.profile == 'preview-simulator') && 'preview' || 'production' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm

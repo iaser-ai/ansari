@@ -42,7 +42,20 @@ const auth = vi.hoisted(() => ({
   deleteAccount: vi.fn(),
 }));
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ ...auth.state, deleteAccount: auth.deleteAccount }),
+  useAuth: () => ({
+    ...auth.state,
+    deleteAccount: auth.deleteAccount,
+    freshAccountToken: vi.fn(async () => 'jwt'),
+    checkSession: vi.fn(async () => {}),
+  }),
+}));
+// These are the deletion's rules without Apple: no Apple sheet on this
+// platform (DeleteAccountScreen.apple.test.tsx covers the Apple step).
+vi.mock('@/lib/auth/apple-code', () => ({
+  APPLE_REVOKE_CLIENT: null,
+  appleCodeOffered: () => false,
+  requestAppleCode: vi.fn(),
+  prepareAppleCode: vi.fn(),
 }));
 
 import { ApiError } from '@/vendor/api-client-react/custom-fetch';
@@ -79,8 +92,7 @@ describe('/delete-account for a visitor with no account of their own', () => {
   it.each([
     ['a guest', { status: 'signedIn', isGuest: true, session: { firstName: 'Welcome', lastName: 'Guest' } }],
     ['nobody (signed out)', { status: 'signedOut', isGuest: false, session: null }],
-    // A public page: a visitor with nothing stored is held at `loading`
-    // (no guest is provisioned for them) and must still get the prompt.
+    // A public page: it shows before the device's storage has been read.
     ['a fresh visitor (loading, nothing restored)', { status: 'loading', isGuest: false, session: null }],
   ] as const)('%s is asked to sign in, and offered no delete', async (_label, state) => {
     signedInAs(state as AuthState);

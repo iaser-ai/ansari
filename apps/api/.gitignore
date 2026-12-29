@@ -46,5 +46,7 @@ secrets/
 *.swp
 *.swo
 
+# The CORS suite's temporary copy of the app (tests/cors/next-server.ts, #449).
+.next-cors-*/
 
 tmp/

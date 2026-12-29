@@ -1,0 +1,67 @@
+I'll review this spec against the actual codebase.I read the spec and plan on disk and checked the amendment's factual claims against `apps/frontend/lib/auth/context.tsx`, `lib/public-paths.ts`, `lib/api/hooks.ts`, `lib/suggested-topics.ts`, `app/chat/[id].tsx`, `app/index.tsx`, `packages/auth/src/limits.ts` and `apps/api/lib/auth/require-user.ts`.
+
+## What checks out
+
+Nearly every claim Amendment 1 makes about the current code is accurate:
+
+- `context.tsx` really does hold `deferGuest`, the held-guest effect (l. 291–295), the "never stay tokenless" effect (l. 302–315), and a `loginAsGuest` that resumes-then-signs-up in one call (l. 234–254). The plan's "exactly what changes" table maps one-to-one onto those lines, including the `storedGuestRejected`/`clearGuestCredentials` split and the fact that credentials are saved before the `/token` exchange.
+- "30 sign-ups a minute, shared with everyone" is right: `SIGN_UP_GLOBAL = { MINUTE, 30 }`, with the per-email rule (3/min) irrelevant to random guest emails. Sign-up has no per-IP rule, so "this means Ansari is busy, not that this person did anything" is correct.
+- Home's suggestions are local (`lib/suggested-topics.ts`), so "Home fetches nothing" holds. The thread list is the only token-needing call at launch, as claimed.
+- Apple web sign-in is `usePopup: true`, so "every way of signing in keeps the page" is true for web, and the pending question can survive in memory.
+- `requireUser` → `resolveUser` creates the `public.users` row on first use, so the acceptance POST for a brand-new guest cannot hit the FK path the plan reads as "account gone". The "one guest, one acceptance row, one thread, in that order" criterion is therefore achievable; worth saying that nothing is broken here, because it is the obvious place this design could have failed.
+- `home:startFailed` ("Couldn't start that question") and `MIN_EXIT_MS` on the home screen both exist, so the failure copy reuse and the "exit animation starts after the agreement" criterion are grounded in real code.
+
+The direction is right, and I think the "signed out is a state" rework is the honest way to satisfy the owner's instruction rather than the cheap way.
+
+## What needs fixing
+
+**1. The amendment's override list is incomplete, and leaves contradicted text live (main issue).**
+
+The header note says the amendment rules over "D2, D3, *When it is checked*, *When it is shown*, *Before agreement*", and the added criteria "replace the criterion that a new guest sees the step on arrival". That under-states the reach. Still standing in the approved body, and now false:
+
+- **Desired State, "For a person"** (l. 54–60): "On opening the new app, as a guest or signed in … sees one step". A reader starting at the top gets exactly the behaviour the amendment exists to remove. This is the first substantive paragraph of the spec.
+- **What the controls do → *Log out*** (l. 196–198): "The device returns to its guest, which is asked in its turn if it has not agreed." The amendment says the device stays signed out. Not in the override list.
+- **Success criterion** (l. 260–261): "Log out from the step without agreeing **returns to the guest** and writes no row … Signing in to it again shows the step." Directly contradicted, and not covered by the one-criterion replacement sentence. This one matters most: it is a checkbox someone will tick.
+- **Success criterion** (l. 252–253): "a new guest, a restored guest and **a guest returned to after log-out**" — the third case can no longer occur at all.
+- **Test scenario 9**: "a guest that is new, restored, or returned to after a log-out or a deletion".
+- **Risks table row**: "Launch puts the step in front of every existing account, **and of every new visitor before a first question** | High | Medium" — that is now the problem being fixed, not an accepted risk.
+
+Fix: follow the house pattern from `codev/specs/441-…` Amendment A — enumerate every superseded clause and state "everything not named stands". Or strike/annotate the six items above in place. Mechanical, but the approver is about to read this document as the description of what ships.
+
+**2. The pending question across the card's own links is unspecified — and it's the path we most want people to take.**
+
+The card's whole point is the Terms and Privacy links. The card is not shown on `/terms` and `/privacy`. Rule 6 says the question "is dropped from waiting … when the card closes for any other reason". So: does tapping "Terms of Service", reading, and coming back restore the card with the question, restore the question to the composer, or lose it? All three are readable from the current text, and one of them punishes the person for reading the terms. Say which. (For a signed-in account the old rule "it returns when the person moves to any other screen" is fine; it is the guest/visitor card that needs the sentence.)
+
+**3. A returning guest whose resume is in flight may be shown a card it does not need.**
+
+"The app shows a visitor the card because there is no session." A device with stored credentials is signed out for the duration of the background resume. If they send during that window, the current text implies a card (and "Whose guest" rule 1 — "a tap while a stored guest is being signed in" — reads as though the card did show). That guest may already have agreed. The spec gives the *status* a 3-second grace but gives the resume none. Give it the same bounded wait, in the spec and not only in the plan's `mayAsk`.
+
+## Smaller points (not blocking)
+
+- **The undismissable signed-in card is now bypassable in one tap.** Log out → signed out → app fully usable → ask → *dismissable* card with "Not now". That's coherent with "recorded, not enforced", but "What this does and does not guarantee" should say it, so no later reader mistakes the signed-in card for a gate. It is also the strongest **cut candidate** in the whole design: with signed-out a usable state, making the signed-in card undismissable buys almost nothing that "Not now" wouldn't, and it is what forces the focus-trap / back-button-swallowing / sheet-stacking machinery and much of phase 4's test surface. What would be lost: the mild pressure on existing accounts to agree rather than defer forever. Owner's call — worth naming as A3 rather than leaving implicit.
+- **Two tabs → two guests "is accepted"** understates the cost. A second guest overwrites `saveGuestCredentials`, so the first guest's threads become unreachable. Name that consequence where the risk is accepted; the owner is accepting history loss, not just a duplicate row.
+- **New strings beyond "Not now".** The amendment invents at least four: the rate-limit message, the connection message, the thread screen's "needs its account" state, and its "Log in". Plan phase 7 lists only "Not now" for the catalogues. The generic constraint covers it, but the string count matters to the i18n review queue.
+- **A2 ("Continue as guest" removed)** is still open while phase 6 already deletes it. If the owner says keep, the control's label then lies (it only closes the sheet, which is what the X does). Worth saying in A2 that "keep" means relabel.
+- **Scope**: the PR now carries the terms feature *and* a session-lifecycle rework of a High-tier file. The owner has baked "not mergeable without this", so I'm not challenging it. But two PRs that merge back-to-back (phase 6 alone, then 7–8) would give security a reviewable unit and the same end state. If the architect has already weighed and rejected that, fine.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Amendment 1 is sound and its claims about the code check out, but its override list is incomplete — the Desired State, the Log out behaviour, two success criteria, a test scenario and a risk row still describe the pre-amendment design — and two guest-path behaviours are unspecified.
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- The amendment's override list misses the Desired State "For a person" paragraph, the *What the controls do → Log out* bullet, the success criteria at l. 252–253 and l. 260–261 ("returns to the guest"), test scenario 9, and the "every new visitor before a first question" risk row. All now contradict the amendment; enumerate them as spec 441's Amendment A does.
+- Unspecified: what happens to the pending question when the person follows the card's own Terms/Privacy links and comes back. Rule 6 ("dropped when the card closes for any other reason") makes losing it a legal reading, which punishes exactly the behaviour the card asks for.
+- Unspecified: whether a card is shown to a returning guest whose background resume is still in flight. The status gets a 3-second grace; the resume gets none, so an already-agreed guest can be asked again.
+- Not blocking: with signed-out now a usable state, the undismissable signed-in card is bypassable in one tap (log out → ask → "Not now"); say so in "What this does and does not guarantee", and consider cutting the undismissability — it is what drives most of the focus-trap/back-button/sheet machinery.
+- Not blocking: "two tabs can make two guests" also orphans the first guest's thread history (credentials are overwritten); name that where the risk is accepted.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

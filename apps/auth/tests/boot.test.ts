@@ -2,9 +2,6 @@
 // answer that migration 0001's schema is missing, and starts as it always has
 // when the database cannot answer. A stopped real Postgres is the production-
 // shaped run (scripts/probes/exchange-outage-probe.ts, output in the review).
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-
 import type { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +10,7 @@ import type { Db } from '@ansari/auth';
 import { drizzleFor, migrate, setAuthEnv } from '../../../packages/auth/tests/helpers/auth-db';
 import { createApp, createServiceAuth } from '../src/app';
 import { assertSchema, BSUID_CONSTRAINT, SCHEMA_MISSING_MESSAGE, SCHEMA_UNCHECKED_MESSAGE } from '../src/boot';
-import { BASE } from './helpers/service';
+import { BASE, serveApp } from './helpers/service';
 
 let client: PGlite;
 let errors: unknown[][];
@@ -131,11 +128,8 @@ describe('the database unreachable at boot', () => {
     state.down = true;
     expect(await assertSchema(db)).toBe(true);
 
-    const app = createApp({ auth: createServiceAuth(db), db });
-    const server = await new Promise<Server>((resolve) => {
-      const s = app.listen(0, () => resolve(s));
-    });
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/health`;
+    const server = await serveApp(createApp({ auth: createServiceAuth(db), db }));
+    const url = `${server.url}/health`;
     try {
       expect((await fetch(url)).status).toBe(503);
       // {name, code} only, as boot and the exchange log it: no message (it names the host).
@@ -145,7 +139,7 @@ describe('the database unreachable at boot', () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ status: 'ok' });
     } finally {
-      await new Promise((r) => server.close(r));
+      await server.close();
     }
   });
 });

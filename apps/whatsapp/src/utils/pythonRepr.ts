@@ -5,7 +5,7 @@
  * `code=131030 type='OAuthException'` or `Payload keys: ['messaging_product', 'text']`. People search the Railway logs for
  * exactly those shapes, and the Python tests assert them, so the TypeScript service prints the same text.
  *
- * `tests/fixtures/pythonOracle.ts` holds what Python's `repr()` returned for a table of values, and
+ * `tests/fixtures/expectedOutputs.ts` holds what Python's `repr()` returned for a table of values, and
  * `tests/pythonRepr.test.ts` compares against it.
  */
 

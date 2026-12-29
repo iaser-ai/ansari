@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import Animated from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { isolateText, t as translate, useT } from '@/lib/i18n';
 import { useOverlayFocus } from '@/hooks/useOverlayFocus';
 import { announce } from '@/lib/announce';
 import {
@@ -17,7 +18,9 @@ import { isHovered } from '@/lib/web';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
 import { LEAF_SHADOW_REACH, SourceStack } from '@/components/SourceStack';
+import { Text } from '@/components/Text';
 import type { Citation } from '@/lib/api';
+import { pinTextDirection } from '@/lib/pin-direction';
 import { RADIUS, rounded } from '@/constants/radius';
 
 /**
@@ -102,6 +105,7 @@ export function SourcePanel({
   onClose: () => void;
 }) {
   const colors = useColors();
+  const t = useT();
   const asPanel = useSourcePanelPresentation();
   const slide = useSourcePanelSlide();
   const phase = useSourcePanelPhase();
@@ -126,9 +130,13 @@ export function SourcePanel({
     if (!request) return;
     const source = request.citations.find((c) => c.marker === request.marker);
     announce(
-      `Sources for the answer beginning ${request.excerpt}. ` +
-        `${request.citations.length} ${request.citations.length === 1 ? 'source' : 'sources'}, ` +
-        `showing ${source?.reference ?? `source ${request.marker}`}.`,
+      translate('answer:panelAnnounce', {
+        excerpt: isolateText(request.excerpt),
+        count: request.citations.length,
+        reference: source
+          ? isolateText(source.reference)
+          : translate('answer:sourceNumber', { marker: request.marker }),
+      }),
     );
   }, [request]);
 
@@ -142,9 +150,8 @@ export function SourcePanel({
   if (!current) return null;
 
   const count = current.citations.length;
-  const label =
-    `Sources for the answer beginning ${current.excerpt}: ` +
-    `${count} ${count === 1 ? 'source' : 'sources'}`;
+  const excerptPin = pinTextDirection(current.excerpt);
+  const label = t('answer:panelLabel', { excerpt: isolateText(current.excerpt), count });
 
   const header = (
     <View
@@ -155,13 +162,17 @@ export function SourcePanel({
     >
       <View style={styles.headerText}>
         <Text style={[styles.title, { color: colors.strongForeground }]}>
-          Sources
+          {t('answer:sources')}
         </Text>
+        {/* The answer's own words: they read and align by their own
+            script (#499 stage 2, finding 6). */}
         <Text
-          style={[styles.excerpt, { color: colors.mutedForeground }]}
+          {...excerptPin.props}
+          style={[styles.excerpt, { color: colors.mutedForeground }, excerptPin.style]}
           numberOfLines={2}
         >
-          “{current.excerpt}”
+          {excerptPin.mark}
+          {t('answer:quotedExcerpt', { excerpt: current.excerpt })}
         </Text>
       </View>
       <PressableScale
@@ -176,7 +187,7 @@ export function SourcePanel({
         ]}
         testID="sources-close"
         accessibilityRole="button"
-        accessibilityLabel="Close sources"
+        accessibilityLabel={t('answer:closeSources')}
       >
         <Feather name="x" size={17} color={colors.mutedForeground} />
       </PressableScale>
@@ -246,7 +257,7 @@ export function SourcePanel({
 
   return (
     <Animated.View
-      style={[styles.panel, glass, { borderLeftColor: colors.glassRim }, slide]}
+      style={[styles.panel, glass, { borderStartColor: colors.glassRim }, slide]}
       nativeID={panelID}
       // Mid-glide the panel is not a place to click and not a thing to
       // read out; it is simply on its way.
@@ -272,10 +283,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: 0,
+    end: 0,
     width: SOURCE_PANEL_WIDTH,
     zIndex: 30,
-    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderStartWidth: StyleSheet.hairlineWidth,
   },
   // No horizontal padding of its own: the column's gutter lives in the
   // scrolled content instead, so the scroll viewport runs the full

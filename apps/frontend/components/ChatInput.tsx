@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useState } from 'react';
 import {
   PixelRatio,
   Platform,
@@ -19,14 +19,19 @@ import Animated, {
 } from 'react-native-reanimated';
 import { BrassSendButton } from '@/components/BrassSendButton';
 import { useColors } from '@/hooks/useColors';
+import { useT } from '@/lib/i18n';
 import { useScheme } from '@/hooks/useScheme';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import { COMPOSER_RADIUS, rounded } from '@/constants/radius';
+import type { Verdict } from '@/lib/askGate';
 import { withAlpha } from '@/lib/color';
+import { afterSettled, type Settled } from '@/lib/composer-restore';
 import { composerShadow, type ComposerEdge } from '@/lib/composer-shadow';
 import { sendHaptic } from '@/lib/haptics';
 import { selfInkedFocusId } from '@/lib/semantics';
+import { useInterfaceDirection } from '@/lib/i18n/direction';
+import { pinFieldDirection } from '@/lib/pin-direction';
 
 const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
@@ -285,15 +290,20 @@ function ComposerSurface({
 export function ChatInput({
   onSend,
   sending,
-  placeholder = 'Ask Ansari',
+  placeholder,
   autoFocus = false,
   onFocusChange,
   inputRef,
   clearGlass = false,
   disabled = false,
   shimmerSend = false,
+  restored = null,
 }: {
-  onSend: (text: string) => void;
+  /**
+   * Answers whether the question went. The field keeps its text until then
+   * (`sending` is the parent's to set meanwhile), and also when it did not go.
+   */
+  onSend: (text: string) => Verdict | Promise<Verdict>;
   sending: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -307,24 +317,50 @@ export function ChatInput({
   disabled?: boolean;
   /** The send button catches the light once, shortly after it appears. */
   shimmerSend?: boolean;
+  /** A question asked outside the field; each new one is answered once. */
+  restored?: Settled | null;
 }) {
   const colors = useColors();
+  const t = useT();
   const fieldKey = useId();
   const [text, setText] = useState('');
+  const [answeredFor, setAnsweredFor] = useState<Settled | null>(null);
+  if (restored !== answeredFor) {
+    setAnsweredFor(restored);
+    if (restored) setText(afterSettled(text, restored));
+  }
   const [focused, setFocused] = useState(false);
   // Web autogrow: react-native-web's <textarea> keeps its browser
   // default height instead of sizing to content, so on web the bar
-  // tracks content height itself — 42 (one line, matching the send
-  // button) up to the shared 110 cap. Native multiline autogrows on
-  // its own.
-  const [inputHeight, setInputHeight] = useState(42);
+  // is given its content's height here: 42 (one line, matching the send
+  // button) up to the shared 110 cap. Measured whenever the text changes,
+  // not only when it is typed: a question can be put back into the field.
+  // Collapsed for the reading, because a box never reports less than its own
+  // height and would not shrink again. Native multiline autogrows on its own.
+  const fieldID = selfInkedFocusId(fieldKey);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !fieldID) return;
+    const box = document.getElementById(fieldID);
+    if (!box) return;
+    box.style.height = '0px';
+    box.style.height = `${Math.min(110, Math.max(42, box.scrollHeight))}px`;
+  }, [text, fieldID]);
   const canSend = text.trim().length > 0 && !sending && !disabled;
+  // Empty, the field runs with the interface (its placeholder is interface
+  // text); typed, with the words' own script.
+  const interfaceDirection = useInterfaceDirection();
+  const fieldPin = pinFieldDirection(text, interfaceDirection);
 
   const submit = () => {
     if (!canSend) return;
     sendHaptic();
-    onSend(text.trim());
-    setText('');
+    // What is typed while the question waits stays.
+    const settle = (verdict: Verdict) => {
+      if (verdict === 'send') setText((current) => (current === text ? '' : current));
+    };
+    const verdict = onSend(text.trim());
+    if (typeof verdict === 'string') settle(verdict);
+    else void verdict.then(settle);
   };
 
   // Web manners: Enter sends, Shift+Enter breaks the line. On web the
@@ -356,7 +392,7 @@ export function ChatInput({
       ref={inputRef}
       value={text}
       onChangeText={setText}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('chat:askAnsari')}
       // The hero ink used to carry this, at 2.2:1 against the composer
       // in both modes — decorative, not readable. The placeholder ink
       // is tuned to clear 4.5:1 on the composer surface it sits on.
@@ -365,11 +401,12 @@ export function ChatInput({
       // web selection wash is set once, globally, from the same palette.
       cursorColor={colors.caret}
       selectionColor={colors.caret}
+      {...fieldPin.props}
       style={[
         styles.input,
         Platform.OS === 'web' && styles.inputWeb,
-        Platform.OS === 'web' && { height: inputHeight },
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
+        fieldPin.style,
       ]}
       multiline
       autoFocus={autoFocus}
@@ -378,20 +415,12 @@ export function ChatInput({
       // name and the page's ring stays off it. Named per mounted
       // composer, because the ask and the thread both have one on
       // screen through the hand-off. See `SELF_INKED_FOCUS`.
-      nativeID={selfInkedFocusId(fieldKey)}
-      accessibilityLabel="Your question"
-      accessibilityHint="Type a question. On the web, press Enter to send and Shift Enter for a new line."
+      nativeID={fieldID}
+      accessibilityLabel={t('chat:questionLabel')}
+      accessibilityHint={t('chat:questionHint')}
       submitBehavior="submit"
       onSubmitEditing={submit}
       onKeyPress={submitOnEnter}
-      onContentSizeChange={
-        Platform.OS === 'web'
-          ? (e) =>
-              setInputHeight(
-                Math.min(110, Math.max(42, e.nativeEvent.contentSize.height)),
-              )
-          : undefined
-      }
       onFocus={() => {
         setFocused(true);
         onFocusChange?.(true);
@@ -457,8 +486,8 @@ const styles = StyleSheet.create({
   lip: {
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
+    start: 0,
+    end: 0,
     height: RIM_WIDTH,
   },
   row: {
@@ -478,8 +507,8 @@ const styles = StyleSheet.create({
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
     // the send disc supplies the breathing room instead.
-    paddingLeft: 10,
-    paddingRight: 4,
+    paddingStart: 10,
+    paddingEnd: 4,
     // `minWidth: 0` is what lets the field actually shrink. A flex item
     // will not go below its own min-content width unless it is told to,
     // and a textarea's min-content width is the browser's default
@@ -492,9 +521,10 @@ const styles = StyleSheet.create({
     // zoom on a phone. The search field already carries this.
     ...(Platform.OS === 'web' ? ({ minWidth: 0 } as object) : {}),
   },
-  // Web sizes the field against its tracked height; 11 + 20 + 11 keeps
-  // a single line at exactly 42 — the send button's height.
+  // One line until its text is measured; 11 + 20 + 11 keeps a single
+  // line at exactly 42 — the send button's height.
   inputWeb: {
+    height: 42,
     paddingVertical: 11,
     lineHeight: 20,
   },

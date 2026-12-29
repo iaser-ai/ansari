@@ -18,8 +18,8 @@ updates:
     #
     # More broadly, ALL of legacy/ is the old system and is excluded from
     # Dependabot version updates by the owner's decision of 2026-11-24; no other
-    # entry in this file covers any of it. That includes legacy/whatsapp, which
-    # is still built and deployed (spec 321) but gets no version-update PRs.
+    # entry in this file covers any of it. (legacy/whatsapp, the Python WhatsApp
+    # service, was deleted at the 2026-12-19 cutover to apps/whatsapp.)
     # Its security ALERTS are not affected by this file.
     exclude-paths:
       - "legacy/**"

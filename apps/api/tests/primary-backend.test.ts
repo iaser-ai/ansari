@@ -325,7 +325,8 @@ describe('PRIMARY_BACKEND=inkling (env-gated OpenAI-compatible primary)', () => 
 
     const error = events.find((e) => e.type === 'error');
     expect(error).toBeDefined();
-    expect(error!.data).toMatch(/HTTP 500/);
+    expect(error!.data).toBe('Something went wrong. Please try again.');
+    expect((error as { failure?: { error?: Error } }).failure?.error?.message).toMatch(/HTTP 500/);
     // Exactly one attempt: no Gemini rescue, no silent inkling retry.
     expect(inklingRequests).toHaveLength(1);
     expect(vi.mocked(streamGemini)).not.toHaveBeenCalled();
