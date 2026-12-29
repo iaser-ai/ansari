@@ -1,0 +1,15 @@
+id: bugfix-608
+title: the-end-to-end-job-is-cut-off-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-29T03:11:42.095Z'
+updated_at: '2026-12-29T03:11:42.145Z'
+phase_since: '2026-12-29T03:11:42.145Z'
