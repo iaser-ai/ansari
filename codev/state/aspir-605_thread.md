@@ -148,3 +148,15 @@ call was taken for an answer; it is `mistral_malformed` now. One of my own tests
 valid. The review now says to compare models by the stored `model_provider` and `model_id`, since the
 default id can be answered by a fallback. The server run was repeated on commit 0d4179d8, the last one
 that changes code, with the same results. Tests there: apps/api 2,680 passed, 17 skipped; apps/eval 150.
+
+## 2026-12-29: approved, and verified on the PR head
+
+The owner approved the PR (ruling main-7, 03:46 UTC). Verify, on the approved head 40f6041a, whose code
+is that of 0d4179d8: the production build under `next start` once more, with a real Postgres and
+stand-ins for Mistral, the key check and Usul. Seen: three ids listed; a tool round with two searches
+200 and stored under `mistral`; a stall after the tool turn 200 in 3.2 s; time running out 200 from the
+closing call; a refusal 500 after one call with no row; bad effort and unknown id 400; no key and wrong
+key 401; no Mistral key 503. No reasoning, echoed input or key in any response, log line or dump.
+
+Not run: the endpoint against Mistral itself. That is the live check in the review, on staging after the
+merge. This is the last entry before the merge.
