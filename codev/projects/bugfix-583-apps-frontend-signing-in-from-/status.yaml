@@ -1,0 +1,25 @@
+id: bugfix-583
+title: apps-frontend-signing-in-from-
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-27T03:43:02.714Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 593
+    approved_at: '2026-12-28T22:45:02.637Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-27T03:00:16.210Z'
+updated_at: '2026-12-28T22:45:04.040Z'
+phase_since: '2026-12-28T22:45:04.040Z'
+pr_history:
+  - phase: pr
+    pr_number: 593
+    branch: builder/bugfix-583
+    created_at: '2026-12-27T03:37:25.889Z'
+pr_ready_for_human: false

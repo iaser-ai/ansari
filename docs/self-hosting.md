@@ -82,7 +82,7 @@ API** via `GEMINI_API_KEY`. One of the two must be configured or chat requests f
 | `GOOGLE_CLOUD_LOCATION` | `global` | Vertex region |
 | `GOOGLE_APPLICATION_CREDENTIALS` | — | Path to a service-account JSON file (local dev) |
 | `GOOGLE_APPLICATION_CREDENTIALS_JSON` | — | Inline JSON contents of the service account — for hosts without a writable filesystem (e.g. Railway) |
-| `GEMINI_MODEL` | `gemini-3.1-pro-preview` | Primary model |
+| `GEMINI_MODEL` | `gemini-3.6-flash` | Primary model |
 | `GEMINI_FALLBACK_MODEL` | `gemini-3.1-pro-preview` | Used only when the primary exhausts retries on transient (e.g. 429 shared-capacity) errors; draws on a separate capacity pool |
 
 ### Primary backend switch (⚠️ experimental — NOT a supported production configuration)
@@ -106,16 +106,31 @@ empty-final retry ladder still applies as same-model retries.
 | `INKLING_BASE_URL` | the Tinker prod `/chat/completions` URL | Full URL of any OpenAI-compatible `/chat/completions` endpoint (https required; plain http only for localhost). Also used by the fallback rungs |
 | `INKLING_API_KEY` | unset | Bearer token for `INKLING_BASE_URL`; falls back to `TINKER_API_KEY` when unset |
 
+### Mistral 5 Flash (evaluation only)
+
+Mistral answers requests to `/api/v1/chat/completions` that name the model
+`ansari-facilitator-mistral`, and no others (#605): it is not a value of
+`PRIMARY_BACKEND`, and it is never a fallback or a rescue. All six variables are
+optional. Out-of-range values fail validation; nothing is clamped.
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `MISTRAL_API_KEY` | unset | Bearer token for `MISTRAL_BASE_URL`. When unset, a request for the Mistral model id gets 503 |
+| `MISTRAL_MODEL` | `mistral-5-flash` | The model id sent to Mistral |
+| `MISTRAL_BASE_URL` | `https://api.mistral.ai/v1/chat/completions` | Full `/chat/completions` URL (https required; plain http only for `localhost` and `127.x.x.x`) |
+| `MISTRAL_MAX_TOKENS` | `32768` | Completion cap, 8192–256000. Mistral's reasoning counts against it |
+| `MISTRAL_TIMEOUT_MS` | `180000` | Cap on one call, 30000–600000. It never extends a call past what is left of the request's time budget |
+| `MISTRAL_REASONING_EFFORT` | `high` | `low`, `high` or `max`: used when a request sends no `reasoning_effort` |
+
 ### Optional / defaulted
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex backup (empty-final retry ladder rung + terminal-error rescue). When unset, both are skipped cleanly |
+| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex backup (empty-final retry ladder rung + terminal-error rescue, issues #74/#79). When unset (and `INKLING_API_KEY` too), both are skipped cleanly |
 | `INKLING_MODEL` | `thinkingmachines/Inkling` | Which Inkling model the backup requests — e.g. a fine-tuned LoRA via a `tinker://...` sampler-weights id |
 | `INKLING_MAX_TOKENS` | `8192` | Inkling completion cap (budgets thinking+answer). Must be within 8192–32768: below 8K the hidden reasoning pass starves the visible answer. Out-of-window values fail validation (no clamping) |
 | `INKLING_TIMEOUT_MS` | `180000` | Per-call timeout for Inkling requests: the default when a caller passes no timeout, and a cap on the facilitator's budget-derived Inkling call timeouts (`min(remaining request budget, this value)`) — it can shorten Inkling calls, never lengthen them past the request budget. Must be within 30000–600000; out-of-window values fail validation (no clamping) |
 | `USUL_BASE_URL` | `https://api.usul.ai/v1/vector-search` | |
-| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex fallback rung and terminal-error rescue (issues #74/#79). When unset (and `INKLING_API_KEY` too), both are skipped cleanly |
 | `MCP_COMPLETE_KEY_MODE` | `enforce` | How `/api/v2/mcp-complete` treats its `Authorization: Bearer` service key (#314): `enforce` refuses a missing or invalid key with 401; an unreachable apps/auth is 503. `log-only` (rollout only) verifies and records the verdict (`unverified` when apps/auth is unreachable, with a Sentry warning) and always serves. Any other value fails validation |
 | `THREAD_HISTORY_WARN_TOKENS` | `150000` | From this many estimated tokens of thread history (the UTF-8 bytes of the text a turn would send, divided by 4), an answer on the thread routes opens with a notice asking the user to start a new conversation soon (#400). Must be a positive integer below `THREAD_HISTORY_BLOCK_TOKENS`; anything else fails validation |
 | `THREAD_HISTORY_BLOCK_TOKENS` | `200000` | From this many estimated tokens, no model is called: the thread routes answer with a notice to start a new conversation, and `/api/v2/mcp-complete` and `/api/v1/chat/completions` answer 400 (#400). One incoming message of this size on its own is told the message is too long and is not stored. Must be a positive integer |
@@ -418,8 +433,8 @@ three things:
 
 The client sends the key as `Authorization: Bearer <key>` (what an OpenAI client does with its
 API key). For every request `apps/api` asks `apps/auth`, `POST /api/service/verify-key` with
-`{"key": "...", "permissions": {"api": ["complete"]}}`. Answers are in the OpenAI error
-shape, with nothing persisted and no model call on any of them:
+`{"key": "...", "permissions": {"api": ["complete"]}}`. A key that is not served gets one of these
+answers, in the OpenAI error shape, with nothing persisted and no model call on any of them:
 
 | Status | `code` | When |
 |---|---|---|
@@ -436,7 +451,27 @@ is cached, so a revoked key stops at its next request (a key revoked while it is
 rate-limited gets `429` instead of `401` until that time passes, at most one window). The initial limits
 (`API_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
 flags of the script and can be changed per key without a deploy. `GET` on the route stays an
-unauthenticated health check.
+unauthenticated health check, which also lists the model ids.
+
+`model` in the request names the model that answers, through the same pipeline each time (system
+prompt, search tools, citations). Any other value is `400` `model_not_found`:
+
+| `model` | Answered by |
+|---|---|
+| omitted, or `ansari-facilitator` | The server's primary backend (`PRIMARY_BACKEND`, Gemini by default), with its fallbacks |
+| `ansari-facilitator-inkling` | Inkling only. If it fails, the request fails |
+| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails |
+
+For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: `low`, `high` or
+`max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`
+`invalid_body`. For the other two ids the field is ignored. `temperature`, `top_p` and `seed` have
+no effect for any id, and Mistral samples at its own fixed temperature, so an evaluation should ask
+each question more than once. Compare token counts by `total_tokens`: `completion_tokens` includes
+reasoning for Inkling and Mistral and leaves it out for Gemini.
+
+A model that is not configured on the server is `503`, with nothing persisted and no model call:
+`inkling_not_configured` (no `INKLING_API_KEY` or `TINKER_API_KEY`) or `mistral_not_configured` (no
+`MISTRAL_API_KEY`).
 
 Issuing the service user and a key, the handoff to a client's operator, limits, alerts and
 rotation: `docs/cutover/service-keys-runbook.md`, section "The `api` key".

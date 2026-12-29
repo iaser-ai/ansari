@@ -199,6 +199,14 @@ export function headerBarHeight(desktop: boolean, safeAreaTop: number): number {
 /** The bar's height is fixed, so its title stops growing before it outgrows the bar and pushes the back button out. */
 export const BAR_TITLE_MAX_SCALE = 1.4;
 
+/**
+ * The home screen cannot scroll, so the disclaimer under the question box stops
+ * growing while its longest wording (Indonesian, 5 lines at 320 points) still ends
+ * above the bottom of the smallest phone, with everything over it at the largest
+ * text size (#591).
+ */
+export const DISCLAIMER_MAX_SCALE = 1.5;
+
 /** Where a page that does sit under that bar begins. */
 export function barContentTop(desktop: boolean, safeAreaTop: number): number {
   return (
