@@ -151,12 +151,105 @@ After the fact, not registered: among source questions Hydrogen searched for, Mi
   the run's label.
 - What was searched for and what came back is not stored. Cause counts by search content are not given.
 
+## Design of the re-run (fixed 2026-12-29, before any call)
+
+Recording the searches is issue #612, in its own branch. The re-run waits for it on staging and for the
+architect's word and hour.
+
+### The control
+
+Mistral twice and Hydrogen once on the 607, with today's instructions: 1,821 calls. The two Mistral arms
+give the sampling noise, and each half's own baseline for the test of a change.
+
+### The two halves
+
+Seed 611. Strata are question type by whether Mistral searched on 29 December. In each stratum the ids
+(a hash of the question text) are sorted, shuffled with the seed and dealt out alternately.
+
+| Type | Tune | Prove |
+|---|---|---|
+| Hadith grading | 79 | 78 |
+| Hadith source | 42 | 42 |
+| School ruling | 39 | 39 |
+| Other fiqh | 87 | 86 |
+| Hadith fill the blank | 16 | 17 |
+| Hadith chapter | 11 | 11 |
+| Ayah by number | 17 | 16 |
+| Surah of an ayah | 13 | 14 |
+| All | 304 | 303 |
+
+SHA-256 of the sorted "id half" lines: `73c4aeab2590687c0aeb20845b9aba29cb378892af343e493d7c2608cfa879ec`.
+The 6,462 agreeing questions have a seeded order too, so a sample of any size is already fixed
+(`3fd59da2c64dcc7667549c3a1ae52d043db4f539db90e27a5bf132eeae05b37f`). The files stay outside the repository.
+
+The first finding used aggregates over all 607, both halves included. From here on, searches and single
+questions are read from the tuning half only.
+
+### The runner
+
+A script beside the export: 2 requests at a time, resumable, no call without two explicit flags. It
+was tested against a local stand-in only (21 checks; the key is searched for in every output). It asks the
+arms in one mixed order, so an hour's load falls on all alike. It stops by itself when answers given without
+a search do not cost exactly the input tokens stored for the same question: then the endpoint is not being
+asked what it was asked before. In the export, both questions Mistral answered twice without a search
+cost the same both times.
+
+### Temperature
+
+It cannot be lowered. Mistral 5 Flash refuses any `temperature` or `top_p` but 1.0 with HTTP 400, code 3051.
+Sources: a live probe at 0 (`codev/reviews/605-*.md`, line 17), and Mistral's own client, whose contract
+test says it for this model at any value (`mistralai/mistral-vibe` at `41cad90`,
+`tests/app_server/backend_contract/test_smart_approve.py`, lines 506 to 508 and 557 to 563). Our client sends
+neither field (`apps/api/lib/ai/mistral-client.ts`, lines 361 to 369).
+
+### Draft instructions for the Mistral id (not built)
+
+**A. Search first.** Rests on the first finding. To be tested first, alone.
+
+> SEARCH BEFORE YOU ANSWER:
+> - When the question gives you a text, or part of one, and asks you to identify it, say where it comes
+>   from, place it in a book or chapter, complete it or grade it, search for that text before you answer,
+>   even when you are sure you know it.
+> - Search with the words of the text itself, in the language it is given in.
+> - An instruction about the form or length of the answer changes what you write, not whether you search.
+
+The last line is there because these questions end by asking for a single letter and no explanation.
+
+**B. Read what came back.** A guess until the searches can be read. Not to be tested before that.
+
+> - When a returned record is the text you were asked about, take its collection and its grade from the
+>   record, not from memory.
+> - Several records can carry one saying. Use the one whose wording matches and, if the question names a
+>   collection, the one from that collection.
+> - A search that does not find a text shows only that it was not found. It does not show that the
+>   text is weak.
+> - Once a record matches, stop searching.
+
+**Where.** A constant in a new file, `apps/api/lib/ai/prompts/facilitator-mistral.ts`. In
+`apps/api/lib/facilitator/agent.ts` it is added to the system prompt of the calls that offer tools
+(line 861), only when the request started on Mistral and brought no prompt of its own.
+
+**Not in the closing call** (line 763), which offers no tools and forbids them. Mistral called tools there
+even so, 4 of 4, until the instruction was repeated, and such a call fails the request. "Search before you
+answer" must not reach it.
+
+**Untouched.** The shared prompt, the four tool descriptions, the continuation line, the limits and the
+route. Gemini and Inkling requests stay byte for byte what they are; the app, WhatsApp and MCP never
+start on Mistral. Tests to go with it: the system prompt each provider is sent, in the tool calls and in
+the closing call, with Gemini's and Inkling's compared to the shared prompt as it stands.
+
+### Proposed pass marks for A, on the proving half and the agreeing sample
+
+1. Source questions: Mistral searches on at least 80% (22% on 29 December). If not, A was not followed
+   and nothing else about it can be read.
+2. Source questions of the proving half (42): agreement with Hydrogen beats the average of the two
+   control arms by at least 10 questions. Agreement is a fair measure here because Hydrogen was right on
+   all 84.
+3. Agreeing sample: no more letters change than between two runs with today's instructions.
+   That needs a second unchanged run on the sample, or the change cannot be told from the noise.
+4. BATIK 100 of 100. No more failed or slow requests (95 seconds or more) than in the control.
+
 ## Next Steps
 
-Waiting for the architect's word. Nothing below is built.
-
-1. *Smallest way to record the searches*: the facilitator already returns them on its last event and the
-   message table already has the column; `/v1/chat/completions` drops them. Passing them to the stored
-   answer is a few lines in that one route. The response does not change.
-2. *A control in every re-run.* The 607 were picked because they differ, so some will agree on a second
-   try with nothing changed. Each measurement needs the unchanged instructions run on the same questions.
+1. Wait for #612 on staging, then the control on the architect's word.
+2. Read the tuning half's searches, sort the differences into causes, and settle or drop B.

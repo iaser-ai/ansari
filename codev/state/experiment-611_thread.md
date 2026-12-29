@@ -19,3 +19,14 @@ grading questions it happened to answer twice. A re-run of only the differing qu
 improvement even with nothing changed, so every re-run needs an unchanged control.
 
 Stopped here, waiting for the architect's word. No model was called and nothing was built.
+
+## 2026-12-29: the re-run prepared, no call made
+
+The architect took recording the searches out of this branch (issue #612). Prepared while it is built: the
+halves (seed 611, balanced by type and by whether Mistral had searched), a runner tested against a local
+stand-in, and draft instructions for the Mistral id. All in the notes.
+
+Two things a later reader might miss. "Search before you answer" must stay out of the closing call, where
+Mistral already tended to call tools it was not offered and a tool call fails the request. And the
+agreeing sample needs its own unchanged run: with sampling fixed at temperature 1, some letters change by
+themselves, and that would be read as harm done by the new instructions.
