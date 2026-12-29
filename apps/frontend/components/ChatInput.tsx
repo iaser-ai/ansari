@@ -287,10 +287,12 @@ function ComposerSurface({
 const FIELD_MAX = 110;
 
 /**
- * ...and at `fontScale`: room for two lines, at 1.5 times the text's size each, so
- * that large text is not cut in the middle of the placeholder (#595).
+ * ...and at `fontScale`, where that is taller: room for two lines of large text, at 1.5
+ * times its size each, or for three while the field is empty, since a placeholder cannot
+ * be scrolled and the longest takes that many (#595).
  */
-const fieldMax = (fontScale: number) => Math.max(FIELD_MAX, 2 * 16 * 1.5 * fontScale + 20);
+const fieldMax = (fontScale: number, empty: boolean) =>
+  Math.max(FIELD_MAX, (empty ? 3 : 2) * 16 * 1.5 * fontScale + 20);
 
 /**
  * The shared composer: one compact bar on every platform — the question
@@ -415,7 +417,7 @@ export function ChatInput({
       {...fieldPin.props}
       style={[
         styles.input,
-        { maxHeight: fieldMax(fontScale) },
+        { maxHeight: fieldMax(fontScale, text === '') },
         Platform.OS === 'web' && styles.inputWeb,
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
         fieldPin.style,

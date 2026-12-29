@@ -118,13 +118,17 @@ const PAN_BOTH =
  * What stands over the question box. On a phone it scrolls where it is taller than
  * the room it has, as at the largest text sizes (#595); where it fits, it fills the
  * room and nothing moves. Desktop centres it with the box, as one block.
+ *
+ * It begins under the status bar: words scrolled behind the clock could not be read,
+ * and iOS draws a fade of its own over a scroller that reaches up there, even at rest.
  */
 function OverTheComposer({ desktop, children }: { desktop: boolean; children: React.ReactNode }) {
+  const { top } = useSafeAreaInsets();
   if (desktop) return <>{children}</>;
   return (
     <ScrollView
       testID="home-scroll"
-      style={styles.flex}
+      style={[styles.flex, { marginTop: top }]}
       contentContainerStyle={styles.overComposer}
       alwaysBounceVertical={false}
       keyboardShouldPersistTaps="handled"
@@ -632,7 +636,7 @@ export default function HomeScreen() {
         // The disc stands on the same line as the first word of an
         // answer, so it takes the page's gutter rather than a
         // margin of its own.
-        { top: insets.top + CHROME_TOP, start: gutter, end: gutter },
+        { top: (largeWords ? 0 : insets.top) + CHROME_TOP, start: gutter, end: gutter },
         heroFade,
       ]}
       pointerEvents={asking ? 'none' : 'box-none'}
@@ -712,8 +716,10 @@ export default function HomeScreen() {
                     // button, which they are wide enough to run under.
                     paddingTop:
                       largeWords && markHeight === 0
-                        ? threadContentTop(false, insets.top)
-                        : insets.top + (shortWindow ? 12 : 24),
+                        ? threadContentTop(false, 0)
+                        : shortWindow
+                          ? 12
+                          : 24,
                     // Optically centred, not geometrically. A cluster set
                     // on the true middle of a tall phone reads as having
                     // sunk — the eye puts the centre of a page a little
@@ -1202,8 +1208,11 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     paddingHorizontal: 28,
   },
-  // The first word alone nearly fills the page at the largest size.
+  // The compact setting, still growing with the reader's text: at the largest size a
+  // wider one breaks "knowledge" in the middle on a 375-point phone.
   greetingLarge: {
+    fontSize: 19,
+    lineHeight: 26,
     paddingHorizontal: 8,
   },
   greetingDesktop: {

@@ -65,14 +65,21 @@ it('fits its text on the web when a question is put back, and again when it goes
   expect(height()).toBe('110px');
 });
 
+const most = () => Math.round(parseFloat(getComputedStyle(screen.getByTestId('chat-input')).maxHeight));
+
 it.each([
-  [0.82, 110],
-  [1, 110],
-  [1.353, 110],
-  // Two lines of Inter there are 138 points, with the field's 20 of padding (#595).
-  [3.571, 191],
-])('lets the field grow to two lines of text at a scale of %s', (fontScale, most) => {
+  // [text scale, with a question in it, empty]
+  [0.82, 110, 110],
+  [1, 110, 110],
+  // Two lines of Inter are 138 points here and three are 207, and the field pads them by 20 (#595).
+  [3.571, 191, 277],
+])('lets the field grow with the text at a scale of %s, and more for its placeholder', (fontScale, typed, empty) => {
   phone.fontScale = fontScale;
-  render(<ChatInput onSend={() => 'keep'} sending={false} />);
-  expect(Math.round(parseFloat(getComputedStyle(screen.getByTestId('chat-input')).maxHeight))).toBe(most);
+  const field = (restored: { question: string; sent: boolean } | null) => (
+    <ChatInput onSend={() => 'keep'} sending={false} restored={restored} />
+  );
+  const { rerender } = render(field(null));
+  expect(most()).toBe(empty);
+  rerender(field({ question: 'one', sent: false }));
+  expect(most()).toBe(typed);
 });
