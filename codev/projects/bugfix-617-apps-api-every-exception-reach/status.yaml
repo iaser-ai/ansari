@@ -1,7 +1,7 @@
 id: bugfix-617
 title: apps-api-every-exception-reach
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:19:02.317Z'
-updated_at: '2026-12-29T21:21:04.078Z'
-phase_since: '2026-12-29T21:21:04.078Z'
+updated_at: '2026-12-29T21:29:06.729Z'
+phase_since: '2026-12-29T21:29:06.729Z'
