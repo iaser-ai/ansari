@@ -1,0 +1,15 @@
+id: '612'
+title: keep-the-search-history-of-v1-
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-29T15:48:25.748Z'
+updated_at: '2026-12-29T15:48:25.781Z'
+phase_since: '2026-12-29T15:48:25.781Z'
