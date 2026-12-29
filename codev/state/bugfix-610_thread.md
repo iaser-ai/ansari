@@ -21,3 +21,6 @@
 - recharts draws nothing when rendered on the server, so that was no check of es-toolkit. Rendered in jsdom, its line, bar and area charts give byte-identical markup on 1.50.0 and 1.54.0.
 - Not run here: the MCP container build (no Docker on this machine) and the frontend end-to-end suite. Their CI workflows cover both; both trigger on the lockfile.
 - The Gemini review did not run: its command-line tool is not signed in on this machine.
+
+## Review
+- Second round: Claude APPROVE, Codex COMMENT (no blocker). Mended from it: the scan now covers the neighbouring release lines too (undici 6 and 8, ws 7, hono 5), and `apps/mcp/README.md` describes the new overrides. Gemini not run in either round (not signed in).

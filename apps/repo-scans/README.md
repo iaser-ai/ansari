@@ -10,7 +10,7 @@ never deployed, in no image.
 | `tests/codev-media.test.ts` (scan 8, #507) | the size of every file git tracks under `codev/` | no image or video (`png` `jpg` `jpeg` `gif` `webp` `mp4` `mov` `webm`) over 300 KiB, and 2 MiB at most in all; evidence screenshots go on a never-merged branch, linked from the PR |
 | `tests/terms-version.test.ts` (scan 9, #484) | the terms' text and date in `apps/frontend/constants/`, and `apps/api/lib/terms/version.ts` | the version people agree to is the date on the terms, and its recorded SHA-256 is that of the text |
 | `tests/playwright-image.test.ts` (scan 10, #608) | `.github/workflows/frontend-e2e.yml` and `pnpm-lock.yaml` | the end-to-end job runs in Playwright's image for exactly the `@playwright/test` that apps/frontend installs, and installs no browser or system package itself |
-| `tests/vulnerable-versions.test.ts` (scan 11, #610) | `pnpm-lock.yaml` | the lockfile holds no version of undici, ws, node-forge, es-toolkit or hono that an advisory covers and a newer version fixes |
+| `tests/vulnerable-versions.test.ts` (scan 11, #610) | `pnpm-lock.yaml` | the lockfile holds no version of undici, ws, node-forge, es-toolkit or hono in the vulnerable ranges listed in `scan.ts` (`VULNERABLE`) |
 
 The scan numbers continue those of `apps/api/tests/source-scan/`, where scans 1 to 5
 (and these two, until issue #458) live. A scan belongs **there** when it reads apps/api

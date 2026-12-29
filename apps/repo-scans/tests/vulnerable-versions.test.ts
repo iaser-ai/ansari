@@ -29,13 +29,19 @@ describe('scan 11: no version with a known, fixed advisory comes back (#610)', (
     expect(found(...halfway)).toHaveLength(halfway.length);
   });
 
+  it('finds a vulnerable version on a neighbouring release line', () => {
+    // undici 8.13.1 is what the newest wrangler pinned when this was written.
+    expect(found('undici@8.13.1')).toEqual(['undici@8.13.1 (fixed in 8.14.1)']);
+    expect(found('ws@7.5.15')).toEqual(['ws@7.5.15 (fixed in 7.5.16)']);
+  });
+
   it('compares numbers, not text, and finds a bad copy beside a good one', () => {
     expect(found('hono@4.13.9')).toHaveLength(1);
     expect(found('hono@4.13.100', 'ws@8.100.0')).toEqual([]);
     expect(found('ws@8.23.4', 'ws@8.21.0')).toEqual(['ws@8.21.0 (fixed in 8.23.4)']);
   });
 
-  it('leaves alone the lines no advisory covers, and packages with a similar name', () => {
+  it('leaves alone the patched versions of older lines, and packages with a similar name', () => {
     expect(found('undici@6.29.2', 'ws@7.5.16', '@hono/node-server@2.1.11', '@expo/ws-tunnel@2.0.1', 'undici-types@5.26.5')).toEqual([]);
   });
 
