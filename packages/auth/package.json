@@ -35,7 +35,7 @@
     "@ansari/tsconfig": "workspace:*",
     "@electric-sql/pglite": "^0.5.3",
     "@types/bcrypt": "^6.0.0",
-    "@types/node": "^25.0.10",
+    "@types/node": "^25.9.13",
     "@types/pg": "^8.16.0",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.8",

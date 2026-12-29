@@ -14,7 +14,7 @@
   "devDependencies": {
     "@ansari/eslint-config": "workspace:*",
     "@ansari/tsconfig": "workspace:*",
-    "@types/node": "25.9.5",
+    "@types/node": "25.9.13",
     "eslint": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
