@@ -46,6 +46,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import * as schema from '@/db/schema';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '@/lib/ai/prompts/facilitator';
+import { MISTRAL_SEARCH_RULES } from '@/lib/ai/prompts/facilitator-mistral';
 import { resetLimitedKeys } from '@/lib/auth-service/limited-keys';
 import { resetEnvCache } from '@/lib/config';
 import { resetClientOwners } from '@/lib/db/client-owners';
@@ -276,7 +277,7 @@ function messagesAfterSearch(text: string) {
     content: expect.stringContaining(`A verse found for ${query}`),
   });
   return [
-    { role: 'system', content: FACILITATOR_SYSTEM_PROMPT },
+    { role: 'system', content: `${FACILITATOR_SYSTEM_PROMPT}\n\n${MISTRAL_SEARCH_RULES}` },
     { role: 'user', content: QUESTION },
     {
       role: 'assistant',
