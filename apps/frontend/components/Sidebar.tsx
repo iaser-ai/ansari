@@ -385,6 +385,7 @@ export function Sidebar({
   const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
   const list = useRef<FlatListInstance>(null);
   // What a search finds is at the top of the one scroll, wherever that was.
+  // At ordinary sizes the list keeps its place, as it always has.
   const search = (next: string) => {
     setQuery(next);
     if (oneScroll) list.current?.scrollToOffset({ offset: 0, animated: false });

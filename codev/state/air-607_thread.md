@@ -39,3 +39,8 @@ Busy is the time the app used more than half a core.
 **Traps.** Expo's development bundle compiles `.env.local` in and lets it win over inline values, `EXPO_NO_DOTENV` or not: move the
 link aside, and look for the hosts in the bundle before the first launch. The developer menu opens over the app at each launch and
 takes the first tap. The accessibility tree lists rows off the screen too, which counts mounted rows without a debugger.
+
+## Review, 2026-12-30
+
+Gemini, Codex and Claude approve. Taken: the loading test passed even with the held rows gone, because its stand-in drew nothing;
+now it looks for them. Named in the PR: on Android the list at large sizes takes the default of detaching rows outside its window.

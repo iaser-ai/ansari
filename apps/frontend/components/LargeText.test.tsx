@@ -111,7 +111,7 @@ vi.mock('@/hooks/useSidebarCollapsed', () => ({
   useSidebarPhase: () => ({}),
   useSidebarProgress: () => ({ get: () => 0 }),
 }));
-vi.mock('@/components/Placeholder', () => ({ Placeholder: () => null, PlaceholderLine: () => null }));
+vi.mock('@/components/Placeholder', () => ({ Placeholder: () => <div data-testid="held-rows" />, PlaceholderLine: () => null }));
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
 vi.mock('@/components/SwipeToReveal', () => ({
   SwipeToReveal: ({ children }: Props) => <>{children}</>,
@@ -176,6 +176,7 @@ describe('the drawer', () => {
     phone.loading = true;
     draw(LARGEST);
     expect(list()!.contains(foot())).toBe(true);
+    expect(list()!.contains(screen.getByTestId('held-rows'))).toBe(true);
     expect(screen.queryByText('A past question')).toBeNull();
     expect(screen.queryByText('Your questions will collect here.')).toBeNull();
   });
