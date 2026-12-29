@@ -289,8 +289,9 @@ neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
 > - Search with the words of the text itself, in the language it is given in.
 > - An instruction about the form or length of the answer changes what you write, not whether you search.
 
-The first line said only "a text" until review: any pasted text would have been searched for in its own words. All
-5,899 text questions name the kind of text they give, so the narrower line should reach them all.
+The first line said only "a text" until review: any pasted text would have been searched for in its own words. The
+4,833 questions that give a text name its kind, so the narrower line should reach them. The 1,066 ayahs asked for by number
+give no text, only a reference. Neither wording clearly covers those, and A may change nothing there.
 
 The last line is there because these questions end by asking for a single letter and no explanation.
 
@@ -397,7 +398,7 @@ not count as searched, and is reported on its own line. The token count is a dia
 cannot vouch for it under the new rules, which may change how often a call is retried or cut: an answer written
 by the closing call after a cut one does not carry the rules, and shows no shift.
 
-Also read from the records: the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
+Also read from the records: how often each question type was searched, the language of the queries, the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
 after a search, and "search for that text" might make it search again for a text it did not find.
 
 ## Next Steps
