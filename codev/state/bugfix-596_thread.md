@@ -25,3 +25,12 @@
   settled in one place, before Arabic or Urdu is offered.
 - **Not checked:** a real iPhone; Android and the web on a device (the change does not reach them, which a test holds); the
   signed-in conversation and the home screen's lifted question, which draw the same component.
+
+## Review, 2026-12-29
+
+- **Gemini, Codex and Claude approve**, nothing blocking.
+- **Taken from Claude's notes:** the style keeps its size and line height as plain numbers, since `tests/arabic-room.test.ts` reads
+  only those, and named constants had hidden this style from its scan.
+- **Open question from the same review, not tested:** a question in a third script (Tamil, Chinese) in the Arabic interface is set in a
+  face of iOS's own, and the shift could leave it low by up to about 5 points.
+- The code was tidied after the Simulator run; the values it gives the text are the same, which the tests hold.
