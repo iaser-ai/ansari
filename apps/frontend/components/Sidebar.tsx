@@ -611,6 +611,10 @@ export function Sidebar({
     </Text>
   );
 
+  // The list is given no `extraData`: a row already drawn is drawn again only
+  // because this is a new function whenever something it reads has changed (the
+  // hovered, focused, swiped-open or open row). Memoised by hand with a
+  // dependency left out, it would freeze the rows on the screen.
   const renderRow = ({ item }: { item: Conversation }) => {
     // A finger cannot hover, so a drawer's rows carry
     // their actions button openly rather than waiting for
@@ -1237,7 +1241,7 @@ export function Sidebar({
                 ListHeaderComponent={oneScroll ? heading : undefined}
                 ListEmptyComponent={listState ?? undefined}
                 ListFooterComponent={oneScroll ? foot : undefined}
-                ListFooterComponentStyle={styles.footAfterList}
+                ListFooterComponentStyle={oneScroll ? styles.footAfterList : undefined}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
                 // a finger arriving in it is either reaching past the

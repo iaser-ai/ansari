@@ -44,3 +44,11 @@ takes the first tap. The accessibility tree lists rows off the screen too, which
 
 Gemini, Codex and Claude approve. Taken: the loading test passed even with the held rows gone, because its stand-in drew nothing;
 now it looks for them. Named in the PR: on Android the list at large sizes takes the default of detaching rows outside its window.
+
+**The architect's own three reviews** approve too. Taken from them:
+
+- The list is given no `extraData`: a drawn row follows the swiped-open and open rows only because the row function is new when they
+  change. A comment says so, and two tests fail if that function is frozen. The test's list had to skip unchanged rows, as the real
+  one does, before it could see this.
+- **A change nobody had named:** crossing 1.4 while the app runs no longer builds the column afresh, so the list keeps its place.
+- The look on Android, and the swipe to delete, are owed before the owner is asked.
