@@ -34,3 +34,21 @@
   cut the kasra in the Urdu greeting. No box moved.
 - **Two traps.** A new test that looks for a new test id fails on the old code for the wrong reason; this one now finds the
   suggestions by their words. And a check for cut text passed while the menu button covered a word: what lies over it counts too.
+
+## On an iPhone SE Simulator (375 x 667 points, iOS 27.3), 2026-12-29 UTC
+
+- **Default size: the home screen is the same picture as develop's in all 8 languages, byte for byte.** So is the thread with
+  the keyboard up, English and Arabic. Tamil varies by a pixel or two from one start to the next, on develop too.
+- **iOS draws a fade of its own over a scroller that reaches under the status bar**, even at rest. It changed the top of the page
+  at the default size, so the scroller begins under the status bar. Only the comparison on a Simulator could show it.
+- **Largest size (3.57):** the greeting's words are whole in the languages in Latin script, once it takes the compact phones'
+  setting; all 7 suggestions can be scrolled into view, and the question box can be used with the keyboard up.
+- **The question box's own words** need up to three lines, so an empty field may be that tall. Still cut: the last word in Tamil
+  at the two largest sizes and in Urdu at the largest. A taller field would leave the page no room.
+- **"Latest" in the thread** stood at a guessed height that ignored the keyboard, and hid behind it. A taller question box
+  brought it out on top of the words. It now stands at the foot of the list, so it is seen over a raised keyboard at every size.
+- **The drawer** opens by an edge swipe wherever the page is scrolled, but not by one that begins on the suggestions, which take a
+  sideways drag for themselves. The default size does the same.
+- **Trap: a development bundle takes its addresses from `.env.local` whatever is passed inline**, `EXPO_NO_DOTENV=1` included.
+  Move the file aside, and look for the hosts in the bundle before the first launch.
+- **Not seen:** iOS at 320 points, a real phone. Android is still to be looked at.
