@@ -11,3 +11,5 @@
   made two searches, which is the behaviour the issue asks to change. Its response assertions are untouched.
 - The records and the answer are one row. If the database refuses that row, the caller still gets the answer and
   the failure is reported, but the stored answer is lost with the records, as on the other routes.
+- Build and the full test suite passed on the change itself; `develop` (dependency updates only) was merged in after
+  that, and the pull request's CI runs on the result.
