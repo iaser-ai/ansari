@@ -1,7 +1,7 @@
 id: bugfix-276
 title: apps-frontend-guest-test-ts-st
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:08:01.177Z'
-updated_at: '2026-12-29T21:12:09.202Z'
-phase_since: '2026-12-29T21:12:09.202Z'
+updated_at: '2026-12-29T21:20:37.380Z'
+phase_since: '2026-12-29T21:20:37.380Z'
