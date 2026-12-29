@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withAndroidManifest, withEntitlementsPlist, withPodfile, type ConfigPlugin } from 'expo/config-plugins';
 
+import { crashReportingPlugins } from './plugins/crash-reporting/config';
+
 /**
  * The app config (#466): `app.json`, which Expo passes in as `config`, with
  * additions only. Native sign-in needs two build-time values:
@@ -119,6 +121,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (iosClientId) {
     plugins.push(['react-native-nitro-google-signin', { iosUrlScheme: reversedClientId(iosClientId) }]);
   }
+  plugins.push(...crashReportingPlugins());
   const resolved = {
     ...config,
     plugins,

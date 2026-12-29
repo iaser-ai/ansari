@@ -1,0 +1,48 @@
+[
+  {
+    "origin": "JavaScript",
+    "source": "ECMAScript, and Hermes' InternalError",
+    "names": [
+      "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SuppressedError", "SyntaxError",
+      "TypeError", "URIError", "InternalError"
+    ]
+  },
+  {
+    "origin": "The browser",
+    "source": "Web IDL's table of DOMException names (read 2026-12-26; three are in the group above), then WebAssembly's and a few of other standards. Not WebGPU's, WebRTC's or WebTransport's: the app does not use them",
+    "names": [
+      "DOMException", "AbortError", "ConstraintError", "DataCloneError", "DataError", "EncodingError",
+      "HierarchyRequestError", "IndexSizeError", "InUseAttributeError", "InvalidAccessError", "InvalidCharacterError",
+      "InvalidModificationError", "InvalidNodeTypeError", "InvalidStateError", "NamespaceError", "NetworkError",
+      "NoModificationAllowedError", "NotAllowedError", "NotFoundError", "NotReadableError", "NotSupportedError",
+      "OperationError", "OptOutError", "QuotaExceededError", "ReadOnlyError", "SecurityError", "TimeoutError",
+      "TransactionInactiveError", "TypeMismatchError", "URLMismatchError", "UnknownError", "VersionError",
+      "WrongDocumentError", "OverconstrainedError", "IdentityCredentialError", "CompileError", "LinkError",
+      "RuntimeError"
+    ]
+  },
+  {
+    "origin": "This app and its API client",
+    "source": "fields.test.ts finds the ones that assign name = '…'",
+    "names": [
+      "AccountDeleteNotSentError", "AccountSessionEndedError", "AnotherHolderError", "ApiError", "AuthError",
+      "ChatStreamError", "ResponseParseError", "ShareNotFoundError", "StorageUnavailableError"
+    ]
+  },
+  {
+    "origin": "The libraries in the bundle",
+    "source": "Their own sources",
+    "names": [
+      "AsyncRequireError", "CancelledError", "ClipboardUnavailableException", "CodedError", "CopyFailureException",
+      "NoPermissionException", "PasteFailureException", "TranslationParserError", "UnavailabilityError",
+      "ValidationError", "ZodError"
+    ]
+  },
+  {
+    "origin": "The JavaScript SDK",
+    "source": "What it calls something thrown that is not an error",
+    "names": [
+      "UnhandledRejection", "ErrorEvent"
+    ]
+  }
+]

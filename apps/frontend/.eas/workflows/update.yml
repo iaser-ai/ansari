@@ -34,24 +34,63 @@ jobs:
   # same EAS environment as the update, so it reads the values the update
   # bakes in; `needs` keeps the update from starting unless it passes. Builds
   # run the same script from package.json's `eas-build-pre-install`.
+  #
+  # An update also decides what the phones report (#534): the SDK's switches and
+  # the DSN are JavaScript. So the same job refuses a DSN of another Sentry
+  # project, and runs the tests of what a report may contain, on the commit that
+  # is published.
   check_addresses:
     name: Check the API and auth addresses
     environment: ${{ inputs.channel }}
     env:
       UPDATE_CHANNEL: ${{ inputs.channel }}
+    outputs:
+      crash_reporting: ${{ steps.crash_reporting.outputs.state }}
     steps:
       - uses: eas/checkout
       - name: Check the API and auth addresses
         run: node scripts/check-phone-env.mjs --channel "$UPDATE_CHANNEL"
+      - uses: eas/install_node_modules
+      - name: Test what an error report may contain
+        run: node node_modules/vitest/vitest.mjs run lib/sentry tests/sentry-imports.test.ts tests/sentry-fields.test.ts
+      - name: See whether crash reporting is on
+        id: crash_reporting
+        run: state=$(node scripts/check-phone-env.mjs --crash-reporting) && set-output state "$state"
+
+  # Neither of the two below would run then, and the run would end well with
+  # nothing published.
+  crash_reporting_unknown:
+    name: Stop, it is not known whether crash reporting is on
+    needs: [check_addresses]
+    if: ${{ needs.check_addresses.outputs.crash_reporting != 'on' && needs.check_addresses.outputs.crash_reporting != 'off' }}
+    environment: ${{ inputs.channel }}
+    steps:
+      - name: Fail
+        run: echo "Nothing was published. The job before this one did not say whether crash reporting is on or off." && exit 1
+
+  # One of the next two publishes. They differ only in the upload of the source
+  # maps to Sentry (#534), which would fail its job AFTER the update is
+  # published if there were no Sentry project to send them to.
 
   update:
     name: Publish update
     needs: [check_addresses]
+    if: ${{ needs.check_addresses.outputs.crash_reporting == 'on' }}
     type: update
     environment: ${{ inputs.channel }}
     params:
       channel: ${{ inputs.channel }}
       platform: ${{ inputs.platform }}
-      # Once Sentry exists on the frontend (it does not today), enable:
-      #   upload_sentry_sourcemaps: true
-      # so a failed sourcemap upload fails this job instead of being swallowed.
+      # When Sentry refuses them, the job fails and the update is out: run it again.
+      upload_sentry_sourcemaps: true
+
+  update_without_crash_reporting:
+    name: Publish update (crash reporting is off)
+    needs: [check_addresses]
+    if: ${{ needs.check_addresses.outputs.crash_reporting == 'off' }}
+    type: update
+    environment: ${{ inputs.channel }}
+    params:
+      channel: ${{ inputs.channel }}
+      platform: ${{ inputs.platform }}
+      upload_sentry_sourcemaps: false

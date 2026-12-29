@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "scrubIPAddresses": true,
+    "dataScrubber": true,
+    "dataScrubberDefaults": true,
+    "safeFields": [],
+    "storeCrashReports": 0
+  },
+  "remove": [
+    "exception.values.*.value",
+    "$message",
+    "logentry.**",
+    "contexts.'user info'",
+    "$user.**",
+    "$user.geo.**",
+    "contexts.device.id",
+    "contexts.device.name",
+    "contexts.device.boot_time",
+    "contexts.app.device_app_hash",
+    "breadcrumbs.**",
+    "extra",
+    "$http.**",
+    "$http.url"
+  ],
+  "releases": ["chat.ansari.app@1.*", "chat.ansari.app@2.*", "chat.ansari.app@3.*"]
+}

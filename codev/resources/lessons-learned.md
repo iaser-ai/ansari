@@ -416,6 +416,25 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **Compute a fingerprint in a clean checkout.** A gitignored `.env.local` changed the Expo config, and so the hash, and looked like a regression of the branch. `git archive` of both commits, installed, settled it.
 - **Match on what identifies a file, not on a word in its path.** A search for "metro" in the fingerprint's sources hit pnpm's peer suffixes and named the wrong cause.
 
+## Error reporting on the phones (issue #534)
+
+See `codev/reviews/534-apps-frontend-crash-reporting-.md` for the full context.
+
+- **[From 534] Leaving out an SDK's default integrations drops what they did besides the obvious.** JavaScript events had no `platform`, because the SDK sets it in an integration that nobody would name. Every unit test passed; the bytes at the collector showed it. Compare a received event with one of the untouched SDK, field by field. Applies when an SDK is started with a list of parts chosen by name; not when its defaults are used. (went wrong)
+- **[From 534] Run each crash kind for real, and read what each one lacks.** Five kinds of iOS crash arrived with the crashed thread and the sixth, a C++ exception, without it. Applies to any reporter that has a handler per kind; not to one path for all. (went right)
+- **[From 534] A documented entry point can crash the app at launch.** The SDK's own iOS start does so without its options file, and it compiled without a word. Start a release build with the real configuration before planning around an entry point. (went right)
+- **[From 534] `expo/config-plugins` runs the last plugin's change first.** A plugin that checks or wraps what another adds must be listed before it. (went wrong)
+- **[From 534] Booting many Simulators at once ruins the result.** Seven drove the load above 600 and apps were too slow to report, which looked like lost events. Three, reused with a fresh install for each part, were reliable. Applies to checks that wait for an app; not to builds. (went wrong)
+- **[From 534] Under the iOS 27 SDK an app without the scene life cycle does not launch.** To run an old app built today, set the SDK version in its binary back with `vtool` and sign it again. Applies to a local test of an old app only. (went right)
+- **[From 534] A check for silence needs a run where it is not silent.** "Nothing arrived" was also the result when nothing could have arrived. Take the lock out in a test build, and see the report come. Applies to every "is not sent" or "does not start"; not to a check that something is there. (went right)
+- **[From 534] Test the real kind of build, not one that has its settings.** A release build given the channel `development` was silent as planned. A real development build reported, because its launcher takes the channel away when it opens an update. Applies when behaviour depends on how the app was built or launched; not to logic that reads its input as an argument. (went wrong)
+- **[From 534] An option given in JavaScript may never reach native code.** Metrics stayed on in Android's half of the SDK with the JavaScript option off, and nothing said so. Read the options that the native SDK has while it runs. Applies to every SDK with a native half; not when the option is only used in JavaScript. (went wrong)
+- **[From 534] An update made from unchanged code has the build's debug id.** Comparing ids then proves nothing. Change a line first. Applies to checks that match by content; not to ids that are drawn at random. (went wrong)
+- **[From 534] A deletion rule can empty the values and leave the names.** In Sentry's rules `contexts.'user info'.**` did that, and a name can hold text too. Plant text in both, and run the rules with the published library on a captured report. Applies to any scrubber that works by path; not to one that rebuilds the event from a list. (went right)
+
+- **[From 534] A valid rule can delete nothing.** Sentry's library accepts `threads.values.*.name`, and no form of it, not even `**`, touches a thread's name. Run each rule on an event that needs it, and fail when none does. Applies to any list of rules kept for another system; not to code whose effect a test sees. (went right)
+- **[From 534] Where privacy rests on settings of one place, bind the build to that place.** A well-formed address of another project would have passed every check, and none of the rules would have applied. Compare the host and the number, not the form. Applies when a value chooses who enforces a rule; not when the client enforces it itself. (went wrong)
+
 ## Agreement to the terms (issue #484)
 
 See `codev/reviews/484-ask-for-agreement-to-the-terms.md` for the full context.

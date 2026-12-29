@@ -2,6 +2,35 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    // tests/phone-build.test.ts ("the documents", #534) holds that every
+    // variable the config plugins read is in docs/self-hosting.md and RELEASE.md.
+    // Both are outside this package, so by default they are not in its task
+    // hash: without them here, an edit to only a document left the hash as it
+    // was, and a warm cache replayed the check green. tests/eas-token.test.ts
+    // reads all of .github: who can start a job that sees the token, and that
+    // nothing there turns an upload off.
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env.ci",
+        "$TURBO_ROOT$/RELEASE.md",
+        "$TURBO_ROOT$/docs/self-hosting.md",
+        "$TURBO_ROOT$/.github/**"
+      ]
+    },
+
+    // The same list: `inputs` here replaces the root task's, and turbo cannot
+    // share one between tasks.
+    "test:coverage": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env.ci",
+        "$TURBO_ROOT$/RELEASE.md",
+        "$TURBO_ROOT$/docs/self-hosting.md",
+        "$TURBO_ROOT$/.github/**"
+      ]
+    },
+
     // The web app in real browsers (#263). It makes its own export (`dist-e2e/`)
     // with the suite's own addresses, so it does not depend on `build`, whose
     // `dist/` carries whatever addresses it was last given.

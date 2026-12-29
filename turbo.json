@@ -95,9 +95,12 @@
   //      appear nowhere in our code, so steps 1-3 are all blind to them by
   //      construction. Documentation is the authority for this class.
   // NOT here, on purpose: SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT and
-  // SENTRY_URL. Only the image builds read them (apps/api/Dockerfile #469,
-  // apps/frontend/Dockerfile.web #468), in a script run outside turbo; no task
-  // does, and undeclared, strict mode keeps the token out of every task.
+  // SENTRY_URL. The image builds read them (apps/api/Dockerfile #469,
+  // apps/frontend/Dockerfile.web #468), in a script run outside turbo, and so do
+  // the phone builds on EAS, which do not run turbo: the last three, with
+  // SENTRY_DSN_PROJECT, in apps/frontend/plugins/crash-reporting/config.js
+  // (#534), the token in the upload steps. No task needs them, and undeclared, strict mode keeps the
+  // token out of every task.
   // Plus the frontend's EXPO_PUBLIC_*, which Dockerfile.web bakes into the JS
   // bundle at export time — they MUST be in the cache key or a cached build can
   // ship the wrong API URL while reporting a cache hit.

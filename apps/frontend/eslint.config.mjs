@@ -32,6 +32,13 @@ export default [
     },
   },
   {
+    // Config plugins too, as CommonJS: Expo loads them with `require`.
+    files: ['plugins/**/*.js'],
+    languageOptions: {
+      globals: { __dirname: 'readonly', __filename: 'readonly' },
+    },
+  },
+  {
     // Playwright reads a fixture's needs from its first parameter, so `{}` is how one says none.
     files: ['e2e/*.spec.ts', 'e2e/test.ts'],
     rules: { 'no-empty-pattern': 'off' },

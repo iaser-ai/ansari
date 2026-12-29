@@ -1,3 +1,5 @@
+import names from './names.json';
+
 /**
  * The shapes a value must have to leave the app in an error report (#468).
  *
@@ -25,42 +27,20 @@ export function matching(value: unknown, shape: RegExp): string | undefined {
 /**
  * Every name an error may be reported under. A fixed list, not a shape: any
  * library can assign `error.name` from data, and a short id, a host or a token
- * fits every shape that a class name fits. A class of our own goes here when it
- * is made (`fields.test.ts` finds the ones that assign `name = '…'`).
+ * fits every shape that a class name fits. A class of our own goes to
+ * names.json when it is made (`fields.test.ts` finds the ones that assign
+ * `name = '…'`).
  */
-const NAMES: ReadonlySet<string> = new Set([
-  // JavaScript.
-  'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SuppressedError', 'SyntaxError', 'TypeError', 'URIError', 'InternalError',
-  // The browser: every name in Web IDL's table of DOMException names (checked
-  // 2026-12-26; three are above), then WebAssembly's and a few of other
-  // standards. Those of WebGPU, WebRTC and WebTransport are not here: the app
-  // does not use them.
-  'DOMException', 'AbortError', 'ConstraintError', 'DataCloneError', 'DataError', 'EncodingError', 'HierarchyRequestError',
-  'IndexSizeError', 'InUseAttributeError', 'InvalidAccessError', 'InvalidCharacterError', 'InvalidModificationError', 'InvalidNodeTypeError',
-  'InvalidStateError', 'NamespaceError', 'NetworkError', 'NoModificationAllowedError', 'NotAllowedError', 'NotFoundError',
-  'NotReadableError', 'NotSupportedError', 'OperationError', 'OptOutError', 'QuotaExceededError', 'ReadOnlyError', 'SecurityError',
-  'TimeoutError', 'TransactionInactiveError', 'TypeMismatchError', 'URLMismatchError', 'UnknownError', 'VersionError',
-  'WrongDocumentError', 'OverconstrainedError', 'IdentityCredentialError', 'CompileError', 'LinkError', 'RuntimeError',
-  // This app and its API client.
-  'AccountDeleteNotSentError', 'AccountSessionEndedError', 'AnotherHolderError', 'ApiError', 'AuthError',
-  'ChatStreamError', 'ResponseParseError', 'ShareNotFoundError', 'StorageUnavailableError',
-  // The libraries in the bundle.
-  'AsyncRequireError', 'CancelledError', 'ClipboardUnavailableException', 'CodedError', 'CopyFailureException', 'NoPermissionException',
-  'PasteFailureException', 'TranslationParserError', 'UnavailabilityError', 'ValidationError', 'ZodError',
-  // What the SDK calls something thrown that is not an error.
-  'UnhandledRejection', 'ErrorEvent',
-  // Native crashes: a starting point, not a survey. The names that iOS and Android
-  // use are added in #534, before native reporting is turned on.
-  'SIGABRT', 'SIGBUS', 'SIGFPE', 'SIGILL', 'SIGSEGV', 'SIGSYS', 'SIGTRAP',
-  'EXC_ARITHMETIC', 'EXC_BAD_ACCESS', 'EXC_BAD_INSTRUCTION', 'EXC_BREAKPOINT', 'EXC_CRASH', 'EXC_GUARD', 'EXC_RESOURCE',
-  'C++ Exception', 'NSGenericException', 'NSInternalInconsistencyException', 'NSInvalidArgumentException', 'NSRangeException',
-  'ClassCastException', 'IllegalArgumentException', 'IllegalStateException', 'IndexOutOfBoundsException', 'NullPointerException',
-  'OutOfMemoryError', 'RuntimeException', 'SecurityException', 'StackOverflowError', 'UnsatisfiedLinkError',
-]);
+const NAMES: ReadonlySet<string> = new Set(names.flatMap((group) => group.names));
 
 /** An error's name when it is on the list, or `Error`. */
 export function safeName(value: unknown): string {
   return typeof value === 'string' && NAMES.has(value) ? value : 'Error';
+}
+
+/** Whether `safeName` leaves out a name that was there. */
+export function losesName(value: unknown): boolean {
+  return typeof value === 'string' && value !== '' && !NAMES.has(value);
 }
 
 /**
@@ -77,11 +57,11 @@ export function safeCode(value: unknown): string | undefined {
 }
 
 /**
- * What may stand for an error's message: its code, its HTTP status, or the
+ * What is reported of what an error says: its code, its HTTP status, or the
  * number of a minified React error. That error's own text goes on with
  * arguments, which can be text from the page, so only the number is taken.
  */
-export function safeValue(error: unknown): string | undefined {
+export function codeOf(error: unknown): string | undefined {
   const code = safeCode(read(error, 'code')) ?? safeCode(read(error, 'status'));
   if (code) return code;
   const message = read(error, 'message');
@@ -97,20 +77,29 @@ const STARTS_WITH_FRAME = /^[^\s@]*@(?:[a-z][a-z-]*:\/\/|\[native code\]|\n|$)/;
  * the message first, over as many lines as it has, and a line of it can look
  * like a frame (`at What is zakat (x:1:2)`); a stack parser would then report
  * that text as a function. A stack whose start is not understood, for one
- * because the message was changed later, gives no frames.
+ * because the message was changed later, gives no frames. One change cannot be
+ * seen: a message cut at the end of a line, whose next line looks like a frame.
  */
 export function framesOf(error: unknown): string {
   const stack = read(error, 'stack');
   if (typeof stack !== 'string') return '';
-  if (STARTS_WITH_FRAME.test(stack)) return stack;
   const message = read(error, 'message');
+  // An error without a name has its message at the very start in Chrome and
+  // Hermes, and a message can begin like a frame. Their own frames are lines
+  // of `    at …`, which Safari and Firefox never write.
+  const startsWithMessage = typeof message === 'string' && message !== '' && `${stack}\n`.startsWith(`${message}\n`);
+  if (STARTS_WITH_FRAME.test(stack) && !startsWithMessage && !/\n\s+at /.test(stack)) return stack;
   const firstLine = stack.split('\n', 1)[0];
   if (typeof message !== 'string' || message === '') {
     return /^[\w$.]*:? ?$/.test(firstLine) ? stack.slice(firstLine.length) : '';
   }
   // `TypeError: ` or a class's name may stand before the message, on its line.
-  const at = stack.indexOf(message);
-  return at >= 0 && at <= firstLine.length ? stack.slice(at + message.length) : '';
+  // The message ends its own last line; if not, it is only a part of the first.
+  for (let at = stack.indexOf(message); at >= 0 && at <= firstLine.length; at = stack.indexOf(message, at + 1)) {
+    const rest = stack.slice(at + message.length);
+    if (rest === '' || rest.startsWith('\n')) return rest;
+  }
+  return '';
 }
 
 /** The error that was thrown, then its causes, at most `limit` of them. */

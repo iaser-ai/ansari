@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MARKERS, markersIn } from '../../tests/fixtures/sentry-markers';
+import BEFORE from '../../tests/fixtures/web-sent.json';
 import { ENVIRONMENTS, type ReportingConfig } from './config';
 import { MAX_REPORTS } from './limits';
 import { reportCaught, setReporter } from './report';
@@ -134,7 +135,8 @@ describe('the three failures', () => {
     const seen = events().map((event) => {
       const [exception] = (event.exception as { values: Record<string, unknown>[] }).values;
       const { frames } = exception.stacktrace as { frames: Record<string, unknown>[] };
-      return [exception.type, exception.value, exception.mechanism, frames.length, frames[0].filename];
+      expect(exception).not.toHaveProperty('value');
+      return [exception.type, (event.tags as Record<string, unknown>).error_code, exception.mechanism, frames.length, frames[0].filename];
     });
     const file = 'app:///_expo/static/js/web/index-0123456789abcdef.js';
     expect(seen).toEqual([
@@ -305,7 +307,7 @@ describe('what is sent', () => {
 });
 
 describe('the name of an error, in the bytes sent (#546)', () => {
-  type Sent = { type: string; value?: string }[];
+  type Sent = { type: string }[];
   const exceptions = () => (events()[0].exception as { values: Sent }).values;
 
   /** As a browser makes one for a `play()` cut short: with no `stack` at all. */
@@ -329,6 +331,7 @@ describe('the name of an error, in the bytes sent (#546)', () => {
   });
 
   const LEAK = /marker|app\.example/i;
+  const code = () => (events()[0].tags as Record<string, unknown>).error_code;
   const types = () => exceptions().map(({ type }) => type);
 
   // The SDK calls each of these thrown errors `Error`, so the name comes from
@@ -353,19 +356,14 @@ describe('the name of an error, in the bytes sent (#546)', () => {
       expect(types()).toEqual(['RangeError', 'RangeError', 'RangeError', 'RangeError', 'AggregateError']);
     });
 
-    it('when the chain is longer than fits, and each cause keeps its own name and code', async () => {
+    it('when the chain is longer than fits, each cause keeps its own name, and the nearest code is sent', async () => {
       const names = ['TypeError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError', 'ReferenceError', 'DataError', 'TimeoutError'];
       expect(names.length).toBeGreaterThan(MAX_EXCEPTIONS);
       startWebReporting(window, CONFIG);
       rejectWith(Object.assign(domException('x', 'AbortError'), { cause: chain(names) }));
       await arrived(1);
-      expect(exceptions().map(({ type, value }) => [type, value])).toEqual([
-        ['URIError', 'CODE_URIERROR'],
-        ['SyntaxError', 'CODE_SYNTAXERROR'],
-        ['RangeError', 'CODE_RANGEERROR'],
-        ['TypeError', 'CODE_TYPEERROR'],
-        ['AbortError', undefined],
-      ]);
+      expect(types()).toEqual(['URIError', 'SyntaxError', 'RangeError', 'TypeError', 'AbortError']);
+      expect(code()).toBe('CODE_TYPEERROR');
     });
   });
 
@@ -375,14 +373,13 @@ describe('the name of an error, in the bytes sent (#546)', () => {
     ['a code that is a secret', { name: 'AbortError', code: MARKERS.appleCode }, 'AbortError', undefined],
     ['a name that is a secret', { name: MARKERS.email, code: 'USER_GONE' }, 'Error', 'USER_GONE'],
     ['text', MARKERS.question, 'Error', undefined],
-  ])('something thrown that is not an error, with %s, leaves nothing else', async (_label, thrown, type, value) => {
+  ])('something thrown that is not an error, with %s, leaves nothing else', async (_label, thrown, type, expected) => {
     const reason = typeof thrown === 'object' ? { ...thrown, message: MARKERS.question, [MARKERS.nonce]: MARKERS.answer } : thrown;
     startWebReporting(window, CONFIG);
     rejectWith(reason);
     await arrived(1);
-    expect(exceptions()).toEqual([
-      { type, ...(value && { value }), mechanism: { type: 'onunhandledrejection', handled: false } },
-    ]);
+    expect(exceptions()).toEqual([{ type, mechanism: { type: 'onunhandledrejection', handled: false } }]);
+    expect(code()).toBe(expected);
     expect(Object.keys(events()[0]).sort()).toEqual([
       'environment', 'event_id', 'exception', 'level', 'platform', 'release', 'sdk', 'tags', 'timestamp',
     ]);
@@ -447,6 +444,67 @@ describe('the name of an error, in the bytes sent (#546)', () => {
         expect(bodies()[0]).toMatch(LEAK);
       });
     });
+  });
+});
+
+describe('the bytes sent, against those recorded before the phones shared the scrub (#534, P13)', () => {
+  /** Always at the same place, so that the bytes are the same in every run. */
+  const at = (line: number, name: string, extra: object = {}) =>
+    Object.assign(new Error('x'), { name, stack: `${name}: x\n    at run (${BUNDLE}:${line}:480)` }, extra);
+
+  const FAILURES: Record<string, () => unknown> = {
+    'a listed name and a code': () => throwIt(at(1, 'TypeError', { code: 'INVALID_TOKEN' })),
+    'a rejection with a status': () => rejectWith(at(2, 'ApiError', { status: 503 })),
+    'an ErrorBoundary error': () => reportCaught(at(3, 'ChatStreamError')),
+    'a listed cause with a code': () => throwIt(at(4, 'TypeError', { cause: at(5, 'RangeError', { code: 'INNER_CODE' }) })),
+    'a minified React error': () => {
+      const message = 'Minified React error #418; visit https://react.dev/errors/418';
+      throwIt(at(6, 'Error', { message, stack: `Error: ${message}\n    at run (${BUNDLE}:6:480)` }));
+    },
+    'text thrown': () => rejectWith('text'),
+    "a frame at the page's address": () =>
+      throwIt(at(7, 'TypeError', { stack: 'TypeError: x\n    at f (https://app.example/share/1:1:2)' })),
+    'an unlisted name': () => throwIt(at(8, 'MarkerError', { code: 'INVALID_TOKEN' })),
+    'an unlisted cause with a code': () => throwIt(at(9, 'TypeError', { cause: at(10, 'MarkerError', { code: 'INNER_CODE' }) })),
+    'an object thrown with an unlisted name': () => rejectWith({ name: 'MarkerError', code: 'USER_GONE' }),
+    // The SDK does not follow a cause that is no Error, so the listed error
+    // stands where that cause would.
+    'two unlisted names at one place': () =>
+      throwIt(at(11, 'TypeError', { cause: { name: 'OneMarkerError', code: 'NOT_ITS_CODE' }, errors: [at(12, 'OtherMarkerError')] })),
+  };
+  /**
+   * All that may differ from what `develop` sent: the exception's value is
+   * gone, and `tags` has the code of the error and the mark of a name that was
+   * withheld. The recorded bytes themselves are never recorded again.
+   */
+  const CHANGED: Record<string, { value: string; tags: Record<string, string> }> = {
+    'a listed name and a code': { value: 'INVALID_TOKEN', tags: { error_code: 'INVALID_TOKEN' } },
+    'a rejection with a status': { value: '503', tags: { error_code: '503' } },
+    'a listed cause with a code': { value: 'INNER_CODE', tags: { error_code: 'INNER_CODE' } },
+    'a minified React error': { value: 'React #418', tags: { error_code: 'React #418' } },
+    'an unlisted name': { value: 'INVALID_TOKEN', tags: { error_code: 'INVALID_TOKEN', name_withheld: 'true' } },
+    'an unlisted cause with a code': { value: 'INNER_CODE', tags: { error_code: 'INNER_CODE', name_withheld: 'true' } },
+    'an object thrown with an unlisted name': { value: 'USER_GONE', tags: { error_code: 'USER_GONE', name_withheld: 'true' } },
+    // The value was the code of an error that the exception was not.
+    'two unlisted names at one place': { value: 'NOT_ITS_CODE', tags: { name_withheld: 'true' } },
+  };
+  const once = (text: string, before: string, after: string) => {
+    expect(text.split(before)).toHaveLength(2);
+    return text.replace(before, after);
+  };
+  const fixed = (body: string) =>
+    body.replace(/"event_id":"[0-9a-f]{32}"/g, '"event_id":"<id>"').replace(/"sent_at":"[^"]+"/, '"sent_at":"<time>"');
+
+  it.each(Object.keys(FAILURES))('%s', async (label) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_790_000_000_000);
+    startWebReporting(window, CONFIG);
+    FAILURES[label]();
+    await arrived(1);
+    let expected = BEFORE[label as keyof typeof BEFORE];
+    const changed = CHANGED[label];
+    if (changed) expected = once(expected, `,"value":${JSON.stringify(changed.value)}`, '');
+    if (changed) expected = once(expected, '"tags":{"route":"/"}', `"tags":${JSON.stringify({ route: '/', ...changed.tags })}`);
+    expect(fixed(bodies()[0])).toBe(expected);
   });
 });
 

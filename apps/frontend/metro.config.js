@@ -1,3 +1,4 @@
+const { unstableBeforeAssetSerializationDebugIdPlugin } = require("@sentry/react-native/metro");
 const { getDefaultConfig } = require("expo/metro-config");
 
 // Uniwind is installed but NOT wired into Metro. Its Metro wrapper
@@ -9,20 +10,29 @@ const { getDefaultConfig } = require("expo/metro-config");
 // load on native (#428). Nothing in the app uses Uniwind (the UI is
 // StyleSheet-only); `gen:types` still generates its types. Re-wiring it is
 // #264's call, once upstream forwards the new exports.
-const config = getDefaultConfig(__dirname);
+//
+// iOS and Android bundles carry the code that puts their debug id on an error
+// report, so that Sentry finds their source map (#534). The web export gets
+// its own from scripts/web-source-maps.mjs and is left as it is.
+const debugIdOnPhones = (options) =>
+  ["ios", "android"].includes(options.graph.transformOptions.platform)
+    ? unstableBeforeAssetSerializationDebugIdPlugin(options)
+    : options.premodules;
+const config = getDefaultConfig(__dirname, { unstable_beforeAssetSerializationPlugins: [debugIdOnPhones] });
 
 // Session replay, the feedback widget and performance measurement are off
-// (#468), but the Sentry SDK's index imports them and Metro does not drop
-// unused code. On the web the first two are left out, with the `web-vitals`
-// package that the third reads: about a fifth of the SDK's file. The SDK's own
-// two `feedback*` files go with them: they call the widget as they load, which
-// would stop the whole SDK. scripts/check-sentry-web.mjs shows that it still loads, and holds
+// (#468, #534), but the Sentry SDK's index imports them and Metro does not drop
+// unused code. The first two are left out of every bundle, with the
+// `web-vitals` package that the web's third reads: about a fifth of the SDK's
+// file there. The SDK's own two `feedback*` files go with them: they call the
+// widget as they load, which would stop the whole SDK.
+// scripts/check-sentry-web.mjs shows that it still loads on the web, and holds
 // its size. (Not part of the native fingerprint.)
-const UNUSED_ON_WEB =
+const UNUSED =
   /[\\/]web-vitals[\\/]dist[\\/]|[\\/]@sentry[\\/](?:feedback[\\/]|replay(?:-canvas)?[\\/]|browser[\\/].*[\\/]feedback(?:Async|Sync)\.js$)/;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const found = context.resolveRequest(context, moduleName, platform);
-  return platform === "web" && UNUSED_ON_WEB.test(found.filePath ?? "") ? { type: "empty" } : found;
+  return UNUSED.test(found.filePath ?? "") ? { type: "empty" } : found;
 };
 
 module.exports = config;
