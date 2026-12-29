@@ -7,9 +7,12 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-29T21:35:01.450Z'
+    reviewers: 3 of 3 reviewers ran
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:19:02.317Z'
-updated_at: '2026-12-29T21:29:06.729Z'
+updated_at: '2026-12-29T21:35:01.518Z'
 phase_since: '2026-12-29T21:29:06.729Z'
+pr_ready_for_human: true
