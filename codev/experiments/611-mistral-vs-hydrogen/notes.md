@@ -45,7 +45,8 @@ the answer. That needs a re-run with the searches recorded, on the architect's w
 ## Approach
 
 **Pairing.** The two runs are joined on the exact question text. Where Mistral answered a question more
-than once, the last answer counts, as it is the one the benchmark's client kept after a resend.
+than once (23), the last answer counts. That is a choice: the benchmark's client, read later, has no resend
+of its own at its published settings, so why they were asked again is not known.
 
 **Type.** Seven types come from fixed opening phrases (which book, which chapter, fill the blank, what
 grade, which surah, how many ayahs, and an ayah asked for by number). Everything else is fiqh. A fiqh
@@ -158,8 +159,15 @@ architect's word and hour.
 
 ### The control
 
-Mistral twice and Hydrogen once on the 607, with today's instructions: 1,821 calls. The two Mistral arms
-give the sampling noise, and each half's own baseline for the test of a change.
+Mistral twice and Hydrogen once on the 607, and Mistral once on the first 200 of the agreeing order, with
+today's instructions: 2,021 calls. The two Mistral arms give the sampling noise, and each half's own
+baseline for the test of a change. At the times stored for the same questions it takes about 3 hours 45
+minutes at 2 at a time. It must be complete before the new instructions are deployed.
+
+The body is the one the benchmark sent: one user message, `max_tokens` 10, `temperature` 0.0 and a seed.
+None of the three changes an answer in our route, for either model. `temperature` and `seed` are checked
+for range and never read again. `max_tokens` is read in one place, to turn on the single-letter mode at
+16 or below; the form of the question turns that on by itself for all 7,070. It is never passed to a model.
 
 ### The two halves
 
@@ -188,7 +196,7 @@ questions are read from the tuning half only.
 ### The runner
 
 A script beside the export: 2 requests at a time, resumable, no call without two explicit flags. It
-was tested against a local stand-in only (21 checks; the key is searched for in every output). It asks the
+starts at most 50 a minute and was tested against a local stand-in only (26 checks; the key is searched for in every output). It asks the
 arms in one mixed order, so an hour's load falls on all alike. It stops by itself when answers given without
 a search do not cost exactly the input tokens stored for the same question: then the endpoint is not being
 asked what it was asked before. In the export, both questions Mistral answered twice without a search
@@ -202,9 +210,9 @@ test says it for this model at any value (`mistralai/mistral-vibe` at `41cad90`,
 `tests/app_server/backend_contract/test_smart_approve.py`, lines 506 to 508 and 557 to 563). Our client sends
 neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
 
-### Draft instructions for the Mistral id (not built)
+### Instructions for the Mistral id
 
-**A. Search first.** Rests on the first finding. To be tested first, alone.
+**A. Search first.** Rests on the first finding. Built in this branch, not deployed. To be tested first, alone.
 
 > SEARCH BEFORE YOU ANSWER:
 > - When the question gives you a text, or part of one, and asks you to identify it, say where it comes
@@ -227,18 +235,19 @@ The last line is there because these questions end by asking for a single letter
 
 **Where.** A constant in a new file, `apps/api/lib/ai/prompts/facilitator-mistral.ts`. In
 `apps/api/lib/facilitator/agent.ts` it is added to the system prompt of the calls that offer tools
-(line 861), only when the request started on Mistral and brought no prompt of its own.
+(`gatheringPrompt`), only when the request started on Mistral and brought no prompt of its own.
 
-**Not in the closing call** (line 763), which offers no tools and forbids them. Mistral called tools there
+**Not in the closing call**, which offers no tools and forbids them. Mistral called tools there
 even so, 4 of 4, until the instruction was repeated, and such a call fails the request. "Search before you
 answer" must not reach it.
 
 **Untouched.** The shared prompt, the four tool descriptions, the continuation line, the limits and the
 route. Gemini and Inkling requests stay byte for byte what they are; the app, WhatsApp and MCP never
-start on Mistral. Tests to go with it: the system prompt each provider is sent, in the tool calls and in
-the closing call, with Gemini's and Inkling's compared to the shared prompt as it stands.
+start on Mistral. The tests compare the whole system prompt each provider is sent, in the calls with tools and
+in the closing call, with the shared prompt. Five deliberate mistakes (rules in the closing call, for
+every provider, for Inkling, over a route's own prompt, and missing) each fail at least one test.
 
-### Proposed pass marks for A, on the proving half and the agreeing sample
+### Pass marks for A, on the proving half and the agreeing sample (accepted before any run)
 
 1. Source questions: Mistral searches on at least 80% (22% on 29 December). If not, A was not followed
    and nothing else about it can be read.

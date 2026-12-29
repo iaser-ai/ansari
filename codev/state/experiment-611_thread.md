@@ -30,3 +30,12 @@ Two things a later reader might miss. "Search before you answer" must stay out o
 Mistral already tended to call tools it was not offered and a tool call fails the request. And the
 agreeing sample needs its own unchanged run: with sampling fixed at temperature 1, some letters change by
 themselves, and that would be read as harm done by the new instructions.
+
+## 2026-12-29: instructions A built, not deployed
+
+`MISTRAL_SEARCH_RULES` goes into the Mistral calls that offer tools and nowhere else. Two existing tests
+pinned Mistral's prompt as the bare shared one; they now expect the rules too. No other assertion changed.
+The full apps/api suite passes (2,687, 17 skipped for want of a real Postgres).
+
+Order matters: recording the searches (issue #612) goes to staging first and alone, then the control runs, and
+only then may this change be deployed. Deployed together, there would be no baseline.
