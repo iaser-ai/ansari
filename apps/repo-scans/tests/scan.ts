@@ -329,3 +329,47 @@ export function playwrightImageProblems(workflowText: string, lockfileText: stri
   }
   return { image, installed, problems };
 }
+
+// ── Scan 11: no package version with a known, fixed advisory comes back (#610) ──
+
+/** Versions of `name` from `from` (inclusive) to `fixed` (exclusive) are vulnerable. */
+export type VulnerableRange = { name: string; from: string; fixed: string };
+
+/** The union of each package's advisory ranges, as its Dependabot alerts gave them. */
+export const VULNERABLE: VulnerableRange[] = [
+  { name: 'undici', from: '7.0.0', fixed: '7.30.1' },
+  { name: 'ws', from: '8.0.0', fixed: '8.23.0' },
+  { name: 'node-forge', from: '0.0.0', fixed: '1.5.0' },
+  { name: 'es-toolkit', from: '1.26.0', fixed: '1.53.1' },
+  { name: 'hono', from: '0.0.0', fixed: '4.13.26' },
+];
+
+/** Compares the numbers of two versions; a pre-release counts as its release. */
+function compareVersions(a: string, b: string): number {
+  const parts = (version: string) => {
+    const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/.exec(version);
+    if (!match) throw new Error(`not a version: ${version}`);
+    return match.slice(1).map(Number);
+  };
+  const [left, right] = [parts(a), parts(b)];
+  return left.map((part, i) => part - right[i]!).find((difference) => difference !== 0) ?? 0;
+}
+
+/** Every version the lockfile holds of the packages in `ranges`, and the vulnerable ones among them. */
+export function vulnerableVersions(lockfileText: string, ranges = VULNERABLE): { packages: number; held: string[]; vulnerable: string[] } {
+  const keys = Object.keys((parse(lockfileText) as { packages?: Record<string, unknown> } | null)?.packages ?? {});
+  const held: string[] = [];
+  const vulnerable: string[] = [];
+  for (const key of keys) {
+    const at = key.lastIndexOf('@');
+    const [name, version] = [key.slice(0, at), key.slice(at + 1)];
+    for (const range of ranges) {
+      if (range.name !== name) continue;
+      held.push(key);
+      if (compareVersions(version, range.from) >= 0 && compareVersions(version, range.fixed) < 0) {
+        vulnerable.push(`${key} (fixed in ${range.fixed})`);
+      }
+    }
+  }
+  return { packages: keys.length, held, vulnerable };
+}
