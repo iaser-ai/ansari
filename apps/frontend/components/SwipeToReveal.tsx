@@ -183,7 +183,11 @@ export function SwipeToReveal({
                 size={15}
                 color={colors.destructiveForeground}
               />
+              {/* The box keeps its width, so a large label shrinks to it
+                  rather than breaking inside the word (#589). */}
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 style={[
                   styles.actionText,
                   { color: colors.destructiveForeground },
