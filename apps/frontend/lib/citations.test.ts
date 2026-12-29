@@ -57,18 +57,16 @@ describe('stripUnbackedCitations', () => {
     expect(stripUnbackedCitations(content)).toBe(content);
   });
 
-  it('does not stall on headings padded with spaces', () => {
+  // How the work grows with the padding is measured in `space-runs.test.ts`.
+  it('keeps headings padded with spaces that open no list', () => {
     const pad = ' '.repeat(2000);
     const body = `${pad}Sources${pad}\nReal content.\n${pad}Sources${pad}x${pad}.`;
-    const started = performance.now();
     expect(stripUnbackedCitations(`${body}\n\nReferences:\n[1] Qur'an 20:14`)).toBe(body);
     expect(stripStreamingCitations(body)).toBe(body);
     // No whole heading here, so the unfinished-heading pattern sees the padding too.
     const unfinished = `Prose.\n${pad}**${pad}Sourc${pad}`;
     expect(stripStreamingCitations(`${unfinished}x`)).toBe(`${unfinished}x`);
     expect(stripStreamingCitations(unfinished)).toBe('Prose.');
-    // Takes milliseconds; adjacent runs of spaces in a pattern took seconds or more.
-    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('keeps prose that merely mentions citations mid-sentence', () => {
