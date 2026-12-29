@@ -247,7 +247,7 @@ export function codevMediaScan(files: readonly { path: string; bytes: number }[]
 /** The source text of the terms. apps/frontend's legal.test.ts holds the page to it word for word. */
 export const TERMS_SOURCE = 'apps/frontend/constants/__fixtures__/terms.md';
 
-/** A file scan 9 needs, with LF line endings. Throws when it is missing or empty, so the scan cannot pass on nothing. */
+/** A file scan 9 or 10 needs, with LF line endings. Throws when it is missing or empty, so the scan cannot pass on nothing. */
 export function requiredText(file: string): string {
   const text = readFileSync(path.resolve(REPO_ROOT, file), 'utf8').replace(/\r\n/g, '\n');
   if (text.trim() === '') throw new Error(`${file} is empty`);
