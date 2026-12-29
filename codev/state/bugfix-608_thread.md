@@ -24,3 +24,17 @@ Its job builds and runs a container as well, so it cannot move the same way.
 
 **A trap.** zsh does not split `$T` into words. A first round of negative tests with the
 command in a variable ran nothing and looked quiet. Print the exit code of each.
+
+**In CI.** Four attempts on the pull request, 41 of 41 each time. Pulling and starting the
+image took 21 to 32 s, where the install took 26 to 46 s on a good day and over 12 minutes on
+the bad one. The job as a whole is no faster than on a good day. The image comes from
+Microsoft's registry, so that is now the outside server the job depends on.
+
+A run made to fail on a scratch branch (deleted since) kept its report from inside the
+container.
+
+**Another trap.** `$C:refs/heads/…` in zsh applies the `:r` modifier: write `${C}:refs/…`. The
+push failed, and `gh run download` with an empty run id then fetched some other run's report,
+which looked like the answer.
+
+**Reviews.** gemini, codex and claude approved. Two stale comments mended.
