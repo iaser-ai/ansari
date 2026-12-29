@@ -7,9 +7,14 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-29T21:28:30.008Z'
+    reviewers: >-
+      0 of 3 reviewers ran; gemini skipped: no review on file; codex skipped: no review on file; claude skipped: no
+      review on file
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:08:01.177Z'
-updated_at: '2026-12-29T21:20:37.380Z'
+updated_at: '2026-12-29T21:28:30.083Z'
 phase_since: '2026-12-29T21:20:37.380Z'
+pr_ready_for_human: true
