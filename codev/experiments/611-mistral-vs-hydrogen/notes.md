@@ -354,15 +354,32 @@ Mistral only: Hydrogen's path does not change and its letters are stored. Nothin
 2. *The proof.* The proving half twice (606) and the agreeing sample once (200).
 3. BATIK, run with its own harness by those who keep it.
 
-**Is A what answers?** The rules lengthen the prompt by a fixed number of tokens, so an answer without a search
-must cost exactly that much more than on 29 December. The number is read from the first such answers of step 1.
-The runner is then given it for each arm (`--expect-shift`) and stops on any other difference. No shift at all
-means A is not deployed. The unshifted check stays for runs with today's instructions.
+**Is A what answers?** Two checks that do not depend on each other. The architect reads the deployed revision from
+the host and gives it before step 1. And the rules lengthen the prompt by a fixed number of tokens, so an answer
+without a search must cost exactly that much more than on 29 December. The first such answers of step 1 give the
+number; the runner then takes it for each arm (`--expect-shift`) and stops on any other difference. The unshifted
+check stays for runs with today's instructions.
 
-**Did it search?** Counted by input tokens as in the control: no search has added less than 2,600, far more than
-the rules do. Checked against the stored searches (#612) once they are exported, along with the search rounds per
-answer and the refusals at the tool limit: the rules stay in the prompt after a search, and "search for that text"
-might make it search again for a text it did not find.
+**Did it search?** The stored records (#612) decide.
+
+- *Searched*: the answer's row holds at least one result of a search that ran: status `ok` (nothing found included)
+  or `degraded`. `budget_skipped`, `limit_refused` and `unknown_tool` never ran.
+- *Did not search*: the row is there and holds no such result.
+- *Unknown*: no row is found for the answer. It is reported as missing and counted as neither.
+
+Input tokens are the quick count. They need care: an empty answer is asked for once more, and then the whole prompt
+is paid for twice without a search. That costs an exact multiple of the price of one call without a search, and
+such an answer counts as not searched. That price is known for all 42 source questions of step 1. The control
+holds no such case: of its and December's searched Mistral answers, 316 have a known price, none costs a multiple of
+it, and the nearest is 215 tokens above twice the price.
+
+**The gate between steps 1 and 2.** The export of the control is compared with the token count for all its 1,414
+Mistral answers first. If the two agree on every one, the token count may decide the gate, and step 1's records confirm
+it afterwards. If they disagree on any, or the export is not there, step 2 waits for step 1's records.
+The records decide mark 1 in either case.
+
+Also read from the records: the search rounds per answer and the refusals at the limit. The rules stay in the prompt
+after a search, and "search for that text" might make it search again for a text it did not find.
 
 ## Next Steps
 
