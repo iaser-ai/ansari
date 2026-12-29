@@ -80,6 +80,7 @@ vi.mock('@/lib/tools', () => ({
 
 // Import AFTER mocks.
 import * as Sentry from '@sentry/nextjs';
+import { MistralError } from '../lib/ai/mistral-client';
 import {
   runFacilitator,
   userFacingModelError,
@@ -147,6 +148,17 @@ describe('userFacingModelError', () => {
       expect(userFacingModelError(new Error(other)), other).toBe('Something went wrong. Please try again.');
     }
     expect(userFacingModelError('not an Error')).toBe('Something went wrong. Please try again.');
+  });
+
+  it("recognises Mistral's refusal by its code, and no other failure of Mistral's (#605)", () => {
+    expect(userFacingModelError(new MistralError('mistral_prompt_too_long'))).toBe(PROMPT_TOO_LARGE_MESSAGE);
+    for (const code of ['mistral_http_400', 'mistral_http_400_3059', 'mistral_timeout']) {
+      expect(userFacingModelError(new MistralError(code)), code).toBe('Something went wrong. Please try again.');
+    }
+    // The code counts only on Mistral's own error.
+    expect(userFacingModelError(Object.assign(new Error('x'), { code: 'mistral_prompt_too_long' }))).toBe(
+      'Something went wrong. Please try again.'
+    );
   });
 
   it('the plain message names no provider, model or token count', () => {

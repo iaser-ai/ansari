@@ -43,6 +43,7 @@ import {
   CHROME_TOP,
   composerBottomPad,
   COMPOSER_KEYBOARD_PAD,
+  DISCLAIMER_MAX_SCALE,
   PHONE_SHORT_MAX_HEIGHT,
   phoneGutter,
   phoneMarkHeight,
@@ -873,6 +874,7 @@ export default function HomeScreen() {
                   >
                     <Text
                       testID="home-disclaimer"
+                      maxFontSizeMultiplier={DISCLAIMER_MAX_SCALE}
                       style={[styles.footer, { color: colors.mutedForeground }]}
                     >
                       {t('home:verifyWithScholars')}
