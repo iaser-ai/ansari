@@ -454,7 +454,7 @@ flags of the script and can be changed per key without a deploy. `GET` on the ro
 unauthenticated health check, which also lists the model ids.
 
 `model` in the request names the model that answers, through the same pipeline each time (system
-prompt, search tools, citations). Any other value is `400` `model_not_found`:
+prompt, search tools, citations), with one addition for Mistral. Any other value is `400` `model_not_found`:
 
 | `model` | Answered by |
 |---|---|

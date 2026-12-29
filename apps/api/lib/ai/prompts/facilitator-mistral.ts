@@ -3,7 +3,8 @@
  *
  * Why: over 7,070 multiple-choice questions Mistral answered 76% without a search,
  * Hydrogen 38%. Asked which collection a hadith is from, Mistral searched on 22% of
- * the questions, and on all 84 where the two answers differed Hydrogen was right.
+ * the questions; the two answers differed on 84, and by the published scores Hydrogen
+ * was right on every one.
  * The counts are in codev/experiments/611-mistral-vs-hydrogen/notes.md.
  *
  * Added only to calls that offer tools. The closing call must not carry it: Mistral

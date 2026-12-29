@@ -55,5 +55,5 @@ Next is the export of the searches. Draft B waits for it.
 ## 2026-12-29: instructions A up for review, not merged
 
 One pull request: A with its tests, the leak-check gap, and the notes. Every added line and every commit
-was compared with all 7,069 paired questions for a shared run of five words. Merging deploys A to staging and
+was compared with the 7,069 paired questions in the halves (all 7,070 but one control question) for a shared run of five words. Merging deploys A to staging and
 ends the control's baseline, so it waits for the owner's word.

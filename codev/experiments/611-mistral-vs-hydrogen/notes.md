@@ -325,7 +325,42 @@ every provider, for Inkling, over a route's own prompt, and missing) each fail a
 3. Agreeing sample: no more letters change than between two runs with today's instructions.
    That needs a second unchanged run on the sample, made before the new instructions are deployed.
    Proposed size: the first 200 of the seeded order.
-4. BATIK 100 of 100. No more failed or slow requests (95 seconds or more) than in the control.
+4. BATIK 100 of 100. No more failed or slow requests (95 seconds or more) than in the control. Counted on the
+   same 806 answers in both: the proving half twice and the agreeing sample once. The control had 11 slow
+   and none failed. (Its two failures were in the tuning half.)
+
+**Marks 3 and 4 are too tight as they stand** (found in review, before any run). A change that does nothing would
+exceed the control's count about half the time, and with two failures in 1,414 answers at least one in 806 is
+expected two times in three. Proposed, not yet accepted: at or below the control passes; a count above it that
+chance explains (one-sided Fisher's exact test, p of 0.05 or more) is reported as undecided, not as a pass; beyond
+that it fails.
+
+| | Control | Undecided | Fails |
+|---|---|---|---|
+| Letters changed, of 200 | 6 | 7 to 14 | 15 or more |
+| 95 seconds or more, of 806 | 11 | 12 to 21 | 22 or more |
+| Failed, of 806 | 2 of all 1,414 | 2 to 5 | 6 or more |
+
+If A misses its marks, its rules are taken out or reworded. They do not stay in the code unproven.
+
+### Test plan for A (accepted 2026-12-29, before any run)
+
+Mistral only: Hydrogen's path does not change and its letters are stored. Nothing runs before A is on staging.
+
+1. *Is A followed?* The 178 questions of the tuning half that give a text or an ayah, once. If Mistral searches on
+   fewer than 34 of the 42 source questions, stop and reword A; the proving half stays unused.
+2. *The proof.* The proving half twice (606) and the agreeing sample once (200).
+3. BATIK, run with its own harness by those who keep it.
+
+**Is A what answers?** The rules lengthen the prompt by a fixed number of tokens, so an answer without a search
+must cost exactly that much more than on 29 December. The number is read from the first such answers of step 1.
+The runner is then given it for each arm (`--expect-shift`) and stops on any other difference. No shift at all
+means A is not deployed. The unshifted check stays for runs with today's instructions.
+
+**Did it search?** Counted by input tokens as in the control: no search has added less than 2,600, far more than
+the rules do. Checked against the stored searches (#612) once they are exported, along with the search rounds per
+answer and the refusals at the tool limit: the rules stay in the prompt after a search, and "search for that text"
+might make it search again for a text it did not find.
 
 ## Next Steps
 

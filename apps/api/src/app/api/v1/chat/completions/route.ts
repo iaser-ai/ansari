@@ -10,7 +10,8 @@
  * experimentation-only PRIMARY_BACKEND=inkling switch, issue #95),
  * 'ansari-facilitator-inkling' and 'ansari-facilitator-mistral' (the same
  * pipeline with that model for the whole request, and no other model ever
- * answering in its place; Mistral is also told when to search, #611). Unknown ids are rejected with 400.
+ * answering in its place; Mistral is also told when to search, #611). Unknown
+ * ids are rejected with 400.
  *
  * `reasoning_effort` ('low', 'high' or 'max') is honoured for the Mistral id
  * only; for the other two it is ignored, whatever it holds.
