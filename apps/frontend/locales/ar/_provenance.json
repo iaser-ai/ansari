@@ -516,6 +516,9 @@
   "answer:sourceDone": {
     "source": "draft"
   },
+  "answer:sourceEmpty": {
+    "source": "draft"
+  },
   "answer:sourceIdle": {
     "source": "draft"
   },
@@ -526,6 +529,9 @@
     "source": "draft"
   },
   "answer:sourceSearching": {
+    "source": "draft"
+  },
+  "answer:sourceUnavailable": {
     "source": "draft"
   },
   "answer:sources": {
