@@ -2,8 +2,8 @@
 # its production export and a mock of the API on the same machine. No secret, and
 # no request to any live service.
 #
-# A workflow of its own, for changes that can break it: it installs browsers,
-# which the required checks in ci.yml must not wait for. It is NOT a required
+# A workflow of its own, for changes that can break it: it pulls an image of about
+# 1 GB, which the required checks in ci.yml must not wait for. It is NOT a required
 # check, and a required one could not have these path filters: on a pull request
 # that touches none of them it never reports.
 name: Frontend end-to-end
@@ -31,6 +31,16 @@ jobs:
     name: frontend end-to-end (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Playwright's own image: the browsers and the system packages they need are in
+    # it, so no run waits for Ubuntu's package server (#608). `resolute` is Ubuntu
+    # 26.04. The version is the one the lockfile pins for `@playwright/test`: move
+    # both together, or apps/repo-scans/tests/playwright-image.test.ts fails. No
+    # digest here: Docker ignores the tag beside one, so a moved tag would still
+    # run the old image.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.0-resolute
+      # The runner's own user, who owns the checkout. The image's default is root.
+      options: --user 1001
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,10 +57,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # At the version the lockfile pins, with the system packages they need.
-      - name: Install the browsers
-        run: pnpm --filter ansari-frontend exec playwright install --with-deps chromium webkit
-
+      # The image sets PLAYWRIGHT_BROWSERS_PATH, which the turbo task passes through.
       - name: Test
         run: pnpm exec turbo run test:e2e --filter ansari-frontend...
 
