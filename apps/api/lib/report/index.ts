@@ -113,8 +113,28 @@ export function loggedValue(value: LogValue): LoggedValue {
 // object identity and held weakly. Reporting a marked error does nothing, so an
 // error reported where it was caught and then rethrown is not reported again;
 // the backstop (backstop.ts) recognises a module-built exception by the same mark.
-const reported = new WeakSet<object>();
-const built = new WeakSet<object>();
+//
+// A production build holds this module three times (#617): in the route
+// handlers' chunks, in middleware.js and in instrumentation.js, which has the
+// backstop and onRequestError. So the sets belong to the process, not to the
+// module: the first copy to load makes them and the others find them. Nothing
+// is written on the error, so no error can carry the mark or copy it. Only this
+// file may name the key (tests/sentry/built-server.test.ts).
+type Marks = { readonly reported: WeakSet<object>; readonly built: WeakSet<object> };
+const MARKS = Symbol.for('ansari-api/report/marks');
+
+function processMarks(): Marks {
+  const host = globalThis as { [MARKS]?: Marks };
+  if (!host[MARKS]) {
+    // Not writable, configurable or enumerable: it cannot be replaced or listed.
+    Object.defineProperty(host, MARKS, {
+      value: Object.freeze({ reported: new WeakSet<object>(), built: new WeakSet<object>() }),
+    });
+  }
+  return host[MARKS]!;
+}
+
+const { reported, built } = processMarks();
 
 const isObject = (value: unknown): value is object => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
