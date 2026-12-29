@@ -30,7 +30,8 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('@/components/AnsariMarkPulse', () => ({ AnsariMarkPulse: () => null }));
 
 import { ThinkingLine } from '@/components/ThinkingLine';
-import type { TraceEntry } from '@/lib/chat-trace';
+import type { ChatStreamEvent } from '@/lib/api';
+import { traceReducer, type TraceEntry } from '@/lib/chat-trace';
 
 afterEach(cleanup);
 
@@ -67,5 +68,23 @@ describe('ThinkingLine — the source row (issue #204)', () => {
     );
     expect(row().textContent).toBe("SearchingQur'an·Hadith·Fiqh·Tafsir");
     expect(row().getAttribute('aria-label')).toContain('Fiqh done');
+  });
+
+  it('says in words that a search found nothing, or could not be made (issue #585)', () => {
+    const trace = [
+      { type: 'tool_call', name: 'search_quran' },
+      { type: 'tool_result', tool: 'search_quran', query: 'q', resultCount: 0, status: 'ok' },
+      { type: 'tool_call', name: 'search_hadith' },
+      { type: 'tool_result', tool: 'search_hadith', query: 'q', resultCount: 0, status: 'degraded' },
+      { type: 'tool_call', name: 'search_mawsuah' },
+      { type: 'tool_result', tool: 'search_mawsuah', query: 'q', resultCount: 2, status: 'ok' },
+    ].reduce((entries, event) => traceReducer(entries, event as ChatStreamEvent), [] as TraceEntry[]);
+    render(<ThinkingLine trace={trace} />);
+    expect(row().textContent).toBe(
+      "SearchingQur'an: nothing found·Hadith: couldn't be searched·Fiqh·Tafsir",
+    );
+    expect(row().getAttribute('aria-label')).toBe(
+      "Searching sources. Qur'an: nothing found, Hadith: couldn't be searched, Fiqh done, Tafsir not searched.",
+    );
   });
 });
