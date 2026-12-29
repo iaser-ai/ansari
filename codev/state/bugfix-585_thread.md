@@ -13,3 +13,9 @@
 
 ## Checks
 - Seven new tests fail on the old `lib/chat-trace.ts` and pass now. Frontend suite 3201 of 3201, typecheck clean, end-to-end 41 of 41 (Chromium and WebKit).
+- Seen in headless Chromium at 1100, 390 and 320 px: the row wraps and nothing overflows. Images are on `review/585-trace`, never merged.
+
+## Review
+- Gemini, Codex and Claude all APPROVE, no key issues. Mended from Gemini's note: the two French strings now have the no-break space before the colon, as every other French string has.
+- Left as they are, for the owner: a source that could not be searched is in full ink, so its words can be read; English uses a colon in the new strings and none in the older spoken ones ("Fiqh done").
+- Not checked: a phone or Simulator, the largest text sizes, a right-to-left interface, a real screen reader, a live failed search.
