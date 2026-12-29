@@ -338,12 +338,13 @@ describe('a request for the Mistral id', () => {
     const [thread, ...otherThreads] = await threadRows();
     expect(otherThreads).toEqual([]);
     expect(thread).toMatchObject({ source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID });
-    const stored = { thread_id: thread!.id, source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID, raw_payload: null, tool_calls: null };
+    const stored = { thread_id: thread!.id, source: API_TEST_CLIENT_ID, client: API_TEST_CLIENT_ID, raw_payload: null };
     expect(await messageRows()).toEqual([
       expect.objectContaining({
         ...stored,
         role: 'user',
         content: [{ type: 'text', text: QUESTION }],
+        tool_calls: null,
         model_provider: null,
         model_id: null,
       }),
@@ -351,6 +352,11 @@ describe('a request for the Mistral id', () => {
         ...stored,
         role: 'assistant',
         content: [{ type: 'text', text: 'Let me look. Sabr is patience.' }],
+        // The two searches (#612); chat-completions-tool-calls.test.ts pins what a record holds.
+        tool_calls: ['patience', 'gratitude'].flatMap((query) => [
+          expect.objectContaining({ type: 'tool_use', name: 'search_quran', input: { query } }),
+          expect.objectContaining({ type: 'tool_result', status: 'ok' }),
+        ]),
         input_tokens: 180,
         output_tokens: 30,
         thinking_tokens: 0,
