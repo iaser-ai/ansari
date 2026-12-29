@@ -200,7 +200,7 @@ It cannot be lowered. Mistral 5 Flash refuses any `temperature` or `top_p` but 1
 Sources: a live probe at 0 (`codev/reviews/605-*.md`, line 17), and Mistral's own client, whose contract
 test says it for this model at any value (`mistralai/mistral-vibe` at `41cad90`,
 `tests/app_server/backend_contract/test_smart_approve.py`, lines 506 to 508 and 557 to 563). Our client sends
-neither field (`apps/api/lib/ai/mistral-client.ts`, lines 361 to 369).
+neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
 
 ### Draft instructions for the Mistral id (not built)
 
@@ -246,7 +246,8 @@ the closing call, with Gemini's and Inkling's compared to the shared prompt as i
    control arms by at least 10 questions. Agreement is a fair measure here because Hydrogen was right on
    all 84.
 3. Agreeing sample: no more letters change than between two runs with today's instructions.
-   That needs a second unchanged run on the sample, or the change cannot be told from the noise.
+   That needs a second unchanged run on the sample, made before the new instructions are deployed.
+   Proposed size: the first 200 of the seeded order.
 4. BATIK 100 of 100. No more failed or slow requests (95 seconds or more) than in the control.
 
 ## Next Steps
