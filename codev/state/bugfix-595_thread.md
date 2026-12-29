@@ -18,3 +18,19 @@
 - **How it was run.** An older development build with this branch's JavaScript. It lacks one native module (`expo-application`),
   which a Metro config outside the repository stood in for.
 - **Not seen:** iOS at 320 points (the Simulator ignores Display Zoom), Android, a real phone.
+
+## The design, and the fix on the web, 2026-12-29 UTC
+
+- **The architect chose:** the emblem, greeting and suggestions scroll; the question box and the disclaimer stay at the foot, the
+  disclaimer with its limit of 1.5. The disclaimer inside the scroll, at the reader's full size, is put to the owner with the PR.
+- **A phone's page scrolls only where it is taller than its room.** Above a text scale of 1.5, or under 240 px wide (a phone's
+  browser zoomed to 200%; the web reports no text scale), suggestions are whole and may take the page's width, and the
+  menu button scrolls away with the page: with no emblem above it, the greeting ran under the button and could not be freed.
+- **The question box's field** may grow to two lines of large text. The thread uses the same box.
+- **Nothing moves at the default size on the web**, against develop: no box in 8 languages at 375 x 667, 1280 x 800 and
+  1920 x 1080 (a greeting set 1 px lower moves 31, so the check can see it). By pixels, at five phone sizes, nothing differs
+  by more than 7 of 255: text is smoothed a little differently inside a scroll.
+- **On desktop some marks under the greeting are now drawn**, in Arabic, Urdu and Tamil. The hero hid what passed its edge, which
+  cut the kasra in the Urdu greeting. No box moved.
+- **Two traps.** A new test that looks for a new test id fails on the old code for the wrong reason; this one now finds the
+  suggestions by their words. And a check for cut text passed while the menu button covered a word: what lies over it counts too.
