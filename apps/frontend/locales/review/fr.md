@@ -169,12 +169,12 @@ Mark an entry reviewed in `apps/frontend/locales/fr/_provenance.json` as
 | `answer:showLess` | Show less | Afficher moins |  |
 | `answer:sourceChip` | Source {{marker}}: {{reference}} | Source {{marker}} : {{reference}} |  |
 | `answer:sourceDone` | {{source}} done | {{source}} : terminé |  |
-| `answer:sourceEmpty` | {{source}}: nothing found | {{source}} : aucun résultat |  |
+| `answer:sourceEmpty` | {{source}}: nothing found | {{source}} : aucun résultat |  |
 | `answer:sourceIdle` | {{source}} not searched | {{source}} : non consulté |  |
 | `answer:sourceNumber` | source {{marker}} | source {{marker}} |  |
 | `answer:sourcePill` | Source {{marker}}: {{kind}}, {{reference}} | Source {{marker}} : {{kind}}, {{reference}} |  |
 | `answer:sourceSearching` | {{source}} searching | {{source}} : recherche en cours |  |
-| `answer:sourceUnavailable` | {{source}}: couldn't be searched | {{source}} : recherche impossible |  |
+| `answer:sourceUnavailable` | {{source}}: couldn't be searched | {{source}} : recherche impossible |  |
 | `answer:sources` | Sources | Sources |  |
 | `answer:sourcesHeading` | Sources, {{count}} | Sources, {{count}} |  |
 | `answer:viewMoreHadith_one` | View {{count}} more Hadith source | Voir {{count}} autre source de hadith |  |
