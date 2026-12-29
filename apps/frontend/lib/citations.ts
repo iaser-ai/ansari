@@ -89,14 +89,20 @@ export function stripUnbackedCitations(content: string, streaming = false): stri
  * `-` is part of the token. The literal "LK id" is what makes it specific:
  * prose about hadith numbering never says it.
  */
-export const LK_ID = /\bLK id[ \t]*:?[ \t]*([A-Za-z0-9_-]+)/i;
+export const LK_ID = /\bLK id[ \t]*(?::[ \t]*)?([A-Za-z0-9_-]+)/i;
 
-const ID = LK_ID.source.replace('(', '(?:');
+const ID = LK_ID.source.replace('([', '(?:[');
 const SEP = '[ \\t]*[,;][ \\t]*';
+/**
+ * The space before a match, taken only from where its run starts. A pattern
+ * that opens with `[ \t]*` begins again from each space in turn, and so reads a
+ * long run once per space; the streaming answer is read on every update.
+ */
+const LEAD = '(?:(?<![ \\t])[ \\t]+)?';
 
 /** `(LK id …)` or `[LK id …, LK id …]` — the whole bracket goes. */
-const LK_ID_BRACKETED = new RegExp(
-  `[ \\t]*[(\\[][ \\t]*${ID}(?:${SEP}${ID})*[ \\t]*[)\\]]`,
+export const LK_ID_BRACKETED = new RegExp(
+  `${LEAD}[(\\[][ \\t]*${ID}(?:${SEP}${ID})*[ \\t]*[)\\]]`,
   'gi',
 );
 
@@ -105,8 +111,8 @@ const LK_ID_BRACKETED = new RegExp(
  * neighbours: `(Bukhari, LK id …)` and `(LK id …, Bukhari)` both keep
  * `(Bukhari)`; `Bukhari — LK id …` keeps `Bukhari`.
  */
-const LK_ID_LOOSE = new RegExp(
-  `[ \\t]*[,;—–][ \\t]*${ID}|(?<=[(\\[])[ \\t]*${ID}${SEP}|[ \\t]*${ID}`,
+export const LK_ID_LOOSE = new RegExp(
+  `${LEAD}[,;—–][ \\t]*${ID}|(?<=[(\\[])[ \\t]*${ID}${SEP}|${LEAD}${ID}`,
   'gi',
 );
 
@@ -146,8 +152,8 @@ export function stripInlineCitationMetadata(body: string): string {
  */
 const PENDING_MARKER = / ?\[\d*$/;
 /** An id still being written: `(LK id 1_77`, `(LK`, or one that may yet close. */
-const PENDING_LK_ID =
-  /[ \t]*(?:[(\[,;—–][ \t]*)?\bL(?:K(?:[ \t]+(?:i(?:d(?:[ \t]*:?[ \t]*[A-Za-z0-9_-]*)?)?)?)?)?$/i;
+export const PENDING_LK_ID =
+  /(?:(?<![ \t])[ \t]+)?(?:[(\[,;—–][ \t]*)?\bL(?:K(?:[ \t]+(?:i(?:d(?:[ \t]*(?::[ \t]*)?[A-Za-z0-9_-]*)?)?)?)?)?$/i;
 /** Every beginning of a heading word, whole words included: `c`, `ci`, … */
 const HEADING_PREFIXES = HEADING_WORDS.flatMap((word) =>
   Array.from(word, (_, i) => word.slice(0, i + 1)),
