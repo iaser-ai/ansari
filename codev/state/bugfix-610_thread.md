@@ -10,3 +10,7 @@
 - The install also moved `@jridgewell/sourcemap-codec` under `@expo/metro-config` (1.5.5 -> 1.6.0). Nothing here needs that: put back by hand, and `pnpm install --frozen-lockfile` accepts it.
 - Regression test: scan 11 in `apps/repo-scans`. On the old lockfile it names exactly the five vulnerable versions; on the new one it passes.
 - `pnpm audit` after: 14 advisories, all in the packages the issue leaves out, none new.
+- Rebased on develop after PR 613, then porch's build and full test checks passed. `mcp verify`'s parts passed before the rebase, which touched no dependency file: 159 tests, 78 browser checks.
+- Native fingerprint, from clean exports of base and head: unchanged on iOS and Android.
+- recharts draws nothing when rendered on the server, so that was no check of es-toolkit. Rendered in jsdom, its line, bar and area charts give byte-identical markup on 1.50.0 and 1.54.0.
+- Not run here: the MCP container build (no Docker on this machine) and the frontend end-to-end suite. Their CI workflows cover both; both trigger on the lockfile.
