@@ -343,7 +343,8 @@ undecided. Undecided is reported as undecided, never as a pass.
 
 The price: a true rise from 3% to 6% of changed letters would mostly end as undecided.
 
-If A misses its marks, its rules are taken out or reworded. They do not stay in the code unproven.
+If A misses its marks, its rules are taken out or reworded. They do not stay in the code unproven,
+and until A has passed they go to production only on the owner's word.
 
 ### Test plan for A (accepted 2026-12-29, before any run)
 
@@ -365,18 +366,20 @@ check stays for runs with today's instructions.
 - *Searched*: the answer's row holds at least one result of a search that ran: status `ok` (nothing found included)
   or `degraded`. `budget_skipped`, `limit_refused` and `unknown_tool` never ran.
 - *Did not search*: the row is there and holds no such result.
-- *Unknown*: no row is found for the answer. It is reported as missing and counted as neither.
+- *Unknown*: no row is found for the answer. It is reported as missing, and never counted as searched.
 
-Input tokens are the quick count. They need care: an empty answer is asked for once more, and then the whole prompt
+Input tokens are only a quick count: an empty answer is asked for once more, and then the whole prompt
 is paid for twice without a search. That costs an exact multiple of the price of one call without a search, and
 such an answer counts as not searched. That price is known for all 42 source questions of step 1. The control
 holds no such case: of its and December's searched Mistral answers, 316 have a known price, none costs a multiple of
 it, and the nearest is 215 tokens above twice the price.
 
-**The gate between steps 1 and 2.** The export of the control is compared with the token count for all its 1,414
-Mistral answers first. If the two agree on every one, the token count may decide the gate, and step 1's records confirm
-it afterwards. If they disagree on any, or the export is not there, step 2 waits for step 1's records.
-The records decide mark 1 in either case.
+**The gate between steps 1 and 2.** Step 2 waits for the export of step 1's records; the token count never opens it.
+Every attempt of step 1 is matched to its stored turn by question and time. At least 34 of the 42 source questions
+must have a recorded search that ran. The 42 stays the denominator: a question whose record is missing does
+not count as searched, and is reported on its own line. The token count is a diagnostic beside this. The control
+cannot vouch for it under the new rules, which may change how often a call is retried or cut: an answer written
+by the closing call after a cut one does not carry the rules, and shows no shift.
 
 Also read from the records: the search rounds per answer and the refusals at the limit. The rules stay in the prompt
 after a search, and "search for that text" might make it search again for a text it did not find.
