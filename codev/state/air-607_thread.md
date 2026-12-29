@@ -69,3 +69,6 @@ list's last item, and items are drawn in order. After that: 0 early sightings in
   opens and its button asks about the right row.
 - **Default size:** 0 pixels differ from develop on iOS (English) and on Android (Arabic) in 2 of 3 runs. In the first Android run "Delete account"
   had lost its underline; not seen again, cause not known.
+
+**Reviewed again on the mended code:** Gemini, Codex and Claude approve; 41 of 41 end-to-end tests pass. Claude checked that the foot may be
+unmounted when it is far off the screen: its measurements are kept outside it, so its links do not jump when it comes back.

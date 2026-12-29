@@ -144,7 +144,10 @@ const OWN_HEIGHT = { flexGrow: 0, flexBasis: 'auto' };
 const box = (element: Element): Record<string, unknown> =>
   JSON.parse(element.closest('[data-style]')!.getAttribute('data-style')!);
 
-beforeEach(() => Object.assign(phone, { os: 'ios', fontScale: 1, lists: [], questions: ['A past question'], loading: false, open: undefined, swipe: {} }));
+beforeEach(() => {
+  Object.assign(phone, { os: 'ios', fontScale: 1, lists: [], questions: ['A past question'], loading: false, open: undefined, swipe: {} });
+  phone.scrollToOffset.mockClear();
+});
 afterEach(cleanup);
 
 describe('the drawer', () => {
