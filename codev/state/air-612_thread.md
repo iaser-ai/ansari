@@ -15,3 +15,5 @@
   that, and the pull request's CI runs on the result.
 - Reviews of PR #613: Claude approved; Codex commented that a stalled orphan write delays the 500 (left, as
   `/v2/mcp-complete` does the same); the Gemini reviewer did not run, its tool is not signed in here.
+- 2026-12-29: CI green, level with `develop`. The owner approved the merge (item main-15, 15:56 UTC), relayed by the
+  architect at 16:13 UTC. Not run: the endpoint against a real model. Last entry before the merge.
