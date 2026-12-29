@@ -24,10 +24,15 @@ describe('scan 11: no version with a known, fixed advisory comes back (#610)', (
     }
   });
 
+  it('finds the versions that close the first alerts but have advisories of their own', () => {
+    const halfway = ['undici@7.30.2', 'ws@8.23.1', 'node-forge@1.5.0', 'hono@4.13.26'];
+    expect(found(...halfway)).toHaveLength(halfway.length);
+  });
+
   it('compares numbers, not text, and finds a bad copy beside a good one', () => {
     expect(found('hono@4.13.9')).toHaveLength(1);
     expect(found('hono@4.13.100', 'ws@8.100.0')).toEqual([]);
-    expect(found('ws@8.23.4', 'ws@8.21.0')).toEqual(['ws@8.21.0 (fixed in 8.23.0)']);
+    expect(found('ws@8.23.4', 'ws@8.21.0')).toEqual(['ws@8.21.0 (fixed in 8.23.4)']);
   });
 
   it('leaves alone the lines no advisory covers, and packages with a similar name', () => {

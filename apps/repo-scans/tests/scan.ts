@@ -335,13 +335,18 @@ export function playwrightImageProblems(workflowText: string, lockfileText: stri
 /** Versions of `name` from `from` (inclusive) to `fixed` (exclusive) are vulnerable. */
 export type VulnerableRange = { name: string; from: string; fixed: string };
 
-/** The union of each package's advisory ranges, as its Dependabot alerts gave them. */
+/**
+ * The union of each package's advisory ranges, for the major versions installed
+ * here, as its maintainers published them (github.com/<repo>/security/advisories,
+ * read 2026-12-29). Dependabot and `pnpm audit` learn of an advisory only when
+ * GitHub's own database lists it, which can be weeks later.
+ */
 export const VULNERABLE: VulnerableRange[] = [
-  { name: 'undici', from: '7.0.0', fixed: '7.30.1' },
-  { name: 'ws', from: '8.0.0', fixed: '8.23.0' },
-  { name: 'node-forge', from: '0.0.0', fixed: '1.5.0' },
-  { name: 'es-toolkit', from: '1.26.0', fixed: '1.53.1' },
-  { name: 'hono', from: '0.0.0', fixed: '4.13.26' },
+  { name: 'undici', from: '7.0.0', fixed: '7.30.4' },
+  { name: 'ws', from: '8.0.0', fixed: '8.23.4' },
+  { name: 'node-forge', from: '0.0.0', fixed: '1.6.0' },
+  { name: 'es-toolkit', from: '1.11.0', fixed: '1.53.1' },
+  { name: 'hono', from: '0.0.0', fixed: '4.13.28' },
 ];
 
 /** Compares the numbers of two versions; a pre-release counts as its release. */
