@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // Keep server class names intact in logs and Sentry events (#495). Without
+  // this, Next.js minifies server bundles and shortens both our error classes
+  // (e.g. AuthServiceUnavailableError) and library ones (e.g. DrizzleQueryError).
+  experimental: {
+    serverMinification: false,
+  },
   // Source maps of the server code (#469): scripts/source-maps.mjs uploads them
   // from the image build and deletes them. Nothing in a browser reports.
   webpack(config, { dev, isServer }) {
