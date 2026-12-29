@@ -264,7 +264,7 @@ questions are read from the tuning half only.
 ### The runner
 
 A script beside the export: 4 requests at a time, resumable, no call without two explicit flags. It
-starts at most 50 a minute and was tested against a local stand-in only (32 checks; the key is searched for in every output). It asks the
+starts at most 50 a minute and was tested against a local stand-in only (34 checks; the key is searched for in every output). It asks the
 arms in one mixed order, so an hour's load falls on all alike. It stops by itself when answers given without
 a search do not cost exactly the input tokens stored for the same question: then the endpoint is not being
 asked what it was asked before. In the export, both questions Mistral answered twice without a search
@@ -355,11 +355,17 @@ Mistral only: Hydrogen's path does not change and its letters are stored. Nothin
 2. *The proof.* The proving half twice (606) and the agreeing sample once (200).
 3. BATIK, run with its own harness by those who keep it.
 
-**Is A what answers?** Two checks that do not depend on each other. The architect reads the deployed revision from
-the host and gives it before step 1. And the rules lengthen the prompt by a fixed number of tokens, so an answer
-without a search must cost exactly that much more than on 29 December. The first such answers of step 1 give the
-number; the runner then takes it for each arm (`--expect-shift`) and stops on any other difference. The unshifted
-check stays for runs with today's instructions.
+**Is A what answers?** The deployed revision decides. The architect reads it from the host before each step and again
+after it; a step during which it changed is reported as such. The rules also lengthen the prompt by a fixed number
+of tokens, so most answers without a search will cost that much more than on 29 December. That is a
+diagnostic and stops nothing: a valid answer costs something else when an empty one was asked for again, or when
+the closing call wrote it. So for A the runner is started with `--allow-token-change` for every arm. It then keeps
+every answer, counts the differences and goes on, which two of its checks show for exactly these two cases.
+The strict check stays for runs with today's instructions.
+
+**Slow and failed.** Counted as in the control. Failed: every attempt that ended in a 5xx, was cut or passed the
+runner's 300 seconds, also when a second attempt answered. A refusal by the key's limiter (429) reaches no model and is
+not a failure. Slow: an answer that took 95 seconds or more.
 
 **Did it search?** The stored records (#612) decide.
 
@@ -381,7 +387,7 @@ not count as searched, and is reported on its own line. The token count is a dia
 cannot vouch for it under the new rules, which may change how often a call is retried or cut: an answer written
 by the closing call after a cut one does not carry the rules, and shows no shift.
 
-Also read from the records: the search rounds per answer and the refusals at the limit. The rules stay in the prompt
+Also read from the records: the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
 after a search, and "search for that text" might make it search again for a text it did not find.
 
 ## Next Steps
