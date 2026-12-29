@@ -1,7 +1,7 @@
 id: '605'
 title: apps-api-an-evaluation-endpoin
 protocol: aspir
-phase: review
+phase: verify
 plan_phases:
   - id: mistral_config
     title: Mistral configuration, validated and documented
@@ -30,8 +30,8 @@ build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-28T10:54:53.542Z'
-updated_at: '2026-12-29T03:47:16.555Z'
-phase_since: '2026-12-28T12:06:29.520Z'
+updated_at: '2026-12-29T03:47:17.972Z'
+phase_since: '2026-12-29T03:47:17.972Z'
 answers_due: 605-plan-iter1-
 force_advanced:
   phase: plan
