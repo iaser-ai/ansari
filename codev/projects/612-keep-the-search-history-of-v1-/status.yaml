@@ -7,9 +7,12 @@ current_plan_phase: null
 gates:
   pr:
     status: pending
+    requested_at: '2026-12-29T16:13:27.196Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy not authenticated — run `agy` once to sign in (OAuth)'
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T15:48:25.748Z'
-updated_at: '2026-12-29T16:05:42.621Z'
+updated_at: '2026-12-29T16:13:27.222Z'
 phase_since: '2026-12-29T16:05:42.621Z'
+pr_ready_for_human: true
