@@ -1,7 +1,7 @@
 id: bugfix-595
 title: apps-frontend-at-the-largest-t
 protocol: bugfix
-phase: investigate
+phase: fix
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:07:14.972Z'
-updated_at: '2026-12-29T21:07:15.026Z'
-phase_since: '2026-12-29T21:07:15.026Z'
+updated_at: '2026-12-29T21:15:08.734Z'
+phase_since: '2026-12-29T21:15:08.734Z'
