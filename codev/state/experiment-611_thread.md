@@ -39,3 +39,15 @@ The full apps/api suite passes (2,687, 17 skipped for want of a real Postgres).
 
 Order matters: recording the searches (issue #612) goes to staging first and alone, then the control runs, and
 only then may this change be deployed. Deployed together, there would be no baseline.
+
+## 2026-12-29: the control is complete
+
+All 2,021 answers, last at 18:45:29 UTC. Two things worth carrying to other evaluations. Asking Mistral the same
+607 questions again with nothing changed removed 44% of the differences, so any before-and-after on questions
+picked for being wrong needs an unchanged run beside it. And on hadith source, Mistral agreed with Hydrogen in 53 of
+56 answers when it searched and 31 of 112 when it did not, which is the case instructions A are built for.
+
+The API key's limiter is not a rate: it counts calls and forgets only after a minute with none. A steady
+client is refused at its 301st call however slowly it asks.
+
+Next is the export of the searches. Draft B waits for it.
