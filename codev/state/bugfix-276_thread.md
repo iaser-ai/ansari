@@ -25,3 +25,9 @@ a run of spaces once, and the citations test that had a 1 s wall-clock limit no 
   did not move either. With develop's sources in place all 8 growth tests fail (148 to 249).
 - Hermes, no device: the macOS framework of the version the app ships (260318099.0.5) ran the same
   comparison on 432,880 texts, 0 differences; old x233 to x258, new at most x19. Not run on a phone.
+
+**Reviews of PR 619.** Gemini APPROVE, Claude APPROVE, Codex COMMENT with no key issues. Taken: the
+corpus reads text files only, and the growth check says it relies on one process per test file.
+Kept: the assertion that the old patterns stay over the bar, which shows the measurement can fail;
+`git ls-files` in a test, which other packages here do too. The CI run on the reviewed commit passed
+the frontend and end-to-end jobs.
