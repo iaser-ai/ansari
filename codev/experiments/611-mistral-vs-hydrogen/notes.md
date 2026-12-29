@@ -389,7 +389,10 @@ it, and the nearest is 215 tokens above twice the price.
 
 **The gate between steps 1 and 2.** Step 2 waits for the export of step 1's records; the token count never opens it.
 Every attempt of step 1 is matched to its stored turn by question and time. At least 34 of the 42 source questions
-must have a recorded search that ran. The 42 stays the denominator: a question whose record is missing does
+must have a recorded search that ran and was *aimed at the text*: its query repeats three words in a row of the text given,
+vowel marks ignored (accepted 2026-12-29, 19:06 UTC, before any run). A search for something else, or in another
+language, does not open the gate. Reported apart: aimed and answered (`ok`), aimed but degraded, and not aimed.
+Mark 1 of the proof stays as it is, with this stricter count beside it. The 42 stays the denominator: a question whose record is missing does
 not count as searched, and is reported on its own line. The token count is a diagnostic beside this. The control
 cannot vouch for it under the new rules, which may change how often a call is retried or cut: an answer written
 by the closing call after a cut one does not carry the rules, and shows no shift.
