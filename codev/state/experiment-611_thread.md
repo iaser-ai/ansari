@@ -3,7 +3,7 @@
 ## 2026-12-29: hypotheses, then the first finding
 
 The builder prompt names a spec file that does not exist. Issue #611 and its first comment are the spec.
-Hypotheses and criteria were committed before the data was opened (`e0676c4c`).
+Hypotheses and criteria were committed before the data was opened (`7d6dea13`).
 
 The searches are not stored for these requests, but input tokens separate "no search" from "searched"
 without overlap for both models. The result is two problems, not one:
