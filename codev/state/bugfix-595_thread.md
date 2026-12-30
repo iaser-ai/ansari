@@ -64,3 +64,14 @@
   keyboard down the pictures are the same byte for byte. It is a commit of its own, so that the owner can refuse it.
 - **Seen on Android, on develop too, and left:** from a text scale of 1.5 the greeting's last line loses the foot of its "g".
 - **Not compared:** Android at the default size against develop.
+
+## The review, 2026-12-30 UTC
+
+- **Gemini and Claude approve, Codex comments, nothing blocking.** Taken: with the keyboard up at a large size the emblem closed and the
+  greeting's first line touched the menu button, so its room is kept (seen on the Simulator in English); a pinch that begins on
+  the suggestions zooms; the end-to-end check said "every word" and does not look at the question box's own, so it says what
+  it looks at.
+- **That gap measured:** at 160 x 284 the question box's own words are cut in Tamil and Urdu. This PR changes nothing about it on the web.
+- **Not reviewed again:** the changes above are small, and the unit and end-to-end suites pass on them.
+- **For the owner, each a commit:** "Latest" above the keyboard is on this branch and can be dropped. The disclaimer at the end of
+  the page that scrolls is on `review/595-disclaimer-in-page`, tested the same way, and can be picked.
