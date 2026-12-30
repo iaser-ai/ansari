@@ -6,6 +6,10 @@ import { SearchTafsir } from '../lib/tools/search-tafsir';
 import { citabilityOf, type IslamicSearchTool, type ToolResult } from '../lib/tools/types';
 import { checkSearchTools, mawsuahSemanticIndex, MUST_HAVE_RESULTS } from '../scripts/check-search-tools';
 
+// The addresses below are the default ones, whatever the shell running the tests has set.
+vi.hoisted(() => {
+  process.env.USUL_BASE_URL = 'https://api.usul.ai/v1/vector-search';
+});
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn(), captureException: vi.fn() }));
 
 /**

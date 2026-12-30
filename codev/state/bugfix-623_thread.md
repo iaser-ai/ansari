@@ -64,3 +64,8 @@ text. One step in the Usul client now builds every result's passage for both sea
 result without words, and fails the source when none has any. Also corrected: two comments, and the
 type of a page number (Usul sends a number). Not taken: telling the models that the Mawsuah needs
 Arabic, which the issue leaves out.
+
+Second codex reading, of 64bbc5a2: comments only, no blockers. The live check was run again on that
+code and passed for 4 of 4 tools. The api suite passed (2,712, 17 skipped). After that only a test
+changed: it no longer depends on the shell's Usul address. Open for the owner: whether the tool's
+description should tell the models that the Mawsuah needs Arabic.
