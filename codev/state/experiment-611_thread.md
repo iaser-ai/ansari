@@ -68,3 +68,9 @@ Three things for a later reader. A check that "the new build answers" needs a qu
 five calls on other questions proved nothing. An empty result with status `ok` hid a search that has found nothing
 at all (issue #623); it took reading the results, not the statuses, to see it. And a rule meant for texts also made Mistral search more on
 fiqh, which it does not name: look at what a rule does to the questions it is not about.
+
+## 2026-12-30: one more line for grading, on test
+
+The owner kept A and chose to test the last line of draft B: a text that was not found is not thereby weak. The plan and its marks were committed before the
+line itself. Sizing the marks showed that two runs of A are too few to see a gain of the likely size, and that more can be had only
+while A alone is on staging, so the plan asks for a baseline before the merge. A test that needs its own "before" has to take it before the change is deployed.
