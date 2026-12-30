@@ -75,3 +75,18 @@
 - **Not reviewed again:** the changes above are small, and the unit and end-to-end suites pass on them.
 - **For the owner, each a commit:** "Latest" above the keyboard is on this branch and can be dropped. The disclaimer at the end of
   the page that scrolls is on `review/595-disclaimer-in-page`, tested the same way, and can be picked.
+
+## The architect's points, 2026-12-30 UTC
+
+- **A drag up that begins on a suggestion** moved nothing on the web when the page overflowed at the ordinary layout: the shelf took sideways
+  drags only there. Seen with touch gestures in Chromium. It takes both now, always; where all fits nothing moves, since the document is fixed.
+- **Back from a conversation the page stood 12 px down** at 160 x 284, the menu button partly out of view (the shelf folds as the question
+  leaves, which takes most of the scroll away). It comes back at its top now.
+- **With no suggestions the gap over the question box stayed**, which develop does not have. It belongs to the suggestions now. The list is
+  static, so this could not be met today.
+- **The home screen renders in jsdom after all**, at the phone's text sizes: `components/HomeLargeText.test.tsx`. Breaking the rules it covers
+  one at a time fails it each time.
+- **The menu button's return and the drawer** are checked in every language, not only the loop's last.
+- **No touch test was added to the suite:** the phone project is WebKit, and the gesture used needs Chromium's own protocol.
+- **Left:** at the largest size about 8 points of the next suggestion show, a weak hint that there are more.
+- **The alternative for the disclaimer** was made again on this head: `review/595-disclaimer-in-page-2`. The first branch is out of date.
