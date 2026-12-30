@@ -1,6 +1,6 @@
 # Experiment 611: Why Mistral 5 Flash loses to Hydrogen on hadith grading and sourcing
 
-**Status**: In Progress · **Date**: 2026-12-29
+**Status**: In Progress · **Date**: 2026-12-29 to 2026-12-30
 
 Source: issue #611 and its first comment. No spec file exists for this project; the issue is the spec.
 The data is a private export. This directory holds method, counts and paraphrased examples only.
@@ -429,9 +429,9 @@ was written before any result was looked at and gives the control's known figure
 | 3. Letters changed, of 200 | 6 | 3 | up to 6 | pass |
 | 4. 95 seconds or more, of 806 | 11 | 8 | up to 11 | pass |
 | 4. Failed, of 806 | 0 (2 of all 1,414) | 4 | up to 1 | **undecided** |
-| 4. BATIK | | not run yet | 100 of 100 | open |
+| 4. BATIK | | 100 of 100 | 100 of 100 | pass |
 
-**A has not passed as a whole.** Of the four failures two were errors of Mistral's own service and two ran out of the
+**A has not passed as a whole: the failed requests are undecided.** Of the four failures two were errors of Mistral's own service and two ran out of the
 240-second budget, as both of the control's did. That explains them and does not turn undecided into a pass.
 
 Answers agreeing with Hydrogen on the proving half, both runs together:
@@ -478,9 +478,24 @@ drop has a chance below 0.05, one-sided, if A does nothing, given how often the 
 costs 10 of 78, F1 reads clear about 2 times in 100 and harm about 63; if A does nothing, F1 reads clear only about 54 times in 100.
 Valid only if every completed encyclopedia search in the run is still empty and staging did not change.
 
+### The fiqh check: result (2026-12-30, 07:13 to 07:41 UTC)
+
+252 of 252 answered, none failed, all matched to their records. Valid: all 635 completed encyclopedia searches were empty and staging did not change.
+
+| Answers agreeing with Hydrogen | Control | A | Verdict |
+|---|---|---|---|
+| F1. Schools' rulings, of 78 | 35 (19 and 16) | 31 (17 and 14) | undecided |
+| F2. All fiqh, of 252 | 78 (42 and 36) | 80 (43 and 37) | clear |
+
+**Fiqh: undecided.** On schools' rulings 7 questions went down, 3 up and 29 stayed. The drop is smaller than on the proving half but in the same direction. Over both
+halves it is 71 to 57 of 156; that sum is not a fair test, because the first half's drop is what raised the question. Fiqh as a whole did
+not drop here (168 to 159 of 502 over both halves).
+
+Beside it, without a mark: 95 seconds or more, 6 of 252 (control 2). Answers that searched, 244 of 252 (control 208). Refused at the limit, 51 answers (control 60).
+
 ### The encyclopedia search returned nothing
 
-Every completed `search_mawsuah` call in the control and in step 1 came back empty, 1,443 of 1,443, for both models and for one-word headings as well.
+Every completed `search_mawsuah` call in all four runs came back empty, 2,871 of 2,871, for both models and for one-word headings as well.
 The stored status was `ok`, so nothing raised an alarm (issue #623). Hydrogen searched about once and answered from what it knew; Mistral
 searched two to four times and was sometimes refused at the limit. No prompt rule for fiqh can be judged until that search
 works, and a run after its repair does not compare with this control on fiqh.
@@ -498,9 +513,18 @@ Read on the tuning half only, 79 grading questions under A.
 
 Matches were counted by shared word pairs (70% or more), so these counts are close, not exact.
 
+## Conclusion
+
+A does what it was written for. Mistral now searches for every text it is asked to source, grade, complete or place, and agrees with Hydrogen much more often
+on the proving half (337 of 606 answers, from 280). The gain is on hadith and Quran questions. Two things are undecided: failed requests (4 of 806)
+and schools' rulings, which fell on both halves by amounts chance could explain.
+
+How much of the 5.4 points A wins back on the benchmark was not measured: that takes the answer key or a full run.
+
 ## Next Steps
 
-1. BATIK, run by those who keep it.
-2. The fiqh check, with the marks above.
-3. A goes to production only on the owner's word.
-4. Perhaps the one line kept from draft B, tested by itself.
+1. A stays on staging. Production is the owner's decision.
+2. Repair the encyclopedia search (issue #623), then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
+   It needs a new baseline without A.
+3. Perhaps the one line kept from draft B, tested by itself.
+4. Fine-tuning, later: the grading and fiqh answers Hydrogen gives without finding a source are knowledge. The paired answers and searches are kept privately, by question.
