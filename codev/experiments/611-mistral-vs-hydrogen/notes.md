@@ -446,7 +446,8 @@ was written before any result was looked at and gives the control's known figure
 | 4. Failed, of 806 | 0 (2 of all 1,414) | 4 | up to 1 | **undecided** |
 | 4. BATIK | | 100 of 100 | 100 of 100 | pass |
 
-**A has not passed as a whole: the failed requests are undecided.** Of the four failures two were errors of Mistral's own service and two ran out of the
+**A has not passed as a whole: the failed requests are undecided.** They are 4 failed attempts of 810, over the 806 answers planned; the marks were set
+per 806 planned, as the control's 2 are over its 1,414. Of the four failures two were errors of Mistral's own service and two ran out of the
 240-second budget, as both of the control's did. That explains them and does not turn undecided into a pass.
 
 Answers agreeing with Hydrogen on the proving half, both runs together:
@@ -545,15 +546,15 @@ A does what it was written for. On questions that give a text or an ayah, a sear
 the proving half and 172 of 173 in the agreeing sample. That the search was for the text given was checked on source questions only: 42 of 42 and 84 of 84.
 On the proving half 337 of 606 answers agree with Hydrogen, from 280, and the gain is on hadith and Quran questions.
 
-Two things are undecided. Failed requests: 4 of 806. Schools' rulings: they agree less on both halves, 36 to 26 of 78 on the proving half and 35 to 31 of 78 on
+Two things are undecided. Failed requests: 4 in 810 attempts, for 806 planned answers. Schools' rulings: they agree less on both halves, 36 to 26 of 78 on the proving half and 35 to 31 of 78 on
 the tuning half. The first drop has about 2 chances in 100, one-sided, if A does nothing, before allowing for the eight types looked at. A real loss there is not ruled out.
 
 How much of the 5.4 points A wins back on the benchmark was not measured: that takes the answer key or a full run.
 
 ## Next Steps
 
-1. A stays on staging. Production is the owner's decision. A is on `develop` with no switch, so any release of `develop` takes it to production,
-   the repair of the encyclopedia search included. That decision has to come before the next release.
+1. A stays on staging. Production is the owner's decision. A has no switch of its own, so a release of `develop` carries its code
+   there, but it does nothing: the Mistral id is not configured in production and answers 503 before the facilitator runs. The decision has to come before that id is turned on there.
 2. Repair the encyclopedia search (issue #623), then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
    It needs a new baseline without A.
 3. Perhaps the one line kept from draft B, tested by itself.
