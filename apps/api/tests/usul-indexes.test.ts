@@ -101,8 +101,15 @@ describe('search_mawsuah while the semantic index lacks the book (issue #623)', 
     expect(captureMessage).not.toHaveBeenCalled();
   });
 
-  it('degrades when a result carries no passage, never a blank source to cite', async () => {
-    keywordAnswer = { ...EMPTY, results: [{ ...KEYWORD_HIT, node: { ...KEYWORD_HIT.node, highlights: [] } }] };
+  it('drops a result, and a part of one, that carries no words', async () => {
+    const withHighlights = (highlights: string[]) => ({ ...KEYWORD_HIT, node: { ...KEYWORD_HIT.node, highlights } });
+    keywordAnswer = { ...EMPTY, results: [withHighlights(['<em></em>', ' ']), withHighlights([' ', '<em>لحم</em>'])] };
+    const result = await new SearchMawsuah().run(LONG_QUERY);
+    expect(result.documents.map((d) => d.source.data)).toEqual(['لحم']);
+  });
+
+  it.each([[[]], [['<em></em>', ' ']]])('degrades when no result carries words: highlights %j', async (highlights) => {
+    keywordAnswer = { ...EMPTY, results: [{ ...KEYWORD_HIT, node: { ...KEYWORD_HIT.node, highlights } }] };
     const result = await new SearchMawsuah().run(LONG_QUERY);
     expect(result.degradation).toEqual({ errorClass: 'invalid_body', attempts: 1 });
   });
@@ -147,9 +154,14 @@ describe('scripts/check-search-tools.ts', () => {
   });
 
   it('tells a missing book from one that is back and from an index it could not read', async () => {
+    const semanticHit = (text: string) => ({ score: 0.7, node: { id: 'a', text, metadata: KEYWORD_HIT.node.metadata } });
+    const answer = (text: string) => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ results: [semanticHit(text)] })));
+
     expect(await mawsuahSemanticIndex()).toBe('still lacks the book');
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ results: [KEYWORD_HIT] })));
+    answer('الزكاة');
     expect(await mawsuahSemanticIndex()).toMatch(/^has the book again/);
+    answer(' ');
+    expect(await mawsuahSemanticIndex()).toBe('could not be read: invalid_body');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
     expect(await mawsuahSemanticIndex()).toBe('could not be read: http_5xx');
   });

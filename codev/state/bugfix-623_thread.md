@@ -54,3 +54,13 @@ answers cite, which is the owner's choice, and the Mawsuah itself is still reach
 - **Live check:** run by the architect with staging's keys on the fix: 4 of 4 tools passed with 5
   citable results each; the semantic index still lacks the Mawsuah. Not yet seen on staging itself:
   the architect checks that after the merge.
+
+## 2026-12-30, pr
+
+PR #627. Reviews of c91ce4ff: gemini APPROVE, claude APPROVE, codex REQUEST_CHANGES. Codex was right
+on both points, and gemini had seen the first: a keyword result whose highlights are all blank
+became a citable `[…]`, and the live check could call the semantic index "back" on results without
+text. One step in the Usul client now builds every result's passage for both searches, drops a
+result without words, and fails the source when none has any. Also corrected: two comments, and the
+type of a page number (Usul sends a number). Not taken: telling the models that the Mawsuah needs
+Arabic, which the issue leaves out.

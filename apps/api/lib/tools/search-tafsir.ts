@@ -47,7 +47,7 @@ Use this when the user wants to understand the meaning, context, or interpretati
       const documents: DocumentBlock[] = data.results.map((result) => {
         let text = '';
         let nodeId = 'Unknown';
-        let pageInfo = 'Unknown';
+        let pageInfo: string | number = 'Unknown';
         let volumeInfo = '';
         let chapterInfo = '';
 

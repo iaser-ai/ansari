@@ -65,7 +65,7 @@ Use this for questions about fiqh (Islamic jurisprudence), halal/haram rulings, 
 
       const documents: DocumentBlock[] = data.results.map((result) => {
         let text = '';
-        let pageInfo = 'Unknown';
+        let pageInfo: string | number = 'Unknown';
         let volumeInfo = '';
         let chapterInfo = '';
 

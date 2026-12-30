@@ -26,8 +26,8 @@ export interface UsulSearchOptions {
 /**
  * Query the Usul.ai vector-search API with a flat per-attempt timeout (#54)
  * and one immediate retry on timeout only (#72).
- * Throws a `ToolFetchError` on any non-2xx status, network error, or timeout —
- * callers keep their own graceful fallback for that case.
+ * Throws a `ToolFetchError` on any non-2xx status, network error, or timeout, and on an
+ * answer with no results — callers keep their own graceful fallback for that case.
  *
  * @param baseUrl Fully-qualified `{USUL_BASE_URL}/{bookId}/{versionId}` endpoint.
  * @param query  Search query string.
@@ -89,21 +89,26 @@ export async function usulKeywordSearch(
   url.searchParams.set('page', '1');
   url.searchParams.set('include_chapters', 'false');
 
-  const data = await fetchUsul(url, timeoutMs);
-  return { ...data, results: data.results.map(withPassage) };
+  return fetchUsul(url, timeoutMs);
 }
 
-/** Fill in `node.text` of a keyword result from the matched parts Usul sends in its place. */
-function withPassage(result: UsulSearchResponse['results'][number]): UsulSearchResponse['results'][number] {
-  const text = (result.node?.text ?? result.node?.highlights?.join('\n[…]\n') ?? '').replace(/<\/?em>/g, '');
-  if (text.trim() === '') {
-    throw new ToolFetchError('Usul API error: a keyword result carries no passage', { errorClass: 'invalid_body' });
-  }
-  return { ...result, node: { ...result.node, text } };
+type UsulResult = NonNullable<UsulSearchResult['results']>[number];
+
+/**
+ * The text of a result: the passage or, from a keyword search, which sends none, the parts of it
+ * that matched. Empty when the result carries no words.
+ */
+function passageOf({ node, text }: UsulResult): string {
+  const passage = node ? node.text : text;
+  if (passage?.trim()) return passage;
+  return (node?.highlights ?? [])
+    .map((part) => part.replace(/<\/?em>/g, ''))
+    .filter((part) => part.trim() !== '')
+    .join('\n[…]\n');
 }
 
-/** An Usul answer whose `results` array has been checked to exist. */
-type UsulSearchResponse = UsulSearchResult & { results: NonNullable<UsulSearchResult['results']> };
+/** An Usul answer whose `results` array has been checked to exist, each result with a passage. */
+type UsulSearchResponse = UsulSearchResult & { results: UsulResult[] };
 
 async function fetchUsul(url: URL, timeoutMs?: number): Promise<UsulSearchResponse> {
   const data = await fetchJsonWithTimeout<UsulSearchResult>(
@@ -131,5 +136,16 @@ async function fetchUsul(url: URL, timeoutMs?: number): Promise<UsulSearchRespon
     });
   }
 
-  return { ...data, results: data.results };
+  // A result without words is dropped: it would be an empty source to cite. When no result has
+  // any, the answer is unusable, which is not the same as nothing found (issue #623).
+  const results = data.results.flatMap((result) => {
+    const text = passageOf(result);
+    if (text === '') return [];
+    return [result.node ? { ...result, node: { ...result.node, text } } : { ...result, text }];
+  });
+  if (results.length === 0 && data.results.length > 0) {
+    throw new ToolFetchError('Usul API error: no result carries a passage', { errorClass: 'invalid_body' });
+  }
+
+  return { ...data, results };
 }

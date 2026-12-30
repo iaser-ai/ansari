@@ -105,7 +105,7 @@ export interface IslamicSearchTool {
 }
 
 /**
- * Usul.ai vector search response format (shared by SearchMawsuah and SearchTafsir)
+ * Usul.ai search response format (shared by SearchMawsuah and SearchTafsir)
  */
 export interface UsulSearchResult {
   results?: Array<{
@@ -117,7 +117,7 @@ export interface UsulSearchResult {
       metadata?: {
         bookId?: string;
         pages?: Array<{
-          page: string;
+          page: string | number;
           volume: string;
         }>;
         chapters?: Array<{
