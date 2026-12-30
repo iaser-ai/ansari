@@ -627,8 +627,8 @@ Nothing here changes a mark; it fills in the numbers the marks refer to.
 The first two runs in G2, G3 and G8 are those of step 2 of A. Of the 21 that were right once, 15 and 14 were right when A was asked again: judged against 21 they
 would have looked like harm with nothing changed.
 
-Slower than before: 19 of the 314 answers took 95 seconds or more, against 4 of the 156 grading answers earlier that day, with the same build. The time of day matters to that
-count, so it is compared with nothing here.
+Slower than before: 19 of the 314 answers took 95 seconds or more, against 2 of the 156 grading answers earlier that day, with the same build. So that count moves with nothing changed,
+and it is compared with nothing here. The same could raise G6: a slow hour brings more answers near the 240-second budget. The mark stays as it is.
 
 ## Next Steps
 
