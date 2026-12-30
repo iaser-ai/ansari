@@ -11,7 +11,7 @@ const NARROWEST = { width: 320, height: 640 };
 const ZOOMED = { width: 160, height: 284 };
 
 export const WHOLE = 'the disclaimer is whole, under the question box';
-export const REACHED = 'every word on the home screen can be scrolled to and read';
+export const REACHED = 'the greeting, the suggestions and the disclaimer can be read whole';
 export const ONE_FORM = 'the footer links are one line, or one link per line';
 
 /** Opens the home screen in a language, as a reader who chose it before. */
@@ -43,6 +43,9 @@ const hiddenLines = (text: Locator, place: 'over the box' | 'under the box') =>
     // A box that only hides can still be scrolled from here, but not by a reader.
     const page = scroll && /auto|scroll/.test(getComputedStyle(scroll).overflowY) ? scroll : null;
     const field = document.querySelector('[data-testid="chat-input"]')!;
+    // One, or the look at what it covers could be at a hidden one, which covers nothing.
+    const buttons = document.querySelectorAll('[data-testid="menu-button"]');
+    if (buttons.length !== 1) return [`${buttons.length} menu buttons`];
     if (side === 'over the box') element.scrollIntoView({ block: 'nearest', inline: 'start' });
     return lines().flatMap((_line, index) => {
       if (side === 'over the box' && page) {
@@ -50,7 +53,7 @@ const hiddenLines = (text: Locator, place: 'over the box' | 'under the box') =>
       }
       const line = lines()[index];
       const box = field.getBoundingClientRect();
-      const menu = document.querySelector('[data-testid="menu-button"]')!.getBoundingClientRect();
+      const menu = buttons[0].getBoundingClientRect();
       const boxes = [new DOMRect(0, 0, window.innerWidth, window.innerHeight), ...around.map((one) => one.getBoundingClientRect())];
       // A pixel, for widths and heights that are fractions.
       const cut =
@@ -77,7 +80,10 @@ export async function readDisclaimers(app: App): Promise<void> {
   }
 }
 
-/** Where the home screen is taller than the window, all of it can still be read, in every language (#595). */
+/**
+ * Where the home screen is taller than the window, its greeting, suggestions and disclaimer can still be read, in every
+ * language (#595). The question box's own words are not looked at.
+ */
 export async function reachTheHomeScreen(app: App): Promise<void> {
   const { page } = app;
   await page.setViewportSize(ZOOMED);

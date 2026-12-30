@@ -98,6 +98,9 @@ import { useT } from '@/lib/i18n';
 // has nothing left to animate and nothing left to jump.
 const MIN_EXIT_MS = 460;
 
+/** Air over the phone's hero, under the status bar. */
+const HERO_TOP = 24;
+
 const QUESTION_ENTER = FadeInDown.duration(DURATION.enter)
   .easing(EASE_OUT)
   .reduceMotion(ReduceMotion.System);
@@ -110,9 +113,9 @@ const QUESTION_ENTER = FadeInDown.duration(DURATION.enter)
  */
 const PAN_X =
   Platform.OS === 'web' ? ({ touchAction: 'pan-x' } as object) : null;
-/** The same where the page itself may scroll (#595), so a drag up that starts on the shelf moves the page. */
+/** The same where the page itself may scroll (#595), so a drag up that starts on the shelf moves the page, and a pinch still zooms it. */
 const PAN_BOTH =
-  Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y' } as object) : null;
+  Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y pinch-zoom' } as object) : null;
 
 /**
  * What stands over the question box. On a phone it scrolls where it is taller than
@@ -280,10 +283,14 @@ export default function HomeScreen() {
   // the whole of the movement: they glide up into the band left between
   // the composer and the top of the screen, and stay legible while the
   // reader types.
-  const lockupCollapse = useAnimatedStyle(() => ({
-    opacity: 1 - (nativeKeyboard ? kb.get() : 0),
-    height: markHeight * (1 - (nativeKeyboard ? kb.get() : 0)),
-  }));
+  //
+  // Large words keep the part of its room that holds them clear of the menu
+  // button, which scrolls with them and so is always over their first line.
+  const lockupRest = largeWords ? Math.min(markHeight, threadContentTop(false, 0) - HERO_TOP) : 0;
+  const lockupCollapse = useAnimatedStyle(() => {
+    const away = nativeKeyboard ? kb.get() : 0;
+    return { opacity: 1 - away, height: interpolate(away, [0, 1], [markHeight, lockupRest]) };
+  });
   // How far the home screen has cleared itself for the ask (0 → 1).
   // Driven below, but declared here so the footer can ride it too.
   const heroGone = useSharedValue(0);
@@ -719,7 +726,7 @@ export default function HomeScreen() {
                         ? threadContentTop(false, 0)
                         : shortWindow
                           ? 12
-                          : 24,
+                          : HERO_TOP,
                     // Optically centred, not geometrically. A cluster set
                     // on the true middle of a tall phone reads as having
                     // sunk — the eye puts the centre of a page a little
@@ -1209,7 +1216,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
   },
   // The compact setting, still growing with the reader's text: at the largest size a
-  // wider one breaks "knowledge" in the middle on a 375-point phone.
+  // wider one breaks "knowledge" in the middle on a 375-point phone. By the numbers the
+  // greeting gets smaller where this sets in, at 1.5, but no iOS setting lies between 1.35
+  // and 1.79, and on Android it grew from 1.5 to 1.8 to 2.0 (#595).
   greetingLarge: {
     fontSize: 19,
     lineHeight: 26,

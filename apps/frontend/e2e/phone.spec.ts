@@ -32,7 +32,7 @@ test('the sign-in sheet stands above the keyboard', async ({ app }) => {
 
 test('the home disclaimer is whole in every language', ({ app }) => readDisclaimers(app));
 
-test('all of the home screen can be read on a zoomed phone in every language', ({ app }) => reachTheHomeScreen(app));
+test('the greeting, suggestions and disclaimer can be read on a zoomed phone in every language', ({ app }) => reachTheHomeScreen(app));
 
 test('the footer links are one line or one per line in every language', ({ app }) => readFooters(app));
 

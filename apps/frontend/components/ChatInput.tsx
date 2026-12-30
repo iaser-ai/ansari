@@ -289,7 +289,8 @@ const FIELD_MAX = 110;
 /**
  * ...and at `fontScale`, where that is taller: room for two lines of large text, at 1.5
  * times its size each, or for three while the field is empty, since a placeholder cannot
- * be scrolled and the longest takes that many (#595).
+ * be scrolled (#595). Three is as many as leave the page room over the field: at the largest
+ * size French needs them, and Tamil and Urdu still lose their last word.
  */
 const fieldMax = (fontScale: number, empty: boolean) =>
   Math.max(FIELD_MAX, (empty ? 3 : 2) * 16 * 1.5 * fontScale + 20);
@@ -350,6 +351,7 @@ export function ChatInput({
   // not only when it is typed: a question can be put back into the field.
   // Collapsed for the reading, because a box never reports less than its own
   // height and would not shrink again. Native multiline autogrows on its own.
+  // The cap is the plain one: the web reports no text scale.
   const fieldID = selfInkedFocusId(fieldKey);
   useLayoutEffect(() => {
     if (Platform.OS !== 'web' || !fieldID) return;
