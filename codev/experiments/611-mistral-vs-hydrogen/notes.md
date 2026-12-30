@@ -457,7 +457,9 @@ Price: median input tokens 7,321 to 9,648, median time 7.3 to 8.4 seconds.
 - Schools' rulings fell from 36 to 26 of 78 (12 questions down, 4 up). All fiqh together: 90 to 79 of 250, p 0.29.
 - All three changed letters of the agreeing sample are fiqh: 3 of its 25 fiqh questions, against 0 in the control.
 
-Each is small and could be chance, but they point the same way, so fiqh is not called unharmed. The records do not show a
+The 0.09 in the table is the cautious reading. Against the control's own run-to-run noise (its two runs split on 10 of the 39 questions) a drop
+of 10 has about 2 chances in 100, one-sided, if A does nothing. It is one of eight types, so it can still be chance, but both signs point the
+same way, and fiqh is not called unharmed. The records do not show a
 cause. On schools' rulings 7 more answers searched and 1 fewer was refused at the limit, too little to explain 10.
 Among answers whose searches all came back empty, agreement fell too, from 26 of 62 to 20 of 66.
 
