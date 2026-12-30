@@ -139,7 +139,6 @@ describe('the home screen', () => {
     expect(page().contains(greeting())).toBe(true);
     expect(page().contains(suggestion())).toBe(true);
     expect(page().contains(screen.getByTestId('chat-input'))).toBe(false);
-    expect(page().contains(screen.getByTestId('home-disclaimer'))).toBe(false);
     // The hero has its words' height, and is not squeezed into what is left.
     let hero = greeting().parentElement!;
     while (hero.parentElement !== page()) hero = hero.parentElement!;
@@ -151,6 +150,18 @@ describe('the home screen', () => {
     draw(fontScale);
     expect(suggestion().getAttribute('data-lines')).toBeNull();
     expect(kept(suggestion().parentElement!).maxWidth).toBe(375 - 2 * 18);
+  });
+
+  it.each(LARGE)('ends the page with the disclaimer at %s', (fontScale) => {
+    draw(fontScale);
+    expect(page().contains(screen.getByTestId('home-disclaimer-in-page'))).toBe(true);
+    expect(screen.queryByTestId('home-disclaimer')).toBeNull();
+  });
+
+  it.each(ORDINARY)('keeps the disclaimer under the question box at %s', (fontScale) => {
+    draw(fontScale);
+    expect(page().contains(screen.getByTestId('home-disclaimer'))).toBe(false);
+    expect(screen.queryByTestId('home-disclaimer-in-page')).toBeNull();
   });
 
   it.each(LARGE)('scrolls the menu button away with the page at %s', (fontScale) => {

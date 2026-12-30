@@ -865,6 +865,15 @@ export default function HomeScreen() {
                   </View>
                 </Animated.View>
               )}
+              {/* At the reader's full size, which there is no room for under the question box. */}
+              {largeWords && (
+                <Text
+                  testID="home-disclaimer-in-page"
+                  style={[styles.footer, styles.footerInPage, { color: colors.mutedForeground }]}
+                >
+                  {t('home:verifyWithScholars')}
+                </Text>
+              )}
             </OverTheComposer>
 
             <Animated.View
@@ -930,7 +939,7 @@ export default function HomeScreen() {
                 </Animated.View>
               )}
 
-              {!desktop && (
+              {!desktop && !largeWords && (
                 <Animated.View style={footerCollapse}>
                   {/* Laid out at its own height, whatever the wrapper's
                       (absolute, full width), so it wraps and is measured. */}
@@ -1335,6 +1344,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.body,
     textAlign: 'center',
+  },
+  footerInPage: {
+    paddingHorizontal: 8,
+    marginTop: 12,
   },
   inputBar: {
     paddingHorizontal: 16,
