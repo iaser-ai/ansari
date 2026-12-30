@@ -14,7 +14,7 @@ Find where the two runs' answers part, why, and which of the causes a change to 
 There is no answer key. A question where the two models gave different letters is a *difference*,
 not a known Mistral error; by the published scores most, not all, are Mistral's.
 
-The searches are not stored for these requests. The stored fields are the question, the answer, the
+For the first finding the searches were not stored (they are since issue #612). The stored fields are the question, the answer, the
 model, the token counts and the times. How much a model searched is read from its input tokens.
 
 ### Hypotheses (written before the data was opened)
@@ -401,7 +401,89 @@ by the closing call after a cut one does not carry the rules, and shows no shift
 Also read from the records: how often each question type was searched, the language of the queries, the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
 after a search, and "search for that text" might make it search again for a text it did not find.
 
+## Results: step 1, is A followed? (2026-12-30, 03:00 to 03:11 UTC)
+
+A was on staging. That it was the build answering was shown by a call: a question about the number of verses, a kind the old
+build never searched for (0 of 114), was answered without a search for 113 input tokens more than before, the length of
+the rules. Five earlier check calls on fiqh questions could not show it, because Mistral searched on all five.
+
+178 of 178 answered, none failed. Judged from the stored records: **42 of 42** source questions had a search that ran and was
+aimed at the text (34 needed). The three-words rule alone is weak: set phrases of narration match another
+question's text in 447 of 1,722 pairings. With two of the three words not formula words it is 52 of 1,722 on other
+texts and still 42 of 42 on their own.
+
+The token count and the records agree on whether a search ran on every answer of the control (2,021) and of step 1 (178).
+
+All 178 were searched (control 95 and 98). The 17 ayah-by-number questions were too, though they give no text and I had expected
+that A might not reach them.
+
+## Results: step 2, the proof (2026-12-30, 05:57 to 06:58 UTC)
+
+The proving half twice and the agreeing sample once: 806 answers in 810 attempts, each matched to its stored record. The judging script
+was written before any result was looked at and gives the control's known figures on the control.
+
+| Mark | Control, same questions | A | Passes | Verdict |
+|---|---|---|---|---|
+| 1. Source answers searched, of 84 | 30 | 84 (all aimed at the text) | 68 or more | pass |
+| 2. Source answers agreeing with Hydrogen, of 84 | 42 | 67 (36 and 31) | 62 or more | pass |
+| 3. Letters changed, of 200 | 6 | 3 | up to 6 | pass |
+| 4. 95 seconds or more, of 806 | 11 | 8 | up to 11 | pass |
+| 4. Failed, of 806 | 0 (2 of all 1,414) | 4 | up to 1 | **undecided** |
+| 4. BATIK | | not run yet | 100 of 100 | open |
+
+**A has not passed as a whole.** Of the four failures two were errors of Mistral's own service and two ran out of the
+240-second budget, as both of the control's did. That explains them and does not turn undecided into a pass.
+
+Answers agreeing with Hydrogen on the proving half, both runs together:
+
+| Type | Answers | Control | A | Paired p |
+|---|---|---|---|---|
+| Other fiqh | 172 | 54 | 53 | 1.0 |
+| Hadith grading | 156 | 80 | 95 | 0.06 |
+| Hadith source | 84 | 42 | 67 | <0.001 |
+| Schools' rulings | 78 | 36 | 26 | 0.09 |
+| Fill in the text | 34 | 24 | 32 | 0.08 |
+| Ayah by number | 32 | 19 | 24 | 0.28 |
+| Surah | 28 | 14 | 26 | 0.004 |
+| Chapter | 22 | 11 | 14 | 0.5 |
+| **All** | **606** | **280** | **337** | **<0.001** |
+
+p: two-sided permutation test over questions, not corrected for the eight types. Agreement is not correctness: there is no answer key.
+
+Price: median input tokens 7,321 to 9,648, median time 7.3 to 8.4 seconds.
+
+### Against A: fiqh
+
+- Schools' rulings fell from 36 to 26 of 78 (12 questions down, 4 up). All fiqh together: 90 to 79 of 250, p 0.29.
+- All three changed letters of the agreeing sample are fiqh: 3 of its 25 fiqh questions, against 0 in the control.
+
+Each is small and could be chance, but they point the same way, so fiqh is not called unharmed. The records do not show a
+cause. On schools' rulings 7 more answers searched and 1 fewer was refused at the limit, too little to explain 10.
+Among answers whose searches all came back empty, agreement fell too, from 26 of 62 to 20 of 66.
+
+### The encyclopedia search returned nothing
+
+Every completed `search_mawsuah` call in the control and in step 1 came back empty, 1,443 of 1,443, for both models and for one-word headings as well.
+The stored status was `ok`, so nothing raised an alarm (issue #623). Hydrogen searched about once and answered from what it knew; Mistral
+searched two to four times and was sometimes refused at the limit. No prompt rule for fiqh can be judged until that search
+works, and a run after its repair does not compare with this control on fiqh.
+
+### Draft B, settled
+
+Read on the tuning half only, 79 grading questions under A.
+
+- The matching record was found for 20, in the book asked about for 18. Seventeen of those carry a grade, and Mistral gave that grade in 15. The lines about
+  taking the grade from the record and choosing the matching one would fix little: **dropped**. Nothing supports "stop once a record matches": **dropped**.
+- For 59 it was not found; many of these questions give only a cut-off chain of narrators. Mistral then answered "weak" 16 times, and
+  Hydrogen agreed with 1. "Not found does not show that the text is weak" is **kept as the only candidate**, for at most 15 of the 79. It could cost some of
+  the 21 not-found answers where both say the text is not a hadith.
+- Hydrogen found no more of these records and still repeated its own letter. That part is knowledge, for fine-tuning.
+
+Matches were counted by shared word pairs (70% or more), so these counts are close, not exact.
+
 ## Next Steps
 
-1. The export of the control's searches, on the owner's sign-in.
-2. Read the tuning half's searches, sort the differences into causes, and settle or drop B.
+1. BATIK, run by those who keep it.
+2. Settle fiqh: proposed, the tuning half's 126 fiqh questions twice under A against the control's two runs, with marks fixed before the run.
+3. A goes to production only on the owner's word.
+4. Perhaps the one line kept from draft B, tested by itself.
