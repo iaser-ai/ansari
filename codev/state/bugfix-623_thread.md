@@ -31,3 +31,21 @@ our tool asks.** Measured on Usul's public in-book search (`GET /search/content`
 
 **Rejected:** changing to another book that is indexed (al-Zuhayli). It would change the source
 answers cite, which is the owner's choice, and the Mawsuah itself is still reachable.
+
+## 2026-12-30, fix
+
+- `search_mawsuah` asks Usul's keyword index (`/v1/content-search`), same book and version, words
+  joined with `OR`. That route sends no `text`: the passage is built from `highlights`, the parts
+  that matched, with the `<em>` marks removed.
+- An empty answer from the semantic index is now a failed source (`empty_index`), so Tafsir can no
+  longer fail silently as the Mawsuah did. Checked first: two indexed books answered 50 to all 40
+  semantic calls, English, Spanish, `?` and `zzzz qqqq` included.
+- **Second fault found:** Tafsir searches had been coming back empty too, a good part of them, and
+  were stored as normal answers. By the rule above those were failures at Usul. When, and whether a
+  retry would help, is being looked at.
+- An Arabic query that finds nothing in the keyword index is reported as a warning and stays a
+  normal "no results" answer: one rare word can truly be absent, so failing the source would be
+  wrong. A query in another script is not reported.
+- `scripts/check-search-tools.ts` asks each tool, live, one query that must have results, and says
+  whether the semantic index has the Mawsuah again.
+- The old code fails 9 of the tests; the new code passes them.
