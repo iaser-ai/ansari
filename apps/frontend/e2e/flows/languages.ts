@@ -96,7 +96,7 @@ export async function reachTheHomeScreen(app: App): Promise<void> {
     await app.poll(REACHED, async () => {
       const hidden = [
         ...(await hiddenLines(page.getByRole('heading', { level: 1 }), 'over the box')),
-        ...(await hiddenLines(page.getByTestId('home-disclaimer'), 'under the box')),
+        ...(await hiddenLines(page.getByTestId('home-disclaimer-in-page'), 'over the box')),
       ];
       for (const question of await questions.all()) hidden.push(...(await hiddenLines(question, 'over the box')));
       return { language, hidden };
