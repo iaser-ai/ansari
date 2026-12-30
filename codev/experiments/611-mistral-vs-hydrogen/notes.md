@@ -551,11 +551,94 @@ the tuning half. The first drop has about 2 chances in 100, one-sided, if A does
 
 How much of the 5.4 points A wins back on the benchmark was not measured: that takes the answer key or a full run.
 
+## The grading line: test plan and marks (fixed 2026-12-30, before any call)
+
+G1 to G7 were accepted at 08:05 UTC. G8 and the rules for a redone baseline came out of review, were committed at 08:06:21 before the first call (08:06:24), and accepted at 08:07.
+
+The owner chose to keep A and to test the one line left of draft B, for the Mistral id only:
+
+> - A search that does not find a text shows only that it was not found; it does not show that the text is weak.
+
+It is added as the fourth line of A's rules, so it goes where they go: into the calls that offer tools, never into the closing call.
+An answer written by the closing call does not carry it.
+
+**What it can change.** On the proving half under A, Mistral called a text weak against Hydrogen in 38 of 156 grading answers, and in 30 of those no record
+of the text was found. (No record was found for 107 of the 156. Mistral called 31 of these weak, and Hydrogen agreed with one.) Thirty is the most it can turn. What it could cost: answers that now rightly say "not a hadith" because nothing
+was found. The line was drafted from the tuning half; of the proving half only the counts in this section were looked at, to size the marks.
+
+**Baseline: A alone, on staging, before this line is merged.** The marks compare answers agreeing with Hydrogen under the line with those under A. Mistral's
+answers change from run to run: with the two runs of A there are, a true gain of 6 answers a run would be seen about 47 times in 100; with four runs
+on each side, 73. That can only be put right by asking A again now. Afterwards A alone is no longer there to ask.
+
+| Step | When | Questions | Calls |
+|---|---|---|---|
+| 0. Baseline | before the merge, A alone | grading: tuning 79 twice, proving 78 twice | 314 |
+| 1. Is it followed? | after the merge | grading: tuning 79 twice | 158 |
+| 2. The proof | after step 1 passes | grading: proving 78 four times; the agreeing 200 once | 512 |
+
+Mistral only. A's four runs on the proving half are step 0's two and the two of 2026-12-30. The agreeing sample's baseline is A's run of that day.
+
+**Only the line may differ.** Between step 0 and the end of step 2 nothing else that touches the searches or Mistral is deployed to staging. The repair of the
+encyclopedia search (#623) goes in after step 2 or before step 0. If before, today's runs of A are no longer a baseline, and step 0 becomes tuning twice, proving
+four times and the agreeing 200 once: 670 calls. Then every "under A" comes from that new step 0. The limits of G1, G2, G3 and G8 stay. G5 passes up to the
+number of letters changed in the new step 0. G6 is compared with all planned answers under A, the new ones included. G5 and G6 fail from the smallest count with p below 0.05 by the same test,
+worked out before step 1. The revision is read before and after each step; a step during which it changed is run again.
+The searches are judged from the stored records, the letters from the answers. A question without an answer counts as not agreeing, or as changed.
+
+| Mark | Under A | Passes | Undecided | Fails |
+|---|---|---|---|---|
+| G1. Followed (step 1): "weak" against Hydrogen, of 158 | step 0 | 10 fewer or more | | less than 10 fewer |
+| G2. Better: grading agrees, of 312 | step 0 and 2026-12-30 | 18 more or better | 1 to 17 more | no more than A |
+| G3. No harm to "not a hadith": the 32 questions where Hydrogen says so, of 128 | step 0 and 2026-12-30 | no drop | 1 to 11 fewer | 12 fewer or worse |
+| G4. The 21 that were right with nothing found, asked twice, of 42 | step 0 | no drop | a smaller drop | a drop with p below 0.05 |
+| G5. Letters changed, of the agreeing 200 | 3 | up to 3 | 4 to 9 | 10 or more |
+| G6. Failed attempts, over 670 planned answers | 4 over 1,236 | up to 2 | 3 to 7 | 8 or more |
+| G7. BATIK, run by those who keep it | 100 of 100 | 100 of 100 | | fewer |
+| G8. No false soundness: called sahih or hasan where Hydrogen says weak or "not a hadith" (41 questions), of 164 | step 0 and 2026-12-30 (11 of 82 there) | no rise | 1 to 9 more | 10 more or worse |
+
+- G1 fails: stop, take the line out, the proving half is not asked again.
+- The limits of G1, G2, G3 and G8 are the smallest differences with a chance below 0.05, one-sided, if the line does nothing, from how often A's two runs disagree
+  (on the proving half 27 of 78 questions for agreeing, 16 for "weak" against Hydrogen, 12 of 32 for "not a hadith", 7 for false soundness). Those of G4 to G6 are Fisher's exact test, one-sided.
+- G4 are the 21 tuning questions where A found no record and matched Hydrogen's "not a hadith". They were picked for being right once, so some will change by
+  themselves: in the two control runs 15 and 14 of them were right. They are compared with A's repeats in step 0, never with 21 of 21.
+- Which runs G6 counts under A: only those before step 0, that is step 1 and step 2 of A and the fiqh check, 4 failures over 1,236. Step 0's one failure over 314 is
+  left out, because the mark was accepted before step 0 ran. With it the limit would be 7 and not 8, so exactly 7 failures would be reported with that remark. Only if the
+  baseline is taken again after #623 are all runs under A counted.
+- G8 guards against the worse mistake. "Not found" does not mean weak, and it does not mean sound either. G1 would count a move from weak to sound as success.
+- G3, G4 and G8 pass only without any change for the worse, which chance alone breaks about half the time. An undecided there is likely, and is reported as undecided.
+
+**What follows.** The line stays only if G1 and G2 pass and no mark fails. If G2 is undecided the line has not been shown to help, and it is taken
+out unless the owner says otherwise. A is not judged again here. Taking it out means the line, the header of its file, the comments in `agent.ts` and `route.ts`, and the
+statements in `arch.md` and `self-hosting.md`; these notes stay.
+
+Reported beside the marks: where the former "weak" answers go, found and not found apart; how often a record was found, "weak" answers where Hydrogen also says weak (11 of 18 agree under A), searches and refusals per answer, answers
+of 95 seconds or more.
+
+### Step 0, the baseline: done (2026-12-30, 08:06 to 08:54 UTC)
+
+A alone, revision `ab1e1c53` (the rules of #615; everything since is notes). A check call cost exactly A's 2,679 tokens. `develop` and the API's build mark were the same at
+the start, between the two legs and at the end. 314 of 314 answered in 315 attempts; one failed at the 240-second budget and was answered when asked again.
+Nothing here changes a mark; it fills in the numbers the marks refer to.
+
+| Mark | Under A, run by run | Sum | Passes | Undecided | Fails |
+|---|---|---|---|---|---|
+| G1. "Weak" against Hydrogen, tuning, of 158 | 17, 24 | 41 | 31 or fewer | | 32 or more |
+| G2. Grading agrees, proving, of 312 | 43, 52, 46, 47 | 188 | 206 or more | 189 to 205 | 188 or fewer |
+| G3. "Not a hadith" agrees, of 128 | 17, 23, 19, 23 | 82 | 82 or more | 71 to 81 | 70 or fewer |
+| G4. The 21, asked twice, of 42 | 15, 14 | 29 | 29 or more | 21 to 28 | 20 or fewer |
+| G8. False soundness, of 164 | 6, 5, 5, 9 | 25 | 25 or fewer | 26 to 34 | 35 or more |
+
+The first two runs in G2, G3 and G8 are those of step 2 of A. Of the 21 that were right once, 15 and 14 were right when A was asked again: judged against 21 they
+would have looked like harm with nothing changed.
+
+Slower than before: 19 of the 314 answers took 95 seconds or more, against 2 of the 156 grading answers earlier that day, with the same build. So that count moves with nothing changed,
+and it is compared with nothing here. The same could raise G6: a slow hour brings more answers near the 240-second budget. The mark stays as it is.
+
 ## Next Steps
 
-1. A stays on staging. Production is the owner's decision. A has no switch of its own, so a release of `develop` carries its code
-   there, but it does nothing: the Mistral id is not configured in production and answers 503 before the facilitator runs. The decision has to come before that id is turned on there.
-2. Repair the encyclopedia search (issue #623), then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
+1. A stays on staging (the owner, 2026-12-30). A has no switch of its own, so a release of `develop` carries its code
+   there, but it does nothing: the Mistral id is not configured in production and answers 503 before the facilitator runs. The decision about production has to come before that id is turned on there.
+2. The grading line, by the plan above. The baseline is done; steps 1 and 2 follow the merge.
+3. The encyclopedia search is being repaired (issue #623). Then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
    It needs a new baseline without A.
-3. Perhaps the one line kept from draft B, tested by itself.
 4. Fine-tuning, later: the grading and fiqh answers Hydrogen gives without finding a source are knowledge. The paired answers and searches are kept privately, by question.

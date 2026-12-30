@@ -460,7 +460,7 @@ prompt, search tools, citations), with one addition for Mistral. Any other value
 |---|---|
 | omitted, or `ansari-facilitator` | The server's primary backend (`PRIMARY_BACKEND`, Gemini by default), with its fallbacks |
 | `ansari-facilitator-inkling` | Inkling only. If it fails, the request fails |
-| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails. Its system prompt also says when to search (#611) |
+| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails. Its system prompt also says when to search and how to read a search that finds nothing (#611) |
 
 For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: `low`, `high` or
 `max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`

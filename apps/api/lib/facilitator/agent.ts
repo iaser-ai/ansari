@@ -597,7 +597,8 @@ export async function* runFacilitator(
   const initialBackend = startingBackend();
   let backend: ModelProvider = initialBackend;
   // The system prompt of the calls that offer tools. A request on Mistral is also told when
-  // to search (#611), unless its route brought a prompt of its own; every other request is
+  // to search and how to read a search that finds nothing (#611), unless its route brought a prompt
+  // of its own; every other request is
   // sent `systemPrompt` as it stands. The closing call never gets these rules.
   const gatheringPrompt =
     initialBackend === 'mistral' && options?.output === undefined
