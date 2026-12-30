@@ -463,6 +463,21 @@ same way, and fiqh is not called unharmed. The records do not show a
 cause. On schools' rulings 7 more answers searched and 1 fewer was refused at the limit, too little to explain 10.
 Among answers whose searches all came back empty, agreement fell too, from 26 of 62 to 20 of 66.
 
+### The fiqh check: marks (accepted 2026-12-30, 07:02 UTC, before any call)
+
+The tuning half's 126 fiqh questions, twice, with A: 252 calls. Compared with the control's two runs on the same questions. A question
+without an answer or a record counts as not agreeing.
+
+| Answers agreeing with Hydrogen | Control | Clear | Undecided | Harm |
+|---|---|---|---|---|
+| F1. Schools' rulings, of 78 | 35 | 35 or more | 27 to 34 | 26 or fewer |
+| F2. All fiqh, of 252 | 78 | 78 or more | 66 to 77 | 65 or fewer |
+
+Fiqh is clear only if both are clear; either one at harm is harm; anything else is undecided and reported so. Harm begins where a
+drop has a chance below 0.05, one-sided, if A does nothing, given how often the control's two runs disagree. If A truly
+costs 10 of 78, F1 reads clear about 2 times in 100 and harm about 63; if A does nothing, F1 reads clear only about 54 times in 100.
+Valid only if every completed encyclopedia search in the run is still empty and staging did not change.
+
 ### The encyclopedia search returned nothing
 
 Every completed `search_mawsuah` call in the control and in step 1 came back empty, 1,443 of 1,443, for both models and for one-word headings as well.
@@ -486,6 +501,6 @@ Matches were counted by shared word pairs (70% or more), so these counts are clo
 ## Next Steps
 
 1. BATIK, run by those who keep it.
-2. Settle fiqh: proposed, the tuning half's 126 fiqh questions twice under A against the control's two runs, with marks fixed before the run.
+2. The fiqh check, with the marks above.
 3. A goes to production only on the owner's word.
 4. Perhaps the one line kept from draft B, tested by itself.
