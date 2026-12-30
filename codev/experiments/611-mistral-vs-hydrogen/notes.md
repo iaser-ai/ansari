@@ -553,7 +553,7 @@ How much of the 5.4 points A wins back on the benchmark was not measured: that t
 
 ## The grading line: test plan and marks (fixed 2026-12-30, before any call)
 
-G1 to G7 were accepted at 08:05 UTC. G8 and the rules for a redone baseline came out of review and were added after that, still before the first call.
+G1 to G7 were accepted at 08:05 UTC. G8 and the rules for a redone baseline came out of review, were committed at 08:06:21 before the first call (08:06:24), and accepted at 08:07.
 
 The owner chose to keep A and to test the one line left of draft B, for the Mistral id only:
 
@@ -610,11 +610,31 @@ out unless the owner says otherwise. A is not judged again here.
 Reported beside the marks: where the former "weak" answers go, found and not found apart; how often a record was found, "weak" answers where Hydrogen also says weak (11 of 18 agree under A), searches and refusals per answer, answers
 of 95 seconds or more.
 
+### Step 0, the baseline: done (2026-12-30, 08:06 to 08:54 UTC)
+
+A alone, revision `ab1e1c53` (the rules of #615; everything since is notes). A check call cost exactly A's 2,679 tokens. `develop` and the API's build mark were the same at
+the start, between the two legs and at the end. 314 of 314 answered in 315 attempts; one failed at the 240-second budget and was answered when asked again.
+Nothing here changes a mark; it fills in the numbers the marks refer to.
+
+| Mark | Under A, run by run | Sum | Passes | Undecided | Fails |
+|---|---|---|---|---|---|
+| G1. "Weak" against Hydrogen, tuning, of 158 | 17, 24 | 41 | 31 or fewer | | 32 or more |
+| G2. Grading agrees, proving, of 312 | 43, 52, 46, 47 | 188 | 206 or more | 189 to 205 | 188 or fewer |
+| G3. "Not a hadith" agrees, of 128 | 17, 23, 19, 23 | 82 | 82 or more | 71 to 81 | 70 or fewer |
+| G4. The 21, asked twice, of 42 | 15, 14 | 29 | 29 or more | 21 to 28 | 20 or fewer |
+| G8. False soundness, of 164 | 6, 5, 5, 9 | 25 | 25 or fewer | 26 to 34 | 35 or more |
+
+The first two runs in G2, G3 and G8 are those of step 2 of A. Of the 21 that were right once, 15 and 14 were right when A was asked again: judged against 21 they
+would have looked like harm with nothing changed.
+
+Slower than before: 19 of the 314 answers took 95 seconds or more, against 4 of the 156 grading answers earlier that day, with the same build. The time of day matters to that
+count, so it is compared with nothing here.
+
 ## Next Steps
 
 1. A stays on staging (the owner, 2026-12-30). A has no switch of its own, so a release of `develop` carries its code
    there, but it does nothing: the Mistral id is not configured in production and answers 503 before the facilitator runs. The decision about production has to come before that id is turned on there.
-2. The grading line, by the plan above.
+2. The grading line, by the plan above. The baseline is done; steps 1 and 2 follow the merge.
 3. The encyclopedia search is being repaired (issue #623). Then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
    It needs a new baseline without A.
 4. Fine-tuning, later: the grading and fiqh answers Hydrogen gives without finding a source are knowledge. The paired answers and searches are kept privately, by question.
