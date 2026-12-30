@@ -8,8 +8,8 @@ Ansari Backend is a Next.js API service. At its core is a **facilitator**: a Gem
 
 - **Quran search** — ayat with Arabic text and translation (Kalemat API)
 - **Hadith search** — narrations with source references (Kalemat API)
-- **Mawsuah search** — the Kuwaiti Encyclopedia of Islamic Jurisprudence (Usul vector search)
-- **Tafsir search** — Quranic exegesis (Usul vector search)
+- **Mawsuah search** — the Kuwaiti Encyclopedia of Islamic Jurisprudence (Usul keyword search: the query must be in Arabic, #623)
+- **Tafsir search** — Quranic exegesis (Usul semantic search)
 
 Responses stream over SSE, threads and messages persist to Postgres, and the search tools degrade gracefully when a provider is unavailable — the assistant says what it couldn't consult rather than failing the request.
 
@@ -94,6 +94,8 @@ pnpm dev
 ```
 
 Verify: `pnpm typecheck && pnpm test && pnpm build`.
+
+To check that every search tool still gets results from its live provider, run `scripts/check-search-tools.ts` with the two real provider keys (its header has the command). CI does not run it.
 
 ## Project Layout
 

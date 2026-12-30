@@ -3,9 +3,10 @@ import type { UsulSearchResult } from './types';
 import { fetchJsonWithTimeout, ToolFetchError } from './resilience';
 
 /**
- * Shared client for the Usul.ai vector-search API used by SearchMawsuah and
- * SearchTafsir. Both tools hit the same `{base}/{bookId}/{versionId}?q=...`
- * pattern, so the request building and auth live here (DRY).
+ * Shared client for the Usul.ai search API. Usul keeps two indexes of its books:
+ * a semantic one (`usulSearch`, used by SearchTafsir) and a keyword one
+ * (`usulKeywordSearch`, used by SearchMawsuah). A book can be in one and not in
+ * the other, whatever Usul's catalogue says of it (issue #623).
  *
  * Resilience is delegated to `fetchJsonWithTimeout` (Spec 43): a flat
  * per-attempt timeout (issue #54) plus one immediate retry on timeout only
@@ -35,7 +36,7 @@ export async function usulSearch(
   baseUrl: string,
   query: string,
   options: UsulSearchOptions = {},
-): Promise<UsulSearchResult> {
+): Promise<UsulSearchResponse> {
   const { limit = 5, timeoutMs } = options;
 
   const url = new URL(baseUrl);
@@ -44,13 +45,72 @@ export async function usulSearch(
   url.searchParams.set('page', '1');
   url.searchParams.set('include_chapters', 'false');
 
-  const apiToken = config.tools.usul.apiToken;
+  const data = await fetchUsul(url, timeoutMs);
 
+  // A semantic search ranks every passage of the book by closeness, so a book that is in the
+  // index always has a closest passage. No results therefore never means "nothing found": the
+  // book is missing from the index. It read as a normal empty answer until issue #623.
+  if (data.results.length === 0) {
+    throw new ToolFetchError('Usul API error: the semantic index returned nothing for this book', {
+      errorClass: 'empty_index',
+    });
+  }
+
+  return data;
+}
+
+/**
+ * Search one book in Usul.ai's keyword index: passages holding any of the query's words, best
+ * match first. Usul requires EVERY word by default, which leaves the long queries a model writes
+ * with no results, so the words are joined with `OR`.
+ *
+ * Unlike {@link usulSearch}, an empty answer can be a true one: the book holds none of the words
+ * (a query in English finds nothing in an Arabic book).
+ */
+export async function usulKeywordSearch(
+  bookId: string,
+  versionId: string,
+  query: string,
+  options: UsulSearchOptions = {},
+): Promise<UsulSearchResponse> {
+  const { limit = 5, timeoutMs } = options;
+
+  // The index reads the query as Lucene syntax. Only letters, marks and digits are sent, in lower
+  // case, so nothing in the query can act as an operator.
+  const words = query.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  if (words.length === 0) return { results: [] };
+
+  // The configured base is `…/v1/vector-search`; this route is its sibling.
+  const url = new URL('content-search', config.tools.usul.baseUrl.replace(/\/+$/, ''));
+  url.searchParams.set('q', [...new Set(words)].join(' OR '));
+  url.searchParams.set('type', 'text');
+  url.searchParams.set('books', `${bookId}:${versionId}`);
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('page', '1');
+  url.searchParams.set('include_chapters', 'false');
+
+  const data = await fetchUsul(url, timeoutMs);
+  return { ...data, results: data.results.map(withPassage) };
+}
+
+/** Fill in `node.text` of a keyword result from the matched parts Usul sends in its place. */
+function withPassage(result: UsulSearchResponse['results'][number]): UsulSearchResponse['results'][number] {
+  const text = (result.node?.text ?? result.node?.highlights?.join('\n[…]\n') ?? '').replace(/<\/?em>/g, '');
+  if (text.trim() === '') {
+    throw new ToolFetchError('Usul API error: a keyword result carries no passage', { errorClass: 'invalid_body' });
+  }
+  return { ...result, node: { ...result.node, text } };
+}
+
+/** An Usul answer whose `results` array has been checked to exist. */
+type UsulSearchResponse = UsulSearchResult & { results: NonNullable<UsulSearchResult['results']> };
+
+async function fetchUsul(url: URL, timeoutMs?: number): Promise<UsulSearchResponse> {
   const data = await fetchJsonWithTimeout<UsulSearchResult>(
     url.toString(),
     {
       headers: {
-        Authorization: `Bearer ${apiToken}`,
+        Authorization: `Bearer ${config.tools.usul.apiToken}`,
         Accept: 'application/json',
       },
     },
@@ -71,5 +131,5 @@ export async function usulSearch(
     });
   }
 
-  return data;
+  return { ...data, results: data.results };
 }

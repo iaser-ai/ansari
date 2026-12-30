@@ -44,23 +44,6 @@ Use this when the user wants to understand the meaning, context, or interpretati
     try {
       const data = await usulSearch(this.baseUrl, query);
 
-      if (!data.results || data.results.length === 0) {
-        return {
-          content: 'No results found in the Tafsir Encyclopedia for this query.',
-          documents: [{
-            type: 'document',
-            source: {
-              type: 'text',
-              media_type: 'text/plain',
-              data: 'No results found.',
-            },
-            title: 'No Results',
-            context: 'Tafsir Encyclopedia Search',
-            citations: { enabled: false },
-          }],
-        };
-      }
-
       const documents: DocumentBlock[] = data.results.map((result) => {
         let text = '';
         let nodeId = 'Unknown';

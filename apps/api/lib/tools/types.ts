@@ -110,7 +110,10 @@ export interface IslamicSearchTool {
 export interface UsulSearchResult {
   results?: Array<{
     node?: {
-      text: string;
+      /** The passage. Absent from a keyword search, which sends `highlights` in its place. */
+      text?: string;
+      /** The parts of the passage that matched, with each matched word in `<em>`. */
+      highlights?: string[];
       metadata?: {
         bookId?: string;
         pages?: Array<{
