@@ -65,21 +65,31 @@ it('fits its text on the web when a question is put back, and again when it goes
   expect(height()).toBe('110px');
 });
 
-const most = () => Math.round(parseFloat(getComputedStyle(screen.getByTestId('chat-input')).maxHeight));
+/** The height of a line of Inter, as a share of its size: its own ascent and descent. */
+const INTER_LINE = 1.21;
 
-it.each([
-  // [text scale, with a question in it, empty]
-  [0.82, 110, 110],
-  [1, 110, 110],
-  // Two lines of Inter are 138 points here and three are 207, and the field pads them by 20 (#595).
-  [3.571, 191, 277],
-])('lets the field grow with the text at a scale of %s, and more for its placeholder', (fontScale, typed, empty) => {
-  phone.fontScale = fontScale;
-  const field = (restored: { question: string; sent: boolean } | null) => (
-    <ChatInput onSend={() => 'keep'} sending={false} restored={restored} />
-  );
-  const { rerender } = render(field(null));
-  expect(most()).toBe(empty);
-  rerender(field({ question: 'one', sent: false }));
-  expect(most()).toBe(typed);
+/** How many lines of its own text the field can grow to, at this text scale. */
+function linesThatFit(fontScale: number): number {
+  const style = getComputedStyle(screen.getByTestId('chat-input'));
+  const room = parseFloat(style.maxHeight) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  return room / (parseFloat(style.fontSize) * INTER_LINE * fontScale);
+}
+
+it.each([0.82, 1, 1.353, 1.786, 2, 3.571])(
+  'has room for two lines of its text at a scale of %s, and for three while it is empty',
+  (fontScale) => {
+    phone.fontScale = fontScale;
+    const field = (restored: { question: string; sent: boolean } | null) => (
+      <ChatInput onSend={() => 'keep'} sending={false} restored={restored} />
+    );
+    const { rerender } = render(field(null));
+    expect(linesThatFit(fontScale)).toBeGreaterThanOrEqual(3);
+    rerender(field({ question: 'one', sent: false }));
+    expect(linesThatFit(fontScale)).toBeGreaterThanOrEqual(2);
+  },
+);
+
+it('grows no taller than it did at the normal text size', () => {
+  render(<ChatInput onSend={() => 'keep'} sending={false} />);
+  expect(getComputedStyle(screen.getByTestId('chat-input')).maxHeight).toBe('110px');
 });

@@ -285,15 +285,22 @@ function ComposerSurface({
 
 /** The tallest the field grows, at the normal text size. */
 const FIELD_MAX = 110;
+const FIELD_TEXT = 16;
+const FIELD_PAD = 10;
+/**
+ * Room for a line of the field, as a share of its text's size. Native sets no line
+ * height, so a line is as tall as its face makes it: 1.21 for Inter, more for others.
+ */
+const FIELD_LINE = 1.5;
 
 /**
- * ...and at `fontScale`, where that is taller: room for two lines of large text, at 1.5
- * times its size each, or for three while the field is empty, since a placeholder cannot
- * be scrolled (#595). Three is as many as leave the page room over the field: at the largest
- * size French needs them, and Tamil and Urdu still lose their last word.
+ * The tallest at `fontScale`, where that is more: room for two lines of large text, or
+ * for three while the field is empty, since a placeholder cannot be scrolled (#595).
+ * Three is as many as leave the page room over the field: at the largest size French
+ * needs them, and Tamil and Urdu still lose their last word.
  */
 const fieldMax = (fontScale: number, empty: boolean) =>
-  Math.max(FIELD_MAX, (empty ? 3 : 2) * 16 * 1.5 * fontScale + 20);
+  Math.max(FIELD_MAX, (empty ? 3 : 2) * FIELD_TEXT * FIELD_LINE * fontScale + 2 * FIELD_PAD);
 
 /**
  * The shared composer: one compact bar on every platform — the question
@@ -516,9 +523,9 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: 16,
+    fontSize: FIELD_TEXT,
     fontFamily: fonts.body,
-    paddingVertical: 10,
+    paddingVertical: FIELD_PAD,
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
     // the send disc supplies the breathing room instead.

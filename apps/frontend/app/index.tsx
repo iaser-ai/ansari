@@ -7,6 +7,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -106,14 +107,12 @@ const QUESTION_ENTER = FadeInDown.duration(DURATION.enter)
   .reduceMotion(ReduceMotion.System);
 
 /**
- * A web-only `touch-action: pan-x`, for the one scroller in the app
- * that runs sideways. `touchAction` is a real react-native-web style
- * key (its own ScrollView uses it) but not a react-native one, so it
- * is cast in rather than declared — and it is simply absent on native.
+ * A web-only `touch-action` for the suggestions, which run sideways inside a page
+ * that may itself scroll (#595): a drag along them moves them, and one up from them
+ * moves the page, or nothing where all of it fits, since the document is fixed.
+ * `touchAction` is a real react-native-web style key (its own ScrollView uses it) but
+ * not a react-native one, so it is cast in rather than declared, and is absent on native.
  */
-const PAN_X =
-  Platform.OS === 'web' ? ({ touchAction: 'pan-x' } as object) : null;
-/** The same where the page itself may scroll (#595), so a drag up that starts on the shelf moves the page, and a pinch still zooms it. */
 const PAN_BOTH =
   Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y pinch-zoom' } as object) : null;
 
@@ -125,14 +124,26 @@ const PAN_BOTH =
  * It begins under the status bar: words scrolled behind the clock could not be read,
  * and iOS draws a fade of its own over a scroller that reaches up there, even at rest.
  */
-function OverTheComposer({ desktop, children }: { desktop: boolean; children: React.ReactNode }) {
+function OverTheComposer({
+  desktop,
+  gap,
+  scrollRef,
+  children,
+}: {
+  desktop: boolean;
+  /** Air over the question box: the suggestions want it, and a page without them has its own. */
+  gap: boolean;
+  scrollRef: React.RefObject<ScrollViewInstance | null>;
+  children: React.ReactNode;
+}) {
   const { top } = useSafeAreaInsets();
   if (desktop) return <>{children}</>;
   return (
     <ScrollView
+      ref={scrollRef}
       testID="home-scroll"
       style={[styles.flex, { marginTop: top }]}
-      contentContainerStyle={styles.overComposer}
+      contentContainerStyle={[styles.overComposer, gap && styles.overComposerGap]}
       alwaysBounceVertical={false}
       keyboardShouldPersistTaps="handled"
     >
@@ -158,9 +169,12 @@ export default function HomeScreen() {
   const [checking, setChecking] = useState(false);
   const waiting = useRef(false);
   const [restored, setRestored] = useState<Settled | null>(null);
+  const pageScroll = useRef<ScrollViewInstance>(null);
   useFocusEffect(
     React.useCallback(() => {
       setIsFocused(true);
+      // Back at its top, where the menu button is when it scrolls with the page.
+      pageScroll.current?.scrollTo({ y: 0, animated: false });
       // Coming back to the paper resets the ask: the wordmark, chips
       // and footer settle in again. (The pending flag is deliberately
       // *not* cleared when the conversation is created — clearing it
@@ -623,6 +637,7 @@ export default function HomeScreen() {
   // shape: `isLoading` is false the moment there are questions, so a
   // background refresh never empties a shelf the reader is scrolling.
   const suggestionsPending = suggestedQuery.isLoading;
+  const shelfShown = questions.length > 0 || suggestionsPending;
 
   // Desktop keeps its navigation in the rail, which stays put
   // through the ask. A phone reaches the same rail through this
@@ -706,7 +721,7 @@ export default function HomeScreen() {
               measureGlide();
             }}
           >
-            <OverTheComposer desktop={desktop}>
+            <OverTheComposer desktop={desktop} gap={shelfShown} scrollRef={pageScroll}>
               {largeWords && menuDisc}
               {/* Tapping the open paper dismisses the keyboard. */}
               <Pressable
@@ -804,7 +819,7 @@ export default function HomeScreen() {
                 </Animated.View>
               </Pressable>
 
-              {!desktop && (questions.length > 0 || suggestionsPending) && (
+              {!desktop && shelfShown && (
                 <Animated.View style={[styles.chipsClip, chipsCollapse]}>
                   <View
                     onLayout={(e) => {
@@ -840,14 +855,7 @@ export default function HomeScreen() {
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        // The shelf pans sideways and claims nothing
-                        // else: on a phone browser a horizontal
-                        // scroller that leaves `touch-action` at its
-                        // default swallows the vertical component of
-                        // every drag that starts on it, so a thumb
-                        // dragged up the chips moves neither them nor
-                        // the page. Native ignores the style.
-                        style={largeWords || shortWindow ? PAN_BOTH : PAN_X}
+                        style={PAN_BOTH}
                         contentContainerStyle={[styles.chips, shelfPad]}
                         keyboardShouldPersistTaps="handled"
                       >
@@ -906,7 +914,7 @@ export default function HomeScreen() {
                 />
               </View>
 
-              {desktop && (questions.length > 0 || suggestionsPending) && (
+              {desktop && shelfShown && (
                 <Animated.View style={[styles.lines, linesFade]}>
                   {suggestionsPending ? (
                     <Placeholder style={styles.lines}>
@@ -1232,9 +1240,11 @@ const styles = StyleSheet.create({
   bottom: {
     gap: 12,
   },
-  // As tall as its room at least; the padding is the gap over the composer.
+  // As tall as its room at least.
   overComposer: {
     flexGrow: 1,
+  },
+  overComposerGap: {
     paddingBottom: 12,
   },
   // The composer block holds a comfortable capped width on wide
