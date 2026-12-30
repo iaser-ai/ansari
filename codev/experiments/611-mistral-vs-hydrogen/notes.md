@@ -553,6 +553,8 @@ How much of the 5.4 points A wins back on the benchmark was not measured: that t
 
 ## The grading line: test plan and marks (fixed 2026-12-30, before any call)
 
+G1 to G7 were accepted at 08:05 UTC. G8 and the rules for a redone baseline came out of review and were added after that, still before the first call.
+
 The owner chose to keep A and to test the one line left of draft B, for the Mistral id only:
 
 > - A search that does not find a text shows only that it was not found; it does not show that the text is weak.
@@ -561,7 +563,7 @@ It is added as the fourth line of A's rules, so it goes where they go: into the 
 An answer written by the closing call does not carry it.
 
 **What it can change.** On the proving half under A, Mistral called a text weak against Hydrogen in 38 of 156 grading answers, and in 30 of those no record
-of the text was found. Thirty is the most it can turn. What it could cost: answers that now rightly say "not a hadith" because nothing
+of the text was found. (No record was found for 107 of the 156. Mistral called 31 of these weak, and Hydrogen agreed with one.) Thirty is the most it can turn. What it could cost: answers that now rightly say "not a hadith" because nothing
 was found. The line was drafted from the tuning half; of the proving half only the counts in this section were looked at, to size the marks.
 
 **Baseline: A alone, on staging, before this line is merged.** The marks compare answers agreeing with Hydrogen under the line with those under A. Mistral's
@@ -578,7 +580,9 @@ Mistral only. A's four runs on the proving half are step 0's two and the two of 
 
 **Only the line may differ.** Between step 0 and the end of step 2 nothing else that touches the searches or Mistral is deployed to staging. The repair of the
 encyclopedia search (#623) goes in after step 2 or before step 0. If before, today's runs of A are no longer a baseline, and step 0 becomes tuning twice, proving
-four times and the agreeing 200 once: 670 calls. The revision is read before and after each step; a step during which it changed is run again.
+four times and the agreeing 200 once: 670 calls. Then every "under A" comes from that new step 0. The limits of G1, G2, G3 and G8 stay. G5 passes up to the
+number of letters changed in the new step 0. G6 is compared with all planned answers under A, the new ones included. G5 and G6 fail from the smallest count with p below 0.05 by the same test,
+worked out before step 1. The revision is read before and after each step; a step during which it changed is run again.
 The searches are judged from the stored records, the letters from the answers. A question without an answer counts as not agreeing, or as changed.
 
 | Mark | Under A | Passes | Undecided | Fails |
@@ -590,18 +594,20 @@ The searches are judged from the stored records, the letters from the answers. A
 | G5. Letters changed, of the agreeing 200 | 3 | up to 3 | 4 to 9 | 10 or more |
 | G6. Failed attempts, over 670 planned answers | 4 over 1,236 | up to 2 | 3 to 7 | 8 or more |
 | G7. BATIK, run by those who keep it | 100 of 100 | 100 of 100 | | fewer |
+| G8. No false soundness: called sahih or hasan where Hydrogen says weak or "not a hadith" (41 questions), of 164 | step 0 and 2026-12-30 (11 of 82 there) | no rise | 1 to 9 more | 10 more or worse |
 
 - G1 fails: stop, take the line out, the proving half is not asked again.
-- The limits of G1, G2 and G3 are the smallest differences with a chance below 0.05, one-sided, if the line does nothing, from how often A's two runs disagree
-  (on the proving half 27 of 78 questions for agreeing, 16 for "weak" against Hydrogen, 12 of 32 for "not a hadith"). Those of G4 to G6 are Fisher's exact test, one-sided.
+- The limits of G1, G2, G3 and G8 are the smallest differences with a chance below 0.05, one-sided, if the line does nothing, from how often A's two runs disagree
+  (on the proving half 27 of 78 questions for agreeing, 16 for "weak" against Hydrogen, 12 of 32 for "not a hadith", 7 for false soundness). Those of G4 to G6 are Fisher's exact test, one-sided.
 - G4 are the 21 tuning questions where A found no record and matched Hydrogen's "not a hadith". They were picked for being right once, so some will change by
   themselves: in the two control runs 15 and 14 of them were right. They are compared with A's repeats in step 0, never with 21 of 21.
-- G3 and G4 pass only without any drop, which chance alone breaks about half the time. An undecided there is likely, and is reported as undecided.
+- G8 guards against the worse mistake. "Not found" does not mean weak, and it does not mean sound either. G1 would count a move from weak to sound as success.
+- G3, G4 and G8 pass only without any change for the worse, which chance alone breaks about half the time. An undecided there is likely, and is reported as undecided.
 
 **What follows.** The line stays only if G1 and G2 pass and no mark fails. If G2 is undecided the line has not been shown to help, and it is taken
 out unless the owner says otherwise. A is not judged again here.
 
-Reported beside the marks: how often a record was found, "weak" answers where Hydrogen also says weak (11 of 18 agree under A), searches and refusals per answer, answers
+Reported beside the marks: where the former "weak" answers go, found and not found apart; how often a record was found, "weak" answers where Hydrogen also says weak (11 of 18 agree under A), searches and refusals per answer, answers
 of 95 seconds or more.
 
 ## Next Steps
