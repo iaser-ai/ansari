@@ -57,3 +57,14 @@ Next is the export of the searches. Draft B waits for it.
 One pull request: A with its tests, the leak-check gap, and the notes. Every added line and every commit
 was compared with the 7,069 paired questions in the halves (all 7,070 but one control question) for a shared run of five words. Merging deploys A to staging and
 ends the control's baseline, so it waits for the owner's word.
+
+## 2026-12-30: A tested on staging; it mostly passes and is not done
+
+Merged on the owner's word, then step 1 and step 2 ran as planned. Source questions are now always searched (84 of 84, from 30) and agree
+with Hydrogen in 67 of 84, from 42. BATIK is 100 of 100. Failed requests came out undecided. Fiqh had dropped a little, so it got a check of its own, with marks
+fixed first: also undecided, on schools' rulings. A stays on staging; production is the owner's decision. The figures are in the notes.
+
+Three things for a later reader. A check that "the new build answers" needs a question the old build never searches for:
+five calls on other questions proved nothing. An empty result with status `ok` hid a search that has found nothing
+at all (issue #623); it took reading the results, not the statuses, to see it. And a rule meant for texts also made Mistral search more on
+fiqh, which it does not name: look at what a rule does to the questions it is not about.
