@@ -601,11 +601,15 @@ The searches are judged from the stored records, the letters from the answers. A
   (on the proving half 27 of 78 questions for agreeing, 16 for "weak" against Hydrogen, 12 of 32 for "not a hadith", 7 for false soundness). Those of G4 to G6 are Fisher's exact test, one-sided.
 - G4 are the 21 tuning questions where A found no record and matched Hydrogen's "not a hadith". They were picked for being right once, so some will change by
   themselves: in the two control runs 15 and 14 of them were right. They are compared with A's repeats in step 0, never with 21 of 21.
+- Which runs G6 counts under A: only those before step 0, that is step 1 and step 2 of A and the fiqh check, 4 failures over 1,236. Step 0's one failure over 314 is
+  left out, because the mark was accepted before step 0 ran. With it the limit would be 7 and not 8, so exactly 7 failures would be reported with that remark. Only if the
+  baseline is taken again after #623 are all runs under A counted.
 - G8 guards against the worse mistake. "Not found" does not mean weak, and it does not mean sound either. G1 would count a move from weak to sound as success.
 - G3, G4 and G8 pass only without any change for the worse, which chance alone breaks about half the time. An undecided there is likely, and is reported as undecided.
 
 **What follows.** The line stays only if G1 and G2 pass and no mark fails. If G2 is undecided the line has not been shown to help, and it is taken
-out unless the owner says otherwise. A is not judged again here.
+out unless the owner says otherwise. A is not judged again here. Taking it out means the line, the header of its file, the comments in `agent.ts` and `route.ts`, and the
+statements in `arch.md` and `self-hosting.md`; these notes stay.
 
 Reported beside the marks: where the former "weak" answers go, found and not found apart; how often a record was found, "weak" answers where Hydrogen also says weak (11 of 18 agree under A), searches and refusals per answer, answers
 of 95 seconds or more.
