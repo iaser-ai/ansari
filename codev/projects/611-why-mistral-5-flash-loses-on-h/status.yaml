@@ -1,0 +1,15 @@
+id: '611'
+title: why-mistral-5-flash-loses-on-h
+protocol: experiment
+phase: hypothesis
+plan_phases: []
+current_plan_phase: null
+gates:
+  experiment-complete:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-29T15:42:52.902Z'
+updated_at: '2026-12-29T15:42:52.935Z'
+phase_since: '2026-12-29T15:42:52.935Z'

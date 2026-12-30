@@ -454,13 +454,13 @@ flags of the script and can be changed per key without a deploy. `GET` on the ro
 unauthenticated health check, which also lists the model ids.
 
 `model` in the request names the model that answers, through the same pipeline each time (system
-prompt, search tools, citations). Any other value is `400` `model_not_found`:
+prompt, search tools, citations), with one addition for Mistral. Any other value is `400` `model_not_found`:
 
 | `model` | Answered by |
 |---|---|
 | omitted, or `ansari-facilitator` | The server's primary backend (`PRIMARY_BACKEND`, Gemini by default), with its fallbacks |
 | `ansari-facilitator-inkling` | Inkling only. If it fails, the request fails |
-| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails |
+| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails. Its system prompt also says when to search (#611) |
 
 For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: `low`, `high` or
 `max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`

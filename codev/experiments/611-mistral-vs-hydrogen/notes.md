@@ -1,0 +1,403 @@
+# Experiment 611: Why Mistral 5 Flash loses to Hydrogen on hadith grading and sourcing
+
+**Status**: In Progress · **Date**: 2026-12-29
+
+Source: issue #611 and its first comment. No spec file exists for this project; the issue is the spec.
+The data is a private export. This directory holds method, counts and paraphrased examples only.
+
+## Goal
+
+On IslamicMMLU, Ansari's pipeline scored 96.65% on Gemini 4 Hydrogen and 91.23% on Mistral 5 Flash.
+Find where the two runs' answers part, why, and which of the causes a change to what the
+`ansari-facilitator-mistral` id is told could remove.
+
+There is no answer key. A question where the two models gave different letters is a *difference*,
+not a known Mistral error; by the published scores most, not all, are Mistral's.
+
+The searches are not stored for these requests. The stored fields are the question, the answer, the
+model, the token counts and the times. How much a model searched is read from its input tokens.
+
+### Hypotheses (written before the data was opened)
+
+- **H1 (where).** The differences concentrate in hadith grading, hadith sourcing and the schools'
+  rulings, in proportions close to the published losses (117, 84 and 45 of 365).
+  Falsified if these three types hold less than half of the differences.
+- **H2 (searched less).** On hadith grading and sourcing, Mistral answered without any search more
+  often on the questions that differ than on those that agree.
+  Falsified if its no-search share on the differing questions is not higher than on the agreeing
+  ones of the same type (Fisher's exact test, p < 0.01).
+- **H3 (not the search).** For the schools' rulings the differences do not follow the amount of
+  searching. Falsified by the same test at the same level.
+- **H4 (no artefact).** Neither answer-letter bias, nor time of day, nor failed or cut requests
+  explains more than a tenth of the differences.
+
+### Success criteria for the first finding
+
+1. Every differing pair has a question type, or is counted as untyped; the rule for the type is
+   checked against the labels of the recovered questions, with the disagreement count reported.
+2. The no-search floor of each model is shown from the distribution, not assumed. If no clean floor
+   exists for a model, the finding says so and no search count is claimed.
+3. Each of H1 to H4 gets a verdict with its counts, or the reason the stored fields cannot decide it.
+
+What the stored fields cannot show: what was searched for, what came back, and whether it carried
+the answer. That needs a re-run with the searches recorded, on the architect's word.
+
+## Approach
+
+**Pairing.** The two runs are joined on the exact question text. Where Mistral answered a question more
+than once (23), the last answer counts. That is a choice: the benchmark's client, read later, has no resend
+of its own at its published settings, so why they were asked again is not known.
+
+**Type.** Seven types come from fixed opening phrases (which book, which chapter, fill the blank, what
+grade, which surah, how many ayahs, and an ayah asked for by number). Everything else is fiqh. A fiqh
+question that opens by asking a named school's position is a *school ruling*; the rest are *other
+fiqh*. The benchmark's own split of those (multi-step, components, comparing schools) was not rebuilt.
+
+**Searched or not.** The stored input tokens are the sum over a request's model calls. One call with no
+search costs a base plus a slope on the question's length. The line was fitted on each model's lowest
+answers and the distance above it read for every answer.
+
+**How much.** Tokens above that floor, compared between the models on the same question; *same* means
+within a factor of 1.5. This is an amount of searching and reading, not a count of searches.
+
+## Environment & Reproduction
+
+Python 3 standard library over the private export. The scripts and the paired data stay beside the
+export, outside this repository, because they hold or print benchmark questions. No model was called.
+
+## Results: first finding (stored fields only)
+
+Both runs answered the same 7,070 questions. They differ on 607. The published score covers 6,808.
+
+**The floor is clean.** No answer of either model lies between 200 and 2,600 tokens above its floor.
+Mistral answered 76% of all questions without a search, Hydrogen 38%.
+
+| Type | Questions | Differ | Searched, H / M (%) | Differ: M did not search | Differ: M searched | Published loss |
+|---|---|---|---|---|---|---|
+| Hadith grading | 1,000 | 157 | 83 / 72 | 20 of 277 (7%) | 137 of 723 (19%) | 117 |
+| Hadith source | 1,000 | 84 | 85 / 22 | 73 of 778 (9%) | 11 of 222 (5%) | 84 |
+| School ruling | 408 | 78 | 57 / 50 | 10 of 202 (5%) | 68 of 206 (33%) | 45 |
+| Other fiqh | 648 | 173 | 42 / 52 | 29 of 313 (9%) | 144 of 335 (43%) | 12 (of 384 scored) |
+| Hadith fill the blank | 1,000 | 33 | 58 / 7 | 28 of 930 (3%) | 5 of 70 (7%) | 29 |
+| Hadith chapter | 1,000 | 22 | 47 / 15 | 18 of 854 (2%) | 4 of 146 (3%) | 22 |
+| Ayah by number | 1,066 | 33 | 68 / 1 | 32 of 1,059 (3%) | 1 of 7 | 31 |
+| Surah of an ayah | 833 | 27 | 50 / 1 | 26 of 824 (3%) | 1 of 9 | 25 |
+| Ayah count, and one control | 115 | 0 | 0 / 0 | 0 | 0 | 0 |
+
+How much Mistral searched on the differing questions, against Hydrogen on the same question:
+
+| Type | None, H did | Less | Same | More | Only M did | Neither did |
+|---|---|---|---|---|---|---|
+| Hadith grading (157) | 20 | 2 | 19 | 109 | 7 | 0 |
+| Hadith source (84) | 73 | 3 | 4 | 4 | 0 | 0 |
+| School ruling (78) | 5 | 0 | 10 | 48 | 10 | 5 |
+| Other fiqh (173) | 13 | 0 | 13 | 74 | 57 | 16 |
+| All (607) | 193 | 5 | 49 | 241 | 76 | 43 |
+
+**Two different problems.**
+
+1. *It does not search.* Hadith source, fill the blank, chapter, and the two ayah types: 177 of 199
+   differences are answers Mistral gave without a search. Most were questions Hydrogen did search for.
+2. *It searches more and still parts from Hydrogen.* Hadith grading and fiqh: 349 of 408 differences
+   came after a search, usually a longer one than Hydrogen's. In grading, the share that differ climbs
+   from 7% with no search or a short one to 40% in the answers that read most.
+   More reading marks a harder question; it is not shown to cause the difference.
+
+**Whose error.** Source and chapter differences equal the published net loss (84 and 22), so in every
+one Hydrogen was right and Mistral wrong. In grading, Mistral was right on at most 20 of the 157.
+This rests on the published counts and on the stored answers being the ones scored.
+
+**Direction, grading.** Mistral chose "weak" 170 times, Hydrogen 91. The largest moves are sound to
+weak (45) and "not a hadith" to weak (41); 58 of the 59 differences on questions Hydrogen called
+"not a hadith" came after a search.
+**Direction, source.** Mistral leans to Sahih Muslim: 41 of the 84 wrong answers.
+**Rulings.** In 67 of 78 both models chose an option about the right school, so it is the ruling that
+is read differently, not the school.
+
+**Sampling noise is large.** Mistral cannot be run at temperature 0. When the run was restarted,
+15 grading questions were answered twice: the two letters agree on 9. A small sample, but one
+Mistral answer to a grading question is not a stable measurement.
+
+**Not explanations.** Letters: among differing answers Mistral gave A 161, B 159, C 141, D 146.
+The route takes the first standalone A to D of the upper-cased text, so an English "a" written before a
+search could be read as the answer A; among answers with a search Mistral has no excess of A
+(450, Hydrogen 457). Without a search its visible answer was always the bare letter. Time of day: the
+hourly swings follow the order of question types; grading differs 15.5% before noon UTC and 17.0%
+after. Slow answers: 13 counted answers took 95 seconds or more, 7 of them differ.
+
+### Verdicts
+
+| | Verdict | Counts |
+|---|---|---|
+| H1 where | Holds, barely | 319 of 607 (53%). It missed the largest group, other fiqh (173), which costs little in the score |
+| H2 searched less | **Falsified for grading**, the other way round. **Not met for source** at the level set | Grading: no search in 13% of differing, 30% of agreeing. Source: 87% against 77%, p = 0.04 |
+| H3 rulings do not follow searching | **Falsified** | No search in 13% of differing, 58% of agreeing, p < 0.001 |
+| H4 no artefact | Holds for the three named | See above. Sampling noise was not among them, and should have been |
+
+After the fact, not registered: among source questions Hydrogen searched for, Mistral differs on 11.7%
+(73 of 624) without a search and 5.0% (11 of 221) with one, p = 0.004.
+
+### Which causes could instructions remove (provisional)
+
+- *No search on hadith source*: plausible. If searching brought the 624 down to the 5.0% seen when
+  Mistral did search, about 42 fewer would differ. An upper-end guess: Mistral chose which to search.
+- *Grading and rulings after a long search*: not decidable from the stored fields. The record may not have
+  come back, may have carried the grade and been overruled, or a failed search may have been read as
+  "weak". Only the first is out of reach of instructions.
+- *Sampling noise*: no instruction removes it.
+
+### Limits
+
+- November's rows do not name the model that answered; that all of them are Hydrogen is taken from
+  the run's label.
+- What was searched for and what came back is not stored. Cause counts by search content are not given.
+
+## Design of the re-run (fixed 2026-12-29, before any call)
+
+Recording the searches is issue #612, in its own branch. The re-run waited for it on staging and for the
+architect's word.
+
+### The control
+
+Mistral twice and Hydrogen once on the 607, and Mistral once on the first 200 of the agreeing order, with
+today's instructions: 2,021 calls. The two Mistral arms give the sampling noise, and each half's own
+baseline for the test of a change. At the times stored for the same questions it takes about 1 hour
+50 minutes at 4 at a time. It must be complete before the new instructions are deployed.
+
+The body is the one the benchmark sent: one user message, `max_tokens` 10, `temperature` 0.0 and a seed.
+None of the three changes an answer in our route, for either model. `temperature` and `seed` are checked
+for range and never read again. `max_tokens` is read in one place, to turn on the single-letter mode at
+16 or below; the form of the question turns that on by itself for all 7,070. It is never passed to a model.
+
+### The control run (2026-12-29, 16:33 to 18:45:29 UTC)
+
+- **Two revisions.** Started at 16:33 UTC on `945c0d57`. `cc49ea5b` (dependency security fixes, no change under
+  the API's own code) was merged at 17:03:25 UTC and deployed during the run.
+- **Token check.** Mistral's answers without a search cost exactly what they did on 29 December. Hydrogen's cost
+  exactly 3 tokens more than in November. The cause is not known: the prompt, tool declarations, single-letter line
+  and SDK version are unchanged in the repository since then, and November's rows name neither model nor
+  revision. So a Hydrogen letter that changed since November is not chance alone.
+- **Refusals.** The API key's limiter counts calls and starts again only after a minute with none, so a steady
+  run is refused at its 301st call and pauses for a minute. Six refusals: 16:52:31, 17:12:44, 17:32:14, 17:50:24,
+  18:09:24 and 18:27:49 UTC. A refused question reaches no model and was asked again at the end.
+- **Failures.** Two, both Mistral: HTTP 500 about 240 seconds after the start, ended 17:20:24 and 18:39:02 UTC.
+  Both answered at the second attempt. All 2,021 questions have an answer, from 2,029 attempts.
+- **Slow.** 19 of Mistral's 1,414 answers took 95 seconds or more, 9 of them 120 or more. None of Hydrogen's did.
+
+## Results: the control
+
+Instructions unchanged. "Agrees" means the same letter as Hydrogen's stored answer. On the 607 the first run
+agreed on none, by the way they were chosen.
+
+| Type | Questions | Mistral 1 agrees | Mistral 2 agrees | Neither agrees | The two Mistral runs give one letter | Hydrogen repeats its letter |
+|---|---|---|---|---|---|---|
+| Other fiqh | 173 | 49 | 48 | 103 | 101 | 131 |
+| Hadith grading | 157 | 78 | 78 | 47 | 82 | 131 |
+| Hadith source | 84 | 37 | 47 | 26 | 52 | 84 |
+| School ruling | 78 | 40 | 31 | 32 | 53 | 69 |
+| Ayah by number | 33 | 22 | 24 | 7 | 26 | 33 |
+| Hadith fill the blank | 33 | 15 | 17 | 13 | 25 | 32 |
+| Surah of an ayah | 27 | 18 | 14 | 6 | 17 | 27 |
+| Hadith chapter | 22 | 10 | 10 | 9 | 16 | 22 |
+| All | 607 | 269 | 269 | 243 | 372 | 529 |
+
+**Asking again, with nothing changed, removes 44% of the differences.** This is not an improvement: the
+questions were chosen because one run differed, and others go the other way. In the agreeing sample 6 of 200
+letters changed (3%), which over the 6,462 agreeing questions would be about 190, with a wide margin. Without
+this control a change that did nothing would have looked like a large gain.
+
+**What is left to explain is 243 questions**, where Mistral missed Hydrogen's letter three times of three.
+
+**Hadith source: searching is what decides it.** Mistral answered the 84 questions twice more:
+
+| | Answers | Agrees with Hydrogen |
+|---|---|---|
+| Searched | 56 | 53 (95%) |
+| Did not search | 112 | 31 (28%) |
+
+On 30 of the questions it searched in one run and not in the other, which holds the question constant. In 18 of
+those the two runs differ in agreeing, and in all 18 it is the run that searched that agrees (sign test,
+p < 0.0001). 81 of the 84 answers that disagree were given without a search. This was looked at after the control,
+over both halves, and was not registered. It is not a test of the instructions: Mistral chose when to search.
+
+**Where searching does not decide it.** Grading leans the same way (148 of 284 against 8 of 30; one run only:
+10 to 3), but nearly all of its misses come after a search. School rulings lean the other way (54 of 130
+against 17 of 26). Neither is an argument for more searching there.
+
+**Baselines for the pass marks.** Source questions of the proving half: 18 and 24 of 42 agree, average 21.0, so
+mark 2 needs at least 31. Mistral searched on 11 and 19 of them. Agreeing sample: 6 of 200 changed.
+
+### Requests to Mistral behind one answer
+
+From the code: one with no search, and one more for each search round, whatever the number of searches in
+it. The closing call takes the place of the next one; it is an extra one only when the time ran out during a
+call. An empty answer is asked for once more. At most 11.
+
+Rounds are not stored. Estimated from the input tokens (each request repeats the prompt and what came
+before), and checked by the tokens written for search calls, the 7,095 Mistral answers took about 10,800 requests,
+1.5 an answer, and the control's 1,414 would take about 3,800, 2.7 an answer.
+
+### The two halves
+
+Seed 611. Strata are question type by whether Mistral searched on 29 December. In each stratum the ids
+(a hash of the question text) are sorted, shuffled with the seed and dealt out alternately.
+
+| Type | Tune | Prove |
+|---|---|---|
+| Hadith grading | 79 | 78 |
+| Hadith source | 42 | 42 |
+| School ruling | 39 | 39 |
+| Other fiqh | 87 | 86 |
+| Hadith fill the blank | 16 | 17 |
+| Hadith chapter | 11 | 11 |
+| Ayah by number | 17 | 16 |
+| Surah of an ayah | 13 | 14 |
+| All | 304 | 303 |
+
+SHA-256 of the sorted "id half" lines: `73c4aeab2590687c0aeb20845b9aba29cb378892af343e493d7c2608cfa879ec`.
+The 6,462 agreeing questions have a seeded order too, so a sample of any size is already fixed
+(`3fd59da2c64dcc7667549c3a1ae52d043db4f539db90e27a5bf132eeae05b37f`). The files stay outside the repository.
+
+The first finding used aggregates over all 607, both halves included. From here on, searches and single
+questions are read from the tuning half only.
+
+### The runner
+
+A script beside the export: 4 requests at a time, resumable, no call without two explicit flags. It
+starts at most 50 a minute and was tested against a local stand-in only (34 checks; the key is searched for in every output). It asks the
+arms in one mixed order, so an hour's load falls on all alike. It stops by itself when answers given without
+a search do not cost exactly the input tokens stored for the same question: then the endpoint is not being
+asked what it was asked before. In the export, both questions Mistral answered twice without a search
+cost the same both times.
+
+### Temperature
+
+It cannot be lowered. Mistral 5 Flash refuses any `temperature` or `top_p` but 1.0 with HTTP 400, code 3051.
+Sources: a live probe at 0 (`codev/reviews/605-*.md`, line 17), and Mistral's own client, whose contract
+test says it for this model at any value (`mistralai/mistral-vibe` at `41cad90`,
+`tests/app_server/backend_contract/test_smart_approve.py`, lines 506 to 508 and 557 to 563). Our client sends
+neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
+
+### Instructions for the Mistral id
+
+**A. Search first.** Rests on the first finding. Built in this branch, not deployed. To be tested first, alone.
+
+> SEARCH BEFORE YOU ANSWER:
+> - When the question gives you a Quran verse, a hadith or another Islamic text, or part of one, and asks you to
+>   identify it, say where it comes from, place it in a book or chapter, complete it or grade it, search for that text before you answer,
+>   even when you are sure you know it.
+> - Search with the words of the text itself, in the language it is given in.
+> - An instruction about the form or length of the answer changes what you write, not whether you search.
+
+The first line said only "a text" until review: any pasted text would have been searched for in its own words. All
+5,899 text questions name the kind of text they give, so the narrower line should reach them all.
+
+The last line is there because these questions end by asking for a single letter and no explanation.
+
+**B. Read what came back.** A guess until the searches can be read. Not to be tested before that.
+
+> - When a returned record is the text you were asked about, take its collection and its grade from the
+>   record, not from memory.
+> - Several records can carry one saying. Use the one whose wording matches and, if the question names a
+>   collection, the one from that collection.
+> - A search that does not find a text shows only that it was not found. It does not show that the
+>   text is weak.
+> - Once a record matches, stop searching.
+
+**Where.** A constant in a new file, `apps/api/lib/ai/prompts/facilitator-mistral.ts`. In
+`apps/api/lib/facilitator/agent.ts` it is added to the system prompt of the calls that offer tools
+(`gatheringPrompt`), only when the request started on Mistral and brought no prompt of its own.
+
+**Not in the closing call**, which offers no tools and forbids them. Mistral called tools there
+even so, 4 of 4, until the instruction was repeated, and such a call fails the request. "Search before you
+answer" must not reach it.
+
+**Untouched.** The shared prompt, the four tool descriptions, the continuation line, the limits and the
+route. Gemini and Inkling requests stay byte for byte what they are; the app, WhatsApp and MCP never
+start on Mistral. The tests compare the whole system prompt each provider is sent, in the calls with tools and
+in the closing call, with the shared prompt. Five deliberate mistakes (rules in the closing call, for
+every provider, for Inkling, over a route's own prompt, and missing) each fail at least one test.
+
+### Pass marks for A (accepted 2026-12-29, before any run)
+
+Read from step 2, the proof: the proving half asked twice, the agreeing sample once. The first two are read
+over both runs of the proving half together, not in each run. Its 42 source questions give 84 answers, and 84 stays
+the denominator: a question that got no answer, or whose record is missing, counts as not searched and as not
+agreeing, and is reported. (How the runs combine and how gaps count was spelled out in review, also before any run.)
+
+1. **Followed.** Mistral searches in at least 80% of the 84 source answers, so in 68 or more (22% of source questions
+   on 29 December). If not, A was not followed and nothing else about it can be read.
+2. **Better.** On source questions at least 62 of the 84 answers agree with Hydrogen, an average of 31 of 42 a run. That
+   is 10 more than the control's average of 21.0 (18 and 24). Agreement is a fair measure here because, by the
+   published scores, Hydrogen was right on all 84 source questions that differ.
+3. **No harm to what was right.** Letters changed in the agreeing sample, against 29 December. A question without an answer
+   counts as changed.
+4. **No worse to use.** BATIK 100 of 100; answers of 95 seconds or more; failed requests.
+
+Marks 3 and 4 have three zones (accepted 18:55 UTC). As first written, "no more than in the control", they were too tight:
+a change that does nothing would exceed the control's count about half the time. A count above the pass that
+chance explains is undecided. Undecided is reported as undecided, never as a pass.
+
+| | Baseline | Passes | Undecided | Fails |
+|---|---|---|---|---|
+| Letters changed, of 200 | 6 of the same 200 | up to 6 | 7 to 14 | 15 or more |
+| 95 seconds or more, of 806 | 11 of the same 806 | up to 11 | 12 to 21 | 22 or more |
+| Failed, of 806 | 2 of all 1,414 | up to 1 | 2 to 5 | 6 or more |
+
+The failing count is the first with p below 0.05 in a one-sided Fisher's exact test against the baseline beside it. For
+failures that is the whole control on purpose, not the matched 806. They are rare and had no failure among
+them, though at the control's rate at least one is expected two times in three; zero would be luck, not a baseline.
+
+The price: a true rise from 3% to 6% of changed letters would mostly end as undecided.
+
+If A misses its marks, its rules are taken out or reworded. They do not stay in the code unproven,
+and until A has passed they go to production only on the owner's word.
+
+### Test plan for A (accepted 2026-12-29, before any run)
+
+Mistral only: Hydrogen's path does not change and its letters are stored. Nothing runs before A is on staging.
+
+1. *Is A followed?* The 178 questions of the tuning half that give a text or an ayah, once. If Mistral searches on
+   fewer than 34 of the 42 source questions, stop and reword A; the proving half stays unused.
+2. *The proof.* The proving half twice (606) and the agreeing sample once (200).
+3. BATIK, run with its own harness by those who keep it.
+
+**Is A what answers?** The deployed revision decides. The architect reads it from the host before each step and again
+after it; a step during which it changed is run again. The rules also lengthen the prompt by a fixed number
+of tokens, so most answers without a search will cost that much more than on 29 December. That is a
+diagnostic and stops nothing: a valid answer costs something else when an empty one was asked for again, or when
+the closing call wrote it. So for A the runner is started with `--allow-token-change` for every arm. It then keeps
+every answer, counts the differences and goes on, which two of its checks show for exactly these two cases.
+The strict check stays for runs with today's instructions.
+
+**Slow and failed.** Counted as in the control. Failed: every attempt that ended in a 5xx, was cut or passed the
+runner's 300 seconds, also when a second attempt answered. A refusal by the key's limiter (429) reaches no model and is
+not a failure. Slow: an answer that took 95 seconds or more.
+
+**Did it search?** The stored records (#612) decide.
+
+- *Searched*: the answer's row holds at least one result of a search that ran: status `ok` (nothing found included)
+  or `degraded`. `budget_skipped`, `limit_refused` and `unknown_tool` never ran.
+- *Did not search*: the row is there and holds no such result.
+- *Unknown*: no row is found for the answer. It is reported as missing, and never counted as searched.
+
+Input tokens are only a quick count: an empty answer is asked for once more, and then the whole prompt
+is paid for twice without a search. That costs an exact multiple of the price of one call without a search, and
+such an answer counts as not searched. That price is known for all 42 source questions of step 1. The control
+holds no such case: of its and December's searched Mistral answers, 316 have a known price, none costs a multiple of
+it, and the nearest is 215 tokens above twice the price.
+
+**The gate between steps 1 and 2.** Step 2 waits for the export of step 1's records; the token count never opens it.
+Every attempt of step 1 is matched to its stored turn by question and time. At least 34 of the 42 source questions
+must have a recorded search that ran. The 42 stays the denominator: a question whose record is missing does
+not count as searched, and is reported on its own line. The token count is a diagnostic beside this. The control
+cannot vouch for it under the new rules, which may change how often a call is retried or cut: an answer written
+by the closing call after a cut one does not carry the rules, and shows no shift.
+
+Also read from the records: the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
+after a search, and "search for that text" might make it search again for a text it did not find.
+
+## Next Steps
+
+1. The export of the control's searches, on the owner's sign-in.
+2. Read the tuning half's searches, sort the differences into causes, and settle or drop B.
