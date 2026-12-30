@@ -41,11 +41,16 @@ answers cite, which is the owner's choice, and the Mawsuah itself is still reach
   longer fail silently as the Mawsuah did. Checked first: two indexed books answered 50 to all 40
   semantic calls, English, Spanish, `?` and `zzzz qqqq` included.
 - **Second fault found:** Tafsir searches had been coming back empty too, a good part of them, and
-  were stored as normal answers. By the rule above those were failures at Usul. When, and whether a
-  retry would help, is being looked at.
+  were stored as normal answers. By the rule above those were failures at Usul. By day: every
+  one came back empty until early October 2026, every one since has had results, and no day has
+  both. So Usul's semantic index lacked the Tafsir and then got it back. A retry would have
+  recovered nothing, so none is added.
 - An Arabic query that finds nothing in the keyword index is reported as a warning and stays a
   normal "no results" answer: one rare word can truly be absent, so failing the source would be
   wrong. A query in another script is not reported.
 - `scripts/check-search-tools.ts` asks each tool, live, one query that must have results, and says
   whether the semantic index has the Mawsuah again.
 - The old code fails 9 of the tests; the new code passes them.
+- **Live check:** run by the architect with staging's keys on the fix: 4 of 4 tools passed with 5
+  citable results each; the semantic index still lacks the Mawsuah. Not yet seen on staging itself:
+  the architect checks that after the merge.
