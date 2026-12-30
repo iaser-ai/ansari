@@ -280,7 +280,7 @@ neither field (`apps/api/lib/ai/mistral-client.ts`, lines 360 to 368).
 
 ### Instructions for the Mistral id
 
-**A. Search first.** Rests on the first finding. Built in this branch, not deployed. To be tested first, alone.
+**A. Search first.** Rests on the first finding. Written before the test; on staging since 2026-12-30, results below.
 
 > SEARCH BEFORE YOU ANSWER:
 > - When the question gives you a Quran verse, a hadith or another Islamic text, or part of one, and asks you to
@@ -295,7 +295,7 @@ give no text, only a reference. Neither wording clearly covers those, and A may 
 
 The last line is there because these questions end by asking for a single letter and no explanation.
 
-**B. Read what came back.** A guess until the searches can be read. Not to be tested before that.
+**B. Read what came back.** Written as a guess before the searches could be read. Settled since: see "Draft B, settled".
 
 > - When a returned record is the text you were asked about, take its collection and its grade from the
 >   record, not from memory.
@@ -401,6 +401,21 @@ by the closing call after a cut one does not carry the rules, and shows no shift
 Also read from the records: how often each question type was searched, the language of the queries, the searches per answer and the refusals at the limit (rounds are not stored). The rules stay in the prompt
 after a search, and "search for that text" might make it search again for a text it did not find.
 
+## The revision tested (2026-12-30)
+
+Every run below was answered by revision `817f74a4`, the merge of A. The architect read it from the host around each run and it never changed.
+
+| Run | UTC | Read before | Read after |
+|---|---|---|---|
+| Step 1 | 03:00 to 03:11 | 02:57 | 05:56 |
+| Step 2 | 05:57 to 06:58 | 05:56 | 06:59 |
+| BATIK | 07:00 to 07:11 | 06:59 | 07:12 |
+| Fiqh check | 07:13 to 07:41 | 07:12 | 07:41 |
+
+The host reports the revision of the deployment, not of the answering process. Two more signs say it was the same throughout: the API's not-found page
+carried the same build mark at every reading in steps 1 and 2 and the fiqh check, and answers without a search whose old price is known
+cost exactly 113 tokens more (10 of 10 in step 2, 4 of 4 in the fiqh check; step 1 had none, so its sign is the check call just before it).
+
 ## Results: step 1, is A followed? (2026-12-30, 03:00 to 03:11 UTC)
 
 A was on staging. That it was the build answering was shown by a call: a question about the number of verses, a kind the old
@@ -451,6 +466,17 @@ Answers agreeing with Hydrogen on the proving half, both runs together:
 p: two-sided permutation test over questions, not corrected for the eight types. Agreement is not correctness: there is no answer key.
 
 Price: median input tokens 7,321 to 9,648, median time 7.3 to 8.4 seconds.
+
+What the records say about the searches, control to A:
+
+| | Step 1's 178 questions | Proving half | Agreeing 200 |
+|---|---|---|---|
+| Searches that ran, per answer | 1.28 to 1.90 | 1.85 to 2.48 | 0.54 to 1.23 |
+| Answers with a search refused at the limit | 92 of 356 to 37 of 178 | 126 to 141 of 606 | 8 to 8 of 200 |
+| Searches with no Arabic in them | 30 of 455 to 9 of 338 | 28 of 1,119 to 26 of 1,501 | 4 of 108 to 2 of 245 |
+| Degraded searches | 0 to 0 | 7 to 1 | 0 to 0 |
+
+Every aimed search counted on source questions had status `ok`, none only `degraded`. A searches more, mostly in Arabic as before, and is not refused at the limit much more often.
 
 ### Against A: fiqh
 
@@ -515,15 +541,19 @@ Matches were counted by shared word pairs (70% or more), so these counts are clo
 
 ## Conclusion
 
-A does what it was written for. Mistral now searches for every text it is asked to source, grade, complete or place, and agrees with Hydrogen much more often
-on the proving half (337 of 606 answers, from 280). The gain is on hadith and Quran questions. Two things are undecided: failed requests (4 of 806)
-and schools' rulings, which fell on both halves by amounts chance could explain.
+A does what it was written for. On questions that give a text or an ayah, a search ran for 706 of 707 answers: 178 of 178 in step 1, 356 of 356 on
+the proving half and 172 of 173 in the agreeing sample. That the search was for the text given was checked on source questions only: 42 of 42 and 84 of 84.
+On the proving half 337 of 606 answers agree with Hydrogen, from 280, and the gain is on hadith and Quran questions.
+
+Two things are undecided. Failed requests: 4 of 806. Schools' rulings: they agree less on both halves, 36 to 26 of 78 on the proving half and 35 to 31 of 78 on
+the tuning half. The first drop has about 2 chances in 100, one-sided, if A does nothing, before allowing for the eight types looked at. A real loss there is not ruled out.
 
 How much of the 5.4 points A wins back on the benchmark was not measured: that takes the answer key or a full run.
 
 ## Next Steps
 
-1. A stays on staging. Production is the owner's decision.
+1. A stays on staging. Production is the owner's decision. A is on `develop` with no switch, so any release of `develop` takes it to production,
+   the repair of the encyclopedia search included. That decision has to come before the next release.
 2. Repair the encyclopedia search (issue #623), then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
    It needs a new baseline without A.
 3. Perhaps the one line kept from draft B, tested by itself.
