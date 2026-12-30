@@ -1,7 +1,7 @@
 id: bugfix-623
 title: the-fiqh-encyclopedia-search-s
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-30T07:55:56.093Z'
-updated_at: '2026-12-30T08:00:31.938Z'
-phase_since: '2026-12-30T08:00:31.938Z'
+updated_at: '2026-12-30T08:19:53.959Z'
+phase_since: '2026-12-30T08:19:53.959Z'
