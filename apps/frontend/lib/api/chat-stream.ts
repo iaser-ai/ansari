@@ -10,7 +10,20 @@ import { SSEParser } from '@/lib/api/sse';
 export type ChatStreamEvent =
   | { type: 'text'; content: string }
   | { type: 'tool_call'; name?: string }
-  | { type: 'tool_result'; tool?: string; query?: string; resultCount?: number }
+  | {
+      type: 'tool_result';
+      tool?: string;
+      query?: string;
+      /** How many citable results the call returned. */
+      resultCount?: number;
+      /**
+       * How the call went: `ok`, `degraded`, `budget_skipped`, `limit_refused`
+       * or `unknown_tool` (apps/api's `TOOL_RESULT_STATUSES`). A plain string,
+       * because a newer server may send one this app does not know; absent from
+       * a server older than #109.
+       */
+      status?: string;
+    }
   | { type: 'error'; message: string }
   | { type: 'done' };
 

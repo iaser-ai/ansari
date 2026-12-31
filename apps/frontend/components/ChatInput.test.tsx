@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+
+const phone = vi.hoisted(() => ({ fontScale: 1 }));
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 375, height: 667, scale: 2, fontScale: phone.fontScale }),
+}));
 
 vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native');
@@ -23,7 +29,11 @@ vi.mock('@/components/BrassSendButton', () => ({ BrassSendButton: () => null }))
 
 import { ChatInput } from './ChatInput';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  phone.fontScale = 1;
+});
 
 /** A browser's box: never reports less than its own height. */
 function browserHeights() {
@@ -53,4 +63,33 @@ it('fits its text on the web when a question is put back, and again when it goes
   // No taller than the bar's cap.
   rerender(field('1\n2\n3\n4\n5\n6\n7', false));
   expect(height()).toBe('110px');
+});
+
+/** The height of a line of Inter, as a share of its size: its own ascent and descent. */
+const INTER_LINE = 1.21;
+
+/** How many lines of its own text the field can grow to, at this text scale. */
+function linesThatFit(fontScale: number): number {
+  const style = getComputedStyle(screen.getByTestId('chat-input'));
+  const room = parseFloat(style.maxHeight) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  return room / (parseFloat(style.fontSize) * INTER_LINE * fontScale);
+}
+
+it.each([0.82, 1, 1.353, 1.786, 2, 3.571])(
+  'has room for two lines of its text at a scale of %s, and for three while it is empty',
+  (fontScale) => {
+    phone.fontScale = fontScale;
+    const field = (restored: { question: string; sent: boolean } | null) => (
+      <ChatInput onSend={() => 'keep'} sending={false} restored={restored} />
+    );
+    const { rerender } = render(field(null));
+    expect(linesThatFit(fontScale)).toBeGreaterThanOrEqual(3);
+    rerender(field({ question: 'one', sent: false }));
+    expect(linesThatFit(fontScale)).toBeGreaterThanOrEqual(2);
+  },
+);
+
+it('grows no taller than it did at the normal text size', () => {
+  render(<ChatInput onSend={() => 'keep'} sending={false} />);
+  expect(getComputedStyle(screen.getByTestId('chat-input')).maxHeight).toBe('110px');
 });

@@ -115,7 +115,7 @@ const INLINE_GRADE_NUMBER = /(?:^|\s)\d{1,2}[:.)][ \t]*/;
 /**
  * A hadith's `grade` as its separate verdicts (issue #194).
  *
- * Kalimat's `grade_en` is one string; for a hadith with several graders it
+ * Kalimat's `gradeEn` is one string; for a hadith with several graders it
  * holds one numbered entry per grader — `1: Sahih\n2:\n3: Sahih Mauquf` —
  * including empty ones for a grader who gave no verdict. Entries are split
  * on newlines, or on their numbers when they arrive on a single line that

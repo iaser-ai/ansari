@@ -17,12 +17,12 @@ import * as schema from '../../src/schema';
 import { DRIZZLE_DIR, drizzleFor, journal, migrate, setAuthEnv } from '../helpers/auth-db';
 
 // Last auth-journal migration applied to the production auth database. Owner:
-// the main architect. Set on 2026-11-21: the owner applied the whole journal
-// (0000_auth_schema, 0001_api_key) to the empty production auth database ahead
-// of the cutover window, recorded in docs/cutover/release-record.md. This is
+// the main architect. Set on 2026-12-31: the owner applied 0002_account_metadata
+// (#637) to the production auth database; 0000 and 0001 were applied on
+// 2026-11-21. Both are recorded in docs/cutover/release-record.md. This is
 // still a DECLARATION that the migration is applied in production; it is not
 // evidence that anyone applied it (nothing here reads the production database).
-const AUTH_DEPLOYED_THROUGH: string | null = '0001_api_key';
+const AUTH_DEPLOYED_THROUGH: string | null = '0002_account_metadata';
 
 // The cutover's record of the apply. Once a release note in RELEASE.md or a
 // docs/ page carries this line, a `null` AUTH_DEPLOYED_THROUGH fails.
@@ -90,10 +90,11 @@ describe('auth migration files', () => {
     expect(files).toEqual(journal.map((e) => e.tag).sort());
   });
 
-  it('the journal is the fresh 0000 (the #59 scaffold 0000 is gone), then 0001 (spec 329)', () => {
-    expect(journal.map((e) => e.idx)).toEqual([0, 1]);
+  it('the journal is the fresh 0000 (the #59 scaffold 0000 is gone), then 0001 (spec 329) and 0002 (#637)', () => {
+    expect(journal.map((e) => e.idx)).toEqual([0, 1, 2]);
     expect(journal[0].tag).not.toBe('0000_better_auth_init');
     expect(journal[1].tag).toBe('0001_api_key');
+    expect(journal[2].tag).toBe('0002_account_metadata');
   });
 });
 

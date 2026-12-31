@@ -24,3 +24,6 @@ Gemini, Codex and Claude all approve, no blocking points. Taken from them: the s
 
 ## After the architect's review
 Two literal cursors, one dated and one without `updated_at`, now pin the format: changing encoder and decoder together fails them (tried). The paging advice for clients is in `apps/api/README.md` and `arch.md`, not only in the PR.
+
+## Merge of develop after PR #631
+Conflicts only in `apps/api/README.md` and `arch.md`, on neighbouring lines; both sides kept. `shares.ts` merged by itself: #631's `findShareMessage` and this branch's comment are both there.

@@ -12,7 +12,8 @@ const result = (
   tool?: string,
   query?: string,
   resultCount?: number,
-): ChatStreamEvent => ({ type: 'tool_result', tool, query, resultCount });
+  status?: string,
+): ChatStreamEvent => ({ type: 'tool_result', tool, query, resultCount, status });
 
 const reduce = (events: ChatStreamEvent[]): TraceEntry[] =>
   events.reduce(traceReducer, [] as TraceEntry[]);
@@ -131,13 +132,13 @@ describe('sourceProgress — per-call entries → the fixed source row', () => {
     });
   });
 
-  it('marks a source done once its call resolves — including a search that found nothing', () => {
+  it('marks a source done once its call resolves', () => {
     expect(
       states([
         call('search_quran'),
         result('search_quran', 'mercy', 4),
         call('search_mawsuah'),
-        result('search_mawsuah', 'riba', 0),
+        result('search_mawsuah', 'riba', 2, 'ok'),
       ]),
     ).toMatchObject({ "Qur'an": 'done', Fiqh: 'done', Hadith: 'idle' });
   });
@@ -146,6 +147,54 @@ describe('sourceProgress — per-call entries → the fixed source row', () => {
     const open = [call('search_quran'), call('search_quran'), result('search_quran', 'a', 2)];
     expect(states(open)["Qur'an"]).toBe('searching');
     expect(states([...open, result('search_quran', 'b', 3)])["Qur'an"]).toBe('done');
+  });
+
+  // Issue #585: a count of 0 is a finding only from a search that ran.
+  it.each(['degraded', 'budget_skipped', 'limit_refused', 'unknown_tool'])(
+    'tells a search that could not be made (%s) from one that found nothing',
+    (status) => {
+      const after = (s: string) =>
+        states([call('search_hadith'), result('search_hadith', 'q', 0, s)]).Hadith;
+      expect(after('ok')).toBe('empty');
+      expect(after(status)).toBe('unavailable');
+    },
+  );
+
+  it('takes a status it does not know as ok', () => {
+    const after = (count: number) =>
+      states([call('search_hadith'), result('search_hadith', 'q', count, 'from_a_newer_server')])
+        .Hadith;
+    expect(after(0)).toBe('empty');
+    expect(after(3)).toBe('done');
+  });
+
+  it('claims nothing about a count of 0 from a server that sends no status', () => {
+    expect(states([call('search_hadith'), result('search_hadith', 'q', 0)]).Hadith).toBe('done');
+  });
+
+  it('reads a source by its searches that ran, whatever order they came in', () => {
+    const after = (...results: [number, string][]) =>
+      states(
+        results.flatMap(([count, status]) => [
+          call('search_hadith'),
+          result('search_hadith', 'q', count, status),
+        ]),
+      ).Hadith;
+    expect(after([3, 'ok'], [0, 'limit_refused'])).toBe('done');
+    expect(after([0, 'degraded'], [3, 'ok'])).toBe('done');
+    expect(after([0, 'ok'], [3, 'ok'])).toBe('done');
+    expect(after([0, 'ok'], [0, 'limit_refused'])).toBe('empty');
+    expect(after([0, 'degraded'], [0, 'budget_skipped'])).toBe('unavailable');
+  });
+
+  it('returns a source that could not be searched to searching when it is tried again', () => {
+    expect(
+      states([
+        call('search_hadith'),
+        result('search_hadith', 'q', 0, 'degraded'),
+        call('search_hadith'),
+      ]).Hadith,
+    ).toBe('searching');
   });
 
   it('returns a finished source to searching when a later round searches it again', () => {

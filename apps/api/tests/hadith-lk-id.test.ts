@@ -25,15 +25,15 @@ function okJson(body: unknown) {
 
 const HADITH_RESULT = {
   id: '2_38_5_5524',
-  source_book: 'Sahih Bukhari',
-  chapter_number: 2,
-  chapter_english: 'Belief',
-  section_number: 1,
-  section_english: 'Faith',
-  hadith_number: 8,
-  en_text: 'Islam is based on five...',
+  sourceBook: 'Sahih Bukhari',
+  chapterNumber: 2,
+  chapterEnglish: 'Belief',
+  sectionNumber: 1,
+  sectionEnglish: 'Faith',
+  hadithNumber: 8,
+  translatedText: 'Islam is based on five...',
   text: 'بُنِيَ الإسلام',
-  grade_en: 'Sahih',
+  gradeEn: 'Sahih',
 };
 
 describe('SearchHadith LK id (issue #84)', () => {
@@ -51,7 +51,7 @@ describe('SearchHadith LK id (issue #84)', () => {
   it('includes the LK id token in the document title', async () => {
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue(okJson([HADITH_RESULT])) as unknown as typeof fetch;
+      .mockResolvedValue(okJson({ data: { results: [HADITH_RESULT] } })) as unknown as typeof fetch;
 
     const result = await new SearchHadith().run('faith');
 
@@ -62,7 +62,7 @@ describe('SearchHadith LK id (issue #84)', () => {
   it('includes lk_id in the document content JSON', async () => {
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue(okJson([HADITH_RESULT])) as unknown as typeof fetch;
+      .mockResolvedValue(okJson({ data: { results: [HADITH_RESULT] } })) as unknown as typeof fetch;
 
     const result = await new SearchHadith().run('faith');
 
@@ -73,12 +73,12 @@ describe('SearchHadith LK id (issue #84)', () => {
   it('keeps the LK id intact even when the title exceeds the trim limit', async () => {
     const longResult = {
       ...HADITH_RESULT,
-      chapter_english:
+      chapterEnglish:
         'A very long chapter name that pushes the citation title well past the one hundred character truncation threshold',
     };
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue(okJson([longResult])) as unknown as typeof fetch;
+      .mockResolvedValue(okJson({ data: { results: [longResult] } })) as unknown as typeof fetch;
 
     const result = await new SearchHadith().run('faith');
 

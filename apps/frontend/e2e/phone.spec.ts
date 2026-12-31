@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { ask } from './flows/ask';
-import { ONE_FORM, readDisclaimers, readFooters, WHOLE } from './flows/languages';
+import { ONE_FORM, REACHED, reachTheHomeScreen, readDisclaimers, readFooters, WHOLE } from './flows/languages';
 import { AT_ONCE, FOOT, HELD, INSIDE, makeRoom, openFromDrawer, signInAboveKeyboard, tapUnderAnswer } from './flows/phone';
 import { fakeKeyboard, withMouse, withoutShellFrame } from './keyboard';
 import { test } from './test';
@@ -31,6 +31,8 @@ test('the sign-in sheet stands above the keyboard', async ({ app }) => {
 });
 
 test('the home disclaimer is whole in every language', ({ app }) => readDisclaimers(app));
+
+test('the greeting, suggestions and disclaimer can be read on a zoomed phone in every language', ({ app }) => reachTheHomeScreen(app));
 
 test('the footer links are one line or one per line in every language', ({ app }) => readFooters(app));
 
@@ -92,6 +94,16 @@ test('fault: a disclaimer cut to the height of one line is seen', async ({ app }
     'div:has(> div > [data-testid="home-disclaimer"]) { height: 15px !important; overflow: hidden !important; }',
   );
   await app.stopsAt(WHOLE, readDisclaimers);
+});
+
+test('fault: a home screen that cannot scroll is seen', async ({ app }) => {
+  await styled(app.page, '[data-testid="home-scroll"] { overflow: hidden !important; }');
+  await app.stopsAt(REACHED, reachTheHomeScreen);
+});
+
+test('fault: a suggestion cut to two lines is seen', async ({ app }) => {
+  await styled(app.page, '[data-testid="home-scroll"] [role="button"] div[dir] { max-height: 40px; overflow: hidden; }');
+  await app.stopsAt(REACHED, reachTheHomeScreen);
 });
 
 test('fault: footer links left to wrap are seen', async ({ app }) => {

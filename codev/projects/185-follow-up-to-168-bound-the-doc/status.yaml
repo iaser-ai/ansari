@@ -1,0 +1,25 @@
+id: '185'
+title: follow-up-to-168-bound-the-doc
+protocol: air
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-31T06:07:01.479Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 631
+    approved_at: '2026-12-31T23:28:29.948Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-31T05:57:07.786Z'
+updated_at: '2026-12-31T23:28:30.921Z'
+phase_since: '2026-12-31T23:28:30.921Z'
+pr_history:
+  - phase: pr
+    pr_number: 631
+    branch: builder/air-185
+    created_at: '2026-12-31T06:02:29.581Z'
+pr_ready_for_human: false
