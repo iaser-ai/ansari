@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 const INKLING_URL = 'https://inkling.example/v1/chat/completions';
-const SEARCH_URL = 'https://api.kalimat.dev/search';
+const SEARCH_URL = 'https://api.kalimat.dev/api/v2/search';
 
 const h = vi.hoisted(() => ({
   primaryBackend: 'gemini' as string,
@@ -168,7 +168,7 @@ beforeEach(() => {
     if (url.startsWith(SEARCH_URL)) {
       onSearch();
       const query = new URL(url).searchParams.get('query');
-      return Response.json([{ id: '2:153', text: 'آية الصبر', en_text: `A verse found for ${query}` }]);
+      return Response.json({ data: { results: [{ id: '2:153', text: 'آية الصبر', translatedText: `A verse found for ${query}` }] } });
     }
     otherCalls.push(url);
     throw new Error(`unexpected fetch to ${url}`);

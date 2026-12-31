@@ -75,7 +75,7 @@ const MISTRAL_ID = 'ansari-facilitator-mistral';
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 const MISTRAL_KEY = 'test-mistral-key';
 const INKLING_URL = 'https://inkling.example/v1/chat/completions';
-const SEARCH_URL = 'https://api.kalimat.dev/search';
+const SEARCH_URL = 'https://api.kalimat.dev/api/v2/search';
 /** Planted in Mistral's reasoning. It may go back to Mistral and nowhere else. */
 const REASONING = 'reasoning-9c1d-of-the-model';
 
@@ -184,7 +184,7 @@ beforeEach(async () => {
     }
     if (input.startsWith(SEARCH_URL)) {
       const query = new URL(input).searchParams.get('query');
-      return Response.json([{ id: '2:153', text: 'آية الصبر', en_text: `A verse found for ${query}` }]);
+      return Response.json({ data: { results: [{ id: '2:153', text: 'آية الصبر', translatedText: `A verse found for ${query}` }] } });
     }
     if (input.startsWith('http://127.0.0.1:')) return realFetch(input, init);
     otherCalls.push(input);
