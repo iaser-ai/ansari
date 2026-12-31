@@ -1,4 +1,4 @@
-# Service keys runbook (specs 329, 314, 441)
+# Service keys runbook (specs 329, 314, 441, 359)
 
 How the operator issues, hands off, rotates, changes and revokes a service's API key, applies
 the migration they depend on, and answers the alerts the key routes raise. The
@@ -744,3 +744,51 @@ it back after the revoke.
 The shared [key log](#key-log), with `api` in the Service column. Record there each
 client's key id and client id at issuance if the script's Sentry record could not be sent (the
 `!!` banner), and every scheduled rotation. Never the key.
+
+## The BSUID remap: rotating the WhatsApp key for `remap` (spec 359)
+
+`apps/auth` has a second WhatsApp-service route, `POST /api/whatsapp/remap`, which moves a
+person's account to a new BSUID when Meta says theirs changed. It requires the action
+`whatsapp: remap`, so the `whatsapp` service's permission set is now `['mint', 'remap']`.
+
+**A key's permissions are fixed when its row is created** (`SERVICES` in
+`packages/auth/src/service-users.ts` is read by `service-keys.ts` and written into
+`auth.apikey.permissions` at that moment; a route reads the stored list, never the code). Every
+WhatsApp key issued before spec 359 holds only `['mint']`, so it is refused at the remap route
+with the same 401 as any other key refusal. The exchange (`mint`) is unaffected: it names
+`['mint']` literally and a mint-only key still works there.
+
+**The release step, after `apps/auth` deploys:**
+
+1. `rotate whatsapp` with the current key's limit flags (see `list whatsapp`), confirmed by the
+   service user's id, as in [Rotation](#rotation).
+2. Put the new key into the WhatsApp service's `AUTH_WHATSAPP_API_KEY` and redeploy it.
+3. `revoke whatsapp --key <old key id>`, confirmed by id.
+
+**If the step is missed:** remaps answer 401 from `apps/auth`. `apps/whatsapp` logs
+`apps/auth refused the remap (HTTP 401): the key was refused …` and counts them as `failed` (not
+as an orphan); the person's next message creates a fresh account under the new BSUID instead of
+moving the old one. Nothing else breaks — the exchange still works, and Meta is answered 200
+either way, so there is no redelivery. A 401 at the remap route is the expected pre-rotation
+state and raises no Sentry event; a non-401 failure there is reported as
+`whatsapp_remap_failure`.
+
+The remap route has its own alerts instance, labelled `whatsapp-remap-*` (not the exchange's
+`whatsapp-exchange-*`), so a pre-rotation 401 never counts toward the exchange's
+`unauthorized-volume` alert. Remap calls spend the same key budget as the exchange
+(`WHATSAPP_KEY_BOUNDS`), so at high rotation volume the remap can in principle be refused by the
+exchange's own limit; that is not expected at normal volumes.
+
+**A benign `ineligible-user` alert with reason `accounts`:** a remap can commit between
+`resolveOrCreateWhatsappUser` and the lock in a concurrent exchange, so `decideUnderLock` sees the
+account row's id no longer match the BSUID the exchange asked for. That is a 500 plus an
+`ineligible-user` alert for a state that is not corruption — the window is milliseconds and the
+person's next message exchanges normally. Do not go looking for a bad row; check whether a remap
+for that user just landed (the remap log line carries the old user id).
+
+**Counting the outcome:** `apps/whatsapp` logs every rotation notice with the running totals
+`remapped=… orphaned=… failed=… unmappable=…`. `orphaned` is logged at WARN (the old account is
+unreachable and its old user id is in `apps/auth`'s warning line); `failed` (a 401/500/network
+fault) and `unmappable` (Meta omitted one of the two ids) are counted beside the two outcomes so
+the success rate cannot overstate itself. The owner accepted the orphan rate on the evidence of
+these counters; revisit it only on that evidence.
