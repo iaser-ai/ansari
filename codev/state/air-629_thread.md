@@ -21,3 +21,9 @@
 - Broken on purpose: without the lock the Postgres tests fail; with the loop or the system-account insert on the global
   `db` the pglite tests fail.
 - `apps/api`: 2726 passed, 3 skipped, 0 failed, Postgres tests on (PostgreSQL 18). Typecheck passes; lint has no errors.
+
+## PR 633 and its reviews (2026-12-31)
+- Codex, Gemini and Claude all approved the first commit with no blocking issue. No code changed after them.
+- Two said a `REPEATABLE READ` caller of `getOrCreateSystemUser` would be told the address is taken when it had only
+  lost a race. Tried on PostgreSQL 18: the insert itself fails there with "could not serialize access due to
+  concurrent update", so that error is never reached. No such caller exists.
