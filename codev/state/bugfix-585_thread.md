@@ -19,3 +19,7 @@
 - Gemini, Codex and Claude all APPROVE, no key issues. Mended from Gemini's note: the two French strings now have the no-break space before the colon, as every other French string has.
 - Left as they are, for the owner: a source that could not be searched is in full ink, so its words can be read; English uses a colon in the new strings and none in the older spoken ones ("Fiqh done").
 - Not checked: a phone or Simulator, the largest text sizes, a right-to-left interface, a real screen reader, a live failed search.
+
+## Approved, last entry before the merge
+- CI on `8f54af63`: 8 of 8 green, the end-to-end suite included. The owner approved the PR on 2026-12-31 at 08:34 UTC; the architect relayed it.
+- For whoever works on this next: the app reads `status` off the `tool_result` frame now. A new failure status in apps/api must be added to `NOT_SEARCHED` in `lib/chat-trace.ts`, or the row will say "nothing found" for it.
