@@ -401,10 +401,15 @@ function canonicalPermissions(value: unknown): string | null {
   return JSON.stringify(entries.map(([k, actions]) => [k, [...(actions as unknown[])].sort()]).sort());
 }
 
-/** A key's stored permissions text, parsed; null when there is none or it is not JSON. */
-function storedPermissions(text: string | null): unknown {
+/**
+ * A key's permissions as an object, from the stored JSON text or from the
+ * plugin, which may hand back either form (as it has for metadata: see
+ * clientIdOf); null when text is not JSON.
+ */
+function parsedPermissions(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
   try {
-    return text === null ? null : JSON.parse(text);
+    return JSON.parse(value);
   } catch {
     return null;
   }
@@ -584,7 +589,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     if (cmd.confirm !== null && cmd.confirm !== key.id) return mismatch(`this key's id`);
     const permissions = registryPermissions(cmd.service);
     const wanted = canonicalPermissions(permissions);
-    if (canonicalPermissions(storedPermissions(key.permissions)) === wanted) {
+    if (canonicalPermissions(parsedPermissions(key.permissions)) === wanted) {
       return nothingWritten([
         ...userLines(cmd.service, user),
         ...keyLines(key),
@@ -603,7 +608,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     }
     const updated = await ctx.auth.api.updateApiKey({ body: { keyId: key.id, userId: user.id, permissions } });
     // The plugin answers with the row it read when its update matched none, so its success alone proves nothing.
-    if (canonicalPermissions(updated.permissions) !== wanted) {
+    if (canonicalPermissions(parsedPermissions(updated.permissions)) !== wanted) {
       throw new RefusedError(`Key ${key.id} was not updated: the database changed no row. Check it with list.`);
     }
     return {

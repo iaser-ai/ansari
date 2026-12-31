@@ -6,3 +6,5 @@
 - Found while writing the runbook: the verify route requires a service's WHOLE registry entry, so growing `ansari-mcp` or `api` refuses their live keys from the deploy on. The runbook says not to grow either until that route changes. On this base the WhatsApp exchange also builds its set from the entry; PR #525 makes it name `mint` alone, which is what makes the runbook's order safe for `remap`.
 - Each guard was removed in turn and its test failed; restored.
 - For PR #525: its runbook section asks for a rotation to get `remap`; once this lands, `update-permissions` replaces that step.
+- PR #636. Three reviews: gemini APPROVE, codex COMMENT, claude COMMENT. Fixed: the runbook and arch.md now name the WhatsApp exchange among the routes that take the whole entry; the success check reads permissions in either form the plugin may answer with, so a real write is never reported as failed and left unrecorded.
+- Left as is: a revocation landing between the command's read and its write leaves a revoked key with new permissions. The write never touches `enabled`, so the key stays refused.

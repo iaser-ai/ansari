@@ -1290,6 +1290,25 @@ describe('update-permissions (#635)', () => {
     }
   );
 
+  it('a write the plugin answers with permissions as JSON text is still reported and recorded', async () => {
+    const userId = await createService();
+    const { id } = await createKey();
+    await setStoredPermissions(id, {});
+    // The real update, its answer in the plugin's other form.
+    const updateApiKey = async (input: Parameters<typeof service.auth.api.updateApiKey>[0]) => {
+      const updated = await service.auth.api.updateApiKey(input);
+      return { ...updated, permissions: JSON.stringify(updated.permissions) };
+    };
+    const auth = { ...service.auth, api: { ...service.auth.api, updateApiKey } } as unknown as typeof service.auth;
+    const result = await runServiceKeys(
+      { db: service.db, auth, environment: SCRIPT_ENVIRONMENT },
+      { kind: 'update-permissions', service: 'whatsapp', keyId: id, confirm: id }
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.events).toMatchObject([{ action: 'update-permissions', userId, keyId: id }]);
+    expect(JSON.parse((await keyRow(id))!.permissions as string)).toEqual(serviceUsers.SERVICES.whatsapp.permissions);
+  });
+
   it('an update that changed no row is a refusal, never reported or recorded as done', async () => {
     await createService();
     const { id } = await createKey();

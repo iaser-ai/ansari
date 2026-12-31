@@ -1012,6 +1012,8 @@ describe('the service-keys runbook (spec 329)', () => {
     expect(script).toContain('The secret, limits, remaining budget, name and metadata stay as they are.');
     // The whole-entry warning holds while the verify route builds its set from the registry entry.
     expect(adding).toMatch(/does this for `ansari-mcp` and `api`:\s+do not grow either entry until that route is changed/);
+    expect(adding).toMatch(/must name `mint` alone in its `REQUIRED_PERMISSIONS` before\s+the `whatsapp` entry grows/);
+    expect(read('apps/auth/src/routes/whatsapp.ts')).toContain('const REQUIRED_PERMISSIONS =');
     expect(read('apps/auth/src/routes/service-verify.ts')).toContain('permissions: Object.entries(entry.permissions),');
     const served = Object.entries(serviceUsers.SERVICES).filter(([, entry]) => entry.verify !== null).map(([name]) => name);
     expect(served).toEqual(['ansari-mcp', 'api']);

@@ -117,8 +117,10 @@ so there is no handoff, no consumer variable to change, no redeploy for the key 
 **Before the deploy, check what the existing routes require.** A route that asks for the service's
 whole entry refuses every live key from the moment the new entry deploys until the key is updated.
 The verify route (`apps/auth/src/routes/service-verify.ts`) does this for `ansari-mcp` and `api`:
-do not grow either entry until that route is changed. An existing WhatsApp route must name only
-the action it needs.
+do not grow either entry until that route is changed. The WhatsApp exchange
+(`apps/auth/src/routes/whatsapp.ts`) must name `mint` alone in its `REQUIRED_PERMISSIONS` before
+the `whatsapp` entry grows (#525 does this): while it copies the entry, the deploy in step 1
+refuses every live WhatsApp key until step 2.
 
 In this order, staging first, then production:
 
