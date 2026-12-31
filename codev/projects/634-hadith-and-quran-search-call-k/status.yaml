@@ -1,7 +1,7 @@
 id: '634'
 title: hadith-and-quran-search-call-k
 protocol: air
-phase: implement
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-31T14:54:12.878Z'
-updated_at: '2026-12-31T14:54:12.908Z'
-phase_since: '2026-12-31T14:54:12.908Z'
+updated_at: '2026-12-31T15:10:56.820Z'
+phase_since: '2026-12-31T15:10:56.820Z'
