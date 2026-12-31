@@ -877,15 +877,26 @@ to `auth.account`. Nothing writes it yet: the WhatsApp id remap will be its firs
 | production | **before the promotion** that carries it (for this release, before the merge: step 2) |
 
 The order is not optional. The new code names the column whenever it reads or writes an account
-row, so auth refuses to start without it (`apply migration 0002 first` in its log): the deploy fails
-its healthcheck and the previous deployment keeps serving. The code already running never names the
-column and is unaffected by it.
+row, so auth refuses to start without it and logs `apply migration 0002 first`. Whether the old
+deployment then keeps serving is **not established** until step 0 is done: do not count on it. The
+code already running never names the column and is unaffected by it.
 
 Every command runs from a checkout of the commit being released, in that environment's operator
 shell, and names the auth database, never the app one. The apply locks `auth.account` for an instant
 and rewrites no row; a second run fails with `column "metadata" of relation "account" already exists`
 and changes nothing. The check prints `jsonb|YES`; no output means the column is missing: stop.
 
+0. **Precondition: auth's health check is set on the host**, in staging before the merge and in
+   production before the promotion. As of 2026-12-31 it is set in neither: `apps/auth/railway.toml`
+   names it, but Railway does not read that file here. In the dashboard, set the `auth` service's
+   healthcheck path to `/health` with a timeout of 300 seconds, and redeploy the version already
+   running, so that a deployment carries the setting. Then read it from that deployment:
+
+   ```bash
+   railway deployment list --service auth --environment <staging or production> --limit 1 --json | jq -c '[.. | .serviceManifest? // empty | .deploy.healthcheckPath]'
+   ```
+
+   It prints `["/health"]`. `[null]` or `[]` means the setting is not proven: stop.
 1. **Staging: apply, then check**, before the PR merges:
 
    ```bash
@@ -908,7 +919,7 @@ and changes nothing. The check prints `jsonb|YES`; no output means the column is
    (`packages/auth/tests/migration/auth-journal-parity.test.ts`) then moves to it; until both are in,
    that test fails and the PR cannot merge.
 4. **Deploy** auth (staging: merge the PR; production: promote), then sign in once with an existing
-   account. If the column is missing, auth stops at start and the previous deployment keeps serving.
+   account. If the column is missing, auth refuses to start and logs `apply migration 0002 first`.
 
 **Rollback:** redeploy auth's previous deployment. The column stays, with whatever it holds; the
 previous code never names it. Do not drop it: auth at this release or later would then fail every sign-in, and not start again.

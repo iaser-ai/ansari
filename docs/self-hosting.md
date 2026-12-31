@@ -330,7 +330,7 @@ database does.
 stop sign-in. Its boot requirements are the environment validation and the schema check (spec
 329): it refuses to start when the auth database lacks `auth.apikey`, the `auth.account`
 `unique (provider_id, account_id)` constraint or the `auth.account.metadata` column, so code that
-runs ahead of migration `0001` or `0002` fails its deploy instead of serving. An unreachable database does not stop boot; `/health`
+runs ahead of migration `0001` or `0002` stops at start instead of serving. An unreachable database does not stop boot; `/health`
 answers 200 only while the auth database does, so such a deploy fails its healthcheck instead.
 Verify admins with `grant-admin.ts --list` from `apps/auth/`.
 
