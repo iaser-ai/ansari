@@ -1,4 +1,4 @@
-# Service keys runbook (specs 329, 314, 441, 359)
+# Service keys runbook (specs 329, 314, 441)
 
 How the operator issues, hands off, rotates, changes and revokes a service's API key, applies
 the migration they depend on, and answers the alerts the key routes raise. The
