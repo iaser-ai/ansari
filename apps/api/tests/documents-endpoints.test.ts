@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
  *   GET /api/v2/share/{id}/documents   — public, read from the snapshot
  * Both return { messages: [{ message_index, documents }] } (the thread one adds
  * message_id); message_index is the position in the matching GET's messages.
+ * ?message_id= (thread) and ?message_index= (share) return one entry (issue #185).
  */
 
 const h = vi.hoisted(() => ({ db: null as unknown }));
@@ -21,13 +22,6 @@ vi.mock('@/lib/db/index', () => ({
 }));
 
 const mockAuthenticateRequest = vi.fn();
-vi.mock('@/lib/error-response', () => ({
-  createErrorResponse: (message: string, status: number) =>
-    new Response(JSON.stringify({ error: message }), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-}));
 vi.mock('@/lib/auth/require-user', () => ({
   requireUser: (...a: unknown[]) => mockAuthenticateRequest(...a),
 }));
@@ -169,9 +163,10 @@ const req = (path: string) => new NextRequest(`http://localhost${path}`, { metho
 const json = async (r: Response) => JSON.parse(await r.text());
 
 const getThread = () => threadGet(req(`/api/v2/threads/${THREAD_ID}`), ctx(THREAD_ID));
-const getThreadDocs = (id = THREAD_ID) => threadDocsGet(req(`/api/v2/threads/${id}/documents`), ctx(id));
+const getThreadDocs = (id = THREAD_ID, query = '') =>
+  threadDocsGet(req(`/api/v2/threads/${id}/documents${query}`), ctx(id));
 const getShare = (id: string) => shareGet(req(`/api/v2/share/${id}`), ctx(id));
-const getShareDocs = (id: string) => shareDocsGet(req(`/api/v2/share/${id}/documents`), ctx(id));
+const getShareDocs = (id: string, query = '') => shareDocsGet(req(`/api/v2/share/${id}/documents${query}`), ctx(id));
 
 async function msg(n: number, role: 'user' | 'assistant', toolCalls?: unknown, threadId = THREAD_ID) {
   await createMessage({
@@ -420,6 +415,174 @@ describe('GET /api/v2/share/[id]/documents', () => {
   });
 });
 
+describe('without a parameter: both bodies, byte for byte (issue #185)', () => {
+  // Written out, not built from the code under test: released apps call the routes this way.
+  const V1_DOC = '{"type":"document","source":{"type":"text","media_type":"text/plain","data":"Seek help through patience and prayer."},"title":"Quran 2:153","context":"Retrieved from the Holy Quran"}';
+
+  // jsonb stores keys shortest first, so the snapshot's copy has its own order.
+  const V1_SNAPSHOT_DOC = '{"type":"document","title":"Quran 2:153","source":{"data":"Seek help through patience and prayer.","type":"text","media_type":"text/plain"},"context":"Retrieved from the Holy Quran"}';
+
+  it('thread and share', async () => {
+    await msg(1, 'user');
+    await msg(2, 'assistant', records([[V1, NO_RESULTS], [true, false]]));
+    await msg(3, 'assistant');
+    const share = await createThreadSnapshot(THREAD_ID, USER_ID);
+    expect(await (await getThreadDocs()).text()).toBe(
+      `{"thread_id":"${THREAD_ID}","messages":[{"message_id":"${ID(2)}","message_index":1,"documents":[${V1_DOC}]}]}`
+    );
+    expect(await (await getShareDocs(share!.id)).text()).toBe(
+      `{"id":"${share!.id}","messages":[{"message_index":1,"documents":[${V1_SNAPSHOT_DOC}]}]}`
+    );
+  });
+});
+
+describe('GET /api/v2/threads/[id]/documents?message_id= (issue #185)', () => {
+  const docsOf = (messageId: string, threadId = THREAD_ID) => getThreadDocs(threadId, `?message_id=${messageId}`);
+
+  it('every message: exactly its own entry of the unfiltered response, or messages: [] when it has none', async () => {
+    await seedMixedThread();
+    const all = (await json(await getThreadDocs())).messages;
+    expect(all).toHaveLength(2);
+    for (let n = 1; n <= 10; n++) {
+      const res = await docsOf(ID(n));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(
+        JSON.stringify({ thread_id: THREAD_ID, messages: all.filter((e: { message_id: string }) => e.message_id === ID(n)) })
+      );
+    }
+  });
+
+  it('equal created_at: message_index follows the same id tie-break', async () => {
+    for (const n of [3, 1, 2]) {
+      await createMessage({
+        id: ID(n),
+        threadId: THREAD_ID,
+        role: 'assistant',
+        content: [{ type: 'text', text: `message ${n}` }],
+        createdAt: at(30),
+        toolCalls: records([[V1], [true]]),
+      });
+    }
+    for (const n of [1, 2, 3]) expect((await json(await docsOf(ID(n)))).messages[0].message_index).toBe(n - 1);
+  });
+
+  it('reads only that message: a malformed record elsewhere in the thread is not reported', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await msg(1, 'assistant', { not: 'an array' });
+    await msg(2, 'assistant', records([[V1], [true]]));
+    expect((await json(await docsOf(ID(2)))).messages).toEqual([{ message_id: ID(2), message_index: 1, documents: [doc(V1)] }]);
+    expect(warn).not.toHaveBeenCalled();
+    expect((await json(await docsOf(ID(1)))).messages).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it.each(['', 'abc', '1', `${ID(2)}x`, '%27'])('a value that is not a UUID (%j) is 400', async (value) => {
+    await seedMixedThread();
+    const res = await docsOf(value);
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ detail: 'Invalid message_id parameter' });
+  });
+
+  it('another user’s message, the caller’s message in another thread, and no message at all: one 404', async () => {
+    await seedMixedThread();
+    await msg(20, 'assistant', records([[H1], [true]]), FOREIGN_THREAD_ID);
+    await client.query(`INSERT INTO threads (id, user_id, name) VALUES ($1, $2, 'Second')`, [MISSING_THREAD_ID, USER_ID]);
+    await msg(21, 'assistant', records([[H1], [true]]), MISSING_THREAD_ID);
+    const answers = await Promise.all([20, 21, 99].map(async (n) => {
+      const res = await docsOf(ID(n));
+      return [res.status, await res.text()];
+    }));
+    expect(answers[0]).toEqual([404, JSON.stringify({ detail: 'Message not found' })]);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
+  it('a foreign thread is 404 as without the parameter, whether or not the message is in it', async () => {
+    await msg(20, 'assistant', records([[H1], [true]]), FOREIGN_THREAD_ID);
+    const without = await (await getThreadDocs(FOREIGN_THREAD_ID)).text();
+    for (const n of [20, 99]) {
+      const res = await docsOf(ID(n), FOREIGN_THREAD_ID);
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe(without);
+    }
+  });
+
+  it('message_index is the share route’s parameter: here it changes nothing', async () => {
+    await seedMixedThread();
+    const res = await getThreadDocs(THREAD_ID, '?message_index=1');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(await (await getThreadDocs()).text());
+  });
+
+  it('auth comes first: an unauthenticated request with a bad value is 401', async () => {
+    mockAuthenticateRequest.mockResolvedValue({ error: new Response('{}', { status: 401 }) });
+    expect((await docsOf('abc')).status).toBe(401);
+  });
+});
+
+describe('GET /api/v2/share/[id]/documents?message_index= (issue #185)', () => {
+  const docsAt = (shareId: string, index: string | number) => getShareDocs(shareId, `?message_index=${index}`);
+
+  it('every position: exactly its own entry of the unfiltered response, or messages: [] when it has none', async () => {
+    await seedMixedThread();
+    const share = await createThreadSnapshot(THREAD_ID, USER_ID);
+    const all = (await json(await getShareDocs(share!.id))).messages;
+    expect(all).toHaveLength(2);
+    for (let i = 0; i < 10; i++) {
+      const res = await docsAt(share!.id, i);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(
+        JSON.stringify({ id: share!.id, messages: all.filter((e: { message_index: number }) => e.message_index === i) })
+      );
+    }
+  });
+
+  it.each(['', 'abc', '-1', '1.5', '01', '%201', '1e1', '2147483648', '99999999999999999999'])(
+    'a value that is not a position (%j) is 400',
+    async (value) => {
+      await seedMixedThread();
+      const share = await createThreadSnapshot(THREAD_ID, USER_ID);
+      const res = await docsAt(share!.id, value);
+      expect(res.status).toBe(400);
+      expect(await json(res)).toEqual({ detail: 'Invalid message_index parameter' });
+    }
+  );
+
+  it.each([10, 999999999])('a position past the end (%i) is 404', async (index) => {
+    await seedMixedThread();
+    const share = await createThreadSnapshot(THREAD_ID, USER_ID);
+    const res = await docsAt(share!.id, index);
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({ detail: 'Message not found' });
+  });
+
+  it('an unknown share is the same 404 as without the parameter', async () => {
+    const res = await docsAt(MISSING_THREAD_ID, 0);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe(await (await getShareDocs(MISSING_THREAD_ID)).text());
+  });
+
+  it('a pre-168 snapshot (no documents key) returns messages: []', async () => {
+    const r = await client.query<{ id: string }>(
+      `INSERT INTO shares (thread_id, content) VALUES ($1, $2) RETURNING id`,
+      [THREAD_ID, JSON.stringify({ threadName: 'Old', messages: [{ role: 'assistant', content: [], createdAt: at(1).toISOString() }] })]
+    );
+    expect(await json(await docsAt(r.rows[0].id, 0))).toEqual({ id: r.rows[0].id, messages: [] });
+  });
+
+  it('is no oracle for message ids: message_id changes nothing, whether it exists or not', async () => {
+    await seedMixedThread();
+    const share = await createThreadSnapshot(THREAD_ID, USER_ID);
+    const without = await (await getShareDocs(share!.id)).text();
+    for (const id of [ID(2), ID(99), 'abc']) {
+      const res = await getShareDocs(share!.id, `?message_id=${id}`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(without);
+    }
+  });
+});
+
 // Keys that must never serialize: raw tool records, their citability flag,
 // record status, replay payload, provenance. Matched as JSON KEYS so document
 // text containing these words cannot false-positive.
@@ -444,11 +607,15 @@ describe('structural safety: no record keys in any serialized body', () => {
       await (await getShare(share!.id)).text(),
       await (await getShareDocs(share!.id)).text(),
       JSON.stringify(share!.content),
+      await (await getThreadDocs(THREAD_ID, `?message_id=${ID(2)}`)).text(),
+      await (await getShareDocs(share!.id, '?message_index=1')).text(),
     ];
     // Not vacuous: documents really are present in the /documents bodies and snapshot.
     expect(bodies[1]).toContain(V1.content);
     expect(bodies[3]).toContain(V1.content);
     expect(bodies[4]).toContain(V1.content);
+    expect(bodies[5]).toContain(V1.content);
+    expect(bodies[6]).toContain(V1.content);
     for (const b of bodies) expect(b).not.toMatch(FORBIDDEN_KEY);
   });
 });

@@ -10,9 +10,9 @@
  * and anything unexpected fails closed for that record without failing the
  * request.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
-import { messages, type DocumentContentBlock } from '@/db/schema/messages';
+import { messages, type DocumentContentBlock, type Message } from '@/db/schema/messages';
 import type { DocumentBlock } from '../tools/types';
 import { logLine } from '../report';
 
@@ -144,6 +144,17 @@ export interface MessageDocuments {
   documents: DocumentContentBlock[];
 }
 
+/** One row's citable documents; a malformed record is logged by message id and reason codes only. */
+function readRowDocuments(row: Pick<Message, 'id' | 'role' | 'toolCalls'>): DocumentContentBlock[] {
+  if (row.role !== 'assistant' || row.toolCalls === null) return [];
+  const { documents, rejected } = deriveCitableDocuments(row.toolCalls);
+  const reasons = [...new Set(rejected)].filter((r) => r !== LEGACY);
+  if (reasons.length > 0) {
+    logLine('warn', '[citable-documents] tool records skipped', { messageId: row.id, reasons });
+  }
+  return documents;
+}
+
 /**
  * Citable documents for a thread's assistant messages, in thread order.
  * Messages with none are absent (never an empty list).
@@ -164,18 +175,52 @@ export async function findCitableDocumentsByThread(
     .from(messages)
     .where(eq(messages.threadId, threadId))
     // Same thread order as findMessagesByThread and createThreadSnapshot:
-    // created_at, then id to break ties. Must stay identical across all three.
+    // created_at, then id to break ties. Must stay identical across all of them,
+    // findCitableDocumentsByMessage's window included.
     .orderBy(messages.createdAt, messages.id);
 
   const out: MessageDocuments[] = [];
   rows.forEach((row, messageIndex) => {
-    if (row.role !== 'assistant' || row.toolCalls === null) return;
-    const { documents, rejected } = deriveCitableDocuments(row.toolCalls);
-    const reasons = [...new Set(rejected)].filter((r) => r !== LEGACY);
-    if (reasons.length > 0) {
-      logLine('warn', '[citable-documents] tool records skipped', { messageId: row.id, reasons });
-    }
+    const documents = readRowDocuments(row);
     if (documents.length > 0) out.push({ messageId: row.id, messageIndex, documents });
   });
   return out;
+}
+
+/**
+ * The same entry for one message of the thread (issue #185); `documents` is
+ * empty when it has none. Undefined when the thread has no such message, so a
+ * message of another thread is indistinguishable from one that does not exist.
+ *
+ * The caller MUST already have authorized `threadId`, as above. The position is
+ * numbered over the thread's ids alone: only this message's `tool_calls` is read.
+ */
+export async function findCitableDocumentsByMessage(
+  threadId: string,
+  messageId: string,
+  exec: Executor = db
+): Promise<MessageDocuments | undefined> {
+  const positions = exec
+    .select({
+      id: messages.id,
+      messageIndex:
+        sql<number>`(row_number() over (order by ${messages.createdAt}, ${messages.id}) - 1)::int`.as('message_index'),
+    })
+    .from(messages)
+    .where(eq(messages.threadId, threadId))
+    .as('positions');
+
+  const [row] = await exec
+    .select({
+      id: messages.id,
+      role: messages.role,
+      toolCalls: messages.toolCalls,
+      messageIndex: positions.messageIndex,
+    })
+    .from(messages)
+    .innerJoin(positions, eq(positions.id, messages.id))
+    .where(and(eq(messages.id, messageId), eq(messages.threadId, threadId)));
+  if (!row) return undefined;
+
+  return { messageId: row.id, messageIndex: row.messageIndex, documents: readRowDocuments(row) };
 }
