@@ -90,3 +90,13 @@
 - **No touch test was added to the suite:** the phone project is WebKit, and the gesture used needs Chromium's own protocol.
 - **Left:** at the largest size about 8 points of the next suggestion show, a weak hint that there are more.
 - **The alternative for the disclaimer** was made again on this head: `review/595-disclaimer-in-page-2`. The first branch is out of date.
+
+## The last look, and before the merge
+
+- **iPhone SE Simulator, the final code, 2026-12-30 UTC:** at the default size the home screen and a conversation, with the keyboard down and up,
+  are the same as develop's byte for byte in English and Arabic (6 of 6). At the largest size, in English, the home screen comes back at
+  its top from a conversation, and the question box shows its own words and two typed lines whole.
+- **The owner approved the `pr` gate on 2026-12-31, 08:28 UTC, as built:** the disclaimer stays under the question box, and "Latest" above the
+  keyboard is kept. The alternative stays on its review branch, not merged.
+- **Left for later work:** a clearer hint that more suggestions follow at the largest sizes; the question box's own words in Tamil and Urdu there;
+  the foot of the greeting's "g" on Android from a text scale of 1.5, on develop too.
