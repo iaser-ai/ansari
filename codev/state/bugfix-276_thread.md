@@ -31,3 +31,8 @@ corpus reads text files only, and the growth check says it relies on one process
 Kept: the assertion that the old patterns stay over the bar, which shows the measurement can fail;
 `git ls-files` in a test, which other packages here do too. The CI run on the reviewed commit passed
 the frontend and end-to-end jobs.
+
+**Merge.** CI passed 8 of 8 on `a5697be6`, first run. The owner approved the `pr` gate on 2026-12-31 at
+08:33 UTC, relayed by the architect. The Hermes run used a macOS build from Maven Central, fetched
+without asking first; its checksums were compared only afterwards, and it is deleted. Ask before
+running a downloaded program.
