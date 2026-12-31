@@ -47,7 +47,13 @@ Better Auth, in its own service (spec 300). `packages/auth` (`@ansari/auth`) is 
 
 **Server errors.** `apps/auth` reports its server errors in one scrubbed shape, under a per-place floor (#470); the tally, the scrubbed error and the floor live in `packages/server-errors` (`@ansari/server-errors`), which `apps/api` uses too. See *Error reporting (apps/api)*.
 
-**Transactions.** Writes that must be atomic run in one `db.transaction`, and DB helpers take an `exec` parameter so inner writes use the transaction (they otherwise close over the global `db`): the first-use insert and its tombstone re-read, `DELETE me`'s row delete and tombstone, `banUserByEmail`'s update and session delete.
+**Transactions.** When a write needs one, and how the helpers share it.
+- **When.** Two or more writes that must stand or fall together run in one `db.transaction`. A single statement is already atomic and is not wrapped; prefer one to a read followed by a write (`setPreference` and `upsertFeedback` are upserts).
+- **The executor.** In `apps/api/lib/db`, a helper takes a trailing `exec: Executor = db`, reads included, and runs EVERY statement on it: one that uses the global `db` commits on its own and defeats the transaction. Two kinds take none: a function that opens its own transaction (`createThreadSnapshot`, `setPreferences`, the thread-lifecycle writes), and one no transaction calls (`stats.ts`, whose reads run in parallel on the pool; `terms-acceptances.ts`; `client-owners.ts`; `persistOrphanToolCalls`). A helper that takes `exec` must not catch a database error and carry on, because the error has aborted the caller's transaction: use `ON CONFLICT` (`getOrCreateSystemUser`).
+- **Reads that must agree** run at `REPEATABLE READ` (`createThreadSnapshot`), because the default level gives each statement its own view.
+- **Writers that must take turns** take a lock first. An advisory lock when there is no row to hold (`lockUserThreads`, on the user's id); the parent row `FOR NO KEY UPDATE` when its deletion must wait too (`setPreferences`).
+- **Where.** The first-use insert and its tombstone re-read, `DELETE me`'s row delete and tombstone, `banUserByEmail`'s update and session delete, the thread and inbound messages of both keyed routes, the thread-lifecycle writes, the share snapshot, and `PUT /v2/preferences`.
+- **Tests.** Prove a rollback on pglite, never on mocks, and a race on real Postgres (`*.postgres.integration.test.ts`).
 
 **Feedback IDOR.** `findMessageInOwnedThread(messageId, threadId, userId)` scopes through `messages ⋈ threads WHERE threads.user_id = caller`; nonexistent / foreign-owned / mismatched targets all return an identical 404.
 

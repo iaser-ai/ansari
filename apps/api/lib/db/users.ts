@@ -11,8 +11,11 @@ import { registryAccount, type SystemAccount, type SystemKey } from '@/lib/auth/
  * Returns undefined if no row carries that key (a pre-registered look-alike, which
  * has `system_key = NULL`, is therefore never resolved as a system account).
  */
-export async function findSystemUser(systemKey: string): Promise<User | undefined> {
-  const result = await db.select().from(users).where(eq(users.systemKey, systemKey)).limit(1);
+export async function findSystemUser(
+  systemKey: string,
+  exec: Executor = db
+): Promise<User | undefined> {
+  const result = await exec.select().from(users).where(eq(users.systemKey, systemKey)).limit(1);
   return result[0];
 }
 
@@ -50,47 +53,46 @@ export function isForeignKeyViolation(err: unknown): boolean {
  * fails fast with an operator-actionable error rather than misrouting system data
  * or looping. The migration's inspect-before-apply step prevents this in practice.
  */
-export async function getOrCreateSystemUser(key: SystemKey | SystemAccount): Promise<User> {
+export async function getOrCreateSystemUser(
+  key: SystemKey | SystemAccount,
+  exec: Executor = db
+): Promise<User> {
   // A registry key, or an account record: a registry account, or one derived
   // for an API client by `clientSystemAccount` (#441, Amendment A2). Both take
   // the same path, so first use is race-safe for both.
   const account = typeof key === 'string' ? registryAccount(key) : key;
   const { systemKey } = account;
-  const existing = await findSystemUser(systemKey);
+  const existing = await findSystemUser(systemKey, exec);
   if (existing) return existing;
 
-  try {
-    const result = await db
-      .insert(users)
-      .values({
-        email: account.email,
-        firstName: account.firstName,
-        lastName: account.lastName,
-        source: account.source,
-        systemKey,
-      })
-      .returning();
-    return result[0];
-  } catch (err) {
-    // Only a unique-constraint violation is an expected, interpretable failure
-    // here. Anything else (DB outage, permission, schema error) must propagate
-    // unchanged rather than be misreported as an occupied system email.
-    if (!isUniqueViolation(err)) throw err;
+  // DO NOTHING rather than a caught unique violation, which would abort a
+  // caller's transaction and make the re-read below impossible.
+  const [created] = await exec
+    .insert(users)
+    .values({
+      email: account.email,
+      firstName: account.firstName,
+      lastName: account.lastName,
+      source: account.source,
+      systemKey,
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (created) return created;
 
-    // A unique violation is one of two cases:
-    //  - system_key race: a concurrent request created the row first → re-read by key.
-    const raced = await findSystemUser(systemKey);
-    if (raced) return raced;
-    //  - the email is held by a non-system row (hijack): cannot proceed safely.
-    throw new Error(
-      `System account '${systemKey}' cannot be provisioned: its address is already held by a ` +
-        `non-system account. Remediate the occupying row before deploy (migration inspect-before-apply step).`
-    );
-  }
+  // No row inserted is one of two cases:
+  //  - system_key race: a concurrent request created the row first → re-read by key.
+  const raced = await findSystemUser(systemKey, exec);
+  if (raced) return raced;
+  //  - the email is held by a non-system row (hijack): cannot proceed safely.
+  throw new Error(
+    `System account '${systemKey}' cannot be provisioned: its address is already held by a ` +
+      `non-system account. Remediate the occupying row before deploy (migration inspect-before-apply step).`
+  );
 }
 
-export async function findUserById(id: string): Promise<User | undefined> {
-  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+export async function findUserById(id: string, exec: Executor = db): Promise<User | undefined> {
+  const result = await exec.select().from(users).where(eq(users.id, id)).limit(1);
   return result[0];
 }
 

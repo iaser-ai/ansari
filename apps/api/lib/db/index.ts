@@ -71,8 +71,9 @@ export const db: Database = new Proxy({} as Database, {
 
 // A database executor: either the module-level `db` or a transaction handle
 // passed to `db.transaction(async (tx) => ...)`. DB helpers accept this so a
-// caller can compose multi-step writes into one transaction. Shared by
-// users.ts, threads.ts, and feedback.ts (issue #20).
+// caller can compose multi-step writes into one transaction (issue #20). The
+// convention, and when a write needs one, is "Transactions" in
+// codev/resources/arch.md.
 export type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // Export schema for convenience
