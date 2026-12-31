@@ -4,6 +4,7 @@ import {
   Platform,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
   type TextInputInstance,
   type TextInputKeyPressEvent,
@@ -282,6 +283,25 @@ function ComposerSurface({
   );
 }
 
+/** The tallest the field grows, at the normal text size. */
+const FIELD_MAX = 110;
+const FIELD_TEXT = 16;
+const FIELD_PAD = 10;
+/**
+ * Room for a line of the field, as a share of its text's size. Native sets no line
+ * height, so a line is as tall as its face makes it: 1.21 for Inter, more for others.
+ */
+const FIELD_LINE = 1.5;
+
+/**
+ * The tallest at `fontScale`, where that is more: room for two lines of large text, or
+ * for three while the field is empty, since a placeholder cannot be scrolled (#595).
+ * Three is as many as leave the page room over the field: at the largest size French
+ * needs them, and Tamil and Urdu still lose their last word.
+ */
+const fieldMax = (fontScale: number, empty: boolean) =>
+  Math.max(FIELD_MAX, (empty ? 3 : 2) * FIELD_TEXT * FIELD_LINE * fontScale + 2 * FIELD_PAD);
+
 /**
  * The shared composer: one compact bar on every platform — the question
  * field and the brass send disc side by side, the card hugging the
@@ -330,20 +350,22 @@ export function ChatInput({
     if (restored) setText(afterSettled(text, restored));
   }
   const [focused, setFocused] = useState(false);
+  const { fontScale } = useWindowDimensions();
   // Web autogrow: react-native-web's <textarea> keeps its browser
   // default height instead of sizing to content, so on web the bar
   // is given its content's height here: 42 (one line, matching the send
-  // button) up to the shared 110 cap. Measured whenever the text changes,
+  // button) up to the shared cap. Measured whenever the text changes,
   // not only when it is typed: a question can be put back into the field.
   // Collapsed for the reading, because a box never reports less than its own
   // height and would not shrink again. Native multiline autogrows on its own.
+  // The cap is the plain one: the web reports no text scale.
   const fieldID = selfInkedFocusId(fieldKey);
   useLayoutEffect(() => {
     if (Platform.OS !== 'web' || !fieldID) return;
     const box = document.getElementById(fieldID);
     if (!box) return;
     box.style.height = '0px';
-    box.style.height = `${Math.min(110, Math.max(42, box.scrollHeight))}px`;
+    box.style.height = `${Math.min(FIELD_MAX, Math.max(42, box.scrollHeight))}px`;
   }, [text, fieldID]);
   const canSend = text.trim().length > 0 && !sending && !disabled;
   // Empty, the field runs with the interface (its placeholder is interface
@@ -404,6 +426,7 @@ export function ChatInput({
       {...fieldPin.props}
       style={[
         styles.input,
+        { maxHeight: fieldMax(fontScale, text === '') },
         Platform.OS === 'web' && styles.inputWeb,
         { color: disabled ? colors.mutedForeground : colors.cardForeground },
         fieldPin.style,
@@ -500,10 +523,9 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: 16,
+    fontSize: FIELD_TEXT,
     fontFamily: fonts.body,
-    maxHeight: 110,
-    paddingVertical: 10,
+    paddingVertical: FIELD_PAD,
     // The question starts a clear step inside the pill's curve rather
     // than against it; the right side keeps its tighter inset, where
     // the send disc supplies the breathing room instead.

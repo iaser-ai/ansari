@@ -30,6 +30,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgSchema,
   text,
   timestamp,
@@ -104,6 +105,9 @@ export const account = authSchema.table(
     refreshTokenExpiresAt: tstz('refresh_token_expires_at'),
     scope: text('scope'),
     password: text('password'),
+    // Records about the identity, never the identity itself (#637). Read and
+    // written only through account-metadata.ts, which owns its shape and rules.
+    metadata: jsonb('metadata'),
     createdAt: tstz('created_at').defaultNow().notNull(),
     updatedAt: tstz('updated_at')
       .$onUpdate(() => new Date())

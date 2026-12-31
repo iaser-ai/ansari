@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
 const INKLING_URL = 'https://inkling.example/v1/chat/completions';
-const SEARCH_URL = 'https://api.kalimat.dev/search';
+const SEARCH_URL = 'https://api.kalimat.dev/api/v2/search';
 
 const h = vi.hoisted(() => ({
   primaryBackend: 'gemini' as string,
@@ -88,6 +88,7 @@ import type { ToolCallRecord } from '../db/schema/messages';
 import { streamGemini } from '../lib/ai/gemini-client';
 import { streamMistral } from '../lib/ai/mistral-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../lib/ai/prompts/facilitator';
+import { MISTRAL_SEARCH_RULES } from '../lib/ai/prompts/facilitator-mistral';
 import {
   FACILITATOR_REQUEST_BUDGET_MS,
   FACILITATOR_SYNTHESIS_RESERVE_MS,
@@ -167,7 +168,7 @@ beforeEach(() => {
     if (url.startsWith(SEARCH_URL)) {
       onSearch();
       const query = new URL(url).searchParams.get('query');
-      return Response.json([{ id: '2:153', text: 'آية الصبر', en_text: `A verse found for ${query}` }]);
+      return Response.json({ data: { results: [{ id: '2:153', text: 'آية الصبر', translatedText: `A verse found for ${query}` }] } });
     }
     otherCalls.push(url);
     throw new Error(`unexpected fetch to ${url}`);
@@ -290,7 +291,7 @@ describe('a request on Mistral', () => {
     const done = doneOf(events);
     const [first, second] = mistralBodies;
     const opening = [
-      { role: 'system', content: FACILITATOR_SYSTEM_PROMPT },
+      { role: 'system', content: `${FACILITATOR_SYSTEM_PROMPT}\n\n${MISTRAL_SEARCH_RULES}` },
       { role: 'user', content: 'What is sabr?' },
     ];
     expect(first!.messages).toEqual(opening);
@@ -532,6 +533,74 @@ it("the other models' closing calls get no message of their own", async () => {
   expect(options!.history).toHaveLength(1);
   expect(h.inklingBodies).toHaveLength(1);
   expect((h.inklingBodies[0] as SentBody).messages.map((m) => m.role)).toEqual(['system', 'user']);
+});
+
+describe('the search rules (#611)', () => {
+  const CLOSING = 'You have run out of time to gather more sources.';
+  /** Read from the rules' own text, so that a reworded rule still has to be found here. */
+  const RULE_LINES = MISTRAL_SEARCH_RULES.split('\n');
+  const systemOf = (body: unknown) => (body as SentBody).messages[0]!.content as string;
+  const systemPrompts = () => mistralBodies.map(systemOf);
+  const holdsARule = (prompt: string) => RULE_LINES.some((line) => prompt.includes(line));
+
+  it('are in every Mistral call that offers tools, after the shared prompt as it stands', async () => {
+    replies = [searchTurn, emptyFinal(), answer('Sabr is patience.')];
+    doneOf(await onMistral());
+    // The first call, the one after the searches, and the retry of an empty answer.
+    const told = `${FACILITATOR_SYSTEM_PROMPT}\n\n${MISTRAL_SEARCH_RULES}`;
+    expect(systemPrompts()).toEqual([told, told, told]);
+    expect(mistralBodies.every((body) => body.tools?.length === 4)).toBe(true);
+  });
+
+  it.each([
+    ['when time runs out while the tools run', () => {
+      onSearch = () => vi.setSystemTime(NOW + SOFT_DEADLINE_MS);
+      replies = [searchTurn, answer('Sabr is patience.')];
+    }],
+    ['when a call is cut at the soft deadline', () => {
+      replies = [afterSoftDeadline(FAILURES[0]!.reply), answer('Sabr is patience.')];
+    }],
+  ])('are not in the closing call, %s', async (_name, arrange) => {
+    fakeClock();
+    arrange();
+    doneOf(await onMistral());
+    const [gathering, closing] = systemPrompts();
+    expect(holdsARule(gathering!)).toBe(true);
+    expect(mistralBodies[1]).not.toHaveProperty('tools');
+    expect(closing!.startsWith(`${FACILITATOR_SYSTEM_PROMPT}\n\n${CLOSING}`)).toBe(true);
+    expect(holdsARule(closing!)).toBe(false);
+  });
+
+  it('are not added to a prompt that a route brought', async () => {
+    replies = [answer('Sabr is patience.')];
+    await onMistral({ output: { systemPrompt: 'A prompt of its own.' } });
+    expect(systemPrompts()).toEqual(['A prompt of its own.']);
+  });
+
+  it.each(['gemini', 'inkling'] as const)('never reach %s, whose calls carry the shared prompt alone', async (provider) => {
+    fakeClock();
+    h.gemini = ['answer', 'answer'];
+    h.inklingBodies = [];
+    await run({ provider });
+    // Deadlines already behind: this request is its closing call.
+    await run({ provider, budgetMs: 1_000, reserveMs: 1_000 });
+    const sent =
+      provider === 'gemini'
+        ? vi.mocked(streamGemini).mock.calls.map(([, options]) => options!.systemPrompt!)
+        : h.inklingBodies.map(systemOf);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toBe(FACILITATOR_SYSTEM_PROMPT);
+    expect(sent[1]!.startsWith(`${FACILITATOR_SYSTEM_PROMPT}\n\n${CLOSING}`)).toBe(true);
+    expect(sent.some(holdsARule)).toBe(false);
+  });
+
+  it('never reach Inkling after a Gemini request has moved there', async () => {
+    h.gemini = ['empty', 'empty'];
+    h.inklingBodies = [];
+    await run({ provider: 'gemini' });
+    const sent = [...vi.mocked(streamGemini).mock.calls.map(([, o]) => o!.systemPrompt!), ...h.inklingBodies.map(systemOf)];
+    expect(sent).toEqual([FACILITATOR_SYSTEM_PROMPT, FACILITATOR_SYSTEM_PROMPT, FACILITATOR_SYSTEM_PROMPT]);
+  });
 });
 
 describe('the model that is named', () => {

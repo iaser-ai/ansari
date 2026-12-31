@@ -8,9 +8,10 @@
  * Three model ids are served (issues #74, #605): 'ansari-facilitator' (the
  * default pipeline — Gemini primary unless the server runs the
  * experimentation-only PRIMARY_BACKEND=inkling switch, issue #95),
- * 'ansari-facilitator-inkling' and 'ansari-facilitator-mistral' (the identical
+ * 'ansari-facilitator-inkling' and 'ansari-facilitator-mistral' (the same
  * pipeline with that model for the whole request, and no other model ever
- * answering in its place). Unknown ids are rejected with 400.
+ * answering in its place; Mistral is also told when to search, #611). Unknown
+ * ids are rejected with 400.
  *
  * `reasoning_effort` ('low', 'high' or 'max') is honoured for the Mistral id
  * only; for the other two it is ignored, whatever it holds.
@@ -43,7 +44,7 @@ import {
 } from '@/lib/facilitator/agent';
 import { assessHistory, HISTORY_REQUEST_TOO_LONG_MESSAGE } from '@/lib/facilitator/history-limit';
 import { db } from '@/lib/db/index';
-import { createThread, createMessage } from '@/lib/db/threads';
+import { createThread, createMessage, persistOrphanToolCalls } from '@/lib/db/threads';
 import { clientOwnerId } from '@/lib/db/client-owners';
 import { messageClock } from '@/lib/db/message-clock';
 import { checkApiKey, type ApiKeyCheck } from '@/lib/auth-service/api-key-gate';
@@ -55,15 +56,22 @@ import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
-import type { ContentBlock, ModelProvenance, ModelProvider } from '@/db/schema/messages';
+import {
+  toolCallsOrNull,
+  type ContentBlock,
+  type ModelProvenance,
+  type ModelProvider,
+  type ToolCallRecord,
+} from '@/db/schema/messages';
 import { config, MISTRAL_REASONING_EFFORTS, type MistralReasoningEffort } from '@/lib/config';
 
 /** This route's name in the key gate's log lines. */
 const ROUTE = 'chat-completions';
 
-// Served model ids (issue #74 scope amendment, issue #605). All run the identical
+// Served model ids (issue #74 scope amendment, issue #605). All run the same
 // full Ansari pipeline (facilitator + Islamic tools + prod prompt rules); they
-// differ ONLY in the primary model for the whole request. Unknown ids fail
+// differ in the primary model for the whole request, and Mistral's prompt also
+// says when to search (#611). Unknown ids fail
 // fast with 400 — a typo must never silently fall back to Gemini, or the
 // caller's results would misattribute the answers.
 const GEMINI_MODEL_ID = 'ansari-facilitator';
@@ -246,14 +254,16 @@ function mistralEffort(value: unknown): MistralReasoningEffort | undefined | 'in
   return MISTRAL_REASONING_EFFORTS.find((effort) => effort === value) ?? 'invalid';
 }
 
-type Collected = { text: string; usage?: FacilitatorUsage; provenance?: ModelProvenance };
+/** What the turn leaves to store: its tool records (never part of the response) and the model that served it. */
+type TurnRecords = { toolCalls?: ToolCallRecord[]; provenance?: ModelProvenance };
+type Collected = { text: string; usage?: FacilitatorUsage } & TurnRecords;
 /** The engine's `error` event: its text for the caller and what failed, for the route to report. */
-type EngineFailed = { failed: { text: FailureText; failure: FacilitatorFailure } };
+type EngineFailed = { failed: { text: FailureText; failure: FacilitatorFailure } & TurnRecords };
 
 /**
- * Run the facilitator to completion and aggregate text, usage and the model
- * that served the answer. A facilitator `error` is returned, not thrown, so the
- * route reports what failed.
+ * Run the facilitator to completion and aggregate text, usage, tool records and
+ * the model that served the answer. A facilitator `error` is returned, not
+ * thrown, so the route reports what failed and stores the turn's tool records.
  */
 async function collectResponse(
   messages: Message[],
@@ -262,20 +272,29 @@ async function collectResponse(
 ): Promise<Collected | EngineFailed> {
   let fullText = '';
   let usage: FacilitatorUsage | undefined;
+  let toolCalls: ToolCallRecord[] | undefined;
   let provenance: ModelProvenance | undefined;
 
   for await (const event of runFacilitator(messages, undefined, { provider, reasoningEffort })) {
     if (event.type === 'text') {
       fullText += event.data;
     } else if (event.type === 'error') {
-      return { failed: { text: event.data, failure: engineFailure(event.failure) } };
+      return {
+        failed: {
+          text: event.data,
+          failure: engineFailure(event.failure),
+          toolCalls: event.toolCalls,
+          provenance: event.provenance,
+        },
+      };
     } else if (event.type === 'done') {
       usage = event.usage;
+      toolCalls = event.toolCalls;
       provenance = event.provenance;
     }
   }
 
-  return { text: fullText, usage, provenance };
+  return { text: fullText, usage, toolCalls, provenance };
 }
 
 /**
@@ -447,6 +466,18 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
   try {
     const collected = await collectResponse(facilitatorMessages, provider, reasoningEffort);
     if ('failed' in collected) {
+      if (threadId) {
+        // Tool records of a failed turn (#612). Never throws: a failed write is
+        // reported and the caller gets the same 500.
+        await persistOrphanToolCalls({
+          threadId,
+          reason: 'error',
+          source,
+          client,
+          toolCalls: collected.failed.toolCalls,
+          provenance: collected.failed.provenance,
+        });
+      }
       return failureAnswer(
         PLACES.chatCompletionsPost,
         { ...collected.failed.failure, logAs: '[chat-completions] facilitator error:' },
@@ -478,6 +509,8 @@ export const POST = withReporting(PLACES.chatCompletionsPost, async function POS
         outputTokens: result.usage?.candidatesTokenCount ?? null,
         thinkingTokens: result.usage?.thoughtsTokenCount ?? null,
         totalTokens: result.usage?.totalTokenCount ?? null,
+        // Tool dispatch records (#612); NULL, never [], when no tool ran.
+        toolCalls: toolCallsOrNull(result.toolCalls),
         // Per-turn model provenance (issue #104); NULL, never '', when absent.
         modelProvider: result.provenance?.provider ?? null,
         modelId: result.provenance?.modelId ?? null,

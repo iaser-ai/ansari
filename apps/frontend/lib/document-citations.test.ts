@@ -430,7 +430,7 @@ describe('resolving the model\'s inline markers', () => {
   });
 });
 
-// Issue #194: Kalimat's `grade_en` for a hadith with several graders.
+// Issue #194: Kalimat's `gradeEn` for a hadith with several graders.
 const MULTI_GRADE = "1: Sahih\n2:\n3: Sahih Mauquf\n4: The chain is da'if";
 
 describe('parseGrades', () => {

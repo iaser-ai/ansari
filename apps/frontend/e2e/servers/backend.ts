@@ -85,7 +85,7 @@ export class Answer {
 
   search(query: string): void {
     this.send({ type: 'tool_call', name: 'search_quran' });
-    this.send({ type: 'tool_result', tool: 'search_quran', query, resultCount: 1 });
+    this.send({ type: 'tool_result', tool: 'search_quran', query, resultCount: 1, status: 'ok' });
   }
 
   say(text: string): void {

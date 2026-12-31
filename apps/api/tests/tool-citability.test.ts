@@ -35,7 +35,9 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function stubFetch(body: unknown) {
+/** A bare array is the items of a Kalimat search, sent in the envelope version 2 answers with. */
+function stubFetch(answer: unknown) {
+  const body = Array.isArray(answer) ? { data: { results: answer }, meta: { version: '2.0' } } : answer;
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -44,18 +46,18 @@ function stubFetch(body: unknown) {
   }) as unknown as typeof fetch;
 }
 
-const QURAN = { id: '2:153', text: 'يَٰٓأَيُّهَا ٱلَّذِينَ', en_text: 'O you who have believed' };
+const QURAN = { id: '2:153', text: 'يَٰٓأَيُّهَا ٱلَّذِينَ', translatedText: 'O you who have believed' };
 const HADITH = {
   id: 'h1',
-  source_book: 'Sahih Muslim',
-  chapter_number: 1,
-  chapter_english: 'Patience',
-  section_number: 1,
-  section_english: 'Patience',
-  hadith_number: 2999,
-  en_text: 'How wonderful is the affair of the believer',
+  sourceBook: 'Sahih Muslim',
+  chapterNumber: 1,
+  chapterEnglish: 'Patience',
+  sectionNumber: 1,
+  sectionEnglish: 'Patience',
+  hadithNumber: 2999,
+  translatedText: 'How wonderful is the affair of the believer',
   text: 'عَجَبًا لأَمْرِ الْمُؤْمِنِ',
-  grade_en: 'Sahih',
+  gradeEn: 'Sahih',
 };
 const USUL = {
   node: {

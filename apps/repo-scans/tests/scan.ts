@@ -247,7 +247,7 @@ export function codevMediaScan(files: readonly { path: string; bytes: number }[]
 /** The source text of the terms. apps/frontend's legal.test.ts holds the page to it word for word. */
 export const TERMS_SOURCE = 'apps/frontend/constants/__fixtures__/terms.md';
 
-/** A file scan 9 or 10 needs, with LF line endings. Throws when it is missing or empty, so the scan cannot pass on nothing. */
+/** A file a scan needs, with LF line endings. Throws when it is missing or empty, so the scan cannot pass on nothing. */
 export function requiredText(file: string): string {
   const text = readFileSync(path.resolve(REPO_ROOT, file), 'utf8').replace(/\r\n/g, '\n');
   if (text.trim() === '') throw new Error(`${file} is empty`);
@@ -328,4 +328,58 @@ export function playwrightImageProblems(workflowText: string, lockfileText: stri
     if (run && /\bplaywright(@\S+)?\s+install|\bapt(-get)?\s/.test(run)) problems.push(`the end-to-end job installs what its image already has: ${run.trim()}`);
   }
   return { image, installed, problems };
+}
+
+// ── Scan 11: no package version with a known, fixed advisory comes back (#610) ──
+
+/** Versions of `name` from `from` (inclusive) to `fixed` (exclusive) are vulnerable. */
+export type VulnerableRange = { name: string; from: string; fixed: string };
+
+/**
+ * The union of each package's advisory ranges, one line per release line that is
+ * installed here or that an upgrade could bring in, as its maintainers published them (github.com/<repo>/security/advisories,
+ * read 2026-12-29). Dependabot and `pnpm audit` learn of an advisory only when
+ * GitHub's own database lists it, which can be weeks later.
+ */
+export const VULNERABLE: VulnerableRange[] = [
+  { name: 'undici', from: '0.0.0', fixed: '6.29.2' },
+  { name: 'undici', from: '7.0.0', fixed: '7.30.4' },
+  { name: 'undici', from: '8.0.0', fixed: '8.14.1' },
+  { name: 'ws', from: '7.0.0', fixed: '7.5.16' },
+  { name: 'ws', from: '8.0.0', fixed: '8.23.4' },
+  { name: 'node-forge', from: '0.0.0', fixed: '1.6.0' },
+  // GHSA-9qjg-mfqr-5gqq starts at 1.11.0; the override's GHSA-mc5p-3gj7-h877 at 1.26.0.
+  { name: 'es-toolkit', from: '1.11.0', fixed: '1.53.1' },
+  { name: 'hono', from: '0.0.0', fixed: '4.13.28' },
+  { name: 'hono', from: '5.0.0', fixed: '5.0.5' },
+];
+
+/** Compares the numbers of two versions; a pre-release counts as its release. */
+function compareVersions(a: string, b: string): number {
+  const parts = (version: string) => {
+    const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/.exec(version);
+    if (!match) throw new Error(`not a version: ${version}`);
+    return match.slice(1).map(Number);
+  };
+  const [left, right] = [parts(a), parts(b)];
+  return left.map((part, i) => part - right[i]!).find((difference) => difference !== 0) ?? 0;
+}
+
+/** Every version the lockfile holds of the packages in `ranges`, and the vulnerable ones among them. */
+export function vulnerableVersions(lockfileText: string, ranges = VULNERABLE): { packages: number; held: string[]; vulnerable: string[] } {
+  const keys = Object.keys((parse(lockfileText) as { packages?: Record<string, unknown> } | null)?.packages ?? {});
+  const held: string[] = [];
+  const vulnerable: string[] = [];
+  for (const key of keys) {
+    const at = key.lastIndexOf('@');
+    const [name, version] = [key.slice(0, at), key.slice(at + 1)];
+    const lines = ranges.filter((range) => range.name === name);
+    if (lines.length > 0) held.push(key);
+    for (const range of lines) {
+      if (compareVersions(version, range.from) >= 0 && compareVersions(version, range.fixed) < 0) {
+        vulnerable.push(`${key} (fixed in ${range.fixed})`);
+      }
+    }
+  }
+  return { packages: keys.length, held, vulnerable };
 }

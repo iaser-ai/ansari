@@ -462,7 +462,7 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
   it('the baseline is the whole journal: a baseline missing a later migration fails its assertion, naming it', async () => {
     await seed(app, legacy());
     const all = migrations() as { tag: string; file: string }[];
-    expect(all.map((m) => m.tag)).toEqual(['0000_auth_schema', '0001_api_key']);
+    expect(all.map((m) => m.tag)).toEqual(['0000_auth_schema', '0001_api_key', '0002_account_metadata']);
     // Only 0000's SQL, followed by the full journal's assertion (from the real baseline).
     const full = baselineSql() as string;
     const assertion = full.slice(full.indexOf('do $check$'));
@@ -470,7 +470,7 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
     const bare = emptyDatabase();
     try {
       await expect(dryCopy(app, bare, { baseline: baselineFile(only0000) })).rejects.toThrow(
-        /auth journal check: not applied: 0001_api_key/
+        /auth journal check: not applied: 0001_api_key, 0002_account_metadata/
       );
       expect(await authSchemas(bare)).toBe(0);
     } finally {
@@ -484,7 +484,8 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
     expect(at('-- 0000_auth_schema')).toBeGreaterThanOrEqual(0);
     expect(at('-- 0001_api_key')).toBeGreaterThan(at('-- 0000_auth_schema'));
     expect(at('CREATE TABLE "auth"."apikey"')).toBeGreaterThan(at('-- 0001_api_key'));
-    expect(at('do $check$')).toBeGreaterThan(at('CREATE TABLE "auth"."apikey"'));
+    expect(at('-- 0002_account_metadata')).toBeGreaterThan(at('CREATE TABLE "auth"."apikey"'));
+    expect(at('do $check$')).toBeGreaterThan(at('ADD COLUMN "metadata"'));
     expect(sql).not.toContain('phone_number');
   });
 

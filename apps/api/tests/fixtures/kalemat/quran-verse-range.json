@@ -1,0 +1,19 @@
+{
+  "data": {
+    "results": [
+      {
+        "id": "2:1-5",
+        "isTransliteration": false,
+        "text": "سورة البقرة، الآيات 1 إلى 5",
+        "text_highlighted": "",
+        "translatedText": "Surah Al-Baqarah, verse 1 to 5",
+        "translatedTextHighlighted": "",
+        "type": "quran_range"
+      }
+    ],
+    "total_results_num": 1
+  },
+  "meta": {
+    "version": "2.0"
+  }
+}

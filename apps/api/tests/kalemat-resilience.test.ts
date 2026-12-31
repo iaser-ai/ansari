@@ -38,18 +38,18 @@ function hangingFetch() {
     });
 }
 
-const QURAN_RESULT = { id: '2:255', text: 'ٱللَّهُ لَآ إِلَٰهَ', en_text: 'Allah - there is no deity' };
+const QURAN_RESULT = { id: '2:255', text: 'ٱللَّهُ لَآ إِلَٰهَ', translatedText: 'Allah - there is no deity' };
 const HADITH_RESULT = {
   id: 'h1',
-  source_book: 'Sahih Bukhari',
-  chapter_number: 2,
-  chapter_english: 'Belief',
-  section_number: 1,
-  section_english: 'Faith',
-  hadith_number: 8,
-  en_text: 'Islam is based on five...',
+  sourceBook: 'Sahih Bukhari',
+  chapterNumber: 2,
+  chapterEnglish: 'Belief',
+  sectionNumber: 1,
+  sectionEnglish: 'Faith',
+  hadithNumber: 8,
+  translatedText: 'Islam is based on five...',
   text: 'بُنِيَ الإسلام',
-  grade_en: 'Sahih',
+  gradeEn: 'Sahih',
 };
 
 describe.each([
@@ -72,7 +72,7 @@ describe.each([
   it('returns real documents on a successful 200', async () => {
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue(okJson([sampleResult])) as unknown as typeof fetch;
+      .mockResolvedValue(okJson({ data: { results: [sampleResult] } })) as unknown as typeof fetch;
 
     const promise = makeTool().run('faith');
     await vi.runAllTimersAsync();
@@ -136,7 +136,7 @@ describe.each([
   });
 
   it('treats an empty 200 result as "no results", NOT "temporarily unavailable"', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(okJson([])) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(okJson({ data: { results: [] } })) as unknown as typeof fetch;
 
     const promise = makeTool().run('faith');
     await vi.runAllTimersAsync();
@@ -147,7 +147,7 @@ describe.each([
     expect(result.documents[0].title).not.toBe('Source Temporarily Unavailable');
   });
 
-  it('treats a 200 with a non-array body as DEGRADED, never a silent "no results" (issue #2)', async () => {
+  it('treats a 200 with an unexpected body as DEGRADED, never a silent "no results" (issue #2)', async () => {
     // A shape change / error object at a 200 previously had `data.length === undefined`, so the
     // tool returned the benign "No results found" — telling the model the source had nothing to
     // say rather than that it failed (invisible to the degraded counter and Sentry). It must now

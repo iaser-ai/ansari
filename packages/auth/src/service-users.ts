@@ -5,7 +5,8 @@
 // changed in process through the api-key plugin, whose HTTP surface is blocked.
 //
 // Permissions and base key prefixes are fixed here, per service, so the script
-// takes no free-form permissions: a key for one service is refused at
+// takes no free-form permissions (a key keeps the ones its entry had at creation
+// until update-permissions sets the entry's current ones): a key for one service is refused at
 // another's route. A key's full prefix adds its environment (keyPrefix). The
 // same entry says which client id a key must carry and whether apps/auth's
 // verify route serves the service (#441), so a new machine caller is a
