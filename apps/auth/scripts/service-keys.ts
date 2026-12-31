@@ -47,8 +47,9 @@
  *   until it is rotated and revoked, as the runbook schedules.
  * - The raw key is printed once, by create-key or rotate; nothing else prints
  *   a key or a hash. Revoke sets `enabled = false` and keeps the row.
- * - Every write sends one Sentry event (action, service, ids, name; no key
- *   material). If it cannot be flushed, or `SENTRY_DSN` is not set (nothing is
+ * - Every write sends one Sentry event (action, service, ids, name, and for
+ *   update-permissions the permissions before and after; no key material). An
+ *   update whose answer does not show the change is refused and sends none. If it cannot be flushed, or `SENTRY_DSN` is not set (nothing is
  *   attempted then), the write stands, a banner asks for the runbook's key
  *   log, and the script exits 3.
  */
@@ -301,7 +302,15 @@ export type KeyEvent = {
   userId: string;
   keyId: string | null;
   name: string | null;
+  /** update-permissions only, as JSON text: Sentry would flatten nested values. */
+  permissionsBefore?: string | null;
+  permissionsAfter?: string;
 };
+
+/** An event as the operator copies it into the runbook's key log. */
+const eventText = (e: KeyEvent): string =>
+  `action ${e.action}, service ${e.service}, user ${e.userId}, key ${e.keyId ?? '-'}, name ${e.name ?? '-'}` +
+  (e.permissionsAfter === undefined ? '' : `, permissions ${e.permissionsBefore ?? 'none'} -> ${e.permissionsAfter}`);
 
 export type ScriptResult = { lines: string[]; exitCode: number; events: KeyEvent[] };
 
@@ -457,6 +466,34 @@ async function ownedKey(db: Db, userId: string, keyId: string): Promise<serviceU
   return key;
 }
 
+type KeyChanges = Partial<KeyLimits> & { remaining?: number; enabled?: boolean; permissions?: Record<string, string[]> };
+
+/**
+ * Changes one key through the plugin, and refuses unless the answer shows the
+ * change: the plugin answers with the row it had read when its update matched
+ * none, so its success alone proves nothing. `event` is the record the caller
+ * returns once this has passed; a refusal records nothing, so it says how to.
+ */
+async function updateKey(ctx: ScriptContext, event: KeyEvent & { keyId: string }, changes: KeyChanges): Promise<void> {
+  const updated: Record<string, unknown> = await ctx.auth.api.updateApiKey({
+    body: { keyId: event.keyId, userId: event.userId, ...changes },
+  });
+  const shown = Object.entries(changes).every(([field, value]) =>
+    field === 'permissions'
+      ? canonicalPermissions(parsedPermissions(updated[field])) === canonicalPermissions(value)
+      : updated[field] === value
+  );
+  if (shown) return;
+  throw new RefusedError(
+    [
+      `Key ${event.keyId}: the update's answer does not show the change, so it probably changed no row. No Sentry record was sent.`,
+      `Check the key with: list ${event.service}`,
+      "If the key did change, record it by hand in the runbook's key log:",
+      `  ${eventText(event)}`,
+    ].join('\n')
+  );
+}
+
 /** Runs one command and returns the lines to print, the exit code and the events to record. */
 export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand): Promise<ScriptResult> {
   const { db } = ctx;
@@ -558,6 +595,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
   }
 
   const key = await ownedKey(db, user.id, cmd.keyId);
+  const event = { action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name };
   if (cmd.kind === 'update-limits') {
     const checked = checkKeyLimits(cmd.service, cmd.limits);
     if (cmd.confirm === null) {
@@ -572,13 +610,11 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     }
     if (cmd.confirm !== key.id) return mismatch(`this key's id`);
     // The new budget starts now: `remaining` is set to it with the refill.
-    await ctx.auth.api.updateApiKey({
-      body: { keyId: key.id, userId: user.id, ...checked, remaining: checked.refillAmount },
-    });
+    await updateKey(ctx, event, { ...checked, remaining: checked.refillAmount });
     return {
       lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`, ...perMinuteLines(cmd.service, checked)],
       exitCode: 0,
-      events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
+      events: [event],
     };
   }
 
@@ -588,8 +624,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     }
     if (cmd.confirm !== null && cmd.confirm !== key.id) return mismatch(`this key's id`);
     const permissions = registryPermissions(cmd.service);
-    const wanted = canonicalPermissions(permissions);
-    if (canonicalPermissions(parsedPermissions(key.permissions)) === wanted) {
+    if (canonicalPermissions(parsedPermissions(key.permissions)) === canonicalPermissions(permissions)) {
       return nothingWritten([
         ...userLines(cmd.service, user),
         ...keyLines(key),
@@ -606,17 +641,13 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
         command(`update-permissions ${cmd.service} --key ${key.id} --confirm ${key.id}`),
       ]);
     }
-    const updated = await ctx.auth.api.updateApiKey({ body: { keyId: key.id, userId: user.id, permissions } });
-    // The plugin answers with the row it read when its update matched none, so its success alone proves nothing.
-    if (canonicalPermissions(parsedPermissions(updated.permissions)) !== wanted) {
-      throw new RefusedError(`Key ${key.id} was not updated: the database changed no row. Check it with list.`);
-    }
+    const permissionsAfter = JSON.stringify(permissions);
+    const recorded = { ...event, permissionsBefore: key.permissions, permissionsAfter };
+    await updateKey(ctx, recorded, { permissions });
     return {
-      lines: [
-        `Updated key ${key.id} (${key.name ?? ''}): permissions ${JSON.stringify(permissions)} (were ${key.permissions ?? 'none'}).`,
-      ],
+      lines: [`Updated key ${key.id} (${key.name ?? ''}): permissions ${permissionsAfter} (were ${key.permissions ?? 'none'}).`],
       exitCode: 0,
-      events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
+      events: [recorded],
     };
   }
 
@@ -630,11 +661,11 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     ]);
   }
   if (cmd.confirm !== key.id) return mismatch(`this key's id`);
-  await ctx.auth.api.updateApiKey({ body: { keyId: key.id, userId: user.id, enabled: false } });
+  await updateKey(ctx, event, { enabled: false });
   return {
     lines: [`Revoked key ${key.id} (${key.name ?? ''}): enabled = false; the row is kept.`],
     exitCode: 0,
-    events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
+    events: [event],
   };
 }
 
@@ -710,7 +741,7 @@ function unrecordedBanner(events: KeyEvent[], reason: string | undefined): strin
     ...(reason ? [`!! ${reason}`] : []),
     "!! Record it by hand in the runbook's key log now:",
     ...events.map(
-      (e) => `!!   action ${e.action}, service ${e.service}, user ${e.userId}, key ${e.keyId ?? '-'}, name ${e.name ?? '-'}`
+      (e) => `!!   ${eventText(e)}`
     ),
     bar,
   ];

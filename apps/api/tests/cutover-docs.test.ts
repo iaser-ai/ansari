@@ -1010,11 +1010,15 @@ describe('the service-keys runbook (spec 329)', () => {
     expect(adding).toContain('In this order, staging first, then production:');
     expect(adding).toContain('The secret, limits, remaining budget, name and metadata do not change');
     expect(script).toContain('The secret, limits, remaining budget, name and metadata stay as they are.');
-    // The whole-entry warning holds while the verify route builds its set from the registry entry.
-    expect(adding).toMatch(/does this for `ansari-mcp` and `api`:\s+do not grow either entry until that route is changed/);
-    expect(adding).toMatch(/must name `mint` alone in its `REQUIRED_PERMISSIONS` before\s+the `whatsapp` entry grows/);
+    // The exchange: repaired by step 2.
+    expect(adding).toMatch(/must name `mint` alone in its\s+`REQUIRED_PERMISSIONS` before the `whatsapp` entry grows/);
+    expect(adding).toMatch(/refuses every live WhatsApp key \(401\) until step 2 updates it/);
     expect(read('apps/auth/src/routes/whatsapp.ts')).toContain('const REQUIRED_PERMISSIONS =');
+    // The verify route: a fixed set matched against the whole entry, so a grown entry is a 400 this command cannot fix.
+    expect(adding).toContain('**do not grow either entry.**');
+    expect(adding).toMatch(/that request is a 400 for\s+every key, and `update-permissions` does not fix it/);
     expect(read('apps/auth/src/routes/service-verify.ts')).toContain('permissions: Object.entries(entry.permissions),');
+    expect(read('apps/api/lib/auth-service/client.ts')).toContain('permissions: SERVICE_VERIFY_CONTRACTS[service].permissions');
     const served = Object.entries(serviceUsers.SERVICES).filter(([, entry]) => entry.verify !== null).map(([name]) => name);
     expect(served).toEqual(['ansari-mcp', 'api']);
   });

@@ -1188,7 +1188,7 @@ describe('update-permissions (#635)', () => {
     const unchanged = { permissions: null, updated_at: null };
     expect({ ...after, ...unchanged }).toEqual({ ...before, ...unchanged });
     expect((await exchange(key)).status).toBe(200);
-    expect(recorder.events).toEqual([{ action: 'update-permissions', service: 'whatsapp', userId, keyId: id, name: 'wa-old' }]);
+    expect(recorder.events).toEqual([{ action: 'update-permissions', service: 'whatsapp', userId, keyId: id, name: 'wa-old', permissionsBefore: '{}', permissionsAfter: '{"whatsapp":["mint"]}' }]);
   });
 
   it('a key issued before its entry gained an action holds it after the command, and only that key changes', async () => {
@@ -1308,22 +1308,39 @@ describe('update-permissions (#635)', () => {
     expect(result.events).toMatchObject([{ action: 'update-permissions', userId, keyId: id }]);
     expect(JSON.parse((await keyRow(id))!.permissions as string)).toEqual(serviceUsers.SERVICES.whatsapp.permissions);
   });
+});
 
-  it('an update that changed no row is a refusal, never reported or recorded as done', async () => {
-    await createService();
-    const { id } = await createKey();
+describe('an update whose answer does not show the change (#635)', () => {
+  const COMMANDS: Record<string, string[]> = {
+    'update-limits': ['--rate-max', '61', '--rate-window', '60', '--daily', '3000'],
+    'update-permissions': [],
+    revoke: [],
+  };
+
+  it.each(Object.keys(COMMANDS))('%s: an update that changed no row is refused, never reported or recorded as done', async (name) => {
+    const userId = await createService();
+    const { id, key } = await createKey();
     await setStoredPermissions(id, {});
+    const before = await keyRow(id);
     await service.client.exec(`
       create function auth.skip_key_update() returns trigger language plpgsql as $$ begin return null; end $$;
       create trigger skip_key_update before update on auth.apikey for each row execute function auth.skip_key_update();
     `);
+    const recorder = memoryRecorder();
     try {
-      const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id, '--confirm', id]);
+      const { exitCode, text } = await run([name, 'whatsapp', '--key', id, ...COMMANDS[name]!, '--confirm', id], { recorder });
       expect(exitCode).toBe(1);
-      expect(text).toMatch(/was not updated/);
+      expect(text).toContain('No Sentry record was sent.');
+      expect(text).toContain('Check the key with: list whatsapp');
+      expect(text).toContain("If the key did change, record it by hand in the runbook's key log:");
+      expect(text).toContain(`action ${name}, service whatsapp, user ${userId}, key ${id}`);
+      expect(text).not.toMatch(/Updated key|Revoked key/);
+      expect(text).not.toContain(key);
     } finally {
       await service.client.exec('drop trigger skip_key_update on auth.apikey; drop function auth.skip_key_update();');
     }
+    expect(await keyRow(id)).toEqual(before);
+    expect(recorder.events).toEqual([]);
   });
 });
 
@@ -1579,6 +1596,11 @@ describe('the durable record', () => {
       expect(event).toContain(`"name":"${name}"`);
       expect(event).toContain('"service":"whatsapp"');
     }
+    // The permissions before and after reach Sentry whole, on that action's event alone.
+    const extras = envelopes.flatMap((e) => (e as [unknown, [unknown, { extra?: Record<string, unknown> }][]])[1].map(([, item]) => item.extra));
+    expect(extras.filter((extra) => extra && 'permissionsAfter' in extra)).toEqual([
+      expect.objectContaining({ action: 'update-permissions', permissionsBefore: '{}', permissionsAfter: '{"whatsapp":["mint"]}' }),
+    ]);
     for (const key of [key1, key2]) {
       expect(serialized).not.toContain(key);
       expect(serialized).not.toContain(key.slice(3, 20));
@@ -1624,6 +1646,15 @@ describe('the durable record', () => {
     const key = lines.find((l) => l.startsWith('ansari_wa_'))!;
     expect(occurrences(text, key)).toBe(1);
     expect((await verify(key)).valid).toBe(true);
+  });
+
+  it("the key-log banner of an unrecorded update-permissions names the permissions before and after", async () => {
+    await createService();
+    const { id } = await createKey();
+    await setStoredPermissions(id, {});
+    const { exitCode, text } = await run(['update-permissions', 'whatsapp', '--key', id, '--confirm', id], { recorder: memoryRecorder(false) });
+    expect(exitCode).toBe(EXIT_UNRECORDED);
+    expect(text).toMatch(new RegExp(`!!   action update-permissions, .*key ${id}, .*permissions \\{\\} -> \\{"whatsapp":\\["mint"\\]\\}`));
   });
 
   it('a recorder that reports an unsent flush is a failure too', async () => {
