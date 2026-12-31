@@ -1,7 +1,7 @@
 id: '185'
 title: follow-up-to-168-bound-the-doc
 protocol: air
-phase: implement
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-31T05:57:07.786Z'
-updated_at: '2026-12-31T05:57:07.837Z'
-phase_since: '2026-12-31T05:57:07.837Z'
+updated_at: '2026-12-31T06:01:45.443Z'
+phase_since: '2026-12-31T06:01:45.443Z'
