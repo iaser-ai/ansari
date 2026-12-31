@@ -90,10 +90,11 @@ describe('auth migration files', () => {
     expect(files).toEqual(journal.map((e) => e.tag).sort());
   });
 
-  it('the journal is the fresh 0000 (the #59 scaffold 0000 is gone), then 0001 (spec 329)', () => {
-    expect(journal.map((e) => e.idx)).toEqual([0, 1]);
+  it('the journal is the fresh 0000 (the #59 scaffold 0000 is gone), then 0001 (spec 329) and 0002 (#637)', () => {
+    expect(journal.map((e) => e.idx)).toEqual([0, 1, 2]);
     expect(journal[0].tag).not.toBe('0000_better_auth_init');
     expect(journal[1].tag).toBe('0001_api_key');
+    expect(journal[2].tag).toBe('0002_account_metadata');
   });
 });
 

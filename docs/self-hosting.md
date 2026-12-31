@@ -388,6 +388,10 @@ and production gets the whole auth journal, in order, at its cutover
 (`docs/cutover/better-auth-cutover.md`; Ansari's own production had it applied ahead of the window
 on 2026-11-21, `docs/cutover/release-record.md`).
 
+`packages/auth/drizzle/0002_account_metadata.sql` (#637) must be applied to the auth database before
+the `apps/auth` that carries it deploys too: without its column every sign-in fails, and that
+`apps/auth` does boot without it (`RELEASE.md`, "The account metadata release").
+
 ### MCP completions need a service key (#314)
 
 `POST /api/v2/mcp-complete` on `apps/api` requires `Authorization: Bearer <key>` (the scheme word

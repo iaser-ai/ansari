@@ -863,6 +863,50 @@ the route's `route.ts` with their lines, rather than only `route.js` and `chunks
 **Rollback:** redeploy the previous commit. To deploy with no upload, unset `SENTRY_DSN` too; the API
 then reports nothing.
 
+## The account metadata release (#637)
+
+One additive migration of the **auth database**, then auth. No new env var, no key to issue, no
+change to the app database. `0002_account_metadata.sql` adds one nullable column, `metadata jsonb`,
+to `auth.account`. Nothing writes it yet: the WhatsApp id remap will be its first writer.
+
+**The migration goes on first, in each environment:**
+
+| Environment | Apply it |
+|---|---|
+| staging | **before the PR merges**: staging deploys on every merge to `develop` |
+| production | **before the promotion** that carries it |
+
+The order is not optional. The new code names the column whenever it reads or writes an account
+row, so without it every sign-in and sign-up fails, while `/health` still answers 200 and the
+deploy goes live. The code already running never names the column and is unaffected by it.
+
+1. **Apply**, from a checkout of the commit being released, in that environment's operator shell.
+   Name the auth database, never the app one:
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f packages/auth/drizzle/0002_account_metadata.sql
+   ```
+
+   It locks `auth.account` for an instant and rewrites no row. A second run fails with
+   `column "metadata" of relation "account" already exists` and changes nothing.
+2. **Check that the column is there**, on the same database:
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -q -At -v ON_ERROR_STOP=1 -c "select data_type, is_nullable from information_schema.columns where table_schema = 'auth' and table_name = 'account' and column_name = 'metadata'"
+   ```
+
+   It prints `jsonb|YES`. No output means the column is missing: stop, do not merge or promote.
+3. **Record the production apply** in [`docs/cutover/release-record.md`](docs/cutover/release-record.md):
+   a dated entry with the commit, the file and what the check printed, and the line
+   `auth-journal-applied: 0002_account_metadata` on a line of its own, with no backticks.
+   `AUTH_DEPLOYED_THROUGH` (`packages/auth/tests/migration/auth-journal-parity.test.ts`) names a
+   recorded migration only.
+4. **Deploy** auth (staging: merge the PR; production: promote), then sign in once with an existing
+   account.
+
+**Rollback:** redeploy auth's previous deployment. The column stays, with whatever it holds; the
+previous code never names it. Do not drop it: the code that uses it would then fail every sign-in.
+
 ## Rollback
 
 - **Code:** Railway dashboard → `backend` service → Deployments → select the
