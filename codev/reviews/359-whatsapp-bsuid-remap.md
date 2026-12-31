@@ -116,3 +116,5 @@ Phase 3's first "approval" was a false pass: porch's verdict parser read a lane 
 - A manual end-to-end run through Meta's test app sending a `system` payload by hand (operator step).
 - After `apps/auth` deploys: rotate the WhatsApp key so it carries `whatsapp: remap` (the runbook's new section).
 - The earlier abandoned retention scope (deleting inactive users) stays for the repo-wide retention policy, not this spec.
+- **Accepted limit, left as-is (PR review):** two rotations delivered out of order (B→C before A→B) move the account only to B, so the person ends at C with a new account while the counter shows one remapped. Needs two number changes plus a delayed delivery; the spec's order-independence is for one notice, not a chain of two.
+- **Considered, not built (PR review):** a bounded retry for a network error or 5xx on the remap. The `UPDATE` is idempotent, but a retry whose first call committed would report `no-user`; and the owner accepted one-shot failures with the counters. Revisit if `failed` shows up.

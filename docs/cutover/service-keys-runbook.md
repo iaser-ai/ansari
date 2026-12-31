@@ -761,7 +761,9 @@ with the same 401 as any other key refusal. The exchange (`mint`) is unaffected:
 **The release step, after `apps/auth` deploys:**
 
 1. `rotate whatsapp` with the current key's limit flags (see `list whatsapp`), confirmed by the
-   service user's id, as in [Rotation](#rotation).
+   service user's id, as in [Rotation](#rotation). **Run it from a checkout that includes spec
+   359**: the script reads the permission set from the local `SERVICES`, so an older checkout
+   would issue another `['mint']`-only key and every remap would keep answering 401.
 2. Put the new key into the WhatsApp service's `AUTH_WHATSAPP_API_KEY` and redeploy it.
 3. `revoke whatsapp --key <old key id>`, confirmed by id.
 
