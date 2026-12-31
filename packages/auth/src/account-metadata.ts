@@ -11,6 +11,9 @@
 //   - It can hold identifiers, so it is never logged or sent to Sentry, whole or
 //     in part. An error about it carries a name and a code, never content.
 //   - It goes with the row: deleting the account deletes it.
+//   - What is stored must stay readable. The reader validates old rows with
+//     today's schema, so reasons may only be added, never renamed or removed,
+//     and the history's cap may only rise.
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -19,13 +22,17 @@ import { account } from './schema';
 /**
  * Why an identity changed in place. The one list: the history's schema uses it,
  * and whatever decides that a change may move an account must use it too, so a
- * reason that may move an account can always be recorded. The WhatsApp reasons
- * are Meta's notice types.
+ * reason that may move an account can always be recorded. Add only: a stored
+ * row keeps its reason for good.
+ *
+ * The WhatsApp reasons are the two values Meta documents for `system.type`,
+ * spelled as there (read 2026-12-31):
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/system
  */
 export const IDENTITY_CHANGE_REASONS = ['user_changed_number', 'user_changed_user_id'] as const;
 export type IdentityChangeReason = (typeof IDENTITY_CHANGE_REASONS)[number];
 
-/** The history keeps this many entries; the oldest is dropped. */
+/** The history keeps this many entries; the oldest is dropped. It may rise, never fall. */
 export const IDENTITY_HISTORY_LIMIT = 10;
 
 const identityChange = z.strictObject({
@@ -66,12 +73,15 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
  *   .update(account).set({ accountId: next, metadata: withIdentityChange({ … }) })
  *
  * Postgres computes it from the row being updated, so there is no read first and
- * no entry lost between two updates. Other sections are kept. A stored value that
- * is not an object fails the statement, and nothing is written.
+ * no entry lost between two updates. Other sections are kept. Stored metadata
+ * that is not an object, or a stored history that is not a list, fails the
+ * statement, so the account does not move either.
  */
 export function withIdentityChange(change: IdentityChange): SQL {
   const entry = JSON.stringify([parse(identityChange, change)]);
-  const history = sql`coalesce(${account.metadata} -> 'identity_history', '[]'::jsonb) || ${entry}::jsonb`;
+  // `strict` raises on anything but a list, where `||` alone would wrap it in one.
+  const stored = sql`jsonb_path_query_array(coalesce(${account.metadata} -> 'identity_history', '[]'::jsonb), 'strict $[*]')`;
+  const history = sql`${stored} || ${entry}::jsonb`;
   const newest = sql.raw(`'$[last - ${IDENTITY_HISTORY_LIMIT - 1} to last]'`);
   return sql`jsonb_set(coalesce(${account.metadata}, '{}'::jsonb), '{identity_history}', jsonb_path_query_array(${history}, ${newest}))`;
 }

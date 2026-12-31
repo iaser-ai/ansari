@@ -9,3 +9,4 @@
 - Ruling: the guard stays strict. The owner applies `0002` to production before the merge; only then do the record line and the marker go in, in this PR. Until then it is open with that one test red.
 - The auth service has no health check set on its host, so the release section no longer says that a refused start leaves the old deployment serving. Setting and proving the health check is now step 0.
 - Review finding, fixed: the boot check's column probe ran before the constraint check, so a missing `auth.account` was logged as "starting anyway". The probe now runs last and also refuses on a missing table.
+- Integration review, three changes: a stored history that is not a list now fails the `UPDATE` (jsonpath `strict`; `||` wrapped it silently before); the rule for stored values (reasons only added, cap only raised) is in the module header and arch.md; the two reason names were checked against Meta's system messages reference and match.

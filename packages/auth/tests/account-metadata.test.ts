@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { PGlite } from '@electric-sql/pglite';
 import { betterAuth } from 'better-auth';
 import { getAuthTables, parseAccountInput } from 'better-auth/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { accountMetadata, createAuth, KEPT_AUTH_PATHS, redactError, schema, USED_AUTH_PATHS, whatsapp, type Auth, type Db } from '../src/index';
@@ -266,15 +266,32 @@ describe('withIdentityChange', () => {
     expectNamesNoContent(() => withIdentityChange(entry as IdentityChange));
   });
 
-  it('fails the whole UPDATE when the stored value is not an object', async () => {
+  it.each([
+    ['metadata that is a list', ['stored-secret']],
+    ['metadata that is a scalar', 'stored-secret'],
+    ['metadata that is a JSON null', null],
+    ['a history that is a scalar', { identity_history: 'stored-secret' }],
+    ['a history that is an object', { identity_history: change('stored-secret') }],
+    ['a history that is a JSON null', { identity_history: null }],
+  ])('fails the whole UPDATE on %s: the account does not move, and the error names no stored content', async (_, stored) => {
     const from = nextSub('from');
+    const to = nextSub('to');
     await whatsapp.resolveOrCreateWhatsappUser(db, from);
-    await db.update(account).set({ metadata: ['not', 'an', 'object'] }).where(eq(account.accountId, from));
-    await expect(
-      db.update(account).set({ accountId: 'moved', metadata: withIdentityChange(change(from)) }).where(eq(account.accountId, from))
-    ).rejects.toThrow();
-    expect(await rowOf('whatsapp', from)).toBeDefined();
-    expect(await rowOf('whatsapp', 'moved')).toBeUndefined();
+    await db
+      .update(account)
+      .set({ metadata: sql`${JSON.stringify(stored)}::jsonb` })
+      .where(eq(account.accountId, from));
+    const err = await db
+      .update(account)
+      .set({ accountId: to, metadata: withIdentityChange(change(from)) })
+      .where(eq(account.accountId, from))
+      .then(() => null, (e: unknown) => e as Error);
+    expect(err).toBeInstanceOf(Error);
+    expect(`${err!.message} ${(err!.cause as Error).message}`).not.toContain('stored-secret');
+    expect(redactError(err!)).toEqual({ name: expect.any(String), code: expect.stringMatching(/^22/) });
+    expect(await rowOf('whatsapp', to)).toBeUndefined();
+    const { rows } = await client.query('SELECT metadata::text AS m FROM auth.account WHERE account_id = $1', [from]);
+    expect(rows.map((r) => JSON.parse((r as { m: string }).m))).toEqual([stored]);
   });
 
   it('a failed write, once redacted for a log, is a name and a code: the id is in the raw error only', async () => {
@@ -338,8 +355,16 @@ describe('identityHistory', () => {
     expect(identityHistory({ metadata: { note: 1 } })).toEqual([]);
   });
 
+  // Stored rows hold these names, and the reader refuses a name it does not know:
+  // one may be added here, never renamed or removed.
+  it('still reads rows stored with each of the two first reasons, by name', () => {
+    for (const reason of ['user_changed_number', 'user_changed_user_id']) {
+      const stored = [{ ...change('id'), reason }];
+      expect(identityHistory({ metadata: { identity_history: stored } })).toEqual(stored);
+    }
+  });
+
   it('accepts every reason in the one exported list', () => {
-    expect(IDENTITY_CHANGE_REASONS).toEqual(['user_changed_number', 'user_changed_user_id']);
     const history = IDENTITY_CHANGE_REASONS.map((reason) => change('id', reason));
     expect(identityHistory({ metadata: { identity_history: history } })).toEqual(history);
   });
