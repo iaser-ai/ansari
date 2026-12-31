@@ -14,19 +14,16 @@ vi.mock('@/lib/db/index', () => ({
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireUser: h.requireUser }));
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { NextRequest } from 'next/server';
 
 import * as schema from '@/db/schema';
 import { decodeThreadCursor, encodeThreadCursor } from '@/lib/db/thread-cursor';
 import { insertAppUserRow } from '@/lib/db/users';
+import { migrateAppDb } from './auth/helpers';
 import { GET } from '../src/app/api/v2/threads/route';
 
-const DRIZZLE_DIR = fileURLToPath(new URL('../drizzle/', import.meta.url));
 const USER = '00000000-0000-4000-8000-000000000630';
 const OTHER = '00000000-0000-4000-8000-000000000631';
 const threadId = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -34,15 +31,7 @@ const threadId = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12
 let client: PGlite;
 
 beforeAll(async () => {
-  client = new PGlite();
-  const { entries } = JSON.parse(readFileSync(`${DRIZZLE_DIR}meta/_journal.json`, 'utf8')) as {
-    entries: { tag: string }[];
-  };
-  for (const { tag } of entries) {
-    for (const statement of readFileSync(`${DRIZZLE_DIR}${tag}.sql`, 'utf8').split('--> statement-breakpoint')) {
-      if (statement.trim()) await client.exec(statement);
-    }
-  }
+  client = await migrateAppDb();
   h.db = drizzle(client, { schema });
   for (const id of [USER, OTHER]) {
     await insertAppUserRow({ id, email: `${id}@example.com`, firstName: 'A', lastName: 'B', registeredVia: 'web' });
@@ -155,7 +144,8 @@ describe('with limit', () => {
     await seed(1, null);
     await seed(2, null);
     await seed(3, '2026-03-01T00:00:00Z');
-    expect(await walk(1)).toEqual([[threadId(2)], [threadId(1)], [threadId(3)]]);
+    await seed(4, '2026-02-01T00:00:00Z');
+    expect(await walk(1)).toEqual([[threadId(2)], [threadId(1)], [threadId(3)], [threadId(4)]]);
   });
 
   it.each([
@@ -202,6 +192,14 @@ describe('422', () => {
     const response = await list(`?limit=10&cursor=${encodeURIComponent(cursor)}`);
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ detail: 'cursor is not valid' });
+  });
+
+  it('names both when both are bad', async () => {
+    const response = await list('?limit=0&cursor=!!!');
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      detail: 'limit must be a whole number from 1 to 100, cursor is not valid',
+    });
   });
 
   it('the cursor those are bent from is valid', () => {

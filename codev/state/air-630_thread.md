@@ -18,3 +18,6 @@ It edits `getOrCreateThreadInTransaction` and its caller in `lib/db/threads.ts`;
 
 ## Checked by breaking it
 Millisecond cursors, a lost tie-break, a missing `id` order and a missing owner condition each fail a named test.
+
+## Review (PR #632)
+Gemini, Codex and Claude all approve, no blocking points. Taken from them: the shared migration helper in the new test, the new query in two mocks, tests for both values bad at once and for a dated cursor beside undated rows, and a README line that `cursor` without `limit` is ignored.
