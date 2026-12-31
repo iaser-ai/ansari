@@ -1,7 +1,7 @@
 id: '630'
 title: apps-api-optional-paging-on-ge
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-31T05:58:15.464Z'
-updated_at: '2026-12-31T23:48:49.253Z'
-phase_since: '2026-12-31T06:03:07.707Z'
+updated_at: '2026-12-31T23:48:57.437Z'
+phase_since: '2026-12-31T23:48:57.437Z'
 pr_history:
   - phase: pr
     pr_number: 632
