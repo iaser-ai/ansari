@@ -1,7 +1,7 @@
 id: '637'
 title: auth-a-metadata-column-on-the-
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-31T08:16:07.225Z'
-updated_at: '2026-12-31T09:11:54.919Z'
-phase_since: '2026-12-31T09:05:48.043Z'
+updated_at: '2026-12-31T09:11:57.578Z'
+phase_since: '2026-12-31T09:11:57.578Z'
 pr_history:
   - phase: implement
     pr_number: 638
