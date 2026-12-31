@@ -65,17 +65,6 @@ export function boundedBody(req: Request, limit: number): Promise<unknown> {
   });
 }
 
-/**
- * After refusing a body that was not read to its end (too large, or still
- * streaming): close the connection once the answer is out, so the rest is
- * never read and the socket does not linger.
- */
-export function closeAfterUnreadBody(req: Request, res: Response): void {
-  if (req.readableEnded) return;
-  res.set('Connection', 'close');
-  res.on('finish', () => req.destroy());
-}
-
 /** What an answered request may still send before its connection is closed. */
 export const UNREAD_DRAIN_LIMIT = 64 * 1024;
 /** How long an answered request has to finish sending before its connection is closed. */
@@ -88,6 +77,12 @@ export const UNREAD_DRAIN_MS = 1_000;
  * client's next request. A body that is still coming past UNREAD_DRAIN_LIMIT,
  * or after UNREAD_DRAIN_MS, is ended by destroying the connection: an endless
  * upload is never held open. Registered first, it covers every answer.
+ *
+ * This is the only close a refused body needs. A `Connection: close` header
+ * plus an immediate destroy races the answer: the client can lose the response
+ * it was just sent (seen as ECONNRESET on Windows, where the destroy is
+ * synchronous with `finish`; Linux happened to win the race). Do not add one
+ * back.
  */
 export function destroyUnreadOnFinish(req: Request, res: Response): void {
   res.on('finish', () => {

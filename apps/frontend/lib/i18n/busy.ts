@@ -2,9 +2,10 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * Whether an answer is being written right now (#499): the chat screen
- * publishes its own send state here, and the language selector reads it.
- * A switch that reloads the app would cut the answer, so it is refused
- * while this is true.
+ * publishes its own send state here. The language selector reads it,
+ * because a switch that reloads the app would cut the answer; the share
+ * sheet reads it, because a link made now would hold half of one (#319).
+ * Both are refused while this is true.
  */
 let streaming = false;
 const listeners = new Set<() => void>();

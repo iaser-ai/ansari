@@ -33,6 +33,8 @@ beforeEach(async () => {
   process.env.ENVIRONMENT = 'development';
   // Inkling (issue #74) is opt-in per test; default = unset.
   delete process.env.TINKER_API_KEY;
+  // Mistral (issue #605) too.
+  delete process.env.MISTRAL_API_KEY;
   keyStub = await installApiKeyStub();
 });
 
@@ -511,6 +513,146 @@ describe('model routing (issue #74)', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.model).toBe('ansari-facilitator');
+  });
+});
+
+// Issue #605: the Mistral id. What it does below the facilitator is in
+// mistral-endpoint.test.ts; here the facilitator is mocked, and what counts is
+// what reaches it.
+describe('the Mistral model id (issue #605)', () => {
+  const MISTRAL_ID = 'ansari-facilitator-mistral';
+  const OTHER_IDS = ['ansari-facilitator', 'ansari-facilitator-inkling'];
+  const BAD_EFFORTS = ['medium', 'none', 'HIGH', ' high', '', 'invalid', 0, 1, true, false, [], ['high'], {}, { effort: 'high' }];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupSuccessfulMocks();
+  });
+
+  async function ask(fields: Record<string, unknown>) {
+    const { POST } = await import('../src/app/api/v1/chat/completions/route');
+    const res = await POST(makeRequest({ messages: [{ role: 'user', content: 'Q' }], ...fields }, AUTH));
+    return { status: res.status, body: await res.json() };
+  }
+
+  function expectNothingDone() {
+    expect(mockRunFacilitator).not.toHaveBeenCalled();
+    expect(mockGetOrCreateSystemUser).not.toHaveBeenCalled();
+    expect(mockCreateThread).not.toHaveBeenCalled();
+    expect(mockCreateMessage).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    ['low', 'low'],
+    ['high', 'high'],
+    ['max', 'max'],
+    ['null', null],
+    ['absent', undefined],
+  ])('reaches the facilitator as provider mistral, with the effort asked for: %s', async (_name, effort) => {
+    process.env.MISTRAL_API_KEY = 'test-mistral-key';
+    const { status, body } = await ask({ model: MISTRAL_ID, reasoning_effort: effort });
+    expect(status).toBe(200);
+    expect(body.model).toBe(MISTRAL_ID);
+    expect(mockRunFacilitator).toHaveBeenCalledTimes(1);
+    expect(mockRunFacilitator.mock.calls[0][2]).toEqual({
+      provider: 'mistral',
+      reasoningEffort: effort ?? undefined,
+    });
+  });
+
+  describe.each([
+    ['with a key', 'test-mistral-key'],
+    ['without a key', undefined],
+  ])('%s', (_name, key) => {
+    it.each(BAD_EFFORTS.map((effort) => [JSON.stringify(effort), effort]))(
+      'refuses the effort %s, naming the field and the values',
+      async (_json, effort) => {
+        if (key) process.env.MISTRAL_API_KEY = key;
+        const { status, body } = await ask({ model: MISTRAL_ID, reasoning_effort: effort });
+        expect(status).toBe(400);
+        expect(body).toEqual({
+          error: {
+            message: 'reasoning_effort: must be one of low, high, max',
+            type: 'invalid_request_error',
+            code: 'invalid_body',
+          },
+        });
+        expectNothingDone();
+      }
+    );
+  });
+
+  it.each(OTHER_IDS.flatMap((id) => ['low', null, ...BAD_EFFORTS].map((effort) => [id, JSON.stringify(effort), effort])))(
+    '%s ignores the effort %s',
+    async (model, _json, effort) => {
+      process.env.TINKER_API_KEY = 'test-tinker-key';
+      process.env.MISTRAL_API_KEY = 'test-mistral-key';
+      const { status } = await ask({ model, reasoning_effort: effort });
+      expect(status).toBe(200);
+      expect(mockRunFacilitator.mock.calls[0][2]).toEqual({
+        provider: model === 'ansari-facilitator' ? 'gemini' : 'inkling',
+        reasoningEffort: undefined,
+      });
+    }
+  );
+
+  it('without a key → 503 mistral_not_configured, whatever else is configured; nothing stored, no model called', async () => {
+    process.env.TINKER_API_KEY = 'test-tinker-key';
+    const { status, body } = await ask({ model: MISTRAL_ID, reasoning_effort: 'low' });
+    expect(status).toBe(503);
+    expect(body).toEqual({
+      error: {
+        message: "Model 'ansari-facilitator-mistral' is not configured on this server (MISTRAL_API_KEY unset).",
+        type: 'server_error',
+        code: 'mistral_not_configured',
+      },
+    });
+    expectNothingDone();
+  });
+
+  it("a Mistral key does not configure Inkling: its 503 is what it was", async () => {
+    process.env.MISTRAL_API_KEY = 'test-mistral-key';
+    const { status, body } = await ask({ model: 'ansari-facilitator-inkling' });
+    expect(status).toBe(503);
+    expect(body).toEqual({
+      error: {
+        message:
+          "Model 'ansari-facilitator-inkling' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).",
+        type: 'server_error',
+        code: 'inkling_not_configured',
+      },
+    });
+    expectNothingDone();
+  });
+
+  it('streaming is refused for it as for the others, before its effort is read', async () => {
+    const { status, body } = await ask({ model: MISTRAL_ID, stream: true, reasoning_effort: 'medium' });
+    expect(status).toBe(400);
+    expect(body.error.code).toBe('streaming_unsupported');
+  });
+
+  it('an unknown id is told the three served ids, in order', async () => {
+    const { status, body } = await ask({ model: 'mistral-5-flash', reasoning_effort: 'medium' });
+    expect(status).toBe(400);
+    expect(body).toEqual({
+      error: {
+        message:
+          "Unknown model 'mistral-5-flash'. Available models: ansari-facilitator, ansari-facilitator-inkling, ansari-facilitator-mistral.",
+        type: 'invalid_request_error',
+        code: 'model_not_found',
+      },
+    });
+    expectNothingDone();
+  });
+
+  it('the listing holds the three ids, the new one last, with or without a key', async () => {
+    const { GET } = await import('../src/app/api/v1/chat/completions/route');
+    expect(await (await GET()).json()).toEqual({
+      object: 'endpoint',
+      name: 'ansari-facilitator',
+      models: ['ansari-facilitator', 'ansari-facilitator-inkling', MISTRAL_ID],
+      healthy: true,
+    });
   });
 });
 

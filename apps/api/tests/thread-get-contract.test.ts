@@ -50,9 +50,10 @@ let client: PGlite;
 
 const USER_ID = '11111111-1111-1111-1111-111111111111';
 const THREAD_ID = '22222222-2222-2222-2222-222222222222';
-// Explicit, strictly increasing created_at for every multi-message seed (issue #292):
-// pglite's now() has millisecond resolution, two back-to-back inserts can tie, and
-// the ORDER BY created_at, id tie-break is a random uuid — not insertion order.
+// Explicit, strictly increasing created_at for every multi-message seed (issue #292),
+// so the thread order is stated here and does not rest on the clock. Separate pglite
+// inserts no longer tie (#558); rows of one transaction do, and then the ORDER BY
+// created_at, id tie-break is a random uuid — not insertion order.
 const at = (s: number) => new Date(Date.UTC(2026, 8, 1, 12, 0, s));
 
 const RECORDS: ToolCallRecord[] = [

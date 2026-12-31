@@ -50,7 +50,7 @@ calling its account endpoints with the user's own JWT.
 | `DATABASE_URL` | Postgres connection string |
 | `KALEMAT_API_KEY` | Non-empty required — see caveat above |
 | `USUL_API_TOKEN` | Non-empty required — see caveat above |
-| `ENVIRONMENT` | The deployment label (#314 Amendment 3): `development`, `staging` or `production`, the same vocabulary as `apps/auth`, named after the legacy frontend's `EXPO_PUBLIC_ENVIRONMENT` (apps/frontend has no such variable). It is the Sentry environment. **No default** (owner, 2026-11-12): local and CI processes set `development` (the `.env.example` and `.env.ci` files do). When `NODE_ENV=production` it must be `staging` or `production`: a production boot without it, or labelled `development`, fails the boot check. `NODE_ENV` keeps its own jobs (test detection, production hardening) |
+| `ENVIRONMENT` | The deployment label (#314 Amendment 3): `development`, `staging` or `production`, the same vocabulary as `apps/auth` and as `apps/frontend`'s `EXPO_PUBLIC_ENVIRONMENT` (below). It is the Sentry environment. **No default** (owner, 2026-11-12): local and CI processes set `development` (the `.env.example` and `.env.ci` files do). When `NODE_ENV=production` it must be `staging` or `production`: a production boot without it, or labelled `development`, fails the boot check. `NODE_ENV` keeps its own jobs (test detection, production hardening) |
 
 ### Auth service (`apps/auth`; required when `NODE_ENV=production`)
 
@@ -64,6 +64,12 @@ them); a production server refuses to boot when any is unset, naming the missing
 | `AUTH_JWT_AUDIENCE` | Must equal `apps/auth`'s `AUTH_JWT_AUDIENCE` |
 | `AUTH_LAYER_ORIGIN` | `apps/api`'s own public origin, sent as `Origin` on the `/v2/users/*` layer's calls. `apps/auth` trusts it for CSRF only, never for CORS; the same value as `apps/auth`'s |
 
+### Web app (required when `NODE_ENV=production`)
+
+| Variable | Notes |
+|----------|-------|
+| `FRONTEND_URL` | The web app's public origin, `http` or `https`, with no path. The links people share (`<FRONTEND_URL>/share/<id>`) are built from it (#319). The same value as `apps/auth`'s `FRONTEND_URL`. A production server refuses to boot without it; elsewhere, only creating a share link fails |
+
 ### Gemini facilitator (one of two paths, checked at first use)
 
 If `GOOGLE_CLOUD_PROJECT` is set, **Vertex AI** is used; otherwise the **public Gemini
@@ -76,7 +82,7 @@ API** via `GEMINI_API_KEY`. One of the two must be configured or chat requests f
 | `GOOGLE_CLOUD_LOCATION` | `global` | Vertex region |
 | `GOOGLE_APPLICATION_CREDENTIALS` | — | Path to a service-account JSON file (local dev) |
 | `GOOGLE_APPLICATION_CREDENTIALS_JSON` | — | Inline JSON contents of the service account — for hosts without a writable filesystem (e.g. Railway) |
-| `GEMINI_MODEL` | `gemini-3.1-pro-preview` | Primary model |
+| `GEMINI_MODEL` | `gemini-3.6-flash` | Primary model |
 | `GEMINI_FALLBACK_MODEL` | `gemini-3.1-pro-preview` | Used only when the primary exhausts retries on transient (e.g. 429 shared-capacity) errors; draws on a separate capacity pool |
 
 ### Primary backend switch (⚠️ experimental — NOT a supported production configuration)
@@ -100,16 +106,31 @@ empty-final retry ladder still applies as same-model retries.
 | `INKLING_BASE_URL` | the Tinker prod `/chat/completions` URL | Full URL of any OpenAI-compatible `/chat/completions` endpoint (https required; plain http only for localhost). Also used by the fallback rungs |
 | `INKLING_API_KEY` | unset | Bearer token for `INKLING_BASE_URL`; falls back to `TINKER_API_KEY` when unset |
 
+### Mistral 5 Flash (evaluation only)
+
+Mistral answers requests to `/api/v1/chat/completions` that name the model
+`ansari-facilitator-mistral`, and no others (#605): it is not a value of
+`PRIMARY_BACKEND`, and it is never a fallback or a rescue. All six variables are
+optional. Out-of-range values fail validation; nothing is clamped.
+
+| Variable | Default | Notes |
+|----------|---------|-------|
+| `MISTRAL_API_KEY` | unset | Bearer token for `MISTRAL_BASE_URL`. When unset, a request for the Mistral model id gets 503 |
+| `MISTRAL_MODEL` | `mistral-5-flash` | The model id sent to Mistral |
+| `MISTRAL_BASE_URL` | `https://api.mistral.ai/v1/chat/completions` | Full `/chat/completions` URL (https required; plain http only for `localhost` and `127.x.x.x`) |
+| `MISTRAL_MAX_TOKENS` | `32768` | Completion cap, 8192–256000. Mistral's reasoning counts against it |
+| `MISTRAL_TIMEOUT_MS` | `180000` | Cap on one call, 30000–600000. It never extends a call past what is left of the request's time budget |
+| `MISTRAL_REASONING_EFFORT` | `high` | `low`, `high` or `max`: used when a request sends no `reasoning_effort` |
+
 ### Optional / defaulted
 
 | Variable | Default | Notes |
 |----------|---------|-------|
-| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex backup (empty-final retry ladder rung + terminal-error rescue). When unset, both are skipped cleanly |
+| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex backup (empty-final retry ladder rung + terminal-error rescue, issues #74/#79). When unset (and `INKLING_API_KEY` too), both are skipped cleanly |
 | `INKLING_MODEL` | `thinkingmachines/Inkling` | Which Inkling model the backup requests — e.g. a fine-tuned LoRA via a `tinker://...` sampler-weights id |
 | `INKLING_MAX_TOKENS` | `8192` | Inkling completion cap (budgets thinking+answer). Must be within 8192–32768: below 8K the hidden reasoning pass starves the visible answer. Out-of-window values fail validation (no clamping) |
 | `INKLING_TIMEOUT_MS` | `180000` | Per-call timeout for Inkling requests: the default when a caller passes no timeout, and a cap on the facilitator's budget-derived Inkling call timeouts (`min(remaining request budget, this value)`) — it can shorten Inkling calls, never lengthen them past the request budget. Must be within 30000–600000; out-of-window values fail validation (no clamping) |
 | `USUL_BASE_URL` | `https://api.usul.ai/v1/vector-search` | |
-| `TINKER_API_KEY` | unset | Enables the Inkling off-Vertex fallback rung and terminal-error rescue (issues #74/#79). When unset (and `INKLING_API_KEY` too), both are skipped cleanly |
 | `MCP_COMPLETE_KEY_MODE` | `enforce` | How `/api/v2/mcp-complete` treats its `Authorization: Bearer` service key (#314): `enforce` refuses a missing or invalid key with 401; an unreachable apps/auth is 503. `log-only` (rollout only) verifies and records the verdict (`unverified` when apps/auth is unreachable, with a Sentry warning) and always serves. Any other value fails validation |
 | `THREAD_HISTORY_WARN_TOKENS` | `150000` | From this many estimated tokens of thread history (the UTF-8 bytes of the text a turn would send, divided by 4), an answer on the thread routes opens with a notice asking the user to start a new conversation soon (#400). Must be a positive integer below `THREAD_HISTORY_BLOCK_TOKENS`; anything else fails validation |
 | `THREAD_HISTORY_BLOCK_TOKENS` | `200000` | From this many estimated tokens, no model is called: the thread routes answer with a notice to start a new conversation, and `/api/v2/mcp-complete` and `/api/v1/chat/completions` answer 400 (#400). One incoming message of this size on its own is told the message is too long and is not stored. Must be a positive integer |
@@ -124,8 +145,14 @@ empty-final retry ladder still applies as same-model retries.
 
 | Variable | Where used | Notes |
 |----------|-----------|-------|
-| `SENTRY_DSN` | `sentry.*.config.ts` | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
-| `SENTRY_AUTH_TOKEN` | build-time only | Optional — source-map uploads during `next build`. The build succeeds without it |
+| `SENTRY_DSN` | `sentry.server.config.ts`, and the image build | Optional. Sentry is disabled when unset (and always disabled under test). No user content is ever sent to Sentry |
+| `SENTRY_AUTH_TOKEN` | image build only (`apps/api/Dockerfile`) | Required with a DSN, and a secret: uploads the source maps, without which the stack traces are unreadable. An organization token made for this service and used nowhere else; the host's build cache can keep a build argument |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | image build only | **Set these when you self-host.** Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-api`, in `apps/api/scripts/source-maps.mjs`), and your upload is refused |
+
+With a DSN, the image build fails when the token is missing and when Sentry refuses the upload.
+The source maps are deleted from the image, with or without a DSN. A build outside the image
+(`next build` on its own) uploads nothing. None of these four build variables is in `turbo.json`,
+because no turbo task reads them.
 
 ### Google and Apple sign-in (`apps/auth`, optional, #466)
 
@@ -167,7 +194,7 @@ Trimmed; a blank value counts as unset. There is no default for any of them.
 | Variable | Where | Notes |
 |----------|-------|-------|
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | web image and EAS | The same Web client id as `GOOGLE_CLIENT_ID`. The web's Google button; on iOS and Android, the server client the token is minted for |
-| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image and EAS | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple. The native app does not read it; each EAS environment holds it so the four are the same everywhere |
+| `EXPO_PUBLIC_APPLE_SERVICES_ID` | web image only | The same Services ID as `APPLE_CLIENT_ID`. Apple on the web, which also needs an https origin registered with Apple. A phone build does not need it |
 | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | EAS only | One iOS client id. Its reversed form becomes the iOS URL scheme the Google SDK needs in the binary |
 | `EXPO_PUBLIC_APPLE_SIGN_IN` | EAS only | `true` turns on Sign in with Apple on iOS: the capability in the build, and the button |
 
@@ -180,6 +207,30 @@ Trimmed; a blank value counts as unset. There is no default for any of them.
 
 Setting up the Google and Apple accounts these come from, and the release order, are in
 [`docs/social-sign-in-runbook.md`](social-sign-in-runbook.md).
+
+### The app's error reporting (`apps/frontend`, optional, #468)
+
+On the web, the app can report its own failures to Sentry: unhandled errors, unhandled
+rejections, and errors caught by its `ErrorBoundary`. **Without a DSN it reports nothing, and
+the web image uploads nothing and needs none of the variables below.** A report holds an
+error's type, code and call sites, the page as a pattern (`/chat/[id]`) and the release; never
+a message, an address, a person or a token. The iOS and Android apps do not report yet (#534).
+
+These are build arguments of the web image (`Dockerfile.web`), so a change needs a new build.
+
+| Variable | Notes |
+|----------|-------|
+| `EXPO_PUBLIC_SENTRY_DSN` | Turns reporting on. The project's DSN; public, it ships in the bundle |
+| `EXPO_PUBLIC_ENVIRONMENT` | Required with a DSN: `development`, `staging` or `production`. `production` goes with a production API host, and only with one |
+| `SENTRY_AUTH_TOKEN` | Required with a DSN, and a secret: uploads the source maps, without which the reports are unreadable. An organization token made for this service and used nowhere else; the host's build cache can keep a build argument |
+| `EXPO_PUBLIC_RELEASE` | Optional: the commit, for the release name `ansari-web@<version>+<commit>`. On Railway leave it unset: `Dockerfile.web` takes the commit Railway gives the build. Elsewhere, pass the commit as this build argument. Set, it wins |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_URL` | **Set these when you self-host.** Read only by the image build, so they are not in `turbo.json`. Your organization's and project's slugs, and your Sentry's address if it is not sentry.io. Unset, they are this project's own (`ansari-app`, in `scripts/web-source-maps.mjs`), and your upload is refused |
+
+With a DSN, the image build fails when a required value is missing or malformed, when the
+environment and the API host disagree, and when Sentry refuses the upload. The source maps are
+deleted from the image after the upload, with or without a DSN. In Sentry, turn on *Prevent
+Storing of IP Addresses* for the project: the app asks Sentry not to infer one, but any server
+sees the address that connects to it.
 
 ### Provisioning admins
 
@@ -238,7 +289,10 @@ Any host that runs a Next.js server works (`pnpm build` && `pnpm start` from
 `apps/api/`), as does any Docker host via `apps/api/Dockerfile` (build from the
 repo root: `docker build -f apps/api/Dockerfile .` — the image builds with the
 committed dummy `apps/api/.env.ci`; real environment variables are injected at
-runtime).
+runtime). If you set `SENTRY_DSN` at runtime, also pass `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`,
+`SENTRY_ORG` and `SENTRY_PROJECT` (and `SENTRY_URL` if it is not sentry.io) as build arguments:
+without them the build uploads no source maps, and the stack traces name bundled files.
+Build arguments stay in the build host's cache, so keep that host private.
 
 The production instance runs on **Railway**: a dockerfile build from
 `apps/api/Dockerfile`, healthcheck on `/api/health`, restart on failure.
@@ -379,8 +433,8 @@ three things:
 
 The client sends the key as `Authorization: Bearer <key>` (what an OpenAI client does with its
 API key). For every request `apps/api` asks `apps/auth`, `POST /api/service/verify-key` with
-`{"key": "...", "permissions": {"api": ["complete"]}}`. Answers are in the OpenAI error
-shape, with nothing persisted and no model call on any of them:
+`{"key": "...", "permissions": {"api": ["complete"]}}`. A key that is not served gets one of these
+answers, in the OpenAI error shape, with nothing persisted and no model call on any of them:
 
 | Status | `code` | When |
 |---|---|---|
@@ -397,7 +451,27 @@ is cached, so a revoked key stops at its next request (a key revoked while it is
 rate-limited gets `429` instead of `401` until that time passes, at most one window). The initial limits
 (`API_KEY_INITIAL` in `packages/auth/src/limits.ts`: 300 per minute, 50,000 a day) are
 flags of the script and can be changed per key without a deploy. `GET` on the route stays an
-unauthenticated health check.
+unauthenticated health check, which also lists the model ids.
+
+`model` in the request names the model that answers, through the same pipeline each time (system
+prompt, search tools, citations), with one addition for Mistral. Any other value is `400` `model_not_found`:
+
+| `model` | Answered by |
+|---|---|
+| omitted, or `ansari-facilitator` | The server's primary backend (`PRIMARY_BACKEND`, Gemini by default), with its fallbacks |
+| `ansari-facilitator-inkling` | Inkling only. If it fails, the request fails |
+| `ansari-facilitator-mistral` | Mistral 5 Flash only (#605), for evaluation. If it fails, the request fails. Its system prompt also says when to search (#611) |
+
+For `ansari-facilitator-mistral` the request may also carry `reasoning_effort`: `low`, `high` or
+`max`. Absent or `null`, `MISTRAL_REASONING_EFFORT` applies; any other value is `400`
+`invalid_body`. For the other two ids the field is ignored. `temperature`, `top_p` and `seed` have
+no effect for any id, and Mistral samples at its own fixed temperature, so an evaluation should ask
+each question more than once. Compare token counts by `total_tokens`: `completion_tokens` includes
+reasoning for Inkling and Mistral and leaves it out for Gemini.
+
+A model that is not configured on the server is `503`, with nothing persisted and no model call:
+`inkling_not_configured` (no `INKLING_API_KEY` or `TINKER_API_KEY`) or `mistral_not_configured` (no
+`MISTRAL_API_KEY`).
 
 Issuing the service user and a key, the handoff to a client's operator, limits, alerts and
 rotation: `docs/cutover/service-keys-runbook.md`, section "The `api` key".

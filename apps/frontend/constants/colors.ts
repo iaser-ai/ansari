@@ -309,6 +309,8 @@ const colors = {
     selection: 'rgba(202,138,4,0.20)',
     /** The bed a text field is recessed into, and its hairline. */
     inputFill: 'rgba(28,25,23,0.05)',
+    /** The place of something still loading: fainter than a field, with no rim. */
+    waitingFill: 'rgba(28,25,23,0.03)',
     inputRim: 'rgba(28,25,23,0.11)',
     /**
      * The same hairline, inked in, for a focused search field.
@@ -459,6 +461,8 @@ const colors = {
      * placeholder at 3.1:1, under the bar.
      */
     inputFill: 'rgba(0,0,0,0.30)',
+    /** As by day: fainter than a field, with no rim. */
+    waitingFill: 'rgba(0,0,0,0.15)',
     inputRim: 'rgba(255,255,255,0.10)',
     /**
      * A focused field firms the same hairline. After dark that means

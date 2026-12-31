@@ -1,0 +1,68 @@
+### Review of PR #537 (`[Spec 484] Ask for agreement to the terms in the new app, and record it`)
+
+#### 1. Code Quality, Correctness & Security
+- **Backend record, routes & races (`apps/api`):** Solid and faithful to the spec.
+  - [terms-acceptances.ts](file://apps/api/db/schema/terms-acceptances.ts) and [0013_terms_acceptances.sql](file://apps/api/drizzle/0013_terms_acceptances.sql) are strictly additive (`terms_acceptances` table, unique `(user_id, terms_version)`, FK to `users(id)` with `ON DELETE CASCADE`), and [_journal.json](file://apps/api/drizzle/meta/_journal.json) keeps contiguous `idx` 0..11 (now pinned by [migration-schema-parity.test.ts](file://apps/api/tests/migration/migration-schema-parity.test.ts#L125-L127)).
+  - [route.ts](file://apps/api/src/app/api/v2/terms/acceptance/route.ts) authenticates via `requireUser` before parsing the body, validates `version` cleanly (422 malformed / 409 mismatch, writing nothing), stores only `CURRENT_TERMS.version` and DB `now()`, records `getClientId(request)`, and maps a concurrent deletion (`null` from [recordAcceptance](file://apps/api/lib/db/terms-acceptances.ts#L29-L49) on SQLSTATE `23503`) to `401`.
+  - [resolve-user.ts](file://apps/api/lib/auth/resolve-user.ts#L156-L165) cleanly resolves the concurrent first-request race on the unique email index by re-reading `findUserById(sub)` after the rolled-back transaction without widening `ON CONFLICT`.
+- **Session management & ask gate (`apps/frontend`):** Well-reasoned and defensive.
+  - [context.tsx](file://apps/frontend/lib/auth/context.tsx) cleanly splits `resumeGuest` (sign-in only, clears credentials only on `sign-in` 401) from `loginAsGuest` (only invoked by `VisitorStep`, verified by [guest-made-by-agreeing.test.ts](file://apps/frontend/tests/guest-made-by-agreeing.test.ts)). All session persistence is serialized through `inOrder`, guest application checks `attempts` + `sessionRef` + caller `waiting` before and after save (undoing safely without clobbering a later sign-in), and `reviveGuest` verifies `jwtSub` matches the dead session and bounds revival loops (`REVIVED_FOR_MS`).
+  - [askGate.ts](file://apps/frontend/lib/askGate.ts) enforces single waiting question, `jwtSub(accessTokenNow())` verification right before sending, two-tab storage re-read before showing a card, follow-up handoff to Home after "Log in" to another account, and mutual exclusion with `AuthSheet` via [authSheet.ts](file://apps/frontend/lib/authSheet.ts).
+  - [http.ts](file://apps/frontend/lib/api/http.ts) guards both the 401 refresh and retry on `!options?.signal?.aborted`, preventing an aborted acceptance retry from carrying the next account's token.
+  - [TermsStep.tsx](file://apps/frontend/components/TermsStep.tsx), [useTermsStep.ts](file://apps/frontend/hooks/useTermsStep.ts), [UnderCover.tsx](file://apps/frontend/components/UnderCover.tsx), [Sheet.tsx](file://apps/frontend/components/Sheet.tsx), and [useOverlayFocus.ts](file://apps/frontend/hooks/useOverlayFocus.ts) handle cover stacking, `inert` + focus restoration timing, Android back interception, fail-open after two failures, and 10s bounded requests cleanly.
+  - Platform-walk fixes ([useScreenLandmark.ts](file://apps/frontend/hooks/useScreenLandmark.ts), [useEntrance.ts](file://apps/frontend/hooks/useEntrance.ts), [shelf-collapse.ts](file://apps/frontend/lib/shelf-collapse.ts), [ChatInput.tsx](file://apps/frontend/components/ChatInput.tsx), and `stillDrawn` in [chat/[id].tsx](file://apps/frontend/app/chat/%5Bid%5D.tsx#L369-L388)) are minimal, well-isolated, and well-tested.
+
+#### 2. Test Coverage & Quality
+- Comprehensive coverage across unit, integration, real-Postgres concurrency ([terms-acceptances.postgres.integration.test.ts](file://apps/api/tests/terms-acceptances.postgres.integration.test.ts), [resolve-user.postgres.integration.test.ts](file://apps/api/tests/auth/resolve-user.postgres.integration.test.ts)), source scans ([terms-version.test.ts](file://apps/repo-scans/tests/terms-version.test.ts), [terms.test.ts](file://apps/frontend/lib/api/terms.test.ts), [guest-made-by-agreeing.test.ts](file://apps/frontend/tests/guest-made-by-agreeing.test.ts), [useEntrance.test.ts](file://apps/frontend/hooks/useEntrance.test.ts)), and screen-level signed-out/flow suites ([SignedOut.test.tsx](file://apps/frontend/components/SignedOut.test.tsx), [TermsStep.test.tsx](file://apps/frontend/components/TermsStep.test.tsx), [askGate.test.ts](file://apps/frontend/lib/askGate.test.ts)).
+- The pre-existing flaky test (`apps/auth/tests/client-ip.test.ts`) is properly documented under *Flaky Tests* in the review document and left running.
+
+#### 3. Minor Items to Clean Up Before Architect Review
+1. **Dropped integration-review item (`constants/legal.ts` header):** [484-ask-for-agreement-to-the-terms.md](file://codev/reviews/484-ask-for-agreement-to-the-terms.md#L199-L227) records item #4 ("say 'keep this file import-free' in `constants/legal.ts`, as `version.ts` already does" because [apps/repo-scans/turbo.json](file://apps/repo-scans/turbo.json#L20-L26) hashes only that file) as **Addressed**. However, [apps/frontend/constants/legal.ts](file://apps/frontend/constants/legal.ts#L1-L16) is untouched in this PR and has no such header note. Add the comment (or remove the "Addressed" claim if intentionally omitted).
+2. **Stale pre-Amendment-1 comment in `TermsStep.tsx`:** [TermsStep.tsx](file://apps/frontend/components/TermsStep.tsx#L399-L400) still says `// Home first, as the rail does: the account's thread must not stay mounted for the guest.` (`Sidebar.tsx` was updated for Amendment 1 to describe the signed-out state instead).
+3. **PR body hold banner & draft status / stale plan banner:** PR #537 is still `isDraft: true` and its first line still says `**HELD by the owner for a scope change. Do not merge.**` even though Amendment 1 has been implemented and described in the body. Similarly, [484-ask-for-agreement-to-the-terms.md](file://codev/plans/484-ask-for-agreement-to-the-terms.md#L5-L6) still notes `this part of the plan awaits approval` despite `status.yaml` showing `plan-approval: approved` and all 8 phases complete.
+
+---
+VERDICT: COMMENT
+SUMMARY: Implementation, security boundaries, migration, and tests are solid and complete across all 8 phases; three minor doc/comment/PR-metadata items should be tidied up before architect review.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- `apps/frontend/constants/legal.ts` is missing the "keep this file import-free" header comment that `codev/reviews/484-ask-for-agreement-to-the-terms.md` (item #4 of the integration review) marks as addressed (the file is not in PR #537's changed files, though `apps/repo-scans/turbo.json` hashes only it for typecheck).
+- `apps/frontend/components/TermsStep.tsx:399-400` still carries a stale pre-Amendment-1 comment ("the account's thread must not stay mounted for the guest") unlike the updated comment in `Sidebar.tsx`.
+- PR #537 is still marked draft with the stale `**HELD by the owner for a scope change. Do not merge.**` header (and `codev/plans/484-ask-for-agreement-to-the-terms.md:6` still says Amendment 1's plan awaits approval).
+
+PR_SUMMARY: |
+  ## Summary
+  Adds terms-of-service agreement collection in `apps/frontend` and an append-only acceptance record (`terms_acceptances`) in `apps/api` (Spec #484 + Amendment 1). Signed-in accounts that have not agreed are prompted immediately, while visitors and guests stay uncovered until they send a question—and opening the app no longer creates a guest account until the person chooses "I agree". Agreement is recorded and not enforced, preserving all legacy client routes and the frozen `/v2/users` contract.
+
+  ## Key Changes
+  - **Server record & routes (`apps/api`)**: Additive migration `0013_terms_acceptances.sql`, `terms_acceptances` Drizzle schema, idempotent `GET`/`POST /api/v2/terms/acceptance` routes (version check 409/422, concurrent delete 401, client attribution via `getClientId`), `CURRENT_TERMS` version constant (`2026-10-06`), and a fix for the concurrent first-request email race in `resolve-user.ts`.
+  - **Repo-wide version parity (`apps/repo-scans`)**: Uncached Scan 9 verifying `CURRENT_TERMS.version`, `CURRENT_TERMS.sha256`, `TERMS.effectiveDate`, and `terms.md` stay in sync.
+  - **Signed-out app state & ask gate (`apps/frontend`)**: Splits `resumeGuest` (sign-in only) from `loginAsGuest` (called only by `TermsStep`), queues session storage writes in `lib/auth/context.tsx`, routes every way of asking through `lib/askGate.ts`, and adds `TermsStep` + `UnderCover` + `Sheet` cover blocking + abort-safe `apiFetch` 401 handling.
+  - **Localization & platform fixes**: Adds 7 English terms/signed-out strings (with drafts across the 7 other locales), removes "Continue as guest" from `AuthSheet`, and fixes platform-walk defects (`useScreenLandmark`, `useEntrance`, `shelf-collapse`, web composer autogrow/shrink, `UnderCover` focus return, and guest thread persistence during session revival).
+
+  ## Test Plan
+  - Apply `apps/api/drizzle/0013_terms_acceptances.sql` to the target app database **before** deploying `apps/api` and `apps/frontend` (see `RELEASE.md`, "The terms agreement release (#484)").
+  - Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` across `apps/api` (with `POSTGRES_TEST_URL` for concurrent race tests), `apps/frontend`, and `apps/repo-scans`.
+  - Verify on staging after merge: real Google and Apple sign-in acceptance rows, VoiceOver and full walk on a real iPhone, and TalkBack swipe navigation through the card.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the gemini review (#1649).
+A consultant reviews the tree; it must never write to it. 13 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+  - apps/frontend/README.md
+  - apps/frontend/app/chat/[id].tsx
+  - apps/frontend/app/index.tsx
+  - apps/frontend/components/SignedOut.test.tsx
+  - apps/frontend/components/TermsStep.tsx
+  - apps/frontend/constants/legal.ts
+  - apps/frontend/hooks/useEntrance.test.ts
+  - apps/frontend/lib/askGate.ts
+  - apps/frontend/lib/public-paths.test.ts
+  - apps/frontend/lib/terms-step-layout.test.ts
+  - codev/reviews/484-ask-for-agreement-to-the-terms.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

@@ -7,6 +7,9 @@ import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 
+/** The frozen legacy detail for a token whose account or session is gone. */
+export const ACCOUNT_GONE_DETAIL = 'Token not found or expired';
+
 /**
  * The successor to `authenticateRequest` (spec 300): the same
  * `{ user } | { error }` shape, so switching a route is a one-line change.
@@ -42,7 +45,7 @@ export async function requireUser(
       ),
     };
   }
-  if (resolved.kind === 'refused') return { error: detail('Token not found or expired', 401) };
+  if (resolved.kind === 'refused') return { error: detail(ACCOUNT_GONE_DETAIL, 401) };
 
   Sentry.setUser({ id: resolved.user.id });
   return { user: resolved.user };

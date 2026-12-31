@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AccountChrome } from '@/components/AccountChrome';
+import { AppCheckGate } from '@/components/AppCheckGate';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AmbientVideo } from '@/components/AmbientVideo';
 import { MessageActionSheet } from '@/components/MessageActionSheet';
@@ -16,7 +17,10 @@ import { LanguageSheet } from '@/components/LanguageSheet';
 import { PaperBackground } from '@/components/PaperBackground';
 import { Sidebar } from '@/components/Sidebar';
 import { SidebarDrawer } from '@/components/SidebarDrawer';
+import { TermsStepHost } from '@/components/TermsStep';
 import { ToastStack } from '@/components/ToastStack';
+import { UnderCover } from '@/components/UnderCover';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { useLanguageBoot } from '@/hooks/useLanguageBoot';
 import { useLanguage } from '@/lib/i18n';
@@ -252,16 +256,18 @@ function AppFrame({ children }: { children: React.ReactNode }) {
           identity, which a visitor may not have (see `isPublicPath`). */}
       {!isPublicPath(path) && (desktop ? <Sidebar /> : <SidebarDrawer />)}
       {!isPublicPath(path) && desktop && <AccountChrome />}
+      {/* In the frame, not a toast: under anything that covers the app. */}
+      <UpdateNotice />
     </PaperBackground>
   );
 }
 
 /**
- * Holds the first frame while the persisted session is still being
- * restored, so no screen (and none of its data queries) mounts before
- * the transport knows whether it has a token. Ansari works signed-out —
- * `apps/api` serves guest and anonymous threads — so there is no forced
- * redirect: signing in is an optional add-on reached from the rail. A
+ * Holds the first frame while the device's storage is read for a saved
+ * session, so no screen (and none of its data queries) mounts before the
+ * transport knows whether it has a token. It never waits for the network.
+ * Signed out is a state the app can stay in (#484): every screen draws
+ * without a session and asks for nothing that needs one. A
  * public page (a shared thread, a password reset) is let through: it
  * needs no token at all.
  */
@@ -351,56 +357,51 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
+          {/* The window's own colours, status bar and navigation bar: above
+              the gate, so they follow the mode under a blocking screen too
+              (#530). */}
+          <WebManners />
+          <NativeChrome />
           {/* Owns the tokens and registers the transport bridges (bearer
               attach + 401 refresh) for both `custom-fetch` and the SSE
               path. Inside the query client because a principal change
               clears its cache. */}
-          <RouteAuthProvider>
-            <GestureHandlerRootView {...rootLocale}>
-              <KeyboardProvider>
-                <WebManners />
-                <NativeChrome />
-                <AuthGate>
-                  <AppFrame>
-                    <RootLayoutNav />
-                  </AppFrame>
-                </AuthGate>
-                {/* Mounted once, over every screen and every piece of
-                    floating chrome: a notice belongs to the app, not to
-                    the page that happened to raise it. */}
-                <ToastStack />
-                {/* Likewise the menu a held message raises: the press
-                    comes from a row inside a virtualized thread, and a
-                    sheet per message would be a modal in every row for
-                    the sake of the one being held. */}
-                <MessageActionSheet />
-                {/* And signing in: a sheet over whatever the reader was
-                    looking at, raised from the account corner, the
-                    rail, or a `/login` / `/register` link. */}
-                <AuthSheet />
-                {/* And the language selector, raised from the rail's footer. */}
-                <LanguageSheet />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </RouteAuthProvider>
+          <AuthProvider>
+            <AppCheckGate>
+              <GestureHandlerRootView {...rootLocale}>
+                <KeyboardProvider>
+                  <UnderCover>
+                    <AuthGate>
+                      <AppFrame>
+                        <RootLayoutNav />
+                      </AppFrame>
+                    </AuthGate>
+                  </UnderCover>
+                  {/* Agreement to the terms (#484): over the whole app, and
+                      under the notices. */}
+                  <TermsStepHost />
+                  {/* Mounted once, over every screen and every piece of
+                      floating chrome: a notice belongs to the app, not to
+                      the page that happened to raise it. */}
+                  <ToastStack />
+                  {/* Likewise the menu a held message raises: the press
+                      comes from a row inside a virtualized thread, and a
+                      sheet per message would be a modal in every row for
+                      the sake of the one being held. */}
+                  <MessageActionSheet />
+                  {/* And signing in: a sheet over whatever the reader was
+                      looking at, raised from the account corner, the
+                      rail, or a `/login` / `/register` link. */}
+                  <AuthSheet />
+                  {/* And the language selector, raised from the rail's footer. */}
+                  <LanguageSheet />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </AppCheckGate>
+          </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
-  );
-}
-
-
-/**
- * `AuthProvider`, told whether the current route is a public page. The
- * route is read here, not in `RootLayout`, so a navigation re-renders this
- * one component rather than the whole provider tree it wraps.
- */
-function RouteAuthProvider({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
-  return (
-    <AuthProvider deferGuest={isPublicPath(path)}>
-      {children}
-    </AuthProvider>
   );
 }
 

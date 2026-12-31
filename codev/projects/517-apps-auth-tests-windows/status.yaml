@@ -1,0 +1,29 @@
+id: '517'
+title: apps-auth-tests-windows
+protocol: pir
+phase: review
+plan_phases: []
+current_plan_phase: null
+gates:
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-20T05:47:58.538Z'
+    approved_at: '2026-12-20T06:01:29.557Z'
+  dev-approval:
+    status: approved
+    requested_at: '2026-12-20T07:23:04.039Z'
+    approved_at: '2026-12-21T05:25:52.265Z'
+  pr:
+    status: pending
+    requested_at: '2026-12-21T05:28:03.739Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-20T05:45:20.786Z'
+updated_at: '2026-12-21T05:28:03.740Z'
+pr_history:
+  - phase: review
+    pr_number: 522
+    branch: issue/517-auth-tests-windows
+    created_at: '2026-12-21T05:27:00.149Z'
+pr_ready_for_human: true

@@ -166,6 +166,9 @@ the architect). It keeps its live deployment and its attached `auth.askansari.ai
   service, never a shared variable: `backend`'s flag goes off at step 15, web's at step 13.
 - **Staging is unchanged:** its web service is `apps/frontend`, which has no switch (#419), so it
   still detaches and re-attaches its domain.
+- **Since #419 (2026-12-25):** `apps/frontend` follows `backend`'s `MAINTENANCE_MODE` through
+  `/api/v2/app-check`. Staging still detaches and re-attaches its domain; the runbook's staging
+  order is now 13, 15, 14.
 - **Accepted residual:** a tab loaded before step 3's maintenance build went live, and not
   reloaded, keeps running the build it loaded against whichever `apps/api` is serving (runbook
   step 3, residual). The detach had the same residual: it stops new loads and reloads, not an

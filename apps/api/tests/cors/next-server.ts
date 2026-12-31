@@ -23,7 +23,6 @@ const COPIED = [
   'package.json',
   'next-env.d.ts',
   'sentry.server.config.ts',
-  'sentry.client.config.ts',
 ];
 
 export interface NextTestServer {

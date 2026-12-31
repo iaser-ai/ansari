@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { authApi } from '@/lib/auth/client';
@@ -11,6 +11,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 import { Field } from '@/components/AuthField';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { useT } from '@/lib/i18n';
 
 /**
@@ -26,7 +27,7 @@ type Outcome = 'form' | 'done' | 'invalid' | 'missing';
  * the web directly and on native through the `ansarichat` scheme. The path
  * and the `token` query are fixed by apps/auth's email and by the released
  * app, which link here; neither may change. It is a public page
- * (`isPublicPath`): opening it never provisions a guest.
+ * (`isPublicPath`): nobody has to be signed in.
  *
  * The token is a credential and never sits in a URL once the app has it
  * (`lib/auth/reset-token.ts`): on the web the app entry moves it into memory

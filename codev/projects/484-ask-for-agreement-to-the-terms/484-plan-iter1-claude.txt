@@ -1,0 +1,68 @@
+I'll review this plan against the actual codebase.I read the plan against the actual tree. Verification first, then findings.
+
+**Verified accurate:** every file path in the plan exists or is correctly placed — `apps/api/lib/report/{places,failure-texts}.ts`, `tests/failure-answers/{answers,inventory.pins,no-error-text,account-misc.pins}.ts`, `tests/auth/helpers.ts`, `tests/cors/cors.test.ts`, `tests/thread-lifecycle.postgres.integration.test.ts`, `apps/frontend/lib/{public-paths,authSheet}.ts`, `hooks/useOverlayFocus.ts`, `scripts/i18n-sync.mjs`, all eight `locales/*/account.json`. The handler count pin really is `33` (`inventory.pins.test.ts:60`). `getClientId` really does return `null` when absent and the `invalid` sentinel when malformed. `clientId()` in `lib/auth/client-id.ts` is real. `TERMS.effectiveDate = EFFECTIVE_DATE` — so the plan's "#468 can split the privacy date freely" holds. `middleware.ts` matches `/api/:path*`, so the spec's "existing cap covers them" is true with no work. `Sheet.tsx` is a `Modal`, which makes the plan's cover-is-a-View reasoning correct rather than merely plausible. `RequestInit` on `customFetch` carries `signal`. There's no knip/no-unused-modules gate, so phase 3 landing before anything mounts it commits cleanly.
+
+That's a high hit rate. The findings below are mechanism, not approach.
+
+## 1. The `DEPLOYED_THROUGH` bump inverts the constant's meaning
+
+`migration-schema-parity.test.ts:45-48` says advancing it "is a DECLARATION that the migration must be applied on staging AND production **before** the code deploys." Phase 1 moves it to `0013_terms_acceptances` in the PR that *introduces* the migration, so the case named "work against the migrations deployed on staging/production" (line 126) builds a schema production demonstrably does not have. That is the #165 blind spot the suite exists to close, pointed the other way.
+
+The plan's reason — "without the new exercised path the parity test would pass silently on a database missing the table" — is answered by the **full-journal** case alone (line 133). Both cases call the same `exerciseMessagePaths`, which is why the bump looks forced. Parameterize `runMessagePaths` so the acceptance write runs only on the full journal, and leave `DEPLOYED_THROUGH` at `0011_better_auth_window` until a human has applied the SQL. The constraint's "architect is told before it is bumped" reads like it anticipated exactly that follow-up. If you still want the bump in this PR, say in the plan why the parameterized alternative was rejected.
+
+## 2. The #524 conflict mitigation names the wrong collision
+
+The risk row says "The names differ." The `.sql` names differ; the two things that actually collide do not. Both generates produce journal entry **`idx: 11`** and snapshot file **`drizzle/meta/0011_snapshot.json`** — an add/add conflict on one path plus a duplicate idx. And the parity suite's "journal and .sql files agree one-to-one" check (line 109-115) compares **tags**, not idx, so a duplicate idx passes it silently. A4 should say: the second to merge renumbers its entry to `idx: 12` and regenerates the snapshot as `0012_snapshot.json`.
+
+## 3. Scan 9 should read the files, not import them
+
+All three existing repo-scans read source as text (`readSource`, `trackedFiles`, `codeWithoutComments`). `apps/repo-scans` has no dependency on `apps/frontend` or `apps/api`, no aliases in `vitest.config.ts`, and a `tsconfig.json` with `include: ["**/*.ts"]` and `moduleResolution: bundler`. A relative `import` of `../../frontend/constants/legal` pulls that file into repo-scans' own `tsc --noEmit` and eslint programs. I confirmed `legal.ts` imports nothing today, so it would work — but it is a new cross-package coupling whose failure mode (module resolution) has nothing to do with the invariant, and it breaks the day either file gains a single `import type`. Extracting the two string literals as text is just as decisive.
+
+Also, `apps/repo-scans/README.md` "Adding a scan" asks for three things: planted bad line **and near-miss**, **a file floor so an empty walk cannot pass**, and **a printed hit count**. Phase 1's acceptance criteria cover only the planted changes.
+
+(Separately: by the README's own "belongs **there** when it reads a short, fixed list of files" rule, a scan over three fixed paths arguably belongs in `apps/api/tests/source-scan/`. The spec already chose repo-scans, so this is not a change request — but one sentence acknowledging the tension would stop a reviewer re-opening it.)
+
+## 4. Two spec test scenarios have no home
+
+- Scenario 10 ends "…a double tap; **log out while busy**." Phase 3 tests the double tap; nothing tests log-out during an in-flight POST. That is the single case where the phase-3 `apiFetch` abort change and `logout()`'s unbounded wait actually meet — the most interesting interaction in the plan goes untested.
+- Scenario 14 asks for deletion "cancelled **and completed**." Phase 4 tests the trip to `/delete-account` and back, not the completed deletion returning to a fresh guest that then gets its own card.
+
+Both are additions to files already in the plan.
+
+## 5. The trap "standing down" for the sign-in sheet is probably wrong
+
+`useOverlayFocus` already keeps a module-level `stack` and gates every key on `onTop()` (lines 51, 87, 111). The AuthSheet opens *after* the card, so it is pushed later and owns Escape and Tab for free. Driving the card's hook to `open: false` instead runs its cleanup — `returnTo.focus()` at line 155 — and then re-runs the two-frame focus-into when the sheet closes: a visible focus jump, and `returnTo` is an element inside the `inert` app. Suggest standing down only the Android back handler and leaving the web trap mounted.
+
+## 6. Minor
+
+- The `lib/api/http.ts` change is behavioural for **every** `apiFetch` caller, not just terms. Phase 3 justifies it well but there's no risk row and no named regression test that an *un-aborted* caller still retries after refresh. Add one assertion.
+- Phase 2 names `tests/failure-answers/answers.ts` but not that `ROUTE_FILES` there must gain `v2/terms/acceptance` or `inventory.pins.test.ts:29` fails. Implied, but cheap to state.
+
+## What can be cut
+
+`lib/terms-step-layout.test.ts` is the weakest item: it re-reads `_layout.tsx` for mount order and the session key, which `TermsStep.test.tsx` proves behaviourally. It exists because `public-paths-layout.test.ts` does, and it is cheap, so keeping it is defensible — but if phase 4 runs long, that is the one to drop. Everything else maps to a spec line.
+
+The five guest rulings (G1–G5) are well-argued and stay inside the spec; G2's "a guest's agreement is never copied" is the right call for the reason given. Phase sequencing respects dependencies and each phase commits on its own.
+
+---
+VERDICT: COMMENT
+SUMMARY: Thorough, well-verified plan; fix the `DEPLOYED_THROUGH` bump rationale, the #524 snapshot/idx collision, and scan 9's cross-package import before building.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- Phase 1 bumps `DEPLOYED_THROUGH` to `0013` in the same PR as the migration, making the "deployed on staging/production" parity case build a schema production lacks; parameterize `runMessagePaths` and leave the constant at `0011_better_auth_window` instead, or justify the rejection.
+- A4's #524 mitigation ("the names differ") misses the real collision: both generates produce `idx: 11` and `drizzle/meta/0011_snapshot.json`, and the parity suite compares tags not idx, so a duplicate idx passes silently.
+- Scan 9 plans to `import` across packages; all three existing repo-scans read source as text, and `apps/repo-scans` has no dependency, alias or tsconfig path to `apps/frontend`/`apps/api`. Also missing the README's required file floor and printed hit count.
+- Spec scenario 10's "log out while busy" and scenario 14's "deletion completed" have no test in any phase; the first is where the phase-3 `apiFetch` abort change and `logout()`'s unbounded wait actually interact.
+- Phase 4's plan to stand the card's focus trap down while the sign-in sheet is open is likely unnecessary (`useOverlayFocus` already gates on its `onTop()` stack) and would cause a focus jump via the hook's `returnTo.focus()` cleanup.
+- The `lib/api/http.ts` abort change affects every `apiFetch` caller but has no risk row and no named regression test that an un-aborted caller still retries after refresh.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 2 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

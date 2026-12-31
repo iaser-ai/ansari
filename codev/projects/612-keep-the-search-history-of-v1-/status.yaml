@@ -1,0 +1,24 @@
+id: '612'
+title: keep-the-search-history-of-v1-
+protocol: air
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-29T16:13:27.196Z'
+    reviewers: '2 of 3 reviewers ran; gemini skipped: agy not authenticated — run `agy` once to sign in (OAuth)'
+    approved_at: '2026-12-29T16:14:01.894Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-29T15:48:25.748Z'
+updated_at: '2026-12-29T16:14:03.169Z'
+phase_since: '2026-12-29T16:14:03.169Z'
+pr_ready_for_human: false
+pr_history:
+  - phase: pr
+    pr_number: 613
+    branch: builder/air-612
+    created_at: '2026-12-29T16:13:55.378Z'

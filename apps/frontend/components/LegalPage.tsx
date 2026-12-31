@@ -3,7 +3,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -12,6 +11,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { useScreenLandmark } from '@/hooks/useScreenLandmark';
@@ -20,6 +20,7 @@ import { textEnd } from '@/constants/text-align';
 import {
   answerLeading,
   answerSize,
+  BAR_TITLE_MAX_SCALE,
   barContentTop,
   headerBarHeight,
   phoneGutter,
@@ -38,6 +39,7 @@ import {
   Para,
   Section,
 } from '@/components/ReadingPage';
+import { Text } from '@/components/Text';
 import { useT } from '@/lib/i18n';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { backChevron } from '@/lib/i18n/flip';
@@ -168,6 +170,7 @@ export function LegalPage({
   barTitle: string;
 }) {
   const colors = useColors();
+  const pageEnter = useEntrance(PAGE_ENTER);
   const screenLandmark = useScreenLandmark();
   const t = useT();
   const direction = useInterfaceDirection();
@@ -199,7 +202,7 @@ export function LegalPage({
           ]}
           scrollIndicatorInsets={{ top: desktop ? 0 : barHeight }}
         >
-          <Animated.View entering={PAGE_ENTER}>
+          <Animated.View entering={pageEnter}>
             {/* The verbatim legal text is English only, in every interface
                 language, and reads left to right even in a right-to-left
                 one (#499). The bar, the back control and the way back to
@@ -283,6 +286,7 @@ export function LegalPage({
             <Text
               style={[styles.headerTitle, { color: colors.strongForeground }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={BAR_TITLE_MAX_SCALE}
             >
               {barTitle}
             </Text>

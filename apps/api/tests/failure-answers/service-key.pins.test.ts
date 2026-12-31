@@ -7,7 +7,10 @@ vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy'
 const checkApiKey = vi.fn();
 vi.mock('@/lib/auth-service/api-key-gate', () => ({
   checkApiKey: (...args: unknown[]) => checkApiKey(...args),
-  apiKeyClient: () => 'pin-client',
+}));
+vi.mock('@/lib/auth-service/keyed-route', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth-service/keyed-route')>()),
+  keyAttribution: () => 'pin-client',
 }));
 
 const verifyServiceKey = vi.fn();
@@ -22,6 +25,15 @@ vi.mock('@/lib/ai/inkling-client', async (importOriginal) => ({
   isInklingConfigured: () => isInklingConfigured(),
   streamInkling: () => {
     throw new Error('test: Inkling is not reached here');
+  },
+}));
+
+const isMistralConfigured = vi.fn();
+vi.mock('@/lib/ai/mistral-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/mistral-client')>()),
+  isMistralConfigured: () => isMistralConfigured(),
+  streamMistral: () => {
+    throw new Error('test: Mistral is not reached here');
   },
 }));
 
@@ -80,6 +92,7 @@ beforeEach(() => {
   checkApiKey.mockResolvedValue({ verdict: 'valid', key: { clientId: 'pin-client', keyId: 'pin-key' } });
   verifyServiceKey.mockResolvedValue({ valid: true, clientId: 'pin-client', keyId: 'pin-key' });
   isInklingConfigured.mockReturnValue(true);
+  isMistralConfigured.mockReturnValue(true);
   createThread.mockResolvedValue({ id: 'thread-1' });
 });
 
@@ -112,6 +125,10 @@ pinGroup('service-key', {
   'completions-503-model': () => {
     isInklingConfigured.mockReturnValue(false);
     return postCompletions({ ...QUESTION, model: 'ansari-facilitator-inkling' });
+  },
+  'completions-503-mistral': () => {
+    isMistralConfigured.mockReturnValue(false);
+    return postCompletions({ ...QUESTION, model: 'ansari-facilitator-mistral' });
   },
   'completions-500-engine': () => {
     runFacilitator.mockImplementation(engineError);

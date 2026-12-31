@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { scrubEvent } from '@/lib/sentry/scrub';
+
 import { APPLE_WEB_REDIRECT_PATH } from '../lib/auth/apple-web';
 
 /**
@@ -114,18 +116,36 @@ describe('the /auth/apple answer (Caddyfile)', () => {
 });
 
 describe('error reporting on the web', () => {
-  it('apps/frontend reports no page URLs: it has no Sentry (or other reporter) at all', () => {
+  /**
+   * `/auth/apple`'s query can carry an Apple authorization code, and a spelling
+   * such as `/auth/apple/` reaches the app. Until #468 this held that the app
+   * had no error reporter at all. Now it has one, so this holds more: no page
+   * address, of this route or any other, is in a report, and no other reporter
+   * is installed (tests/sentry-imports.test.ts holds that every report goes
+   * through this scrub).
+   */
+  it('a report from this address names neither the page nor its query', () => {
+    const page = 'https://app.example/auth/apple/?code=c5f0marker.0.srtuv.Ab3-xY_z&state=marker';
+    const event = {
+      request: { url: page, headers: { Referer: page } },
+      transaction: page,
+      breadcrumbs: [{ category: 'navigation', data: { from: page, to: page } }],
+      tags: { route: '/auth/apple/?code=c5f0marker', url: page },
+      exception: { values: [{ type: 'Error', value: page, stacktrace: { frames: [{ filename: page, abs_path: page, function: 'f' }] } }] },
+    };
+    const sent = JSON.stringify(scrubEvent(event, {}, 'web'));
+    expect(sent).toContain('<page>');
+    expect(sent).not.toMatch(/app\.example|auth|apple|marker/);
+  });
+
+  it('the only error reporter is Sentry, through its one file', () => {
     const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as Record<
       string,
       Record<string, string> | undefined
     >;
     const deps = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
     const reporters = deps.filter((name) => /sentry|bugsnag|datadog|logrocket|posthog/i.test(name));
-    expect(
-      reporters,
-      'apps/frontend now has an error reporter. Before it ships, make it strip the query ' +
-        "from the /auth/apple route's page URL (Sign in with Apple's return URL, #466): " +
-        'its query can carry an Apple authorization code.',
-    ).toEqual([]);
+    expect(reporters.filter((name) => !name.startsWith('@sentry/'))).toEqual([]);
+    expect(reporters).toContain('@sentry/browser');
   });
 });

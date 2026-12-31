@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireUser, bearerToken } from '@/lib/auth/require-user';
+import { ACCOUNT_GONE_DETAIL, requireUser, bearerToken } from '@/lib/auth/require-user';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
 import { revokeSessions, unavailableResponse } from '@/lib/auth-service/legacy';
 import { createErrorResponse } from '@/lib/error-response';
@@ -20,7 +20,7 @@ export const POST = withReporting(PLACES.usersLogoutPost, async function POST(re
     if ('error' in authResult) return authResult.error;
 
     const jwt = bearerToken(request.headers.get('Authorization')) as string;
-    if (!(await revokeSessions(jwt))) return createErrorResponse('Token not found or expired', 401);
+    if (!(await revokeSessions(jwt))) return createErrorResponse(ACCOUNT_GONE_DETAIL, 401);
     return NextResponse.json({ message: 'Successfully logged out' });
   } catch (error) {
     if (error instanceof AuthServiceUnavailableError) {

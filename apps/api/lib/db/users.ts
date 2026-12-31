@@ -17,6 +17,30 @@ export async function findSystemUser(systemKey: string): Promise<User | undefine
 }
 
 /**
+ * Whether a database error carries this SQLSTATE. Walks the `.cause` chain
+ * because drizzle wraps the driver error (the pg/pglite error, which carries
+ * `code`, is nested under `.cause`).
+ */
+function hasSqlState(err: unknown, code: string): boolean {
+  let e: unknown = err;
+  for (let depth = 0; depth < 5 && e && typeof e === 'object'; depth++) {
+    if ((e as { code?: unknown }).code === code) return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** True for a Postgres unique-constraint violation (SQLSTATE 23505). */
+export function isUniqueViolation(err: unknown): boolean {
+  return hasSqlState(err, '23505');
+}
+
+/** True for a Postgres foreign-key violation (SQLSTATE 23503). */
+export function isForeignKeyViolation(err: unknown): boolean {
+  return hasSqlState(err, '23503');
+}
+
+/**
  * Resolve, or lazily provision, the system account for `systemKey`. The created
  * row is identified by `system_key` (unregisterable) and has no credential:
  * apps/auth holds no account for it, so it can never be logged into.
@@ -26,20 +50,6 @@ export async function findSystemUser(systemKey: string): Promise<User | undefine
  * fails fast with an operator-actionable error rather than misrouting system data
  * or looping. The migration's inspect-before-apply step prevents this in practice.
  */
-/**
- * True for a Postgres unique-constraint violation (SQLSTATE 23505). Walks the
- * `.cause` chain because drizzle wraps the driver error (the pg/pglite error,
- * which carries `code`, is nested under `.cause`).
- */
-export function isUniqueViolation(err: unknown): boolean {
-  let e: unknown = err;
-  for (let depth = 0; depth < 5 && e && typeof e === 'object'; depth++) {
-    if ((e as { code?: unknown }).code === '23505') return true;
-    e = (e as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
 export async function getOrCreateSystemUser(key: SystemKey | SystemAccount): Promise<User> {
   // A registry key, or an account record: a registry account, or one derived
   // for an API client by `clientSystemAccount` (#441, Amendment A2). Both take

@@ -19,9 +19,10 @@ repo root. Root tasks (`pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`,
 To target this app specifically, use `pnpm api <script>` from the root, or run
 the script from inside `apps/api/`.
 
-`pnpm test` for this app needs the env loaded the way CI loads it —
-`set -a && . ./apps/api/.env.ci && set +a` — because Turborepo's strict env mode
-only forwards variables declared in the root `turbo.json`. `pnpm build` needs no
+`pnpm test` for this app needs no env loaded, from the root or from `apps/api/`:
+`vitest.config.ts` supplies the dummy values in `.env.ci` for the variables the
+shell has not set (#514). It does not read `.env`. A variable you export wins, so
+exporting `.env.ci` first, as CI does, still works. `pnpm build` needs no
 env: nothing reads the config at import time (the db handle is lazy, #260).
 
 ```bash
@@ -32,7 +33,10 @@ pnpm typecheck        # tsc --noEmit
 pnpm test             # vitest — the full suite runs without external services
 pnpm build            # next build
 pnpm dev              # dev server
-pnpm db:generate      # drizzle-kit generate (after editing db/schema/)
+# after editing db/schema/. Until the PR that drops the legacy auth table and columns lands,
+# generate only as RELEASE.md describes ("Generating an app migration before the contract PR"):
+# a plain run would add those drops to your migration.
+pnpm db:generate      # drizzle-kit generate
 pnpm db:migrate       # apply migrations
 ```
 
@@ -60,5 +64,6 @@ database; generate + migrate.
   direct `console.*` or `Sentry.capture*` call fails
   `tests/source-scan/reporting-scan.test.ts`.
 - Tests accompany every behavior change; suite must stay green with only the
-  dummy env in `.env.ci`.
+  dummy env in `.env.ci`. Every run has those variables, so a test that needs one
+  absent unsets it itself (`vi.stubEnv(name, undefined)`).
 - Stage files explicitly in commits (no `git add -A`).

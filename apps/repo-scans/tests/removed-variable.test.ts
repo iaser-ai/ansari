@@ -12,29 +12,16 @@
 // It runs uncached (issue #458): its input is the whole tracked tree, which no
 // list of turbo inputs can name, so this package's `test` task is `cache: false`
 // and tests/task-config.test.ts pins that.
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   REMOVED_VARIABLE,
   REMOVED_VARIABLE_ALLOWED,
-  REMOVED_VARIABLE_RECORD_DIRS,
-  REMOVED_VARIABLE_UNSCANNED_DIRS,
-  REPO_ROOT,
+  RECORD_DIRS,
+  UNSCANNED_DIRS,
   removedVariableHits,
-  removedVariableReads,
+  readTracked,
   trackedFiles,
 } from './scan';
-
-/** Every tracked regular file outside `legacy/`, with its text. Bytes are read as latin1: the name is ASCII, so no file type needs skipping. */
-function readTracked(): { path: string; text: string }[] {
-  return trackedFiles().filter(removedVariableReads).flatMap((file) => {
-    const abs = path.join(REPO_ROOT, file);
-    // A tracked path can be absent from the working tree (deleted, not yet committed) or a submodule directory.
-    if (!existsSync(abs) || !statSync(abs).isFile()) return [];
-    return [{ path: file, text: readFileSync(abs, 'latin1') }];
-  });
-}
 
 const ENV_TEMPLATE = 'apps/api/.env.example';
 
@@ -93,7 +80,7 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
 
   it('excludes the historical records by path, and nothing beside them', () => {
     const line = `the route compares against ${REMOVED_VARIABLE}`;
-    for (const dir of REMOVED_VARIABLE_RECORD_DIRS) {
+    for (const dir of RECORD_DIRS) {
       expect(removedVariableHits([{ path: `${dir}441-x.md`, text: line }]), dir).toMatchObject({ hits: {}, scanned: 0 });
     }
     for (const current of ['codev/resources/arch.md', 'codev/specs-notes.md', 'docs/codev/specs/x.md']) {
@@ -103,7 +90,7 @@ describe(`scan 7: ${REMOVED_VARIABLE} is named nowhere current (#441)`, () => {
 
   it('leaves legacy/ out: a line that is a hit anywhere else is not reported there (#462)', () => {
     const line = `const key = process.env.${REMOVED_VARIABLE};`;
-    expect(REMOVED_VARIABLE_UNSCANNED_DIRS).toEqual(['legacy/']);
+    expect(UNSCANNED_DIRS).toEqual(['legacy/']);
     for (const path of ['legacy/whatsapp/src/config.py', 'legacy/frontend-web/src/app/_layout.tsx', 'legacy/x.ts']) {
       expect(removedVariableHits([{ path, text: line }]), path).toMatchObject({ hits: {}, scanned: 0 });
     }

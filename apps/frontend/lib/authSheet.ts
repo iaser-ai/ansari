@@ -30,8 +30,24 @@ function publish(next: AuthMode | null) {
   for (const listener of listeners) listener();
 }
 
-/** Raise the sheet on the given face. */
+// Who is signed in must not change while "I agree" is being answered (#484).
+const holds = new Set<symbol>();
+
+/** Keeps the sheet from opening, wherever that is asked, until what it gives back is called. */
+export function holdAuthSheet(): () => void {
+  const hold = Symbol();
+  holds.add(hold);
+  return () => {
+    holds.delete(hold);
+  };
+}
+
+/**
+ * Raise the sheet on the given face. Whoever calls it: nothing happens while
+ * "I agree" is being answered, which takes up to ten seconds (`holdAuthSheet`).
+ */
 export function openAuthSheet(next: AuthMode) {
+  if (holds.size > 0) return;
   publish(next);
 }
 
@@ -47,6 +63,8 @@ export function setAuthSheetMode(next: AuthMode) {
 export function closeAuthSheet() {
   publish(null);
 }
+
+export const isAuthSheetOpen = () => mode !== null;
 
 /** The face the sheet is showing, or nothing while it is put away. */
 export function useAuthSheet(): AuthMode | null {

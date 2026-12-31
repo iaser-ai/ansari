@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -14,16 +13,19 @@ import Head from 'expo-router/head';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useDesktop } from '@/hooks/useDesktop';
 import { useSidebarInset } from '@/hooks/useSidebarCollapsed';
 import { fonts } from '@/constants/colors';
 import { textEnd } from '@/constants/text-align';
 import {
+  BAR_TITLE_MAX_SCALE,
   barContentTop,
   headerBarHeight,
   phoneGutter,
   READING_COLUMN,
 } from '@/constants/layout';
+import { FEEDBACK_EMAIL } from '@/constants/legal';
 import { DURATION, EASE_OUT } from '@/constants/motion';
 import {
   FEATURED,
@@ -47,16 +49,16 @@ import {
   Section,
   SectionHeading,
 } from '@/components/ReadingPage';
+import { Text } from '@/components/Text';
 import { Trans, useT } from '@/lib/i18n';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { backChevron } from '@/lib/i18n/flip';
 import { pinTextDirection } from '@/lib/pin-direction';
 
-const FEEDBACK_EMAIL = 'feedback@ansari.chat';
-const DOCS_URL = 'https://docs.ansari.chat/';
-const BACKEND_URL = 'https://github.com/ansari-project/ansari-backend';
-const FRONTEND_URL = 'https://github.com/ansari-project/ansari-frontend';
-const PROJECT_URL = 'https://github.com/ansari-project';
+// Written once: the text shows the host (`{{docs}}`) and the link opens it (#557).
+const DOCS_HOST = 'docs.askansari.ai';
+const DOCS_URL = `https://${DOCS_HOST}/`;
+const PROJECT_URL = 'https://github.com/iaser-ai/ansari';
 
 // The page settling onto the paper. One fade, once — front matter is
 // read, not performed, and a section that slides in from somewhere is
@@ -190,6 +192,7 @@ function FeedbackLink({ children }: { children?: React.ReactNode }) {
  * bibliography has always managed it.
  */
 export default function AboutScreen() {
+  const pageEnter = useEntrance(PAGE_ENTER);
   const colors = useColors();
   const t = useT();
   const direction = useInterfaceDirection();
@@ -238,7 +241,7 @@ export default function AboutScreen() {
           ]}
           scrollIndicatorInsets={{ top: desktop ? 0 : barHeight }}
         >
-          <Animated.View entering={PAGE_ENTER}>
+          <Animated.View entering={pageEnter}>
             {/* The title page: the mark, the name, and one line saying
                 what the thing is. Centred, and the only centred type on
                 the page — everything below it is read, not presented. */}
@@ -300,8 +303,10 @@ export default function AboutScreen() {
                   t={t}
                   i18nKey="about:builds"
                   components={[
-                    <InlineLink key="backend" onPress={() => openExternalLink(BACKEND_URL)} />,
-                    <InlineLink key="frontend" onPress={() => openExternalLink(FRONTEND_URL)} />,
+                    // The backend and the frontend are one repository, linked
+                    // once, on the project's name: their tags are plain words.
+                    <React.Fragment key="backend" />,
+                    <React.Fragment key="frontend" />,
                     <InlineLink key="project" onPress={() => openExternalLink(PROJECT_URL)} />,
                   ]}
                 />
@@ -319,7 +324,7 @@ export default function AboutScreen() {
                 <Trans
                   t={t}
                   i18nKey="about:touch"
-                  values={{ email: FEEDBACK_EMAIL }}
+                  values={{ email: FEEDBACK_EMAIL, docs: DOCS_HOST }}
                   components={[
                     <FeedbackLink key="email" />,
                     <InlineLink key="docs" onPress={() => openExternalLink(DOCS_URL)} />,
@@ -397,6 +402,7 @@ export default function AboutScreen() {
             <Text
               style={[styles.headerTitle, { color: colors.strongForeground }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={BAR_TITLE_MAX_SCALE}
             >
               {t('about')}
             </Text>

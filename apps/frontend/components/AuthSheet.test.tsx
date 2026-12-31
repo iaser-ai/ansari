@@ -19,6 +19,7 @@ vi.mock('react-native-reanimated', async () => {
     default: { View, Text },
     FadeIn: chain(),
     ReduceMotion: { System: 'system' },
+    useReducedMotion: () => false,
     Easing: { bezier: () => () => 0 },
     cubicBezier: () => 'ease-out',
     useAnimatedStyle: (fn: () => object) => fn(),
@@ -69,10 +70,9 @@ vi.mock('@/components/Sheet', () => ({
 
 const login = vi.fn(async () => {});
 const register = vi.fn(async () => {});
-const loginAsGuest = vi.fn(async () => {});
 const submitProviderToken = vi.fn(async () => {});
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ login, register, loginAsGuest, submitProviderToken }),
+  useAuth: () => ({ login, register, submitProviderToken }),
 }));
 // The provider modules are covered by their own suites; here only which
 // buttons the card offers on a plain-http page (AuthSheet.providers.test.tsx
@@ -217,11 +217,35 @@ describe('AuthSheet (issue #245)', () => {
     expect(mode).toBe('login');
   });
 
-  it('continues as a guest and puts the sheet away', async () => {
+  it('a late success from a closed card leaves the one opened since (#535)', async () => {
+    let land!: () => void;
+    login.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)));
     raise('login');
-    fireEvent.click(screen.getByTestId('auth-guest'));
-    await waitFor(() => expect(mode).toBeNull());
-    expect(loginAsGuest).toHaveBeenCalledTimes(1);
+    type('email-input', 'a@example.com');
+    type('password-input', 'password1');
+    fireEvent.click(screen.getByTestId('auth-submit'));
+    act(() => closeAuthSheet());
+    act(() => openAuthSheet('register'));
+    await act(async () => land());
+    expect(mode).toBe('register');
+  });
+
+  it('a log-in that resolves closes its card and shows no error, whoever is signed in then (#535)', async () => {
+    // A beaten one resolves too, and nobody is signed in here. The race with a
+    // log-out is held by the LOG_OUT rows of `lib/auth/last-started.test.tsx`.
+    login.mockResolvedValueOnce(undefined);
+    raise('login');
+    type('email-input', 'a@example.com');
+    type('password-input', 'password1');
+    await act(async () => void fireEvent.click(screen.getByTestId('auth-submit')));
+    expect(mode).toBeNull();
+    expect(screen.queryByTestId('auth-error')).toBeNull();
+  });
+
+  it('offers no guest: the app is open without an account (#484)', () => {
+    raise('login');
+    expect(screen.queryByTestId('auth-guest')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/guest/i);
   });
 
   it('closes from its own close control', () => {
