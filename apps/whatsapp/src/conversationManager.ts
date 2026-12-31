@@ -332,9 +332,17 @@ export class ConversationManager {
 
     try {
       const outcome = await this.#options.authClient.remap(previousBsuid, newBsuid);
-      if (outcome === 'remapped') this.#remapped += 1;
-      if (outcome === 'orphaned') this.#orphaned += 1;
-      logger.info(`BSUID rotation notice handled: ${outcome}; ${this.#remapTotals()}`);
+      if (outcome === 'remapped') {
+        this.#remapped += 1;
+        logger.info(`BSUID rotation notice handled: remapped; ${this.#remapTotals()}`);
+      } else if (outcome === 'orphaned') {
+        this.#orphaned += 1;
+        // WARNING, not INFO: an orphan is a person whose history was left behind, so it should be easy to filter for
+        // when deciding whether to do anything about them. The old user id is in apps/auth's own warning line.
+        logger.warn(`BSUID rotation notice handled: orphaned (the old account is unreachable); ${this.#remapTotals()}`);
+      } else {
+        logger.info(`BSUID rotation notice handled: no-user (duplicate or unknown); ${this.#remapTotals()}`);
+      }
     } catch (error) {
       this.#failed += 1;
       // The person's next message arrives under the new BSUID and creates a fresh account, so their old history is not
