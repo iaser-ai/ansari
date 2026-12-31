@@ -5,3 +5,5 @@
 - Better Auth 1.7.29, measured: an account column that is NOT declared in `additionalFields` is dropped by its adapter, so it does not leak. Declared without `returned: false`, it does leak through list-accounts. The test's control uses that second case.
 - `withIdentityChange` computes the new value in Postgres from the row being updated (append, cap, other sections kept), so there is no read before the write.
 - Open: `auth-journal-parity.test.ts` signs up on the schema recorded as applied in production (`0001`), and the new code names the new column, so it fails until production's apply of `0002` is recorded and `AUTH_DEPLOYED_THROUGH` moves. That record must be true, so it was not written here. Asked the architect.
+- Measured on a database with `0001` only: the service booted and every sign-in then failed. On the architect's decision, the boot check now also refuses to start without the column.
+- Ruling: the guard stays strict. The owner applies `0002` to production before the merge; only then do the record line and the marker go in, in this PR. Until then it is open with that one test red.

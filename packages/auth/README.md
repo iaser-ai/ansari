@@ -60,7 +60,7 @@ when the plugin is removed, a 30-minute-old per-email row is pruned and the test
 `auth.account` `unique (provider_id, account_id)`) and `0002_account_metadata` (#637:
 `auth.account.metadata`).
 `0001` is applied after a duplicate check and in a quiet window, since the constraint locks
-`auth.account` (`docs/cutover/service-keys-runbook.md`); `apps/auth` refuses to boot without it.
+`auth.account` (`docs/cutover/service-keys-runbook.md`); `apps/auth` refuses to boot without it, or without `0002`.
 
 - Change the schema, then run `pnpm --filter @ansari/auth db:generate`, and review the SQL. Never
   run `db:push`. Production SQL is human-applied at deploy (see `RELEASE.md`).

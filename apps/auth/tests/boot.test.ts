@@ -1,15 +1,17 @@
 // The boot assertion (spec 329): apps/auth refuses to start only on a definite
-// answer that migration 0001's schema is missing, and starts as it always has
+// answer that migration 0001's or 0002's schema is missing, and starts as it always has
 // when the database cannot answer. A stopped real Postgres is the production-
 // shaped run (scripts/probes/exchange-outage-probe.ts, output in the review).
+import { readFileSync } from 'node:fs';
+
 import type { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '@ansari/auth';
 
-import { drizzleFor, migrate, setAuthEnv } from '../../../packages/auth/tests/helpers/auth-db';
+import { DRIZZLE_DIR, drizzleFor, migrate, setAuthEnv } from '../../../packages/auth/tests/helpers/auth-db';
 import { createApp, createServiceAuth } from '../src/app';
-import { assertSchema, BSUID_CONSTRAINT, SCHEMA_MISSING_MESSAGE, SCHEMA_UNCHECKED_MESSAGE } from '../src/boot';
+import { assertSchema, BSUID_CONSTRAINT, COLUMN_MISSING_MESSAGE, SCHEMA_MISSING_MESSAGE, SCHEMA_UNCHECKED_MESSAGE } from '../src/boot';
 import { BASE, serveApp } from './helpers/service';
 
 let client: PGlite;
@@ -80,6 +82,36 @@ describe('assertSchema', () => {
     await client.exec(`alter table auth.account drop constraint ${BSUID_CONSTRAINT}`);
     expect(await assertSchema(drizzleFor(client))).toBe(false);
     expect(errors).toEqual([[SCHEMA_MISSING_MESSAGE, { name: 'MissingConstraint', code: BSUID_CONSTRAINT }]]);
+  });
+
+  it('refuses on a database migrated only through 0001, naming 0002, and starts once 0002 is applied (#637)', async () => {
+    const behind = await migrate('0001_api_key');
+    try {
+      expect(await assertSchema(drizzleFor(behind))).toBe(false);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.[0]).toBe(COLUMN_MISSING_MESSAGE);
+      expect(errors[0]?.[1]).toMatchObject({ code: '42703' });
+      expectNameCodeOnly();
+      await behind.exec(readFileSync(`${DRIZZLE_DIR}0002_account_metadata.sql`, 'utf8'));
+      expect(await assertSchema(drizzleFor(behind))).toBe(true);
+      expect(errors).toHaveLength(1);
+    } finally {
+      await behind.close();
+    }
+  });
+
+  it('starts when the relation answers but the column check fails for another reason', async () => {
+    const real = drizzleFor(client);
+    let selects = 0;
+    const db = new Proxy(real, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (prop !== 'select' || ++selects === 1) return value;
+        return () => ({ from: () => ({ limit: () => Promise.reject(Object.assign(new Error('timeout'), { code: '57014' })) }) });
+      },
+    });
+    expect(await assertSchema(db)).toBe(true);
+    expect(errors).toEqual([[SCHEMA_UNCHECKED_MESSAGE, { name: 'Error', code: '57014' }]]);
   });
 
   it.each([

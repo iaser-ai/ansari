@@ -328,9 +328,9 @@ database does.
 
 `apps/auth` runs no admin check at boot (spec 300 amendment H-7): a stale admin list can never
 stop sign-in. Its boot requirements are the environment validation and the schema check (spec
-329): it refuses to start when the auth database lacks `auth.apikey` or the `auth.account`
-`unique (provider_id, account_id)` constraint, so code that runs ahead of migration `0001`
-fails its deploy instead of serving. An unreachable database does not stop boot; `/health`
+329): it refuses to start when the auth database lacks `auth.apikey`, the `auth.account`
+`unique (provider_id, account_id)` constraint or the `auth.account.metadata` column, so code that
+runs ahead of migration `0001` or `0002` fails its deploy instead of serving. An unreachable database does not stop boot; `/health`
 answers 200 only while the auth database does, so such a deploy fails its healthcheck instead.
 Verify admins with `grant-admin.ts --list` from `apps/auth/`.
 
@@ -389,8 +389,8 @@ and production gets the whole auth journal, in order, at its cutover
 on 2026-11-21, `docs/cutover/release-record.md`).
 
 `packages/auth/drizzle/0002_account_metadata.sql` (#637) must be applied to the auth database before
-the `apps/auth` that carries it deploys too: without its column every sign-in fails, and that
-`apps/auth` does boot without it (`RELEASE.md`, "The account metadata release").
+the `apps/auth` that carries it deploys too: that `apps/auth` refuses to boot without its column
+(`RELEASE.md`, "The account metadata release").
 
 ### MCP completions need a service key (#314)
 
