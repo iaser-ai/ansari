@@ -100,6 +100,40 @@ describe('assertSchema', () => {
     }
   });
 
+  it('refuses when auth.account is missing and auth.apikey is there, logging {name, code} only', async () => {
+    await client.exec('drop table auth.account');
+    expect(await assertSchema(drizzleFor(client))).toBe(false);
+    expect(errors).toEqual([[SCHEMA_MISSING_MESSAGE, { name: 'MissingConstraint', code: BSUID_CONSTRAINT }]]);
+  });
+
+  it('refuses when the column probe itself finds no auth.account (42P01)', async () => {
+    const real = drizzleFor(client);
+    // The table goes between the constraint check and the probe.
+    const db = new Proxy(real, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (prop !== 'execute') return value;
+        return async (...args: unknown[]) => {
+          const result = await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          await client.exec('drop table auth.account');
+          return result;
+        };
+      },
+    });
+    expect(await assertSchema(db)).toBe(false);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.[0]).toBe(SCHEMA_MISSING_MESSAGE);
+    expect(errors[0]?.[1]).toMatchObject({ code: '42P01' });
+    expectNameCodeOnly();
+  });
+
+  it('reports the missing constraint first when the column is missing too', async () => {
+    await client.exec(`alter table auth.account drop constraint ${BSUID_CONSTRAINT}`);
+    await client.exec('alter table auth.account drop column metadata');
+    expect(await assertSchema(drizzleFor(client))).toBe(false);
+    expect(errors).toEqual([[SCHEMA_MISSING_MESSAGE, { name: 'MissingConstraint', code: BSUID_CONSTRAINT }]]);
+  });
+
   it('starts when the relation answers but the column check fails for another reason', async () => {
     const real = drizzleFor(client);
     let selects = 0;

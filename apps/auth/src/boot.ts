@@ -5,7 +5,7 @@
 // 0002 (#637), without which every sign-in fails.
 //
 // It refuses to start ONLY on a definite answer that one is missing: Postgres
-// 42P01 for the relation, 42703 for the column, or no row in the catalog for
+// 42P01 for a relation, 42703 for the column, or no row in the catalog for
 // the constraint. Any
 // other failure (the database unreachable, a timeout) lets the service start
 // as it always has, with /health reporting the database: a blip at deploy must
@@ -44,21 +44,25 @@ export async function assertSchema(db: Db): Promise<boolean> {
     return true;
   }
   try {
-    // No row is read: the column's content never leaves the database here.
-    await db.select({ metadata: schema.account.metadata }).from(schema.account).limit(0);
-  } catch (err) {
-    if (codeOf(err) === UNDEFINED_COLUMN) {
-      console.error(COLUMN_MISSING_MESSAGE, meta(err));
+    if (!(await hasAuthUniqueConstraint(db, BSUID_CONSTRAINT_TABLE, BSUID_CONSTRAINT, BSUID_CONSTRAINT_COLUMNS))) {
+      console.error(SCHEMA_MISSING_MESSAGE, { name: 'MissingConstraint', code: BSUID_CONSTRAINT });
       return false;
     }
+  } catch (err) {
     console.error(SCHEMA_UNCHECKED_MESSAGE, meta(err));
     return true;
   }
+  // Last, so that its failure can never skip the checks above.
   try {
-    if (await hasAuthUniqueConstraint(db, BSUID_CONSTRAINT_TABLE, BSUID_CONSTRAINT, BSUID_CONSTRAINT_COLUMNS)) return true;
-    console.error(SCHEMA_MISSING_MESSAGE, { name: 'MissingConstraint', code: BSUID_CONSTRAINT });
-    return false;
+    // No row is read: the column's content never leaves the database here.
+    await db.select({ metadata: schema.account.metadata }).from(schema.account).limit(0);
+    return true;
   } catch (err) {
+    const code = codeOf(err);
+    if (code === UNDEFINED_COLUMN || code === UNDEFINED_TABLE) {
+      console.error(code === UNDEFINED_COLUMN ? COLUMN_MISSING_MESSAGE : SCHEMA_MISSING_MESSAGE, meta(err));
+      return false;
+    }
     console.error(SCHEMA_UNCHECKED_MESSAGE, meta(err));
     return true;
   }
