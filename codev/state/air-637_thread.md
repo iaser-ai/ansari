@@ -8,3 +8,4 @@
 - Measured on a database with `0001` only: the service booted and every sign-in then failed. On the architect's decision, the boot check now also refuses to start without the column.
 - Ruling: the guard stays strict. The owner applies `0002` to production before the merge; only then do the record line and the marker go in, in this PR. Until then it is open with that one test red.
 - The auth service has no health check set on its host, so the release section no longer says that a refused start leaves the old deployment serving. Setting and proving the health check is now step 0.
+- Review finding, fixed: the boot check's column probe ran before the constraint check, so a missing `auth.account` was logged as "starting anyway". The probe now runs last and also refuses on a missing table.

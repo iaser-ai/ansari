@@ -73,6 +73,10 @@ migration runbook were both proven in real releases on 2026-08-02.
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
 > healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
 > answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries.
+> These are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration. **On the
+> host no healthcheck is set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). A statement
+> that Railway keeps the previous deployment when a new one fails holds only once that service's check is set. How to
+> read what is set: step 0 of "The account metadata release (#637)".
 >
 >
 > **whatsapp service (spec 321, the TypeScript service in `apps/whatsapp`; #358)** — one listener on `PORT`
@@ -136,8 +140,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | auth (apps/auth) | `ENVIRONMENT=staging` | `ENVIRONMENT=production` |
 >
 > **Deploy order:** set `ENVIRONMENT` on `backend` and auth, in staging and in production,
-> **before** the deploy that carries #314. A deploy without it fails its healthcheck and Railway
-> keeps the previous deployment.
+> **before** the deploy that carries #314. Without it the service refuses to start. Once a healthcheck is
+> set on the host, such a deploy fails it and Railway keeps the previous deployment; none is set today
+> (Deploy settings, above), so until then it is an outage in that environment.
 >
 > **frontend (web) build variables** — `Dockerfile.web` bakes `EXPO_PUBLIC_API_URL`
 > and `EXPO_PUBLIC_AUTH_URL` into the bundle at build time, so a change needs a
@@ -877,26 +882,30 @@ to `auth.account`. Nothing writes it yet: the WhatsApp id remap will be its firs
 | production | **before the promotion** that carries it (for this release, before the merge: step 2) |
 
 The order is not optional. The new code names the column whenever it reads or writes an account
-row, so auth refuses to start without it and logs `apply migration 0002 first`. Whether the old
-deployment then keeps serving is **not established** until step 0 is done: do not count on it. The
-code already running never names the column and is unaffected by it.
+row, so auth refuses to start without it and logs `apply migration 0002 first`. Until step 0 is done,
+that is an outage in that environment: nothing establishes that the old deployment keeps serving.
+The code already running never names the column and is unaffected by it.
 
 Every command runs from a checkout of the commit being released, in that environment's operator
 shell, and names the auth database, never the app one. The apply locks `auth.account` for an instant
 and rewrites no row; a second run fails with `column "metadata" of relation "account" already exists`
 and changes nothing. The check prints `jsonb|YES`; no output means the column is missing: stop.
 
-0. **Precondition: auth's health check is set on the host**, in staging before the merge and in
-   production before the promotion. As of 2026-12-31 it is set in neither: `apps/auth/railway.toml`
-   names it, but Railway does not read that file here. In the dashboard, set the `auth` service's
-   healthcheck path to `/health` with a timeout of 300 seconds, and redeploy the version already
-   running, so that a deployment carries the setting. Then read it from that deployment:
+0. **Precondition: the sign-in service's healthcheck is set on the host**, in staging before the merge
+   and in production before the promotion. The service is `auth` in staging and `auth-prod` in
+   production. No healthcheck is set on either (read 2026-12-26 and 2026-12-29):
+   `apps/auth/railway.toml` records the intent, and the dashboard is the deploy configuration. In the
+   dashboard, set the healthcheck path to `/health` with a timeout of 300 seconds, and deploy the
+   version already running again, so that a deployment carries the setting. Then read it back:
 
    ```bash
-   railway deployment list --service auth --environment <staging or production> --limit 1 --json | jq -c '[.. | .serviceManifest? // empty | .deploy.healthcheckPath]'
+   railway deployment list -p <project id> -s auth -e staging --json
+   railway deployment list -p <project id> -s auth-prod -e production --json
    ```
 
-   It prints `["/health"]`. `[null]` or `[]` means the setting is not proven: stop.
+   In the newest entry whose status is `SUCCESS`, `meta.serviceManifest.deploy` must hold
+   `healthcheckPath` `/health`, `healthcheckTimeout` `300` and `restartPolicyMaxRetries` `3`. A
+   missing or null `healthcheckPath` means it is not set: stop.
 1. **Staging: apply, then check**, before the PR merges:
 
    ```bash

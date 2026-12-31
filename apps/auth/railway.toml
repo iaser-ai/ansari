@@ -38,6 +38,9 @@ watchPatterns = [
 
 [deploy]
 # /health pings the auth database: 200 only when it answers, 503 otherwise.
+# The intent. Not set in the dashboard, in staging or production (read 2026-12-26
+# and 2026-12-29): RELEASE.md,
+# "The account metadata release (#637)", step 0.
 healthcheckPath = "/health"
 healthcheckTimeout = 300
 restartPolicyType = "ON_FAILURE"
