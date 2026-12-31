@@ -72,3 +72,9 @@ list's last item, and items are drawn in order. After that: 0 early sightings in
 
 **Reviewed again on the mended code:** Gemini, Codex and Claude approve; 41 of 41 end-to-end tests pass. Claude checked that the foot may be
 unmounted when it is far off the screen: its measurements are kept outside it, so its links do not jump when it comes back.
+
+## Before the merge
+
+- The owner approved the `pr` gate on 2026-12-31, 08:24 UTC. The merge follows on the head porch names, once its checks pass.
+- **#607 stays open:** the app still downloads the whole list. Paging the API is its other part, and its contract is not decided.
+- **Left unexplained:** the underline of "Delete account" missing in one first launch on an Android emulator.
