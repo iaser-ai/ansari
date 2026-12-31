@@ -7,6 +7,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -52,6 +53,7 @@ import {
   SIDEBAR_WIDTH,
   THREAD_GAP,
   threadContentTop,
+  wordsNeedThePage,
 } from '@/constants/layout';
 import { withAlpha } from '@/lib/color';
 import { onAppBlocked } from '@/lib/app-check/state';
@@ -97,18 +99,59 @@ import { useT } from '@/lib/i18n';
 // has nothing left to animate and nothing left to jump.
 const MIN_EXIT_MS = 460;
 
+/** Air over the phone's hero, under the status bar. */
+const HERO_TOP = 24;
+
 const QUESTION_ENTER = FadeInDown.duration(DURATION.enter)
   .easing(EASE_OUT)
   .reduceMotion(ReduceMotion.System);
 
 /**
- * A web-only `touch-action: pan-x`, for the one scroller in the app
- * that runs sideways. `touchAction` is a real react-native-web style
- * key (its own ScrollView uses it) but not a react-native one, so it
- * is cast in rather than declared — and it is simply absent on native.
+ * A web-only `touch-action` for the suggestions, which run sideways inside a page
+ * that may itself scroll (#595): a drag along them moves them, and one up from them
+ * moves the page, or nothing where all of it fits, since the document is fixed.
+ * `touchAction` is a real react-native-web style key (its own ScrollView uses it) but
+ * not a react-native one, so it is cast in rather than declared, and is absent on native.
  */
-const PAN_X =
-  Platform.OS === 'web' ? ({ touchAction: 'pan-x' } as object) : null;
+const PAN_BOTH =
+  Platform.OS === 'web' ? ({ touchAction: 'pan-x pan-y pinch-zoom' } as object) : null;
+
+/**
+ * What stands over the question box. On a phone it scrolls where it is taller than
+ * the room it has, as at the largest text sizes (#595); where it fits, it fills the
+ * room and nothing moves. Desktop centres it with the box, as one block.
+ *
+ * It begins under the status bar: words scrolled behind the clock could not be read,
+ * and iOS draws a fade of its own over a scroller that reaches up there, even at rest.
+ */
+function OverTheComposer({
+  desktop,
+  gap,
+  scrollRef,
+  children,
+}: {
+  desktop: boolean;
+  /** Air over the question box: the suggestions want it, and a page without them has its own. */
+  gap: boolean;
+  scrollRef: React.RefObject<ScrollViewInstance | null>;
+  children: React.ReactNode;
+}) {
+  const { top } = useSafeAreaInsets();
+  if (desktop) return <>{children}</>;
+  return (
+    <ScrollView
+      ref={scrollRef}
+      testID="home-scroll"
+      style={[styles.flex, { marginTop: top }]}
+      contentContainerStyle={[styles.overComposer, gap && styles.overComposerGap]}
+      alwaysBounceVertical={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 export default function HomeScreen() {
   const colors = useColors();
   const t = useT();
@@ -126,9 +169,12 @@ export default function HomeScreen() {
   const [checking, setChecking] = useState(false);
   const waiting = useRef(false);
   const [restored, setRestored] = useState<Settled | null>(null);
+  const pageScroll = useRef<ScrollViewInstance>(null);
   useFocusEffect(
     React.useCallback(() => {
       setIsFocused(true);
+      // Back at its top, where the menu button is when it scrolls with the page.
+      pageScroll.current?.scrollTo({ y: 0, animated: false });
       // Coming back to the paper resets the ask: the wordmark, chips
       // and footer settle in again. (The pending flag is deliberately
       // *not* cleared when the conversation is created — clearing it
@@ -155,7 +201,7 @@ export default function HomeScreen() {
   const desktop = useDesktop();
   const sidebarInset = useSidebarInset();
   const sidebarEdge = useSidebarEdge();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   // The phone's page resolves from its own scale rather than from one
   // set of numbers stretched across every handset: the side air, the
   // emblem's size and the greeting's setting all come from the width
@@ -178,7 +224,12 @@ export default function HomeScreen() {
     paddingStart: gutter,
     paddingEnd: gutter + 12,
   };
-  const chipMax = { maxWidth: Math.min(260, screenWidth - gutter * 2 - 44) };
+  // Large words take the page's width instead: a chip that held back for the
+  // next one would break them in the middle.
+  const largeWords = wordsNeedThePage(screenWidth, fontScale);
+  const chipMax = {
+    maxWidth: largeWords ? screenWidth - gutter * 2 : Math.min(260, screenWidth - gutter * 2 - 44),
+  };
 
   // When the keyboard opens, the composer should hug it: the safe-area
   // padding and the footer line collapse in step with the keyboard.
@@ -246,10 +297,14 @@ export default function HomeScreen() {
   // the whole of the movement: they glide up into the band left between
   // the composer and the top of the screen, and stay legible while the
   // reader types.
-  const lockupCollapse = useAnimatedStyle(() => ({
-    opacity: 1 - (nativeKeyboard ? kb.get() : 0),
-    height: markHeight * (1 - (nativeKeyboard ? kb.get() : 0)),
-  }));
+  //
+  // Large words keep the part of its room that holds them clear of the menu
+  // button, which scrolls with them and so is always over their first line.
+  const lockupRest = largeWords ? Math.min(markHeight, threadContentTop(false, 0) - HERO_TOP) : 0;
+  const lockupCollapse = useAnimatedStyle(() => {
+    const away = nativeKeyboard ? kb.get() : 0;
+    return { opacity: 1 - away, height: interpolate(away, [0, 1], [markHeight, lockupRest]) };
+  });
   // How far the home screen has cleared itself for the ask (0 → 1).
   // Driven below, but declared here so the footer can ride it too.
   const heroGone = useSharedValue(0);
@@ -560,6 +615,7 @@ export default function HomeScreen() {
       key={question}
       question={question}
       maxWidth={chipMax}
+      whole={largeWords}
       onPress={(asked) => void askAside(asked)}
     />
   ));
@@ -581,6 +637,41 @@ export default function HomeScreen() {
   // shape: `isLoading` is false the moment there are questions, so a
   // background refresh never empties a shelf the reader is scrolling.
   const suggestionsPending = suggestedQuery.isLoading;
+  const shelfShown = questions.length > 0 || suggestionsPending;
+
+  // Desktop keeps its navigation in the rail, which stays put
+  // through the ask. A phone reaches the same rail through this
+  // one button, and it clears with the rest of the empty-screen
+  // furniture so the thread's own header has bare paper to fade
+  // into rather than swapping one set of chrome for another.
+  //
+  // One control, not two. Everything the second one used to reach
+  // — About, the terms, the privacy note — is in the rail's
+  // colophon, which is now a tap away on a phone as well.
+  //
+  // It floats over the page, except where large words need all of it (#595):
+  // there it scrolls away with them, or it would cover the words behind it.
+  const menuDisc = !desktop && (
+    <Animated.View
+      style={[
+        styles.chrome,
+        // The disc stands on the same line as the first word of an
+        // answer, so it takes the page's gutter rather than a
+        // margin of its own.
+        { top: (largeWords ? 0 : insets.top) + CHROME_TOP, start: gutter, end: gutter },
+        heroFade,
+      ]}
+      pointerEvents={asking ? 'none' : 'box-none'}
+    >
+      <GlassCircleButton
+        onPress={openSidebarDrawer}
+        accessibilityLabel={t('menu')}
+        testID="menu-button"
+      >
+        <Feather name="menu" size={19} color={colors.foreground} />
+      </GlassCircleButton>
+    </Animated.View>
+  );
 
   return (
     // Dragged in from the left edge, the rail comes with the finger.
@@ -616,36 +707,7 @@ export default function HomeScreen() {
             <meta name="description" content={t('home:pageDescription')} />
           </Head>
         )}
-        {/* Desktop keeps its navigation in the rail, which stays put
-          through the ask. A phone reaches the same rail through this
-          one button, and it clears with the rest of the empty-screen
-          furniture so the thread's own header has bare paper to fade
-          into rather than swapping one set of chrome for another.
-
-          One control, not two. Everything the second one used to reach
-          — About, the terms, the privacy note — is in the rail's
-          colophon, which is now a tap away on a phone as well. */}
-        {!desktop && (
-          <Animated.View
-            style={[
-              styles.chrome,
-              // The disc stands on the same line as the first word of an
-              // answer, so it takes the page's gutter rather than a
-              // margin of its own.
-              { top: insets.top + CHROME_TOP, start: gutter, end: gutter },
-              heroFade,
-            ]}
-            pointerEvents={asking ? 'none' : 'box-none'}
-          >
-            <GlassCircleButton
-              onPress={openSidebarDrawer}
-              accessibilityLabel={t('menu')}
-              testID="menu-button"
-            >
-              <Feather name="menu" size={19} color={colors.foreground} />
-            </GlassCircleButton>
-          </Animated.View>
-        )}
+        {!largeWords && menuDisc}
 
         {/* The inset is animated, so it sits on a wrapper of its own: the
           page's left edge is driven by the rail's own collapse
@@ -659,107 +721,105 @@ export default function HomeScreen() {
               measureGlide();
             }}
           >
-            {/* Tapping the open paper dismisses the keyboard. */}
-            <Pressable
-              style={[
-                styles.hero,
-                // The hero's box runs to the very top of the glass, but
-                // the paper a reader actually sees begins under the
-                // status bar and the floating menu button. Holding that
-                // strip out of the box is what makes "centred" land where
-                // the eye reads centre, on a notched phone as well as in
-                // the preview.
-                !desktop && {
-                  paddingTop: insets.top + (shortWindow ? 12 : 24),
-                  // Optically centred, not geometrically. A cluster set
-                  // on the true middle of a tall phone reads as having
-                  // sunk — the eye puts the centre of a page a little
-                  // above its half. The taller the phone, the further
-                  // the mark and the greeting have to rise to stay in
-                  // the same place, so the correction is a share of the
-                  // window rather than a fixed step.
-                  paddingBottom: Math.round(screenHeight * 0.1),
-                },
-                desktop && styles.heroDesktop,
-              ]}
-              onPress={dismissComposer}
-              accessible={false}
-              // And not a Tab stop either. Tapping the paper to put the
-              // composer away is a pointer's convenience; to a keyboard
-              // it was a nameless first stop that drew the focus ring
-              // around the whole greeting on the way to the field two
-              // stops later.
-              focusable={false}
-            >
-              <Animated.View
-                style={[styles.heroInner, heroExit]}
-                // `box-none`, not `none`, on a phone: the greeting is
-                // still deaf to touch and a tap on the paper still reaches
-                // the dismiss below, but the emblem inside has a turn of
-                // its own to answer.
-                pointerEvents={desktop ? 'none' : 'box-none'}
+            <OverTheComposer desktop={desktop} gap={shelfShown} scrollRef={pageScroll}>
+              {largeWords && menuDisc}
+              {/* Tapping the open paper dismisses the keyboard. */}
+              <Pressable
+                style={[
+                  styles.hero,
+                  // The hero's box runs to the very top of the glass, but
+                  // the paper a reader actually sees begins under the
+                  // status bar and the floating menu button. Holding that
+                  // strip out of the box is what makes "centred" land where
+                  // the eye reads centre, on a notched phone as well as in
+                  // the preview.
+                  !desktop && {
+                    // Large words with no emblem over them start clear of the
+                    // button, which they are wide enough to run under.
+                    paddingTop:
+                      largeWords && markHeight === 0
+                        ? threadContentTop(false, 0)
+                        : shortWindow
+                          ? 12
+                          : HERO_TOP,
+                    // Optically centred, not geometrically. A cluster set
+                    // on the true middle of a tall phone reads as having
+                    // sunk — the eye puts the centre of a page a little
+                    // above its half. The taller the phone, the further
+                    // the mark and the greeting have to rise to stay in
+                    // the same place, so the correction is a share of the
+                    // window rather than a fixed step.
+                    paddingBottom: Math.round(screenHeight * 0.1),
+                  },
+                  desktop && styles.heroDesktop,
+                ]}
+                onPress={dismissComposer}
+                accessible={false}
+                // And not a Tab stop either. Tapping the paper to put the
+                // composer away is a pointer's convenience; to a keyboard
+                // it was a nameless first stop that drew the focus ring
+                // around the whole greeting on the way to the field two
+                // stops later.
+                focusable={false}
               >
-                {/* Desktop wears the lockup in the rail's top-left corner,
-                so the paper carries only the greeting; on a phone the
-                mark crowns the hero — the same brass emblem the rail
-                wears, struck at the hero's size.
-
-                The mark alone. A name and a version number set under it
-                is a title page for an application, and the emblem
-                already says whose page this is; the empty screen is
-                better for having one fewer thing written on it. */}
-                {!desktop && markHeight > 0 && (
-                  <Animated.View style={[styles.brandLockup, lockupCollapse]}>
-                    <AnsariMarkSpin height={markHeight} />
-                  </Animated.View>
-                )}
-                <Text
-                  // The empty page's one piece of set type is also its
-                  // title, so it carries the screen's only top-level
-                  // heading rather than a hidden one being added beside
-                  // it for the sake of the outline.
-                  {...heading(1)}
-                  style={[
-                    styles.greeting,
-                    // The greeting is set for the phone it is read on: a
-                    // compact handset steps it down (and gives back some
-                    // of its side air) rather than breaking "Welcome,
-                    // seeker of / knowledge" across two lines, and a Max
-                    // steps it up rather than leaving the largest page in
-                    // the family looking under-set. A short window keeps
-                    // the middle setting whatever its width, because there
-                    // the greeting is competing for height, not for room
-                    // across the page.
-                    !desktop &&
-                      !shortWindow &&
-                      size === 'compact' &&
-                      styles.greetingCompact,
-                    !desktop &&
-                      !shortWindow &&
-                      size === 'roomy' &&
-                      styles.greetingRoomy,
-                    desktop && styles.greetingDesktop,
-                    { color: colors.greetingInk },
-                  ]}
+                <Animated.View
+                  style={[styles.heroInner, heroExit]}
+                  // `box-none`, not `none`, on a phone: the greeting is
+                  // still deaf to touch and a tap on the paper still reaches
+                  // the dismiss below, but the emblem inside has a turn of
+                  // its own to answer.
+                  pointerEvents={desktop ? 'none' : 'box-none'}
                 >
-                  {t('home:greeting')}
-                </Text>
-              </Animated.View>
-            </Pressable>
+                  {/* Desktop wears the lockup in the rail's top-left corner,
+                  so the paper carries only the greeting; on a phone the
+                  mark crowns the hero — the same brass emblem the rail
+                  wears, struck at the hero's size.
 
-            <Animated.View
-              style={[
-                styles.bottom,
-                desktop && styles.bottomDesktop,
-                bottomPad,
-                glideDown,
-              ]}
-              onLayout={(e) => {
-                blockTop.current = e.nativeEvent.layout.y;
-                measureGlide();
-              }}
-            >
-              {!desktop && (questions.length > 0 || suggestionsPending) && (
+                  The mark alone. A name and a version number set under it
+                  is a title page for an application, and the emblem
+                  already says whose page this is; the empty screen is
+                  better for having one fewer thing written on it. */}
+                  {!desktop && markHeight > 0 && (
+                    <Animated.View style={[styles.brandLockup, lockupCollapse]}>
+                      <AnsariMarkSpin height={markHeight} />
+                    </Animated.View>
+                  )}
+                  <Text
+                    // The empty page's one piece of set type is also its
+                    // title, so it carries the screen's only top-level
+                    // heading rather than a hidden one being added beside
+                    // it for the sake of the outline.
+                    {...heading(1)}
+                    style={[
+                      styles.greeting,
+                      // The greeting is set for the phone it is read on: a
+                      // compact handset steps it down (and gives back some
+                      // of its side air) rather than breaking "Welcome,
+                      // seeker of / knowledge" across two lines, and a Max
+                      // steps it up rather than leaving the largest page in
+                      // the family looking under-set. A short window keeps
+                      // the middle setting whatever its width, because there
+                      // the greeting is competing for height, not for room
+                      // across the page.
+                      !desktop &&
+                        !shortWindow &&
+                        size === 'compact' &&
+                        styles.greetingCompact,
+                      !desktop &&
+                        !shortWindow &&
+                        size === 'roomy' &&
+                        styles.greetingRoomy,
+                      desktop && styles.greetingDesktop,
+                      !desktop && largeWords && styles.greetingLarge,
+                      { color: colors.greetingInk },
+                    ]}
+                  >
+                    {t('home:greeting')}
+                  </Text>
+                </Animated.View>
+              </Pressable>
+
+              {!desktop && shelfShown && (
                 <Animated.View style={[styles.chipsClip, chipsCollapse]}>
                   <View
                     onLayout={(e) => {
@@ -795,14 +855,7 @@ export default function HomeScreen() {
                       <ScrollView
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        // The shelf pans sideways and claims nothing
-                        // else: on a phone browser a horizontal
-                        // scroller that leaves `touch-action` at its
-                        // default swallows the vertical component of
-                        // every drag that starts on it, so a thumb
-                        // dragged up the chips moves neither them nor
-                        // the page. Native ignores the style.
-                        style={PAN_X}
+                        style={PAN_BOTH}
                         contentContainerStyle={[styles.chips, shelfPad]}
                         keyboardShouldPersistTaps="handled"
                       >
@@ -812,7 +865,20 @@ export default function HomeScreen() {
                   </View>
                 </Animated.View>
               )}
+            </OverTheComposer>
 
+            <Animated.View
+              style={[
+                styles.bottom,
+                desktop && styles.bottomDesktop,
+                bottomPad,
+                glideDown,
+              ]}
+              onLayout={(e) => {
+                blockTop.current = e.nativeEvent.layout.y;
+                measureGlide();
+              }}
+            >
               <View
                 style={[
                   styles.inputBar,
@@ -848,7 +914,7 @@ export default function HomeScreen() {
                 />
               </View>
 
-              {desktop && (questions.length > 0 || suggestionsPending) && (
+              {desktop && shelfShown && (
                 <Animated.View style={[styles.lines, linesFade]}>
                   {suggestionsPending ? (
                     <Placeholder style={styles.lines}>
@@ -991,10 +1057,13 @@ const CHIP_FILL = 0.92;
 function SuggestionChip({
   question,
   maxWidth,
+  whole,
   onPress,
 }: {
   question: string;
   maxWidth: { maxWidth: number };
+  /** All of the question, however many lines it takes. */
+  whole: boolean;
   onPress: (question: string) => void;
 }) {
   const colors = useColors();
@@ -1033,7 +1102,7 @@ function SuggestionChip({
               : colors.secondaryForeground,
           },
         ]}
-        numberOfLines={2}
+        numberOfLines={whole ? undefined : 2}
       >
         {question}
       </Text>
@@ -1110,23 +1179,18 @@ const styles = StyleSheet.create({
   // centre, where the eye reads centre as being — it reads as the
   // subject of an otherwise empty page, which is what it is.
   hero: {
-    flex: 1,
+    // Longhands: with `flex: 1` it would have no height of its own to scroll.
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
-    // However short the stage gets, nothing in the hero may be drawn
-    // past its edge. A phone browser shrinks the app to whatever is
-    // left above the keyboard, and without this the overflow appears
-    // out from under the status bar as a sliced-off emblem.
-    overflow: 'hidden',
   },
   // Desktop centers the whole ask — wordmark, greeting, composer,
   // sample lines — as one block; the hero stops stretching and sits
-  // just above the composer. (Longhands, not `flex: 0`: RN-web maps
-  // the shorthand to a zero flex-basis, which collapses the block.)
+  // just above the composer.
   heroDesktop: {
     flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
     paddingBottom: 0,
     marginBottom: 22,
   },
@@ -1159,6 +1223,15 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     paddingHorizontal: 28,
   },
+  // The compact setting, still growing with the reader's text: at the largest size a
+  // wider one breaks "knowledge" in the middle on a 375-point phone. By the numbers the
+  // greeting gets smaller where this sets in, at 1.5, but no iOS setting lies between 1.35
+  // and 1.79, and on Android it grew from 1.5 to 1.8 to 2.0 (#595).
+  greetingLarge: {
+    fontSize: 19,
+    lineHeight: 26,
+    paddingHorizontal: 8,
+  },
   greetingDesktop: {
     fontSize: 26,
     lineHeight: 34,
@@ -1166,6 +1239,13 @@ const styles = StyleSheet.create({
   },
   bottom: {
     gap: 12,
+  },
+  // As tall as its room at least.
+  overComposer: {
+    flexGrow: 1,
+  },
+  overComposerGap: {
+    paddingBottom: 12,
   },
   // The composer block holds a comfortable capped width on wide
   // windows — the centered single-column sanctuary, scaled up. It takes
