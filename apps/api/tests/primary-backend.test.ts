@@ -138,9 +138,9 @@ beforeEach(() => {
       if (!next) throw new Error(`unexpected inkling request #${inklingRequests.length}`);
       return next();
     }
-    if (url.startsWith('https://api.kalimat.dev/search')) {
+    if (url.startsWith('https://api.kalimat.dev/api/v2/search')) {
       return new Response(
-        JSON.stringify([{ id: '2:153', text: 'آية الصبر', en_text: 'Verse about patience' }]),
+        JSON.stringify({ data: { results: [{ id: '2:153', text: 'آية الصبر', translatedText: 'Verse about patience' }] } }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }

@@ -21,6 +21,7 @@ import {
 import { streamInkling, isInklingConfigured } from '../ai/inkling-client';
 import { streamMistral, MistralError } from '../ai/mistral-client';
 import { FACILITATOR_SYSTEM_PROMPT, TOOL_CONTINUATION_DIRECTIVE } from '../ai/prompts/facilitator';
+import { MISTRAL_SEARCH_RULES } from '../ai/prompts/facilitator-mistral';
 import { convertToGeminiHistory } from './history';
 import { config, type MistralReasoningEffort } from '../config';
 import { createToolMap, getGeminiToolDescriptions } from '../tools';
@@ -595,6 +596,13 @@ export async function* runFacilitator(
   };
   const initialBackend = startingBackend();
   let backend: ModelProvider = initialBackend;
+  // The system prompt of the calls that offer tools. A request on Mistral is also told when
+  // to search (#611), unless its route brought a prompt of its own; every other request is
+  // sent `systemPrompt` as it stands. The closing call never gets these rules.
+  const gatheringPrompt =
+    initialBackend === 'mistral' && options?.output === undefined
+      ? `${systemPrompt}\n\n${MISTRAL_SEARCH_RULES}`
+      : systemPrompt;
   // Terminal-Gemini-error rescue (#79): at most ONE Inkling rescue attempt per request
   // (cost guardrail), tracked separately from the ladder's emptyFinalRetries.
   let inklingRescueUsed = false;
@@ -858,7 +866,7 @@ export async function* runFacilitator(
       // Once the request escalated to the Inkling rung (#74), the call runs on Inkling with
       // the SAME system prompt — its tool-budget rules are load-bearing for Inkling too.
       const stream = openStream(currentQuery, {
-        systemPrompt: systemPrompt,
+        systemPrompt: gatheringPrompt,
         history: geminiHistory,
         tools,
         timeoutMs: remainingToSoft,

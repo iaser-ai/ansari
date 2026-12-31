@@ -18,10 +18,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 
-const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<string, unknown>[], questions: ['A past question'], scrollTo: vi.fn(), type: (_text: string) => {} }));
+const phone = vi.hoisted(() => ({ os: 'ios', fontScale: 1, lists: [] as Record<string, unknown>[], questions: ['A past question'], loading: false, open: undefined as string | undefined, swipe: {} as Record<string, (open: boolean) => void>, scrollToOffset: vi.fn(), type: (_text: string) => {} }));
 
 vi.mock('react-native', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-native')>();
+  /** As in the real list, a row is drawn again only when what it is given changes. */
+  const Row = React.memo(function Row({ item, renderItem }: { item: unknown; renderItem: (row: { item: unknown }) => React.ReactNode; extraData: unknown }) {
+    return renderItem({ item });
+  });
   /** An element that keeps the style it was given, for `box` to read. */
   const kept = (tag: 'div' | 'span', kind?: string) =>
     function Kept({ style, children, testID }: Props) {
@@ -43,22 +47,25 @@ vi.mock('react-native', async (importOriginal) => {
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: phone.fontScale }),
     View: kept('div'),
     Pressable: kept('div'),
-    ScrollView: ({ ref, ...props }: Props & { ref?: React.Ref<unknown> }) => {
-      React.useImperativeHandle(ref, () => ({ scrollTo: phone.scrollTo }));
-      return kept('div', 'scroll')(props);
-    },
+    ScrollView: kept('div', 'scroll'),
     Text: kept('span'),
     TextInput: ({ onChangeText, ...props }: Props) => {
       phone.type = onChangeText as (text: string) => void;
       return kept('span', 'field')(props);
     },
-    FlatList: (props: Props) => {
+    // The drawer gives the header as an element, and no empty state or footer; the
+    // real list takes those too, and component types, which this one does not draw.
+    FlatList: ({ ref, ...props }: Props & { ref?: React.Ref<unknown> }) => {
+      React.useImperativeHandle(ref, () => ({ scrollToOffset: phone.scrollToOffset }));
       phone.lists.push(props);
       const renderItem = props.renderItem as (row: { item: unknown }) => React.ReactNode;
+      const data = props.data as unknown[];
+      const keyOf = props.keyExtractor as (item: unknown) => string;
       return (
         <div data-testid="list">
-          {(props.data as { id: string }[]).map((item) => (
-            <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>
+          {props.ListHeaderComponent as React.ReactNode}
+          {data.map((item) => (
+            <Row key={keyOf(item)} item={item} renderItem={renderItem} extraData={props.extraData} />
           ))}
         </div>
       );
@@ -80,7 +87,7 @@ vi.mock('react-native-reanimated', async () => {
   };
 });
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
-vi.mock('expo-router', () => ({ router: {}, useGlobalSearchParams: () => ({}) }));
+vi.mock('expo-router', () => ({ router: {}, useGlobalSearchParams: () => ({ id: phone.open }) }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
 vi.mock('@/lib/haptics', () => ({ tapHaptic: () => {} }));
@@ -94,14 +101,20 @@ vi.mock('@/lib/i18n/languages', async (importOriginal) => ({
 vi.mock('@/lib/auth/context', () => ({
   useAuth: () => ({ status: 'signedIn', session: {}, isGuest: false, resuming: false }),
 }));
+/** One object for each question, as a loaded list holds them, so that a row's item does not change by itself. */
+const conversations = new Map<string, unknown>();
+const conversation = (title: string) => {
+  if (!conversations.has(title)) conversations.set(title, { id: title, title, preview: '', updatedAt: '' });
+  return conversations.get(title);
+};
 vi.mock('@/lib/api', () => ({
   getGetConversationQueryKey: () => [],
   getListConversationsQueryKey: () => [],
   useDeleteConversation: () => ({}),
   useGetConversation: () => ({}),
   useListConversations: () => ({
-    isLoading: false,
-    data: phone.questions.map((title) => ({ id: title, title, preview: '', updatedAt: '' })),
+    isLoading: phone.loading,
+    data: phone.loading ? undefined : phone.questions.map(conversation),
   }),
 }));
 vi.mock('@/hooks/useSidebarCollapsed', () => ({
@@ -109,9 +122,14 @@ vi.mock('@/hooks/useSidebarCollapsed', () => ({
   useSidebarPhase: () => ({}),
   useSidebarProgress: () => ({ get: () => 0 }),
 }));
+vi.mock('@/components/Placeholder', () => ({ Placeholder: () => <div data-testid="held-rows" />, PlaceholderLine: () => null }));
 vi.mock('@/components/AnsariMarkBrass', () => ({ AnsariMarkBrass: () => null }));
 vi.mock('@/components/SwipeToReveal', () => ({
-  SwipeToReveal: ({ children }: Props) => <>{children}</>,
+  SwipeToReveal: ({ children, open, onOpenChange, action }: Props) => {
+    const { accessibilityLabel } = action as { accessibilityLabel: string };
+    phone.swipe[accessibilityLabel.includes('Another') ? 'other' : 'first'] = onOpenChange as (open: boolean) => void;
+    return <div data-testid="swipe" data-open={String(open)}>{children}</div>;
+  },
 }));
 
 import { AnswerProse } from '@/components/AnswerProse';
@@ -126,7 +144,10 @@ const OWN_HEIGHT = { flexGrow: 0, flexBasis: 'auto' };
 const box = (element: Element): Record<string, unknown> =>
   JSON.parse(element.closest('[data-style]')!.getAttribute('data-style')!);
 
-beforeEach(() => Object.assign(phone, { os: 'ios', fontScale: 1, lists: [], questions: ['A past question'] }));
+beforeEach(() => {
+  Object.assign(phone, { os: 'ios', fontScale: 1, lists: [], questions: ['A past question'], loading: false, open: undefined, swipe: {} });
+  phone.scrollToOffset.mockClear();
+});
 afterEach(cleanup);
 
 describe('the drawer', () => {
@@ -134,7 +155,8 @@ describe('the drawer', () => {
     phone.fontScale = fontScale;
     render(<Sidebar drawer />);
   };
-  const scroll = () => screen.queryByTestId('scroll');
+  const list = () => screen.queryByTestId('list');
+  const foot = () => screen.getByTestId('sidebar-logout-button');
 
   it('fixes the height of no row that holds a label', () => {
     draw(LARGEST);
@@ -155,16 +177,78 @@ describe('the drawer', () => {
 
   it('scrolls the past questions and the foot as one at a large size', () => {
     draw(LARGEST);
-    expect(scroll()!.contains(screen.getByTestId('list'))).toBe(true);
-    expect(scroll()!.contains(screen.getByTestId('sidebar-logout-button'))).toBe(true);
-    expect(phone.lists.at(-1)!.scrollEnabled).toBe(false);
-    expect(phone.lists.at(-1)!.removeClippedSubviews).toBe(false);
-    expect(StyleSheet.flatten(phone.lists.at(-1)!.style as object)).toMatchObject(OWN_HEIGHT);
+    expect(list()!.contains(screen.getByText('Questions'))).toBe(true);
+    expect(list()!.contains(foot())).toBe(true);
+    expect(list()!.contains(screen.getByTestId('about-button'))).toBe(true);
+  });
+
+  // A list told not to scroll, or put inside another scroll, draws every row at once (#607).
+  it.each([1, LARGEST])('leaves the scrolling to the list, so it draws only the rows near the screen, at %s', (fontScale) => {
+    draw(fontScale);
+    expect(screen.queryByTestId('scroll')).toBeNull();
+    expect(phone.lists.at(-1)!.scrollEnabled).not.toBe(false);
+    expect(StyleSheet.flatten(phone.lists.at(-1)!.style as object)).toMatchObject({ flex: 1 });
+  });
+
+  describe('a row already drawn', () => {
+    const swiped = () => screen.getAllByTestId('swipe').map((row) => row.getAttribute('data-open'));
+    const wash = (title: string) => box(screen.getByText(title).parentElement!.parentElement!).backgroundColor;
+    beforeEach(() => {
+      phone.questions = ['A past question', 'Another one'];
+    });
+
+    it('closes when another is swiped open', () => {
+      draw(LARGEST);
+      act(() => phone.swipe.first(true));
+      expect(swiped()).toEqual(['true', 'false']);
+      act(() => phone.swipe.other(true));
+      expect(swiped()).toEqual(['false', 'true']);
+    });
+
+    it('is lit when its conversation is opened', () => {
+      phone.fontScale = LARGEST;
+      const { rerender } = render(<Sidebar drawer />);
+      const unlit = wash('Another one');
+      expect(wash('A past question')).toBe(unlit);
+      phone.open = 'Another one';
+      rerender(<Sidebar drawer />);
+      expect(wash('Another one')).not.toBe(unlit);
+      expect(wash('A past question')).toBe(unlit);
+    });
+  });
+
+  it('keeps the same list, and so its place, when the text size crosses into the one scroll and back', () => {
+    const { rerender } = render(<Sidebar drawer />);
+    const before = list();
+    for (const fontScale of [LARGEST, 1]) {
+      phone.fontScale = fontScale;
+      rerender(<Sidebar drawer />);
+      expect(list()).toBe(before);
+    }
+  });
+
+  // A list's footer comes after the last row DRAWN, so in a quick scroll it was seen between the questions.
+  it('gives the foot as the last item, never as the footer', () => {
+    phone.questions = ['A past question', 'Another one'];
+    draw(LARGEST);
+    const { data, keyExtractor, ...rest } = phone.lists.at(-1)! as { data: unknown[]; keyExtractor: (item: unknown) => string };
+    expect(data.map(keyExtractor)).toEqual(['A past question', 'Another one', 'foot']);
+    expect(rest).not.toHaveProperty('ListFooterComponent');
+  });
+
+  it('keeps the foot in that scroll while the past questions load', () => {
+    phone.loading = true;
+    draw(LARGEST);
+    expect(list()!.contains(foot())).toBe(true);
+    expect(list()!.contains(screen.getByTestId('held-rows'))).toBe(true);
+    expect(screen.queryByText('A past question')).toBeNull();
+    expect(screen.queryByText('Your questions will collect here.')).toBeNull();
   });
 
   it('gives the words for an empty list their own height in that scroll', () => {
     phone.questions = [];
     draw(LARGEST);
+    expect(list()!.contains(foot())).toBe(true);
     expect(box(screen.getByText('Your questions will collect here.').parentElement!)).toMatchObject(OWN_HEIGHT);
   });
 
@@ -178,7 +262,7 @@ describe('the drawer', () => {
     draw(LARGEST);
     act(() => phone.type('nothing like it'));
     expect(screen.getByText('Nothing matches that yet.')).toBeTruthy();
-    expect(phone.scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    expect(phone.scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
   });
 
   it("lets the language's own name go under the word when the two are wider than the row", () => {
@@ -189,13 +273,13 @@ describe('the drawer', () => {
   // 1.353 is iOS's largest ordinary size, 1.786 its first accessibility one.
   it.each([1, 1.353])('keeps the foot pinned under a list of its own at %s', (fontScale) => {
     draw(fontScale);
-    expect(scroll()).toBeNull();
-    expect(phone.lists.at(-1)!.scrollEnabled).not.toBe(false);
+    expect(list()!.contains(screen.getByText('A past question'))).toBe(true);
+    expect(list()!.contains(foot())).toBe(false);
   });
 
   it('starts scrolling as one at the first accessibility size', () => {
     draw(1.786);
-    expect(scroll()).not.toBeNull();
+    expect(list()!.contains(foot())).toBe(true);
   });
 });
 

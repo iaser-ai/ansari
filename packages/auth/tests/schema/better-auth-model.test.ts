@@ -23,6 +23,7 @@ const COMPATIBLE: Record<string, string[]> = {
   number: ['integer', 'bigint'],
   boolean: ['boolean'],
   date: ['timestamp with time zone'],
+  json: ['jsonb'],
 };
 
 /**

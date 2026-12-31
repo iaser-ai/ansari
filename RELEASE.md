@@ -73,6 +73,12 @@ migration runbook were both proven in real releases on 2026-08-02.
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
 > healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
 > answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries.
+> These are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration. **On the
+> host no healthcheck was set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). Since
+> 2026-12-31 the sign-in service has its healthcheck set in both, `/health` with 300 seconds
+> ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)); no other service was read again. A statement
+> that Railway keeps the previous deployment when a new one fails holds only once that service's check is set. How to
+> read what is set: step 0 of "The account metadata release (#637)".
 >
 >
 > **whatsapp service (spec 321, the TypeScript service in `apps/whatsapp`; #358)** — one listener on `PORT`
@@ -136,8 +142,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | auth (apps/auth) | `ENVIRONMENT=staging` | `ENVIRONMENT=production` |
 >
 > **Deploy order:** set `ENVIRONMENT` on `backend` and auth, in staging and in production,
-> **before** the deploy that carries #314. A deploy without it fails its healthcheck and Railway
-> keeps the previous deployment.
+> **before** the deploy that carries #314. Without it the service refuses to start. Where a healthcheck is
+> set on the host, such a deploy fails it and Railway keeps the previous deployment; where none is set
+> (Deploy settings, above), it is an outage in that environment.
 >
 > **frontend (web) build variables** — `Dockerfile.web` bakes `EXPO_PUBLIC_API_URL`
 > and `EXPO_PUBLIC_AUTH_URL` into the bundle at build time, so a change needs a
@@ -862,6 +869,73 @@ the route's `route.ts` with their lines, rather than only `route.js` and `chunks
 
 **Rollback:** redeploy the previous commit. To deploy with no upload, unset `SENTRY_DSN` too; the API
 then reports nothing.
+
+## The account metadata release (#637)
+
+One additive migration of the **auth database**, then auth. No new env var, no key to issue, no
+change to the app database. `0002_account_metadata.sql` adds one nullable column, `metadata jsonb`,
+to `auth.account`. Nothing writes it yet: the WhatsApp id remap will be its first writer.
+
+**The migration goes on first, in each environment:**
+
+| Environment | Apply it |
+|---|---|
+| staging | **before the PR merges**: staging deploys on every merge to `develop` |
+| production | **before the promotion** that carries it (for this release, before the merge: step 2) |
+
+The order is not optional. The new code names the column whenever it reads or writes an account
+row, so auth refuses to start without it and logs `apply migration 0002 first`. Until step 0 is done,
+that is an outage in that environment: nothing establishes that the old deployment keeps serving.
+The code already running never names the column and is unaffected by it.
+
+Every command runs from a checkout of the commit being released, in that environment's operator
+shell, and names the auth database, never the app one. The apply locks `auth.account` for an instant
+and rewrites no row; a second run fails with `column "metadata" of relation "account" already exists`
+and changes nothing. The check prints `jsonb|YES`; no output means the column is missing: stop.
+
+0. **Precondition: the sign-in service's healthcheck is set on the host**, in staging before the merge
+   and in production before the promotion. The service is `auth` in staging and `auth-prod` in
+   production. **Met on both on 2026-12-31**
+   ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)).
+   `apps/auth/railway.toml` records the intent, and the dashboard is the deploy configuration. In the
+   dashboard, set the healthcheck path to `/health` with a timeout of 300 seconds, and deploy the
+   version already running again, so that a deployment carries the setting. Then read it back:
+
+   ```bash
+   railway deployment list -p <project id> -s auth -e staging --json
+   railway deployment list -p <project id> -s auth-prod -e production --json
+   ```
+
+   In the newest entry whose status is `SUCCESS`, `meta.serviceManifest.deploy` must hold
+   `healthcheckPath` `/health` and `healthcheckTimeout` `300`. A missing or null `healthcheckPath`
+   means it is not set: stop. The same entry reports `restartPolicyMaxRetries`, which is not required
+   here: it is 10 on the host today (2026-12-31) and 3 in the toml.
+1. **Staging: apply, then check**, before the PR merges:
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f packages/auth/drizzle/0002_account_metadata.sql
+   psql "$AUTH_DATABASE_URL" -X -q -At -v ON_ERROR_STOP=1 -c "select data_type, is_nullable from information_schema.columns where table_schema = 'auth' and table_name = 'account' and column_name = 'metadata'"
+   ```
+
+2. **Production: apply, then check**, in production's own operator shell. For this release it also
+   comes before the merge, because step 3 is part of the PR:
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f packages/auth/drizzle/0002_account_metadata.sql
+   psql "$AUTH_DATABASE_URL" -X -q -At -v ON_ERROR_STOP=1 -c "select data_type, is_nullable from information_schema.columns where table_schema = 'auth' and table_name = 'account' and column_name = 'metadata'"
+   ```
+
+3. **Record the production apply**, only once it is done, in
+   [`docs/cutover/release-record.md`](docs/cutover/release-record.md): a dated entry with the commit,
+   the file and what the check printed, and the line `auth-journal-applied: 0002_account_metadata` on
+   a line of its own, with no backticks. `AUTH_DEPLOYED_THROUGH`
+   (`packages/auth/tests/migration/auth-journal-parity.test.ts`) then moves to it; until both are in,
+   that test fails and the PR cannot merge.
+4. **Deploy** auth (staging: merge the PR; production: promote), then sign in once with an existing
+   account. If the column is missing, auth refuses to start and logs `apply migration 0002 first`.
+
+**Rollback:** redeploy auth's previous deployment. The column stays, with whatever it holds; the
+previous code never names it. Do not drop it: auth at this release or later would then fail every sign-in, and not start again.
 
 ## Rollback
 

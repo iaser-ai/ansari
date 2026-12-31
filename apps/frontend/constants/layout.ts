@@ -200,12 +200,21 @@ export function headerBarHeight(desktop: boolean, safeAreaTop: number): number {
 export const BAR_TITLE_MAX_SCALE = 1.4;
 
 /**
- * The home screen cannot scroll, so the disclaimer under the question box stops
- * growing while its longest wording (Indonesian, 5 lines at 320 points) still ends
- * above the bottom of the smallest phone, with everything over it at the largest
- * text size (#591).
+ * The disclaimer stays in view under the question box, outside what scrolls, so it
+ * stops growing while its longest wording (Indonesian, 5 lines at 320 points) still
+ * leaves the page room over the box at the largest text size (#591).
  */
 export const DISCLAIMER_MAX_SCALE = 1.5;
+
+/**
+ * Whether the home screen lets its words have the page (#595): a suggestion as many
+ * lines as it needs, and nearly the whole width. The scale lies between iOS's largest
+ * ordinary text size (1.35) and its first accessibility size (1.79). The width is for
+ * the web, which reports no text scale: a phone's browser zoomed to 200%.
+ */
+export function wordsNeedThePage(width: number, fontScale: number): boolean {
+  return fontScale > 1.5 || width < 240;
+}
 
 /** Where a page that does sit under that bar begins. */
 export function barContentTop(desktop: boolean, safeAreaTop: number): number {

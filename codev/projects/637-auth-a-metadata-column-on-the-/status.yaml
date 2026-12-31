@@ -1,0 +1,27 @@
+id: '637'
+title: auth-a-metadata-column-on-the-
+protocol: air
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-31T09:06:18.108Z'
+    reviewers: >-
+      0 of 3 reviewers ran; gemini skipped: no review on file; codex skipped: no review on file; claude skipped: no
+      review on file
+    pr: 638
+    approved_at: '2026-12-31T09:11:54.872Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-31T08:16:07.225Z'
+updated_at: '2026-12-31T09:11:57.578Z'
+phase_since: '2026-12-31T09:11:57.578Z'
+pr_history:
+  - phase: implement
+    pr_number: 638
+    branch: builder/air-637
+    created_at: '2026-12-31T08:28:09.384Z'
+pr_ready_for_human: false

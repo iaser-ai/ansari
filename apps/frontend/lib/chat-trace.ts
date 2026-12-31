@@ -17,6 +17,9 @@ import { t } from '@/lib/i18n';
  * answer is being built FROM, not the sources the finished answer cites.
  */
 
+/** A search that ran and found something, one that ran and found nothing, one that could not be made. */
+export type SearchOutcome = 'found' | 'empty' | 'unavailable';
+
 export interface TraceEntry {
   /** The tool being queried, e.g. "hadith" / "quran"; a generic stand-in when omitted. */
   tool: string;
@@ -24,6 +27,8 @@ export interface TraceEntry {
   query?: string;
   /** How many results the tool returned. */
   resultCount?: number;
+  /** How the call went, once the result arrives; absent when the server did not say. */
+  outcome?: SearchOutcome;
   /** True between the `tool_call` and its matching `tool_result`. */
   pending: boolean;
 }
@@ -48,6 +53,27 @@ export function displayTool(raw: string | undefined): string {
   return label.length > 0 ? label : GENERIC_TOOL;
 }
 
+/** The statuses of a call that failed or never ran, so its count of 0 is not a finding. */
+const NOT_SEARCHED = new Set(['degraded', 'budget_skipped', 'limit_refused', 'unknown_tool']);
+
+/**
+ * Read a result's outcome off its `status` and count. A status this app does
+ * not know is taken as `ok`, so a newer server never breaks it. With no status
+ * at all (a server older than #109) a count of 0 may be a skipped call, so
+ * nothing is claimed.
+ */
+function searchOutcome({
+  status,
+  resultCount,
+}: {
+  status?: string;
+  resultCount?: number;
+}): SearchOutcome | undefined {
+  if (typeof status !== 'string' || typeof resultCount !== 'number') return undefined;
+  if (resultCount > 0) return 'found';
+  return NOT_SEARCHED.has(status) ? 'unavailable' : 'empty';
+}
+
 /**
  * Fold one stream event into the trace. `tool_call` opens a pending entry;
  * `tool_result` completes the earliest still-pending entry FOR THAT TOOL with the
@@ -70,6 +96,7 @@ export function traceReducer(
       tool,
       query: event.query,
       resultCount: event.resultCount,
+      outcome: searchOutcome(event),
       pending: false,
     };
     let idx = entries.findIndex((e) => e.pending && e.tool === tool);
@@ -82,7 +109,7 @@ export function traceReducer(
   return entries;
 }
 
-export type SourceState = 'idle' | 'searching' | 'done';
+export type SourceState = 'idle' | 'searching' | 'done' | 'empty' | 'unavailable';
 
 export interface SourceProgress {
   /** The `displayTool` label the category's entries carry, e.g. "quran". */
@@ -113,8 +140,9 @@ export const SOURCE_CATALOGUE: readonly { key: string; label: () => string }[] =
  * Fold per-call trace entries into one state per source category:
  *  - `searching` while any of its calls is pending (a category searched again
  *    in a later round goes back to searching),
- *  - `done` once it has calls and all have resolved — a search that found
- *    nothing is still a finished search,
+ *  - once all its calls have resolved, what they came to: `unavailable` if none
+ *    of them could be made, `empty` if those that ran found nothing, else `done`.
+ *    One refused or failed search never hides what the others found,
  *  - `idle` if it has not been searched.
  * All four known sources are always present, in catalogue order, so the row
  * never changes shape; a tool outside the catalogue is appended rather than
@@ -130,10 +158,16 @@ export function sourceProgress(entries: TraceEntry[]): SourceProgress[] {
   }
   return categories.map(({ key, label }) => {
     const own = entries.filter((e) => e.tool === key);
-    const state: SourceState =
-      own.length === 0 ? 'idle' : own.some((e) => e.pending) ? 'searching' : 'done';
-    return { key, label, state };
+    return { key, label, state: stateOf(own) };
   });
+}
+
+function stateOf(entries: TraceEntry[]): SourceState {
+  if (entries.length === 0) return 'idle';
+  if (entries.some((e) => e.pending)) return 'searching';
+  const ran = entries.filter((e) => e.outcome !== 'unavailable');
+  if (ran.length === 0) return 'unavailable';
+  return ran.every((e) => e.outcome === 'empty') ? 'empty' : 'done';
 }
 
 function titleCase(label: string): string {

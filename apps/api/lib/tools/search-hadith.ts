@@ -2,19 +2,19 @@ import { config } from '../config';
 import type { ToolDescription, DocumentBlock, ToolResult, IslamicSearchTool } from './types';
 import { trimCitationTitle } from './types';
 import { fetchJsonWithTimeout, unavailableResult, reportDegradedTool, toolLabel, ToolFetchError } from './resilience';
-import { kalematResults } from './kalemat-response';
+import { KALEMAT_SEARCH_URL, kalematResults } from './kalemat-response';
 
-// The fields this tool reads, as they appear in a real response (checked 2026-11-12, issue
-// #383). The Arabic is in `text`; there is no `ar_text`.
+// The fields this tool reads, as they appear in a real version 2 response (checked 2026-12-31,
+// issue #634). The Arabic is in `text`.
 interface KalimatHadithResult {
   id: string;
-  source_book: string;
-  chapter_number: number;
-  chapter_english: string;
-  hadith_number: number;
-  en_text: string;
+  sourceBook: string;
+  chapterNumber: number;
+  chapterEnglish: string;
+  hadithNumber: number;
+  translatedText: string;
   text: string;
-  grade_en: string;
+  gradeEn: string;
 }
 
 /**
@@ -22,7 +22,6 @@ interface KalimatHadithResult {
  */
 export class SearchHadith implements IslamicSearchTool {
   private apiKey: string;
-  private baseUrl = 'https://api.kalimat.dev/search';
 
   constructor() {
     this.apiKey = config.tools.kalemat.apiKey;
@@ -57,12 +56,13 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
       const params = new URLSearchParams({
         query: query,
         numResults: '5',
-        getText: '2',  // 2 = Hadith
-        indexes: '["sunnah_lk"]',
+        contentType: 'sunnah',
+        getText: 'true',
+        getMetadata: 'true',  // the collection, chapter, number and grade
       });
 
       const body = await fetchJsonWithTimeout<unknown>(
-        `${this.baseUrl}?${params}`,
+        `${KALEMAT_SEARCH_URL}?${params}`,
         {
           headers: {
             'x-api-key': this.apiKey,
@@ -92,8 +92,8 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
       }
 
       const documents: DocumentBlock[] = data.map((hadith) => {
-        const grade = hadith.grade_en?.trim() || '';
-        let title = `${hadith.source_book} - Chapter ${hadith.chapter_number}: ${hadith.chapter_english}, Hadith ${hadith.hadith_number}`;
+        const grade = hadith.gradeEn?.trim() || '';
+        let title = `${hadith.sourceBook} - Chapter ${hadith.chapterNumber}: ${hadith.chapterEnglish}, Hadith ${hadith.hadithNumber}`;
         if (grade) {
           title += ` (Grade: ${grade})`;
         }
@@ -103,10 +103,10 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
 
         const content = JSON.stringify({
           ar: hadith.text,
-          en: hadith.en_text,
+          en: hadith.translatedText,
           grade: grade,
-          collection: hadith.source_book,
-          chapter: hadith.chapter_english,
+          collection: hadith.sourceBook,
+          chapter: hadith.chapterEnglish,
           lk_id: hadith.id,
         });
 

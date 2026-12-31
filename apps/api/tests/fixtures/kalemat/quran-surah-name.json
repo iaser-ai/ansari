@@ -1,0 +1,19 @@
+{
+  "data": {
+    "results": [
+      {
+        "id": "2",
+        "isTransliteration": false,
+        "text": "سورة البقرة",
+        "text_highlighted": "",
+        "translatedText": "Surah Al-Baqarah",
+        "translatedTextHighlighted": "",
+        "type": "quran_chapter"
+      }
+    ],
+    "total_results_num": 1
+  },
+  "meta": {
+    "version": "2.0"
+  }
+}
