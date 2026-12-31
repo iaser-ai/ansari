@@ -1,0 +1,28 @@
+{
+  "data": {
+    "results": [
+      {
+        "id": "94",
+        "isTransliteration": false,
+        "text": "سورة الشرح",
+        "text_highlighted": "",
+        "translatedText": "Surah Ash-Sharh",
+        "translatedTextHighlighted": "",
+        "type": "quran_chapter"
+      },
+      {
+        "id": "2:45",
+        "isTransliteration": false,
+        "text": "وَٱسْتَعِينُوا بِٱلصَّبْرِ وَٱلصَّلَوٰةِ ۚ وَإِنَّهَا لَكَبِيرَةٌ إِلَّا عَلَى ٱلْخَـٰشِعِينَ",
+        "text_highlighted": "",
+        "translatedText": "Seek help in patience and prayer; and truly it is hard save for the humble-minded,",
+        "translatedTextHighlighted": "Seek help in <em>patience</em> and prayer; and truly it is hard save for the humble-minded,",
+        "type": "quran_verse"
+      }
+    ],
+    "total_results_num": 200
+  },
+  "meta": {
+    "version": "2.0"
+  }
+}

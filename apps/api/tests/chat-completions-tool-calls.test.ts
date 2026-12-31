@@ -51,7 +51,7 @@ import { API_TEST_CLIENT_ID, installApiKeyStub, withApiKey } from './helpers/api
 import { answer, failed, RESPONSE_MODEL, toolCall, toolTurn, type Reply } from './helpers/mistral';
 
 const MISTRAL_URL = 'https://api.mistral.ai/v1/chat/completions';
-const SEARCH_URL = 'https://api.kalimat.dev/search';
+const SEARCH_URL = 'https://api.kalimat.dev/api/v2/search';
 const GEMINI_MODEL = 'gemini-that-answered';
 /** The model's search, and a word only the search provider's answer holds. */
 const QUERY = 'patience-in-hardship';
@@ -207,7 +207,9 @@ beforeEach(async () => {
       if (!reply) throw new Error('no reply left for Mistral');
       return reply(init);
     }
-    if (input.startsWith(SEARCH_URL)) return Response.json([{ id: '2:153', text: 'آية الصبر', en_text: FOUND }]);
+    if (input.startsWith(SEARCH_URL)) {
+      return Response.json({ data: { results: [{ id: '2:153', text: 'آية الصبر', translatedText: FOUND }] } });
+    }
     throw new Error(`unexpected fetch to ${input}`);
   });
   await installApiKeyStub();
