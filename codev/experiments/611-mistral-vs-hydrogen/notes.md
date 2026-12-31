@@ -1,6 +1,6 @@
 # Experiment 611: Why Mistral 5 Flash loses to Hydrogen on hadith grading and sourcing
 
-**Status**: In Progress · **Date**: 2026-12-29 to 2026-12-30
+**Status**: In Progress · **Date**: 2026-12-29 to 2026-12-31
 
 Source: issue #611 and its first comment. No spec file exists for this project; the issue is the spec.
 The data is a private export. This directory holds method, counts and paraphrased examples only.
@@ -648,7 +648,22 @@ the start, between the two legs and at the end. 158 of 158 answered in 159 attem
 
 - Beside the marks: grading agrees with Hydrogen in 87 of 158, 85 under A. Mistral answered "weak" 48 times with the line and 48 times without it.
 - By the rule fixed before the test, step 2 was not run, so G2, G3 and G5 to G8 are not judged, and the line is taken out. The rules of #615 stay.
-- What this shows: this sentence, in this place, did not change how often Mistral calls a text weak. It does not show that no wording could, nor that the model did not read it.
+- The searches, from the stored records (all 158 matched, same letter and same input tokens). The line speaks of texts that were not found, and there too nothing moved:
+
+| Tuning half, 158 answers | A alone | With the line |
+|---|---|---|
+| No record found | 121 | 119 |
+| of these called weak | 36 | 37 |
+| of these against Hydrogen | 32 | 32 |
+| Record found | 37 | 39 |
+| of these called weak against Hydrogen | 9 | 8 |
+| "Weak" where Hydrogen says weak, of 12 | 7 | 8 |
+| Searches run per answer | 2.75 | 2.72 |
+| Answers with a search refused at the limit | 81 | 87 |
+
+- 5 of the 158 answers took 95 seconds or more.
+- What this shows: with this sentence, in this place, there was no measurable change in how often Mistral calls a text weak. A's two runs alone were 17 and 24, so a small
+  effect would not be seen. It does not show that no wording could work.
 - The proving half was not asked with the line, so a later attempt can still use it, with the four runs of A as its baseline while nothing that touches the searches or
   Mistral changes.
 
