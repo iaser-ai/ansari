@@ -328,10 +328,10 @@ database does.
 
 `apps/auth` runs no admin check at boot (spec 300 amendment H-7): a stale admin list can never
 stop sign-in. Its boot requirements are the environment validation and the schema check (spec
-329): it refuses to start when the auth database lacks `auth.apikey` or the `auth.account`
-`unique (provider_id, account_id)` constraint, so code that runs ahead of migration `0001`
-fails its deploy instead of serving. An unreachable database does not stop boot; `/health`
-answers 200 only while the auth database does, so such a deploy fails its healthcheck instead.
+329): it refuses to start when the auth database lacks `auth.apikey`, the `auth.account`
+`unique (provider_id, account_id)` constraint or the `auth.account.metadata` column, so code that
+runs ahead of migration `0001` or `0002` stops at start instead of serving. An unreachable database does not stop boot; `/health`
+answers 200 only while the auth database does, so such a deploy fails its healthcheck instead, if your host has one set to `/health`.
 Verify admins with `grant-admin.ts --list` from `apps/auth/`.
 
 `apps/api`'s own boot check is the environment validation above; it queries nothing.
@@ -387,6 +387,10 @@ without it. On a deployment that tracks Ansari's own order: staging gets `0001` 
 and production gets the whole auth journal, in order, at its cutover
 (`docs/cutover/better-auth-cutover.md`; Ansari's own production had it applied ahead of the window
 on 2026-11-21, `docs/cutover/release-record.md`).
+
+`packages/auth/drizzle/0002_account_metadata.sql` (#637) must be applied to the auth database before
+the `apps/auth` that carries it deploys too: that `apps/auth` refuses to boot without its column
+(`RELEASE.md`, "The account metadata release").
 
 ### MCP completions need a service key (#314)
 

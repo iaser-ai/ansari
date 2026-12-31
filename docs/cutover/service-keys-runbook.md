@@ -181,8 +181,10 @@ A value outside them is refused with nothing written.
 `unique (provider_id, account_id)` to `auth.account`. No phone number is stored anywhere.
 
 The migration ships **before** the code that uses it: apps/auth refuses to start when
-`auth.apikey` or the constraint is missing, so a deploy that runs ahead of the migration fails
-its healthcheck instead of serving. `develop` deploys to staging, where `0000` is already
+`auth.apikey` or the constraint is missing, so a deploy that runs ahead of the migration does
+not serve. Where the host has no healthcheck set for auth, that is an outage there (`RELEASE.md`,
+"The account metadata release (#637)", step 0; what is set: [`release-record.md`](release-record.md),
+2026-12-31). `develop` deploys to staging, where `0000` is already
 applied, so **on staging the apply precedes the merge**: until `0001` is applied there, the
 merged apps/auth refuses to start on staging.
 
