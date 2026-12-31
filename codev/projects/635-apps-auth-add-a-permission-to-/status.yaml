@@ -1,0 +1,15 @@
+id: '635'
+title: apps-auth-add-a-permission-to-
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-31T08:05:33.750Z'
+updated_at: '2026-12-31T08:05:33.800Z'
+phase_since: '2026-12-31T08:05:33.800Z'
