@@ -17,7 +17,7 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-// Any UUID Postgres accepts; zod's uuid() takes only the RFC versions.
+// Any hyphenated UUID, whatever its version; zod's uuid() takes only the RFC versions.
 const MESSAGE_ID = z.guid();
 
 // GET /api/v2/threads/[id]/documents - Citable sources behind a thread's answers (spec 168).
