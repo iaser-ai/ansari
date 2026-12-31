@@ -555,6 +555,8 @@ How much of the 5.4 points A wins back on the benchmark was not measured: that t
 
 G1 to G7 were accepted at 08:05 UTC. G8 and the rules for a redone baseline came out of review, were committed at 08:06:21 before the first call (08:06:24), and accepted at 08:07.
 
+**Outcome: not followed at step 1, taken out. See the end of this section.**
+
 The owner chose to keep A and to test the one line left of draft B, for the Mistral id only:
 
 > - A search that does not find a text shows only that it was not found; it does not show that the text is weak.
@@ -634,11 +636,27 @@ would have looked like harm with nothing changed.
 Slower than before: 19 of the 314 answers took 95 seconds or more, against 2 of the 156 grading answers earlier that day, with the same build. So that count moves with nothing changed,
 and it is compared with nothing here. The same could raise G6: a slow hour brings more answers near the 240-second budget. The mark stays as it is.
 
+### Step 1: the line is not followed, and it comes out (2026-12-30, 23:53 UTC, to 2026-12-31, 00:16 UTC)
+
+Revision `9cc76a39` (the merge of #626). A check call cost 2,706 tokens against A's 2,679, so the line was in the prompt. `develop` and the API's build mark were the same at
+the start, between the two legs and at the end. 158 of 158 answered in 159 attempts; one failed (status 500) and was answered when asked again.
+
+| Mark | A alone | With the line | Passes | Verdict |
+|---|---|---|---|---|
+| G1. "Weak" against Hydrogen, tuning, of 158 | 41 (17, 24) | 40 (20, 20) | 31 or fewer | **fails** |
+| G4. The 21, asked twice, of 42 | 29 (15, 14) | 32 (15, 17) | 29 or more | clear |
+
+- Beside the marks: grading agrees with Hydrogen in 87 of 158, 85 under A. Mistral answered "weak" 48 times with the line and 48 times without it.
+- By the rule fixed before the test, step 2 was not run, so G2, G3 and G5 to G8 are not judged, and the line is taken out. The rules of #615 stay.
+- What this shows: this sentence, in this place, did not change how often Mistral calls a text weak. It does not show that no wording could, nor that the model did not read it.
+- The proving half was not asked with the line, so a later attempt can still use it, with the four runs of A as its baseline while nothing that touches the searches or
+  Mistral changes.
+
 ## Next Steps
 
 1. A stays on staging (the owner, 2026-12-30). A has no switch of its own, so a release of `develop` carries its code
    there, but it does nothing: the Mistral id is not configured in production and answers 503 before the facilitator runs. The decision about production has to come before that id is turned on there.
-2. The grading line, by the plan above. The baseline is done; steps 1 and 2 follow the merge.
+2. The grading line is settled: it was not followed and is taken out. No other line of draft B is left.
 3. The encyclopedia search is being repaired (issue #623). Then ask the fiqh questions again: any fiqh result until then is about a search that finds nothing.
    It needs a new baseline without A.
 4. Fine-tuning, later: the grading and fiqh answers Hydrogen gives without finding a source are knowledge. The paired answers and searches are kept privately, by question.

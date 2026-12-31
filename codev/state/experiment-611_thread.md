@@ -74,3 +74,11 @@ fiqh, which it does not name: look at what a rule does to the questions it is no
 The owner kept A and chose to test the last line of draft B: a text that was not found is not thereby weak. The plan and its marks were committed before the
 line itself. Sizing the marks showed that two runs of A are too few to see a gain of the likely size, and that more can be had only
 while A alone is on staging, so the plan asks for a baseline before the merge. A test that needs its own "before" has to take it before the change is deployed.
+
+## 2026-12-31: the grading line was not followed, and comes out
+
+Merged on the owner's word (#626), then step 1: Mistral called a text weak against Hydrogen 40 times in 158, and 41 times without the line. It needed 31 or fewer.
+The check call's token count showed the line was in the prompt, so this is the model not acting on it, not a line that never arrived. Step 2 was not run.
+
+For a later reader: asking first whether a rule is followed, before asking whether it helps, cost 158 calls and saved 512. Telling Mistral to do something (search)
+worked at once; telling it how to weigh what it found did not.
