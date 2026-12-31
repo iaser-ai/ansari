@@ -19,7 +19,7 @@ vi.mock('@/lib/db/stats', () => ({
   getRecentMessages: vi.fn().mockResolvedValue([]),
   getFeedbackSummary: vi.fn().mockResolvedValue([]),
 }));
-vi.mock('@/lib/db/preferences', () => ({ getPreferences: vi.fn(), setPreference: vi.fn() }));
+vi.mock('@/lib/db/preferences', () => ({ getPreferences: vi.fn(), setPreferences: vi.fn() }));
 vi.mock('@/lib/db/terms-acceptances', () => ({ getAcceptance: vi.fn(), recordAcceptance: vi.fn() }));
 vi.mock('@/lib/db/feedback', () => ({ upsertFeedback: vi.fn() }));
 vi.mock('@/lib/db/threads', () => ({ findMessageInOwnedThread: vi.fn() }));
