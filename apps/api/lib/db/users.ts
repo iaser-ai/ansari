@@ -66,7 +66,10 @@ export async function getOrCreateSystemUser(
   if (existing) return existing;
 
   // DO NOTHING rather than a caught unique violation, which would abort a
-  // caller's transaction and make the re-read below impossible.
+  // caller's transaction and make the re-read below impossible. The re-read
+  // relies on READ COMMITTED, where it sees the row the insert lost to. Under
+  // REPEATABLE READ or SERIALIZABLE it could not; there the insert that loses
+  // that race fails with 40001 before the re-read, so give no such executor.
   const [created] = await exec
     .insert(users)
     .values({

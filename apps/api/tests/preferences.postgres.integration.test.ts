@@ -18,7 +18,7 @@ vi.mock('@/lib/db/index', () => ({
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/db/schema';
-import { getPreferences, setPreference, setPreferences } from '@/lib/db/preferences';
+import { getPreferences, setPreferences } from '@/lib/db/preferences';
 import { getOrCreateSystemUser, insertAppUserRow } from '@/lib/db/users';
 
 const POSTGRES_TEST_URL = process.env.POSTGRES_TEST_URL;
@@ -50,12 +50,12 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
         if (statement.trim()) await pool.query(statement);
       }
     }
-    // Each preference write is slow, so the other connection always arrives between two of them.
+    // Each row is slow to write, so the other connection always arrives between two rows of one statement.
     await pool.query(`
       CREATE FUNCTION test_slow_write() RETURNS trigger AS $$
-      BEGIN PERFORM pg_sleep(0.3); RETURN NULL; END;
+      BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END;
       $$ LANGUAGE plpgsql;
-      CREATE TRIGGER test_slow_write AFTER INSERT OR UPDATE ON preferences
+      CREATE TRIGGER test_slow_write BEFORE INSERT ON preferences
         FOR EACH ROW EXECUTE FUNCTION test_slow_write();
     `);
     h.db = drizzle(pool, { schema });
@@ -76,12 +76,25 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
     return id;
   }
 
-  /** Resolves once a preference write is inside its slow trigger. */
+  /** Resolves once a preference row is inside its slow trigger. */
   const writing = () =>
     vi.waitFor(
       async () => {
         const { rows } = await pool!.query(
           `SELECT 1 FROM pg_stat_activity WHERE datname = $1 AND wait_event = 'PgSleep'`,
+          [database]
+        );
+        expect(rows).toHaveLength(1);
+      },
+      { timeout: 5000, interval: 10 }
+    );
+
+  /** Resolves once one statement is waiting on another connection's lock. */
+  const waiting = () =>
+    vi.waitFor(
+      async () => {
+        const { rows } = await pool!.query(
+          `SELECT 1 FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'`,
           [database]
         );
         expect(rows).toHaveLength(1);
@@ -95,7 +108,7 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
     await writing();
     const second = setPreferences(userId, { b: '2', a: '2' });
     const values = (await Promise.all([first, second])).map((prefs) =>
-      Object.fromEntries(prefs.map((p) => [p.key, p.value]))
+      Object.fromEntries(prefs!.map((p) => [p.key, p.value]))
     );
     expect(values).toEqual([
       { a: '1', b: '1' },
@@ -105,7 +118,7 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
 
   it('a deletion of the account waits for the call, then removes what it saved', async () => {
     const userId = await addUser();
-    await setPreference(userId, 'a', '1');
+    await setPreferences(userId, { a: '1' });
     const saving = setPreferences(userId, { a: '2', b: '2' });
     await writing();
     const deleting = pool!.query('DELETE FROM users WHERE id = $1', [userId]);
@@ -115,11 +128,29 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
     expect(await getPreferences(userId)).toEqual([]);
   });
 
+  it('a call that waits for a deletion of the account returns null and saves nothing', async () => {
+    const userId = await addUser();
+    await setPreferences(userId, { a: '1' });
+    const other = await pool!.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('DELETE FROM users WHERE id = $1', [userId]);
+      const saving = setPreferences(userId, { a: '2', b: '2' });
+      await waiting();
+      await other.query('COMMIT');
+      expect(await saving).toBeNull();
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+    expect(await getPreferences(userId)).toEqual([]);
+  });
+
   it('two first writes of one key both succeed', async () => {
     const userId = await addUser();
-    const first = setPreference(userId, 'a', '1');
+    const first = setPreferences(userId, { a: '1' });
     await writing();
-    await Promise.all([first, setPreference(userId, 'a', '2')]);
+    await Promise.all([first, setPreferences(userId, { a: '2' })]);
     expect((await getPreferences(userId)).map((p) => p.value)).toEqual(['2']);
   });
 
@@ -132,16 +163,7 @@ describe.skipIf(!POSTGRES_TEST_URL)('multi-step writes while another connection 
       );
       const resolving = getOrCreateSystemUser('ai-skill');
       // Its insert is now waiting on the uncommitted row.
-      await vi.waitFor(
-        async () => {
-          const waiting = await pool!.query(
-            `SELECT 1 FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'`,
-            [database]
-          );
-          expect(waiting.rows).toHaveLength(1);
-        },
-        { timeout: 5000, interval: 10 }
-      );
+      await waiting();
       await other.query('COMMIT');
       expect((await resolving).id).toBe(rows[0].id);
     } finally {

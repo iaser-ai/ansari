@@ -27,3 +27,17 @@
 - Two said a `REPEATABLE READ` caller of `getOrCreateSystemUser` would be told the address is taken when it had only
   lost a race. Tried on PostgreSQL 18: the insert itself fails there with "could not serialize access due to
   concurrent update", so that error is never reached. No such caller exists.
+
+## Changes after the architect's review (2026-12-31)
+These replace what the sections above say about `setPreference`, which is gone.
+- **An account deleted between the sign-in check and the save** gets the 401 of one already gone. It was a 500 and a
+  reported server error, which a person could cause at will. The locking select already shows the missing row.
+- **One statement for every key**, so the lock is held for one write. It takes two arrays through `unnest`, not a
+  `VALUES` list: that binds parameters per key and fails past 65,535, a limit today's code does not have.
+- The Postgres tests' slow trigger is now `BEFORE INSERT`: in one statement, an `AFTER` row trigger fires only once
+  every row is written, so it no longer put the other connection between two rows.
+- **The `READ COMMITTED` note** on `getOrCreateSystemUser` says what PostgreSQL 18 did: a stricter executor fails with
+  40001 at the insert. It does not reach the "address is taken" error.
+- `apps/api`: 2732 passed, 3 skipped, 0 failed, Postgres tests on. Without the lock the race tests fail with
+  "deadlock detected"; without the deleted-account check three tests fail.
+- The three model reviews were of the first commit and have not been run again on this one.

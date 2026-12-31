@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
-import { requireUser } from '@/lib/auth/require-user';
+import { ACCOUNT_GONE_DETAIL, requireUser } from '@/lib/auth/require-user';
 import { getPreferences, setPreferences } from '@/lib/db/preferences';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
@@ -58,6 +58,10 @@ export const PUT = withReporting(PLACES.preferencesPut, async function PUT(reque
 
     // All of them or none; returns the updated preferences
     const prefs = await setPreferences(user.id, prefsToUpdate);
+    if (!prefs) {
+      // The account was deleted while this ran: the answer requireUser gives one already gone.
+      return createErrorResponse(ACCOUNT_GONE_DETAIL, 401);
+    }
     const prefsObject: Record<string, string> = {};
     for (const pref of prefs) {
       prefsObject[pref.key] = pref.value;
