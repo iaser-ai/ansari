@@ -30,3 +30,7 @@ Gemini APPROVE, Claude APPROVE, Codex COMMENT. Codex found that this test file m
 as `{ error }` while the API answers `{ detail }`: the mock is gone, so the 400s and 404s are asserted as
 clients get them. From Claude's notes: the UUID validator is a constant, `entries` is typed, and a test shows
 the thread route ignores `message_index`.
+
+The architect's review corrected one comment (which UUID forms `z.guid()` takes). The owner approved the PR on
+2026-12-31, after a hold for the backend promotion. The app does not use the parameters yet: that is a change
+in apps/frontend, passed on through the architect.
