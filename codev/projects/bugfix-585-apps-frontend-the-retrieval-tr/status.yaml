@@ -1,7 +1,7 @@
 id: bugfix-585
 title: apps-frontend-the-retrieval-tr
 protocol: bugfix
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -15,8 +15,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:07:36.607Z'
-updated_at: '2026-12-31T08:35:43.565Z'
-phase_since: '2026-12-29T21:20:12.794Z'
+updated_at: '2026-12-31T08:35:49.845Z'
+phase_since: '2026-12-31T08:35:49.845Z'
 pr_history:
   - phase: pr
     pr_number: 618
