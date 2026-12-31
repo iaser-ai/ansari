@@ -206,3 +206,23 @@ describe('422', () => {
     expect(decodeThreadCursor(valid)).toEqual({ updatedAt: '2026-03-01T00:00:00.123456Z', id: threadId(1) });
   });
 });
+
+// Clients hold cursors across deploys. Written out, not built by the encoder:
+// a change to encoder and decoder together must not go unnoticed.
+describe('the cursor format is frozen', () => {
+  it.each([
+    [
+      'a dated row',
+      'MjAyNi0wMy0wMVQwMDowMDowMC4xMjM0NTZaXzEwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQ',
+      { updatedAt: '2026-03-01T00:00:00.123456Z', id: '10000000-0000-4000-8000-000000000001' },
+    ],
+    [
+      'a row without updated_at',
+      'bnVsbF8xMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDE',
+      { updatedAt: null, id: '10000000-0000-4000-8000-000000000001' },
+    ],
+  ])('%s', (_name, literal, expected) => {
+    expect(decodeThreadCursor(literal)).toEqual(expected);
+    expect(encodeThreadCursor(expected)).toBe(literal);
+  });
+});

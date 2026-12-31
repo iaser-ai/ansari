@@ -21,3 +21,6 @@ Millisecond cursors, a lost tie-break, a missing `id` order and a missing owner 
 
 ## Review (PR #632)
 Gemini, Codex and Claude all approve, no blocking points. Taken from them: the shared migration helper in the new test, the new query in two mocks, tests for both values bad at once and for a dated cursor beside undated rows, and a README line that `cursor` without `limit` is ignored.
+
+## After the architect's review
+Two literal cursors, one dated and one without `updated_at`, now pin the format: changing encoder and decoder together fails them (tried). The paging advice for clients is in `apps/api/README.md` and `arch.md`, not only in the PR.
