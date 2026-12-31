@@ -27,3 +27,6 @@ Two literal cursors, one dated and one without `updated_at`, now pin the format:
 
 ## Merge of develop after PR #631
 Conflicts only in `apps/api/README.md` and `arch.md`, on neighbouring lines; both sides kept. `shares.ts` merged by itself: #631's `findShareMessage` and this branch's comment are both there.
+
+## Approved
+The owner approved PR #632. Develop, with #631 and #633, was merged in first; CI was green on that head. The merge follows from porch's task.
