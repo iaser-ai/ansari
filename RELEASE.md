@@ -74,7 +74,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 > healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
 > answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries.
 > These are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration. **On the
-> host no healthcheck is set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). A statement
+> host no healthcheck was set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). Since
+> 2026-12-31 the sign-in service has its path set in both, with no timeout yet
+> ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)); no other service was read again. A statement
 > that Railway keeps the previous deployment when a new one fails holds only once that service's check is set. How to
 > read what is set: step 0 of "The account metadata release (#637)".
 >
@@ -140,9 +142,9 @@ migration runbook were both proven in real releases on 2026-08-02.
 > | auth (apps/auth) | `ENVIRONMENT=staging` | `ENVIRONMENT=production` |
 >
 > **Deploy order:** set `ENVIRONMENT` on `backend` and auth, in staging and in production,
-> **before** the deploy that carries #314. Without it the service refuses to start. Once a healthcheck is
-> set on the host, such a deploy fails it and Railway keeps the previous deployment; none is set today
-> (Deploy settings, above), so until then it is an outage in that environment.
+> **before** the deploy that carries #314. Without it the service refuses to start. Where a healthcheck is
+> set on the host, such a deploy fails it and Railway keeps the previous deployment; where none is set
+> (Deploy settings, above), it is an outage in that environment.
 >
 > **frontend (web) build variables** — `Dockerfile.web` bakes `EXPO_PUBLIC_API_URL`
 > and `EXPO_PUBLIC_AUTH_URL` into the bundle at build time, so a change needs a
@@ -893,7 +895,8 @@ and changes nothing. The check prints `jsonb|YES`; no output means the column is
 
 0. **Precondition: the sign-in service's healthcheck is set on the host**, in staging before the merge
    and in production before the promotion. The service is `auth` in staging and `auth-prod` in
-   production. No healthcheck is set on either (read 2026-12-26 and 2026-12-29):
+   production. On 2026-12-31 both carry the path and neither carries the timeout
+   ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)):
    `apps/auth/railway.toml` records the intent, and the dashboard is the deploy configuration. In the
    dashboard, set the healthcheck path to `/health` with a timeout of 300 seconds, and deploy the
    version already running again, so that a deployment carries the setting. Then read it back:

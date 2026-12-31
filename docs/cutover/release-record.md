@@ -297,3 +297,29 @@ network. "Git" and "GitHub" are read from the repository and its API by the clos
   states that rest on it ((a) and (c)) are moot for this window, which is in state (b).
 - `RELEASE.md`'s sentences on `auth`'s source branch and on the auto-deploy after a promotion (the
   main architect's to reconcile).
+
+## 2026-12-31: auth migration `0002` applied to staging and production (#637)
+
+**The owner's statement**, relayed by the architect; nobody else read the auth databases. The steps
+are in `RELEASE.md`, "The account metadata release (#637)".
+
+- **What:** on 2026-12-31 the owner applied `packages/auth/drizzle/0002_account_metadata.sql` to the
+  **staging** and to the **production** auth database.
+- **From:** the latest commit of `builder/air-637` (PR #638), which is
+  `e61948b01cf1a9ba2c86b8827379213d3e3546ca` that day. The file is unchanged since `b9ee0736`, the
+  commit that added it.
+- **Check:** the column check printed `jsonb|YES` in both.
+
+The apply record (`packages/auth/tests/migration/auth-journal-parity.test.ts` reads this line):
+
+auth-journal-applied: 0002_account_metadata
+
+**The sign-in service's healthcheck (step 0), as main read it on the host** at 08:57 UTC the same day:
+
+| Service | Environment | Deployment read | `healthcheckPath` | `healthcheckTimeout` | `restartPolicyMaxRetries` |
+|---|---|---|---|---|---|
+| `auth` | staging | 08:52:54, at `a8f86c62` | `/health` | **not set** | 10 |
+| `auth-prod` | production | 08:51:05 | `/health` | **not set** | 10 |
+
+Both deployments went active. Step 0 also requires a timeout of 300 seconds, so it is **not complete
+yet**: the owner has been asked to set it.

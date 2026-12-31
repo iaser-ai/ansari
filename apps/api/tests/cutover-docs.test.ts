@@ -1289,11 +1289,12 @@ describe('RELEASE.md: the API key release (#441)', () => {
 describe('the release record: the production window, as run (2026-11-21, #416 close-out)', () => {
   const record = read(RECORD);
   const at = record.indexOf('## 2026-11-21: the production window, as run');
-  const section = record.slice(at);
+  // Up to the next entry: later releases are recorded after it.
+  const next = record.indexOf('\n## ', at);
+  const section = record.slice(at, next === -1 ? undefined : next);
 
-  it('is the last entry, with the promoted commit and the counts', () => {
+  it('has the promoted commit and the counts', () => {
     expect(at).toBeGreaterThan(0);
-    expect(section.slice(3)).not.toMatch(/^## /m);
     expect(section).toContain('`c314fa5919e797d307a8daf132217c0b10765863`');
     expect(section).toMatch(/1,484/);
     expect(section).toMatch(/\*\*87,829 users migrated\*\*/);
