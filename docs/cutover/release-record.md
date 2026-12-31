@@ -314,12 +314,13 @@ The apply record (`packages/auth/tests/migration/auth-journal-parity.test.ts` re
 
 auth-journal-applied: 0002_account_metadata
 
-**The sign-in service's healthcheck (step 0), as main read it on the host** at 08:57 UTC the same day:
+**The sign-in service's healthcheck (step 0): met in both environments**, as main read it on the host
+at 09:01 UTC the same day. Each deployment was made after the setting, carries it and went active, and
+`/health` answers 200 on both:
 
-| Service | Environment | Deployment read | `healthcheckPath` | `healthcheckTimeout` | `restartPolicyMaxRetries` |
-|---|---|---|---|---|---|
-| `auth` | staging | 08:52:54, at `a8f86c62` | `/health` | **not set** | 10 |
-| `auth-prod` | production | 08:51:05 | `/health` | **not set** | 10 |
+| Service | Environment | `SUCCESS` deployment created | Commit | `healthcheckPath` | `healthcheckTimeout` | `restartPolicyMaxRetries` (reported, not required) |
+|---|---|---|---|---|---|---|
+| `auth` | staging | 08:59:59 | `a8f86c62` | `/health` | 300 | 10 |
+| `auth-prod` | production | 09:00:47 | `0ae5db39` (a redeploy of the running code) | `/health` | 300 | 10 |
 
-Both deployments went active. Step 0 also requires a timeout of 300 seconds, so it is **not complete
-yet**: the owner has been asked to set it.
+An earlier read, at 08:57 UTC, found the path set and no timeout on either; the owner then set it.

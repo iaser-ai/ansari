@@ -38,8 +38,8 @@ watchPatterns = [
 
 [deploy]
 # /health pings the auth database: 200 only when it answers, 503 otherwise.
-# The intent. In the dashboard the path is set and the timeout is not, in staging
-# and production (read 2026-12-31, docs/cutover/release-record.md): RELEASE.md,
+# In the dashboard the path and the timeout are set, in staging and production; the
+# retries there are 10 (read 2026-12-31, docs/cutover/release-record.md): RELEASE.md,
 # "The account metadata release (#637)", step 0.
 healthcheckPath = "/health"
 healthcheckTimeout = 300
