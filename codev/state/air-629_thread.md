@@ -43,3 +43,7 @@ These replace what the sections above say about `setPreference`, which is gone.
 - The three model reviews were of the first commit and have not been run again on this one.
 - The statement no longer orders its rows, and the test no longer checks the order: `getPreferences` promises none, the
   route answers with an object, and no reader depends on it. Rerun: 2732 passed, 3 skipped, 0 failed.
+
+## Approved (2026-12-31T23:29Z)
+- The human approved PR 633; the architect relayed it and lifted the hold. Merging next, once the required checks pass
+  on the head with porch's final record.
