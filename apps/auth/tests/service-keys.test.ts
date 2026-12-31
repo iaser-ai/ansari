@@ -29,7 +29,7 @@ import {
   USAGE,
 } from '../scripts/service-keys';
 import { urlHostPort } from '../scripts/url-host';
-import { startService, type Service } from './helpers/service';
+import { send, startService, type Service } from './helpers/service';
 
 /** The plan's URL: a user, a password and a query string, none of which may be printed. */
 const DB_URL = 'postgres://user:secret@db.example:6543/auth?sslmode=require';
@@ -122,9 +122,9 @@ async function createService(name = 'whatsapp'): Promise<string> {
 }
 
 /** create-key (or rotate) with --confirm; returns the key's id and the raw key from the output. */
-async function createKey(kind: 'create-key' | 'rotate' = 'create-key', flags = LIMIT_FLAGS, name = 'whatsapp') {
+async function createKey(kind: 'create-key' | 'rotate' = 'create-key', flags = LIMIT_FLAGS, name = 'whatsapp', environment: string = SCRIPT_ENVIRONMENT) {
   const userId = await serviceUserId(name);
-  const result = await run([kind, name, ...flags, '--confirm', userId]);
+  const result = await run([kind, name, ...flags, '--confirm', userId], { environment });
   expect(result.exitCode, result.text).toBe(0);
   const prefix = serviceUsers.SERVICES[name as serviceUsers.ServiceName].prefix;
   const key = result.lines.find((l) => l.startsWith(prefix) && l.length > prefix.length + 60);
@@ -149,6 +149,10 @@ async function rowCounts() {
 
 const verify = (key: string, permissions: Record<string, string[]> = { whatsapp: ['mint'] }) =>
   service.auth.api.verifyApiKey({ body: { key, permissions } });
+
+/** Gives a key an older, shorter permission list, as if its registry entry had grown since it was created. */
+const setStoredPermissions = (id: string, permissions: Record<string, string[]>) =>
+  service.client.query('update auth.apikey set permissions = $2 where id = $1', [id, JSON.stringify(permissions)]);
 
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 
@@ -175,9 +179,17 @@ describe('parseArgs', () => {
       kind: 'update-limits',
       limits: INITIAL,
     });
+    expect(parseArgs(['update-permissions', 'whatsapp', '--key', id])).toEqual({
+      kind: 'update-permissions',
+      service: 'whatsapp',
+      keyId: id.toLowerCase(),
+      confirm: null,
+    });
   });
 
   it.each([
+    [['update-permissions', 'whatsapp'], /needs --key/],
+    [['update-permissions', 'whatsapp', '--key', '3f2a9c1e-0000-4000-8000-00000000000a', '--permissions', 'mint'], /not an option/],
     [['create-key', 'whatsapp', ...LIMIT_FLAGS, '--expires-in', '86400'], /no expiry/],
     [['create-key', 'whatsapp', ...LIMIT_FLAGS, '--expiresIn', '86400'], /no expiry/],
     [['rotate', 'whatsapp', ...LIMIT_FLAGS, '--expiration', '1'], /no expiry/],
@@ -255,8 +267,11 @@ describe('every subcommand', () => {
     list: ['list', 'whatsapp'],
     rotate: ['rotate', 'whatsapp', ...LIMIT_FLAGS],
     'update-limits': ['update-limits', 'whatsapp', '--key', KEY_ID, ...LIMIT_FLAGS],
+    'update-permissions': ['update-permissions', 'whatsapp', '--key', KEY_ID],
     revoke: ['revoke', 'whatsapp', '--key', KEY_ID],
   };
+  /** The commands that act on one key: --key, confirmed by the key's own id. */
+  const ON_ONE_KEY = ['update-limits', 'update-permissions', 'revoke'];
 
   it.each(Object.keys(SUBCOMMANDS))('%s refuses to run without a database URL, before connecting', async (name) => {
     for (const url of [undefined, '']) {
@@ -275,8 +290,9 @@ describe('every subcommand', () => {
   it.each(Object.keys(SUBCOMMANDS))('%s refuses a mismatched --confirm and writes nothing', async (name) => {
     let argv = SUBCOMMANDS[name]!;
     if (name !== 'create-service') await createService();
-    if (name === 'rotate' || name === 'update-limits' || name === 'revoke') {
+    if (name === 'rotate' || ON_ONE_KEY.includes(name)) {
       const { id } = await createKey();
+      if (name === 'update-permissions') await setStoredPermissions(id, {});
       argv = argv.map((arg) => (arg === KEY_ID ? id : arg));
     }
     const before = await rowCounts();
@@ -305,8 +321,8 @@ describe('every subcommand', () => {
         const userId = await createService();
         const { id } = await createKey();
         argv = argv.map((a) => (a === KEY_ID ? id : a));
-        // update-limits and revoke confirm with the key's id; the other writes with the user's.
-        if (name !== 'list') argv = [...argv, '--confirm', name === 'update-limits' || name === 'revoke' ? id : userId];
+        // The commands on one key confirm with the key's id; the other writes with the user's.
+        if (name !== 'list') argv = [...argv, '--confirm', ON_ONE_KEY.includes(name) ? id : userId];
       } else {
         argv = [...argv, '--confirm', 'whatsapp'];
       }
@@ -315,6 +331,7 @@ describe('every subcommand', () => {
         if (url === DB_URL_DISTINCT && name === 'create-service') {
           await service.client.query(`delete from auth.users where registered_via = 'service'`);
         }
+        if (name === 'update-permissions') await service.client.query(`update auth.apikey set permissions = '{}'`);
         const { text, exitCode, print, connect } = await run(argv, { url });
         expect(exitCode, text).toBe(0);
         expect(text.split('\n')[0]).toBe('Auth database: db.example:6543');
@@ -1133,6 +1150,164 @@ describe('update-limits', () => {
   });
 });
 
+describe('update-permissions (#635)', () => {
+  const allKeys = async () => (await service.client.query('select * from auth.apikey order by id')).rows;
+  const exchange = (key: string) =>
+    send(service.publicUrl, '/api/whatsapp/session', { bearer: key, body: { bsuid: 'US.63500000000000000001' } });
+
+  /** Runs the command expecting no write: every key row as it was, and no event. */
+  async function runUnwritten(argv: string[]) {
+    const before = await allKeys();
+    const recorder = memoryRecorder();
+    const result = await run(['update-permissions', ...argv], { recorder });
+    expect(await allKeys()).toEqual(before);
+    expect(recorder.events).toEqual([]);
+    return result;
+  }
+
+  it("gives an older key the registry's list in place: the route then serves the same secret, and nothing else on the row changes", async () => {
+    const userId = await createService();
+    // Issued under the test service's own ENVIRONMENT, so its route takes the key's prefix.
+    const flags = [...LIMIT_FLAGS, '--name', 'wa-old', '--client-id', 'wa-partner'];
+    const { id, key } = await createKey('create-key', flags, 'whatsapp', process.env.ENVIRONMENT);
+    expect((await verify(key)).valid).toBe(true); // spends budget, so a reset would show
+    await setStoredPermissions(id, {});
+    expect((await exchange(key)).status).toBe(401);
+    const before = (await keyRow(id))!;
+    expect(before.remaining).toBe(INITIAL.refillAmount - 1);
+
+    const recorder = memoryRecorder();
+    const { exitCode, text } = await run(['update-permissions', 'whatsapp', '--key', id, '--confirm', id], { recorder });
+    expect(exitCode, text).toBe(0);
+    expect(text).toContain(`Updated key ${id} (wa-old)`);
+    expect(text).not.toContain(key);
+    expect(text).not.toContain(before.key as string);
+
+    const after = (await keyRow(id))!;
+    expect(JSON.parse(after.permissions as string)).toEqual(serviceUsers.SERVICES.whatsapp.permissions);
+    const unchanged = { permissions: null, updated_at: null };
+    expect({ ...after, ...unchanged }).toEqual({ ...before, ...unchanged });
+    expect((await exchange(key)).status).toBe(200);
+    expect(recorder.events).toEqual([{ action: 'update-permissions', service: 'whatsapp', userId, keyId: id, name: 'wa-old' }]);
+  });
+
+  it('a key issued before its entry gained an action holds it after the command, and only that key changes', async () => {
+    await createService();
+    const { id, key } = await createKey();
+    const other = await createKey();
+    const otherBefore = await keyRow(other.id);
+    const entry = serviceUsers.SERVICES.whatsapp as { permissions: Record<string, readonly string[]> };
+    const original = entry.permissions;
+    entry.permissions = { whatsapp: ['mint', 'later-action'] };
+    try {
+      expect((await verify(key, { whatsapp: ['later-action'] })).valid).toBe(false);
+      const { exitCode, text } = await run(['update-permissions', 'whatsapp', '--key', id, '--confirm', id]);
+      expect(exitCode, text).toBe(0);
+    } finally {
+      entry.permissions = original;
+    }
+    expect((await verify(key, { whatsapp: ['later-action'] })).valid).toBe(true);
+    expect((await verify(key, { whatsapp: ['mint'] })).valid).toBe(true);
+    expect(await keyRow(other.id)).toEqual(otherBefore);
+  });
+
+  it('without --confirm shows the key, its permissions, the new ones and the command, and writes nothing', async () => {
+    await createService();
+    const { id, key } = await createKey();
+    await setStoredPermissions(id, { whatsapp: ['older'] });
+    const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id]);
+    expect(exitCode).toBe(EXIT_NOTHING_WRITTEN);
+    expect(text).toContain(`key ${id}`);
+    expect(text).toContain('permissions   {"whatsapp":["older"]}');
+    expect(text).toContain(`This would set the key's permissions to ${JSON.stringify(serviceUsers.SERVICES.whatsapp.permissions)}`);
+    expect(text).toContain(`update-permissions whatsapp --key ${id} --confirm ${id}`);
+    expect(text).not.toContain(key);
+    expect(text).not.toContain((await keyRow(id))!.key as string);
+  });
+
+  it("a --confirm that is not this key's id writes nothing: the user's id, or another key's", async () => {
+    const userId = await createService();
+    const { id } = await createKey();
+    const other = await createKey();
+    await setStoredPermissions(id, {});
+    for (const confirm of [userId, other.id]) {
+      const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id, '--confirm', confirm]);
+      expect(exitCode).toBe(EXIT_NOTHING_WRITTEN);
+      expect(text).toMatch(/not this key's id.*Nothing was written/);
+    }
+  });
+
+  it("refuses another service's key, a revoked key and an unknown id, with and without --confirm", async () => {
+    await createService();
+    await createService('ansari-mcp');
+    const mcp = await createKey('create-key', MCP_FLAGS, 'ansari-mcp');
+    const revoked = await createKey();
+    expect((await run(['revoke', 'whatsapp', '--key', revoked.id, '--confirm', revoked.id])).exitCode).toBe(0);
+    for (const id of [mcp.id, revoked.id]) await setStoredPermissions(id, {});
+    for (const [id, reason] of [
+      [mcp.id, /not a key of this service/],
+      [revoked.id, /is revoked/],
+      ['00000000-0000-4000-8000-000000000001', /not a key of this service/],
+    ] as const) {
+      for (const confirm of [[], ['--confirm', id]]) {
+        const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id, ...confirm]);
+        expect(exitCode).toBe(1);
+        expect(text).toMatch(reason);
+      }
+    }
+  });
+
+  it('an up-to-date key is a no-op, whatever the order its permissions are stored in', async () => {
+    await createService();
+    const { id } = await createKey();
+    const entry = serviceUsers.SERVICES.whatsapp as { permissions: Record<string, readonly string[]> };
+    const original = entry.permissions;
+    const expectNoOp = async () => {
+      for (const confirm of [[], ['--confirm', id]]) {
+        const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id, ...confirm]);
+        expect(exitCode).toBe(EXIT_NOTHING_WRITTEN);
+        expect(text).toMatch(/already has the permissions.*Nothing was written/);
+      }
+    };
+    await expectNoOp();
+    entry.permissions = { a: ['x', 'y'], b: ['z'] };
+    try {
+      await setStoredPermissions(id, { b: ['z'], a: ['y', 'x'] });
+      await expectNoOp();
+    } finally {
+      entry.permissions = original;
+    }
+  });
+
+  it.each([[null], ['not json'], ['["mint"]'], ['{"whatsapp":"mint"}']])(
+    'stored permissions that are no permission set (%s) are replaced, not taken for up to date',
+    async (stored) => {
+      await createService();
+      const { id } = await createKey();
+      await service.client.query('update auth.apikey set permissions = $2 where id = $1', [id, stored]);
+      expect((await run(['update-permissions', 'whatsapp', '--key', id, '--confirm', id])).exitCode).toBe(0);
+      expect(JSON.parse((await keyRow(id))!.permissions as string)).toEqual(serviceUsers.SERVICES.whatsapp.permissions);
+    }
+  );
+
+  it('an update that changed no row is a refusal, never reported or recorded as done', async () => {
+    await createService();
+    const { id } = await createKey();
+    await setStoredPermissions(id, {});
+    await service.client.exec(`
+      create function auth.skip_key_update() returns trigger language plpgsql as $$ begin return null; end $$;
+      create trigger skip_key_update before update on auth.apikey for each row execute function auth.skip_key_update();
+    `);
+    try {
+      const { exitCode, text } = await runUnwritten(['whatsapp', '--key', id, '--confirm', id]);
+      expect(exitCode).toBe(1);
+      expect(text).toMatch(/was not updated/);
+    } finally {
+      await service.client.exec('drop trigger skip_key_update on auth.apikey; drop function auth.skip_key_update();');
+    }
+  });
+});
+
 describe('SECRET_SCANNING_PATTERNS', () => {
   it('every service prefix is ansari_<service>_, unique, and not the start of another', () => {
     const prefixes = Object.values(serviceUsers.SERVICES).map((s) => s.prefix as string);
@@ -1350,7 +1525,7 @@ describe('the durable record', () => {
     transportFlushes = true;
   });
 
-  it('create, rotate, update-limits and revoke each send one Sentry event with no key material', async () => {
+  it('create, rotate, update-limits, update-permissions and revoke each send one Sentry event with no key material', async () => {
     const userId = await createService();
     envelopes.length = 0;
     const first = await run(['create-key', 'whatsapp', ...LIMIT_FLAGS, '--name', 'wa-1', '--confirm', userId], {
@@ -1364,16 +1539,19 @@ describe('the durable record', () => {
     const key2 = rotated.lines.find((l) => l.startsWith('ansari_wa_'))!;
     const id2 = /Created \w+ key ([0-9a-f-]{36})/.exec(rotated.text)![1]!;
     await run(['update-limits', 'whatsapp', '--key', id2, ...LIMIT_FLAGS, '--confirm', id2], { recorder: sentryRecorder });
+    await setStoredPermissions(id2, {});
+    await run(['update-permissions', 'whatsapp', '--key', id2, '--confirm', id2], { recorder: sentryRecorder });
     await run(['revoke', 'whatsapp', '--key', id1, '--confirm', id1], { recorder: sentryRecorder });
     await run(['list', 'whatsapp'], { recorder: sentryRecorder });
 
-    expect(envelopes).toHaveLength(4);
+    expect(envelopes).toHaveLength(5);
     const serialized = JSON.stringify(envelopes);
-    expect(occurrences(serialized, KEY_EVENT_MESSAGE)).toBe(4);
+    expect(occurrences(serialized, KEY_EVENT_MESSAGE)).toBe(5);
     for (const [action, id, name] of [
       ['create-key', id1, 'wa-1'],
       ['rotate', id2, 'wa-2'],
       ['update-limits', id2, 'wa-2'],
+      ['update-permissions', id2, 'wa-2'],
       ['revoke', id1, 'wa-1'],
     ] as const) {
       const event = envelopes.map((e) => JSON.stringify(e)).find((e) => e.includes(`"action":"${action}"`));

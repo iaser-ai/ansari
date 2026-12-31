@@ -351,8 +351,8 @@ time.
 `@noreply.askansari.ai` with no credential. Keys are stored hashed in `auth.apikey`; the
 plugin's HTTP surface is blocked, so keys are created, listed, rotated, changed and revoked only
 with `apps/auth/scripts/service-keys.ts`, run from `apps/auth/` in the auth service's shell
-(`create-service`, `create-key`, `list`, `rotate`, `update-limits`, `revoke`; every write is
-shown first and confirmed by id). The create and rotate commands print the raw key once. The
+(`create-service`, `create-key`, `list`, `rotate`, `update-limits`, `update-permissions`,
+`revoke`; every write is shown first and confirmed by id). The create and rotate commands print the raw key once. The
 script reads `ENVIRONMENT` from its process env (it refuses to run without it) and puts it in the
 key's prefix: `ansari_<service>_<ENVIRONMENT>_`, e.g. `ansari_wa_production_`. Each route serves
 only a key whose stored prefix names its own service and its own `ENVIRONMENT`, so a key leaked
