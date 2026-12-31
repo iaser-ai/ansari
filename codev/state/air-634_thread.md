@@ -36,3 +36,17 @@ references of my own choosing, and one nonsense string.
 
 **Checked that the tests can fail.** A lenient unwrap (`results ?? []`) fails 26 of 36; reading
 version 1's `en_text` and dropping `getMetadata` fails 2.
+
+## 2026-12-31: pr
+
+- PR #639, base `develop`. The local build and the `api`, `auth`, `eval` and `frontend` test
+  suites passed.
+- Reviews: Gemini APPROVE, Claude APPROVE, Codex COMMENT (no verdict against; its sandbox could
+  not run the tests, so it asks for green CI). No code change came out of them.
+- All three noted that only the envelope is checked, not each record, so a renamed field inside a
+  valid envelope would give a citable source without text. That was so on version 1 too, and is
+  #386, which this issue leaves out.
+- `gh pr edit` fails here on GitHub's removed Projects (classic) field and changes nothing. I
+  edited the PR text through `gh api`.
+- Still open: the new code has not itself called the provider. The before-and-after check on
+  staging is the architect's, after the merge.
