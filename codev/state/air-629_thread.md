@@ -41,3 +41,5 @@ These replace what the sections above say about `setPreference`, which is gone.
 - `apps/api`: 2732 passed, 3 skipped, 0 failed, Postgres tests on. Without the lock the race tests fail with
   "deadlock detected"; without the deleted-account check three tests fail.
 - The three model reviews were of the first commit and have not been run again on this one.
+- The statement no longer orders its rows, and the test no longer checks the order: `getPreferences` promises none, the
+  route answers with an object, and no reader depends on it. Rerun: 2732 passed, 3 skipped, 0 failed.

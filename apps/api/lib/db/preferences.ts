@@ -51,8 +51,7 @@ export async function setPreferences(
         .select(
           sql`SELECT ${userId}::uuid, key, value, now()
               FROM unnest(${sql.param(keys)}::text[], ${sql.param(Object.values(values))}::text[])
-                WITH ORDINALITY AS given (key, value, position)
-              ORDER BY position`
+                AS given (key, value)`
         )
         .onConflictDoUpdate({
           target: [preferences.userId, preferences.key],

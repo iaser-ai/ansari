@@ -89,17 +89,13 @@ describe('setPreferences', () => {
     expect(await saved()).toEqual({ language: 'ar', theme: 'dark', size: 'large' });
   });
 
-  it('writes every key in one statement, in the order given, past the 65,535 parameters of a VALUES list', async () => {
+  it('writes every key in one statement, past the 65,535 parameters of a VALUES list', async () => {
     await setPreferences(USER_ID, { k3: 'old' });
     const values = Object.fromEntries(Array.from({ length: 33_000 }, (_, i) => [`k${i}`, `v${i}`]));
     statements.length = 0;
     const all = await setPreferences(USER_ID, values);
     expect(statements.filter((s) => /^insert into "preferences"/i.test(s))).toHaveLength(1);
     expect(Object.fromEntries(all!.map((p) => [p.key, p.value]))).toEqual(values);
-
-    await client.exec('DELETE FROM preferences');
-    const named = await setPreferences(USER_ID, { zeta: '1', alpha: '2', mid: '3' });
-    expect(named!.map((p) => p.key)).toEqual(['zeta', 'alpha', 'mid']);
   });
 
   it('an empty object writes nothing', async () => {
