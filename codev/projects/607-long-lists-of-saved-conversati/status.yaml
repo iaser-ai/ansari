@@ -6,19 +6,20 @@ plan_phases: []
 current_plan_phase: null
 gates:
   pr:
-    status: pending
+    status: approved
     requested_at: '2026-12-29T22:01:30.082Z'
     reviewers: 3 of 3 reviewers ran
     pr: 622
+    approved_at: '2026-12-31T08:25:38.286Z'
 iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-29T21:07:24.820Z'
-updated_at: '2026-12-29T22:01:30.137Z'
+updated_at: '2026-12-31T08:25:38.394Z'
 phase_since: '2026-12-29T21:54:00.372Z'
 pr_history:
   - phase: pr
     pr_number: 622
     branch: builder/air-607
     created_at: '2026-12-29T21:54:59.168Z'
-pr_ready_for_human: true
+pr_ready_for_human: false
