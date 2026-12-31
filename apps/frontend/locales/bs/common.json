@@ -5,6 +5,7 @@
   "cancel": "Odustani",
   "cantChangeLanguageWhileAnsariWritingAlertMessage": "Ne možete promijeniti jezik prije nego što Ansari odgovori",
   "cantChangeLanguageWhileAnsariWritingAlertTitle": "Nemoguće promijeniti jezik",
+  "checkingAgain": "Provjera…",
   "clearSearch": "Očisti pretragu",
   "close": "Zatvori",
   "copy": "Kopiraj",
@@ -14,6 +15,8 @@
   "languageNotSaved": "Jezik nije bilo moguće sačuvati na ovom uređaju, pa nije promijenjen.",
   "logIn": "Prijava",
   "logOut": "Odjava",
+  "maintenanceBody": "Radimo na tome da Ansari ponovo proradi. Ovaj ekran će se sam zatvoriti kada bude spreman.",
+  "maintenanceTitle": "Ansari je na održavanju",
   "menu": "Meni",
   "ok": "U redu",
   "privacy": "Pravila privatnosti",
@@ -23,5 +26,11 @@
   "share": "Podijeli",
   "signUp": "Registracija",
   "terms": "Uslovi korištenja",
-  "tryAgain": "Pokušaj ponovo"
+  "tryAgain": "Pokušaj ponovo",
+  "updateAvailableBody": "Nova verzija Ansarija je dostupna s novim funkcijama i poboljšanjima.",
+  "updateAvailableTitle": "Ažuriranje dostupno",
+  "updateLater": "Kasnije",
+  "updateNow": "Ažuriraj sada",
+  "updateRequiredBody": "Nova verzija je potrebna za nastavak korištenja Ansarija. Molimo vas da ažurirate odmah.",
+  "updateRequiredTitle": "Ažuriranje obavezno"
 }

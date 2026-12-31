@@ -23,6 +23,13 @@
   "notConfirmed": "Silme işlemi doğrulanamadı. Bu cihazda oturumunuz kapatıldıysa hesabınız silinmiştir; kapatılmadıysa tekrar deneyin.",
   "signInToDelete": "Silmek istediğiniz hesaba giriş yapın. Misafir oturumunun silinecek bir hesabı yoktur.",
   "signedInAs": "{{name}} olarak giriş yapıldı.",
+  "termsAgree": "Kabul ediyorum",
+  "termsError": "Onayınızı kaydedemedik. Lütfen tekrar deneyin.",
+  "termsNotNow": "Şimdi değil",
+  "termsNotRecorded": "Onayınızı kaydedemedik. Size daha sonra yeniden soracağız.",
+  "termsQuestions": "Sorularınız mı var? E-posta: <0>{{email}}</0>",
+  "termsSentence": "\"Kabul ediyorum\" düğmesine dokunarak 18 yaşında veya daha büyük olduğunuzu ve Ansari'nin <0>Kullanım Koşulları</0> ile <1>Gizlilik Politikası</1> metinlerini okuyup kabul ettiğinizi onaylarsınız.",
+  "termsTitle": "Kısa bir adım",
   "whatIsDeleted": "Hesabınızı silmek, hesabı ve sorduğunuz tüm soruları cevaplarıyla birlikte kaldırır. Bu işlem geri alınamaz ve tüm cihazlarda oturumunuz kapatılır.",
   "yourAccount": "hesabınız"
 }

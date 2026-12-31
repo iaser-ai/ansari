@@ -54,9 +54,11 @@ export const FAILURE_TEXTS = table({
   getSharedContent: 'Failed to get shared content',
   getSharedDocuments: 'Failed to get shared documents',
 
-  // Preferences, feedback and the rest
+  // Preferences, terms, feedback and the rest
   getPreferences: 'Failed to get preferences',
   updatePreferences: 'Failed to update preferences',
+  getTermsAcceptance: 'Failed to get terms acceptance',
+  recordTermsAcceptance: 'Failed to record terms acceptance',
   submitFeedback: 'Failed to submit feedback',
   internalServerError: 'Internal server error',
 
@@ -68,6 +70,8 @@ export const FAILURE_TEXTS = table({
   emptyAnswerRetry: 'The model returned an empty answer. Please retry.',
   modelNotConfigured:
     "Model 'ansari-facilitator-inkling' is not configured on this server (INKLING_API_KEY/TINKER_API_KEY unset).",
+  mistralNotConfigured:
+    "Model 'ansari-facilitator-mistral' is not configured on this server (MISTRAL_API_KEY unset).",
 
   // The engine's wordings
   emptyAnswer: 'The model returned an empty answer. Please try again.',

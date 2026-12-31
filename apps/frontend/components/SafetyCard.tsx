@@ -1,6 +1,7 @@
 import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';

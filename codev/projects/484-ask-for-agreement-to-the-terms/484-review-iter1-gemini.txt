@@ -1,0 +1,58 @@
+### Review of PR #537 (`[Spec 484] Ask for agreement to the terms in the new app, and record it`)
+
+I reviewed the specification, implementation plan, review document, and changed files across `apps/api`, `apps/frontend`, `apps/repo-scans`, and documentation.
+
+#### Assessment
+
+1. **Completeness & Spec/Plan Alignment**
+   - **Database & migration**: [terms-acceptances.ts](apps/api/db/schema/terms-acceptances.ts) and [0013_terms_acceptances.sql](apps/api/drizzle/0013_terms_acceptances.sql) add only the `terms_acceptances` table, its `(user_id, terms_version)` unique constraint, and its cascading foreign key to `users.id`. [_journal.json](apps/api/drizzle/meta/_journal.json) and `0011_snapshot.json` follow the pre-contract-PR generation procedure documented in [RELEASE.md](RELEASE.md), and [migration-schema-parity.test.ts](apps/api/tests/migration/migration-schema-parity.test.ts) exercises the new table with `DEPLOYED_THROUGH` updated to `0013_terms_acceptances`.
+   - **API routes & version**: [route.ts](apps/api/src/app/api/v2/terms/acceptance/route.ts), [terms-acceptances.ts](apps/api/lib/db/terms-acceptances.ts), and [version.ts](apps/api/lib/terms/version.ts) implement `GET` and `POST /api/v2/terms/acceptance` per spec (server-owned version/time, 422 on invalid body, 409 on version mismatch, idempotent `ON CONFLICT DO NOTHING` returning the first timestamp, 401 when the account is deleted mid-flight, and 500s wired into [places.ts](apps/api/lib/report/places.ts), [failure-texts.ts](apps/api/lib/report/failure-texts.ts), and the failure-answer pins). Agreement is strictly recorded, not enforced, and `legacy/` and `/v2/users` are untouched.
+   - **Repo-wide version scan**: Scan 9 in [terms-version.test.ts](apps/repo-scans/tests/terms-version.test.ts) and [scan.ts](apps/repo-scans/tests/scan.ts) ties `CURRENT_TERMS.version`, `CURRENT_TERMS.sha256`, `TERMS.effectiveDate`, and `terms.md` together under the uncached `test` task, with [turbo.json](apps/repo-scans/turbo.json) hashing the two imported files for `typecheck`.
+   - **Frontend logic & UI**: [terms.ts](apps/frontend/lib/api/terms.ts), [useTermsStep.ts](apps/frontend/hooks/useTermsStep.ts), [TermsStep.tsx](apps/frontend/components/TermsStep.tsx), [UnderCover.tsx](apps/frontend/components/UnderCover.tsx), [termsCover.ts](apps/frontend/lib/termsCover.ts), [Sheet.tsx](apps/frontend/components/Sheet.tsx), [AuthSheet.tsx](apps/frontend/components/AuthSheet.tsx), and [_layout.tsx](apps/frontend/app/_layout.tsx) match the approved spec, D1–D7, and guest decisions G1–G5. `lib/auth/context.tsx` is untouched. All English strings match D7, and draft catalogues plus review files are updated across all seven other languages.
+   - **Review & process artifacts**: All 5 plan phases are complete in [status.yaml](codev/projects/484-ask-for-agreement-to-the-terms/status.yaml), and [484-ask-for-agreement-to-the-terms.md](codev/reviews/484-ask-for-agreement-to-the-terms.md) is thorough, including explicit documentation of all deviations and the owner-approved staging checks (VoiceOver, real iPhone, real Google/Apple sign-in, TalkBack swipe).
+
+2. **Correctness, Edge Cases & Security**
+   - **First-request race fix** ([resolve-user.ts](apps/api/lib/auth/resolve-user.ts)): Looking up `findUserById(sub)` on the pool after a `23505` violation safely recovers when two concurrent first requests for the same `sub` collide on `users.email`, without widening `ON CONFLICT`. Real email conflicts with another account (including an uncommitted concurrent insert) still fail closed with the Sentry alert, verified in [resolve-user.postgres.integration.test.ts](apps/api/tests/auth/resolve-user.postgres.integration.test.ts).
+   - **Abort safety on 401 retries** ([http.ts](apps/frontend/lib/api/http.ts)): Checking `!options?.signal?.aborted` both before `handleUnauthorized()` and before retrying `customFetch` prevents an aborted acceptance request from retrying under the next signed-in account's bearer token, while leaving non-aborted callers unchanged.
+   - **Timeout, 409, and fail-open state machine** ([terms.ts](apps/frontend/lib/api/terms.ts), [useTermsStep.ts](apps/frontend/hooks/useTermsStep.ts)): Racing against the 10-second timer handles a hung token refresh without unhandled rejections; `structuralSharing: false` allows `closedOn` to distinguish a subsequent refetch from the answer on which the step gave up; firing `onGaveUp` in an effect avoids a spurious error toast when a dead session unmounts the step.
+   - **Focus & overlay coordination** ([useOverlayFocus.ts](apps/frontend/hooks/useOverlayFocus.ts), [UnderCover.tsx](apps/frontend/components/UnderCover.tsx), [TermsStep.tsx](apps/frontend/components/TermsStep.tsx)): `{ land: 'box' }` keeps existing overlays unchanged while suppressing the arrival focus ring and preserving Tab/Shift-Tab wrapping. Updating `inert` directly from the `termsCover` store subscription ensures `inert` is cleared before focus returns to the composer.
+
+3. **Test Coverage & Cleanliness**
+   - Coverage is strong across pglite DB tests, real-Postgres concurrency tests (forced lock interleavings for acceptance/deletion races and multi-connection first-use races), real-`apps/auth` route handler tests, failure-answer pins, AST source scans (including `X-Ansari-Client` scoping), and web/native UI and focus tests.
+   - No debug leftovers, stray TODOs, or unaddressed review items.
+
+4. **Operational Reminder (already called out in PR description)**
+   - Before merging to `develop`, a human must apply [0013_terms_acceptances.sql](apps/api/drizzle/0013_terms_acceptances.sql) to the staging app database (and to production before promotion), per [RELEASE.md](RELEASE.md), and merge this PR before #524.
+
+---
+VERDICT: APPROVE
+SUMMARY: Complete, well-tested implementation of Spec 484 with solid concurrency, abort, and focus-management safeguards; ready for architect review (apply migration 0013 to staging before merge).
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+
+PR_SUMMARY: |
+  ## Summary
+  Adds a non-dismissable terms agreement step in `apps/frontend` for all accounts (guests included) and persists per-account, per-version acceptances in `apps/api`. Agreement is recorded and not enforced, so legacy clients and the frozen `/v2/users` contract remain unchanged.
+
+  ## Key Changes
+  - Added `terms_acceptances` table (`apps/api/drizzle/0013_terms_acceptances.sql`), `CURRENT_TERMS` (`2026-10-06`), and `GET`/`POST /api/v2/terms/acceptance` with idempotent writes, 409 version checking, and deletion-race handling.
+  - Added uncached repo-wide Scan 9 (`apps/repo-scans/tests/terms-version.test.ts`) verifying that `CURRENT_TERMS`, `TERMS.effectiveDate`, and `terms.md` agree.
+  - Fixed a pre-existing concurrent first-use race in `apps/api/lib/auth/resolve-user.ts` with real-Postgres integration tests.
+  - Added `lib/api/terms.ts`, `hooks/useTermsStep.ts`, `components/TermsStep.tsx`, `components/UnderCover.tsx`, and `lib/termsCover.ts` in `apps/frontend`, with 10-second timeouts, abort-safe 401 retry handling in `lib/api/http.ts`, `{ land: 'box' }` focus support in `hooks/useOverlayFocus.ts`, sheet blocking in `components/Sheet.tsx` (`aboveCover` on `AuthSheet`), and English + 7 draft locale updates.
+  - Updated `RELEASE.md`, architecture/lessons docs, and `codev/reviews/484-ask-for-agreement-to-the-terms.md`.
+
+  ## Test Plan
+  - Apply `apps/api/drizzle/0013_terms_acceptances.sql` to the staging app database before merging (`RELEASE.md`, "The terms agreement release (#484)").
+  - Verify CI checks (`api` including Postgres integration tests, `auth`, `frontend`, `repo scans`, `eval`, `whatsapp service`, `gitleaks`) pass.
+  - After staging deploy, run the remaining owner-deferred checks: real Google and Apple sign-in, VoiceOver on a real iPhone, and TalkBack swipe traversal.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the gemini review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-launch.json
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Platform } from 'react-native';
 import type { Message } from '@/lib/api';
 
@@ -14,11 +14,13 @@ vi.mock('@/components/AnswerProse', () => ({
     <span data-testid="prose" data-selectable={String(selectable)} />
   ),
 }));
-vi.mock('@/components/PressableScale', () => ({
-  PressableScale: ({ children }: { children?: React.ReactNode }) => (
-    <>{children}</>
-  ),
-}));
+vi.mock('@/components/PressableScale', async () => {
+  const { Pressable } = await import('react-native');
+  return { PressableScale: Pressable };
+});
+const share = vi.hoisted(() => ({ openShareSheet: vi.fn(), shareContent: vi.fn(async () => 'shared') }));
+vi.mock('@/lib/shareSheet', () => ({ openShareSheet: share.openShareSheet }));
+vi.mock('@/lib/share-content', () => ({ shareContent: share.shareContent }));
 vi.mock('@/components/SafetyCard', () => ({ SafetyCard: () => null }));
 vi.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 vi.mock('@/lib/haptics', () => ({ tapHaptic: vi.fn() }));
@@ -89,5 +91,29 @@ describe('the Sources heading', () => {
   it('is one heading, named with its count', () => {
     render(<AnswerMessage message={cited} onSourcesOpen={() => {}} />);
     expect(screen.getByRole('heading', { name: 'Sources, 3' })).toBeTruthy();
+  });
+});
+
+describe('Share (#319)', () => {
+  it("in the reader's own conversation, opens the choices for it", () => {
+    share.openShareSheet.mockClear();
+    share.shareContent.mockClear();
+    render(<AnswerMessage message={message} onSourcesOpen={() => {}} threadId="thread-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Share answer' }));
+    expect(share.openShareSheet).toHaveBeenCalledWith({
+      kind: 'answer',
+      text: message.content,
+      threadId: 'thread-1',
+    });
+    expect(share.shareContent).not.toHaveBeenCalled();
+  });
+
+  it('on a shared page, passes on the words alone: the conversation is not the reader’s', () => {
+    share.openShareSheet.mockClear();
+    share.shareContent.mockClear();
+    render(<AnswerMessage message={message} onSourcesOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Share answer' }));
+    expect(share.shareContent).toHaveBeenCalledWith({ text: message.content });
+    expect(share.openShareSheet).not.toHaveBeenCalled();
   });
 });

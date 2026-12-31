@@ -1,0 +1,24 @@
+id: bugfix-568
+title: apps-frontend-a-sheet-takes-fo
+protocol: bugfix
+phase: verified
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-26T10:29:16.639Z'
+    reviewers: 3 of 3 reviewers ran
+    approved_at: '2026-12-26T21:21:18.716Z'
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-26T10:16:59.000Z'
+updated_at: '2026-12-26T21:21:20.316Z'
+phase_since: '2026-12-26T21:21:20.316Z'
+pr_ready_for_human: false
+pr_history:
+  - phase: pr
+    pr_number: 578
+    branch: builder/bugfix-568
+    created_at: '2026-12-26T10:29:24.697Z'

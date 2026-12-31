@@ -1,0 +1,28 @@
+# The API image's upload stage against the real sentry.io, with no real token
+# (#469). A workflow of its own, for changes that can break it: it needs Docker
+# and the network, which the required checks in ci.yml must not depend on.
+name: API image
+on:
+  pull_request:
+    paths: &api-image-paths
+      - 'apps/api/Dockerfile'
+      - 'apps/api/package.json'
+      - 'apps/api/scripts/source-maps.mjs'
+      - 'apps/api/scripts/check-image-tls.sh'
+      - '.github/workflows/api-image.yml'
+  push:
+    branches: [main, develop]
+    paths: *api-image-paths
+permissions:
+  contents: read
+jobs:
+  api-image:
+    name: API image (upload stage reaches Sentry)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the TLS handshake with sentry.io
+        run: bash apps/api/scripts/check-image-tls.sh

@@ -4,13 +4,20 @@ import React, { useEffect, useState } from 'react';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
+import { StyleSheet, type ViewProps } from 'react-native';
 
 // Render through react-native-web: reanimated's animated wrappers are
 // stood in for with plain ones, and its animation builders with no-ops.
 vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native');
+  // react-native-web drops the props only native reads, so the animated
+  // views' own props are kept here for a test to look at.
+  const RecordedView = (props: React.ComponentProps<typeof View>) => {
+    animatedViews.push(props);
+    return <View {...props} />;
+  };
   return {
-    default: { View },
+    default: { View: RecordedView },
     Easing: { bezier: () => () => 0 },
     ReduceMotion: { System: 'system' },
     cubicBezier: () => 'ease-out',
@@ -81,8 +88,53 @@ class FakePlayer {
   }
 }
 
+/**
+ * A player over a real `<video>`, as on the web: it drops the promise that the
+ * element's `play()` gives. Playback never begins by itself, as on a slow
+ * device, so a pause rejects that promise.
+ */
+class ElementPlayer extends FakePlayer {
+  readonly calls: string[] = [];
+  /** Promises rejected with nobody listening: the browser reports these. */
+  unhandled = 0;
+  readonly element = document.createElement('video');
+
+  constructor() {
+    super();
+    let reject: (() => void) | null = null;
+    this.element.play = () => {
+      this.calls.push('play');
+      super.play();
+      let handled = false;
+      reject = () => {
+        if (!handled) this.unhandled += 1;
+      };
+      return {
+        catch: () => {
+          handled = true;
+          return Promise.resolve();
+        },
+      } as unknown as Promise<void>;
+    };
+    this.element.pause = () => {
+      this.calls.push('pause');
+      reject?.();
+      reject = null;
+      super.pause();
+    };
+  }
+  override play() {
+    void this.element.play();
+  }
+  override pause() {
+    this.element.pause();
+  }
+}
+
 let player: FakePlayer;
 let reducedMotion = false;
+/** The props of every animated view rendered, in order. */
+let animatedViews: ViewProps[] = [];
 
 vi.mock('expo-video', () => ({
   useVideoPlayer: (_source: unknown, setup: (p: FakePlayer) => void) => {
@@ -92,7 +144,13 @@ vi.mock('expo-video', () => ({
     });
     return p;
   },
-  VideoView: () => null,
+  VideoView: () => (
+    <div
+      ref={(host) => {
+        if (host && player instanceof ElementPlayer) host.append(player.element);
+      }}
+    />
+  ),
 }));
 vi.mock('expo', () => ({
   useEvent: (p: FakePlayer, name: string, initial: object) => {
@@ -165,6 +223,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   player = new FakePlayer();
   reducedMotion = false;
+  animatedViews = [];
 });
 
 /** The layer itself: the outermost view, which wears the fade. */
@@ -328,5 +387,70 @@ describe('AmbientVideo — arrival (issue #254)', () => {
     expect(layerOpacity(container)).toBe(0);
     await advance(UNTIL_READY);
     expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+  });
+});
+
+describe('AmbientVideo — a play that is cut short (issue #546)', () => {
+  it('is not left unhandled when the clip is rewound before playback began', async () => {
+    const slow = new ElementPlayer();
+    player = slow;
+    const { container } = render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY - 10);
+    // The warm-up was cut short, which rejects its promise, and the rejection
+    // was handled.
+    expect(slow.calls).toEqual(['play', 'pause']);
+    expect(slow.unhandled).toBe(0);
+
+    // And the clip arrives as it always did.
+    expect(layerOpacity(container)).toBe(0);
+    await advance(10);
+    expect(slow.calls).toEqual(['play', 'pause', 'play']);
+    expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+    expect(videoOpacity(container)).toBe(1);
+  });
+
+  it('is not left unhandled by the watchdog, a tap or a dismissal either', async () => {
+    const slow = new ElementPlayer();
+    player = slow;
+    const { rerender } = render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY);
+
+    // The system stops the clip; the watchdog starts it again.
+    await act(async () => slow.pause());
+    await advance(260);
+    expect(slow.calls.slice(3)).toEqual(['pause', 'play']);
+    // Stopped again, and a tap comes first.
+    await act(async () => slow.pause());
+    await act(async () => {
+      document.dispatchEvent(new Event('pointerdown'));
+    });
+    expect(slow.calls.slice(5)).toEqual(['pause', 'play']);
+
+    rerender(<AmbientVideo dismissed />);
+    await advance(10);
+    expect(slow.calls.at(-1)).toBe('pause');
+    expect(slow.unhandled).toBe(0);
+  });
+});
+
+describe('AmbientVideo — the paper under it on Android (issue #540)', () => {
+  // On Android a view's opacity goes to each child on its own unless the
+  // view asks to be composited as a group. The clip's TextureView is
+  // opaque, so at partial opacity its draw replaces the paper instead of
+  // blending with it, and the light home screen came out a mid grey.
+  it('composites every partly transparent view above the clip as a group', async () => {
+    render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY + 1_000);
+
+    const seeThrough = animatedViews.filter(({ style }) => {
+      const { opacity } = StyleSheet.flatten(style) ?? {};
+      return typeof opacity === 'number' && opacity > 0 && opacity < 1;
+    });
+    // The layer at its day strength, at least: the check must not pass by
+    // finding nothing to look at.
+    expect(seeThrough.length).toBeGreaterThan(0);
+    for (const props of seeThrough) {
+      expect(props.needsOffscreenAlphaCompositing).toBe(true);
+    }
   });
 });

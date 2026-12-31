@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Text } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -10,6 +10,7 @@ import { openAuthSheet } from '@/lib/authSheet';
 import { Field } from '@/components/AuthField';
 import { AuthPage, authPageStyles as styles } from '@/components/AuthPage';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { isolateText, t as translate, useT } from '@/lib/i18n';
 
 /**
@@ -20,7 +21,7 @@ import { isolateText, t as translate, useT } from '@/lib/i18n';
  * (apps/auth answers alike; this page must not tell them apart either), so
  * success always reads "if an account exists". Only a failure to reach
  * apps/auth, or its rate limit, is shown as an error. It is a public page
- * (`isPublicPath`): opening it never provisions a guest.
+ * (`isPublicPath`): nobody has to be signed in.
  */
 /**
  * apps/auth limits reset requests per address (3 an hour) and per IP; the

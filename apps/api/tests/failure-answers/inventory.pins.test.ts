@@ -57,8 +57,8 @@ describe('failure answers: inventory', () => {
       }
       handlers += methods.length;
     }
-    expect(handlers).toBe(33);
-    expect(new Set(places).size).toBe(33);
+    expect(handlers).toBe(35);
+    expect(new Set(places).size).toBe(35);
   });
 
   it('names a place only for a listed answer, and only a place of the table', () => {

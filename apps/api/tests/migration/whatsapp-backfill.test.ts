@@ -19,7 +19,7 @@ import path from 'path';
 import { PGlite } from '@electric-sql/pglite';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '../../drizzle');
-const BACKFILL = '0012_whatsapp_source_backfill';
+const BACKFILL = '0014_whatsapp_source_backfill';
 
 const journal: string[] = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
@@ -98,7 +98,7 @@ async function readThread(client: PGlite, id: string) {
   return rows[0];
 }
 
-describe('0012_whatsapp_source_backfill', () => {
+describe('0014_whatsapp_source_backfill', () => {
   it('corrects the Python-era message source and leaves genuine web traffic alone', async () => {
     const client = await migrateBeforeBackfill();
     try {

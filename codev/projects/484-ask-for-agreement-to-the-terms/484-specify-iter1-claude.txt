@@ -1,0 +1,72 @@
+I'll verify the spec against the actual codebase.I read the spec on disk and verified its claims against the worktree.
+
+## What checks out
+
+Nearly every factual claim in **Current State** is accurate, which is unusual and worth saying:
+
+- `apps/frontend/app/terms.tsx` → `LegalPage doc={TERMS}`; `EFFECTIVE_DATE = '2026-10-06'` in `constants/legal.ts`; `legal.test.ts` pins the text to `__fixtures__/terms.md` line-for-line, and includes negative controls.
+- The Terms really do carry `{ kind: 'link', href: '/privacy', text: 'Privacy Policy' }` (legal.ts:228), so "the terms' own link can be followed" is a real requirement, not an assumption.
+- Guest detection is client-side via `GUEST_FIRST_NAME`/`GUEST_LAST_NAME` (`lib/auth/guest.ts`) and persisted `isGuest` (`lib/auth/store.ts`) — the server has no mark. D3's framing is correct.
+- `DELETE /v2/users/me` is one transaction (`tx.delete(users)` + tombstone insert), and every child table uses `onDelete: 'cascade'`. A `terms_acceptances` FK with cascade needs **no change to the deletion route** — the spec's claim holds.
+- `requireUser` 401/503 semantics are as described, and `resolveUser` refuses tombstoned ids, so the deletion-race story is coherent.
+- CORS is wildcard across `/api/*` with `X-Ansari-Client` already in the allowed headers — no per-route CORS work.
+- The per-IP/per-bearer cap is service-wide middleware (`src/middleware.ts`, matcher `/api/:path*`); "no new limit" is right.
+- 422 + `detail` shape is the house convention across `v2` routes.
+- `AppState.addEventListener('change', …)` has precedent (`AmbientVideo.tsx`), and the react-query `retry` policy in `_layout.tsx:56` is the "existing retry rules" the spec leans on.
+
+Structure matches the house template exactly (same eleven `##` headings as spec 499).
+
+## Blocking
+
+**1. The `client` column cannot be filled, yet "from which client" is a headline promise.**
+
+Current State says the app's apps/api requests don't carry `X-Ansari-Client`; I confirmed it. `customFetch` attaches only `authorization` to base-URL requests (custom-fetch.ts:354), and `'X-Ansari-Client'` appears in apps/frontend **only** in `lib/auth/api.ts` — i.e. on apps/auth calls. So under the spec as written, every row the new app writes has `client = NULL`, while:
+
+- Desired State: "One row per account per version says which terms version was agreed to, when, **and from which client**."
+- Success criterion: "one row holds the server's version, the server's time **and the client id**."
+
+That criterion cannot pass. The fix is one sentence, but it is a WHAT decision the spec should make, not the builder: does the app start sending `X-Ansari-Client` to apps/api, and **only on this POST** or on every apps/api call? The scoped answer matters — `getClientId` already feeds account/thread attribution (`v2/threads/route.ts`, `users/register/route.ts`), so turning the header on globally silently changes existing attribution data. Either require the header on the acceptance POST and say so, or keep the column and state plainly that it will be NULL from the new app at launch (in which case drop "from which client" from Desired State and the success criterion).
+
+**2. A failed POST traps the person; a failed GET does not. The asymmetry buys nothing.**
+
+An unreadable status opens the app (correctly — the server enforces nothing). But "*I agree* … On failure it stays, with an error and the button ready again" means a person who goes offline *after* the status was read sits behind an undismissable full-screen layer with no way forward. Their only escape is logging out or killing and relaunching the app (so the GET fails and the gate lifts) — and nothing in the step tells them that. The risk table's mitigation ("restarting during an outage opens the app") is true but requires the user to guess it.
+
+Since the API refuses nobody, hold the gate only on answers that mean something (409, 422, 401) and treat a network/5xx POST failure the way an unreadable GET is treated: after a retry or two, let them through and re-ask next start. Please state the chosen rule in the spec — it is user-visible behaviour, not a plan detail.
+
+## Worth fixing, not blocking
+
+**3. The three-way tie test will not reliably run.** CI runs per-app jobs with `--filter ansari-api...` and turbo caching. `apps/frontend/constants/legal.ts` and `__fixtures__/terms.md` are **not** in ansari-api's dependency closure, so an api-side test that reads them gets a cached pass when only the frontend side changes — exactly the direction the criterion is meant to catch (terms edited, version constant not bumped). There is a purpose-built home for this: `apps/repo-scans` ("repo-wide invariants over the whole tracked tree, run uncached"). Name it in the spec, or put the version string in `packages/types` so both closures include it.
+
+**4. `EFFECTIVE_DATE` is shared by TERMS *and* PRIVACY** (legal.ts:52 and :285, both `effectiveDate: EFFECTIVE_DATE`, and `legal.test.ts:75` pins both fixtures to it). So a Privacy-Policy-only revision bumps the date, trips the tie test, and re-asks every account to agree to *unchanged* terms. Either pin the version to `TERMS.effectiveDate` and accept that, or note that the two dates should be split when Privacy next changes. Assumptions is the place for it.
+
+**5. Concurrency criterion vs. test environment.** Test Scenarios say "in-process Postgres" (PGlite, which serializes statements), while the success criterion asks for concurrent POSTs "on a real database engine rather than mocks". The repo's pattern for genuine concurrency is `*.postgres.integration.test.ts` gated on `POSTGRES_TEST_URL` (see `thread-lifecycle.postgres.integration.test.ts:49,106`, which CI provides). Say which one the concurrency case uses.
+
+**6. The deletion-race 401 is not free.** "If the account is deleted while the request runs … the answer is the 401 a deleted account gets" requires catching the FK violation on insert and mapping it to 401; the default path in this codebase would report it as a 500. Say so explicitly, or that criterion will be met by a reported 500 with the row correctly absent.
+
+**7. No way to read the record.** "No other route reads the table" plus no admin route means the stated business need ("cannot show who agreed to what and when") is served by direct SQL only. That is probably fine at launch, but the approver should see it stated rather than inferred.
+
+## What could be cut
+
+- **D5's version echo (body, 409, 422, and the app's re-read-on-409 branch)** is the most cuttable mechanism here. It covers a window — terms change between render and tap — that only opens when a PR bumping the constant deploys in the seconds a person has the step open, and the broader "server version ≠ build version → no step" rule already covers the durable case. It costs the POST its body, two error branches, and 3 of 18 test scenarios. I'd still keep it (it is the only server-side evidence that the client showed the right text, and it is cheap), but it is the honest answer to "what does the goal not need".
+- **Optional, not a cut:** caching "agreed to version X" on-device would remove the per-start GET for everyone who has agreed, with no correctness loss (the step can't show when build and server versions differ anyway). Not needed — one small request per start is nothing — but it is the obvious lever if launch-day volume worries the owner.
+- The `id` surrogate key is redundant next to the natural `(user_id, terms_version)`, but it matches house style; keep it.
+
+## Minor
+
+- Focus containment on native needs `accessibilityViewIsModal` (iOS) and `importantForAccessibility="no-hide-descendants"` on siblings (Android) — the criterion is testable, just flag it for the plan.
+- The step must reuse `LegalPage`'s **document body**, not the page chrome (`barTitle`, back control). Worth a word in the plan so "same source as the terms page" isn't read as "render the page".
+- Seven critical open questions at approval is fine here: each has a recommendation, the body is written to the recommendations, and the marked `(D1)`–`(D7)` touch-points make a different answer cheap to apply. Good practice, not a defect.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Accurate, well-grounded and template-conformant spec with one unsatisfiable success criterion (the app never sends X-Ansari-Client to apps/api, so the `client` column and "from which client" cannot hold) and one user-visible gap (a failed POST traps the person behind an undismissable layer while a failed GET does not).
+CONFIDENCE: HIGH
+---
+
+KEY_ISSUES:
+- `client` column / "from which client" is unreachable: apps/frontend sends `X-Ansari-Client` only to apps/auth (`lib/auth/api.ts`), never to apps/api (`customFetch` attaches only `authorization`). Decide in the spec whether the app sends it on this POST, and whether only on this POST (global would alter existing thread/register attribution).
+- Failed POST keeps the gate while a failed GET lifts it; since the API enforces nothing, a transient POST failure should fall back to "re-ask next start" rather than leaving the only escape as log-out or relaunch.
+- The terms/date/version tie test will get a cached pass when only the frontend side changes (apps/frontend is outside `--filter ansari-api...`); put it in `apps/repo-scans` (uncached, repo-wide) or share the constant via `packages/types`.
+- `EFFECTIVE_DATE` is shared by TERMS and PRIVACY, so a privacy-only revision re-asks everyone to agree to unchanged terms — state the intent.
+- "in-process Postgres" (PGlite) vs. "a real database engine" for the concurrency criterion: name the `*.postgres.integration.test.ts` / `POSTGRES_TEST_URL` path.
+- The deletion-race 401 requires an explicit FK-violation → 401 mapping, else it surfaces as a reported 500.

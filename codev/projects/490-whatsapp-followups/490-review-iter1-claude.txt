@@ -1,0 +1,40 @@
+# Consultation — PIR #490, review iteration 1
+
+**Model: claude — UNAVAILABLE. No verdict was produced by this model.**
+
+## What happened
+
+`consult -m claude --protocol pir --type pr --issue 490` exited 1 with:
+
+```
+[CLAUDE] binary: C:\Users\ashra\.npm-global\claude.CMD, 2.1.332 (from PATH)
+[CLAUDE] auth: none — not logged in; ignoring ANTHROPIC_AUTH_TOKEN (from shell)
+              — set consult.claudeAuth to "api-key" to bill the API instead
+claude reports no login (authMethod: none). Run `claude auth login`.
+```
+
+## How to enable it
+
+- **Subscription billing (no extra cost):** run `claude auth login` on this machine.
+- **API billing:** set `consult.claudeAuth` to `"api-key"` in `.codev/config.json`.
+  This bills the Anthropic API per token; it was NOT switched on here, because
+  changing who pays is the owner's decision, not the agent's.
+
+## What was done instead
+
+`.codev/config.json` lists `claude` as the only consultation model, so no reviewer was
+available for this iteration. Per the `ansari-ash-codev` skill's fallback policy, the
+consultation is recorded as skipped rather than invented, and the review was carried out by
+the agent itself:
+
+- Read the full diff `develop..issue/490-whatsapp-followups`.
+- Re-verified each of the eight closed points against the code, not the plan.
+- Proved every new test fails without its fix (recorded in the review's Verification table).
+- Ran the complete `apps/api` suite (2199 passed, 5 skipped) and `apps/whatsapp` (847 passed),
+  plus lint, typecheck and build for both.
+
+## Open question for the owner
+
+Should the `pr` gate proceed on the agent's own review, or wait until `claude auth login` is
+run and the consultation re-run? The second is stronger: it is an independent reader on a diff
+the author wrote.

@@ -5,6 +5,7 @@
   "cancel": "İptal",
   "cantChangeLanguageWhileAnsariWritingAlertMessage": "Ansari cevap vermeden önce dil değiştiremezsiniz",
   "cantChangeLanguageWhileAnsariWritingAlertTitle": "Dil değiştirilemiyor",
+  "checkingAgain": "Kontrol ediliyor…",
   "clearSearch": "Aramayı temizle",
   "close": "Kapat",
   "copy": "Kopyala",
@@ -14,6 +15,8 @@
   "languageNotSaved": "Dil bu cihaza kaydedilemedi, bu yüzden değiştirilmedi.",
   "logIn": "Giriş",
   "logOut": "Çıkış Yap",
+  "maintenanceBody": "Ansari'yi yeniden kullanıma açmak için çalışıyoruz. Hazır olduğunda bu ekran kendiliğinden kapanır.",
+  "maintenanceTitle": "Ansari bakımda",
   "menu": "Menü",
   "ok": "Tamam",
   "privacy": "Gizlilik Politikası",
@@ -23,5 +26,11 @@
   "share": "Paylaş",
   "signUp": "Kayıt Ol",
   "terms": "Kullanım Koşulları",
-  "tryAgain": "Tekrar dene"
+  "tryAgain": "Tekrar dene",
+  "updateAvailableBody": "Yeni özellikler ve iyileştirmelerle Ansari'nin yeni bir sürümü mevcut.",
+  "updateAvailableTitle": "Güncelleme mevcut",
+  "updateLater": "Daha sonra",
+  "updateNow": "Şimdi güncelle",
+  "updateRequiredBody": "Ansari'yi kullanmaya devam etmek için yeni bir sürüm gerekiyor. Lütfen şimdi güncelleyin.",
+  "updateRequiredTitle": "Güncelleme gerekli"
 }

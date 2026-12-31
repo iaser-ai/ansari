@@ -102,17 +102,25 @@ export class AuthError extends Error {
   readonly status: number;
   readonly endpoint: AuthEndpoint;
   readonly copy?: AuthCopy;
+  /** The server's own code, on an email call it answered. Never shown. */
+  readonly code?: string;
+  /** How long a 429 says to wait, when it says so. */
+  readonly retryAfterSeconds?: number;
   constructor(
     message: string,
     status: number,
     endpoint: AuthEndpoint,
     cause?: unknown,
     copy?: AuthCopy,
+    code?: string,
+    retryAfterSeconds?: number,
   ) {
     super(message, cause === undefined ? undefined : { cause });
     this.status = status;
     this.endpoint = endpoint;
     if (copy) this.copy = copy;
+    if (code) this.code = code;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -177,6 +185,11 @@ export const SERVER_COPY: readonly { code: string; message: string; key: AuthCop
 
 function fixedError(key: FixedKey, status: number, endpoint: AuthEndpoint, cause?: unknown): AuthError {
   return new AuthError(FIXED[key], status, endpoint, cause, { key });
+}
+
+/** The failure a call ends in when it is given up without an answer. */
+export function noAnswerError(endpoint: AuthEndpoint): AuthError {
+  return fixedError('auth:unreachable', 0, endpoint);
 }
 
 const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
@@ -288,15 +301,26 @@ function serverMessage(data: unknown): string | undefined {
   return typeof message === 'string' && message.trim() ? message : undefined;
 }
 
+/** The seconds an `X-Retry-After` gives, or undefined when it gives none that can be read. */
+function retryAfterSeconds(header: string | null): number | undefined {
+  if (header === null || header.trim() === '') return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
 function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey): AuthError {
   if (error instanceof ApiError) {
-    if (error.status === 429) return fixedError('auth:tooMany', 429, endpoint);
+    if (error.status === 429) {
+      const copy = { key: 'auth:tooMany' } as const;
+      const wait = retryAfterSeconds(error.headers.get('x-retry-after'));
+      return new AuthError(TOO_MANY, 429, endpoint, undefined, copy, undefined, wait);
+    }
     if (error.status >= 500) return fixedError('auth:unavailable', error.status, endpoint);
     const message = serverMessage(error.data);
     if (message === undefined) return fixedError(fallback, error.status, endpoint);
     const code = errorCode(error.data);
     const known = SERVER_COPY.find((entry) => entry.code === code && entry.message === message);
-    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key });
+    return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key }, code);
   }
   // No response (fetch threw) or a body of the wrong shape (ZodError,
   // ResponseParseError): nothing the account did, so status 0.
@@ -317,7 +341,11 @@ export interface AuthApi {
    * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
    * is an `AuthError` carrying section 1's fixed copy.
    */
-  signInWithProvider(provider: ProviderName, idToken: ProviderIdToken): Promise<AuthSession>;
+  signInWithProvider(
+    provider: ProviderName,
+    idToken: ProviderIdToken,
+    signal?: AbortSignal,
+  ): Promise<AuthSession>;
   /** `apple_linked` from `GET /api/account/me`, with the caller's own JWT. */
   appleLinked(jwt: string): Promise<AppleLinked>;
   /**
@@ -326,7 +354,8 @@ export interface AuthApi {
    */
   revokeApple(jwt: string, code: string, client: 'ios' | 'web'): Promise<AppleRevokeAnswer>;
   /** A fresh apps/api JWT for a live session. */
-  mintJwt(sessionToken: string): Promise<string>;
+  mintJwt(sessionToken: string, signal?: AbortSignal): Promise<string>;
+  /** Ends one session. In a browser the request outlives the page that sent it. */
   signOut(sessionToken: string): Promise<void>;
   /** Asks for a reset email. Answers the same whether or not the account exists. */
   requestPasswordReset(email: string): Promise<void>;
@@ -383,12 +412,13 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       }
     },
 
-    async signInWithProvider(provider, idToken) {
+    async signInWithProvider(provider, idToken, signal) {
       try {
         const raw = await customFetch<unknown>(url('/sign-in/social'), {
           method: 'POST',
           headers: { ...headers(), 'content-type': 'application/json' },
           body: JSON.stringify(providerSignInBody(provider, idToken)),
+          signal,
         });
         return toSession(raw);
       } catch (error) {
@@ -455,11 +485,12 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
       };
     },
 
-    async mintJwt(sessionToken) {
+    async mintJwt(sessionToken, signal) {
       try {
         const raw = await customFetch<unknown>(url('/token'), {
           method: 'GET',
           headers: headers(sessionToken),
+          signal,
         });
         return authTokenSchema.parse(raw).token;
       } catch (error) {
@@ -473,6 +504,7 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
           method: 'POST',
           headers: headers(sessionToken),
           body: '{}',
+          keepalive: true,
         });
         signOutSchema.parse(raw);
       } catch (error) {

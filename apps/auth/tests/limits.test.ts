@@ -30,6 +30,14 @@ const RESET = '/api/auth/request-password-reset';
 /** BETTER_AUTH_SECRET in tests (packages/auth tests/helpers/auth-db.ts setAuthEnv). */
 const AUTH_SECRET = 'test-secret-at-least-32-characters-long-000';
 
+/**
+ * Two tests below are bcrypt-bound: 101 sign-ins cost ~14 s on a quiet machine
+ * (a bcrypt compare is ~60 ms), and the list-walk test does 20 x 5 of them.
+ * Under the full suite's parallel load that crosses vitest's 30 s default, so
+ * they get a timeout sized for the work, not for a hang.
+ */
+const BCRYPT_HEAVY_TIMEOUT_MS = 120_000;
+
 function advance(seconds: number): void {
   vi.setSystemTime(Date.now() + seconds * 1000);
 }
@@ -260,7 +268,8 @@ describe("the layer's view: every call from one IP (R1)", () => {
     await service?.close();
   });
 
-  it(`${limits.DEFAULT_RULE.max + 1} sign-ins and ${limits.DEFAULT_RULE.max + 1} token exchanges from one IP are never 429`, async () => {
+  // Both loops below are bcrypt-bound; see BCRYPT_HEAVY_TIMEOUT_MS.
+  it(`${limits.DEFAULT_RULE.max + 1} sign-ins and ${limits.DEFAULT_RULE.max + 1} token exchanges from one IP are never 429`, { timeout: BCRYPT_HEAVY_TIMEOUT_MS }, async () => {
     advance(3600);
     const total = limits.DEFAULT_RULE.max + 1;
     const sessions: string[] = [];
@@ -366,7 +375,7 @@ describe('sign-in and sign-up per email (scenario 32)', () => {
     expect((await attempt('ceiling-over@example.com', STRONG_PASSWORD)).status).toBe(429);
   });
 
-  it(`the list-walk alert fires once at ${limits.LIST_WALK_ALERT.distinctEmails} distinct emails, with no raw email`, async () => {
+  it(`the list-walk alert fires once at ${limits.LIST_WALK_ALERT.distinctEmails} distinct emails, with no raw email`, { timeout: BCRYPT_HEAVY_TIMEOUT_MS }, async () => {
     const threshold = limits.LIST_WALK_ALERT.distinctEmails;
     alerts.length = 0;
     const walked = Array.from({ length: threshold + 2 }, (_, i) => `walked-${i}@example.com`);

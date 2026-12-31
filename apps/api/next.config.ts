@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // Source maps of the server code (#469): scripts/source-maps.mjs uploads them
+  // from the image build and deletes them. Nothing in a browser reports.
+  webpack(config, { dev, isServer }) {
+    if (!dev && isServer) config.devtool = "source-map";
+    return config;
+  },
   async headers() {
     return [
       {
@@ -29,4 +35,6 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withSentryConfig(nextConfig);
+// The SDK's own source-map handling is off, so that `next build` never needs the
+// upload token: scripts/source-maps.mjs does it, in a stage of its own (#469).
+export default withSentryConfig(nextConfig, { sourcemaps: { disable: true } });

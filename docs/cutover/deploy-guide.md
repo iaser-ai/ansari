@@ -46,7 +46,7 @@ is set at that point. In Railway, applying a variable change **redeploys** the s
 deployment, so the `backend` edits restart the legacy api: make them at a quiet hour the day
 before, and check that `backend` is healthy afterwards. Production values are shown; for staging, use the staging domains.
 
-- **`backend`: add** the five variables below. The new code does not start in production
+- **`backend`: add** the variables below. The new code does not start in production
   without them.
 
   | Variable | Value |
@@ -56,6 +56,7 @@ before, and check that `backend` is healthy afterwards. Production values are sh
   | `AUTH_JWT_AUDIENCE` | `ansari-api` (the same as on `auth`) |
   | `AUTH_LAYER_ORIGIN` | `https://api.askansari.ai` (the same as on `auth`) |
   | `ENVIRONMENT` | `production` (`staging` in staging; #314, also the Sentry environment) |
+  | `FRONTEND_URL` | the web origin, `http(s)` with no path, the same as on `auth` (#319: share links are built from it; required, so the API does not boot without it) |
 
   Also on `backend`: `MAINTENANCE_MODE=false`, and **confirm `MCP_COMPLETE_KEY_MODE=log-only`**.
   It is already set in production (owner's statement, 2026-11-21, not verified from the repo).
@@ -64,9 +65,10 @@ before, and check that `backend` is healthy afterwards. Production values are sh
   the agent skill served (they send no key, #409; absent means `enforce`, which refuses them with
   401). **If it is absent or `enforce`, do not start.** WhatsApp is out of this window (owner's
   decision, 2026-11-21; #336). **Keep** `JWT_SECRET`,
-  `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS`, `RESEND_API_KEY` and
-  `FRONTEND_URL`. The new code ignores them, but the legacy code that serves until step 8 and
+  `ACCESS_TOKEN_EXPIRY_HOURS`, `REFRESH_TOKEN_EXPIRY_HOURS`, `ADMIN_EMAILS` and `RESEND_API_KEY`.
+  The new code ignores them, but the legacy code that serves until step 8 and
   that a rollback redeploys needs them. They are removed in the contract PR, not now.
+  `FRONTEND_URL` stays for good: the legacy code needs it too, and the new code requires it (#319).
 - **`auth`: set**
 
   | Variable | Value |
@@ -210,8 +212,10 @@ take web offline (the runbook's step 3):
   time, so setting it rebuilds the service, and web is offline only when that deployment is live.
   A tab loaded before then keeps working against the api until reloaded (owner-accepted; a detach
   would not stop it either).
-- **Staging:** detach the web domain from the staging web service (`apps/frontend` has no switch,
-  #419).
+- **Staging:** detach the web domain from the staging web service. `apps/frontend` follows
+  `backend`'s `MAINTENANCE_MODE` through `/api/v2/app-check` (#419): from this step until
+  `backend`'s flag goes off at step 10 (the runbook's steps 3 to 15), the staging web app shows the maintenance
+  screen even with its domain attached.
 
 Each web flag change is a full image rebuild (minutes). Define the runbook step 3 web flag checks
 in this shell, then wait until both are live, **before** taking `CUTOVER_AT`:
@@ -376,7 +380,11 @@ curl -s -o /dev/null -w '%{http_code}' $AUTH/api/account/me                     
   prints `web-sources-match`. If the rebuild
   fails or hangs, the maintenance build keeps serving: retry once, then set the variable back to
   `true` and tell the security architect. **Staging:** re-attach the web domain to the same web
-  service it was detached from in step 2. There is no web swap. If legacy web fails against the
+  service it was detached from in step 2, then **run step 10's flag change before the smoke test
+  below** (#419): `apps/frontend` follows `backend`'s `MAINTENANCE_MODE`, so the smoke test would
+  meet the maintenance screen. On staging only: set `backend`'s flag off (step 10), see its
+  `app-check` probe print `false`, then run the smoke test. Production keeps the order written here.
+  There is no web swap. If legacy web fails against the
   new `apps/api`, production: `MAINTENANCE_MODE=true` on the legacy web service (offline only once
   that rebuild is live), then [`rollback.md`](rollback.md).
 - Smoke test, in a private window: **production** on legacy web (runbook step 14 lists each

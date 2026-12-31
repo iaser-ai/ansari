@@ -9,8 +9,10 @@
  *   triage()  ->  sign in (apps/auth)  ->  typing indicator  ->  read the user's chat expiry (apps/api)
  *             ->  complete the answer (apps/api)  ->  send each message in order (Meta)
  *
- * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted or
- * split here. `/expiry` sends a list the user picks the chat expiry from; the pick arrives as a list reply and is saved.
+ * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted here.
+ * The Meta client (`services/metaApiService.ts`) still applies WhatsApp's length limit and the ten-message cap, through
+ * `prepareWhatsAppMessages` in `utils/whatsappMessageSplitter.ts`. `/expiry` sends a list the user picks the chat expiry
+ * from; the pick arrives as a list reply and is saved.
  *
  * Every refusal along the way is told to the user in plain words, and the ones an operator must act on are also reported
  * (see `ErrorReporter`). The notice texts are copied from Python word for word,
@@ -486,8 +488,13 @@ export class ConversationManager {
     }
   }
 
-  /** The user's chat expiry: their saved choice, or the env default when they have not chosen one (or the value is unusable). */
-  async #expiryHours(token: string): Promise<number> {
+  /**
+   * The user's chat expiry: their saved choice, or the env default when they have not chosen one (or the value is
+   * unusable). `settingUnknown` says the hours are the default because the user's own setting could not be established:
+   * the preference could not be read, or what is stored is not a valid choice. `/expiry` must not present that as their
+   * setting (issue #490). A user who never chose has a known setting, the default.
+   */
+  async #expiryHours(token: string): Promise<{ hours: number; settingUnknown: boolean }> {
     const { ansariClient, config, logger } = this.#options;
     let preferences: Record<string, string>;
     try {
@@ -495,12 +502,13 @@ export class ConversationManager {
     } catch (error) {
       if (!(error instanceof PreferencesError)) throw error;
       logger.warn('Could not read the chat expiry preference; using the configured default');
-      return config.WHATSAPP_CHAT_RETENTION_HOURS;
+      return { hours: config.WHATSAPP_CHAT_RETENTION_HOURS, settingUnknown: true };
     }
     const stored = preferences[CHAT_RETENTION_PREFERENCE];
     const hours = chatRetentionHours(stored, config.WHATSAPP_CHAT_RETENTION_HOURS);
-    if (stored !== undefined && hours !== Number(stored)) logger.warn('A stored chat expiry is not valid; the default is used');
-    return hours;
+    const invalid = stored !== undefined && hours !== Number(stored);
+    if (invalid) logger.warn('A stored chat expiry is not valid; the default is used');
+    return { hours, settingUnknown: invalid };
   }
 
   // ---------- answering ----------
@@ -520,8 +528,8 @@ export class ConversationManager {
       logger.debug(`Whatsapp user sent a text message (${[...text].length} characters)`);
 
       const messages = await this.#callApi(turn, async () => {
-        const expiryHours = await this.#expiryHours(turn.token);
-        return ansariClient.completeChat(turn.token, { message: text, expiryHours });
+        const { hours } = await this.#expiryHours(turn.token);
+        return ansariClient.completeChat(turn.token, { message: text, expiryHours: hours });
       });
       if (messages === null) return;
       turn.typing?.stop();
@@ -545,14 +553,21 @@ export class ConversationManager {
 
   // ---------- the /expiry command ----------
 
-  /** Send the list the user picks the chat expiry from, with their current setting in the text. */
+  /**
+   * Send the list the user picks the chat expiry from, with their current setting in the text. When the preference
+   * could not be read, or what is stored is not a valid choice, the hours are the environment default, not the user's
+   * choice, so the text says so instead of presenting it as their setting (issue #490).
+   */
   async #sendExpiryList(turn: Turn): Promise<void> {
     const { config, logger, metaApi } = this.#options;
     const current = await this.#callApi(turn, () => this.#expiryHours(turn.token));
     if (current === null) return;
+    const bodyText = current.settingUnknown
+      ? "We couldn't read your current setting. Pick a new one below."
+      : `Your current setting: ${expiryPhrase(current.hours)}. Pick a new one below.`;
     try {
       await metaApi.sendInteractiveList(turn.replyTo, {
-        bodyText: `Your current setting: ${expiryPhrase(current)}. Pick a new one below.`,
+        bodyText,
         buttonText: 'Choose',
         sectionTitle: 'Chat expiry',
         rows: EXPIRY_CHOICES_HOURS.map((hours) => ({ id: expiryRowId(hours, config.ENVIRONMENT), title: rowTitle(hours) })),

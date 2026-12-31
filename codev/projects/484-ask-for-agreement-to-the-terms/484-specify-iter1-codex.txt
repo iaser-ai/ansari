@@ -1,0 +1,12 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: The specification is thorough and feasible, but client attribution and deletion-race semantics need correction before planning.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- **Client attribution is not actually required of the frontend.** `apps/frontend` currently adds `X-Ansari-Client` only to `apps/auth`; its shared `apps/api` transport attaches only the bearer token. Unless the spec explicitly requires both acceptance requests to send `clientId()`, real acceptance rows will have `client = null`, contradicting the Desired State. Add this requirement and an end-to-end assertion for web, iOS, and Android.
+- **`getClientId` is described inaccurately.** The existing helper also accepts `?src=` when the header is absent. Therefore “absent header is null” is false when that query parameter exists. Specify whether these routes intentionally accept query attribution or must use header-only parsing.
+- **The deletion-race response is over-specified and not achievable for every ordering.** If acceptance linearizes first, POST can validly return 200 before deletion subsequently cascades the row; if deletion wins, POST should return 401 and write nothing. Replace the unconditional “account deleted while the request runs ⇒ 401” with ordering-based semantics, while retaining the invariant that no acceptance remains after deletion completes.
+- **Record the D1–D7 outcomes before planning.** The assumed recommendations form a coherent design, but approval should explicitly resolve them rather than leave the builder to infer that approval accepted every recommendation.
+- Clarify “old clients: no route” as “no existing old-client route or behavior changes,” since two globally reachable API routes are being added.
+- The accepted `Welcome Guest` name heuristic means a real registered account with that exact name is deliberately never prompted. This is already acknowledged in the codebase, but its increased compliance significance should be explicitly accepted by the owner or replaced with a non-name-based classification.

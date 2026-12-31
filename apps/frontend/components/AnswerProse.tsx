@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import {
   Platform,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type TextStyle,
@@ -28,6 +27,7 @@ import {
 } from '@/lib/markdown';
 import { CitationChip } from '@/components/CitationChip';
 import { PressableScale } from '@/components/PressableScale';
+import { Text } from '@/components/Text';
 import { footnoteLabel, sourceKindLabel } from '@/lib/footnote-groups';
 import { tapHaptic } from '@/lib/haptics';
 import { isHovered } from '@/lib/web';
@@ -116,7 +116,7 @@ export function AnswerProse({
   const colors = useColors();
   const t = useT();
   const desktop = useDesktop();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const direction = useMemo(() => answerDirection(content), [content]);
   const blocks = useMemo(
     () => parseAnswer(content, { lift: direction === 'ltr' }),
@@ -127,6 +127,7 @@ export function AnswerProse({
     colors,
     desktop,
     width,
+    pillHeight: PILL_LINE * Math.max(1, fontScale) + PILL_AIR,
     byMarker,
     onCitationPress,
     selectable,
@@ -164,6 +165,8 @@ interface Ctx {
   desktop: boolean;
   /** The window's width — what the phone's type scale is chosen against. */
   width: number;
+  /** A scripture pill's height at the reader's text size (#589). */
+  pillHeight: number;
   byMarker: Map<number, Citation>;
   onCitationPress: (citation: Citation) => void;
   selectable: boolean;
@@ -712,7 +715,12 @@ function renderScripture(
           ...rounded(RADIUS.lg),
           marginTop: first ? 0 : 20,
         },
-        pinned && styles.scripturePinned,
+        // Room inside the box for the upper half of its pill, and outside it
+        // for the lower half.
+        pinned && {
+          paddingBottom: 18 + ctx.pillHeight / 2,
+          marginBottom: 5 + ctx.pillHeight / 2,
+        },
       ]}
     >
       {renderBlocks(
@@ -756,11 +764,15 @@ function renderScripture(
         );
       })}
       {pinned && (
-        <View style={styles.pillRow} pointerEvents="box-none">
+        <View
+          style={[styles.pillRow, { height: ctx.pillHeight, bottom: -ctx.pillHeight / 2 }]}
+          pointerEvents="box-none"
+        >
           {citations.map((citation) => (
             <ScripturePill
               key={citation.marker}
               citation={citation}
+              height={ctx.pillHeight}
               onPress={ctx.onCitationPress}
             />
           ))}
@@ -807,8 +819,17 @@ function markersIn(blocks: Block[]): number[] {
   return [...seen];
 }
 
-/** A scripture pill's height; the box's lower edge runs through its middle. */
-const PILL_HEIGHT = 30;
+/**
+ * A scripture pill's line, which grows with the text, and the air above and
+ * below it, which does not: 30 at the default size, and never less. The box's lower edge runs
+ * through the pill's middle.
+ *
+ * Android grows this line by less than the scale it reports, so there the pill
+ * has a little more air, which does no harm. A citation's disc has to be told
+ * apart (`CitationChip`): any height too many puts it in the line above.
+ */
+const PILL_LINE = 18;
+const PILL_AIR = 12;
 
 /**
  * The source of a scripture box, on the box's own edge.
@@ -824,9 +845,11 @@ const PILL_HEIGHT = 30;
  */
 function ScripturePill({
   citation,
+  height,
   onPress,
 }: {
   citation: Citation;
+  height: number;
   onPress: (citation: Citation) => void;
 }) {
   const colors = useColors();
@@ -849,12 +872,13 @@ function ScripturePill({
       style={(state) => [
         styles.pill,
         {
+          height,
           backgroundColor: colors.background,
           borderColor: withAlpha(colors.accent, 0.55),
         },
         // The wash rides on top of the paper as a ring-less inner fill.
         {
-          boxShadow: `inset 0 0 0 ${PILL_HEIGHT}px ${withAlpha(
+          boxShadow: `inset 0 0 0 ${height}px ${withAlpha(
             colors.accent,
             state.pressed ? 0.26 : isHovered(state) ? 0.18 : 0.1,
           )}`,
@@ -1057,12 +1081,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 5,
   },
-  // Room inside the box for the upper half of its pill, and outside it
-  // for the lower half.
-  scripturePinned: {
-    paddingBottom: 18 + PILL_HEIGHT / 2,
-    marginBottom: 5 + PILL_HEIGHT / 2,
-  },
   // The pills ride the box's lower edge: the row is as tall as a pill
   // and hangs half below the box, so the hairline runs through their
   // middles.
@@ -1070,14 +1088,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     start: 12,
     end: 12,
-    bottom: -PILL_HEIGHT / 2,
-    height: PILL_HEIGHT,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,
   },
   pill: {
-    height: PILL_HEIGHT,
     maxWidth: '100%',
     flexShrink: 1,
     justifyContent: 'center',
@@ -1088,7 +1103,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: PILL_LINE,
   },
   // Level with the kind label beside it — same face, size and tracking —
   // so the number and the word read as one label, not a footnote mark

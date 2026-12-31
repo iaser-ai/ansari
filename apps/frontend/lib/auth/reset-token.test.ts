@@ -105,7 +105,8 @@ describe('the app entry strips before the router loads', () => {
     const imports = [...readFileSync(path.join(root, 'index.ts'), 'utf8').matchAll(/^import '([^']+)';$/gm)].map(
       (m) => m[1],
     );
-    expect(imports).toEqual(['./lib/auth/strip-reset-token', 'expo-router/entry']);
+    // Error reporting (#468) is second: it must never see the token.
+    expect(imports).toEqual(['./lib/auth/strip-reset-token', './lib/sentry/start', 'expo-router/entry']);
   });
 
   it('the strip module is gated on Platform.OS, not on window (window exists on React Native)', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { resolveConfig } from '@/lib/sentry/config';
 import { checkWebEnv } from './check-web-env.mjs';
 
 const STAGING = {
@@ -169,6 +170,77 @@ describe('the sign-in provider ids (#466) are optional', () => {
   });
 });
 
+describe('error reporting (#468)', () => {
+  const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.us.sentry.io/42';
+  const reporting = { ...STAGING, EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_ENVIRONMENT: 'staging' };
+
+  it('is optional: without a DSN no other value is looked at', () => {
+    for (const dsn of [undefined, '', '  ']) {
+      expect(checkWebEnv({ ...STAGING, EXPO_PUBLIC_SENTRY_DSN: dsn, EXPO_PUBLIC_ENVIRONMENT: 'nonsense' })).toEqual([]);
+    }
+  });
+
+  it('passes a DSN with the matching environment', () => {
+    expect(checkWebEnv(reporting)).toEqual([]);
+    expect(checkWebEnv({ ...reporting, EXPO_PUBLIC_ENVIRONMENT: 'development' })).toEqual([]);
+    expect(checkWebEnv({ ...reporting, ...PRODUCTION, EXPO_PUBLIC_ENVIRONMENT: 'production' })).toEqual([]);
+  });
+
+  it.each([undefined, '', 'preview', 'Production'])('fails with the environment %j, naming it', (environment) => {
+    const errors = checkWebEnv({ ...reporting, EXPO_PUBLIC_ENVIRONMENT: environment });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^EXPO_PUBLIC_ENVIRONMENT must be one of development, staging, production/);
+  });
+
+  it('fails a malformed DSN without showing it', () => {
+    const errors = checkWebEnv({ ...reporting, EXPO_PUBLIC_SENTRY_DSN: 'sntrys_pasted_by_mistake' });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^EXPO_PUBLIC_SENTRY_DSN is not a Sentry DSN/);
+    expect(errors[0]).not.toContain('pasted');
+  });
+
+  it.each([
+    ['production', STAGING],
+    ['staging', PRODUCTION],
+    ['development', PRODUCTION],
+  ])('fails %s with the other API host', (environment, urls) => {
+    const errors = checkWebEnv({ ...reporting, ...urls, EXPO_PUBLIC_ENVIRONMENT: environment });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('EXPO_PUBLIC_ENVIRONMENT and EXPO_PUBLIC_API_URL name different environments');
+  });
+
+  // The guard runs before the install and cannot import the app's rules.
+  it('refuses exactly what the app would stay silent on', () => {
+    const dsns = [
+      DSN,
+      ` ${DSN}\n`,
+      'https://abc@sentry.example:8443/base/7',
+      'http://abc@127.0.0.1:9000/1',
+      'http://abc@localhost/1',
+      'http://abc@sentry.example/42',
+      'http://abc@localhost.example/1',
+      'https://o1.ingest.sentry.io/42',
+      'https://abc@o1.ingest.sentry.io/',
+      'https://abc@o1.ingest.sentry.io/project',
+      'https://abc:def@o1.ingest.sentry.io/42',
+      `${DSN}?x=1`,
+      'nonsense',
+    ];
+    const environments = ['development', 'staging', ' staging ', 'production', 'preview', 'Staging', '', undefined];
+    const seen = { on: 0, off: 0 };
+    for (const dsn of dsns) {
+      for (const environment of environments) {
+        const urls = environment === 'production' ? PRODUCTION : STAGING;
+        const guard = checkWebEnv({ ...urls, EXPO_PUBLIC_SENTRY_DSN: dsn, EXPO_PUBLIC_ENVIRONMENT: environment });
+        const app = resolveConfig({ dsn, environment, commit: undefined, dev: false });
+        expect(guard.length === 0, `${JSON.stringify(dsn)} with ${JSON.stringify(environment)}`).toBe(app !== null);
+        seen[app ? 'on' : 'off'] += 1;
+      }
+    }
+    expect(seen).toEqual({ on: 20, off: 84 });
+  });
+});
+
 describe('check-web-env CLI', () => {
   const script = fileURLToPath(new URL('./check-web-env.mjs', import.meta.url));
   const run = (env) =>
@@ -181,6 +253,12 @@ describe('check-web-env CLI', () => {
     const result = run({ EXPO_PUBLIC_API_URL: PRODUCTION.EXPO_PUBLIC_API_URL });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('check-web-env: EXPO_PUBLIC_AUTH_URL is unset or empty');
+  });
+
+  it('exits 1 for a DSN without an environment', () => {
+    const result = run({ ...STAGING, EXPO_PUBLIC_SENTRY_DSN: 'https://abc@sentry.example/1' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('check-web-env: EXPO_PUBLIC_ENVIRONMENT must be one of');
   });
 
   it('exits 0 for a matching pair', () => {

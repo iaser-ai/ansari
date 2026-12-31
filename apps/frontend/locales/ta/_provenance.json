@@ -241,6 +241,27 @@
   "account:signedInAs": {
     "source": "draft"
   },
+  "account:termsAgree": {
+    "source": "draft"
+  },
+  "account:termsError": {
+    "source": "draft"
+  },
+  "account:termsNotNow": {
+    "source": "draft"
+  },
+  "account:termsNotRecorded": {
+    "source": "draft"
+  },
+  "account:termsQuestions": {
+    "source": "draft"
+  },
+  "account:termsSentence": {
+    "source": "draft"
+  },
+  "account:termsTitle": {
+    "source": "draft"
+  },
   "account:whatIsDeleted": {
     "source": "draft"
   },
@@ -275,6 +296,9 @@
     "source": "draft"
   },
   "answer:copyFailedQuestion": {
+    "source": "draft"
+  },
+  "answer:copyLink": {
     "source": "draft"
   },
   "answer:footnotePill": {
@@ -314,6 +338,33 @@
     "source": "draft"
   },
   "answer:kindTafsir": {
+    "source": "draft"
+  },
+  "answer:linkCopied": {
+    "source": "draft"
+  },
+  "answer:linkCopyFailed": {
+    "source": "draft"
+  },
+  "answer:linkCreating": {
+    "source": "draft"
+  },
+  "answer:linkFailed": {
+    "source": "draft"
+  },
+  "answer:linkIsPublic": {
+    "source": "draft"
+  },
+  "answer:linkReady": {
+    "source": "draft"
+  },
+  "answer:linkShareFailed": {
+    "source": "draft"
+  },
+  "answer:linkTitle": {
+    "source": "draft"
+  },
+  "answer:linkWhileAnswering": {
     "source": "draft"
   },
   "answer:opensInBrowser": {
@@ -383,10 +434,22 @@
   "answer:selectableQuestion": {
     "source": "draft"
   },
+  "answer:sendLink": {
+    "source": "draft"
+  },
   "answer:shareAnswer": {
     "source": "draft"
   },
   "answer:shareAnswerWithSources": {
+    "source": "draft"
+  },
+  "answer:shareConversationLink": {
+    "source": "draft"
+  },
+  "answer:shareThisAnswer": {
+    "source": "draft"
+  },
+  "answer:shareThisQuestion": {
     "source": "draft"
   },
   "answer:shareUnavailable": {
@@ -516,9 +579,6 @@
     "ref": "login.forgotMessage",
     "value": "உங்கள் மின்னஞ்சல் முகவரியை எங்களுக்குத் தெரியப்படுத்துங்கள், புதியதாக  வேறு ஒரு கடவுச்சொல்லை அமைக்க கடவுச்சொல் மீட்டமைப்பு இணைப்பை நாங்கள் உங்களுக்கு  மின்னஞ்சல் செய்வோம்."
   },
-  "auth:guestFailed": {
-    "source": "draft"
-  },
   "auth:lastName": {
     "source": "legacy",
     "ref": "register.lastName",
@@ -532,10 +592,6 @@
   },
   "auth:newPassword": {
     "source": "draft"
-  },
-  "auth:orContinueAsGuest": {
-    "source": "draft",
-    "note": "joined from login.guestLogin: write the joining words"
   },
   "auth:orContinueWithEmail": {
     "source": "draft"
@@ -721,6 +777,9 @@
   "chat:loadRetry": {
     "source": "draft"
   },
+  "chat:logInToSee": {
+    "source": "draft"
+  },
   "chat:notDelivered": {
     "source": "draft"
   },
@@ -791,6 +850,9 @@
     "ref": "common.cantChangeLanguageWhileAnsariWritingAlertTitle",
     "value": "மொழியை மாற்ற முடியாது."
   },
+  "common:checkingAgain": {
+    "source": "draft"
+  },
   "common:clearSearch": {
     "source": "draft"
   },
@@ -828,6 +890,12 @@
     "ref": "common.logout",
     "value": "வெளியேறு"
   },
+  "common:maintenanceBody": {
+    "source": "draft"
+  },
+  "common:maintenanceTitle": {
+    "source": "draft"
+  },
   "common:menu": {
     "source": "draft"
   },
@@ -864,6 +932,24 @@
     "value": "பயன்பாட்டு காலம்"
   },
   "common:tryAgain": {
+    "source": "draft"
+  },
+  "common:updateAvailableBody": {
+    "source": "draft"
+  },
+  "common:updateAvailableTitle": {
+    "source": "draft"
+  },
+  "common:updateLater": {
+    "source": "draft"
+  },
+  "common:updateNow": {
+    "source": "draft"
+  },
+  "common:updateRequiredBody": {
+    "source": "draft"
+  },
+  "common:updateRequiredTitle": {
     "source": "draft"
   },
   "errors:closeErrorDetails": {

@@ -148,7 +148,7 @@ describe("the scan rules, on planted sources", () => {
   it("does not flag a testID, a style string, a URL, a key or a colour", () => {
     expect(
       hits(`
-        const DOCS_URL = 'https://docs.ansari.chat/';
+        const DOCS_URL = 'https://docs.askansari.ai/';
         const A = () => (
           <Pressable testID="Send" style={{ fontFamily: 'Inter Medium', color: '#5F5A54' }}>
             <Text>{t('chat:askAnsari')}</Text>

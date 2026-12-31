@@ -5,8 +5,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { limits, serviceUsers } from '../../../packages/auth/src';
 import { API_CLIENT_ID_RESERVED } from '@ansari/types/attribution';
+import { MISMATCH_WARNING_INTERVAL_MS } from '@/lib/auth-service/keyed-route';
 import { clientSystemAccount } from '@/lib/auth/system-accounts';
-import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE } from '@/lib/config';
+import { DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE, PRODUCTION_REQUIRED_VARS } from '@/lib/config';
 
 // The Better Auth cutover runbooks (spec 300, plan phase 12) are executed
 // mid-window by an operator who cannot stop to hunt for a file. Every repo
@@ -184,7 +185,7 @@ describe('the window runbook', () => {
 
   it('production web goes offline by legacy web\'s own flag, staging by the detach; the open-tab residual is stated (owner, 2026-11-21; #416)', () => {
     const step3 = steps[stepOf(/Maintenance mode on, web off/) - 1] as string;
-    // backend's flag still does nothing for web: legacy web never asks app-check.
+    // backend's flag still does nothing for legacy web (production): it never asks app-check. apps/frontend (staging web) follows it (#419).
     expect(step3).toContain('apps/api/src/app/api/v2/app-check/route.ts');
     expect(read('apps/api/src/app/api/v2/app-check/route.ts')).toMatch(/maintenanceMode/);
     // Production: the legacy web service's own MAINTENANCE_MODE, service-scoped; staging keeps the detach.
@@ -915,7 +916,6 @@ describe('the deployment guide names every variable the new code requires', () =
   const backend = section.slice(section.indexOf('**`backend`'), section.indexOf('**`auth`'));
   const auth = section.slice(section.indexOf('**`auth`'), section.indexOf('**The web service'));
 
-  const apiVars = [...(read('apps/api/lib/config.ts').match(/AUTH_SERVICE_VARS = \[([\s\S]*?)\]/)?.[1] ?? '').matchAll(/'([A-Z_]+)'/g)].map((m) => m[1] as string);
   // Every field of apps/auth's env schema that is not `.optional()`.
   const authSchema = read('packages/auth/src/env.ts');
   const fields = [...authSchema.matchAll(/^\s+([A-Z_]+): z/gm)];
@@ -924,16 +924,20 @@ describe('the deployment guide names every variable the new code requires', () =
     .map((m) => m[1] as string);
 
   it('reads the lists from the code', () => {
-    expect(apiVars).toEqual(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN']);
+    expect(PRODUCTION_REQUIRED_VARS).toEqual(expect.arrayContaining(['AUTH_URL', 'FRONTEND_URL']));
     expect(authVars).toContain('BETTER_AUTH_SECRET');
     expect(authVars).not.toContain('SENTRY_DSN');
     expect(authVars).not.toContain('MARKETMAKER_URL');
   });
 
-  it.each(['AUTH_URL', 'AUTH_JWT_ISSUER', 'AUTH_JWT_AUDIENCE', 'AUTH_LAYER_ORIGIN'])('backend gets %s, in the guide and in runbook step 1', (name) => {
-    expect(apiVars).toContain(name);
+  it.each(PRODUCTION_REQUIRED_VARS)('backend gets %s, in the guide and in runbook step 1', (name) => {
     expect(backend).toContain(`| \`${name}\` |`);
     expect(runbook.slice(runbook.indexOf('## 1. '), runbook.indexOf('## 2. '))).toContain(`\`${name}`);
+  });
+
+  it('neither document says the contract PR removes FRONTEND_URL (#319)', () => {
+    expect(backend).toContain('`FRONTEND_URL` stays for good');
+    expect(runbook).toContain('`FRONTEND_URL` for good');
   });
 
   it('auth gets every required variable of its env schema', () => {
@@ -1130,7 +1134,7 @@ describe('the service-keys runbook: the api key (#441)', () => {
   });
 
   it("states the route's answers and the per-IP cap as the code has them", () => {
-    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts');
+    const route = read('apps/api/src/app/api/v1/chat/completions/route.ts') + read('apps/api/lib/auth-service/api-key-gate.ts') + read('apps/api/lib/auth-service/keyed-route.ts');
     // The cap's default, from the config schema itself.
     const cap = DEFAULT_API_IP_RATE_LIMIT_PER_MINUTE;
     expect(cap).toBe(600);
@@ -1163,11 +1167,22 @@ describe('the service-keys runbook: the api key (#441)', () => {
     for (const logged of ['[api-key] chat-completions key verdict', 'api_key_verdict', 'chat-completions client mismatch']) {
       expect(section, logged).toContain(logged);
     }
-    // The log lines and the warning are built from the route's name in the gate.
+    // The log lines and the warning are built from the route's name.
     expect(route).toContain("const ROUTE = 'chat-completions';");
     expect(route).toContain('`[api-key] ${route} key verdict`');
     expect(route).toContain("Sentry.setTag('api_key_verdict', check.verdict)");
     expect(route).toContain('`${route} client mismatch`');
+  });
+
+  it('states the mismatch warning of both keyed routes as once per key, per instance', () => {
+    const minutes = MISMATCH_WARNING_INTERVAL_MS / 60_000;
+    for (const route of ['chat-completions', 'mcp-complete']) {
+      expect(doc, route).toMatch(
+        new RegExp(
+          `\`${route} client mismatch\`, at most once per key every ${minutes} minutes on each apps/api\\s+instance:\\s+the record is in process memory, so a restart clears it`
+        )
+      );
+    }
   });
 
   it('states what a refusal costs: the spent unit, the memory per instance, the window edge, the revoked key', () => {

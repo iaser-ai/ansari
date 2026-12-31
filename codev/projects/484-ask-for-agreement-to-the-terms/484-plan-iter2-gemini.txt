@@ -1,0 +1,89 @@
+### Plan Review: 484-ask-for-agreement-to-the-terms (including Amendment 1)
+
+Phases 1–5 are solid and well-aligned with the base spec. The issues below are all in **Amendment 1 (Phases 6–8)**, verified directly against the current `apps/frontend` codebase. Because Amendment 1 touches session code (High-tier security review) and is subject to the spec's constraint that all touched app files are listed for app-architect sign-off before building, several gaps and one direct spec contradiction need to be resolved in the plan first.
+
+---
+
+### 1. Spec Alignment & Contradictions
+
+1. **Contradiction on storage error text (Phase 6 vs. Spec & Phase 7).**
+   - Phase 6 says: *"The attempt ends with **the storage error's own text** on the card, and no session is started."*
+   - Spec Amendment 1 (*When something fails*) says: *"the card gives **the existing fixed message about storage, never the system's own text**"*, which Phase 7 repeats.
+   - In [store.ts](apps/frontend/lib/auth/store.ts#L53-L65), `setItem` currently throws raw `QuotaExceededError`/`SecurityError`/SecureStore errors, and [error-text.ts](apps/frontend/lib/auth/error-text.ts#L47-L51) falls back to `error.message`. Reconcile Phase 6 with the spec and Phase 7 (wrap storage write failures in `StorageUnavailableError` in Phase 6 where `saveGuestCredentials` failure is tested).
+
+2. **Incomplete file lists (breaks the spec's app-architect file-list constraint).**
+   The spec requires all touched app files to be listed in the plan. Several files required by the Amendment 1 prose are missing from the phase tables, and the *Every app file touched* summary is still pre-Amendment 1 (claiming `lib/auth/context.tsx` is untouched):
+   - **Phase 6** prose removes `deferGuest` from [_layout.tsx](apps/frontend/app/_layout.tsx#L417-L422) and updates comments in [public-paths.ts](apps/frontend/lib/public-paths.ts#L1-L15), but neither file is in Phase 6's file table (and the size table says "8 source files" while the table lists 5).
+   - **Phase 7** prose requires `openAuthSheet` to do nothing while "I agree" is in flight — that lives in [authSheet.ts](apps/frontend/lib/authSheet.ts#L34-L36), which is missing from Phase 7's table.
+   - **Phase 7** prose requires `toAuthError` to carry `X-Retry-After` on `AuthError` — that lives in [api.ts](apps/frontend/lib/auth/api.ts#L95-L115) (`toAuthError` at [api.ts](apps/frontend/lib/auth/api.ts#L283-L295)), which is missing from Phase 7's table.
+
+---
+
+### 2. Technical Approach & Architecture Gaps
+
+3. **Visitor → Guest transition races `TermsStep` mount and `useTermsStep` cache (Phase 7).**
+   - Today, [TermsStep.tsx](apps/frontend/components/TermsStep.tsx#L38-L42) mounts `<TermsStep key={session.sessionToken} />` as soon as `session` is non-null, and [useTermsStep.ts](apps/frontend/hooks/useTermsStep.ts#L34-L53) immediately fires `GET /api/v2/terms/acceptance` under a private per-mount query key.
+   - Phase 7 says visitor "I agree" runs in the host (`loginAsGuest()` → record → `send`), keeping the card up. Because `loginAsGuest()` calls `applySession(guest)` *before* `POST /api/v2/terms/acceptance` completes:
+     1. If `<TermsStep>` mounts when `session` becomes non-null, its `GET` can race the host's `POST` and cache a stale `accepted: false`, causing the guest to be asked again on their second question (and the host cannot populate `useTermsStep`'s private key).
+     2. If the host's `POST` fails once, switching from the visitor card to `<TermsStep>` would lose the failure count and error message.
+   - Specify how `TermsStepHost` suppresses/defers the per-account status `GET` while a visitor agreement is in flight, seeds `accepted: true` (or hands off the failure state/count) to the new guest session once `POST` settles, and keeps the card un-remounted across `null → guest` session creation.
+
+4. **10 s caller timeout vs. 30 s sign-up lifetime is not designed in Phase 6.**
+   - In [api.ts](apps/frontend/lib/auth/api.ts#L329-L363), `signIn`, `signUp`, and `mintJwt` have no timeout or `AbortSignal`, and in [context.tsx](apps/frontend/lib/auth/context.tsx#L211-L234), `guestInFlight` directly calls `startSession`.
+   - Amendment 1 requires: caller fails at **10 s** with `"Couldn't reach Ansari..."`, a retry joins the same sign-up up to **30 s**, after **30 s** a retry starts a new sign-up, and a late answer saves credentials *only* if no guest is already saved.
+   - Phase 6 mentions this only in its test list, not in its design table. Explicitly separate the long-lived sign-up promise (up to 30 s, which only persists credentials conditionally if none exist) from the per-tap 10 s wait and `startSession` application — otherwise a sign-up that resolves at 18 s (after the 10 s timeout or after the user tapped "Not now") would silently sign the user in as a guest behind their back. Also clarify how the 10 s limit applies to `signIn`/`mintJwt` in both `loginAsGuest` and `resumeGuest`.
+
+5. **Post-save rollback race in `startSession` (Phase 6).**
+   - Phase 6 proposes: if `startSession`'s post-save check fails, *"storage is put back to the session the app holds, or cleared if it holds none"*.
+   - Consider this interleaving: guest `saveSession(guest)` finishes → `login()` has already bumped `attempt` and is currently inside `await saveSession(real)` (so `sessionRef.current` is still `null`) → guest's rollback sees `sessionRef.current === null` and calls `clearSession()` → `login()`'s `saveSession(real)` finishes and calls `applySession(real)` → guest's `clearSession()` completes and **wipes the real user's session from storage** while the app is signed in.
+   - Fix in the plan: serialize session storage mutations (`saveSession`/`clearSession`) behind a single promise queue in `context.tsx` (or `store.ts`), and re-check `sessionRef.current` inside the serialized rollback step.
+
+6. **Cross-tab session restoration into `AuthProvider` and real-account handoff (Phases 6 & 7).**
+   - Phase 6 says `mayAsk` reads storage again and applies a stored session (including a real account signed in from another tab, per the spec's Added Success Criteria), yet `useAuth()` only gains `resumeGuest` and `resuming` — there is no storage-sync method exposed by `AuthProvider`, and `resumeGuest` is described as guest sign-in only.
+   - Specify an explicit `syncStoredSession()` (or have `resumeGuest`/a dedicated helper on `useAuth()` restore a `StoredSession` found in storage under the `attempt` guard), and trace how `mayAsk` handles the case where another tab signed in to a **real account** that has not agreed (wait for its status check → its non-dismissable card shows → question sends on agreement, or drops on logout).
+
+7. **Composer draft restoration and `checking` vs. `asking` states (`ChatInput.tsx`, `app/index.tsx`, `app/chat/[id].tsx`).**
+   - In [ChatInput.tsx](apps/frontend/components/ChatInput.tsx#L326-L343), `text` is uncontrolled local state (`useState('')`). Simply delaying `setText('')` until `mayAsk` answers `send` preserves a *typed* question, but does **not** cover:
+     1. Putting a **suggested question** or **"Try again"** question into the empty composer on "Not now".
+     2. Carrying a **follow-up** from [chat/[id].tsx](apps/frontend/app/chat/[id].tsx) into [index.tsx](apps/frontend/app/index.tsx)'s composer after "Log in" from the card (and navigating home immediately on that account switch so `/chat/[id]` does not refetch under the new account and flash a 404).
+   - In [index.tsx](apps/frontend/app/index.tsx#L318-L363), `pendingQuestion !== null` drives **both** `ChatInput`'s `sending` spinner and `asking` (which starts `heroGone`, `glideDown`, and `setAskExit(true)`). Phase 7 should explicitly split `checking` (waiting on `mayAsk`, showing `ChatInput` `sending` without starting the exit animation) from `asking` (post-`send` exit animation and thread creation). Same for `chat/[id].tsx` showing `sending` while `mayAsk` waits.
+
+8. **Tracking card-originated "Log in" and route-based cancellation of pending questions (Phase 7).**
+   - `/terms` and `/privacy` are not in `isPublicPath` ([public-paths.ts](apps/frontend/lib/public-paths.ts#L17-L26)), so [Sidebar.tsx](apps/frontend/components/Sidebar.tsx) and [AccountChrome.tsx](apps/frontend/components/AccountChrome.tsx) remain reachable while reading them.
+   - To satisfy *"Signing in from the rail or the corner there sends nothing"* and *"going to any other screen, 'Forgot password' included → Not sent"*, specify how `askGate` records whether `AuthSheet` was opened from the card (clearing that flag if the sheet closes without signing in) and clears the pending question on navigation to any path outside `{originPath, '/terms', '/privacy'}`.
+
+9. **Minor Phase 6 clarifications (`sub` helper, dead-session loop guard, signed-out `/chat/[id]`).**
+   - Because [store.ts](apps/frontend/lib/auth/store.ts#L124-L127) marks a restored `"Welcome Guest"` account as `isGuest: true`, Phase 6 already needs the JWT `sub` decoder (not just Phase 7). Introduce it in Phase 6 with fail-closed behavior on unreadable tokens.
+   - Clarify the dead-session auto-resume guard ("once for that session and never again on a second 401" vs. "a guest's session that dies, then dies again — one resume each, no loop"): keying only on `deadSession.sessionToken` won't stop an infinite loop if the newly resumed session immediately 401s on the retry, so note how immediate back-to-back 401s are bounded while still allowing a later session expiry to resume.
+   - In [chat/[id].tsx](apps/frontend/app/chat/[id].tsx#L578), `showLoadingScreen` is currently `conversationQuery.isLoading && !q`. Note explicitly that the `!session` checks (`resuming` → loading; `!resuming` → signed-out state) take precedence over `q` and disable both `autoSent` and `ChatInput`.
+
+---
+
+### 3. Phase Breakdown, Ordering, Risks & Testing
+
+- **Ordering:** Sequencing Phase 6 (signed-out capability & guest session split) → Phase 7 (ask gate, visitor/guest card, composer integration) → Phase 8 (platform walks & docs) is logical and respects dependencies. Accepting that a visitor cannot send between Phase 6 and Phase 7 inside one PR is clean.
+- **Risks:** Well-identified overall, except for the `startSession` storage rollback race (#5) and the visitor-to-guest `TermsStep` mount race (#3), which should be added.
+- **Testing:** The test plan is thorough (especially the per-screen signed-out audit and race tests). Add a test for the cross-tab real-account flow (Tab B signs in to a non-agreed real account, Tab A asks) and for the `startSession` rollback race when a real `saveSession` is in flight.
+- **What can be cut:** Nothing in Phases 6–8 is extraneous to Amendment 1; every mechanism maps directly to an approved requirement or added success criterion.
+
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: Phases 1–5 are solid, but Amendment 1 (Phases 6–7) has a spec contradiction on storage error copy, missing files from its file lists, and several unspecified concurrency/coordination mechanics in auth and the card host.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- Phase 6 contradicts Spec Amendment 1 and Phase 7 on storage failure copy ("storage error's own text" vs. fixed storage message; `store.ts` currently throws raw platform errors).
+- Required files are missing from the plan's file tables and the "Every app file touched" summary is stale (`lib/authSheet.ts`, `lib/auth/api.ts`, `app/_layout.tsx`, `lib/public-paths.ts`, and `lib/auth/context.tsx`).
+- Phase 7 does not specify how `TermsStepHost` prevents `useTermsStep` from racing a stale `GET` against visitor `POST` (or remounting and losing error/failure state) when `loginAsGuest()` transitions `session` from `null` to a guest session.
+- Phase 6 does not design the 10 s caller timeout vs. 30 s underlying sign-up lifetime or prevent a late (>10 s) sign-up from silently applying a session after the caller timed out or closed the card.
+- Phase 6's `startSession` post-save rollback (`clearSession()` when `sessionRef.current` is null) can race and wipe a concurrent `login()`'s `saveSession(real)` unless storage writes are serialized.
+- Phase 6/7 do not expose a storage-sync method on `useAuth()` for cross-tab real-account restoration, nor specify how `ChatInput` receives restored drafts (suggested questions, "Try again", and follow-ups moved to home after card "Log in") or how `app/index.tsx` splits pre-agreement `checking` from the `asking` exit animation.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the gemini review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

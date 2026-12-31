@@ -1,0 +1,38 @@
+---
+VERDICT: APPROVE
+SUMMARY: The amended implementation is spec-aligned, thoroughly tested and documented; staging migration remains a mandatory operational pre-merge gate.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+- Before merge, a human must apply and verify `apps/api/drizzle/0013_terms_acceptances.sql` on staging as documented in `RELEASE.md`.
+
+PR_SUMMARY: |
+  ## Summary
+  Records per-account acceptance of the current terms without enforcing it server-side. Signed-in accounts are prompted immediately, while visitors and guests are prompted only when asking their first question; opening the app alone creates no guest account.
+
+  ## Key Changes
+  - Adds the `terms_acceptances` schema, migration, database helpers, and authenticated GET/POST acceptance routes.
+  - Adds the cross-platform terms card, question gate, deferred guest creation, account-safe retries, and fail-open behavior.
+  - Fixes the concurrent first-use user-row race and several platform issues discovered during manual testing.
+  - Adds extensive API, PostgreSQL concurrency, frontend, accessibility, source-scan, and migration-parity coverage.
+  - Updates release, architecture, localization, and review documentation.
+
+  ## Test Plan
+  - Run repository lint, typecheck, build, unit tests, and repo scans.
+  - Run API integration suites with a real PostgreSQL instance via `POSTGRES_TEST_URL`.
+  - Apply and verify migration `0013_terms_acceptances.sql` on staging before merging.
+  - After deployment, complete the documented real Google/Apple sign-in, VoiceOver, TalkBack, and physical-iPhone checks.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the codex review (#1649).
+A consultant reviews the tree; it must never write to it. 5 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+  - apps/frontend/app/chat/[id].tsx
+  - apps/frontend/app/index.tsx
+  - apps/frontend/lib/askGate.ts
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { getTableColumns } from 'drizzle-orm';
 import * as schemaModule from '../db/schema';
-import { users, threads, messages, feedback, shares, preferences } from '../db/schema';
+import { users, threads, messages, feedback, shares, preferences, termsAcceptances } from '../db/schema';
 
 describe('Database Schema', () => {
   it('users table has required columns', () => {
@@ -68,5 +69,15 @@ describe('Database Schema', () => {
     expect(preferences.key).toBeDefined();
     expect(preferences.value).toBeDefined();
     expect(preferences.updatedAt).toBeDefined();
+  });
+
+  it('terms_acceptances table has exactly the columns of the record (#484)', () => {
+    expect(Object.keys(getTableColumns(termsAcceptances))).toEqual([
+      'id',
+      'userId',
+      'termsVersion',
+      'acceptedAt',
+      'client',
+    ]);
   });
 });

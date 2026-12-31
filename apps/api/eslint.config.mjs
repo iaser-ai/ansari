@@ -56,6 +56,10 @@ const eslintConfig = [
             message: `Read ${property} via config.authService (lib/config.ts), not process.env.`,
           })
         ),
+        {
+          property: 'FRONTEND_URL',
+          message: 'Read the web app\'s origin via config.webOrigin (lib/config.ts), not process.env.',
+        },
       ],
     },
   },

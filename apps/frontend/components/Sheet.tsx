@@ -45,6 +45,7 @@ import {
   rubberband,
 } from '@/constants/motion';
 import { tapHaptic } from '@/lib/haptics';
+import { useTermsCovered } from '@/lib/termsCover';
 import { RADIUS, rounded, roundedTop } from '@/constants/radius';
 
 /**
@@ -85,9 +86,10 @@ const RADIUS_RESTING = RADIUS.xl;
 const RADIUS_FREE = RADIUS.xxl;
 
 export function Sheet({
-  open,
+  open: asked,
   onClose,
   onExited,
+  onDismissed,
   header,
   children,
   style,
@@ -95,6 +97,7 @@ export function Sheet({
   accessibilityLabel,
   accessibilityViewIsModal,
   fitToShell = false,
+  aboveCover = false,
 }: {
   /** Whether the sheet should be on screen. */
   open: boolean;
@@ -102,6 +105,13 @@ export function Sheet({
   onClose: () => void;
   /** The sheet has finished leaving and is unmounted. */
   onExited?: () => void;
+  /**
+   * The platform has taken the sheet's modal away, so another modal or a
+   * system panel may be raised. On iOS that is later than `onExited`: a
+   * share panel asked for before it is presented over the leaving modal and
+   * goes with it, silently (#319). Keep rendering the sheet until then.
+   */
+  onDismissed?: () => void;
   /**
    * The grabber's neighbours: the title row. This region and the grabber
    * are what the finger drags, so anything scrollable stays in `children`.
@@ -119,7 +129,19 @@ export function Sheet({
    * that holds fields; a no-op on native.
    */
   fitToShell?: boolean;
+  /** Present even while the agreement step covers the app (#484). */
+  aboveCover?: boolean;
 }) {
+  // While the app is covered its sheets do not present, and one that is up
+  // closes through its own `onClose`: its store is cleared with it, so it does
+  // not come back once the cover has gone.
+  const blocked = useTermsCovered() && !aboveCover;
+  const open = asked && !blocked;
+  useEffect(() => {
+    if (asked && blocked) onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, blocked]);
+
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();
@@ -171,7 +193,8 @@ export function Sheet({
     measured.current = 0;
     setMounted(false);
     onExited?.();
-  }, [onExited]);
+    if (Platform.OS !== 'ios') onDismissed?.();
+  }, [onExited, onDismissed]);
 
   /** The rise, from wherever the card's own height puts it off screen. */
   const enter = useCallback(
@@ -358,6 +381,7 @@ export function Sheet({
       transparent
       animationType="none"
       onRequestClose={onClose}
+      onDismiss={Platform.OS === 'ios' ? onDismissed : undefined}
     >
       {/* A modal is its own view hierarchy on native, outside the root
           view the app set up, so gestures inside it need their own. */}

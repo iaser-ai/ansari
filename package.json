@@ -20,9 +20,11 @@
     "test": "turbo run test --filter=!ansari-mcp -- --maxWorkers=4",
     "test:coverage": "turbo run test:coverage --filter=!ansari-mcp --",
     "build": "turbo run build --filter=!ansari-mcp",
-    "mcp": "pnpm --filter ansari-mcp"
+    "mcp": "pnpm --filter ansari-mcp",
+    "tunnel:all": "dotenv -- ngrok start --all --config=./ngrok.yml"
   },
   "devDependencies": {
+    "dotenv-cli": "11.1.0",
     "turbo": "2.10.11"
   }
 }
