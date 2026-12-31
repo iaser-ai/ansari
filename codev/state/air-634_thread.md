@@ -48,5 +48,16 @@ version 1's `en_text` and dropping `getMetadata` fails 2.
   #386, which this issue leaves out.
 - `gh pr edit` fails here on GitHub's removed Projects (classic) field and changes nothing. I
   edited the PR text through `gh api`.
-- Still open: the new code has not itself called the provider. The before-and-after check on
-  staging is the architect's, after the merge.
+- The before-and-after check on staging is the architect's, after the merge.
+
+## 2026-12-31: approval and merge
+
+- The new code has called the provider. The architect ran a throwaway script of mine (not in the
+  PR) against the live provider at 15:15 UTC, on head `f8cf80e1`: two hadith and two Quran
+  searches, 4 of 4 worked, with the same records in the same order as in the comparison. The
+  hadith searches took 2.6 s and 1.8 s, the Quran searches 0.9 s and 0.1 s. The figures are in a
+  comment on the PR.
+- CI was green on `f8cf80e1`, 8 of 8.
+- The owner approved the merge at 17:05 UTC (main-26). The merge goes into `develop`. Production
+  waits for a later decision.
+- After the merge: the before-and-after check on staging, and #386 for checking each record.
