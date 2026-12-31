@@ -67,6 +67,11 @@ async function main(): Promise<void> {
   await step(['rotate', 'whatsapp', ...LIMITS, '--confirm', userId]);
   await step(['update-limits', 'whatsapp', '--key', first, '--rate-max', '120', '--rate-window', '60', '--daily', '6000', '--confirm', first]);
   await step(['update-limits', 'whatsapp', '--key', first, '--rate-max', '100001', '--rate-window', '60', '--daily', '6000', '--confirm', first]);
+  await step(['update-permissions', 'whatsapp', '--key', first]);
+  // As if the registry entry had grown since the key was issued.
+  await client.query(`update auth.apikey set permissions = '{}' where id = $1`, [first]);
+  await step(['update-permissions', 'whatsapp', '--key', first]);
+  await step(['update-permissions', 'whatsapp', '--key', first, '--confirm', first]);
   await step(['create-key', 'whatsapp', ...LIMITS, '--expires-in', '86400', '--confirm', userId]);
   await step(['revoke', 'whatsapp', '--key', first]);
   await step(['revoke', 'whatsapp', '--key', first, '--confirm', first]);

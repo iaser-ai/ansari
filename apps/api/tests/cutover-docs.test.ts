@@ -974,7 +974,7 @@ describe('the service-keys runbook (spec 329)', () => {
     const script = read('apps/auth/scripts/service-keys.ts');
     const usage = script.slice(script.indexOf('export const USAGE'), script.indexOf('].join'));
     const commands = [...usage.matchAll(/service-keys\.ts ([a-z-]+) /g)].map((m) => m[1] as string);
-    expect(commands).toEqual(['create-service', 'create-key', 'list', 'rotate', 'update-limits', 'revoke']);
+    expect(commands).toEqual(['create-service', 'create-key', 'list', 'rotate', 'update-limits', 'update-permissions', 'revoke']);
     for (const command of commands) expect(doc, command).toMatch(new RegExp(`^\\| \`${command} `, 'm'));
   });
 
@@ -993,6 +993,34 @@ describe('the service-keys runbook (spec 329)', () => {
     expect(section('Revocation and pruning')).toMatch(/Pruning: none expected/);
     expect(section('Limits')).toMatch(/\*\*judgement, not measurement\*\*/);
     expect(section('Limits')).toContain('`update-limits`');
+  });
+
+  it('adds a permission to a live key in place: deploy apps/auth, update-permissions, then the consumer (#635)', () => {
+    const adding = section('Adding a permission to a live key');
+    const script = read('apps/auth/scripts/service-keys.ts');
+    expect(script).toContain('update-permissions <service> --key <key id> [--confirm <key id>]');
+    const steps = [
+      '1. Deploy `apps/auth` with the new registry entry.',
+      '`update-permissions <service> --key <key id>`',
+      'repeat with `--confirm <key id>`',
+      '3. Deploy the consumer that calls the new route.',
+    ].map((step) => adding.indexOf(step));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(adding).toContain('In this order, staging first, then production:');
+    expect(adding).toContain('The secret, limits, remaining budget, name and metadata do not change');
+    expect(script).toContain('The secret, limits, remaining budget, name and metadata stay as they are.');
+    // The exchange: repaired by step 2.
+    expect(adding).toMatch(/must name `mint` alone in its\s+`REQUIRED_PERMISSIONS` before the `whatsapp` entry grows/);
+    expect(adding).toMatch(/refuses every live WhatsApp key \(401\) until step 2 updates it/);
+    expect(read('apps/auth/src/routes/whatsapp.ts')).toContain('const REQUIRED_PERMISSIONS =');
+    // The verify route: a fixed set matched against the whole entry, so a grown entry is a 400 this command cannot fix.
+    expect(adding).toContain('**do not grow either entry.**');
+    expect(adding).toMatch(/that request is a 400 for\s+every key, and `update-permissions` does not fix it/);
+    expect(read('apps/auth/src/routes/service-verify.ts')).toContain('permissions: Object.entries(entry.permissions),');
+    expect(read('apps/api/lib/auth-service/client.ts')).toContain('permissions: SERVICE_VERIFY_CONTRACTS[service].permissions');
+    const served = Object.entries(serviceUsers.SERVICES).filter(([, entry]) => entry.verify !== null).map(([name]) => name);
+    expect(served).toEqual(['ansari-mcp', 'api']);
   });
 
   it("gives the script's accepted ranges as WHATSAPP_KEY_BOUNDS defines them", () => {

@@ -13,13 +13,14 @@
  *   tsx scripts/service-keys.ts rotate <service> (the create-key flags)
  *   tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds>
  *                                             --daily <n> [--confirm <key id>]
+ *   tsx scripts/service-keys.ts update-permissions <service> --key <key id> [--confirm <key id>]
  *   tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]
  *
  * Every write is two steps, as in grant-admin.ts: without `--confirm` the
  * script shows the service user and what it would do, writes nothing and
  * exits 2; only `--confirm <the id shown>` writes: the service user's id for
- * create-key and rotate, the KEY's id for update-limits and revoke (so a
- * confirm copied from another key's show step never writes), and the service
+ * create-key and rotate, the KEY's id for update-limits, update-permissions and
+ * revoke (so a confirm copied from another key's show step never writes), and the service
  * name for create-service, which has no user yet. A mismatch writes nothing
  * and exits 2. `--name` and `--client-id` take 1 to 64 letters, digits,
  * spaces, dots, underscores and hyphens, and never a key-shaped value: both
@@ -35,15 +36,20 @@
  *   printed under the database line before anything connects, and a new key's
  *   prefix carries it (`ansari_<service>_<environment>_`); the routes refuse a
  *   key labelled for another environment.
- * - Permissions and the base key prefix are fixed per service (SERVICES); limits are
+ * - Permissions and the base key prefix come only from the service's entry in
+ *   SERVICES, never from a flag. A key stores the permissions its entry had when
+ *   it was created; when the entry changes, update-permissions sets a live key's
+ *   to the entry as it now is, in place: same secret, limits, remaining budget,
+ *   name and metadata (#635). It refuses a revoked key. Limits are
  *   required flags with no defaults, checked against limits.ts's bounds. The
  *   budget is daily and always refills: a budget without a refill deletes the
  *   key the first time it is exhausted. There is no expiry option: a key lives
  *   until it is rotated and revoked, as the runbook schedules.
  * - The raw key is printed once, by create-key or rotate; nothing else prints
  *   a key or a hash. Revoke sets `enabled = false` and keeps the row.
- * - Every write sends one Sentry event (action, service, ids, name; no key
- *   material). If it cannot be flushed, or `SENTRY_DSN` is not set (nothing is
+ * - Every write sends one Sentry event (action, service, ids, name, and for
+ *   update-permissions the permissions before and after; no key material). An
+ *   update whose answer does not show the change is refused and sends none. If it cannot be flushed, or `SENTRY_DSN` is not set (nothing is
  *   attempted then), the write stands, a banner asks for the runbook's key
  *   log, and the script exits 3.
  */
@@ -76,6 +82,7 @@ export type ServiceKeysCommand =
   | ({ kind: 'rotate'; service: ServiceName; confirm: string | null } & KeyFlags)
   | { kind: 'list'; service: ServiceName }
   | { kind: 'update-limits'; service: ServiceName; keyId: string; limits: KeyLimits; confirm: string | null }
+  | { kind: 'update-permissions'; service: ServiceName; keyId: string; confirm: string | null }
   | { kind: 'revoke'; service: ServiceName; keyId: string; confirm: string | null };
 
 /** The services whose keys must name their caller (a `clientId` rule in SERVICES). */
@@ -89,6 +96,7 @@ export const USAGE = [
   '       tsx scripts/service-keys.ts list <service>',
   '       tsx scripts/service-keys.ts rotate <service> --rate-max <n> --rate-window <seconds> --daily <n> [--name <text>] [--client-id <text>] [--confirm <user id>]',
   '       tsx scripts/service-keys.ts update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n> [--confirm <key id>]',
+  '       tsx scripts/service-keys.ts update-permissions <service> --key <key id> [--confirm <key id>]',
   '       tsx scripts/service-keys.ts revoke <service> --key <key id> [--confirm <key id>]',
   `Services: ${Object.keys(serviceUsers.SERVICES).join(', ')}`,
   `--client-id is required for ${CLIENT_ID_REQUIRED.join(' and ')}: ansari-mcp or ansari-mcp-<suffix> for ansari-mcp; for api, the name of the client the key is for (one live key per client id; rotate issues its replacement).`,
@@ -131,6 +139,7 @@ const FLAGS_BY_KIND: Record<ServiceKeysCommand['kind'], readonly string[]> = {
   rotate: ['--rate-max', '--rate-window', '--daily', '--name', '--client-id', '--confirm'],
   list: [],
   'update-limits': ['--key', '--rate-max', '--rate-window', '--daily', '--confirm'],
+  'update-permissions': ['--key', '--confirm'],
   revoke: ['--key', '--confirm'],
 };
 
@@ -253,6 +262,7 @@ export function parseArgs(argv: readonly string[]): ServiceKeysCommand {
     }
     case 'update-limits':
       return { kind, service, keyId: keyId(), limits: limitsFrom(flags), confirm };
+    case 'update-permissions':
     case 'revoke':
       return { kind, service, keyId: keyId(), confirm };
   }
@@ -292,7 +302,15 @@ export type KeyEvent = {
   userId: string;
   keyId: string | null;
   name: string | null;
+  /** update-permissions only, as JSON text: Sentry would flatten nested values. */
+  permissionsBefore?: string | null;
+  permissionsAfter?: string;
 };
+
+/** An event as the operator copies it into the runbook's key log. */
+const eventText = (e: KeyEvent): string =>
+  `action ${e.action}, service ${e.service}, user ${e.userId}, key ${e.keyId ?? '-'}, name ${e.name ?? '-'}` +
+  (e.permissionsAfter === undefined ? '' : `, permissions ${e.permissionsBefore ?? 'none'} -> ${e.permissionsAfter}`);
 
 export type ScriptResult = { lines: string[]; exitCode: number; events: KeyEvent[] };
 
@@ -380,6 +398,32 @@ const flagsText = (l: KeyLimits) =>
 
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
+/** The service's permissions as its registry entry has them now: the only source of a key's permissions. */
+const registryPermissions = (service: ServiceName): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(serviceUsers.SERVICES[service].permissions).map(([k, v]) => [k, [...v]]));
+
+/** Permissions as one text whatever the order of resources and actions; null when they are not a permission set. */
+function canonicalPermissions(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const entries = Object.entries(value);
+  if (!entries.every(([, actions]) => Array.isArray(actions))) return null;
+  return JSON.stringify(entries.map(([k, actions]) => [k, [...(actions as unknown[])].sort()]).sort());
+}
+
+/**
+ * A key's permissions as an object, from the stored JSON text or from the
+ * plugin, which may hand back either form (as it has for metadata: see
+ * clientIdOf); null when text is not JSON.
+ */
+function parsedPermissions(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
 async function createKey(
   ctx: ScriptContext,
   service: ServiceName,
@@ -387,7 +431,6 @@ async function createKey(
   flags: KeyFlags
 ): Promise<{ id: string; key: string; name: string }> {
   const checked = checkKeyLimits(service, flags.limits);
-  const { permissions } = serviceUsers.SERVICES[service];
   const prefix = serviceUsers.keyPrefix(service, ctx.environment);
   // Default name: the service and the minute it was created, so a rotation's two keys differ.
   const name = flags.name ?? `${service} ${(ctx.now ?? new Date()).toISOString().slice(0, 16)}Z`;
@@ -396,7 +439,7 @@ async function createKey(
       userId,
       prefix,
       name,
-      permissions: Object.fromEntries(Object.entries(permissions).map(([k, v]) => [k, [...v]])),
+      permissions: registryPermissions(service),
       metadata: { clientId: clientIdFor(service, flags.clientId) },
       rateLimitEnabled: true,
       rateLimitTimeWindow: checked.rateLimitTimeWindow,
@@ -421,6 +464,34 @@ async function ownedKey(db: Db, userId: string, keyId: string): Promise<serviceU
   const key = (await serviceUsers.listServiceKeys(db, userId)).find((k) => k.id === keyId);
   if (!key) throw new RefusedError(`Key ${keyId} is not a key of this service (see list).`);
   return key;
+}
+
+type KeyChanges = Partial<KeyLimits> & { remaining?: number; enabled?: boolean; permissions?: Record<string, string[]> };
+
+/**
+ * Changes one key through the plugin, and refuses unless the answer shows the
+ * change: the plugin answers with the row it had read when its update matched
+ * none, so its success alone proves nothing. `event` is the record the caller
+ * returns once this has passed; a refusal records nothing, so it says how to.
+ */
+async function updateKey(ctx: ScriptContext, event: KeyEvent & { keyId: string }, changes: KeyChanges): Promise<void> {
+  const updated: Record<string, unknown> = await ctx.auth.api.updateApiKey({
+    body: { keyId: event.keyId, userId: event.userId, ...changes },
+  });
+  const shown = Object.entries(changes).every(([field, value]) =>
+    field === 'permissions'
+      ? canonicalPermissions(parsedPermissions(updated[field])) === canonicalPermissions(value)
+      : updated[field] === value
+  );
+  if (shown) return;
+  throw new RefusedError(
+    [
+      `Key ${event.keyId}: the update's answer does not show the change, so it probably changed no row. No Sentry record was sent.`,
+      `Check the key with: list ${event.service}`,
+      "If the key did change, record it by hand in the runbook's key log:",
+      `  ${eventText(event)}`,
+    ].join('\n')
+  );
 }
 
 /** Runs one command and returns the lines to print, the exit code and the events to record. */
@@ -524,6 +595,7 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
   }
 
   const key = await ownedKey(db, user.id, cmd.keyId);
+  const event = { action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name };
   if (cmd.kind === 'update-limits') {
     const checked = checkKeyLimits(cmd.service, cmd.limits);
     if (cmd.confirm === null) {
@@ -538,13 +610,44 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     }
     if (cmd.confirm !== key.id) return mismatch(`this key's id`);
     // The new budget starts now: `remaining` is set to it with the refill.
-    await ctx.auth.api.updateApiKey({
-      body: { keyId: key.id, userId: user.id, ...checked, remaining: checked.refillAmount },
-    });
+    await updateKey(ctx, event, { ...checked, remaining: checked.refillAmount });
     return {
       lines: [`Updated key ${key.id} (${key.name ?? ''}): ${describeLimits(checked)}.`, ...perMinuteLines(cmd.service, checked)],
       exitCode: 0,
-      events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
+      events: [event],
+    };
+  }
+
+  if (cmd.kind === 'update-permissions') {
+    if (!key.enabled) {
+      throw new RefusedError(`Key ${key.id} is revoked; its permissions are not changed. Nothing was written.`);
+    }
+    if (cmd.confirm !== null && cmd.confirm !== key.id) return mismatch(`this key's id`);
+    const permissions = registryPermissions(cmd.service);
+    if (canonicalPermissions(parsedPermissions(key.permissions)) === canonicalPermissions(permissions)) {
+      return nothingWritten([
+        ...userLines(cmd.service, user),
+        ...keyLines(key),
+        `The key already has the permissions of ${cmd.service}'s registry entry. Nothing was written.`,
+      ]);
+    }
+    if (cmd.confirm === null) {
+      return nothingWritten([
+        ...userLines(cmd.service, user),
+        ...keyLines(key),
+        `This would set the key's permissions to ${JSON.stringify(permissions)}, ${cmd.service}'s registry entry.`,
+        'The secret, limits, remaining budget, name and metadata stay as they are.',
+        'Nothing was written. To apply it, run:',
+        command(`update-permissions ${cmd.service} --key ${key.id} --confirm ${key.id}`),
+      ]);
+    }
+    const permissionsAfter = JSON.stringify(permissions);
+    const recorded = { ...event, permissionsBefore: key.permissions, permissionsAfter };
+    await updateKey(ctx, recorded, { permissions });
+    return {
+      lines: [`Updated key ${key.id} (${key.name ?? ''}): permissions ${permissionsAfter} (were ${key.permissions ?? 'none'}).`],
+      exitCode: 0,
+      events: [recorded],
     };
   }
 
@@ -558,11 +661,11 @@ export async function runServiceKeys(ctx: ScriptContext, cmd: ServiceKeysCommand
     ]);
   }
   if (cmd.confirm !== key.id) return mismatch(`this key's id`);
-  await ctx.auth.api.updateApiKey({ body: { keyId: key.id, userId: user.id, enabled: false } });
+  await updateKey(ctx, event, { enabled: false });
   return {
     lines: [`Revoked key ${key.id} (${key.name ?? ''}): enabled = false; the row is kept.`],
     exitCode: 0,
-    events: [{ action: cmd.kind, service: cmd.service, userId: user.id, keyId: key.id, name: key.name }],
+    events: [event],
   };
 }
 
@@ -638,7 +741,7 @@ function unrecordedBanner(events: KeyEvent[], reason: string | undefined): strin
     ...(reason ? [`!! ${reason}`] : []),
     "!! Record it by hand in the runbook's key log now:",
     ...events.map(
-      (e) => `!!   action ${e.action}, service ${e.service}, user ${e.userId}, key ${e.keyId ?? '-'}, name ${e.name ?? '-'}`
+      (e) => `!!   ${eventText(e)}`
     ),
     bar,
   ];

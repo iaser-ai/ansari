@@ -46,10 +46,11 @@ const WAIT_ENTER = FadeIn.duration(DURATION.state)
  * While the model searches, the line names every source Ansari can
  * consult — "Searching Qur'an · Hadith · Fiqh · Tafsir" — and `trace`
  * (one entry per tool call) lights each one as its search completes
- * (issue #204). The row is the same shape from the first frame to the
- * last, so it never grows as searches pile up: a source not searched
- * stays dim, the one being searched breathes, a finished one is fully
- * inked. The lead word holds at "Searching" throughout, so nothing at
+ * (issue #204). The row never grows as searches pile up: a source not
+ * searched stays dim, the one being searched breathes, a finished one is
+ * fully inked. Only a source with nothing to show says so in words,
+ * after its name: its search found nothing, or could not be made
+ * (issue #585). The lead word holds at "Searching" throughout, so nothing at
  * the head of the line shifts under the reader. It is transient — shown only
  * here, while awaiting the answer, never persisted or replayed — and it
  * is not citation UI: it shows what the answer is being built FROM.
@@ -92,7 +93,7 @@ export function ThinkingLine({
         {sources.map((source, i) => (
           <View key={source.key} style={styles.source}>
             {i > 0 && <Text style={[styles.text, ink, styles.dot]}>·</Text>}
-            <SourceWord label={source.label} state={source.state} color={ink.color} />
+            <SourceWord label={shown(source, t)} state={source.state} color={ink.color} />
           </View>
         ))}
       </View>
@@ -139,7 +140,7 @@ function SourceWord({
       );
       return () => cancelAnimation(opacity);
     }
-    const target = state === 'done' ? DONE : IDLE;
+    const target = state === 'idle' ? IDLE : DONE;
     opacity.set(
       still ? target : withTiming(target, { duration: DURATION.state, easing: EASE_OUT }),
     );
@@ -148,10 +149,22 @@ function SourceWord({
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const room = useArabicRoom({ style: styles.text, children: label });
   return (
-    <Animated.Text {...room} style={[styles.text, { color }, room.style, style]}>
+    <Animated.Text {...room} style={[styles.text, styles.word, { color }, room.style, style]}>
       {label}
     </Animated.Text>
   );
+}
+
+/** What the row reads for a source: its name, and words only where the search has nothing to show. */
+function shown(source: SourceProgress, t: ReturnType<typeof useT>): string {
+  switch (source.state) {
+    case 'empty':
+      return t('answer:sourceEmpty', { source: source.label });
+    case 'unavailable':
+      return t('answer:sourceUnavailable', { source: source.label });
+    default:
+      return source.label;
+  }
 }
 
 /** What a screen reader hears in place of the opacity steps. */
@@ -164,6 +177,9 @@ function describe(sources: SourceProgress[], t: ReturnType<typeof useT>): string
         return t('answer:sourceSearching', { source: source.label });
       case 'done':
         return t('answer:sourceDone', { source: source.label });
+      case 'empty':
+      case 'unavailable':
+        return shown(source, t);
     }
   };
   return t('answer:searchingSources', {
@@ -228,9 +244,15 @@ const styles = StyleSheet.create({
     columnGap: 6,
     rowGap: 2,
   },
+  // A source that says more than its name may be wider than the row at
+  // large type, so it wraps within itself.
   source: {
+    flexShrink: 1,
     flexDirection: 'row',
     columnGap: 6,
+  },
+  word: {
+    flexShrink: 1,
   },
   dot: {
     opacity: IDLE,

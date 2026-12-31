@@ -32,12 +32,13 @@ start without it), from `apps/auth/`:
 | `list <service>` | Lists the service's keys: id, name, enabled, limits, budget left, last request. Never a key or a hash. |
 | `rotate <service>` (the `create-key` flags) | Issues a second live key beside the current one(s). Prints the new raw key once. |
 | `update-limits <service> --key <key id> --rate-max <n> --rate-window <seconds> --daily <n>` | Changes one key's limits in place. |
+| `update-permissions <service> --key <key id>` | Sets one live key's permissions to its service's current `SERVICES` entry, in place. See [Adding a permission to a live key](#adding-a-permission-to-a-live-key). |
 | `revoke <service> --key <key id>` | Sets `enabled = false`. Keeps the row. |
 
 Every write is two steps, as in `grant-admin.ts`: run it without `--confirm` to see the service
 user and what would happen (nothing is written, exit 2), then again with `--confirm <the id it
 showed>`: the service user's id for `create-key` and `rotate`, the **key's** id for
-`update-limits` and `revoke` (so a confirm copied from another key's show step writes nothing),
+`update-limits`, `update-permissions` and `revoke` (so a confirm copied from another key's show step writes nothing),
 and the service name for `create-service`, which has no user yet. `--name` and `--client-id` take
 1 to 64 letters, digits, spaces, dots, underscores and hyphens; a value that looks like a key is
 refused, since both are printed by `list` and sent to Sentry. Without `SENTRY_DSN` every write
@@ -53,9 +54,12 @@ check the two lines agree before `--confirm`. Limits have no defaults and are ch
 bounds in `packages/auth/src/limits.ts`; there is no expiry option and no budget without a
 daily refill (a budget that does not refill deletes the key the first time it runs out).
 
-Every write also sends one Sentry event (action, service, user id, key id, name; never key
-material). If that event cannot be sent, the write stands, the script prints a banner of `!!`
+Every write also sends one Sentry event (action, service, user id, key id, name, and for
+`update-permissions` the permissions before and after; never key material). If that event cannot be sent, the write stands, the script prints a banner of `!!`
 lines and exits 3: record the action in the [key log](#key-log) at once.
+`update-limits`, `update-permissions` and `revoke` refuse (exit 1, no Sentry event) when the
+update's answer does not show the change: check the key with `list`, and if it did change, record
+it in the key log by hand from the line the refusal prints.
 
 ## Issuance
 
@@ -105,6 +109,38 @@ Production keys have no expiry, so nothing else forces a rotation. **Every key i
 6 months**, owned by the operator: rotate, switch the consumer, revoke the old key, as above, and
 note it in the key log. Rotate at once, off schedule, whenever a key may have been seen by anyone
 or anything other than the consumer's variable.
+
+## Adding a permission to a live key
+
+A key stores the permissions its service's `SERVICES` entry had when the key was created, and the
+routes read that stored list. When the entry gains a permission, `update-permissions` gives it to
+a live key in place (#635). The secret, limits, remaining budget, name and metadata do not change,
+so there is no handoff, no consumer variable to change, no redeploy for the key and no revoke.
+
+**Before the deploy, check what the existing routes require.** Two kinds of route fail when an
+entry grows, and `update-permissions` repairs only the first:
+
+- **The WhatsApp exchange** (`apps/auth/src/routes/whatsapp.ts`) must name `mint` alone in its
+  `REQUIRED_PERMISSIONS` before the `whatsapp` entry grows (#525 does this). While it copies the
+  entry, the deploy in step 1 refuses every live WhatsApp key (401) until step 2 updates it.
+- **The verify route** (`apps/auth/src/routes/service-verify.ts`), for `ansari-mcp` and `api`:
+  **do not grow either entry.** `apps/api` sends a fixed permission set, and the route serves only
+  a request whose set equals the whole entry. Once the entry grows, that request is a 400 for
+  every key, and `update-permissions` does not fix it: only a change to that route and to
+  `apps/api` (`apps/api/lib/auth-service/client.ts`) does.
+
+In this order, staging first, then production:
+
+1. Deploy `apps/auth` with the new registry entry.
+2. In that environment's auth shell, for each live key `list <service>` shows, run
+   `update-permissions <service> --key <key id>`. Read the current and the new permissions, then
+   repeat with `--confirm <key id>`. Check with `list <service>`.
+3. Deploy the consumer that calls the new route.
+
+The command takes no permission list: the entry in the code it runs from is the only source. If it
+says the key already has the entry's permissions but the new one is missing from what it shows,
+the shell is on a deployment from before step 1. It refuses a revoked key and another service's
+key. A key that may have leaked is [rotated](#rotation), never updated.
 
 ## Revocation and pruning
 
