@@ -118,12 +118,14 @@ export function whatsappRemapRouter(
       if (!body) return void invalidRequest(res);
 
       const outcome = await whatsapp.remapWhatsappUser(db, body);
-      // The outcome kind always; the old user id only for an orphan, which is the one case an operator must be able to
-      // find. Never a BSUID.
+      // The outcome kind always, and the user id for an applied remap or an orphan, so an operator can match an
+      // ineligible-user alert for a benign mid-exchange remap to the user it was about. Never a BSUID.
       if (outcome.kind === 'orphaned') {
         console.warn('whatsapp remap: orphaned (the new BSUID already has a user)', { userId: outcome.userId });
+      } else if (outcome.kind === 'remapped') {
+        console.info('whatsapp remap: remapped', { userId: outcome.userId });
       } else {
-        console.info('whatsapp remap', { outcome: outcome.kind });
+        console.info('whatsapp remap: no-user', { outcome: outcome.kind });
       }
       res.status(200).json({ outcome: outcome.kind });
     } catch (err) {

@@ -223,7 +223,7 @@ log, for how many followed.
 | `key-daily-volume` | One key made `WHATSAPP_EXCHANGE_DAILY_ALERT` (1,000) exchanges since its daily refill. | Compare with conversation volume. A surge you trust: raise with `update-limits`. Otherwise treat the key as leaked. |
 | `key-refused` (`USAGE_EXCEEDED` / `RATE_LIMITED`) | The key hit its budget or window; the consumer is getting 401. | Users are affected now. Confirm the traffic is real, then `update-limits`; if not, rotate and revoke. |
 | `unauthorized-volume` | 401s reached `EXCHANGE_UNAUTHORIZED_ALERT` (20) in a window. | Outside a rotation a healthy consumer sees none: a revoked or wrong key in the consumer's variable, or someone guessing. Check the consumer's variable against `list`. |
-| `ineligible-user` | A user behind a `whatsapp` account row may not get a token (500 to the consumer). | The [eligibility repair](#eligibility-repair). |
+| `ineligible-user` | A user behind a `whatsapp` account row may not get a token (500 to the consumer). | The [eligibility repair](#eligibility-repair). A `reason` of `accounts` can also be a benign mid-exchange remap (spec 359): see [the remap caveat](#the-bsuid-remap-rotating-the-whatsapp-key-for-remap-spec-359) before deleting anything. |
 | `service-user-unresolvable` | The WhatsApp service user is missing or not unique: every exchange is a 500. | `list whatsapp`; if it reports no or several service users, report to the security architect before changing anything. |
 
 Every key refusal at the exchange (missing, unknown, revoked, expired, budget, window, wrong
@@ -770,21 +770,26 @@ with the same 401 as any other key refusal. The exchange (`mint`) is unaffected:
 as an orphan); the person's next message creates a fresh account under the new BSUID instead of
 moving the old one. Nothing else breaks — the exchange still works, and Meta is answered 200
 either way, so there is no redelivery. A 401 at the remap route is the expected pre-rotation
-state and raises no Sentry event; a non-401 failure there is reported as
-`whatsapp_remap_failure`.
+state: `apps/whatsapp` logs it and does not report it; a non-401 failure there is reported as
+`whatsapp_remap_failure`. (The remap route's own Sentry alerts, labelled `whatsapp-remap-*`, do
+still fire if those 401s reach their threshold within a window.)
 
 The remap route has its own alerts instance, labelled `whatsapp-remap-*` (not the exchange's
 `whatsapp-exchange-*`), so a pre-rotation 401 never counts toward the exchange's
-`unauthorized-volume` alert. Remap calls spend the same key budget as the exchange
-(`WHATSAPP_KEY_BOUNDS`), so at high rotation volume the remap can in principle be refused by the
-exchange's own limit; that is not expected at normal volumes.
+`unauthorized-volume` alert. Remap calls spend the same key budget as the exchange (whatever
+limits the key was issued with, within `WHATSAPP_KEY_BOUNDS`), so at high rotation volume the
+remap can in principle be refused by the key's own limit; that is not expected at normal
+volumes.
 
 **A benign `ineligible-user` alert with reason `accounts`:** a remap can commit between
 `resolveOrCreateWhatsappUser` and the lock in a concurrent exchange, so `decideUnderLock` sees the
 account row's id no longer match the BSUID the exchange asked for. That is a 500 plus an
 `ineligible-user` alert for a state that is not corruption — the window is milliseconds and the
-person's next message exchanges normally. Do not go looking for a bad row; check whether a remap
-for that user just landed (the remap log line carries the old user id).
+person's next message exchanges normally. Do not go looking for a bad row, and do not delete the
+user: check whether a remap for that user just landed — `apps/auth`'s `whatsapp remap: remapped`
+line carries the user id — and the alert's user id is in the log line as well. The
+[eligibility repair](#eligibility-repair) steps' "delete the user" fallback does not apply to
+this case.
 
 **Counting the outcome:** `apps/whatsapp` logs every rotation notice with the running totals
 `remapped=… orphaned=… failed=… unmappable=…`. `orphaned` is logged at WARN (the old account is

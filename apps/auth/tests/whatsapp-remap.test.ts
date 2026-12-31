@@ -313,13 +313,16 @@ describe('an outage', () => {
 });
 
 describe('what reaches the logs', () => {
-  it('logs the outcome kind, and the old user id only for an orphan', async () => {
+  // The user id is logged for a remap and for an orphan: an operator matching an ineligible-user alert raised by a
+  // benign mid-exchange remap needs to find the user it was about. Never a BSUID.
+  it('logs the user id for a remap and for an orphan, and never a BSUID', async () => {
     logged.length = 0;
     const { userId, bsuid } = await whatsappUser();
     await post({ from_bsuid: bsuid, to_bsuid: newBsuid() });
     const remapped = JSON.stringify(logged);
     expect(remapped).toContain('remapped');
-    expect(remapped).not.toContain(userId);
+    expect(remapped).toContain(userId);
+    expect(remapped).not.toContain(bsuid);
 
     logged.length = 0;
     const old = await whatsappUser();
@@ -328,6 +331,7 @@ describe('what reaches the logs', () => {
     const orphaned = JSON.stringify(logged);
     expect(orphaned).toContain('orphaned');
     expect(orphaned).toContain(old.userId);
+    expect(orphaned).not.toContain(old.bsuid);
   });
 
   it('never writes a BSUID to a log line', async () => {
