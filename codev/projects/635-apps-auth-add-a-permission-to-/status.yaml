@@ -1,7 +1,7 @@
 id: '635'
 title: apps-auth-add-a-permission-to-
 protocol: air
-phase: pr
+phase: verified
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -17,8 +17,8 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2026-12-31T08:05:33.750Z'
-updated_at: '2026-12-31T08:44:12.365Z'
-phase_since: '2026-12-31T08:13:54.202Z'
+updated_at: '2026-12-31T08:44:14.976Z'
+phase_since: '2026-12-31T08:44:14.976Z'
 pr_history:
   - phase: pr
     pr_number: 636
