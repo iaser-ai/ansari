@@ -7,6 +7,7 @@ const requireUser = vi.fn();
 vi.mock('@/lib/auth/require-user', () => ({ requireUser: (...args: unknown[]) => requireUser(...args) }));
 vi.mock('@/lib/db/threads', () => ({
   findThreadsByUser: vi.fn(),
+  findThreadsPageByUser: vi.fn(),
   createThread: vi.fn(),
   getThreadWithMessages: vi.fn(),
   updateThread: vi.fn(),

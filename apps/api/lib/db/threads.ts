@@ -1,7 +1,8 @@
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
 import { report } from '../report';
 import { PLACES } from '../report/places';
+import { encodeThreadCursor, type ThreadCursor } from './thread-cursor';
 import {
   threads,
   messages,
@@ -66,16 +67,61 @@ export async function findThreadsByUser(userId: string, exec: Executor = db): Pr
     .orderBy(desc(threads.updatedAt));
 }
 
+/**
+ * One page of the user's threads, newest first (issue #630). `id` breaks ties in
+ * `updated_at`, so a page may end between two rows that share one. Served by
+ * `idx_threads_user (user_id, updated_at)`.
+ *
+ * A thread written to while the client pages moves to the top of the list, so
+ * the later pages do not carry it.
+ */
+export async function findThreadsPageByUser(
+  userId: string,
+  { limit, after }: { limit: number; after?: ThreadCursor },
+  exec: Executor = db
+): Promise<{ threads: Thread[]; nextCursor: string | null }> {
+  // One row more than the page tells whether another page follows.
+  const rows = await exec
+    .select({
+      thread: threads,
+      cursorTime: sql<
+        string | null
+      >`to_char(${threads.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+    })
+    .from(threads)
+    .where(and(eq(threads.userId, userId), after && isAfterCursor(after)))
+    .orderBy(desc(threads.updatedAt), desc(threads.id))
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    threads: page.map((row) => row.thread),
+    nextCursor:
+      rows.length > limit && last ? encodeThreadCursor({ updatedAt: last.cursorTime, id: last.thread.id }) : null,
+  };
+}
+
+// PostgreSQL sorts NULL first in a descending order, so every dated row comes
+// after a row without a date, and none of those comes after a dated one.
+function isAfterCursor({ updatedAt, id }: ThreadCursor) {
+  return updatedAt === null
+    ? or(isNotNull(threads.updatedAt), and(isNull(threads.updatedAt), lt(threads.id, id)))
+    : sql`(${threads.updatedAt}, ${threads.id}) < (${updatedAt}::timestamptz, ${id}::uuid)`;
+}
+
 export async function findThreadById(
   id: string,
-  userId?: string,
+  userId: string,
   exec: Executor = db
 ): Promise<Thread | undefined> {
-  const conditions = userId
-    ? and(eq(threads.id, id), eq(threads.userId, userId))
-    : eq(threads.id, id);
+  if (!userId) return undefined;
 
-  const result = await exec.select().from(threads).where(conditions).limit(1);
+  const result = await exec
+    .select()
+    .from(threads)
+    .where(and(eq(threads.id, id), eq(threads.userId, userId)))
+    .limit(1);
   return result[0];
 }
 
