@@ -42,3 +42,9 @@
 - **`EXPO_NO_DOTENV=1` does not keep `.env.local` out of a development bundle:** Expo compiles the file in as a module, and it wins over
   inline values. Move the file aside, clear Metro's cache, and search the bundle for hosts before the first launch.
 - Do not swap the entry file under a running Metro: it failed with "Got unexpected undefined" until restarted.
+
+## Before the merge
+
+- The owner approved the `pr` gate on 2026-12-31, 08:31 UTC. The merge follows on the head porch names, once its checks pass.
+- **Left for its own work, the owner's to decide:** 34 interface styles whose line is shorter than their face asks for in Arabic and Urdu
+  on iOS. The list and the scan's method are in the PR.
