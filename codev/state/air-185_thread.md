@@ -24,3 +24,9 @@ written out for that reason.
 Each answer fetched alone equals its entry of the whole response. All answers: about 347,000 characters;
 one: 4,221 to 27,389. Handler median, 300 requests each: thread 1.79 → 0.38 ms, share 1.42 → 0.52 ms.
 The script was not kept.
+
+## Review (PR 631)
+Gemini APPROVE, Claude APPROVE, Codex COMMENT. Codex found that this test file mocked `createErrorResponse`
+as `{ error }` while the API answers `{ detail }`: the mock is gone, so the 400s and 404s are asserted as
+clients get them. From Claude's notes: the UUID validator is a constant, `entries` is typed, and a test shows
+the thread route ignores `message_index`.

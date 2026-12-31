@@ -7,11 +7,18 @@ import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
 import { findThreadById } from '@/lib/db/threads';
-import { findCitableDocumentsByMessage, findCitableDocumentsByThread } from '@/lib/db/citable-documents';
+import {
+  findCitableDocumentsByMessage,
+  findCitableDocumentsByThread,
+  type MessageDocuments,
+} from '@/lib/db/citable-documents';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
+
+// Any UUID Postgres accepts; zod's uuid() takes only the RFC versions.
+const MESSAGE_ID = z.guid();
 
 // GET /api/v2/threads/[id]/documents - Citable sources behind a thread's answers (spec 168).
 //
@@ -33,7 +40,7 @@ export const GET = withReporting(PLACES.threadDocumentsGet, async function GET(r
     const { id } = await context.params;
 
     const messageId = request.nextUrl.searchParams.get('message_id');
-    if (messageId !== null && !z.guid().safeParse(messageId).success) {
+    if (messageId !== null && !MESSAGE_ID.safeParse(messageId).success) {
       return createErrorResponse('Invalid message_id parameter', 400);
     }
 
@@ -43,7 +50,7 @@ export const GET = withReporting(PLACES.threadDocumentsGet, async function GET(r
       return createErrorResponse('Thread not found', 404);
     }
 
-    let entries;
+    let entries: MessageDocuments[];
     if (messageId === null) {
       entries = await findCitableDocumentsByThread(thread.id);
     } else {

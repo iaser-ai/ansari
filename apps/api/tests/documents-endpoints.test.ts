@@ -22,13 +22,6 @@ vi.mock('@/lib/db/index', () => ({
 }));
 
 const mockAuthenticateRequest = vi.fn();
-vi.mock('@/lib/error-response', () => ({
-  createErrorResponse: (message: string, status: number) =>
-    new Response(JSON.stringify({ error: message }), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-}));
 vi.mock('@/lib/auth/require-user', () => ({
   requireUser: (...a: unknown[]) => mockAuthenticateRequest(...a),
 }));
@@ -488,7 +481,7 @@ describe('GET /api/v2/threads/[id]/documents?message_id= (issue #185)', () => {
     await seedMixedThread();
     const res = await docsOf(value);
     expect(res.status).toBe(400);
-    expect(await json(res)).toEqual({ error: 'Invalid message_id parameter' });
+    expect(await json(res)).toEqual({ detail: 'Invalid message_id parameter' });
   });
 
   it('another user’s message, the caller’s message in another thread, and no message at all: one 404', async () => {
@@ -500,7 +493,7 @@ describe('GET /api/v2/threads/[id]/documents?message_id= (issue #185)', () => {
       const res = await docsOf(ID(n));
       return [res.status, await res.text()];
     }));
-    expect(answers[0]).toEqual([404, JSON.stringify({ error: 'Message not found' })]);
+    expect(answers[0]).toEqual([404, JSON.stringify({ detail: 'Message not found' })]);
     expect(answers[1]).toEqual(answers[0]);
     expect(answers[2]).toEqual(answers[0]);
   });
@@ -513,6 +506,13 @@ describe('GET /api/v2/threads/[id]/documents?message_id= (issue #185)', () => {
       expect(res.status).toBe(404);
       expect(await res.text()).toBe(without);
     }
+  });
+
+  it('message_index is the share route’s parameter: here it changes nothing', async () => {
+    await seedMixedThread();
+    const res = await getThreadDocs(THREAD_ID, '?message_index=1');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(await (await getThreadDocs()).text());
   });
 
   it('auth comes first: an unauthenticated request with a bad value is 401', async () => {
@@ -545,7 +545,7 @@ describe('GET /api/v2/share/[id]/documents?message_index= (issue #185)', () => {
       const share = await createThreadSnapshot(THREAD_ID, USER_ID);
       const res = await docsAt(share!.id, value);
       expect(res.status).toBe(400);
-      expect(await json(res)).toEqual({ error: 'Invalid message_index parameter' });
+      expect(await json(res)).toEqual({ detail: 'Invalid message_index parameter' });
     }
   );
 
@@ -554,7 +554,7 @@ describe('GET /api/v2/share/[id]/documents?message_index= (issue #185)', () => {
     const share = await createThreadSnapshot(THREAD_ID, USER_ID);
     const res = await docsAt(share!.id, index);
     expect(res.status).toBe(404);
-    expect(await json(res)).toEqual({ error: 'Message not found' });
+    expect(await json(res)).toEqual({ detail: 'Message not found' });
   });
 
   it('an unknown share is the same 404 as without the parameter', async () => {
