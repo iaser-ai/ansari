@@ -904,8 +904,9 @@ and changes nothing. The check prints `jsonb|YES`; no output means the column is
    ```
 
    In the newest entry whose status is `SUCCESS`, `meta.serviceManifest.deploy` must hold
-   `healthcheckPath` `/health`, `healthcheckTimeout` `300` and `restartPolicyMaxRetries` `3`. A
-   missing or null `healthcheckPath` means it is not set: stop.
+   `healthcheckPath` `/health` and `healthcheckTimeout` `300`. A missing or null `healthcheckPath`
+   means it is not set: stop. The same entry reports `restartPolicyMaxRetries`, which is not required
+   here: it is 10 on the host today (2026-12-31) and 3 in the toml.
 1. **Staging: apply, then check**, before the PR merges:
 
    ```bash
