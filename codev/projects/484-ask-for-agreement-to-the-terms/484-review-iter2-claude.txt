@@ -1,0 +1,86 @@
+I'll start by reading the key project documents and the diff.I've read the spec (including Amendment 1), the review document, the plan status, and the substantive source: the API route, DB helper, schema and migration, `resolve-user.ts`, the version constant and its repo scan, `askGate.ts`, `TermsStep.tsx`, `useTermsStep.ts`, `auth/context.tsx`, `terms.ts`, `http.ts`, `UnderCover.tsx`, `useOverlayFocus.ts`, `Sheet.tsx`, `chat/[id].tsx`, `app/index.tsx`, the locale catalogues, the parity/journal test, and the test inventories for `askGate`, `SignedOut`, the route suite and the two Postgres suites.
+
+## What I checked and found sound
+
+**Server.** The route's order is right: `requireUser` → 422 (missing/non-JSON/non-string `version`) → 409 (not current) → write, with nothing written on either refusal and `reportedPlaces()` asserted empty, so no false Sentry. `recordAcceptance` uses `onConflictDoNothing` on `(user_id, terms_version)` then re-reads, returning `null` on a foreign-key violation → 401, which matches the spec's deletion-race clause in both orders. The migration contains exactly the table, its FK (`ON DELETE cascade`) and the unique constraint; `0011_snapshot.json` is a new file, numbered by journal `idx`, and the hand-generation procedure is written down in `RELEASE.md`. The journal `idx` test (`0..n-1`) was added as the architect asked. Rate limiting is middleware-level, so both routes inherit it without new code. The client-id matrix (three platforms, absent, `?src=`, malformed → `invalid`) is tested, as is "extra fields a client sends are not stored".
+
+**`resolve-user.ts`.** The fix is minimal and correct: after a unique violation, look the row up by `id` on the pool after the transaction has ended; `ON CONFLICT` is not widened; a genuinely foreign email still refuses with the alert. The forced-interleaving test is the right replacement for the chance-based one, and the "seen to fail with the three lines removed" evidence is recorded.
+
+**`askGate.ts`.** The invariant that matters — a question only ever goes from the account its wait ended with — is enforced by reading the token the *next request* would carry (`held()`/`isHeld`), not a render, and comparing by `sub` so a refresh is not a change of account. I traced the `agreeing`/`actAs` hand-off, the `due` path for reading the terms, the `signingIn`/`followUp` split, and the `NOT_RECORDED` round-trip that makes the next question ask again; all behave as the amendment specifies, and each has a named test.
+
+**`auth/context.tsx`.** The storage queue (`inOrder`), the `mayApply` check asked four times around the mint/save, `undoSave`, single-flight sign-up reused by retries (`newGuest.current` cleared only on a successful save), and `storedGuestRejected` narrowed to a 401 from `sign-in` only — the one failure that may orphan a device's guest — all hold up. The storage-failure path does reuse the same account on retry, as the spec requires.
+
+**Focus and cover.** `UnderCover` sets `inert` from the store's own notice rather than a render, and returns focus in a microtask because React hears no focus event during its own commit. `useOverlayFocus`'s `land: 'box'` leaves the default path untouched and handles `active === box` in both Tab directions. `Sheet` is the only `Modal` outside dev error details, so blocking it covers every overlay that could open above the card.
+
+No debug code, no stray `TODO`/`REVIEW:`, all eight plan phases `complete`, review document comprehensive, the flaky `apps/auth/tests/client-ip.test.ts` named and left running.
+
+## Comments (not blockers)
+
+1. **The PR body's own banner is now stale and contradicts the rest of it.** It opens with "**HELD by the owner for a scope change. Do not merge.**", and the second comment says the amendment "comes first" — but Amendment 1 is approved (ruling main-18) and built in phases 6–8, which the same body goes on to describe as done. The PR is also still `isDraft: true`. A reader can't tell which statement is current. Replace the hold with the one gate that is still real: `0013_terms_acceptances.sql` applied to staging, and the five staging checks. This is the only thing I'd actually change before the architect reads it.
+
+2. **Diff size and bundled scope.** 165 files, +12,869/−840. Roughly half is `codev/` documentation, consultation transcripts and eight locale catalogues, but the code half also carries the mid-PR scope change *and* seven drive-by fixes, four of which predate #484 and are unrelated to agreement (`useScreenLandmark`, `ChatInput` growth, `shelf-collapse`, `useEntrance`). Each has a test and an explanation, and they were genuinely found by the walk this PR required — but they make the diff harder to review and harder to revert selectively. Worth the architect's attention, not a change request.
+
+3. **`DEPLOYED_THROUGH` advanced to a migration applied nowhere.** The parity test's own comment says this is a declaration, not proof, and the practice was approved at plan review. The consequence is that CI stays green whether or not a human applies the SQL, so the whole mitigation is procedural. The PR and `RELEASE.md` now quantify the cost of getting the order wrong (three failed requests and three error lines per visit, up to one Sentry event a minute per instance), which is the right fix for the ambiguity the architect flagged.
+
+4. **Minor:** `apps/api/README.md`'s Terms row names the 409 but not the 422. One clause.
+
+5. **Residual, already accepted and tracked:** the shared 10-second budget for guest creation + recording means a slow sign-up burns the recording's time and counts as a failed try; the instant between a new session being applied and the old card unmounting (#535); `client` being a header claim, not proof.
+
+## One thing I could not settle
+
+I read the tests rather than running them, and I did not modify the tree. Test *status* (the claim that lint, typecheck, build and unit tests pass, and that the Postgres suites were run against a real Postgres) I take from the review document and the comment trail; I could not verify it here. The `.turbo/*.log` artifacts in the worktree are a local run, not evidence for this head commit.
+
+---
+VERDICT: APPROVE
+SUMMARY: Spec and Amendment 1 are fully implemented with unusually careful account-identity invariants and thorough tests; the only real pre-architect item is the stale "HELD / do not merge" banner that now contradicts the rest of the PR body.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- The PR body still opens with "HELD by the owner for a scope change. Do not merge." and the PR is a draft, while the body and the review document show the amendment complete — replace the banner with the real remaining gate (apply `0013_terms_acceptances.sql` to staging, then the five staging checks).
+- Large bundled diff: the mid-PR scope change plus seven drive-by fixes, four of them pre-existing and unrelated to #484. Justified and tested, but worth the architect's attention for reviewability and revertability.
+- `DEPLOYED_THROUGH` advanced to a migration applied in no environment; CI goes green either way, so the deploy order rests entirely on the (now well-quantified) procedure in `RELEASE.md`.
+- `apps/api/README.md`'s Terms row documents the 409 but not the 422.
+- Test status (lint/typecheck/build/unit, and the Postgres suites against a real Postgres) is taken on trust from the review document; not verifiable from this read-only session.
+
+PR_SUMMARY: |
+  ## Summary
+  Everyone is asked once to agree to the current terms, and `apps/api` records who agreed to which version, when, and from which client. A signed-in account that has not agreed is asked at once; a visitor or a guest is asked when they send their first question, and the question waits and goes once they agree. Opening the app no longer creates a guest account — only "I agree" does — so someone who looks and leaves has no account in either database. Agreement is recorded, not enforced: old clients, their routes, the frozen `/v2/users` contract and everything under `legacy/` are unchanged.
+
+  ## Key Changes
+  - **Record.** New app-database table `terms_acceptances`, one row per account and version, unique on `(user_id, terms_version)`, deleted with the account by cascade. Migration `0013_terms_acceptances.sql`.
+  - **Routes.** `GET`/`POST /api/v2/terms/acceptance`, bound to the caller's own JWT. The client sends the version it displayed as a check only (409 if it is not current, 422 if missing or malformed); the server stores its own version and time.
+  - **Version.** A constant in `apps/api` (`2026-10-06`) tied by a new uncached repo-wide scan to the date the app shows and the SHA-256 of the terms text, so the three cannot drift apart.
+  - **No account until a question** (`lib/auth/context.tsx`). Signed out is a state the app stays in; a device's stored guest is resumed by sign-in only and never replaces someone who has signed in or started to.
+  - **The gate** (`lib/askGate.ts`). Every way of asking goes through it; one question waits at a time and goes only from the account its wait ended with, compared by the token's `sub`.
+  - **The card** (`TermsStep`). Covers the app without unmounting it. A visitor or guest gets "Log in" and "Not now"; an account gets "Log out" and "Delete account" and cannot dismiss it. It fails open: an unreadable status, or two failed recordings, lets the question through.
+  - **Fixes found by the platform walks**, four older than #484: screen rebuild on web navigation, composer growth, iOS suggestions after the keyboard, Android entrances with "Remove animations", a guest's conversation blanking during a session resume, the composer's focus outline after the card, and a share panel that could open over the card.
+  - **Server fix:** a pre-existing first-request race in `resolve-user.ts` where the loser could be refused on the unique email of its own new row, with a false Sentry alert.
+
+  ## Test Plan
+  - `pnpm test` across the workspace; `apps/api`'s two Postgres suites need `POSTGRES_TEST_URL` (they skip locally without it and fail in CI without it) and force each interleaving rather than waiting on chance.
+  - `apps/repo-scans` runs uncached: scan 9 proves the terms' text, date and version agree, and is seen to fail on each planted change.
+  - Migration parity: the suite builds its database only from the real migration files and now also holds the journal's `idx` values to `0..n-1`.
+  - Manual walk from an empty device on Chrome (desktop and phone width), Safari on the iOS Simulator, the iOS Simulator app and an Android emulator: opening and leaving adds no rows in either database; a first question adds one guest, one acceptance and one conversation, with the right client id on each platform.
+  - **Before merging:** a human applies `apps/api/drizzle/0013_terms_acceptances.sql` to the staging app database, since staging deploys on every merge to `develop`. Order per `RELEASE.md`: migration, `apps/api`, `apps/frontend`.
+  - **After the merge, on staging, before the release:** real Google and Apple sign-in, VoiceOver, the walk on a real iPhone, and TalkBack through the card by swipe.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the claude review (#1649).
+A consultant reviews the tree; it must never write to it. 13 paths changed while this lane was running:
+  - .builder-launch.json
+  - .builder-state.md
+  - apps/frontend/README.md
+  - apps/frontend/app/chat/[id].tsx
+  - apps/frontend/app/index.tsx
+  - apps/frontend/components/SignedOut.test.tsx
+  - apps/frontend/components/TermsStep.tsx
+  - apps/frontend/constants/legal.ts
+  - apps/frontend/hooks/useEntrance.test.ts
+  - apps/frontend/lib/askGate.ts
+  - apps/frontend/lib/public-paths.test.ts
+  - apps/frontend/lib/terms-step-layout.test.ts
+  - codev/reviews/484-ask-for-agreement-to-the-terms.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The web app in real browsers (#263). It makes its own export (`dist-e2e/`)
+    // with the suite's own addresses, so it does not depend on `build`, whose
+    // `dist/` carries whatever addresses it was last given.
+    //
+    // The default inputs are every file of this package that git does not ignore.
+    // The browsers' version comes with Playwright's, from the lockfile, which is in
+    // every hash. A pass is cached, and there is nothing of it to restore.
+    //
+    // CI turns a left-over `test.only` into a failure, so a pass without it must not
+    // be replayed there. Where the browsers are installed changes no result.
+    "test:e2e": {
+      "dependsOn": ["gen:types"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "env": ["CI"],
+      "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"],
+      "outputs": []
+    }
+  }
+}

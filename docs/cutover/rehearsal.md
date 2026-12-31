@@ -63,8 +63,10 @@ A clone would have shown two things that staging cannot:
   combination is first exercised at production steps 13 and 14, alongside real users.
 - **Legacy web's maintenance flag (production only; owner, 2026-11-21).** Production takes legacy
   web offline with the legacy web service's own `MAINTENANCE_MODE` (PR #418) instead of detaching
-  its domain. Staging web is `apps/frontend`, which has no such switch (#419), so staging still
-  detaches and re-attaches its domain: the flag's steps 3 and 13 are not rehearsed.
+  its domain. Staging still detaches and re-attaches its domain: the flag's steps 3 and 13 are not
+  rehearsed. Staging web is `apps/frontend`, which follows `backend`'s `MAINTENANCE_MODE` through
+  `/api/v2/app-check` (#419): from step 3 until `backend`'s flag goes off at step 15, it shows the
+  maintenance screen even with its domain attached.
 
 ## Owner-accepted residuals (not a rehearsal gap)
 

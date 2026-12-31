@@ -23,6 +23,13 @@
   "notConfirmed": "Kami tidak dapat memastikan penghapusan. Jika perangkat ini telah keluar dari akun, akun Anda sudah terhapus; jika tidak, coba lagi.",
   "signInToDelete": "Masuk ke akun yang ingin Anda hapus. Sesi tamu tidak memiliki akun untuk dihapus.",
   "signedInAs": "Masuk sebagai {{name}}.",
+  "termsAgree": "Saya setuju",
+  "termsError": "Kami tidak dapat mencatat persetujuan Anda. Coba lagi.",
+  "termsNotNow": "Nanti saja",
+  "termsNotRecorded": "Kami tidak dapat mencatat persetujuan Anda. Kami akan menanyakannya lagi nanti.",
+  "termsQuestions": "Ada pertanyaan? Kirim email ke <0>{{email}}</0>",
+  "termsSentence": "Dengan mengetuk \"Saya setuju\", Anda menyatakan bahwa Anda berusia 18 tahun atau lebih serta telah membaca dan menyetujui <0>Syarat Penggunaan</0> dan <1>Kebijakan Privasi</1> Ansari.",
+  "termsTitle": "Satu hal singkat",
   "whatIsDeleted": "Menghapus akun akan menghapus akun tersebut beserta setiap pertanyaan yang pernah Anda ajukan dan jawabannya. Tindakan ini tidak dapat dibatalkan, dan Anda akan keluar dari semua perangkat.",
   "yourAccount": "akun Anda"
 }

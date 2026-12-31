@@ -7,6 +7,7 @@
   "latest": "Latest",
   "loadFailed": "This conversation didn't load. Check your connection.",
   "loadRetry": "Try loading this conversation again",
+  "logInToSee": "Log in to see this conversation",
   "notDelivered": "“{{question}}” was not delivered. Check your connection, then retry.",
   "notDeliveredTitle": "Answer not delivered",
   "pageTitle": "{{title}} · Ansari",

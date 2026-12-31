@@ -140,6 +140,14 @@ describe('what each call sends', () => {
     expect(init.headers.get('x-ansari-client')).toBe('askansari-ios');
   });
 
+  it('a provider post and /token end with the signal they are given (#535)', async () => {
+    const { signal } = new AbortController();
+    await api.signInWithProvider('google', { token: 't', nonce: 'n' }, signal);
+    reply = () => json(200, { token: 'fresh-jwt' });
+    await api.mintJwt('session-abc', signal);
+    expect(calls.map(({ init }) => init.signal)).toEqual([signal, signal]);
+  });
+
   it('sign-out: POST with the session token as the bearer', async () => {
     reply = () => json(200, { success: true });
     await api.signOut('session-abc');
@@ -147,6 +155,8 @@ describe('what each call sends', () => {
     expect(url).toBe(`${AUTH}/api/auth/sign-out`);
     expect(init.method).toBe('POST');
     expect(init.headers.get('authorization')).toBe('Bearer session-abc');
+    // It outlives the page: nobody waits for it at a log-out (#535).
+    expect(init.keepalive).toBe(true);
   });
 
   it('request-password-reset: POST the email, no bearer', async () => {
@@ -201,14 +211,29 @@ describe('failures become AuthErrors the provider can classify', () => {
     ]);
   });
 
-  it('409 from sign-up keeps the server message', async () => {
-    reply = () => json(409, { message: 'An account with this email already exists' });
+  it('409 from sign-up keeps the server message and code', async () => {
+    reply = () => json(409, { code: 'USER_ALREADY_EXISTS', message: 'An account with this email already exists' });
     const error = await failure(() => api.signUp({ email: 'a@example.com', password: 'pw' }));
     expect([error.status, error.endpoint, error.message]).toEqual([
       409,
       'sign-up',
       'An account with this email already exists',
     ]);
+    // A guest's retry tells "already signed up" by this (#484).
+    expect(error.code).toBe('USER_ALREADY_EXISTS');
+  });
+
+  it.each([
+    ['20', 20],
+    ['0', 0],
+    [undefined, undefined],
+    ['', undefined],
+    ['soon', undefined],
+    ['-5', undefined],
+  ])('a 429 carries the wait it gives (X-Retry-After: %s)', async (header, seconds) => {
+    reply = () => json(429, {}, header === undefined ? {} : { 'x-retry-after': header });
+    const error = await api.signUp({ email: 'a@example.com', password: 'pw' }).catch((e: unknown) => e as AuthError);
+    expect((error as AuthError).retryAfterSeconds).toBe(seconds);
   });
 
   it('429 is a rate limit, whatever the body', async () => {

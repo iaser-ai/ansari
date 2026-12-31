@@ -1,0 +1,22 @@
+---
+VERDICT: REQUEST_CHANGES
+SUMMARY: The amended direction is feasible and extensively tested, but unresolved decisions and contradictory requirements prevent reliable implementation.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- **Resolve A1 and A2 before approval.** A1 materially controls whether the visitor/guest card is dismissible, while A2 controls the sign-in-sheet flow. The amendment already writes A1 as required behavior despite labeling it an owner decision. Record both rulings and remove the alternatives.
+- **Reconcile the original specification with Amendment 1.** Existing success criteria still require cards for new/restored/returned guests, returning to a guest after logout, and universal non-dismissability. Amendment 1 instead delays guest cards, leaves logout signed out, and permits “Not now.” Replace superseded requirements rather than relying on readers to infer amendment precedence.
+- **Define the second acceptance-failure outcome consistently.** “When something fails” says the pending question is sent after the second recording failure, but “Whose guest…” item 6 and the plan say the pending question is dropped whenever the card closes, including after that failure. Choose whether it sends or returns to the composer and add an explicit criterion.
+- **Guest classification does not satisfy the amended requirements.** The current `loadSession()` treats any account named exactly “Welcome Guest” as a guest. Under the amendment, that now changes when the card appears and makes it dismissible—not merely which secondary button appears. This conflicts with “a signed-in account that has not agreed is asked at once” and the existing “Welcome Guest” criterion. Specify a reliable persisted guest marker or explicitly accept and test this exception.
+- **Specify the late guest-status race.** After the three-second wait, a question is sent without status. State what happens if the outstanding status subsequently returns `accepted: false`: whether the result is discarded, the card appears after sending, or it applies only to the next question.
+- **Testing is otherwise strong**, particularly for database concurrency, account-switch races, offline startup, cross-tab behavior, accessibility, and real platforms. Add direct tests for the two contradictory outcomes above and for a real account named “Welcome Guest” restored from storage.
+- **What can be cut:** remove superseded pre-amendment guest-flow requirements and historical plan-settled alternatives from the normative specification. Keeping them adds ambiguity without adding product value; their history can remain in the issue or review document.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the codex review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-state.md
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

@@ -1,0 +1,73 @@
+id: '535'
+title: apps-frontend-the-sign-in-star
+protocol: aspir
+phase: verified
+plan_phases:
+  - id: session_storage
+    title: 'Session storage: whole records, guarded writes, a limit and a lock'
+    status: complete
+  - id: last_started_wins
+    title: The attempt started last wins, and a log-out always ends
+    status: complete
+  - id: tabs
+    title: A log-out reaches the other tabs
+    status: complete
+  - id: account_requests
+    title: A request belongs to its account
+    status: complete
+  - id: deletion
+    title: A deletion belongs to the account that confirmed it
+    status: complete
+  - id: change_notice
+    title: The session layer knows no screen, and a conversation being made is cancelled
+    status: complete
+  - id: trial_and_docs
+    title: Two real tabs of the built app, and the documentation
+    status: complete
+current_plan_phase: null
+gates:
+  pr:
+    status: approved
+    requested_at: '2026-12-25T08:48:40.939Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 566
+    approved_at: '2026-12-26T04:31:47.373Z'
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-25T07:23:20.770Z'
+updated_at: '2026-12-26T04:42:38.964Z'
+phase_since: '2026-12-26T04:42:38.964Z'
+context_refreshes:
+  - boundary: plan-phase:last_started_wins
+    offered_at: '2026-12-25T08:03:32.402Z'
+    acknowledged_at: '2026-12-25T08:04:36.234Z'
+  - boundary: plan-phase:tabs
+    offered_at: '2026-12-25T08:09:33.371Z'
+    acknowledged_at: '2026-12-25T08:10:39.402Z'
+  - boundary: plan-phase:account_requests
+    offered_at: '2026-12-25T08:14:59.491Z'
+    acknowledged_at: '2026-12-25T08:15:52.404Z'
+  - boundary: plan-phase:deletion
+    offered_at: '2026-12-25T08:21:29.832Z'
+    acknowledged_at: '2026-12-25T08:22:54.979Z'
+  - boundary: plan-phase:change_notice
+    offered_at: '2026-12-25T08:27:02.831Z'
+    acknowledged_at: '2026-12-25T08:27:46.318Z'
+  - boundary: plan-phase:trial_and_docs
+    offered_at: '2026-12-25T08:31:22.992Z'
+    acknowledged_at: '2026-12-25T08:34:34.599Z'
+  - boundary: enter:review
+    offered_at: '2026-12-25T08:36:56.607Z'
+    acknowledged_at: '2026-12-25T08:37:51.573Z'
+pr_history:
+  - phase: review
+    pr_number: 566
+    branch: builder/aspir-535
+    created_at: '2026-12-25T08:40:15.706Z'
+pr_ready_for_human: false
+context:
+  verify_skip_reason: not requested

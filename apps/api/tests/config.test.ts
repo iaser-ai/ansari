@@ -286,6 +286,7 @@ describe('apps/auth config', () => {
   });
 
   it('in production each one is required', () => {
+    process.env.FRONTEND_URL = 'https://askansari.ai'; // required there too (#319)
     for (const name of Object.keys(AUTH_ENV)) {
       setAuthEnv({ [name]: undefined });
       process.env.NODE_ENV = 'production';
@@ -391,5 +392,45 @@ describe('config.threadHistory (issue #400)', () => {
     expect(() => getEnv()).toThrow(/THREAD_HISTORY_WARN_TOKENS/);
     withThresholds(undefined, value);
     expect(() => getEnv()).toThrow(/THREAD_HISTORY_BLOCK_TOKENS/);
+  });
+});
+
+// The web app's origin, which share links are built from (#319).
+describe('the web origin', () => {
+  const set = (value: string | undefined) => {
+    if (value === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = value;
+    resetEnvCache();
+  };
+
+  it.each([
+    ['https://askansari.ai', 'https://askansari.ai'],
+    ['https://askansari.ai/', 'https://askansari.ai'],
+    ['http://localhost:8081', 'http://localhost:8081'],
+    ['http://localhost:8081/', 'http://localhost:8081'],
+  ])('%s is accepted, and read without a trailing slash', (value, origin) => {
+    set(value);
+    expect(config.webOrigin).toBe(origin);
+  });
+
+  it.each([
+    'https://askansari.ai/app',
+    'https://askansari.ai//',
+    'https://askansari.ai/?a=1',
+    'https://askansari.ai/#top',
+    'https://user:pass@askansari.ai',
+    'ftp://askansari.ai',
+    'ansarichat://share',
+    'askansari.ai',
+    '',
+  ])('%j is refused, naming the variable', (value) => {
+    set(value);
+    expect(() => getEnv()).toThrow('FRONTEND_URL must be an http(s) origin with no path');
+  });
+
+  it('unset outside production, the env parses and only webOrigin throws', () => {
+    set(undefined);
+    expect(() => getEnv()).not.toThrow();
+    expect(() => config.webOrigin).toThrow('set FRONTEND_URL');
   });
 });

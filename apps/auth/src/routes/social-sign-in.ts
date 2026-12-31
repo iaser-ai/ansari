@@ -33,7 +33,7 @@ import { INVALID_SOCIAL_REQUEST, isSocialSignInBody, limits, type Auth, type Db 
 import { toNodeHandler } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
 
-import { boundedBody, closeAfterUnreadBody, destroyUnreadOnFinish, isJsonMediaType } from '../http/body';
+import { boundedBody, destroyUnreadOnFinish, isJsonMediaType } from '../http/body';
 import { createSocialLimiter } from '../limits/social-limiter';
 import { canonicalPath } from '../middleware/blocked-paths';
 import { singleIp } from '../middleware/client-ip';
@@ -225,7 +225,6 @@ export function socialSignIn({ auth, db }: { auth: Auth; db: Db }, options: Soci
       // dist/api/index.mjs:164), so an extra key must be refused first. The
       // read is bounded.
       if (req.method === 'POST' && !isSocialSignInBody(await boundedBody(req, limits.SIGN_IN_SOCIAL_BODY_LIMIT))) {
-        closeAfterUnreadBody(req, res);
         return refuse(() => res.status(400).json(INVALID_REQUEST_BODY));
       }
       await toNodeHandler(async (request: globalThis.Request) => {

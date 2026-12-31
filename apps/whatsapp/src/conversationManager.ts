@@ -9,8 +9,10 @@
  *   triage()  ->  sign in (apps/auth)  ->  typing indicator  ->  read the user's chat expiry (apps/api)
  *             ->  complete the answer (apps/api)  ->  send each message in order (Meta)
  *
- * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted or
- * split here. `/expiry` sends a list the user picks the chat expiry from; the pick arrives as a list reply and is saved.
+* apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted here.
+ * The Meta client (`services/metaApiService.ts`) still applies WhatsApp's length limit and the ten-message cap, through
+ * `prepareWhatsAppMessages` in `utils/whatsappMessageSplitter.ts`. `/expiry` sends a list the user picks the chat expiry
+ * from; the pick arrives as a list reply and is saved.
  * `/help` sends the introduction, which is also sent once on a user's first message (issue #448): WhatsApp's `/` command
  * popup is not reliable (it is absent on Web and Desktop, and can be missing on a phone), so the commands have to be
  * discoverable from a message Ansari sends.
@@ -376,8 +378,8 @@ export class ConversationManager {
         return;
       case 'help_command':
         await this.#signInThen(turn, async () => {
-          const preferences = await this.#readPreferences(turn.token);
-          await this.#sendIntroduction(turn, preferences, { onlyOnce: false });
+          const current = await this.#expiryHours(turn.token);
+          await this.#sendIntroduction(turn, current.preferences, { onlyOnce: false });
         });
         return;
       case 'list_reply':
@@ -530,27 +532,33 @@ export class ConversationManager {
   }
 
   /**
-   * Every preference the user has, or `undefined` when apps/api cannot be read. A failed read is not fatal: the message is
-   * still answered with the configured default, and the introduction is skipped rather than sent on every message.
+   * The user's chat expiry: their saved choice, or the env default when they have not chosen one (or the value is
+   * unusable). `settingUnknown` says the hours are the default because the user's own setting could not be established:
+   * the preference could not be read, or what is stored is not a valid choice. `/expiry` must not present that as their
+   * setting (issue #490). A user who never chose has a known setting, the default.
+   *
+   * The preferences map is handed back too, so the introduction (issue #448) can read `whatsapp.intro_sent` from the
+   * same read. `undefined` means the read failed; an empty map means it succeeded with nothing saved.
    */
-  async #readPreferences(token: string): Promise<Record<string, string> | undefined> {
+  async #expiryHours(token: string): Promise<{
+    hours: number;
+    settingUnknown: boolean;
+    preferences: Record<string, string> | undefined;
+  }> {
+    const { ansariClient, config, logger } = this.#options;
+    let preferences: Record<string, string>;
     try {
-      return await this.#options.ansariClient.getPreferences(token);
+      preferences = await ansariClient.getPreferences(token);
     } catch (error) {
       if (!(error instanceof PreferencesError)) throw error;
-      this.#options.logger.warn('Could not read the chat expiry preference; using the configured default');
-      return undefined;
+      logger.warn('Could not read the chat expiry preference; using the configured default');
+      return { hours: config.WHATSAPP_CHAT_RETENTION_HOURS, settingUnknown: true, preferences: undefined };
     }
-  }
-
-  /** The user's chat expiry: their saved choice, or the env default when they have not chosen one (or the value is unusable). */
-  #expiryHoursFrom(preferences: Record<string, string> | undefined): number {
-    const { config, logger } = this.#options;
-    if (preferences === undefined) return config.WHATSAPP_CHAT_RETENTION_HOURS;
     const stored = preferences[CHAT_RETENTION_PREFERENCE];
     const hours = chatRetentionHours(stored, config.WHATSAPP_CHAT_RETENTION_HOURS);
-    if (stored !== undefined && hours !== Number(stored)) logger.warn('A stored chat expiry is not valid; the default is used');
-    return hours;
+    const invalid = stored !== undefined && hours !== Number(stored);
+    if (invalid) logger.warn('A stored chat expiry is not valid; the default is used');
+    return { hours, settingUnknown: invalid, preferences };
   }
 
   // ---------- answering ----------
@@ -573,10 +581,10 @@ export class ConversationManager {
       // re-exchanged like any other. A failed read is not fatal: the default expiry is used and the introduction is
       // skipped, rather than sent on every message.
       const messages = await this.#callApi(turn, async () => {
-        const preferences = await this.#readPreferences(turn.token);
+const { hours, preferences } = await this.#expiryHours(turn.token);
         // The welcome comes first, so a new user reads what Ansari is before the answer
         await this.#sendIntroduction(turn, preferences, { onlyOnce: true });
-        return ansariClient.completeChat(turn.token, { message: text, expiryHours: this.#expiryHoursFrom(preferences) });
+        return ansariClient.completeChat(turn.token, { message: text, expiryHours: hours });
       });
       if (messages === null) return;
       turn.typing?.stop();
@@ -600,14 +608,21 @@ export class ConversationManager {
 
   // ---------- the /expiry command ----------
 
-  /** Send the list the user picks the chat expiry from, with their current setting in the text. */
+  /**
+   * Send the list the user picks the chat expiry from, with their current setting in the text. When the preference
+   * could not be read, or what is stored is not a valid choice, the hours are the environment default, not the user's
+   * choice, so the text says so instead of presenting it as their setting (issue #490).
+   */
   async #sendExpiryList(turn: Turn): Promise<void> {
     const { config, logger, metaApi } = this.#options;
-    const current = await this.#callApi(turn, () => this.#readPreferences(turn.token).then((p) => this.#expiryHoursFrom(p)));
+    const current = await this.#callApi(turn, () => this.#expiryHours(turn.token));
     if (current === null) return;
+    const bodyText = current.settingUnknown
+      ? "We couldn't read your current setting. Pick a new one below."
+      : `Your current setting: ${expiryPhrase(current.hours)}. Pick a new one below.`;
     try {
       await metaApi.sendInteractiveList(turn.replyTo, {
-        bodyText: `Your current setting: ${expiryPhrase(current)}. Pick a new one below.`,
+        bodyText,
         buttonText: 'Choose',
         sectionTitle: 'Chat expiry',
         rows: EXPIRY_CHOICES_HOURS.map((hours) => ({ id: expiryRowId(hours, config.ENVIRONMENT), title: rowTitle(hours) })),

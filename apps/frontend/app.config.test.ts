@@ -267,6 +267,11 @@ describe('right-to-left: the app, not the device, decides the direction (#499)',
     const application = /<application\b[^>]*>/.exec(manifest)?.[0] ?? '';
     expect(application).toContain('android:supportsRtl="true"');
     expect(application).not.toContain('android:supportsRtl="false"');
+    // expo-application (#530) brings Google Play's install-referrer library, whose permission the app
+    // has no use for. This line makes Gradle's manifest merge drop it.
+    const referrer = manifest.match(/<uses-permission\b[^>]*BIND_GET_INSTALL_REFERRER_SERVICE[^>]*>/g) ?? [];
+    expect(referrer).toHaveLength(1);
+    expect(referrer[0]).toContain('tools:node="remove"');
   }, 180_000);
 
   it('iOS: Info.plist carries ExpoLocalization_supportsRTL false and no forcesRTL', async () => {

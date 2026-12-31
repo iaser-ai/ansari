@@ -15,6 +15,8 @@ export type MessageActionTarget = {
   kind: 'answer' | 'question';
   /** The words themselves: what copy and share operate on. */
   text: string;
+  /** The reader's own conversation it sits in, when a link to that can be made (#319). */
+  threadId?: string;
   /**
    * Hand the message over to the platform's own text selection.
    *

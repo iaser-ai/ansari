@@ -156,17 +156,44 @@ describe('WhatsApp facilitator prompt', () => {
 
   it('pins the exact tail the WhatsApp prompt replaces, so a new trailing section forces a deliberate update', () => {
     // The WhatsApp prompt keeps the main prompt up to the citation heading and
-    // replaces everything after it. Pin that replaced tail verbatim: if someone
+    // replaces everything after it. Pin that replaced tail VERBATIM: if someone
     // appends a section AFTER the citation heading (e.g. #394), this test fails
     // and they must decide whether WhatsApp needs it too (Amr, PR #446).
+    //
+    // The constant below is the whole tail, not a sample of it. An earlier
+    // version asserted `shared.startsWith(heading)` on a string it had just
+    // sliced from `heading`, which cannot fail, plus the last sentence only —
+    // so a new section could be appended and the test stayed green (issue #490).
     const heading = 'CITATION FORMAT (VERY IMPORTANT):';
-    const shared = FACILITATOR_SYSTEM_PROMPT.slice(FACILITATOR_SYSTEM_PROMPT.indexOf(heading));
-    // The replaced tail is exactly the main prompt from the heading to the end.
-    expect(shared.startsWith(heading)).toBe(true);
+    const replacedTail = `CITATION FORMAT (VERY IMPORTANT):
+When you use information from search results, you MUST cite your sources properly.
+The documents provided to you contain citation-enabled content. Use them as follows:
+
+1. Reference sources inline using numbered markers: [1], [2], [3], etc.
+2. Place the marker immediately after the relevant statement.
+3. At the END of your response, include a "**Citations**:" section.
+4. List each citation with its number, title, and bilingual content (Arabic + English).
+5. For hadith citations, ALWAYS include the LK id token from the search result verbatim,
+   in the form "(LK id <id>)" at the end of the citation title, e.g. "(LK id 2_38_5_5524)".
+
+Example format:
+"The Prophet (PBUH) said that actions are judged by intentions [1]. This hadith establishes
+the importance of niyyah (intention) in all deeds [1]."
+
+**Citations**:
+[1] Sahih Bukhari - Book of Revelation, Hadith 1 (LK id 1_1_1_1)
+    Arabic: إنما الأعمال بالنيات
+    English: Actions are judged by intentions.
+
+IMPORTANT: Always provide both Arabic text and English translation when available.
+The citation section MUST appear at the end of your response.
+`;
+
+    expect(FACILITATOR_SYSTEM_PROMPT.slice(FACILITATOR_SYSTEM_PROMPT.indexOf(heading))).toBe(replacedTail);
     // The WhatsApp prompt replaces the web citation section with its own format.
     expect(WHATSAPP_FACILITATOR_SYSTEM_PROMPT).toContain('*Sources:*');
-    // Best practice (this PR, #446): keep formatting/citation instructions at
-    // the END of the main prompt, so the WhatsApp slice boundary stays stable.
+    // Best practice (PR #446): keep formatting/citation instructions at the END
+    // of the main prompt, so the WhatsApp slice boundary stays stable.
     expect(FACILITATOR_SYSTEM_PROMPT.trimEnd().endsWith('The citation section MUST appear at the end of your response.')).toBe(
       true,
     );

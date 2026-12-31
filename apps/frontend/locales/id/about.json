@@ -53,6 +53,6 @@
   "sectionWho": "Siapa yang membangunnya",
   "termsDescription": "Ketentuan penyediaan Ansari, asisten AI untuk mempelajari Islam.",
   "termsPageTitle": "Syarat Penggunaan · Ansari",
-  "touch": "Koreksi, kesalahan, dan saran dapat dikirim ke <0>{{email}}</0>, yang dibaca setiap hari. Versi lengkap dari semua ini, termasuk semua yang dapat dilakukan Ansari dan hasil lengkap di balik pengujiannya, tersedia di <1>docs.ansari.chat</1>.",
+  "touch": "Koreksi, kesalahan, dan saran dapat dikirim ke <0>{{email}}</0>, yang dibaca setiap hari. Versi lengkap dari semua ini, termasuk semua yang dapat dilakukan Ansari dan hasil lengkap di balik pengujiannya, tersedia di <1>{{docs}}</1>.",
   "whatIs": "Ansari menjawab pertanyaan tentang Islam. Tanyakan tentang sebuah ayat, hadis, doa untuk saat tertentu, atau suatu persoalan fikih, dan Ansari akan menjawab berdasarkan Al-Qur'an dan Sunah serta mencantumkan sumber yang digunakannya, sehingga Anda dapat membuka teks aslinya dan membacanya sendiri. Nama Ansari berarti “penolong” dalam bahasa Arab."
 }

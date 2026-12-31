@@ -32,6 +32,8 @@ export function closeLanguageSheet() {
   publish(false);
 }
 
+export const isLanguageSheetOpen = () => open;
+
 export function useLanguageSheet(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

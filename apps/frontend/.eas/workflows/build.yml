@@ -5,6 +5,10 @@
 # Profiles are the five in eas.json (`preview-simulator` is `preview` built
 # for the iOS Simulator). Build numbers come from EAS
 # (`appVersionSource: remote`); only `production` auto-increments.
+#
+# The API and auth addresses are checked inside each build, by the
+# `eas-build-pre-install` script in package.json (#529), so a build started
+# by hand is checked too. Updates have no such hook: see update.yml.
 name: Build
 
 on:

@@ -14,6 +14,9 @@ export type ContentBlock =
 // the frozen mobile/web contract. Interleaved in dispatch order:
 // tool_use then its tool_result, correlated by loop-minted ids (Gemini
 // supplies none).
+//
+// The status values are also sent to clients, on the chat stream's `tool_result`
+// frame (#109): renaming or adding one is a wire change, not only a storage one.
 export const TOOL_RESULT_STATUSES = [
   // The tool executed and returned a normal result.
   'ok',
@@ -61,6 +64,16 @@ export type ToolCallRecord =
     };
 
 /**
+ * How many citable results a call returned: a notice ("no results", "unavailable",
+ * "limit reached") is not one. Sent to clients as the `tool_result` frame's
+ * `resultCount` (#109), and the count apps/eval reports. A record without `citations`
+ * counts 0 (fail closed, as above).
+ */
+export function citableResultCount(record: Extract<ToolCallRecord, { type: 'tool_result' }>): number {
+  return (record.citations ?? []).filter((c) => c.enabled).length;
+}
+
+/**
  * Normalize a terminal event's records for the `tool_calls` column: a no-tool
  * turn must store NULL, never [] — absent AND empty both map to null, so no
  * persist site can write an empty array by accident.
@@ -69,8 +82,8 @@ export function toolCallsOrNull(records: ToolCallRecord[] | null | undefined): T
   return records && records.length > 0 ? records : null;
 }
 
-/** Serving backends a turn can be produced by (issue #99). */
-export type ModelProvider = 'gemini' | 'inkling';
+/** Serving backends a turn can be produced by (issue #99); Mistral only for an evaluation request that names it (#605). */
+export type ModelProvider = 'gemini' | 'inkling' | 'mistral';
 
 /**
  * Provenance of the model that produced a turn (issue #99): carried on the
@@ -81,6 +94,7 @@ export type ModelProvider = 'gemini' | 'inkling';
  * usage fingerprints or Sentry events. On the gemini path `modelId` is the model
  * that answered the turn's final call (issue #402): GEMINI_FALLBACK_MODEL when
  * gemini-client failed over to it (#45), otherwise the configured or pinned model.
+ * On the mistral path it is the model Mistral's response names (#605).
  * A call that failed without a response names the model it asked for. Rows written
  * before #402 name the configured primary even where the fallback answered.
  */

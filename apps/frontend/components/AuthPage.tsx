@@ -3,7 +3,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -23,6 +22,7 @@ import { heading } from '@/lib/semantics';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { HeaderBar } from '@/components/HeaderBar';
+import { Text } from '@/components/Text';
 import { useT } from '@/lib/i18n';
 import { useInterfaceDirection } from '@/lib/i18n/direction';
 import { backChevron } from '@/lib/i18n/flip';

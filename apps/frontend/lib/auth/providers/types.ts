@@ -1,5 +1,7 @@
 import type React from 'react';
 
+import type { WaitEnd } from './window-return';
+
 /**
  * What a provider sign-in attempt can end in, on every platform (#466,
  * spec section 3). A provider module returns one of these and never throws.
@@ -69,9 +71,15 @@ export function cleanName(
 export interface GoogleRenderedButtonProps {
   /** The trimmed web client id. */
   clientId: string;
-  dark: boolean;
   /** Another attempt is in flight: the button takes no clicks. */
   disabled: boolean;
+  /** The button was clicked: Google's window was asked for, and may be blocked. */
+  onAttemptStart(): void;
+  /**
+   * The wait is over with no credential (`watchReturn`). Google's window may
+   * still be open, so a credential can still follow.
+   */
+  onAttemptEnd(reason: WaitEnd): void;
   /** A credential arrived, with the nonce this attempt was initialised with. */
   onCredential(idToken: ProviderIdToken): void;
   /** The script failed to load, or Google's library failed to initialise. */

@@ -118,7 +118,7 @@ vi.mock('@/lib/tools', () => ({
               source: { type: 'text', media_type: 'text/plain', data: 'doc' },
               title: name,
               context: 'src',
-              citations: { enabled: false },
+              citations: { enabled: true },
             },
           ],
         };

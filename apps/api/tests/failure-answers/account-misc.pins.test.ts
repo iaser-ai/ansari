@@ -1,5 +1,5 @@
-// Failure-answer pins (spec 479, phase 1): preferences, feedback, the app
-// check, admin statistics and the two password-reset routes.
+// Failure-answer pins (spec 479, phase 1): preferences, the terms
+// acceptance, feedback, the app check, admin statistics and the two password-reset routes.
 import { beforeEach, vi } from 'vitest';
 
 vi.mock('@sentry/nextjs', async (importOriginal) => (await import('./sentry-spy')).sentryWithSpy(importOriginal));
@@ -20,6 +20,7 @@ vi.mock('@/lib/db/stats', () => ({
   getFeedbackSummary: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('@/lib/db/preferences', () => ({ getPreferences: vi.fn(), setPreference: vi.fn() }));
+vi.mock('@/lib/db/terms-acceptances', () => ({ getAcceptance: vi.fn(), recordAcceptance: vi.fn() }));
 vi.mock('@/lib/db/feedback', () => ({ upsertFeedback: vi.fn() }));
 vi.mock('@/lib/db/threads', () => ({ findMessageInOwnedThread: vi.fn() }));
 
@@ -38,6 +39,7 @@ import { POST as feedback } from '../../src/app/api/v2/feedback/route';
 import { GET as getPreferences, PUT as putPreferences } from '../../src/app/api/v2/preferences/route';
 import { POST as requestReset } from '../../src/app/api/v2/request_password_reset/route';
 import { POST as reset } from '../../src/app/api/v2/reset_password/route';
+import { GET as getTermsAcceptance, POST as postTermsAcceptance } from '../../src/app/api/v2/terms/acceptance/route';
 import { jsonRequest, pinGroup, plantedFailure } from './harness';
 
 const unavailable = () => new AuthServiceUnavailableError(503);
@@ -51,6 +53,9 @@ beforeEach(() => {
 pinGroup('account-misc', {
   'preferences-get-500': () => getPreferences(jsonRequest('/api/v2/preferences', 'GET')),
   'preferences-put-500': () => putPreferences(jsonRequest('/api/v2/preferences', 'PUT', { language: 'en' })),
+  'terms-acceptance-get-500': () => getTermsAcceptance(jsonRequest('/api/v2/terms/acceptance', 'GET')),
+  'terms-acceptance-post-500': () =>
+    postTermsAcceptance(jsonRequest('/api/v2/terms/acceptance', 'POST', { version: '2026-10-06' })),
   'feedback-500': () => feedback(jsonRequest('/api/v2/feedback', 'POST', {})),
   'app-check-500': () => appCheck(jsonRequest('/api/v2/app-check', 'POST', '{not json')),
   'admin-stats-500': () => {

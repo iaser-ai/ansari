@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   ReduceMotion,
@@ -12,7 +12,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { AnsariMarkPulse } from '@/components/AnsariMarkPulse';
+import { Text, useArabicRoom } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
+import { useEntrance } from '@/hooks/useEntrance';
 import { useT } from '@/lib/i18n';
 import { fonts } from '@/constants/colors';
 import { DURATION, EASE_IN_OUT, EASE_OUT } from '@/constants/motion';
@@ -62,10 +64,11 @@ export function ThinkingLine({
   const colors = useColors();
   const t = useT();
   const sources = sourceProgress(trace);
+  const waitEnter = useEntrance(WAIT_ENTER);
   const ink = { color: colors.mutedForeground };
   return (
     <Animated.View
-      entering={animate ? WAIT_ENTER : undefined}
+      entering={animate ? waitEnter : undefined}
       style={styles.row}
       accessible
       accessibilityRole="text"
@@ -143,7 +146,12 @@ function SourceWord({
   }, [opacity, state, still]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  return <Animated.Text style={[styles.text, { color }, style]}>{label}</Animated.Text>;
+  const room = useArabicRoom({ style: styles.text, children: label });
+  return (
+    <Animated.Text {...room} style={[styles.text, { color }, room.style, style]}>
+      {label}
+    </Animated.Text>
+  );
 }
 
 /** What a screen reader hears in place of the opacity steps. */
@@ -178,8 +186,9 @@ function describe(sources: SourceProgress[], t: ReturnType<typeof useT>): string
  * shut.
  */
 export function GeneratingMark() {
+  const waitEnter = useEntrance(WAIT_ENTER);
   return (
-    <Animated.View entering={WAIT_ENTER} style={styles.generating}>
+    <Animated.View entering={waitEnter} style={styles.generating}>
       <AnsariMarkPulse height={ANSARI_MARK_EMBLEM_HEIGHT} />
     </Animated.View>
   );

@@ -5,6 +5,7 @@
   "cancel": "Batal",
   "cantChangeLanguageWhileAnsariWritingAlertMessage": "Anda tidak dapat mengubah bahasa sebelum mendapatkan tanggapan Ansari",
   "cantChangeLanguageWhileAnsariWritingAlertTitle": "Tidak dapat mengubah bahasa",
+  "checkingAgain": "Memeriksa…",
   "clearSearch": "Hapus pencarian",
   "close": "Tutup",
   "copy": "Salin",
@@ -14,6 +15,8 @@
   "languageNotSaved": "Bahasa tidak dapat disimpan di perangkat ini, jadi bahasa tidak diubah.",
   "logIn": "Masuk",
   "logOut": "Keluar",
+  "maintenanceBody": "Kami sedang bekerja agar Ansari dapat digunakan kembali. Layar ini akan tertutup sendiri saat sudah siap.",
+  "maintenanceTitle": "Ansari sedang dalam pemeliharaan",
   "menu": "Menu",
   "ok": "OK",
   "privacy": "Kebijakan Privasi",
@@ -23,5 +26,11 @@
   "share": "Bagikan",
   "signUp": "Daftar",
   "terms": "Syarat Penggunaan",
-  "tryAgain": "Coba lagi"
+  "tryAgain": "Coba lagi",
+  "updateAvailableBody": "Versi baru Ansari tersedia dengan fitur dan peningkatan baru.",
+  "updateAvailableTitle": "Pembaruan tersedia",
+  "updateLater": "Nanti",
+  "updateNow": "Perbarui sekarang",
+  "updateRequiredBody": "Versi baru diperlukan untuk melanjutkan menggunakan Ansari. Silakan perbarui sekarang.",
+  "updateRequiredTitle": "Pembaruan diperlukan"
 }

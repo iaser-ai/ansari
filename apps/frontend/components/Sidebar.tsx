@@ -3,9 +3,10 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
@@ -43,13 +44,16 @@ import { Placeholder, PlaceholderLine } from '@/components/Placeholder';
 import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { PressableScale } from '@/components/PressableScale';
 import { SwipeToReveal } from '@/components/SwipeToReveal';
+import { Text, useArabicRoom } from '@/components/Text';
 import {
+  getGetConversationQueryKey,
   getListConversationsQueryKey,
   useDeleteConversation,
+  useGetConversation,
   useListConversations,
   type Conversation,
 } from '@/lib/api';
-import React, { useMemo, useState, type ComponentProps } from 'react';
+import React, { useMemo, useRef, useState, type ComponentProps } from 'react';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -123,6 +127,20 @@ const NEW_QUESTION_GLYPH = 16;
 
 /** `SearchField`'s own compact height, which the search slot centres. */
 const COMPACT_FIELD_HEIGHT = 32;
+/** The air above the list's heading, under the search field. */
+const HEADING_GAP = 18;
+/** The least of it that a field taller than its slot leaves clear. */
+const HEADING_GAP_LEAST = 3;
+
+/**
+ * The text size from which the drawer's lower column scrolls as one (#589).
+ * The foot is pinned under the list and grows with the text, so past this it
+ * takes the height the past questions need: at the largest size, all of it.
+ * It sits between the largest ordinary size and the first accessibility one.
+ * The web's scale is always 1. Crossing it, which takes a trip to the phone's
+ * settings, mounts the column afresh.
+ */
+const ONE_SCROLL_FROM = 1.4;
 
 /**
  * A layer that is still in the tree only because it has not finished
@@ -149,6 +167,13 @@ const DRAWER_PHASE = {
   wideLive: true,
   narrowLit: false,
   narrowLive: false,
+} as const;
+
+/** The one scroll behaves as the list it takes over from (see the `FlatList` below). */
+const ONE_SCROLL = {
+  showsVerticalScrollIndicator: false,
+  keyboardDismissMode: Platform.OS === 'web' ? 'none' : 'on-drag',
+  keyboardShouldPersistTaps: 'handled',
 } as const;
 
 /**
@@ -218,7 +243,7 @@ export function Sidebar({
   const activeConversationId = typeof id === 'string' ? id : undefined;
   const activeTitle = typeof q === 'string' ? q : undefined;
   const queryClient = useQueryClient();
-  const { status, session, isGuest, logout } = useAuth();
+  const { status, session, isGuest, resuming, logout } = useAuth();
   // A guest is signed in to a throwaway account, so the rail offers the
   // "keep your questions" sign-in upsell, exactly as for a signed-out app —
   // not a name and a "log out".
@@ -236,7 +261,18 @@ export function Sidebar({
   // row, because two rows open at once is a list that has come apart.
   const [revealed, setRevealed] = useState<string | null>(null);
 
-  const conversationsQuery = useListConversations();
+  // Read only with a session: without one there is nothing to list, and the
+  // request would be refused (#484).
+  const conversationsQuery = useListConversations(undefined, {
+    query: { enabled: session !== null },
+  });
+  // What the open thread has read, never asked for from here. A conversation the
+  // account does not have is never read, so it gets no row (#583).
+  const { data: activeConversation } = useGetConversation(activeConversationId ?? '', {
+    query: { enabled: false, queryKey: getGetConversationQueryKey(activeConversationId ?? '') },
+  });
+  // A returning guest's list is on its way, so it is not called empty yet.
+  const listPending = conversationsQuery.isLoading || (!session && resuming);
   const deleteConversation = useDeleteConversation({
     mutation: {
       onSuccess: () =>
@@ -254,7 +290,9 @@ export function Sidebar({
   const conversations = useMemo(() => {
     const all = [...(conversationsQuery.data ?? [])];
     if (
+      session &&
       activeConversationId &&
+      activeConversation &&
       activeTitle &&
       !all.some((conversation) => conversation.id === activeConversationId)
     ) {
@@ -274,7 +312,7 @@ export function Sidebar({
         conversation.title.toLowerCase().includes(needle) ||
         conversation.preview.toLowerCase().includes(needle),
     );
-  }, [conversationsQuery.data, query, activeConversationId, activeTitle]);
+  }, [conversationsQuery.data, query, session, activeConversationId, activeConversation, activeTitle]);
 
   const confirmDelete = (conversation: Conversation) => {
     tapHaptic();
@@ -302,8 +340,7 @@ export function Sidebar({
   const signOut = async () => {
     onNavigate?.();
     // Home first: an account-owned thread left mounted would refetch under
-    // the new (signed-out / guest) principal and drop to its load-error
-    // screen. `logout()` clears the query cache, so nothing stale survives.
+    // no session and turn into its "log in" state. `logout()` clears the query cache, so nothing stale survives.
     router.replace('/');
     await logout();
   };
@@ -352,6 +389,15 @@ export function Sidebar({
   // about what is on screen right now.
   const railPhase = useSidebarPhase();
   const phase = drawer ? DRAWER_PHASE : railPhase;
+  const { fontScale } = useWindowDimensions();
+  const oneScroll = drawer && fontScale >= ONE_SCROLL_FROM;
+  const WideColumn = oneScroll ? Animated.ScrollView : Animated.View;
+  const column = useRef<ScrollViewInstance>(null);
+  // What a search finds is at the top of the one scroll, wherever that was.
+  const search = (next: string) => {
+    setQuery(next);
+    column.current?.scrollTo({ y: 0, animated: false });
+  };
 
   // Everything the reader watches is drawn from the one progress: the
   // rail's own width, the mark's single turn, and the two cross-fades.
@@ -428,6 +474,7 @@ export function Sidebar({
   const wideFade = useAnimatedStyle(() => ({
     opacity: wideInkAt(progress.get()),
   }));
+  const askRoom = useArabicRoom({ style: styles.newQuestionText, children: t('sidebar:askAnsari') });
   const narrowFade = useAnimatedStyle(() => ({
     opacity: narrowInkAt(progress.get()),
   }));
@@ -660,6 +707,7 @@ export function Sidebar({
           testID="new-chat-button"
           style={(state) => [
             styles.newQuestion,
+            oneScroll && styles.newQuestionLarge,
             {
               // No ring: the fill is the button. It is washed firmer
               // than it was behind the ring so the shape still reads on
@@ -681,9 +729,12 @@ export function Sidebar({
             style={styles.newQuestionIcon}
           />
           <Animated.Text
-            numberOfLines={1}
+            {...askRoom}
+            numberOfLines={drawer ? undefined : 1}
             style={[
               styles.newQuestionText,
+              drawer && styles.newQuestionTextWraps,
+              askRoom.style,
               wideFade,
               { color: colors.foreground },
             ]}
@@ -692,8 +743,8 @@ export function Sidebar({
           </Animated.Text>
         </PressableScale>
 
-        {/* The field and the strip's search button occupy one slot of a
-          fixed height, so neither state's chrome shifts the column
+        {/* The field and the strip's search button occupy one slot of one
+          least height, so neither state's chrome shifts the column
           beneath it while the two cross-fade. */}
         <View style={styles.searchSlot}>
           {phase.narrowLit && (
@@ -728,7 +779,7 @@ export function Sidebar({
 
           {phase.wideLit && (
             <Animated.View
-              style={[styles.searchWide, wideUntouchable, wideFade]}
+              style={[styles.searchWide, oneScroll && styles.searchClear, wideUntouchable, wideFade]}
               {...wideDormant}
             >
               {/* Deliberately unlike the button above it: recessed rather
@@ -738,10 +789,10 @@ export function Sidebar({
               <SearchField
                 size="compact"
                 value={query}
-                onChangeText={setQuery}
+                onChangeText={search}
                 placeholder={t('sidebar:search')}
                 accessibilityLabel={t('sidebar:searchQuestions')}
-                onClear={() => setQuery('')}
+                onClear={() => search('')}
                 style={styles.searchFieldReset}
               />
             </Animated.View>
@@ -753,8 +804,9 @@ export function Sidebar({
           it. Re-measuring this column frame by frame is what would make
           the list re-wrap and the callout squash mid-move. */}
         {phase.wideLit && (
-          <Animated.View
+          <WideColumn
             style={[styles.wideColumn, wideUntouchable, wideFade]}
+            {...(oneScroll ? { ...ONE_SCROLL, ref: column } : null)}
             {...wideDormant}
           >
             <Text
@@ -763,11 +815,13 @@ export function Sidebar({
               {railSectionLabel(query)}
             </Text>
 
-            {conversationsQuery.isLoading ? (
+            {listPending ? (
               // A first load only — `isLoading` is false the moment
               // there is data, so a background refresh never blanks a
               // list the reader is already looking down.
-              <Placeholder style={[styles.list, styles.listContent]}>
+              <Placeholder
+                style={[styles.list, styles.listContent, oneScroll && styles.listWhole]}
+              >
                 {RAIL_PLACEHOLDER_TITLES.map((width, index) => (
                   <View key={index} style={styles.row}>
                     <PlaceholderLine width={width} lineHeight={18} />
@@ -775,7 +829,7 @@ export function Sidebar({
                 ))}
               </Placeholder>
             ) : conversations.length === 0 ? (
-              <View style={styles.listState}>
+              <View style={[styles.listState, oneScroll && styles.listWhole]}>
                 <Text
                   style={[styles.emptyText, { color: colors.mutedForeground }]}
                 >
@@ -786,7 +840,12 @@ export function Sidebar({
               <FlatList
                 data={conversations}
                 keyExtractor={(conversation: Conversation) => conversation.id}
-                style={styles.list}
+                style={[styles.list, oneScroll && styles.listWhole]}
+                scrollEnabled={!oneScroll}
+                // On by default on Android, where it hides rows outside the
+                // list's own window: inside the one scroll that is not the
+                // window the reader sees.
+                removeClippedSubviews={oneScroll ? false : undefined}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
                 // With the keyboard up the list is a short window, and
@@ -899,7 +958,7 @@ export function Sidebar({
                         <View
                           style={[
                             styles.rowTitle,
-                            titleAgainst
+                            titleAgainst || oneScroll
                               ? styles.rowTitleClear
                               : [
                                   TITLE_FADE[direction],
@@ -908,7 +967,7 @@ export function Sidebar({
                           ]}
                         >
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={oneScroll ? 3 : 1}
                             {...titlePin.props}
                             style={[
                               styles.rowText,
@@ -1116,6 +1175,7 @@ export function Sidebar({
                 testID="sidebar-language"
                 style={(state) => [
                   styles.languageRow,
+                  oneScroll && styles.languageRowLarge,
                   { opacity: state.pressed ? 0.5 : isHovered(state) ? 1 : 0.8 },
                 ]}
               >
@@ -1190,7 +1250,7 @@ export function Sidebar({
                 </Text>
               </View>
             </View>
-          </Animated.View>
+          </WideColumn>
         )}
 
         {/* Last, so it paints over the column it shares a corner with,
@@ -1274,7 +1334,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: ICON_COLUMN,
+    // A least height, not a fixed one: the label grows with the text (#589).
+    // The padding stays small: a line of Arabic or Urdu is up to 31 points
+    // tall at the default size, and must still fit the least height.
+    minHeight: ICON_COLUMN,
+    paddingVertical: 3,
     // Puts the plus on the icon column's centre line, where the search
     // button below it also sits. There is no border to measure the
     // padding box in from any more, so the inset is the plain half of
@@ -1307,11 +1371,19 @@ const styles = StyleSheet.create({
     // label that shrinks would re-wrap on its way out.
     flexShrink: 0,
   },
+  newQuestionLarge: {
+    paddingVertical: 8,
+  },
+  // The drawer never narrows, and a large label is wider than its row.
+  newQuestionTextWraps: {
+    flexShrink: 1,
+    marginEnd: 8,
+  },
   // One slot, one height, both states drawn inside it — so the column
   // below does not step up or down as the two cross-fade.
   searchSlot: {
     alignSelf: 'stretch',
-    height: ICON_COLUMN,
+    minHeight: ICON_COLUMN,
     marginTop: 10,
   },
   searchNarrow: {
@@ -1319,11 +1391,21 @@ const styles = StyleSheet.create({
     start: 0,
     top: 0,
   },
+  // In the flow, so a field grown with the text takes its slot with it.
+  // Android draws the field taller than the slot at the default size (40, and
+  // 49 in Arabic), and it has always reached into the heading's gap. It still
+  // may, so nothing moves there; the slot grows once the gap is used up.
   searchWide: {
-    position: 'absolute',
-    start: 0,
-    top: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginTop: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
+    marginBottom:
+      Platform.OS === 'android'
+        ? HEADING_GAP_LEAST - HEADING_GAP
+        : (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
     width: CONTENT_WIDTH,
+  },
+  // Rows scroll right up to the slot then, so nothing may reach past it.
+  searchClear: {
+    marginBottom: (ICON_COLUMN - COMPACT_FIELD_HEIGHT) / 2,
   },
   // The field carries its own top margin for the rail's old stacking;
   // the slot places it now.
@@ -1335,7 +1417,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionLabel: {
-    marginTop: 18,
+    marginTop: HEADING_GAP,
     marginBottom: 6,
     paddingHorizontal: 6,
     fontSize: 12,
@@ -1344,6 +1426,14 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  // Inside the one scroll: its own full height. `flex: 0` is not that on
+  // every platform, so the parts are spelled out.
+  listWhole: {
+    flex: undefined,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
   },
   listContent: {
     paddingBottom: 8,
@@ -1367,6 +1457,7 @@ const styles = StyleSheet.create({
   row: {
     minHeight: 34,
     justifyContent: 'center',
+    paddingVertical: 6,
     // Even padding: no gutter is held back for the hover control, so a
     // title measures and truncates against the whole row and keeps that
     // measure whether or not the button is showing.
@@ -1426,6 +1517,10 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     paddingHorizontal: 6,
   },
+  // At the large text sizes the language's own name goes under the word (#589).
+  languageRowLarge: {
+    flexWrap: 'wrap',
+  },
   languageRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1442,8 +1537,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: COLOPHON_GAP,
   },
-  // Longer in some languages than the rail is wide (Arabic, Urdu, Tamil,
-  // #499): one link per line, each at its own width.
+  // Longer than the rail is wide in every language but English (#499,
+  // #591): one link per line, each at its own width.
   colophonLinksStacked: {
     flexDirection: 'column',
     alignItems: 'flex-start',

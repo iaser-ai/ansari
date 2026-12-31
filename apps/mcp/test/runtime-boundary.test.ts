@@ -66,7 +66,7 @@ test('settings come from the supplied bindings, with the same rules under both h
   assert.deepEqual(configured.ansari, {baseUrl: 'https://upstream.example', clientName: 'beta', authorization: 'Bearer x'});
 
   // The release is ANSARI_RELEASE only: no RAILWAY_* variable is read (#377), so the platform's
-  // commit maps in through the dashboard, never as a fallback here.
+  // commit maps in through the Dockerfile's start command (#548), never as a fallback here.
   assert.equal(releaseFromEnv({ANSARI_RELEASE: 'abc123', RAILWAY_GIT_COMMIT_SHA: 'def456'}), 'abc123');
   assert.equal(releaseFromEnv({RAILWAY_GIT_COMMIT_SHA: 'def456'}), DEFAULT_RELEASE);
   // The release is stamped into HTML and logs: an unsafe value is never used, and nothing replaces it.

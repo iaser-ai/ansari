@@ -1,6 +1,9 @@
 node_modules
 .expo
 dist
+dist-e2e
+playwright-report
+test-results
 ios
 android
 *.lock

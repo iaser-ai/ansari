@@ -1,0 +1,32 @@
+---
+VERDICT: APPROVE
+SUMMARY: Implementation is spec-aligned, carefully tested, documented, and ready for architect review.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+
+PR_SUMMARY: |
+  ## Summary
+  Adds a fail-open terms-agreement step for guests and signed-in users, backed by an append-only acceptance record in `apps/api`. Agreement is recorded per account and terms version without affecting legacy clients or enforcing access server-side.
+
+  ## Key Changes
+  - Adds the `terms_acceptances` migration, schema, database helpers, and authenticated GET/POST routes.
+  - Adds the cross-platform agreement card, account-safe request handling, focus containment, and public-page exclusions.
+  - Adds version-consistency scanning, release documentation, and a fix for concurrent first-use account resolution.
+  - Covers route behavior, database and deletion races, account transitions, timeouts, accessibility, and overlays.
+
+  ## Test Plan
+  - Run API, frontend, and repo-scan lint, typecheck, build, and test tasks.
+  - Run PostgreSQL integration tests with `POSTGRES_TEST_URL`.
+  - Before merging, apply and verify `apps/api/drizzle/0013_terms_acceptances.sql` on staging as documented in `RELEASE.md`.
+  - Complete the documented staging checks for real Google/Apple sign-in, VoiceOver, TalkBack, and a physical iPhone before release.
+
+---
+
+## ⚠️ WORKING TREE CHANGED during the codex review (#1649).
+A consultant reviews the tree; it must never write to it. 1 path changed while this lane was running:
+  - .builder-launch.json
+Check `git status` and `git diff` before trusting this review or shipping the branch.
+Note: under cmap the lanes run concurrently in one worktree, so another lane — or you —
+may be the writer. This warning names what moved, not who moved it.

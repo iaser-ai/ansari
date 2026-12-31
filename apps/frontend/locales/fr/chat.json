@@ -7,6 +7,7 @@
   "latest": "Dernier message",
   "loadFailed": "Cette conversation n'a pas pu être chargée. Vérifiez votre connexion.",
   "loadRetry": "Réessayer de charger cette conversation",
+  "logInToSee": "Connectez-vous pour voir cette conversation",
   "notDelivered": "« {{question}} » n'a pas été envoyée. Vérifiez votre connexion, puis réessayez.",
   "notDeliveredTitle": "Réponse non reçue",
   "pageTitle": "{{title}} · Ansari",
