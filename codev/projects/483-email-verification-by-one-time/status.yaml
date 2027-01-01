@@ -20,17 +20,17 @@ plan_phases:
     status: complete
   - id: legacy_layer
     title: The old clients' answer while the rule is on
-    status: in_progress
+    status: complete
   - id: app_client
     title: The app's auth client, session and guests
-    status: pending
+    status: in_progress
   - id: app_code_step
     title: The code step in the sign-in sheet
     status: pending
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: legacy_layer
+current_plan_phase: app_client
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T22:10:13.652Z'
-phase_since: '2027-01-01T22:04:26.238Z'
+updated_at: '2027-01-01T22:10:18.817Z'
+phase_since: '2027-01-01T22:10:18.817Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -75,3 +75,5 @@ context_refreshes:
   - boundary: plan-phase:legacy_layer
     offered_at: '2027-01-01T22:04:26.190Z'
     acknowledged_at: '2027-01-01T22:05:04.562Z'
+  - boundary: plan-phase:app_client
+    offered_at: '2027-01-01T22:10:18.769Z'
