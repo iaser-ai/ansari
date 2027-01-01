@@ -6,13 +6,16 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
-  BLOCKED_AUTH_PATHS,
+  blockedAuthPaths,
   createAuth,
+  EMAIL_CODE_ENDPOINT_COUNT,
+  EMAIL_CODE_PATHS,
   KEPT_AUTH_PATHS,
   UNUSED_AUTH_PATHS,
   UNUSED_AUTH_ROUTE_PREFIXES,
   UNUSED_PARAMETRIC_AUTH_PATHS,
   USED_AUTH_PATHS,
+  VERIFY_EMAIL_PATH,
   resetEnvCache,
   type Auth,
 } from '../../src/index';
@@ -55,7 +58,7 @@ function routed(instance: Auth = auth): Record<string, string> {
   return Object.fromEntries([...methods].map(([path, m]) => [path, [...m].sort().join(',')]));
 }
 
-/** Routed at better-auth 1.7.7, 1.7.29 and 1.7.30 with this configuration (53 paths). */
+/** Routed at better-auth 1.7.7, 1.7.29 and 1.7.30 with this configuration, and at 1.7.29 with the one-time-code plugin (#483; 62 paths). */
 const INVENTORY: Record<string, string> = {
   '/account-info': 'GET',
   '/admin/ban-user': 'POST',
@@ -83,8 +86,16 @@ const INVENTORY: Record<string, string> = {
   '/change-password': 'POST',
   '/delete-user/callback': 'GET',
   '/delete-user': 'POST',
+  '/email-otp/change-email': 'POST',
+  '/email-otp/check-verification-otp': 'POST',
+  '/email-otp/request-email-change': 'POST',
+  '/email-otp/request-password-reset': 'POST',
+  '/email-otp/reset-password': 'POST',
+  '/email-otp/send-verification-otp': 'POST',
+  '/email-otp/verify-email': 'POST',
   '/error': 'GET',
   '/expo-authorization-proxy': 'GET',
+  '/forget-password/email-otp': 'POST',
   '/get-access-token': 'POST',
   '/get-session': 'GET,POST',
   '/jwks': 'GET',
@@ -101,6 +112,7 @@ const INVENTORY: Record<string, string> = {
   '/revoke-sessions': 'POST',
   '/send-verification-email': 'POST',
   '/sign-in/email': 'POST',
+  '/sign-in/email-otp': 'POST',
   '/sign-in/social': 'POST',
   '/sign-out': 'POST',
   '/sign-up/email': 'POST',
@@ -112,19 +124,19 @@ const INVENTORY: Record<string, string> = {
   '/verify-password': 'POST',
 };
 
-const SERVER_ONLY = ['deleteAllExpiredApiKeys', 'setPassword', 'signJWT', 'verifyApiKey', 'verifyJWT'];
+const SERVER_ONLY = ['createVerificationOTP', 'deleteAllExpiredApiKeys', 'getVerificationOTP', 'setPassword', 'signJWT', 'verifyApiKey', 'verifyJWT'];
 
-const REFUSED = [...BLOCKED_AUTH_PATHS, ...UNUSED_PARAMETRIC_AUTH_PATHS];
-const SETS: Record<string, readonly string[]> = {
-  used: USED_AUTH_PATHS,
+/** The three sets, by whether verification is required (#483): it opens one route and nothing else. */
+const setsFor = (required: boolean): Record<string, readonly string[]> => ({
+  used: [...USED_AUTH_PATHS, ...(required ? [VERIFY_EMAIL_PATH] : [])],
   'kept, no client': Object.keys(KEPT_AUTH_PATHS),
-  refused: REFUSED,
-};
+  refused: [...blockedAuthPaths(required), ...UNUSED_PARAMETRIC_AUTH_PATHS],
+});
 
 describe('every routed path is classified', () => {
   it('the routed surface is exactly the frozen inventory', () => {
     expect(routed()).toEqual(INVENTORY);
-    expect(Object.keys(INVENTORY)).toHaveLength(53);
+    expect(Object.keys(INVENTORY)).toHaveLength(62);
   });
 
   it('configuring Google and Apple adds no route: the inventory is the same with both providers (#466, S1)', () => {
@@ -140,20 +152,20 @@ describe('every routed path is classified', () => {
     }
   });
 
-  it('every routed path is in exactly one set: used, kept with no client, or refused', () => {
+  it.each([false, true])('every routed path is in exactly one set: used, kept with no client, or refused (verification required: %s)', (required) => {
     const unclassified: string[] = [];
     const doubled: string[] = [];
     for (const path of Object.keys(routed())) {
-      const sets = Object.entries(SETS).filter(([, paths]) => paths.includes(path)).map(([name]) => name);
+      const sets = Object.entries(setsFor(required)).filter(([, paths]) => paths.includes(path)).map(([name]) => name);
       if (sets.length === 0) unclassified.push(path);
       if (sets.length > 1) doubled.push(`${path}: ${sets.join(' + ')}`);
     }
     expect({ unclassified, doubled }).toEqual({ unclassified: [], doubled: [] });
   });
 
-  it('no set names a path that is not routed', () => {
+  it.each([false, true])('no set names a path that is not routed (verification required: %s)', (required) => {
     const routes = routed();
-    for (const [name, paths] of Object.entries(SETS)) {
+    for (const [name, paths] of Object.entries(setsFor(required))) {
       expect({ name, stray: paths.filter((path) => !(path in routes)) }).toEqual({ name, stray: [] });
     }
   });
@@ -164,14 +176,33 @@ describe('every routed path is classified', () => {
     );
     // #466 opens only /sign-in/social; the code flow's callback and error page stay refused.
     expect(UNUSED_PARAMETRIC_AUTH_PATHS).toContain('/callback/:id');
-    expect(BLOCKED_AUTH_PATHS).toContain('/error');
+    const blocked = blockedAuthPaths(false);
+    expect(blocked).toContain('/error');
     expect(Object.keys(KEPT_AUTH_PATHS)).toEqual(['/get-session']);
     for (const reason of Object.values(KEPT_AUTH_PATHS)) expect(reason.length).toBeGreaterThan(20);
-    // 15 admin + 5 api-key + change-email, update-user, change-password + 19 unused.
-    expect(BLOCKED_AUTH_PATHS).toHaveLength(42);
-    expect(new Set(BLOCKED_AUTH_PATHS).size).toBe(BLOCKED_AUTH_PATHS.length);
+    // 15 admin + 5 api-key + change-email, update-user, change-password + 19 unused + 9 one-time-code.
+    expect(blocked).toHaveLength(51);
+    expect(new Set(blocked).size).toBe(blocked.length);
     expect(UNUSED_PARAMETRIC_AUTH_PATHS).toEqual(['/callback/:id', '/reset-password/:token']);
     expect(UNUSED_AUTH_ROUTE_PREFIXES).toEqual(['/callback/', '/reset-password/']);
+  });
+
+  it('verification opens exactly one route of the one-time-code plugin: 11 endpoints, 9 routed (#483)', () => {
+    expect(EMAIL_CODE_ENDPOINT_COUNT).toBe(11);
+    expect(EMAIL_CODE_PATHS).toHaveLength(9);
+    expect(blockedAuthPaths(false)).toEqual(expect.arrayContaining([...EMAIL_CODE_PATHS]));
+    const required = blockedAuthPaths(true);
+    expect(blockedAuthPaths(false).filter((path) => !required.includes(path))).toEqual(['/email-otp/verify-email']);
+    expect(required.filter((path) => !blockedAuthPaths(false).includes(path))).toEqual([]);
+  });
+
+  it('the routed surface is the same with verification required', () => {
+    try {
+      setAuthEnv(BASE, { emailVerificationRequired: true });
+      expect(routed(createAuth(drizzleFor(client)))).toEqual(INVENTORY);
+    } finally {
+      setAuthEnv(BASE);
+    }
   });
 
   it('the server-only endpoints have no route', () => {
@@ -209,7 +240,7 @@ describe('a refused path refuses HTTP, not an in-process call', () => {
   });
 
   it('every exact refused path is 404 over the handler', async () => {
-    for (const path of UNUSED_AUTH_PATHS) {
+    for (const path of [...UNUSED_AUTH_PATHS, ...EMAIL_CODE_PATHS]) {
       const method = INVENTORY[path]?.split(',')[0] ?? 'GET';
       const res = await call(auth, path, { method, body: method === 'GET' ? undefined : {} });
       expect({ path, status: res.status }).toEqual({ path, status: 404 });

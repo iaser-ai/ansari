@@ -59,7 +59,12 @@ export const TEST_ADMIN_EMAIL = 'admin@ansari.test';
 /** apps/api's origin in tests: the Origin its layer sends. */
 export const TEST_LAYER_ORIGIN = 'https://api.test.example';
 
-export function setAuthEnv(baseUrl: string): void {
+export type AuthEnvOptions = {
+  /** EMAIL_VERIFICATION_REQUIRED (#483); off unless a test turns it on. */
+  emailVerificationRequired?: boolean;
+};
+
+export function setAuthEnv(baseUrl: string, options: AuthEnvOptions = {}): void {
   process.env.DATABASE_URL = 'postgres://test:test@localhost:5432/test';
   process.env.BETTER_AUTH_SECRET = 'test-secret-at-least-32-characters-long-000';
   process.env.BETTER_AUTH_URL = baseUrl;
@@ -71,6 +76,7 @@ export function setAuthEnv(baseUrl: string): void {
   process.env.AUTH_JWT_AUDIENCE = TEST_JWT_AUDIENCE;
   process.env.RESEND_API_KEY = 're_test_key_at_least_20_chars';
   process.env.FRONTEND_URL = 'http://localhost:8081';
+  process.env.EMAIL_VERIFICATION_REQUIRED = String(options.emailVerificationRequired ?? false);
   delete process.env.MARKETMAKER_URL;
   resetEnvCache();
 }

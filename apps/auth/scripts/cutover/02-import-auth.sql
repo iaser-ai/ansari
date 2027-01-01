@@ -106,8 +106,10 @@ $$;
 
 -- Users: the same id; the name better-auth requires, by the rule in
 -- packages/auth/src/name.ts (trim(first || ' ' || last), else the email's
--- local part, else 'User'); email_verified = true by decision (migrated users
--- are treated as verified; no verification email is ever sent to them);
+-- local part, else 'User'); email_verified = true for guest addresses only (#483;
+-- the condition is the one in packages/types/src/guest-address.ts). Anybody
+-- else's copied address was never proven, and a mark written here after the
+-- auth journal's 0003 would be cleared by nothing;
 -- role 'user' (admins are granted by grant-admin.ts, runbook step 8).
 INSERT INTO auth.users (
   id, name, email, email_verified, created_at, updated_at,
@@ -121,7 +123,7 @@ SELECT
     'User'
   ),
   i.email,
-  true,
+  translate(i.email, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') ~ '^guest_[a-z0-9]{10}@(ansari[.]chat|askansari[.]ai)$',
   i.created_at,
   i.updated_at,
   'user',

@@ -79,3 +79,18 @@ describe('apps/auth/.env.ci', () => {
     expect(failingKeys(set)).toEqual([]);
   });
 });
+
+describe('EMAIL_VERIFICATION_REQUIRED (#483): required in production only, so the lists above do not ask for it', () => {
+  it.each([['.env.example'], ['.env.ci']])('%s sets it to false', (name) => {
+    expect(assignments(read(name)).get('EMAIL_VERIFICATION_REQUIRED')).toBe('false');
+  });
+});
+
+describe('turbo.json', () => {
+  it('declares every variable of the schema: strict env mode hides an undeclared one from tasks and the cache key', () => {
+    const declared = new Set(
+      [...read('../../turbo.json').matchAll(/^\s*"([A-Z][A-Z0-9_]*)",?$/gm)].map((m) => m[1] as string)
+    );
+    expect(SCHEMA_KEYS.filter((key) => !declared.has(key))).toEqual([]);
+  });
+});

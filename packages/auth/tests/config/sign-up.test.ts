@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 import { createAuth, EMAIL_TAKEN_MESSAGE, schema, type Auth, type Db } from '../../src/index';
 import { drizzleFor, migrate, setAuthEnv, TEST_ADMIN_EMAIL } from '../helpers/auth-db';
+import { GUEST_ADDRESSES } from '../helpers/guest-addresses';
 import { BASE, call, insertLegacyUser, json, signIn } from '../helpers/http';
 
 let client: PGlite;
@@ -342,7 +343,60 @@ describe('newsletter opt-in', () => {
   });
 });
 
-describe('no email is sent, and profile-changing routes stay off', () => {
+describe('the verified mark at creation (#483)', () => {
+  const guests = GUEST_ADDRESSES.filter(([, , guest]) => guest);
+  const others = GUEST_ADDRESSES.filter(([, , guest]) => !guest);
+
+  it.each(guests)('a guest is marked: %s', async (_why, email) => {
+    // The table spells two addresses in capitals; each row is its own account.
+    await db.delete(schema.users).where(eq(schema.users.email, email.toLowerCase()));
+    const res = await signUp({ email, password: STRONG, name: 'Welcome Guest' });
+    expect(res.status).toBe(200);
+    const { token, user } = await json<{ token: string; user: { emailVerified: boolean } }>(res);
+    expect(token).toEqual(expect.any(String));
+    expect(user.emailVerified).toBe(true);
+    expect((await userRow(email.toLowerCase()))?.emailVerified).toBe(true);
+  });
+
+  it('no near-miss is marked; one the address check refuses creates no row', async () => {
+    let created = 0;
+    for (const [why, email] of others) {
+      const before = await db.$count(schema.users);
+      const res = await signUp({ email, password: STRONG, name: 'X' });
+      const added = (await db.$count(schema.users)) - before;
+      if (res.status === 200) {
+        created += 1;
+        expect((await userRow(email.toLowerCase()))?.emailVerified, why).toBe(false);
+      } else {
+        expect([400, 409], why).toContain(res.status);
+      }
+      // By count: toLowerCase() makes the Kelvin sign's address a real guest's.
+      expect(added, why).toBe(res.status === 200 ? 1 : 0);
+    }
+    // Nine, eleven, the domains, the sub-addresses, the prefix: not all refused.
+    expect(created).toBeGreaterThanOrEqual(10);
+  });
+
+  it.each([{ emailVerified: true }, { email_verified: true }])('a client cannot set it: %j', async (extra) => {
+    const email = `forged-${Object.keys(extra)[0]!.toLowerCase()}@example.com`;
+    const res = await signUp({ email, password: STRONG, name: 'X', ...extra });
+    // Refused or ignored, but never stored.
+    const row = await userRow(email);
+    if (res.status === 200) expect(row?.emailVerified).toBe(false);
+    else expect(row).toBeUndefined();
+  });
+
+  it('no route takes profile fields: update-user stays refused', async () => {
+    const email = 'profile-field@example.com';
+    await signUp({ email, password: STRONG, name: 'X' });
+    const { token } = await signIn(auth, email, STRONG);
+    const res = await call(auth, '/update-user', { bearer: token, body: { emailVerified: true } });
+    expect(res.status).toBe(404);
+    expect((await userRow(email))?.emailVerified).toBe(false);
+  });
+});
+
+describe('with verification not required, no email is sent; and profile-changing routes stay off', () => {
   it('sign-up creates no verification record and has no verification sender (scenario 9i)', async () => {
     const before = await db.select().from(schema.verification);
     await signUp({ email: 'noverify@example.com', password: STRONG, name: 'X' });
@@ -350,7 +404,8 @@ describe('no email is sent, and profile-changing routes stay off', () => {
     expect(after.length).toBe(before.length);
     expect(auth.options.emailVerification?.sendOnSignUp).toBe(false);
     expect(auth.options.emailVerification?.sendVerificationEmail).toBeUndefined();
-    expect(auth.options.emailAndPassword?.requireEmailVerification).toBeUndefined();
+    expect(auth.options.emailVerification?.sendOnSignIn).toBe(false);
+    expect(auth.options.emailAndPassword?.requireEmailVerification).toBe(false);
   });
 
   it('a new user signs in at once, unverified', async () => {

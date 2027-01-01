@@ -26,7 +26,7 @@ import { RADIUS, rounded } from '@/constants/radius';
 import { isHovered } from '@/lib/web';
 import { heading } from '@/lib/semantics';
 import { useAuth } from '@/lib/auth/context';
-import { AuthError } from '@/lib/auth/api';
+import { AuthError, needsCode } from '@/lib/auth/api';
 import { authErrorText } from '@/lib/auth/error-text';
 import { StorageUnavailableError } from '@/lib/auth/errors';
 import {
@@ -58,6 +58,7 @@ import { AnsariMarkBrass } from '@/components/AnsariMarkBrass';
 import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { PressableScale } from '@/components/PressableScale';
 import { Sheet } from '@/components/Sheet';
+import { AuthCodeStep } from '@/components/AuthCodeStep';
 import { Field } from '@/components/AuthField';
 import { Text, useArabicRoom } from '@/components/Text';
 import { t as translate, Trans, useT } from '@/lib/i18n';
@@ -270,6 +271,10 @@ function KeyboardFoot() {
  *
  * On success the card simply goes away and the reader is where they
  * were, as for email.
+ *
+ * While the service requires a proven address (#483), an email sign-up or
+ * log-in can end in the code step (`AuthCodeStep`), which takes the form's
+ * place. Closing the card ends it, and the next opening starts at the form.
  */
 export function AuthSheet() {
   const colors = useColors();
@@ -295,6 +300,8 @@ export function AuthSheet() {
   const [error, setError] = useState<string | null>(null);
   const [providerNote, setProviderNote] = useState<string | null>(null);
   const [googleWebUnavailable, setGoogleWebUnavailable] = useState(false);
+  /** The address still to be proven, and the face it came from: the code step is up. */
+  const [codeStep, setCodeStep] = useState<{ email: string; after: AuthMode } | null>(null);
   const [busy, setBusyState] = useState<Busy>(null);
   // Read synchronously by every start, so a second tap in the same frame
   // starts nothing.
@@ -322,7 +329,9 @@ export function AuthSheet() {
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (!open) {
+    // Not at closing: what leaves is what was on the card.
+    if (open) setCodeStep(null);
+    else {
       setEpoch((value) => value + 1);
       setBusyState(null);
       setProviderNote(null);
@@ -354,7 +363,7 @@ export function AuthSheet() {
   };
 
   const isRegister = shown === 'register';
-  const title = isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
+  const title = codeStep ? t('auth:confirmEmailTitle') : isRegister ? t('auth:registerTitle') : t('auth:loginTitle');
   const titleRoom = useArabicRoom({ style: styles.title, children: title });
 
   if (!shown) return null;
@@ -395,7 +404,8 @@ export function AuthSheet() {
     } catch (e) {
       // A card that is gone must not unlock, or mark, the one open now.
       if (started !== generation.current) return;
-      setError(authErrorText(e, t('auth:unexpectedError')));
+      if (needsCode(e)) setCodeStep({ email: trimmedEmail, after: shown });
+      else setError(authErrorText(e, t('auth:unexpectedError')));
       setBusy(null);
     }
   };
@@ -520,22 +530,32 @@ export function AuthSheet() {
 
   const locked = busy !== null;
 
+  const titleText = (
+    <Animated.Text
+      key={codeStep ? 'code' : shown}
+      entering={faceEnter}
+      {...heading(2)}
+      {...titleRoom}
+      style={[styles.title, { color: colors.strongForeground }, titleRoom.style]}
+    >
+      {title}
+    </Animated.Text>
+  );
+
+  // The code step's title scrolls with it: on a small screen, or at a large text
+  // size, a title that stays leaves the code no room.
   const header = (
     <View style={styles.header}>
       <View style={styles.headerText}>
         <AnsariMarkBrass height={30} />
-        <Animated.Text
-          key={shown}
-          entering={faceEnter}
-          {...heading(2)}
-          {...titleRoom}
-          style={[styles.title, { color: colors.strongForeground }, titleRoom.style]}
-        >
-          {title}
-        </Animated.Text>
-        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          {isRegister ? t('auth:registerSubtitle') : t('auth:loginSubtitle')}
-        </Text>
+        {!codeStep && (
+          <>
+            {titleText}
+            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
+              {isRegister ? t('auth:registerSubtitle') : t('auth:loginSubtitle')}
+            </Text>
+          </>
+        )}
       </View>
       <PressableScale
         onPress={closeAuthSheet}
@@ -630,179 +650,196 @@ export function AuthSheet() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {(offered.apple || offered.google) && (
+        {codeStep ? (
+          <Animated.View entering={faceEnter}>
+            <AuthCodeStep
+              open={open}
+              title={titleText}
+              email={codeStep.email}
+              password={password}
+              after={codeStep.after}
+              onSignedIn={closeAuthSheet}
+              onForgotPassword={forgotPassword}
+              onBack={() => setCodeStep(null)}
+            />
+          </Animated.View>
+        ) : (
           <>
-            <View style={styles.providers}>
-              {Platform.OS === 'ios' ? (
-                <>
-                  {appleButton}
-                  {googleButton}
-                </>
-              ) : (
-                <>
-                  {googleButton}
-                  {appleButton}
-                </>
-              )}
-              {providerNote && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  aria-live="polite"
-                  style={[styles.note, { color: colors.mutedForeground }]}
-                  testID="auth-provider-note"
-                >
-                  {providerNote}
-                </Text>
-              )}
-            </View>
+            {(offered.apple || offered.google) && (
+              <>
+                <View style={styles.providers}>
+                  {Platform.OS === 'ios' ? (
+                    <>
+                      {appleButton}
+                      {googleButton}
+                    </>
+                  ) : (
+                    <>
+                      {googleButton}
+                      {appleButton}
+                    </>
+                  )}
+                  {providerNote && (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      aria-live="polite"
+                      style={[styles.note, { color: colors.mutedForeground }]}
+                      testID="auth-provider-note"
+                    >
+                      {providerNote}
+                    </Text>
+                  )}
+                </View>
 
-            <View style={styles.dividerRow} testID="auth-divider">
-              <View
-                style={[styles.dividerLine, { backgroundColor: colors.border }]}
-              />
-              <Text
-                style={[styles.dividerText, { color: colors.mutedForeground }]}
+                <View style={styles.dividerRow} testID="auth-divider">
+                  <View
+                    style={[styles.dividerLine, { backgroundColor: colors.border }]}
+                  />
+                  <Text
+                    style={[styles.dividerText, { color: colors.mutedForeground }]}
+                  >
+                    {t('auth:orContinueWithEmail')}
+                  </Text>
+                  <View
+                    style={[styles.dividerLine, { backgroundColor: colors.border }]}
+                  />
+                </View>
+              </>
+            )}
+
+            {isRegister && (
+              <Animated.View entering={faceEnter} style={styles.nameRow}>
+                <View style={styles.nameField}>
+                  <Field
+                    label={t('auth:firstName')}
+                    value={firstName}
+                    onChangeText={setFirstName}
+                    autoCapitalize="words"
+                    autoComplete="name-given"
+                    editable={!locked}
+                    testID="first-name-input"
+                  />
+                </View>
+                <View style={styles.nameField}>
+                  <Field
+                    label={t('auth:lastName')}
+                    value={lastName}
+                    onChangeText={setLastName}
+                    autoCapitalize="words"
+                    autoComplete="name-family"
+                    editable={!locked}
+                    testID="last-name-input"
+                  />
+                </View>
+              </Animated.View>
+            )}
+            <Field
+              label={t('auth:email')}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              inputMode="email"
+              editable={!locked}
+              testID="email-input"
+            />
+            <Field
+              label={isRegister ? t('auth:passwordWithMinimum') : t('auth:password')}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
+              onSubmitEditing={submit}
+              returnKeyType="go"
+              editable={!locked}
+              testID="password-input"
+            />
+
+            {!isRegister && (
+              <PressableScale
+                onPress={forgotPassword}
+                disabled={locked}
+                accessibilityRole="link"
+                testID="auth-forgot-password"
+                style={styles.forgotLink}
               >
-                {t('auth:orContinueWithEmail')}
+                <Text
+                  style={[styles.forgotText, { color: colors.mutedForeground }]}
+                >
+                  {t('auth:forgotPassword')}
+                </Text>
+              </PressableScale>
+            )}
+
+            {error && (
+              <Text
+                style={[styles.error, { color: colors.destructive }]}
+                testID="auth-error"
+              >
+                {error}
               </Text>
-              <View
-                style={[styles.dividerLine, { backgroundColor: colors.border }]}
-              />
+            )}
+
+            <PressableScale
+              onPress={submit}
+              disabled={locked}
+              accessibilityRole="button"
+              testID="auth-submit"
+              style={(state) => [
+                styles.button,
+                {
+                  backgroundColor: colors.primary,
+                  opacity: locked ? 0.7 : state.pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              {busy === 'email' ? (
+                <ActivityIndicator color={colors.primaryForeground} />
+              ) : (
+                <ButtonContent>
+                  <Text
+                    numberOfLines={WEB ? 1 : undefined}
+                    style={[styles.buttonText, { color: colors.primaryForeground }]}
+                  >
+                    {isRegister ? t('auth:createAccount') : t('logIn')}
+                  </Text>
+                </ButtonContent>
+              )}
+            </PressableScale>
+
+            <View style={styles.footer}>
+              <PressableScale
+                onPress={switchFace}
+                disabled={locked}
+                accessibilityRole="button"
+                testID="auth-switch"
+                style={styles.footerLink}
+              >
+                <Text
+                  style={[styles.footerText, { color: colors.mutedForeground }]}
+                >
+                  {/* One sentence, its emphasised part a tag: a translation can
+                      put the action wherever its grammar wants it. */}
+                  <Trans
+                    t={t}
+                    i18nKey={isRegister ? 'auth:switchToLogIn' : 'auth:switchToRegister'}
+                    components={[
+                      <Text
+                        key="action"
+                        style={{
+                          color: colors.foreground,
+                          fontFamily: fonts.bodySemiBold,
+                        }}
+                      />,
+                    ]}
+                  />
+                </Text>
+              </PressableScale>
             </View>
           </>
         )}
-
-        {isRegister && (
-          <Animated.View entering={faceEnter} style={styles.nameRow}>
-            <View style={styles.nameField}>
-              <Field
-                label={t('auth:firstName')}
-                value={firstName}
-                onChangeText={setFirstName}
-                autoCapitalize="words"
-                autoComplete="name-given"
-                editable={!locked}
-                testID="first-name-input"
-              />
-            </View>
-            <View style={styles.nameField}>
-              <Field
-                label={t('auth:lastName')}
-                value={lastName}
-                onChangeText={setLastName}
-                autoCapitalize="words"
-                autoComplete="name-family"
-                editable={!locked}
-                testID="last-name-input"
-              />
-            </View>
-          </Animated.View>
-        )}
-        <Field
-          label={t('auth:email')}
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          inputMode="email"
-          editable={!locked}
-          testID="email-input"
-        />
-        <Field
-          label={isRegister ? t('auth:passwordWithMinimum') : t('auth:password')}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete={isRegister ? 'new-password' : 'current-password'}
-          onSubmitEditing={submit}
-          returnKeyType="go"
-          editable={!locked}
-          testID="password-input"
-        />
-
-        {!isRegister && (
-          <PressableScale
-            onPress={forgotPassword}
-            disabled={locked}
-            accessibilityRole="link"
-            testID="auth-forgot-password"
-            style={styles.forgotLink}
-          >
-            <Text
-              style={[styles.forgotText, { color: colors.mutedForeground }]}
-            >
-              {t('auth:forgotPassword')}
-            </Text>
-          </PressableScale>
-        )}
-
-        {error && (
-          <Text
-            style={[styles.error, { color: colors.destructive }]}
-            testID="auth-error"
-          >
-            {error}
-          </Text>
-        )}
-
-        <PressableScale
-          onPress={submit}
-          disabled={locked}
-          accessibilityRole="button"
-          testID="auth-submit"
-          style={(state) => [
-            styles.button,
-            {
-              backgroundColor: colors.primary,
-              opacity: locked ? 0.7 : state.pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          {busy === 'email' ? (
-            <ActivityIndicator color={colors.primaryForeground} />
-          ) : (
-            <ButtonContent>
-              <Text
-                numberOfLines={WEB ? 1 : undefined}
-                style={[styles.buttonText, { color: colors.primaryForeground }]}
-              >
-                {isRegister ? t('auth:createAccount') : t('logIn')}
-              </Text>
-            </ButtonContent>
-          )}
-        </PressableScale>
-
-        <View style={styles.footer}>
-          <PressableScale
-            onPress={switchFace}
-            disabled={locked}
-            accessibilityRole="button"
-            testID="auth-switch"
-            style={styles.footerLink}
-          >
-            <Text
-              style={[styles.footerText, { color: colors.mutedForeground }]}
-            >
-              {/* One sentence, its emphasised part a tag: a translation can
-                  put the action wherever its grammar wants it. */}
-              <Trans
-                t={t}
-                i18nKey={isRegister ? 'auth:switchToLogIn' : 'auth:switchToRegister'}
-                components={[
-                  <Text
-                    key="action"
-                    style={{
-                      color: colors.foreground,
-                      fontFamily: fonts.bodySemiBold,
-                    }}
-                  />,
-                ]}
-              />
-            </Text>
-          </PressableScale>
-        </View>
       </ScrollView>
       <KeyboardFoot />
     </Sheet>

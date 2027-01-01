@@ -13,7 +13,7 @@ import {
   migrate,
   setAuthEnv,
 } from '../../../../packages/auth/tests/helpers/auth-db';
-import type { FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
+import type { CodeVolumeAlert, FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
 import { createApp, createServiceAuth, type AppOptions } from '../../src/app';
 import type { VerifyOptions } from '../../src/routes/service-verify';
 import type { ExchangeOptions } from '../../src/routes/whatsapp';
@@ -36,9 +36,14 @@ export type Service = {
 };
 
 export type ServiceOptions = {
+  /** EMAIL_VERIFICATION_REQUIRED (#483); off by default. */
+  emailVerificationRequired?: boolean;
   production?: boolean;
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
+  codeVolumeAlert?: (alert: CodeVolumeAlert) => void;
+  /** The limiters' clock; the real one by default. */
+  now?: () => number;
   /** Replaces the capturing mailer (which records into `mail`). */
   mailer?: Mailer;
   /** The WhatsApp exchange's alerts and clock. */
@@ -80,8 +85,22 @@ export async function serveApp(app: Listenable): Promise<{ url: string; close: (
 }
 
 export async function startService(options: ServiceOptions = {}): Promise<Service> {
-  setAuthEnv(BASE);
-  const client = await migrate();
+  return serveOver(await migrate(), options);
+}
+
+/**
+ * Stops the service and starts a new one over the same database, as a deploy
+ * does: nothing held in memory survives, and the environment is set again from
+ * `options`, which are not carried over. Use and close the returned service;
+ * the old one is stopped.
+ */
+export async function restartService(service: Service, options: ServiceOptions = {}): Promise<Service> {
+  await new Promise((r) => service.server.close(r));
+  return serveOver(service.client, options);
+}
+
+async function serveOver(client: PGlite, options: ServiceOptions): Promise<Service> {
+  setAuthEnv(BASE, { emailVerificationRequired: options.emailVerificationRequired });
   const db = drizzleFor(client);
   const mail: EmailMessage[] = [];
   const capture: Mailer = async (message) => {
@@ -90,6 +109,8 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
   const auth = createServiceAuth(db, {
     alert: options.alert,
     failedSignInAlert: options.failedSignInAlert,
+    codeVolumeAlert: options.codeVolumeAlert,
+    now: options.now,
     mailer: options.mailer ?? capture,
     social: options.socialDeps,
     reportServerError: options.reportServerError,

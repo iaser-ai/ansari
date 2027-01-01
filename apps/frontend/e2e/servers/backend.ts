@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import { EFFECTIVE_DATE } from '../../constants/legal';
 import type { WireDocument } from '../../lib/api/wire-schemas';
+import { isGuestAddress } from '../../lib/auth/guest';
 import { SITE } from '../addresses.mjs';
 import type { Reply } from '../fixtures/content';
 
@@ -26,6 +27,8 @@ export interface Person {
 export interface Account extends Person {
   id: string;
   agreed: boolean;
+  /** Whether the address is proven. Only asked while `codesRequired`. */
+  verified: boolean;
   threads: Thread[];
 }
 
@@ -57,6 +60,8 @@ export interface Faults {
   signIn?: 'refuse-all' | 'refuse-new';
   thread?: 'fail';
   documents?: 'none';
+  /** With codes required: a sign-up signs in all the same, or any code is taken. */
+  code?: 'never asked' | 'any taken';
   /** An agreement is answered as one, and recorded only once a question has arrived. */
   terms?: 'late';
 }
@@ -120,6 +125,10 @@ export class Backend {
   answers: Answer[] = [];
   signUps: Account[] = [];
   faults: Faults = {};
+  /** The service's rule (#483): no session before the address is proven by a code. */
+  codesRequired = false;
+  /** Every code mailed, the newest last. */
+  codes: { email: string; code: string }[] = [];
 
   private accounts: Account[] = [];
   private sessions = new Map<string, Account>();
@@ -132,6 +141,8 @@ export class Backend {
     this.answers = [];
     this.signUps = [];
     this.faults = {};
+    this.codesRequired = false;
+    this.codes = [];
     this.accounts = [];
     this.sessions = new Map();
     this.tokens = new Map();
@@ -139,7 +150,7 @@ export class Backend {
 
   /** Someone who has an account already, and has agreed to the terms. */
   addAccount(person: Person): Account {
-    const account: Account = { ...person, id: randomUUID(), agreed: true, threads: [] };
+    const account: Account = { ...person, id: randomUUID(), agreed: true, verified: true, threads: [] };
     this.accounts.push(account);
     return account;
   }
@@ -168,10 +179,14 @@ export class Backend {
 
   readonly auth: RequestListener = (request, response) =>
     void this.serve(request, response, 'auth', this.sessions, (route, account, body) => {
+      const person = (of: Account) => ({ id: of.id, first_name: of.firstName, last_name: of.lastName });
       const session = (of: Account) => {
         const sessionToken = randomUUID();
         this.sessions.set(sessionToken, of);
-        return { token: sessionToken, user: { id: of.id, first_name: of.firstName, last_name: of.lastName } };
+        return { token: sessionToken, user: person(of) };
+      };
+      const mail = ({ email }: Account) => {
+        this.codes.push({ email, code: String(randomInt(1_000_000)).padStart(6, '0') });
       };
       switch (route) {
         case 'POST /api/auth/sign-up/email': {
@@ -182,17 +197,34 @@ export class Backend {
             lastName: String(body.last_name),
           });
           created.agreed = false;
+          created.verified = isGuestAddress(created.email);
           this.signUps.push(created);
-          return [200, session(created)];
+          if (!this.codesRequired || this.faults.code === 'never asked') return [200, session(created)];
+          if (!created.verified) mail(created);
+          return [200, { token: null, user: { ...person(created), emailVerified: created.verified } }];
         }
         case 'POST /api/auth/sign-in/email': {
           const found = this.accounts.find((one) => one.email === body.email && one.password === body.password);
           const refused =
             this.faults.signIn === 'refuse-all' ||
             (this.faults.signIn === 'refuse-new' && found !== undefined && this.signUps.includes(found));
-          return found && !refused
-            ? [200, session(found)]
-            : [401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }];
+          if (!found || refused) return [401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }];
+          if (this.codesRequired && !found.verified) {
+            mail(found);
+            return [403, { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }];
+          }
+          return [200, session(found)];
+        }
+        case 'POST /api/auth/email-otp/verify-email': {
+          if (!this.codesRequired) return [404, {}];
+          const found = this.accounts.find((one) => one.email === body.email);
+          const newest = this.codes.findLast((one) => one.email === body.email);
+          const right = newest !== undefined && (newest.code === body.otp || this.faults.code === 'any taken');
+          if (!found || !right) return [400, { code: 'INVALID_OTP', message: 'Invalid OTP' }];
+          found.verified = true;
+          // A code works once.
+          this.codes = this.codes.filter((one) => one !== newest);
+          return [200, { status: true, token: null, user: { id: found.id, emailVerified: true } }];
         }
         case 'GET /api/auth/token': {
           if (!account) return [401, {}];

@@ -1,0 +1,98 @@
+id: '483'
+title: email-verification-by-one-time
+protocol: spir
+phase: review
+plan_phases:
+  - id: guests_and_resets
+    title: Guests are marked at creation, and a reset proves the address
+    status: complete
+  - id: switch_setting
+    title: The setting, read and required but not yet used
+    status: complete
+  - id: rule_and_code
+    title: The rule, the emailed code and the verify route
+    status: complete
+  - id: code_limits
+    title: Limits on codes and tries
+    status: complete
+  - id: existing_accounts
+    title: Migration of existing accounts and the operator script
+    status: complete
+  - id: legacy_layer
+    title: The old clients' answer while the rule is on
+    status: complete
+  - id: app_client
+    title: The app's auth client, session and guests
+    status: complete
+  - id: app_code_step
+    title: The code step in the sign-in sheet
+    status: complete
+  - id: production_and_docs
+    title: Production-shaped run, release steps and documents
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    requested_at: '2026-12-26T10:42:09.144Z'
+    reviewers: 3 of 3 reviewers ran
+    approved_at: '2026-12-26T19:59:03.923Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-26T20:15:56.563Z'
+    reviewers: 3 of 3 reviewers ran
+    approved_at: '2027-01-01T20:53:04.556Z'
+  pr:
+    status: pending
+    requested_at: '2027-01-01T23:30:19.627Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 645
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+opt_in_reviews: true
+started_at: '2026-12-26T10:29:30.631Z'
+updated_at: '2027-01-01T23:30:19.674Z'
+phase_since: '2027-01-01T23:11:37.539Z'
+context_refreshes:
+  - boundary: enter:plan
+    offered_at: '2026-12-26T19:59:04.187Z'
+    acknowledged_at: '2026-12-26T19:59:54.704Z'
+  - boundary: enter:implement
+    offered_at: '2027-01-01T20:53:04.794Z'
+    acknowledged_at: '2027-01-01T20:54:00.255Z'
+  - boundary: plan-phase:switch_setting
+    offered_at: '2027-01-01T21:02:56.259Z'
+    acknowledged_at: '2027-01-01T21:03:36.304Z'
+  - boundary: plan-phase:rule_and_code
+    offered_at: '2027-01-01T21:11:51.044Z'
+    acknowledged_at: '2027-01-01T21:12:30.982Z'
+  - boundary: plan-phase:code_limits
+    offered_at: '2027-01-01T21:33:14.095Z'
+    acknowledged_at: '2027-01-01T21:33:59.919Z'
+  - boundary: plan-phase:existing_accounts
+    offered_at: '2027-01-01T21:47:00.011Z'
+    acknowledged_at: '2027-01-01T21:47:51.518Z'
+  - boundary: plan-phase:legacy_layer
+    offered_at: '2027-01-01T22:04:26.190Z'
+    acknowledged_at: '2027-01-01T22:05:04.562Z'
+  - boundary: plan-phase:app_client
+    offered_at: '2027-01-01T22:10:18.769Z'
+    acknowledged_at: '2027-01-01T22:10:58.669Z'
+  - boundary: plan-phase:app_code_step
+    offered_at: '2027-01-01T22:21:31.884Z'
+    acknowledged_at: '2027-01-01T22:22:15.139Z'
+  - boundary: plan-phase:production_and_docs
+    offered_at: '2027-01-01T23:02:18.075Z'
+    acknowledged_at: '2027-01-01T23:03:01.164Z'
+  - boundary: enter:review
+    offered_at: '2027-01-01T23:11:37.491Z'
+    acknowledged_at: '2027-01-01T23:12:24.452Z'
+pr_history:
+  - phase: review
+    pr_number: 645
+    branch: builder/spir-483
+    created_at: '2027-01-01T23:17:13.851Z'
+pr_ready_for_human: true

@@ -17,13 +17,13 @@ const PAST_THE_LIMIT = 1_000;
 /** The app's height: the body, which the keyboard shim shortens. */
 const shell = ({ page }: App) => page.evaluate(() => document.body.offsetHeight);
 
-const box = async (locator: Locator) => {
+export const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
   return found ? { top: found.y, bottom: found.y + found.height } : { top: NaN, bottom: NaN };
 };
 
 /** The app is at the keyboard's height, and still is once the limit has passed. */
-async function staysShort(app: App): Promise<void> {
+export async function staysShort(app: App): Promise<void> {
   await app.poll(AT_ONCE, () => roomMadeAtOnce(app.page)).toBe(true);
   await app.poll('the app takes the height the keyboard leaves', () => shell(app)).toBe(ROOM);
   await app.poll('the limit has passed', () => sinceFocus(app.page)).toBeGreaterThan(PAST_THE_LIMIT);

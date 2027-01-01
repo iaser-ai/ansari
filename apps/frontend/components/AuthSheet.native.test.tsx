@@ -89,6 +89,7 @@ vi.mock('@/components/Sheet', () => ({
 
 const auth = vi.hoisted(() => ({
   login: vi.fn(async () => {}),
+  confirmEmail: vi.fn(async () => {}),
   register: vi.fn(async () => {}),
   submitProviderToken: vi.fn(async (..._args: unknown[]) => {}),
 }));
@@ -106,6 +107,7 @@ const google = vi.hoisted(() => ({
 vi.mock('@/lib/auth/providers/google', () => google);
 
 import { AuthSheet } from '@/components/AuthSheet';
+import { AuthError } from '@/lib/auth/api';
 import { closeAuthSheet, openAuthSheet } from '@/lib/authSheet';
 
 const start = vi.fn(async () => ({ kind: 'token', token: 'native.google', nonce: 'z'.repeat(64) }));
@@ -219,6 +221,30 @@ describe('iOS', () => {
     fireEvent.click(screen.getByTestId('auth-apple'));
     await waitFor(() => expect(apple.startAppleSignIn).toHaveBeenCalledTimes(1));
     expect(auth.submitProviderToken).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(['ios', 'android'])('the code step on %s (#483)', (platform) => {
+  it('takes the place of the buttons, and no box in it is of a fixed height or cuts its text', async () => {
+    os.value = platform;
+    configure(ALL);
+    const unproven = new AuthError('no', 403, 'sign-in', undefined, { key: 'auth:emailNotVerified' }, 'EMAIL_NOT_VERIFIED');
+    auth.login.mockRejectedValueOnce(unproven);
+    raise();
+    fireEvent.change(screen.getByTestId('email-input'), { target: { value: 'a@example.com' } });
+    fireEvent.change(screen.getByTestId('password-input'), { target: { value: 'password1' } });
+    fireEvent.click(screen.getByTestId('auth-submit'));
+    const step = await waitFor(() => screen.getByTestId('auth-code-step'));
+    expect(shown()).toEqual({ apple: false, google: false, gis: false });
+    // jsdom lays nothing out: these are what would cut a text at the phone's largest size (#589).
+    const boxes = [step, ...step.querySelectorAll<HTMLElement>('*')];
+    expect(boxes.length).toBeGreaterThan(10);
+    for (const box of boxes) {
+      const { height, maxHeight, overflow, webkitLineClamp } = getComputedStyle(box) as CSSStyleDeclaration & { webkitLineClamp?: string };
+      expect([height, maxHeight].filter((size) => /px$/.test(size))).toEqual([]);
+      expect(overflow).not.toBe('hidden');
+      expect(webkitLineClamp ?? '').toBe('');
+    }
   });
 });
 

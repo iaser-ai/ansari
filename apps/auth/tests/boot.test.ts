@@ -11,7 +11,20 @@ import type { Db } from '@ansari/auth';
 
 import { DRIZZLE_DIR, drizzleFor, migrate, setAuthEnv } from '../../../packages/auth/tests/helpers/auth-db';
 import { createApp, createServiceAuth } from '../src/app';
-import { assertSchema, BSUID_CONSTRAINT, COLUMN_MISSING_MESSAGE, SCHEMA_MISSING_MESSAGE, SCHEMA_UNCHECKED_MESSAGE } from '../src/boot';
+import {
+  assertSchema,
+  assertVerificationTable,
+  BSUID_CONSTRAINT,
+  COLUMN_MISSING_MESSAGE,
+  SCHEMA_MISSING_MESSAGE,
+  SCHEMA_UNCHECKED_MESSAGE,
+  VERIFICATION_TABLE,
+  VERIFICATION_TABLE_DENIED_MESSAGE,
+  VERIFICATION_TABLE_MISSING_LATER_MESSAGE,
+  VERIFICATION_TABLE_MISSING_MESSAGE,
+  VERIFICATION_TABLE_UNCHECKED_MESSAGE,
+} from '../src/boot';
+import { createServerErrorReporter, type ServerErrorEvent } from '../src/server-errors';
 import { BASE, serveApp } from './helpers/service';
 
 let client: PGlite;
@@ -27,6 +40,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await client.close().catch(() => {});
 });
@@ -207,5 +221,148 @@ describe('the database unreachable at boot', () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe('assertVerificationTable (#483)', () => {
+  let order: string[];
+  let events: ServerErrorEvent[];
+  const options = (required = true) => ({
+    required,
+    report: createServerErrorReporter({
+      send: (event) => {
+        order.push('sent');
+        events.push(event);
+      },
+    }),
+    flush: async () => {
+      order.push('flushed');
+    },
+  });
+
+  beforeEach(() => {
+    order = [];
+    events = [];
+    // Only the retry's timer is simulated; the database goes on in real time.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  const dropTable = () => client.exec('drop table auth.email_verification_cleared');
+  /** Lets the database answer, without moving the simulated clock. */
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) {
+      await client.query('select 1');
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  const after = async (ms: number) => {
+    vi.advanceTimersByTime(ms);
+    await settle();
+  };
+  /** The real database behind a count of the checks made; `code` set, each check fails with it. */
+  function counted() {
+    const state: { checks: number; code?: string } = { checks: 0 };
+    const db = new Proxy(drizzleFor(client), {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (prop !== 'select') return value;
+        return (...args: unknown[]) => {
+          state.checks += 1;
+          const { code } = state;
+          if (!code) return (value as (...a: unknown[]) => unknown).apply(target, args);
+          return { from: () => ({ limit: () => Promise.reject(Object.assign(new Error('secret@example.com'), { code })) }) };
+        };
+      },
+    });
+    return { db, state };
+  }
+
+  it.each(['empty', 'holding a row'])('starts when the table is there, %s, and asks no more', async (kind) => {
+    if (kind !== 'empty') {
+      await client.exec(`insert into auth.users (name, email) values ('A', 'a@example.com');
+        insert into auth.email_verification_cleared (user_id) select id from auth.users`);
+    }
+    const { db, state } = counted();
+    expect(await assertVerificationTable(db, options())).toBe(true);
+    await after(300_000);
+    expect(state.checks).toBe(1);
+    expect([errors, order]).toEqual([[], []]);
+  });
+
+  it('refuses when the table is missing at start (42P01): logged, sent, then flushed', async () => {
+    await dropTable();
+    const { db, state } = counted();
+    expect(await assertVerificationTable(db, options())).toBe(false);
+    expect(order).toEqual(['sent', 'flushed']);
+    expect(events[0]).toMatchObject({ where: VERIFICATION_TABLE, suppressed: 0 });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.[0]).toBe(VERIFICATION_TABLE_MISSING_MESSAGE);
+    expect(errors[0]?.[0]).toContain('0003');
+    expect(errors[0]?.[1]).toMatchObject({ code: '42P01' });
+    expectNameCodeOnly();
+    await after(300_000);
+    expect(state.checks).toBe(1);
+  });
+
+  it('starts when the table may not be read (42501): logged and reported, and asks no more', async () => {
+    // A real refusal: the same database as a role without rights on the table.
+    await client.exec('create role reader; grant usage on schema auth to reader; set role reader');
+    const { db, state } = counted();
+    expect(await assertVerificationTable(db, options())).toBe(true);
+    expect(order).toEqual(['sent']);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.[0]).toBe(VERIFICATION_TABLE_DENIED_MESSAGE);
+    expect(errors[0]?.[1]).toMatchObject({ code: '42501' });
+    await after(300_000);
+    expect(state.checks).toBe(1);
+  });
+
+  it.each(['ECONNREFUSED', '57014', '42703'])('starts on any other failure (%s), and asks again every 30 seconds until an answer', async (code) => {
+    const { db, state } = counted();
+    state.code = code;
+    expect(await assertVerificationTable(db, options())).toBe(true);
+    expect(state.checks).toBe(1);
+    await after(29_999);
+    expect(state.checks).toBe(1);
+    await after(1);
+    expect(state.checks).toBe(2);
+    await after(30_000);
+    expect(state.checks).toBe(3);
+    expect(errors).toEqual(Array(3).fill([VERIFICATION_TABLE_UNCHECKED_MESSAGE, { name: 'Error', code }]));
+    state.code = undefined;
+    await after(30_000);
+    expect(state.checks).toBe(4);
+    await after(300_000);
+    expect(state.checks).toBe(4);
+    expect(errors).toHaveLength(3);
+    expect(order).toEqual([]);
+  });
+
+  it('the database down at start and back without the table: one report, and the service goes on', async () => {
+    await dropTable();
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const { db, state } = counted();
+    state.code = 'ECONNREFUSED';
+    expect(await assertVerificationTable(db, options())).toBe(true);
+    await after(30_000);
+    expect(order).toEqual([]);
+    state.code = undefined;
+    await after(30_000);
+    expect(order).toEqual(['sent']);
+    expect(errors.at(-1)?.[0]).toBe(VERIFICATION_TABLE_MISSING_LATER_MESSAGE);
+    expect(errors.at(-1)?.[1]).toMatchObject({ code: '42P01' });
+    await after(300_000);
+    expect(state.checks).toBe(3);
+    expect(order).toEqual(['sent']);
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('with the rule off nothing is checked: it starts without the table', async () => {
+    await dropTable();
+    const { db, state } = counted();
+    expect(await assertVerificationTable(db, options(false))).toBe(true);
+    await after(300_000);
+    expect(state.checks).toBe(0);
+    expect([errors, order]).toEqual([[], []]);
   });
 });

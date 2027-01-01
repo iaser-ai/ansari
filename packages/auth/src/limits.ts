@@ -22,6 +22,7 @@ export type LimitRule = { readonly window: number; readonly max: number };
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /**
  * better-auth's global default, per client IP, for any router path without a
@@ -99,9 +100,9 @@ export const WHATSAPP_EXCHANGE_PER_USER: LimitRule = { window: 15 * MINUTE, max:
 /**
  * Google and Apple ID-token sign-in (#466, S6), every request per client IP: a
  * ceiling, counted by apps/auth on every request to the path (its own edge
- * answers included) and again by the router for those that reach it. This is
- * the one per-IP rule on apps/auth's router, and it is safe
- * where the others are not: apps/api's /v2/users layer never calls
+ * answers included) and again by the router for those that reach it. A per-IP
+ * rule on apps/auth's router is safe here, as on the verify route
+ * (VERIFY_EMAIL_PER_IP), and not on the others: apps/api's /v2/users layer never calls
  * `/sign-in/social`; the app calls it directly, so the IP is the person's.
  * Many phones can share one public address behind a mobile carrier, so it is
  * high; the refusal limit below is the one that bounds guessing. It replaces
@@ -137,7 +138,47 @@ export const APPLE_REVOKE_BODY_LIMIT = 2 * 1024;
 /** Apple's authorization code is far shorter; anything longer is not one. */
 export const APPLE_REVOKE_CODE_MAX_LENGTH = 512;
 
-/** The longest window above. better-auth's pruner keeps rows at least this long. */
+// One-time codes (#483). At a limit on codes nobody is refused: the sign-up or
+// sign-in answers as usual, nothing is issued, and a live code goes on working.
+
+/** Codes issued per normalized email (stored hashed). All three hold. */
+export const CODE_PER_EMAIL_MINUTE: LimitRule = { window: MINUTE, max: 1 };
+export const CODE_PER_EMAIL_HOUR: LimitRule = { window: HOUR, max: 5 };
+export const CODE_PER_EMAIL_DAY: LimitRule = { window: DAY, max: 10 };
+
+/**
+ * Codes caused per client IP. Those caused through apps/api's layer all count
+ * against its one address, so some may be held back; nobody is refused for it.
+ */
+export const CODE_PER_IP: LimitRule = { window: HOUR, max: 60 };
+
+/** An ALERT, never a cap: codes sent by the whole service. */
+export const CODE_VOLUME_ALERT: LimitRule = { window: MINUTE, max: 30 };
+
+/**
+ * Tries at the verify route per normalized email, right or wrong, each counted
+ * before its code is checked. They count only on a code that was mailed and
+ * still lives: with none there is nothing to guess. Past it every try is
+ * refused, the right code included, and no code is issued. Only a completed
+ * password reset clears it. Three tries on each of 10 codes a day would be 900
+ * a month; this leaves a guesser about 1 chance in 10,000.
+ */
+export const CODE_TRIES_PER_EMAIL: LimitRule = { window: 30 * DAY, max: 100 };
+
+/**
+ * Requests to the verify route per client IP, by better-auth's router. Safe
+ * as a per-IP rule for the reason SIGN_IN_SOCIAL_PER_IP is: the layer never
+ * calls the route.
+ */
+export const VERIFY_EMAIL_PER_IP: LimitRule = { window: MINUTE, max: 10 };
+
+/**
+ * The longest window of the rules below: how long better-auth's pruner keeps a
+ * row after its `last_request`. Its own rows hold client IPs, so this stays at
+ * an hour. CODE_PER_EMAIL_DAY and CODE_TRIES_PER_EMAIL are longer and are left
+ * out on purpose: `consumeWindow` stamps a longer window's row so that the same
+ * pruner deletes it when its window is over.
+ */
 export const LONGEST_WINDOW = Math.max(
   ...[
     DEFAULT_RULE,
@@ -155,6 +196,11 @@ export const LONGEST_WINDOW = Math.max(
     SIGN_IN_SOCIAL_PER_IP,
     SIGN_IN_SOCIAL_REFUSED_PER_IP,
     APPLE_REVOKE_PER_USER,
+    CODE_PER_EMAIL_MINUTE,
+    CODE_PER_EMAIL_HOUR,
+    CODE_PER_IP,
+    CODE_VOLUME_ALERT,
+    VERIFY_EMAIL_PER_IP,
   ].map((rule) => rule.window)
 );
 
@@ -176,9 +222,9 @@ export const SIGN_IN_SOCIAL_BODY_LIMIT = 16 * 1024;
  * reset request 3 per 60 s) or the default.
  *
  * The five `false` entries are exactly the better-auth paths apps/api's layer
- * calls (`lib/auth-service/legacy.ts`). The one rule, `/sign-in/social`
- * (#466), is a path only the app calls, directly, so its per-IP limit sees
- * the person's own IP. Every other path, `/get-session` included, keeps the
+ * calls (`lib/auth-service/legacy.ts`). The two rules, `/sign-in/social`
+ * (#466) and the verify route (#483), are for paths only the app calls,
+ * directly, so their per-IP limits see the person's own IP. Every other path, `/get-session` included, keeps the
  * per-IP default.
  *
  * PROPOSAL for the owner, after the baselines (security review, batch 4, D; see
@@ -198,6 +244,7 @@ export const ROUTER_RULES: Readonly<Record<string, false | LimitRule>> = {
   '/reset-password': false,
   '/token': false,
   '/sign-in/social': SIGN_IN_SOCIAL_PER_IP,
+  '/email-otp/verify-email': VERIFY_EMAIL_PER_IP,
 };
 
 // Service keys (spec 329). These limits live in each key's own row (the

@@ -32,6 +32,7 @@ const server = vi.hoisted(() => ({
   signIn: vi.fn(),
   signUp: vi.fn(),
   signInWithProvider: vi.fn(),
+  verifyEmail: vi.fn(),
   mintJwt: vi.fn(),
   signOut: vi.fn(),
 }));
@@ -65,7 +66,7 @@ const jwtOf = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })).toStrin
 const sessionOf = (who: string) => `session-${who.split('@')[0]}`;
 const accountOf = (who: string) => who.split('@')[1] ?? who;
 
-type Moment = 'answer' | 'token' | 'save';
+type Moment = 'code' | 'answer' | 'token' | 'save';
 /** What a test holds: `<moment> <session token>`. */
 let holds: Map<string, { wait: Promise<unknown>; go: () => void; fail: (error: unknown) => void }>;
 const people = new Map<string, string>();
@@ -146,6 +147,7 @@ beforeEach(async () => {
   server.signIn.mockImplementation((email: string) => answer(email));
   server.signUp.mockImplementation(({ email }: { email: string }) => answer(email));
   server.signInWithProvider.mockImplementation((_provider: string, { token }: { token: string }) => answer(token));
+  server.verifyEmail.mockImplementation(async (email: string) => void (await waitFor('code', sessionOf(email))));
   server.mintJwt.mockImplementation(async (token: string) => {
     await waitFor('token', token);
     return jwtOf(accountOf(people.get(token)!));
@@ -180,6 +182,7 @@ const WAYS: [string, Way][] = [
   ['sign-up', (who) => auth.register({ email: who, password: 'pw' })],
   ['Google', (who) => auth.submitProviderToken('google', { token: who, nonce: 'n' })],
   ['Apple', (who) => auth.submitProviderToken('apple', { token: who, nonce: 'n' })],
+  ['a code', (who) => auth.confirmEmail(who, 'pw', '123456')],
 ];
 const LOG_OUT: [string, Way] = ['a log-out', () => auth.logout()];
 const MOMENTS: Moment[] = ['answer', 'token', 'save'];
@@ -306,6 +309,130 @@ describe('each way of signing in, against each started after it', () => {
     expect(ended()).toEqual(['session-first']);
     await restart();
     expectSignedInAs('second@amina');
+  });
+});
+
+/** #483: one sign-in of two requests, which the person may also leave. */
+describe('a code, then the log-in', () => {
+  const confirm = (who: string, signal?: AbortSignal) => begin(() => auth.confirmEmail(who, 'pw', '123456', signal));
+
+  it('verifies, then logs in with the same address and password', async () => {
+    await openAs('before', true);
+    const end = confirm('first');
+    await settle();
+    expect(server.verifyEmail.mock.calls).toEqual([['first', '123456']]);
+    expect(server.signIn.mock.calls).toEqual([['first', 'pw']]);
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expectSignedInAs('first');
+  });
+
+  it.each([...WAYS, LOG_OUT])('beaten by %s while the code is checked: no log-in is sent', async (name, way) => {
+    await openAs(null);
+    const code = hold('code', 'first');
+    const end = confirm('first');
+    await settle();
+    begin(way, 'second');
+    await settle();
+    code.go();
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expect(server.signIn.mock.calls.filter(([email]) => email === 'first')).toEqual([]);
+    expectSignedInAs(name === 'a log-out' ? null : 'second');
+    expect(ended()).toEqual([]);
+  });
+
+  it.each(['code', 'answer', 'token', 'save'] as const)('left at its %s: nobody new is signed in, and the guest stays', async (moment) => {
+    await openAs('before', true);
+    const late = hold(moment, 'first');
+    const leave = new AbortController();
+    const end = confirm('first', leave.signal);
+    await settle();
+    act(() => leave.abort());
+    await settle();
+    late.go();
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expectSignedInAs('before');
+    expect(server.signIn).toHaveBeenCalledTimes(moment === 'code' ? 0 : 1);
+    // A session that was made is ended, whenever it came.
+    expect(ended()).toEqual(moment === 'code' ? [] : ['session-first']);
+    await restart();
+    expectSignedInAs('before');
+  });
+
+  it.each(MOMENTS)('a log-in made from the step, left at its %s: nobody new is signed in, and the guest stays', async (moment) => {
+    await openAs('before', true);
+    const late = hold(moment, 'first');
+    const leave = new AbortController();
+    const end = begin((who) => auth.login(who, 'pw', leave.signal), 'first');
+    await settle();
+    act(() => leave.abort());
+    await settle();
+    late.go();
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expectSignedInAs('before');
+    expect(ended()).toEqual(['session-first']);
+    await restart();
+    expectSignedInAs('before');
+  });
+
+  it.each(['code', 'answer'] as const)('left at its %s, then failing: it has nothing to say', async (moment) => {
+    await openAs('before', true);
+    const late = hold(moment, 'first');
+    const leave = new AbortController();
+    const end = confirm('first', leave.signal);
+    await settle();
+    leave.abort();
+    late.fail(new AuthError('offline', 0, moment === 'code' ? 'verify-email' : 'sign-in'));
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expectSignedInAs('before');
+  });
+
+  it('left before it began: nothing is sent, and a sign-in on its way is not beaten', async () => {
+    await openAs(null);
+    const late = hold('answer', 'second');
+    begin(WAYS[0]![1], 'second');
+    await settle();
+    const end = confirm('first', AbortSignal.abort());
+    late.go();
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expect(server.verifyEmail).not.toHaveBeenCalled();
+    expectSignedInAs('second');
+  });
+
+  it('left once it is signed in: it stays, and no session is ended', async () => {
+    await openAs(null);
+    const leave = new AbortController();
+    confirm('first', leave.signal);
+    await settle();
+    leave.abort();
+    await settle();
+    expectSignedInAs('first');
+    expect(ended()).toEqual([]);
+  });
+
+  it('a refused code: its own error, no log-in, and the guest stays', async () => {
+    await openAs('before', true);
+    const wrong = new AuthError('no', 400, 'verify-email', undefined, undefined, 'INVALID_OTP');
+    server.verifyEmail.mockRejectedValueOnce(wrong);
+    const end = confirm('first');
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith(wrong);
+    expect(server.signIn).not.toHaveBeenCalled();
+    expectSignedInAs('before');
+  });
+
+  it('accepted, and the log-in fails: the error is the log-in’s, and the guest stays', async () => {
+    await openAs('before', true);
+    const down = new AuthError('down', 503, 'sign-in');
+    server.signIn.mockRejectedValueOnce(down);
+    const end = confirm('first');
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith(down);
+    expectSignedInAs('before');
   });
 });
 

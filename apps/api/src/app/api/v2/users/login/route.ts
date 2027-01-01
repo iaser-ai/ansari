@@ -34,6 +34,7 @@ export const POST = withReporting(PLACES.usersLoginPost, async function POST(req
 
     const result = await signIn(parseResult.data);
     if (result.kind === 'invalid') return createErrorResponse(LEGACY_DETAIL.invalidCredentials, 401);
+    if (result.kind === 'unverified') return createErrorResponse(LEGACY_DETAIL.emailNotVerified, 403);
     if (result.kind === 'rate_limited') return tooManyRequestsResponse(result.retryAfter);
 
     const accessToken = await mintJwt(result.sessionToken);

@@ -114,6 +114,24 @@ describe('a web event', () => {
     expect(sent).toContain(`app://${BUNDLE}`);
   });
 
+  it('carries no one-time code, wherever it was (#483)', () => {
+    // Not in MARKERS: those are also searched for in bytes with real times in them,
+    // where six digits can turn up by chance.
+    const CODE = '830461';
+    const body = JSON.stringify({ email: MARKERS.email, otp: CODE });
+    const cause = Object.assign(new Error(`refused ${CODE}`), { code: CODE, body });
+    const error = Object.assign(new TypeError(`could not check ${CODE}`, { cause }), { code: CODE });
+    const event = webEvent({
+      request: { url: `${ORIGIN}/`, data: body },
+      breadcrumbs: [{ category: 'fetch', message: CODE, data: { body } }],
+      exception: { values: [cause, error].map(({ message }) => ({ type: 'TypeError', value: message })) },
+    });
+    expect(JSON.stringify(event).split(CODE)).toHaveLength(6);
+    const sent = JSON.stringify(scrubEvent(event, { originalException: error }, 'web'));
+    expect(sent).toContain('TypeError');
+    expect(sent).not.toContain(CODE);
+  });
+
   it('is not sent without an exception, or when reading it throws', () => {
     expect(scrubEvent({ message: 'only text' }, {}, 'web')).toBeNull();
     expect(scrubEvent(null, {}, 'web')).toBeNull();

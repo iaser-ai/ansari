@@ -149,6 +149,18 @@ describe('grant-admin.ts', () => {
     );
   });
 
+  it('warns about a guest address although it is marked verified, and however old it is (#483)', async () => {
+    for (const email of ['guest_abcdefghij@ansari.chat', 'guest_abcdefghij@askansari.ai']) {
+      await signUpTokens(service, email);
+      await service.client.query(`update auth.users set created_at = now() - interval '2 years' where email = $1`, [email]);
+      const shown = (await runGrantAdmin(service.db, { kind: 'show', email })).lines.join('\n');
+      expect(shown).toContain('email_verified  true');
+      expect(shown).toMatch(/WARNING: this is a guest address/);
+      expect(shown).toMatch(/out of band/);
+      expect((await grant(email)).lines.join('\n')).toMatch(/WARNING: this is a guest address/);
+    }
+  });
+
   it('refuses a system-domain address, before any lookup', async () => {
     for (const command of [
       { kind: 'show', email: 'ai-skill@system.ansari.chat' },

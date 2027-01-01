@@ -62,6 +62,8 @@ export const POST = withReporting(PLACES.usersRegisterPost, async function POST(
     if (result.kind === 'taken') return createErrorResponse(LEGACY_DETAIL.emailTaken, 409);
     if (result.kind === 'weak') return createErrorResponse(result.detail, 400);
     if (result.kind === 'invalid') return createErrorResponse(result.detail, 422);
+    // No app row: like any account without one, it gets its row on first use.
+    if (result.kind === 'unverified') return createErrorResponse(LEGACY_DETAIL.emailNotVerified, 403);
     if (result.kind === 'rate_limited') return tooManyRequestsResponse(result.retryAfter);
 
     const accessToken = await mintJwt(result.sessionToken);

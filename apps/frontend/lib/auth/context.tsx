@@ -39,8 +39,22 @@ interface AuthContextValue {
   session: StoredSession | null;
   /** True while the active session is a guest's (not a real account). */
   isGuest: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Aborting `signal` gives it up, as for `confirmEmail`. */
+  login: (email: string, password: string, signal?: AbortSignal) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
+  /**
+   * Proves the address with the code mailed to it, then logs in (#483), as one
+   * sign-in: whatever is started after this call wins over it. After a sign-up or
+   * a log-in that failed with `needsCode`.
+   *
+   * A failure of the code itself has the endpoint `verify-email`. Any other
+   * failure came after the code was accepted, and a code works once: then only
+   * `login` is left to do.
+   *
+   * Aborting `signal` gives it up. Nobody is signed in by it any more, and it
+   * resolves. A code already sent may still prove the address.
+   */
+  confirmEmail: (email: string, password: string, code: string, signal?: AbortSignal) => Promise<void>;
   /**
    * Signs in with a provider's ID token (#466): `POST /sign-in/social`, then
    * the same `startSession` as an email sign-in (one `/token`). Nothing else
@@ -211,8 +225,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // One sign-in a person started. It is applied only while nothing was started
   // after it, and it is either applied or given up, once. Given up, its session
   // is ended at apps/auth: by the token of its OWN answer, so never the winner's.
+  // `signIn` of more than one request asks `isLatest` between them, and answers
+  // null when it sent no more. `leaving` is the person giving up: it gives up as being
+  // beaten does, and cuts no request short, since only an answer names its session.
   const attempt = useCallback(
-    (signIn: (signal?: AbortSignal) => Promise<AuthSession>, limitMs?: number): Promise<void> => {
+    (
+      signIn: (signal: AbortSignal | undefined, isLatest: () => boolean) => Promise<AuthSession | null>,
+      { limitMs, leaving }: { limitMs?: number; leaving?: AbortSignal } = {},
+    ): Promise<void> => {
+      if (leaving?.aborted) return Promise.resolve();
       attempts.current += 1;
       const own = attempts.current;
       let state: 'open' | 'applied' | 'given up' = 'open';
@@ -230,7 +251,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const run = async (signal?: AbortSignal) => {
         try {
-          const auth = await signIn(signal);
+          const auth = await signIn(signal, isLatest);
+          if (!auth) return giveUp();
           sessionToken = auth.sessionToken;
           // Its limit passed first, when there was no session to end yet.
           if (state === 'given up') return drop(sessionToken);
@@ -251,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!beaten) throw error;
         }
       };
+      leaving?.addEventListener('abort', giveUp);
       if (limitMs === undefined) return run();
 
       const limit = new AbortController();
@@ -272,15 +295,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    (email: string, password: string) => attempt(() => authApi.signIn(email, password)),
+    (email: string, password: string, signal?: AbortSignal) =>
+      attempt(() => authApi.signIn(email, password), { leaving: signal }),
     [attempt],
   );
 
   const register = useCallback((input: RegisterInput) => attempt(() => authApi.signUp(input)), [attempt]);
 
+  const confirmEmail = useCallback(
+    (email: string, password: string, code: string, signal?: AbortSignal) =>
+      attempt(
+        async (_signal, isLatest) => {
+          await authApi.verifyEmail(email, code);
+          return isLatest() ? authApi.signIn(email, password) : null;
+        },
+        { leaving: signal },
+      ),
+    [attempt],
+  );
+
   const submitProviderToken = useCallback(
     (provider: ProviderName, idToken: ProviderIdToken) =>
-      attempt((signal) => authApi.signInWithProvider(provider, idToken, signal), PROVIDER_LIMIT_MS),
+      attempt((signal) => authApi.signInWithProvider(provider, idToken, signal), {
+        limitMs: PROVIDER_LIMIT_MS,
+      }),
     [attempt],
   );
 
@@ -529,6 +567,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isGuest: session?.isGuest ?? false,
       login,
       register,
+      confirmEmail,
       submitProviderToken,
       loginAsGuest,
       resumeGuest,
@@ -544,6 +583,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       login,
       register,
+      confirmEmail,
       submitProviderToken,
       loginAsGuest,
       resumeGuest,

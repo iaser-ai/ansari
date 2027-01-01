@@ -10,7 +10,8 @@ import {
   API_KEY_ENDPOINT_COUNT,
   API_KEY_OPTIONS,
   API_KEY_PATHS,
-  BLOCKED_AUTH_PATHS,
+  blockedAuthPaths,
+  EMAIL_CODE_PATHS,
   UNUSED_AUTH_PATHS,
   createAuth,
   JWT_EXPIRATION,
@@ -69,7 +70,6 @@ describe('createAuth() options', () => {
     expect(ep?.password?.hash).toBe(hashPassword);
     expect(ep?.password?.verify).toBe(verifyPassword);
     expect(ep?.revokeSessionsOnPasswordReset).toBe(true);
-    expect(ep?.requireEmailVerification).toBeUndefined();
   });
 
   // The router awaits `ctx.checkSchema()` before every routed request (better-auth
@@ -96,18 +96,19 @@ describe('createAuth() options', () => {
     expect(auth.options.user?.deleteUser?.enabled).toBe(false);
   });
 
-  it('runs exactly expo, bearer, jwt, admin, api-key and the rate-limit retention rule', () => {
+  it('runs exactly expo, bearer, jwt, admin, api-key, email-otp and the rate-limit retention rule', () => {
     expect((auth.options.plugins as PluginLike[]).map((p) => p.id).sort()).toEqual([
       'admin',
       'ansari-rate-limit-retention',
       'api-key',
       'bearer',
+      'email-otp',
       'expo',
       'jwt',
     ]);
   });
 
-  it('disables every admin and api-key endpoint, change-email, update-user, change-password and the unused routes on the router', () => {
+  it('disables every admin and api-key endpoint, change-email, update-user, change-password, the unused routes and the one-time-code routes on the router', () => {
     const adminPaths = Object.values(admin().endpoints).map((e) => e.path);
     expect(adminPaths).toContain('/admin/impersonate-user');
     expect(adminPaths).toContain('/admin/set-role');
@@ -118,11 +119,12 @@ describe('createAuth() options', () => {
       '/update-user',
       '/change-password',
       ...UNUSED_AUTH_PATHS,
+      ...EMAIL_CODE_PATHS,
     ];
     expect(UNUSED_AUTH_PATHS).toHaveLength(19);
     expect(auth.options.disabledPaths).toEqual(blocked);
-    expect(BLOCKED_AUTH_PATHS).toEqual(blocked);
-    expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);
+    expect(blockedAuthPaths(false)).toEqual(blocked);
+    expect(blocked).not.toContain(undefined);
   });
 
   it('derives the api-key paths from the installed plugin: 7 endpoints, 5 routed (spec 329)', () => {

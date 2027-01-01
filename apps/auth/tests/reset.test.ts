@@ -5,9 +5,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { RESET_EMAIL_FROM, RESET_EMAIL_SUBJECT, resetEmailHtml, resetLink } from '@ansari/auth';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { isBlockedPath } from '../src/middleware/blocked-paths';
+import { createBlockedPathCheck } from '../src/middleware/blocked-paths';
+import { failStatement, holdStatement, releaseHeld } from './helpers/hold';
 import {
   send,
   signIn,
@@ -21,6 +22,8 @@ import {
 const NEW_PASSWORD = 'Another-Strong-Passphrase-42';
 const FRONTEND_URL = 'http://localhost:8081';
 
+const isBlockedPath = createBlockedPathCheck(false);
+
 let service: Service;
 let seq = 0;
 const nextEmail = (label: string) => `${label}-${++seq}@example.com`;
@@ -28,6 +31,7 @@ const nextEmail = (label: string) => `${label}-${++seq}@example.com`;
 beforeAll(async () => {
   service = await startService();
 });
+afterEach(releaseHeld);
 afterAll(async () => {
   await service.close();
 });
@@ -147,6 +151,136 @@ describe('consuming the reset token', () => {
       body: { token, newPassword: 'Yet-Another-Passphrase-77' },
     });
     expect(again.status).toBe(400);
+  });
+});
+
+// #483: the emailed link proves the address, and a session made while the reset
+// was running does not outlive it.
+describe('what a completed reset leaves behind', () => {
+  const rowOf = async (target: Service, email: string) => {
+    const { rows } = await target.client.query<{ email_verified: boolean; updated_at: Date }>(
+      'select email_verified, updated_at from auth.users where email = $1',
+      [email]
+    );
+    return rows[0];
+  };
+  const reset = (target: Service, token: string, newPassword = NEW_PASSWORD) =>
+    send(target.publicUrl, '/api/auth/reset-password', { body: { token, newPassword } });
+
+  it('marks the address; asking for a reset, or a refused one, does not', async () => {
+    const email = nextEmail('mark');
+    await signUpTokens(service, email);
+    await requestReset(email);
+    expect((await rowOf(service, email))?.email_verified).toBe(false);
+    const token = tokenMailedTo(email);
+    expect((await reset(service, token, 'password1')).status).toBe(400);
+    expect((await reset(service, 'not-a-token')).status).toBe(400);
+    expect((await rowOf(service, email))?.email_verified).toBe(false);
+
+    const res = await reset(service, token);
+    expect([res.status, await res.json()]).toEqual([200, { status: true }]);
+    expect((await rowOf(service, email))?.email_verified).toBe(true);
+  });
+
+  it("marks and signs out the reset account only, never another's", async () => {
+    const email = nextEmail('mine');
+    const other = nextEmail('other');
+    await signUpTokens(service, email);
+    const { sessionToken } = await signUpTokens(service, other);
+    await requestReset(email);
+    expect((await reset(service, tokenMailedTo(email))).status).toBe(200);
+    expect((await rowOf(service, other))?.email_verified).toBe(false);
+    expect(await tokenStatus(service, sessionToken)).toBe(200);
+  });
+
+  it('an address already marked is not written again', async () => {
+    const email = nextEmail('marked');
+    await signUpTokens(service, email);
+    await service.client.query(
+      `update auth.users set email_verified = true, updated_at = '2026-01-01T00:00:00Z' where email = $1`,
+      [email]
+    );
+    const before = await rowOf(service, email);
+    await requestReset(email);
+    expect((await reset(service, tokenMailedTo(email))).status).toBe(200);
+    expect(await rowOf(service, email)).toEqual(before);
+  });
+
+  it('a session made between the clean-up and the new password is gone afterwards', async () => {
+    const email = nextEmail('between');
+    await signUpTokens(service, email);
+    await requestReset(email);
+    const held = holdStatement(service.client, /^update "auth"\."account"/);
+    const pending = reset(service, tokenMailedTo(email));
+    await held.reached;
+    // The old sessions are deleted and the old password still works.
+    const signedIn = await signIn(service, email, STRONG_PASSWORD);
+    expect(signedIn.status).toBe(200);
+    const { token } = (await signedIn.json()) as { token: string };
+    expect(await tokenStatus(service, token)).toBe(200);
+    held.release();
+
+    expect((await pending).status).toBe(200);
+    expect(await tokenStatus(service, token)).toBe(401);
+    expect((await signIn(service, email, STRONG_PASSWORD)).status).toBe(401);
+    expect((await signIn(service, email, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  /** A driver error as it comes: its message holds the address. */
+  const driverError = (email: string) => Object.assign(new Error(`Failed query, params: ${email}`), { code: '57014' });
+
+  it('if the mark cannot be written, the reset stands, the sessions still end, and it is reported', async () => {
+    const reports: { where: string; err: unknown }[] = [];
+    const reporting = await startService({ reportServerError: (where, err) => void reports.push({ where, err }) });
+    try {
+      const email = nextEmail('unmarked');
+      await signUpTokens(reporting, email);
+      await send(reporting.publicUrl, '/api/auth/request-password-reset', { body: { email } });
+      const token = /token=([A-Za-z0-9_-]+)"/.exec(reporting.mail[0]?.html ?? '')?.[1] ?? '';
+      const held = holdStatement(reporting.client, /^update "auth"\."account"/);
+      const pending = reset(reporting, token);
+      await held.reached;
+      const during = (await (await signIn(reporting, email, STRONG_PASSWORD)).json()) as { token: string };
+      const mark = failStatement(reporting.client, /^update "auth"\."users"/, driverError(email));
+      held.release();
+
+      const res = await pending;
+      expect([res.status, await res.json()]).toEqual([200, { status: true }]);
+      expect(mark.failed()).toBe(true);
+      expect((await rowOf(reporting, email))?.email_verified).toBe(false);
+      expect(await tokenStatus(reporting, during.token)).toBe(401);
+      expect((await signIn(reporting, email, NEW_PASSWORD)).status).toBe(200);
+      expect(reports.map((r) => r.where)).toEqual(['password-reset-mark']);
+    } finally {
+      await reporting.close();
+    }
+  });
+
+  it('if the second clean-up fails, the reset stands and the log line holds no address', async () => {
+    const email = nextEmail('uncleaned');
+    await signUpTokens(service, email);
+    await requestReset(email);
+    const token = tokenMailedTo(email);
+    const held = holdStatement(service.client, /^update "auth"\."account"/);
+    const pending = reset(service, token);
+    await held.reached;
+    const cleanUp = failStatement(service.client, /^delete from "auth"\."session"/, driverError(email));
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      held.release();
+      expect((await pending).status).toBe(200);
+    } finally {
+      console.error = original;
+    }
+    expect(cleanUp.failed()).toBe(true);
+    expect((await rowOf(service, email))?.email_verified).toBe(true);
+    expect((await signIn(service, email, NEW_PASSWORD)).status).toBe(200);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.[0]).toBe('password-reset-sessions failed:');
+    expect(errors[0]?.[1]).toMatchObject({ code: '57014' });
+    expect(JSON.stringify(errors)).not.toContain(email);
   });
 });
 

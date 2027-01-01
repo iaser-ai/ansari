@@ -21,19 +21,22 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { INVALID_RESET_TOKEN_MESSAGE } from '@ansari/auth';
+import { INVALID_RESET_TOKEN_MESSAGE, isGuestAddress } from '@ansari/auth';
 
 import {
   AuthError,
   createAuthApi,
   INVALID_RESET_TOKEN_MESSAGE as CLIENT_INVALID_RESET_TOKEN_MESSAGE,
+  needsCode,
   providerCopy,
   SERVER_COPY,
   type AuthApi,
   type AuthCopyKey,
 } from '../../frontend/lib/auth/api';
 import { CLIENT_IDS } from '../../frontend/lib/auth/client-id-values';
-import { generateGuestCredentials } from '../../frontend/lib/auth/guest';
+import { generateGuestCredentials, isGuestAddress as clientIsGuestAddress } from '../../frontend/lib/auth/guest';
+import { GUEST_ADDRESSES } from '../../../packages/auth/tests/helpers/guest-addresses';
+import { allowNextCode, codeMailedTo, codesMailedTo, wrongFor } from './helpers/email-code';
 import { toPosixPath } from './helpers/posix';
 import { BASE, freshIp, startService, type Service } from './helpers/service';
 import {
@@ -247,8 +250,17 @@ describe.each([
 
   it('a generated guest signs up, then signs back in with the stored credentials', async () => {
     const guest = generateGuestCredentials();
+    const before = seen.length;
     const first = await api().signUp(guest);
+    // With the rule off (#483) the sign-up is the one request it always was.
+    expect(seen.length - before).toBe(1);
     expect([first.firstName, first.lastName]).toEqual(['Welcome', 'Guest']);
+    // The app's guests are the service's guests (#483): marked when they are made.
+    expect(isGuestAddress(guest.email)).toBe(true);
+    const { rows } = await service.client.query('select email_verified from auth.users where email = $1', [
+      guest.email.toLowerCase(),
+    ]);
+    expect(rows).toEqual([{ email_verified: true }]);
     const again = await api().signIn(guest.email, guest.password);
     expect(again.sessionToken).not.toBe(first.sessionToken);
   });
@@ -538,6 +550,104 @@ describe('social sign-in: section 1, each answer and its copy', () => {
       expect(request.init.credentials).toBe('omit');
       expect(request.url).not.toContain('get-session');
     }
+  });
+});
+
+// #483: the same client against a service that requires a proven address.
+describe('while the service requires a proven address', () => {
+  let strict: Service;
+  const password = 'Frontend-pass-123!';
+
+  beforeAll(async () => {
+    strict = await startService({ emailVerificationRequired: true });
+  });
+  afterAll(() => strict?.close());
+
+  describe.each([
+    ['native', nativeFetch, CLIENT_IDS.ios],
+    ['web', webFetch, CLIENT_IDS.web],
+  ] as const)('over the %s transport', (label, transport, clientId) => {
+    const api = () => createAuthApi({ baseUrl: strict.publicUrl, clientId });
+    beforeAll(() => using(transport));
+
+    /** The paths of the requests `call` made. */
+    async function asked(call: () => Promise<unknown>): Promise<string[]> {
+      const before = seen.length;
+      await call();
+      return seen.slice(before).map(({ url }) => new URL(url).pathname.replace('/api/auth', ''));
+    }
+
+    it('a sign-up needs the code; a wrong one is refused; the right one, then a log-in, signs in', async () => {
+      const email = `code-${label}@example.com`;
+      const signUp = await failure(() => api().signUp({ email, password, firstName: 'Amina' }));
+      expect(needsCode(signUp)).toBe(true);
+      expect(signUp.endpoint).toBe('sign-up');
+      const code = codeMailedTo(strict, email);
+
+      const wrong = await failure(() => api().verifyEmail(email, wrongFor(code)));
+      expect([wrong.endpoint, wrong.status, wrong.code]).toEqual(['verify-email', 400, 'INVALID_OTP']);
+      expect(wrong.copy?.key).toBe('auth:codeInvalid');
+      expect(wrong.message).not.toBe(lastServed?.message);
+      expect(needsCode(await failure(() => api().signIn(email, password)))).toBe(true);
+
+      await api().verifyEmail(email, code);
+      const session = await api().signIn(email, password);
+      expect(session.firstName).toBe('Amina');
+      expect((await api().mintJwt(session.sessionToken)).split('.')).toHaveLength(3);
+      // A code works once.
+      expect((await failure(() => api().verifyEmail(email, code))).code).toBe('INVALID_OTP');
+    });
+
+    it('a log-in needs the code too, and made again it mails a new one; a wrong password does not', async () => {
+      const email = `again-${label}@example.com`;
+      await failure(() => api().signUp({ email, password }));
+      await allowNextCode(strict, email);
+      const refused = await failure(() => api().signIn(email, password));
+      expect([needsCode(refused), refused.endpoint, refused.status]).toEqual([true, 'sign-in', 403]);
+      expect(codesMailedTo(strict, email)).toHaveLength(2);
+      const guessed = await servedCopy(() => api().signIn(email, 'Wrong-pass-123!'), 'auth:serverInvalidEmailOrPassword');
+      expect(needsCode(guessed)).toBe(false);
+      await api().verifyEmail(email, codeMailedTo(strict, email));
+      await expect(api().signIn(email, password)).resolves.toMatchObject({ sessionToken: expect.any(String) });
+    });
+
+    it('a code past its tries, and one past its time, each has its own text', async () => {
+      const email = `spent-${label}@example.com`;
+      await failure(() => api().signUp({ email, password }));
+      const code = codeMailedTo(strict, email);
+      for (let i = 0; i < 3; i += 1) await failure(() => api().verifyEmail(email, wrongFor(code)));
+      const spent = await failure(() => api().verifyEmail(email, code));
+      expect([spent.status, spent.code, spent.copy?.key]).toEqual([403, 'TOO_MANY_ATTEMPTS', 'auth:codeTooManyTries']);
+
+      await allowNextCode(strict, email);
+      await failure(() => api().signIn(email, password));
+      await strict.client.query("update auth.verification set expires_at = now() - interval '1 minute' where identifier like $1", [
+        `%${email}`,
+      ]);
+      const late = await failure(() => api().verifyEmail(email, codeMailedTo(strict, email)));
+      expect([late.status, late.code, late.copy?.key]).toEqual([400, 'OTP_EXPIRED', 'auth:codeExpired']);
+    });
+
+    it('a guest signs up and returns with no code: the sign-up logs in by itself', async () => {
+      const guest = generateGuestCredentials();
+      let sessionToken = '';
+      const paths = await asked(async () => ({ sessionToken } = await api().signUp(guest)));
+      expect(paths).toEqual(['/sign-up/email', '/sign-in/email']);
+      expect((await api().mintJwt(sessionToken)).split('.')).toHaveLength(3);
+      await expect(api().signIn(guest.email, guest.password)).resolves.toMatchObject({ firstName: 'Welcome', lastName: 'Guest' });
+      expect(codesMailedTo(strict, guest.email.toLowerCase())).toEqual([]);
+    });
+  });
+});
+
+describe("the app's own guest check (#483)", () => {
+  it.each(GUEST_ADDRESSES)('%s', (_why, email, guest) => {
+    expect(clientIsGuestAddress(email)).toBe(guest);
+    expect(isGuestAddress(email)).toBe(guest);
+  });
+
+  it('every address the app makes is one', () => {
+    for (let i = 0; i < 200; i += 1) expect(clientIsGuestAddress(generateGuestCredentials().email)).toBe(true);
   });
 });
 

@@ -11,19 +11,19 @@
  *   pnpm exec tsx scripts/grant-admin.ts --revoke <email>           back to role 'user'
  *   pnpm exec tsx scripts/grant-admin.ts --list                     every admin, for the audit
  *
- * Granting is two steps. apps/auth sends no verification email, so whoever
- * registered an address owns that account without proving the inbox: the first
- * step shows the account (id, name, created_at) so the operator can check it is
- * the person they mean, and only `--confirm <that id>` grants. An id that is not
- * the account the email resolves to grants nothing; the show step exits 2, so
- * a script that forgets --confirm stops. It warns on a recent or unverified
- * account (the squat signatures), never creates one, and never grants to the
- * system domain or the noreply domain (spec 329). `--revoke` is not refused: a
- * demotion only lowers a role, and it is the runbook's repair for a WhatsApp
+ * Granting is two steps. Whoever registered an address owns that account, and
+ * may never have proven the inbox: the first step shows the account (id, name,
+ * created_at) so the operator can check it is the person they mean, and only
+ * `--confirm <that id>` grants. An id that is not the account the email resolves
+ * to grants nothing; the show step exits 2, so a script that forgets --confirm
+ * stops. It warns on a recent or unverified account (the squat signatures) and
+ * on a guest address, never creates an account, and never grants to the system domain
+ * or the noreply domain (spec 329). `--revoke` is not refused: a demotion only
+ * lowers a role, and it is the runbook's repair for a WhatsApp
  * user found holding `admin`. A demotion takes effect at once: apps/api asks for the role on each admin request.
  */
 import 'dotenv/config';
-import { createDb, isNoreplyAddress, isSystemAddress, normalizeEmail, users, type Db } from '@ansari/auth';
+import { createDb, isGuestAddress, isNoreplyAddress, isSystemAddress, normalizeEmail, users, type Db } from '@ansari/auth';
 
 export type GrantAdminCommand =
   | { kind: 'show'; email: string }
@@ -82,9 +82,10 @@ export type GrantAdminResult = { lines: string[]; exitCode: number };
 
 /**
  * The squat signatures (security review): a recent sign-up, or an address
- * nobody has verified. Copied legacy accounts are verified and old; a new
- * admin who signed up after the cutover is unverified, so the warning there
- * asks the operator to confirm the person out of band.
+ * nobody has verified. A completed password reset marks an address (#483), so
+ * an account without the mark asks the operator to confirm the person out of
+ * band. A guest address is marked when it is made, without any proof, so it is
+ * warned about whatever its mark says.
  */
 function squatWarnings(user: users.UserRecord, now: Date): string[] {
   const warnings: string[] = [];
@@ -93,6 +94,9 @@ function squatWarnings(user: users.UserRecord, now: Date): string[] {
   }
   if (!user.emailVerified) {
     warnings.push('WARNING: this address is NOT verified; anyone could have registered it.');
+  }
+  if (isGuestAddress(user.email)) {
+    warnings.push('WARNING: this is a guest address. Nobody reads its mail, and its verified mark proves nothing.');
   }
   if (warnings.length > 0) {
     warnings.push('Confirm with the person, out of band, that this account is theirs before --confirm.');

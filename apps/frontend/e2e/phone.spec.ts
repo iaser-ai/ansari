@@ -1,9 +1,18 @@
 import type { Page } from '@playwright/test';
 import { ask } from './flows/ask';
+import { LEGIBLE, readTheStep, stepAboveKeyboard } from './flows/code-step';
 import { ONE_FORM, REACHED, reachTheHomeScreen, readDisclaimers, readFooters, WHOLE } from './flows/languages';
 import { AT_ONCE, FOOT, HELD, INSIDE, makeRoom, openFromDrawer, signInAboveKeyboard, tapUnderAnswer } from './flows/phone';
 import { fakeKeyboard, withMouse, withoutShellFrame } from './keyboard';
 import { test } from './test';
+
+/** Adds a style to every page the test opens. */
+const styled = (page: Page, css: string) =>
+  page.addInitScript((text) => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.head.appendChild(document.createElement('style')).textContent = text;
+    });
+  }, css);
 
 /**
  * Desktop WebKit at an iPhone's size, with touch and a faked keyboard. These guard
@@ -30,6 +39,16 @@ test('the sign-in sheet stands above the keyboard', async ({ app }) => {
   await signInAboveKeyboard(app);
 });
 
+test('the code step stands above the keyboard', async ({ app }) => {
+  await fakeKeyboard(app.page);
+  await stepAboveKeyboard(app);
+});
+
+test('every word and control of the code step can be reached on a narrow and a zoomed phone in every language', ({ app }) => {
+  test.setTimeout(120_000);
+  return readTheStep(app);
+});
+
 test('the home disclaimer is whole in every language', ({ app }) => readDisclaimers(app));
 
 test('the greeting, suggestions and disclaimer can be read on a zoomed phone in every language', ({ app }) => reachTheHomeScreen(app));
@@ -46,6 +65,17 @@ test('fault: a sheet left under the keyboard is seen', async ({ app }) => {
   await withoutShellFrame(app.page);
   await fakeKeyboard(app.page);
   await app.stopsAt(INSIDE, signInAboveKeyboard);
+});
+
+test('fault: a code step left under the keyboard is seen', async ({ app }) => {
+  await withoutShellFrame(app.page);
+  await fakeKeyboard(app.page);
+  await app.stopsAt(INSIDE, stepAboveKeyboard);
+});
+
+test('fault: a code step that is cut is seen', async ({ app }) => {
+  await styled(app.page, '[data-testid="auth-code-step"] { max-height: 120px; overflow: hidden; }');
+  await app.stopsAt(LEGIBLE, readTheStep);
 });
 
 test('fault: a field that loses focus is seen', async ({ app }) => {
@@ -74,14 +104,6 @@ test('fault: an answer scrolled away is seen', async ({ app }) => {
   });
   await app.stopsAt(FOOT, tapUnderAnswer);
 });
-
-/** Adds a style to every page the test opens. */
-const styled = (page: Page, css: string) =>
-  page.addInitScript((text) => {
-    document.addEventListener('DOMContentLoaded', () => {
-      document.head.appendChild(document.createElement('style')).textContent = text;
-    });
-  }, css);
 
 test('fault: a disclaimer on one long line is seen', async ({ app }) => {
   await styled(app.page, '[data-testid="home-disclaimer"] { white-space: nowrap !important; }');

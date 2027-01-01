@@ -154,6 +154,23 @@ The source maps are deleted from the image, with or without a DSN. A build outsi
 (`next build` on its own) uploads nothing. None of these four build variables is in `turbo.json`,
 because no turbo task reads them.
 
+### Confirming email addresses (`apps/auth`, #483)
+
+| Variable | Notes |
+|----------|-------|
+| `EMAIL_VERIFICATION_REQUIRED` | `true` or `false`, exactly. **Required when `NODE_ENV=production`**, where `apps/auth` refuses to start without it; unset elsewhere means `false`. With `true`, an email-and-password account signs in only once its owner has typed the six-digit code mailed to its address. Google, Apple, WhatsApp and guest accounts are not asked |
+
+- The codes are mailed through Resend (`RESEND_API_KEY`), from the same address as password resets
+  (`EMAIL_FROM` in `packages/auth/src/email.ts`). Before you set `true`, make it an
+  address of your own domain: no code arrives otherwise, and nobody can sign up.
+- Clients older than this app have no code screen. Through `/api/v2/users/*`, an account whose
+  address is not confirmed gets a 403 that tells the person to open the new app.
+- With `false`, being signed in says nothing about the address. A completed password reset confirms
+  one under either value.
+- On a database that already has accounts, apply `packages/auth/drizzle/0003_email_verification.sql`
+  first: `apps/auth` refuses to start with `true` without it. The steps, and how to go back, are in
+  `RELEASE.md`, "The email verification release".
+
 ### Google and Apple sign-in (`apps/auth`, optional, #466)
 
 Set on `apps/auth` only. All five are optional public client identifiers, never secrets:
@@ -330,7 +347,9 @@ database does.
 stop sign-in. Its boot requirements are the environment validation and the schema check (spec
 329): it refuses to start when the auth database lacks `auth.apikey`, the `auth.account`
 `unique (provider_id, account_id)` constraint or the `auth.account.metadata` column, so code that
-runs ahead of migration `0001` or `0002` stops at start instead of serving. An unreachable database does not stop boot; `/health`
+runs ahead of migration `0001` or `0002` stops at start instead of serving. With
+`EMAIL_VERIFICATION_REQUIRED=true` it also refuses when `auth.email_verification_cleared` is missing
+(migration `0003`). An unreachable database does not stop boot; `/health`
 answers 200 only while the auth database does, so such a deploy fails its healthcheck instead, if your host has one set to `/health`.
 Verify admins with `grant-admin.ts --list` from `apps/auth/`.
 
@@ -390,7 +409,9 @@ on 2026-11-21, `docs/cutover/release-record.md`).
 
 `packages/auth/drizzle/0002_account_metadata.sql` (#637) must be applied to the auth database before
 the `apps/auth` that carries it deploys too: that `apps/auth` refuses to boot without its column
-(`RELEASE.md`, "The account metadata release").
+(`RELEASE.md`, "The account metadata release"). `0003_email_verification.sql` (#483) comes before the
+`apps/auth` that carries it as well, and that one also needs `EMAIL_VERIFICATION_REQUIRED` set
+(`RELEASE.md`, "The email verification release").
 
 ### MCP completions need a service key (#314)
 

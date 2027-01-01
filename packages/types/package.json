@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./attribution": "./src/attribution.ts",
-    "./environment": "./src/environment.ts"
+    "./environment": "./src/environment.ts",
+    "./guest-address": "./src/guest-address.ts"
   },
   "scripts": {
     "lint": "eslint .",

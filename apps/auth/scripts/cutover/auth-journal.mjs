@@ -11,9 +11,13 @@
 //                                                            one assertion (copy.sh --dry-run's baseline)
 //
 // The check is derived from the SQL itself: each migration is applied when
-// every schema, table, column, constraint and index it creates exists. A
-// statement of any other kind is refused here, loudly, rather than left
-// unchecked. Plain Node, no dependencies: it runs in the operator environment.
+// every schema, table, column, constraint and index it creates exists. Two
+// shapes that only change rows are known too, `UPDATE …` and `WITH … AS
+// (UPDATE …) INSERT …` (#483): they leave nothing to look for, so they are
+// accepted only in a migration that also creates something, which its one
+// transaction ties them to. A statement of any other kind is refused here,
+// loudly, rather than left unchecked. Plain Node, no dependencies: it runs in
+// the operator environment.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,9 +45,18 @@ export function migrations(drizzle = DRIZZLE) {
 
 const literal = (value) => `'${value.replace(/'/g, "''")}'`;
 
-/** One SQL boolean per object a statement creates; throws on a statement it does not know. */
+/** One whole statement, with at most a final `;`, that only updates rows, or records the ones it updated. */
+const ROW_CHANGES = [/^UPDATE [^;]+;?$/, /^WITH "[^"]+" AS \(\s*UPDATE [^;]+\)\s*INSERT INTO [^;]+;?$/];
+const isRowChange = (statement) =>
+  ROW_CHANGES.some((shape) => shape.test(statement)) && !/\b(?:DELETE|MERGE)\b/i.test(statement);
+
+/**
+ * One SQL boolean per object a statement creates; throws on a statement it does
+ * not know, and on row changes in a migration that creates nothing.
+ */
 export function objectChecks(sql, tag = 'migration') {
-  return sql
+  let rowChanges = 0;
+  const checks = sql
     .split('--> statement-breakpoint')
     .map((statement) => statement.replace(/^\s*--.*$/gm, '').trim())
     .filter(Boolean)
@@ -68,8 +81,16 @@ export function objectChecks(sql, tag = 'migration') {
           `exists (select 1 from pg_catalog.pg_constraint c join pg_catalog.pg_class r on r.oid = c.conrelid join pg_catalog.pg_namespace n on n.oid = r.relnamespace where n.nspname = ${literal(m[1])} and r.relname = ${literal(m[2])} and c.conname = ${literal(m[3])})`,
         ];
       }
+      if (isRowChange(statement)) {
+        rowChanges += 1;
+        return [];
+      }
       throw new Error(`${tag}: a statement the journal check does not know: ${statement.split('\n')[0].slice(0, 80)}`);
     });
+  if (rowChanges > 0 && checks.length === 0) {
+    throw new Error(`${tag}: changes rows and creates nothing the check can see`);
+  }
+  return checks;
 }
 
 /** `(tag, applied)` rows for the whole journal, as a VALUES list. */

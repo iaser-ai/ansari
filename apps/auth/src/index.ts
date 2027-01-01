@@ -8,16 +8,17 @@ import { createDb, getEnv } from '@ansari/auth';
 
 import { initSentry } from './alerts';
 import { createApp, createServiceAuth } from './app';
-import { assertSchema } from './boot';
+import { assertSchema, assertVerificationTable } from './boot';
 import { createServerErrorReporter } from './server-errors';
 
 const env = getEnv();
 initSentry(env.SENTRY_DSN, env.ENVIRONMENT);
+console.log(`email verification required to sign in: ${env.EMAIL_VERIFICATION_REQUIRED}`);
 
 // No admin check at boot (owner amendment 2026-10-17): admin is the role in
 // auth.users alone, granted by scripts/grant-admin.ts, and the window audits it
-// (05-audit-admins-auth.sql), so a stale list can never stop sign-in. The one
-// boot check is the schema (boot.ts), and it stops the service only when a
+// (05-audit-admins-auth.sql), so a stale list can never stop sign-in. The boot
+// checks are of the schema (boot.ts), and they stop the service only when a
 // migration is definitely missing.
 const db = createDb();
 
@@ -27,6 +28,9 @@ const reportServerError = createServerErrorReporter();
 const auth = createServiceAuth(db, { reportServerError });
 
 if (!(await assertSchema(db))) process.exit(1);
+if (!(await assertVerificationTable(db, { required: env.EMAIL_VERIFICATION_REQUIRED, report: reportServerError }))) {
+  process.exit(1);
+}
 
 createApp({ auth, db }, { reportServerError }).listen(env.PORT, () => {
   console.log(`auth service listening on port ${env.PORT}`);

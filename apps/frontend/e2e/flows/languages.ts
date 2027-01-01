@@ -2,20 +2,20 @@ import type { Locator } from '@playwright/test';
 import type { App } from '../test';
 
 /** Every language with a catalogue: a page served from localhost shows them all (`lib/i18n/drafts-rule.ts`). */
-const LANGUAGES = ['en', 'ar', 'ur', 'ta', 'tr', 'bs', 'id', 'fr'];
+export const LANGUAGES = ['en', 'ar', 'ur', 'ta', 'tr', 'bs', 'id', 'fr'];
 
 /** The narrowest phone the app is laid out for. */
-const NARROWEST = { width: 320, height: 640 };
+export const NARROWEST = { width: 320, height: 640 };
 
 /** A 320 by 568 phone whose browser is zoomed to 200%. */
-const ZOOMED = { width: 160, height: 284 };
+export const ZOOMED = { width: 160, height: 284 };
 
 export const WHOLE = 'the disclaimer is whole, under the question box';
 export const REACHED = 'the greeting, the suggestions and the disclaimer can be read whole';
 export const ONE_FORM = 'the footer links are one line, or one link per line';
 
 /** Opens the home screen in a language, as a reader who chose it before. */
-async function openIn(app: App, language: string): Promise<void> {
+export async function openIn(app: App, language: string): Promise<void> {
   const { page } = app;
   // WebKit reports a request cut off by the reload as an error in the page.
   await page.waitForLoadState('networkidle');

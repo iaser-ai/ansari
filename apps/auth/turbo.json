@@ -23,6 +23,10 @@
       // pass can be replayed after the variable changes, so a run meant to
       // prove a particular bash on Windows must use `--force`.
       "passThroughEnv": ["ANSARI_TEST_BASH"],
+      // tests/verification.postgres.integration.test.ts (#483): skipped without
+      // the URL locally, failing without it in CI. Both are in the cache key, or
+      // a cached local skip would replay as a pass (root turbo.json, test:coverage).
+      "env": ["CI", "POSTGRES_TEST_URL"],
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env.ci",

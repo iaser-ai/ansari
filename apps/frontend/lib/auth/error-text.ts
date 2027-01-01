@@ -9,6 +9,11 @@ import { t } from "@/lib/i18n";
  */
 const AUTH_COPY: Record<AuthCopyKey, (params: AuthCopy["params"]) => string> = {
   "auth:banned": () => t("auth:banned"),
+  "auth:codeExpired": () => t("auth:codeExpired"),
+  "auth:codeFailed": () => t("auth:codeFailed"),
+  "auth:codeInvalid": () => t("auth:codeInvalid"),
+  "auth:codeTooManyTries": () => t("auth:codeTooManyTries"),
+  "auth:emailNotVerified": () => t("auth:emailNotVerified"),
   "auth:providerEmailTaken": () => t("auth:providerEmailTaken"),
   "auth:providerRefused": (params) =>
     t("auth:providerRefused", { provider: params?.provider ?? "" }),

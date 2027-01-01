@@ -264,9 +264,12 @@ describe('never joined at sign-in (D1, option A)', () => {
     expect(await snapshot()).toEqual(before);
   }
 
-  it('an account copied at the cutover (email_verified true, a credential row) is refused, and its rows are unchanged', async () => {
+  it.each([false, true])('an account copied at the cutover (a credential row), email_verified %s, is refused, and its rows are unchanged', async (verified) => {
+    await client.exec(`delete from auth.users where email = 'copied@gmail.com'`);
     const id = await copiedUser('copied@gmail.com');
-    expect(await userByEmail('copied@gmail.com')).toMatchObject({ id, email_verified: true });
+    // The import marks guests only (#483); production's copy marked everyone, until 0003.
+    expect(await userByEmail('copied@gmail.com')).toMatchObject({ id, email_verified: false });
+    if (verified) await client.query('update auth.users set email_verified = true where id = $1', [id]);
     await refusedWithNothingChanged(() => google(googleClaims({ email: 'copied@gmail.com' })));
     await refusedWithNothingChanged(() => apple(appleClaims({ email: 'copied@gmail.com' })));
   });

@@ -19,6 +19,8 @@ import {
   sendFailedSignInAlert,
   sendListWalkAlert,
 } from '../src/alerts';
+import { codeMailedTo, verify } from './helpers/email-code';
+import { failStatement } from './helpers/hold';
 import { send, signUp, startService } from './helpers/service';
 import type { FailedSignInAlert } from '../src/alerts';
 
@@ -204,6 +206,68 @@ it('#466 S7: an event raised inside a social sign-in carries no token, nonce, em
 it('#466 S7 negative control: without the scrub, the same event carries the body', async () => {
   const { leaked } = await captureSocialSignInEvents({ ...SERVICE_SENTRY_OPTIONS, beforeSend: undefined });
   expect(leaked).toEqual(expect.arrayContaining(['token', 'nonce']));
+});
+
+// #483: an event raised while a code is being verified. The database fails as
+// the sessions are ended, which the service's own reporter sends.
+async function captureVerifyEvents(options: Sentry.NodeOptions) {
+  const envelopes: unknown[] = [];
+  Sentry.init({
+    dsn: 'https://public@o0.ingest.sentry.io/0',
+    environment: 'test',
+    ...options,
+    transport: () => ({
+      send: async (envelope) => {
+        envelopes.push(envelope);
+        return {};
+      },
+      flush: async () => true,
+    }),
+  });
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const service = await startService({ emailVerificationRequired: true });
+  const email = `${FIXTURES.emailInBody}-code@example.com`;
+  let code = '';
+  try {
+    await signUp(service, email);
+    code = codeMailedTo(service, email);
+    const params = Object.assign(new Error(`Failed query, params: ${email}, ${code}`), { code: '57014' });
+    const end = failStatement(service.client, /^delete from "auth"\."session"/, params);
+    const res = await verify(service, email, code, { bearer: FIXTURES.bearer, headers: { cookie: `probe=${FIXTURES.cookie}` } });
+    expect([res.status, await res.text()]).toEqual([500, '']);
+    expect(end.failed()).toBe(true);
+    await Sentry.flush(2000);
+  } finally {
+    await service.close();
+    await Sentry.close();
+    logged.mockRestore();
+  }
+  const events = envelopes
+    .flatMap((e) => (e as [unknown, [{ type: string }, CapturedEvent][]])[1])
+    .filter(([header]) => header.type === 'event')
+    .map(([, event]) => event);
+  // The code as JSON holds it, in a string: bare, six digits may be part of a time.
+  const text = JSON.stringify(events);
+  const bodies = JSON.stringify(events.map((event) => event.request?.data ?? null));
+  const leaked = [
+    ...(new RegExp(`(?<!\\d)${code}(?!\\d)`).test(text) ? ['code'] : []),
+    ...(text.includes(FIXTURES.emailInBody) ? ['email'] : []),
+  ];
+  return { events, leaked, bodyHasCode: bodies.includes(code) };
+}
+
+it('#483: an event raised inside a verification carries no code and no email', async () => {
+  const { events, leaked } = await captureVerifyEvents(SERVICE_SENTRY_OPTIONS);
+  expect(events).toHaveLength(1);
+  expect(event0Keys(events)).toEqual(['headers', 'method', 'url']);
+  expect(events[0]?.request?.url).toMatch(/\/api\/auth\/email-otp\/verify-email$/);
+  expect(leaked).toEqual([]);
+});
+
+it('#483 negative control: without the scrub, the same event carries the code and the email', async () => {
+  const { leaked, bodyHasCode } = await captureVerifyEvents({ ...SERVICE_SENTRY_OPTIONS, beforeSend: undefined });
+  expect(leaked).toEqual(['code', 'email']);
+  expect(bodyHasCode).toBe(true);
 });
 
 function event0Keys(events: CapturedEvent[]): string[] {

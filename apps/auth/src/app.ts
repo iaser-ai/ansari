@@ -13,7 +13,8 @@ import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer, 
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express, type Request, type Response } from 'express';
 
-import type { FailedSignInAlert, ListWalkAlert } from './alerts';
+import type { CodeVolumeAlert, FailedSignInAlert, ListWalkAlert } from './alerts';
+import { createCodeLimiter } from './limits/code-limiter';
 import { createPerimeterHooks } from './limits/email-limiter';
 import { blockedPaths } from './middleware/blocked-paths';
 import { requireClientIp } from './middleware/client-ip';
@@ -24,6 +25,7 @@ import { clientIpDiag, DIAG_PATH } from './routes/diag';
 import { health } from './routes/health';
 import { socialPreflightSpelling, socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
+import { verifyEmailGuard } from './routes/verify-email';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
 import { authHandler, createServerErrorReporter, unhandledError, type ReportServerError } from './server-errors';
 
@@ -50,14 +52,18 @@ const AUTH_ROUTE = '/api/auth{/*path}';
 export type ServiceAuthOptions = {
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
-  /** The reset-email transport; Resend by default. */
+  codeVolumeAlert?: (alert: CodeVolumeAlert) => void;
+  /** The limiters' clock; the real one by default. */
+  now?: () => number;
+  /** The transport of the reset and code emails; Resend by default. */
   mailer?: Mailer;
   /** The providers' key fetch, clock and log writers (#466); the real ones by default. */
   social?: SocialDeps;
   /**
-   * Where the providers' key caches report an outage (#466, #470): the same
-   * reporter createApp is given, so the service has one floor. A no-op when
-   * absent (tests that build an instance without an app).
+   * Where the providers' key caches report an outage (#466, #470), and where a
+   * step after a password reset reports its failure (#483): the same reporter
+   * createApp is given, so the service has one floor. When absent (tests that
+   * build an instance without an app), the first is a no-op and the second a log line.
    */
   reportServerError?: ReportServerError;
 };
@@ -65,10 +71,18 @@ export type ServiceAuthOptions = {
 /** The configured Better Auth instance with apps/auth's limiters as its hooks. */
 export function createServiceAuth(
   db: Db,
-  { alert, failedSignInAlert, mailer, social, reportServerError }: ServiceAuthOptions = {}
+  { alert, failedSignInAlert, codeVolumeAlert, now, mailer, social, reportServerError }: ServiceAuthOptions = {}
 ): Auth {
-  const hooks = createPerimeterHooks({ db, alert, failedSignInAlert });
-  return createAuth(db, { ...hooks, mailer, social: { report: reportServerError, ...social } });
+  const codes = createCodeLimiter({ db, alert: codeVolumeAlert, now });
+  const hooks = createPerimeterHooks({ db, alert, failedSignInAlert, countCodeTry: codes.countTry, now });
+  return createAuth(db, {
+    ...hooks,
+    mayIssueCode: codes.mayIssueCode,
+    afterPasswordReset: codes.clearTries,
+    mailer,
+    report: reportServerError,
+    social: { report: reportServerError, ...social },
+  });
 }
 
 function isProduction(options: AppOptions): boolean {
@@ -108,7 +122,7 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   app.use(socialPreflightSpelling);
   app.use(corsFor(getEnv().CORS_ORIGIN));
   app.use(mergeExposedHeaders);
-  app.use(blockedPaths);
+  app.use(blockedPaths(getEnv().EMAIL_VERIFICATION_REQUIRED));
   app.get('/health', health(db, report));
   app.get(DIAG_PATH, clientIpDiag);
   // Outside Better Auth's handler path (spec 300 rule 8), so none of its
@@ -121,6 +135,7 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   // Google and Apple sign-in (#466): apps/auth answers every spelling of the
   // path itself, ahead of the router, so it sees every final answer.
   app.use(socialSignIn({ auth, db }, { production: isProduction(options), ...options.social, report }));
+  app.use(verifyEmailGuard);
   // Better Auth reads the raw body, so no body parser runs before it. Its
   // unexpected errors are logged `{name, code}` and reported here (#470).
   // Closed to /sign-in/social: only the handler above may reach that route.

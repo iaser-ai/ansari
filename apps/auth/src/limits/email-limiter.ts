@@ -10,6 +10,7 @@
 //   - `/sign-in/email`: per email, FAILED attempts only. The fifth failure in a
 //     window locks the email until the window ends, even for the right
 //     password. A refused attempt is not counted, so it cannot extend the lock.
+//     The right password for an address that is not proven (#483) is no failure.
 //   - `/sign-up/email`: per email, every request, plus a global ceiling.
 //   - `/request-password-reset`: per email and a global ceiling, every request
 //     counted against both (an unknown email included), the same 429 for both.
@@ -18,6 +19,7 @@
 //     bearer shaped like a session token (`sessionTokenOf`), so a spray of random
 //     bearers writes no rows. `/get-session`, which the layer never calls, stays
 //     under the router's per-IP default.
+//   - `/email-otp/verify-email`: the tries per address (code-limiter.ts).
 //   - The list-walk alert, when per-email limits trip for many distinct emails.
 //   - The failed-sign-in alert (SIGN_IN_FAILED_ALERT): every failed sign-in,
 //     every email together, alerts once per window over the threshold. It
@@ -30,12 +32,14 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import {
   consumeWindow,
   isAuthError,
+  isUnverifiedRefusal,
   keysSeenSince,
   limits,
   normalizeEmail,
   peekWindow,
   tooManyRequests,
   touchKey,
+  VERIFY_EMAIL_PATH,
   type AuthExtensions,
   type AuthHookContext,
   type Db,
@@ -110,6 +114,9 @@ export type PerimeterOptions = {
   db: Db;
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
+  /** Counts one try at the verify route, and refuses it past the bound (#483, code-limiter.ts). */
+  countCodeTry: (ctx: AuthHookContext) => Promise<void>;
+  /** Read at each call; the real clock by default. */
   now?: () => number;
 };
 
@@ -129,7 +136,7 @@ export function createPerimeterHooks(options: PerimeterOptions): AuthExtensions 
   const { db } = options;
   const alert = options.alert ?? sendListWalkAlert;
   const failedSignInAlert = options.failedSignInAlert ?? sendFailedSignInAlert;
-  const now = options.now ?? Date.now;
+  const now = options.now ?? (() => Date.now());
 
   /**
    * Record that this email tripped a per-email limit, and alert (at most once
@@ -255,10 +262,12 @@ export function createPerimeterHooks(options: PerimeterOptions): AuthExtensions 
       if (ctx.path === TOKEN_EXCHANGE) return limitTokenExchange(ctx);
       if (ctx.path === SIGN_IN) return refuseLockedSignIn(ctx);
       if (ctx.path === SIGN_UP) return limitSignUp(ctx);
+      if (ctx.path === VERIFY_EMAIL_PATH) return options.countCodeTry(ctx);
     },
     async after(ctx) {
       if (ctx.path !== SIGN_IN) return;
-      if (isAuthError(ctx.context.returned)) await countFailedSignIn(ctx);
+      const { returned } = ctx.context;
+      if (isAuthError(returned) && !isUnverifiedRefusal(returned)) await countFailedSignIn(ctx);
     },
   };
 }

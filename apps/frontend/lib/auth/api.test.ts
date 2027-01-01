@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthError, createAuthApi } from '@/lib/auth/api';
+import { AuthError, createAuthApi, needsCode } from '@/lib/auth/api';
 import {
   customFetch,
   setAuthTokenGetter,
@@ -75,6 +75,7 @@ describe('one bearer transport', () => {
       () => api.resetPassword('reset-tok', 'New-pass-123!'),
       () => json(200, { status: true }),
     ],
+    ['verify-email', () => api.verifyEmail('a@example.com', '123456'), () => json(200, { status: true, token: null })],
     ['apps/api (customFetch)', () => customFetch('/api/v2/threads'), () => json(200, [])],
   ];
 
@@ -278,6 +279,104 @@ describe('failures become AuthErrors the provider can classify', () => {
     reply = () => json(401, { message: 'Unauthorized' });
     const error = await failure(() => api.mintJwt('dead-session'));
     expect([error.status, error.endpoint]).toEqual([401, 'token']);
+  });
+});
+
+/** #483: while the service requires a proven address. */
+describe('a sign-up that gets no session', () => {
+  const GUEST = 'guest_12nWBkHpsf@ansari.chat';
+  const answer = (emailVerified?: boolean) =>
+    json(200, { token: null, user: { id: 'u1', first_name: 'Amina', last_name: null, emailVerified } });
+  const signUp = (email: string) => api.signUp({ email, password: 'pw' }).catch((error: unknown) => error);
+  const paths = () => calls.map(({ url }) => url.replace(`${AUTH}/api/auth`, ''));
+
+  it('not verified: the code is needed, and nothing more is sent', async () => {
+    reply = () => answer(false);
+    const error = (await signUp('a@example.com')) as AuthError;
+    expect(needsCode(error)).toBe(true);
+    expect([error.endpoint, error.code, error.copy?.key]).toEqual(['sign-up', 'EMAIL_NOT_VERIFIED', 'auth:emailNotVerified']);
+    expect(paths()).toEqual(['/sign-up/email']);
+  });
+
+  it('a guest, verified when made: logged in at once, with the same address and password', async () => {
+    reply = () => (calls.length === 1 ? answer(true) : json(200, SESSION_BODY));
+    expect(await signUp(GUEST)).toEqual({ sessionToken: 'session-abc', firstName: 'Amina', lastName: '' });
+    expect(paths()).toEqual(['/sign-up/email', '/sign-in/email']);
+    expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ email: GUEST, password: 'pw' });
+  });
+
+  it("a guest whose log-in fails: the log-in's own error", async () => {
+    reply = () => (calls.length === 1 ? answer(true) : json(503, {}));
+    expect(await signUp(GUEST)).toMatchObject({ name: 'AuthError', endpoint: 'sign-in', status: 503 });
+  });
+
+  it.each([
+    ['verified, and no guest', 'a@example.com', () => answer(true)],
+    ['a guest, with no word on verified', GUEST, () => answer()],
+    ['no token field at all', GUEST, () => json(200, { user: { id: 'u1', emailVerified: true } })],
+    ['an empty token', GUEST, () => json(200, { token: '', user: { id: 'u1', emailVerified: true } })],
+  ])('%s: an answer that cannot be read, and no log-in', async (_label, email, response) => {
+    reply = response;
+    const error = await signUp(email);
+    expect(error).toMatchObject({ name: 'AuthError', endpoint: 'sign-up', status: 0 });
+    expect(needsCode(error)).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([true, false, undefined])('with a token it is a session, as before (emailVerified: %s)', async (emailVerified) => {
+    reply = () => json(200, { ...SESSION_BODY, user: { ...SESSION_BODY.user, emailVerified } });
+    expect(await signUp(GUEST)).toMatchObject({ sessionToken: 'session-abc' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a log-in refused for the same reason needs the code too; another 403 does not', async () => {
+    const signIn = () => api.signIn('a@example.com', 'pw').catch((error: unknown) => error);
+    reply = () => json(403, { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' });
+    const error = await signIn();
+    expect(needsCode(error)).toBe(true);
+    expect(error).toMatchObject({ endpoint: 'sign-in', status: 403, copy: { key: 'auth:emailNotVerified' } });
+    reply = () => json(403, { code: 'BANNED_USER', message: 'x' });
+    expect(needsCode(await signIn())).toBe(false);
+    expect(needsCode(new Error('EMAIL_NOT_VERIFIED'))).toBe(false);
+  });
+});
+
+describe('verifyEmail (#483)', () => {
+  const CODE = '830461';
+  const SERVER_TEXT = 'Invalid OTP';
+  const verify = () => api.verifyEmail('a@example.com', CODE);
+
+  it('posts exactly the address and the code, with no bearer', async () => {
+    reply = () => json(200, { status: true, token: null, user: { id: 'u1' } });
+    await expect(verify()).resolves.toBeUndefined();
+    const { url, init } = calls[0]!;
+    expect(url).toBe(`${AUTH}/api/auth/email-otp/verify-email`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ email: 'a@example.com', otp: CODE });
+    expect(init.headers.get('x-ansari-client')).toBe('askansari-ios');
+    expect(init.headers.get('authorization')).toBeNull();
+  });
+
+  const cases: [string, () => Response | Promise<Response>, number, string, string | undefined][] = [
+    ['INVALID_OTP', () => json(400, { code: 'INVALID_OTP', message: SERVER_TEXT }), 400, 'auth:codeInvalid', 'INVALID_OTP'],
+    ['OTP_EXPIRED', () => json(400, { code: 'OTP_EXPIRED', message: SERVER_TEXT }), 400, 'auth:codeExpired', 'OTP_EXPIRED'],
+    ['TOO_MANY_ATTEMPTS', () => json(403, { code: 'TOO_MANY_ATTEMPTS', message: SERVER_TEXT }), 403, 'auth:codeTooManyTries', 'TOO_MANY_ATTEMPTS'],
+    ['another refusal', () => json(400, { code: 'VALIDATION_ERROR', message: SERVER_TEXT }), 400, 'auth:codeFailed', 'VALIDATION_ERROR'],
+    ['the route closed: an empty 404', () => new Response(null, { status: 404 }), 404, 'auth:codeFailed', undefined],
+    ['429', () => json(429, { message: SERVER_TEXT }), 429, 'auth:tooMany', undefined],
+    ['500', () => json(500, { message: SERVER_TEXT }), 500, 'auth:unavailable', undefined],
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch')), 0, 'auth:unreachable', undefined],
+    ['a 200 that does not say so', () => json(200, { status: false }), 0, 'auth:unreachable', undefined],
+  ];
+
+  it.each(cases)('%s: a fixed text, and neither the server’s words nor the code typed', async (_label, response, status, key, code) => {
+    reply = response;
+    const error = (await verify().catch((e: unknown) => e)) as AuthError;
+    expect(error).toBeInstanceOf(AuthError);
+    expect([error.endpoint, error.status, error.copy?.key, error.code]).toEqual(['verify-email', status, key, code]);
+    const all = [error, error.cause].map((e) => `${String(e)} ${JSON.stringify(e)} ${(e as Error | undefined)?.stack ?? ''}`).join(' ');
+    expect(all).not.toContain(CODE);
+    expect(all).not.toContain(SERVER_TEXT);
   });
 });
 

@@ -548,6 +548,45 @@
   "auth:choosePasswordTitle": {
     "source": "draft"
   },
+  "auth:codeConfirmed": {
+    "source": "draft"
+  },
+  "auth:codeExpired": {
+    "source": "draft"
+  },
+  "auth:codeFailed": {
+    "source": "draft"
+  },
+  "auth:codeHelp": {
+    "source": "draft"
+  },
+  "auth:codeIncomplete": {
+    "source": "draft"
+  },
+  "auth:codeIntro": {
+    "source": "draft"
+  },
+  "auth:codeIntroLogin": {
+    "source": "draft"
+  },
+  "auth:codeInvalid": {
+    "source": "draft"
+  },
+  "auth:codeLabel": {
+    "source": "draft"
+  },
+  "auth:codeResent": {
+    "source": "draft"
+  },
+  "auth:codeTooManyTries": {
+    "source": "draft"
+  },
+  "auth:confirmCode": {
+    "source": "draft"
+  },
+  "auth:confirmEmailTitle": {
+    "source": "draft"
+  },
   "auth:confirmNewPassword": {
     "source": "legacy",
     "ref": "register.confirmPassword",
@@ -563,6 +602,9 @@
     "source": "legacy",
     "ref": "login.email",
     "value": "மின்னஞ்சல்"
+  },
+  "auth:emailNotVerified": {
+    "source": "draft"
   },
   "auth:enterEmailAndPassword": {
     "source": "draft"
@@ -687,6 +729,12 @@
   "auth:resetUnreachable": {
     "source": "draft"
   },
+  "auth:sendNewCode": {
+    "source": "draft"
+  },
+  "auth:sendNewCodeIn": {
+    "source": "draft"
+  },
   "auth:sendNewLink": {
     "source": "draft"
   },
@@ -757,6 +805,9 @@
     "value": "எதிர்பாராத பிழை ஏற்பட்டது. பிறகு முயற்சிக்கவும்."
   },
   "auth:unreachable": {
+    "source": "draft"
+  },
+  "auth:useAnotherEmail": {
     "source": "draft"
   },
   "chat:answered": {

@@ -127,7 +127,7 @@ corner) → About page.
 `e2e/` opens the production web export in real browsers and uses it as a person
 would (#263): a first visit, a first question with its agreement card, streamed
 answer and source, a past conversation, the sign-in sheet, logging in and out,
-and the reading pages. From the repo root:
+confirming an address by code, and the reading pages. From the repo root:
 
 ```bash
 pnpm --filter ansari-frontend exec playwright install chromium webkit  # once

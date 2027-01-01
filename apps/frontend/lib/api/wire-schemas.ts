@@ -149,7 +149,7 @@ export const sharedDocumentsSchema = z.object({
 // --- Auth (apps/auth, better-auth 1.7.29) ------------------------------------
 
 /**
- * `POST /api/auth/sign-in/email` and `POST /api/auth/sign-up/email`. `token`
+ * `POST /api/auth/sign-in/email`, and the sign-up that makes a session. `token`
  * is the session token (the bearer for every later apps/auth call); the user
  * carries the names apps/auth stores as additional fields.
  */
@@ -162,12 +162,26 @@ export const authSessionSchema = z.object({
   }),
 });
 
+/**
+ * `POST /api/auth/sign-up/email` (#483). While the service requires a proven
+ * address it makes no session: `token` is null, and `emailVerified` says whether
+ * a code is asked for (a guest's account is verified when it is made). An older
+ * service always answers with a token.
+ */
+export const signUpAnswerSchema = authSessionSchema.extend({
+  token: authSessionSchema.shape.token.nullable(),
+  user: authSessionSchema.shape.user.extend({ emailVerified: z.boolean().optional() }),
+});
+
 /** `GET /api/auth/token` — a fresh JWT for `apps/api`, from the session bearer. */
 export const authTokenSchema = z.object({
   token: z.string().min(1),
 });
 
-/** `POST /api/auth/request-password-reset` and `POST /api/auth/reset-password`. */
+/**
+ * `POST /api/auth/request-password-reset`, `POST /api/auth/reset-password` and
+ * `POST /api/auth/email-otp/verify-email` (#483), which makes no session.
+ */
 export const authStatusSchema = z.object({
   status: z.literal(true),
 });
