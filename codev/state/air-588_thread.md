@@ -20,3 +20,4 @@
   - Codex: `export default function GET` and `export { type GET }` counted as served. They no longer do.
   - Gemini: apps/auth serves 12 routes our clients call, not 13. One has a guard and an endpoint on the same path and was counted twice.
   - Smaller: the API root is derived from one constant, the guard must be `!`, and `part` must default to an empty string.
+- Second round, on the mend: Gemini APPROVE, Codex COMMENT. Left as a stated limit: the scan reads that apps/auth registers a route, not that the handler behind it is the endpoint (a guard left alone on `/apple/revoke` would count as served). apps/auth's own tests call those endpoints.

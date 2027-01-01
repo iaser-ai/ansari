@@ -56,8 +56,8 @@ const isString = ts.isStringLiteralLike;
 const usesOf = (root: ts.Node, name: string): ts.Identifier[] =>
   findAll(root, ts.isIdentifier).filter((node) => {
     const { parent } = node;
-    if (node.text !== name || ts.isBindingElement(parent)) return false;
-    return !((ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent)) && parent.name === node);
+    if (node.text !== name) return false;
+    return !((ts.isBindingElement(parent) || ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent)) && parent.name === node);
   });
 
 /** The string that `use` is compared with in `use === '…'`. */
@@ -93,7 +93,8 @@ function parameterRoutes(handler: ts.ArrowFunction, regex: ts.RegularExpressionL
   const declaration = ts.findAncestor(regex, ts.isVariableDeclaration);
   const taken = /^\[, (\w+), \w+, (\w+) = ''\]$/.exec(declaration?.name.getText() ?? '');
   if (!taken) return unreadable(regex, "its match is not taken as `[, method, id, part = '']`");
-  const [, method, part] = taken as unknown as [string, string, string];
+  const method = taken[1]!;
+  const part = taken[2]!;
 
   const wanted = findAll(handler, ts.isVariableDeclaration).find(({ initializer }) => initializer?.getText() === `\`\${${method}} \${${part}}\``);
   if (!wanted) return unreadable(regex, `no variable is \`\${${method}} \${${part}}\``);
