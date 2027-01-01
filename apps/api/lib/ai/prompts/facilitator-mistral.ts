@@ -11,6 +11,7 @@
  * calls sahih, or not a hadith at all. Outside staging they did not pass: 19 more answers of
  * 624 agreed with Hydrogen, and the mark was 24. The owner chose to put them on staging.
  * Neither text is in the 7,069 questions of the benchmark that we asked.
+ * The trials are described in pull request #640.
  *
  * Added only to calls that offer tools. The closing call must not carry it: Mistral
  * calls tools there that it was not offered, which fails the request (#605).
