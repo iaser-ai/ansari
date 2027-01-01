@@ -14,10 +14,10 @@ plan_phases:
     status: complete
   - id: code_limits
     title: Limits on codes and tries
-    status: in_progress
+    status: complete
   - id: existing_accounts
     title: Migration of existing accounts and the operator script
-    status: pending
+    status: in_progress
   - id: legacy_layer
     title: The old clients' answer while the rule is on
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: code_limits
+current_plan_phase: existing_accounts
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T21:46:55.698Z'
-phase_since: '2027-01-01T21:33:14.143Z'
+updated_at: '2027-01-01T21:47:00.059Z'
+phase_since: '2027-01-01T21:47:00.059Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -69,3 +69,5 @@ context_refreshes:
   - boundary: plan-phase:code_limits
     offered_at: '2027-01-01T21:33:14.095Z'
     acknowledged_at: '2027-01-01T21:33:59.919Z'
+  - boundary: plan-phase:existing_accounts
+    offered_at: '2027-01-01T21:47:00.011Z'
