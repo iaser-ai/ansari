@@ -137,6 +137,20 @@ Gemini and Claude approved. Codex asked for changes.
 - **Concern**: two tests pin wording. → **Rebutted**: each holds a statement that a person relies on.
 - **Concern**: the wait for a new code starts even if no mail was sent. → **N/A**: the service does not tell the app, by design.
 
+### Review Phase (Round 2)
+
+Gemini and Claude approved; Codex commented, with nothing blocking, and accepts the answer about a deleted account. Nothing was changed.
+
+#### Gemini
+- No concerns raised.
+
+#### Codex
+- **Concern**: keep the phone check and the sender's check in sight at the owner's approval. → **Addressed**: both are in the pull request and above.
+
+#### Claude
+- **Concern**: a test finds the start-up line in the source and does not run it. → **Rebutted**: the boot probe runs it on the built service, but only by hand; the test keeps it from being removed in between.
+- **Concern**: the listener could remove itself. → **Rebutted**: a signal is aborted once, and its life ends with the sheet.
+
 ## Lessons Learned
 
 ### What Went Well
