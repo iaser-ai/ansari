@@ -1,7 +1,7 @@
 id: '588'
 title: apps-repo-scans-tie-the-routes
 protocol: air
-phase: implement
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-01T11:03:46.940Z'
-updated_at: '2027-01-01T11:03:46.986Z'
-phase_since: '2027-01-01T11:03:46.986Z'
+updated_at: '2027-01-01T11:11:34.860Z'
+phase_since: '2027-01-01T11:11:34.860Z'
