@@ -26,11 +26,11 @@ plan_phases:
     status: complete
   - id: app_code_step
     title: The code step in the sign-in sheet
-    status: in_progress
+    status: complete
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
-    status: pending
-current_plan_phase: app_code_step
+    status: in_progress
+current_plan_phase: production_and_docs
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T23:02:13.933Z'
-phase_since: '2027-01-01T22:21:31.933Z'
+updated_at: '2027-01-01T23:02:18.122Z'
+phase_since: '2027-01-01T23:02:18.122Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -81,3 +81,5 @@ context_refreshes:
   - boundary: plan-phase:app_code_step
     offered_at: '2027-01-01T22:21:31.884Z'
     acknowledged_at: '2027-01-01T22:22:15.139Z'
+  - boundary: plan-phase:production_and_docs
+    offered_at: '2027-01-01T23:02:18.075Z'
