@@ -47,3 +47,12 @@ d9504cceecbaba270979e1232a487c3cf375cd48:apps/api/tests/contract/legacy-users-co
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:10
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:12
 2d73e22bf54bbee8c8ecd8b0342cea00baee0e9d:apps/frontend/tests/fixtures/sentry-markers.ts:generic-api-key:13
+
+# Spec 483 (#483), adjudicated by the security architect, 2027-01-01: false
+# positives. Each is a DUMMY password visible beside its use, never a credential:
+# - verification-outage-probe.ts: the password the probe gives its own made-up
+#   account (probe-person@example.com) in a throwaway database on 127.0.0.1.
+# - verification-rule.test.ts: the fixture password already ruled a dummy for
+#   Spec 300 above, in a new file.
+b6408ef2d1fa75b1551b0a51de18b4bd955711f8:apps/auth/scripts/probes/verification-outage-probe.ts:generic-api-key:45
+47461e0fab79cae62cdfacde9e7142f9ca705f70:apps/api/tests/contract/verification-rule.test.ts:generic-api-key:21

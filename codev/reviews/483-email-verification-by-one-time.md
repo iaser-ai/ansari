@@ -121,6 +121,22 @@ The architect's ten points on the plan were all taken. Among them: the undo scri
 
 No consultation: this project has none per plan phase.
 
+### Review Phase (Round 1)
+
+Gemini and Claude approved. Codex asked for changes.
+
+#### Gemini
+- **Concern**: a listener for leaving the code step is not removed. → **Rebutted**: its signal goes with the sheet, and it does nothing once the sign-in is settled.
+
+#### Codex
+- **Concern**: a code outlives a deleted account and can prove a new one at the same address. → **Rebutted**: a code proves a mailbox, and it is the same mailbox. It signs nobody in. Dropping it would leave an account made within the minute without a code. A test's title said otherwise and is corrected, and a new test pins the behaviour.
+- **Concern**: the check on real phones is open. → **N/A** for the code: it needs the owner's phones and mail key, and whether the merge waits for it is the owner's decision.
+
+#### Claude
+- **Concern**: a comment on the limits and one in `.env.example` say too little. → **Addressed**.
+- **Concern**: two tests pin wording. → **Rebutted**: each holds a statement that a person relies on.
+- **Concern**: the wait for a new code starts even if no mail was sent. → **N/A**: the service does not tell the app, by design.
+
 ## Lessons Learned
 
 ### What Went Well

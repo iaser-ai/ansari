@@ -70,7 +70,7 @@ export function createCodeLimiter({
     // moment, so at most one a minute comes past here.
     if ((await count(codeMinuteKey(email), limits.CODE_PER_EMAIL_MINUTE)) > limits.CODE_PER_EMAIL_MINUTE.max) return false;
     // Two addresses may both have seen the last place of one IP free. The loser
-    // keeps its hour and day.
+    // keeps its hour and day, and has spent its minute.
     if ((await count(ipKey, limits.CODE_PER_IP)) > limits.CODE_PER_IP.max) return false;
     // Neither can pass its limit: the look above saw a place, and no other
     // request for this address has come past the minute since.

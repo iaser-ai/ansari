@@ -179,7 +179,7 @@ describe('an account that changes while the code is awaited', () => {
     expect(await outcome(signIn(service, email, STRONG_PASSWORD))).toEqual([403, 'BANNED_USER']);
   });
 
-  it('deleted: the code opens nothing, and proves nothing for a new account at the address', async () => {
+  it('deleted: the code opens nothing and is used up, and a new account at the address gets its own', async () => {
     const { email, code } = await unproven('deleted');
     await service.client.query('delete from auth.users where email = $1', [email]);
     expect(await outcome(verify(service, email, code))).toEqual([400, 'USER_NOT_FOUND']);
@@ -188,6 +188,24 @@ describe('an account that changes while the code is awaited', () => {
     expect(await outcome(verify(service, email, code))).toEqual(
       code === codeMailedTo(service, email) ? OK : INVALID
     );
+  });
+
+  // A code belongs to an address, not to an account: it was mailed there, so it
+  // proves the same mailbox for whichever account holds the address now. Within
+  // the minute no other is sent, so without this the new account would have none.
+  it('deleted and made again within the minute: the code just mailed works for the new account, which still needs its own password', async () => {
+    const { email, code } = await unproven('remade');
+    await service.client.query('delete from auth.users where email = $1', [email]);
+    const password = `${STRONG_PASSWORD}-new`;
+    expect((await signUp(service, email, password)).status).toBe(200);
+    expect(codesMailedTo(service, email)).toEqual([code]);
+
+    const verified = await verify(service, email, code);
+    expect(verified.headers.get('set-cookie')).toBeNull();
+    expect(await outcome(verified)).toEqual(OK);
+    expect(await marked(email)).toBe(true);
+    expect((await signIn(service, email, STRONG_PASSWORD)).status).toBe(401);
+    expect((await signIn(service, email, password)).status).toBe(200);
   });
 });
 
