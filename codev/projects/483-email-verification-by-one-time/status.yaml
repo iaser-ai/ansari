@@ -23,14 +23,14 @@ plan_phases:
     status: complete
   - id: app_client
     title: The app's auth client, session and guests
-    status: in_progress
+    status: complete
   - id: app_code_step
     title: The code step in the sign-in sheet
-    status: pending
+    status: in_progress
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: app_client
+current_plan_phase: app_code_step
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T22:21:27.652Z'
-phase_since: '2027-01-01T22:10:18.817Z'
+updated_at: '2027-01-01T22:21:31.933Z'
+phase_since: '2027-01-01T22:21:31.933Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -78,3 +78,5 @@ context_refreshes:
   - boundary: plan-phase:app_client
     offered_at: '2027-01-01T22:10:18.769Z'
     acknowledged_at: '2027-01-01T22:10:58.669Z'
+  - boundary: plan-phase:app_code_step
+    offered_at: '2027-01-01T22:21:31.884Z'
