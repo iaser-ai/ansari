@@ -1,7 +1,7 @@
 id: '483'
 title: email-verification-by-one-time
 protocol: spir
-phase: implement
+phase: review
 plan_phases:
   - id: guests_and_resets
     title: Guests are marked at creation, and a reset proves the address
@@ -29,8 +29,8 @@ plan_phases:
     status: complete
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
-    status: in_progress
-current_plan_phase: production_and_docs
+    status: complete
+current_plan_phase: null
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T23:11:33.484Z'
-phase_since: '2027-01-01T23:02:18.122Z'
+updated_at: '2027-01-01T23:11:37.539Z'
+phase_since: '2027-01-01T23:11:37.539Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -84,3 +84,5 @@ context_refreshes:
   - boundary: plan-phase:production_and_docs
     offered_at: '2027-01-01T23:02:18.075Z'
     acknowledged_at: '2027-01-01T23:03:01.164Z'
+  - boundary: enter:review
+    offered_at: '2027-01-01T23:11:37.491Z'
