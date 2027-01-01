@@ -15,6 +15,11 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-01T11:03:46.940Z'
-updated_at: '2027-01-01T11:19:37.918Z'
+updated_at: '2027-01-01T11:19:57.912Z'
 phase_since: '2027-01-01T11:11:34.860Z'
 pr_ready_for_human: true
+pr_history:
+  - phase: pr
+    pr_number: 641
+    branch: builder/air-588
+    created_at: '2027-01-01T11:19:57.863Z'
