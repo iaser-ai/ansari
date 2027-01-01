@@ -1,0 +1,15 @@
+id: '275'
+title: apps-frontend-split-ambientvid
+protocol: air
+phase: implement
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2027-01-01T11:05:16.965Z'
+updated_at: '2027-01-01T11:05:17.012Z'
+phase_since: '2027-01-01T11:05:17.012Z'
