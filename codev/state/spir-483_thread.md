@@ -88,3 +88,54 @@
 - Found: a development bundle takes its addresses from the `.env` files whatever the shell says, as the README warns. My first run therefore asked a developer's own tunnel; the browser refused the calls. `.env.development.local` wins over `.env.local`, and the later runs blocked every other address.
 - A test of phase 7, `code-sequence.test.tsx`, had been left out of its commit and is in now.
 - On an Android emulator, in a development build against the same services: sign-up, log-in, a wrong code, the right one, Arabic, and the largest text with the keyboard up. Nothing is cut. Not seen anywhere yet: an iPhone or its simulator (the build at hand is too old for this code), a real phone, a real mailbox, autofill. They are still owed; the steps are in `codev/projects/483-email-verification-by-one-time/phone-check.md`.
+- Phase 9 built: two probes on the built service in production mode, the release section, and the documents. The boot probe gained the switch's values and a start without migration `0003`; the new outage probe stops a real Postgres under the running service. Each was also run against a deliberately broken build, and failed at the right lines.
+- The outage probe runs the built file as its own process, unlike the older one for the WhatsApp exchange, and reads the codes at a stand-in for the mail provider. It works with a plain Postgres directory, no container, and refuses when the address and the directory are not the same server.
+- The release steps were rehearsed with the written commands: counts, `0003`, counts, `0003` again (refused, exit 3, nothing changed), then the operator's commands with the switch off and on.
+- The host was read again on 2027-01-01 at 23:07 UTC: `/health`, 300 seconds, `ON_FAILURE`, 10 retries, for the sign-in service in staging and in production. `apps/auth/railway.toml` and `RELEASE.md` now say 10, and a test holds them together.
+- Documents that still said otherwise, all corrected: `arch.md` in three places (no email verification exists; copied accounts are marked; one path has a per-IP rule), `arch-critical.md` in one (the one per-IP rule), `RELEASE.md` in two (3 retries). The same search now finds none; its two remaining hits are the corrected lines.
+
+Boot probe:
+
+```
+PASS  ENVIRONMENT=(absent) → refused, exit 1 (names: ENVIRONMENT)
+PASS  ENVIRONMENT=development → refused, exit 1 (names: ENVIRONMENT)
+PASS  ENVIRONMENT=prod → refused, exit 1 (names: ENVIRONMENT)
+PASS  ENVIRONMENT=staging → listened
+PASS  ENVIRONMENT=production → listened
+PASS  EMAIL_VERIFICATION_REQUIRED=(absent) → refused, exit 1 (names: EMAIL_VERIFICATION_REQUIRED)
+PASS  EMAIL_VERIFICATION_REQUIRED=(empty) → refused, exit 1 (names: EMAIL_VERIFICATION_REQUIRED)
+PASS  EMAIL_VERIFICATION_REQUIRED=ture → refused, exit 1 (names: EMAIL_VERIFICATION_REQUIRED)
+PASS  EMAIL_VERIFICATION_REQUIRED=TRUE → refused, exit 1 (names: EMAIL_VERIFICATION_REQUIRED)
+PASS  EMAIL_VERIFICATION_REQUIRED=false → listened, state logged, database unreachable
+PASS  EMAIL_VERIFICATION_REQUIRED=true → listened, state logged, database unreachable
+      Postgres 18.7 (Homebrew), auth schema built through 0002_account_metadata
+PASS  true, without 0003 → refused, exit 1: "auth boot: email verification is on and its table is missing, refusing to start (apply migration 0003 first)"
+PASS  false, without 0003 → listened
+PASS  true, 0003 applied to the same database → listened
+ALL PASS
+```
+
+Outage probe:
+
+```
+Postgres 18.7 (Homebrew); the built service, NODE_ENV=production, the rule on
+PASS  1a sign-up: 200, no session, 77 ms
+PASS  1b a code is mailed: 1 mailed
+PASS  1c log-in, right password, unproven: 403 EMAIL_NOT_VERIFIED, no session, 60 ms
+PASS  1d verify, wrong code: 400 INVALID_OTP, no session, 6 ms
+      database stopped
+PASS  2a log-in, right password: 500, empty, no session, 4 ms
+PASS  2b verify, right code: 500, empty, no session, 2 ms
+PASS  2c sign-up, another address: 500, empty, no session, 2 ms
+PASS  2d /health: 503
+PASS  2e the process goes on: running
+      database started
+PASS  3a /health recovers in the same process: 200
+PASS  3b nothing was written during the outage: 0 sessions, 1 account, unproven
+PASS  3c verify, the code from before the outage: 200, no session, 14 ms
+PASS  3d the same code again: 400 INVALID_OTP, no session, 3 ms
+PASS  3e log-in, now proven: 200, a session, 51 ms
+PASS  3f one session row: 1
+PASS  4  nothing private in its output: 0 found in 10 lines
+ALL PASS
+```

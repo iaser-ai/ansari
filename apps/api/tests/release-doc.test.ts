@@ -126,6 +126,34 @@ describe('RELEASE.md consistency', () => {
     expect(existsSync(resolve(apiDir, 'scripts/grant-admin.ts'))).toBe(false);
   });
 
+  describe('the email verification release (#483)', () => {
+    const section = doc.split('\n## ').find((part) => part.startsWith('The email verification release (#483)')) ?? '';
+
+    it('names files and commands that exist', () => {
+      for (const rel of [
+        'apps/auth/scripts/email-verification/counts.sql',
+        'packages/auth/drizzle/0003_email_verification.sql',
+        'packages/auth/tests/migration/auth-journal-parity.test.ts',
+        'packages/auth/src/email.ts',
+      ]) {
+        expect(section).toContain(rel);
+        expect(existsSync(resolve(repoRoot, rel)), `${rel} missing`).toBe(true);
+      }
+      const script = readFileSync(resolve(repoRoot, 'apps/auth/scripts/email-verification.ts'), 'utf8');
+      for (const command of ['mark-guests', 'status', 'end-sessions', '--confirm', '--limit']) {
+        expect(section).toContain(command);
+        expect(script).toContain(`'${command}'`);
+      }
+    });
+
+    it('on launch day, marks guests and reads the status before the switch, and ends sessions after it', () => {
+      const day = section.slice(section.indexOf('### Turning it on in production'), section.indexOf('### Going back'));
+      const at = ['mark-guests', '`… status`', 'Set `EMAIL_VERIFICATION_REQUIRED=true`', '7. `… end-sessions --confirm`'].map((text) => day.indexOf(text));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    });
+  });
+
   describe('Railway service records match the RELEASE.md block', () => {
     // The tomls are not read by Railway; RELEASE.md and the tomls are two records of
     // one dashboard, so each toml's Dockerfile, watch paths and health check must
@@ -150,6 +178,7 @@ describe('RELEASE.md consistency', () => {
         healthcheckPath: value('healthcheckPath'),
         watchPatterns: [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]),
         restart: value('restartPolicyType'),
+        retries: text.match(/^restartPolicyMaxRetries = (\d+)$/m)?.[1],
       };
     }
 
@@ -158,6 +187,15 @@ describe('RELEASE.md consistency', () => {
         .flatMap((dir) => readdirSync(resolve(repoRoot, dir)).map((name) => `${dir}/${name}/railway.toml`))
         .filter((rel) => existsSync(resolve(repoRoot, rel)));
       expect(tomls.sort()).toEqual(Object.values(services).sort());
+    });
+
+    it('gives each service the restarts its toml records: one number for all, and auth\'s own (#483)', () => {
+      const sentence = doc.replace(/\n> /g, ' ').match(/restart ON_FAILURE, max (\d+) retries, but (\d+) for auth\./);
+      expect(sentence, 'the deploy settings name no restarts').not.toBeNull();
+      const [, others, auth] = sentence!;
+      for (const [service, rel] of Object.entries(services)) {
+        expect(readToml(rel).retries, rel).toBe(service === 'auth' ? auth : others);
+      }
     });
 
     for (const [service, rel] of Object.entries(services)) {

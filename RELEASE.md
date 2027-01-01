@@ -72,10 +72,11 @@ migration runbook were both proven in real releases on 2026-08-02.
 >
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
 > healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
-> answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries.
+> answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries, but
+> 10 for auth.
 > These are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration. **On the
 > host no healthcheck was set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). Since
-> 2026-12-31 the sign-in service has its healthcheck set in both, `/health` with 300 seconds
+> 2026-12-31 the sign-in service has its healthcheck set in both, `/health` with 300 seconds and 10 retries
 > ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)); no other service was read again. A statement
 > that Railway keeps the previous deployment when a new one fails holds only once that service's check is set. How to
 > read what is set: step 0 of "The account metadata release (#637)".
@@ -909,7 +910,7 @@ and changes nothing. The check prints `jsonb|YES`; no output means the column is
    In the newest entry whose status is `SUCCESS`, `meta.serviceManifest.deploy` must hold
    `healthcheckPath` `/health` and `healthcheckTimeout` `300`. A missing or null `healthcheckPath`
    means it is not set: stop. The same entry reports `restartPolicyMaxRetries`, which is not required
-   here: it is 10 on the host today (2026-12-31) and 3 in the toml.
+   here: it is 10 on the host (2026-12-31), and in the toml since #483.
 1. **Staging: apply, then check**, before the PR merges:
 
    ```bash
@@ -936,6 +937,121 @@ and changes nothing. The check prints `jsonb|YES`; no output means the column is
 
 **Rollback:** redeploy auth's previous deployment. The column stays, with whatever it holds; the
 previous code never names it. Do not drop it: auth at this release or later would then fail every sign-in, and not start again.
+
+## The email verification release (#483)
+
+One migration of the **auth database**, one new variable on auth, then a switch that stays off in
+production until public launch. With the switch on, an email-and-password account signs in only once
+its owner has typed a code mailed to its address. With it off, every sign-in and sign-up answers as
+before. No change to the app database, no key to issue.
+
+- **`0003_email_verification.sql`** takes the verified mark from every account that never proved its
+  address, unless it has a Google or Apple identity; records those ids in
+  `auth.email_verification_cleared`; and marks guests, whose addresses nobody can read. It ends no
+  session. Nothing reads the mark at sign-in while the switch is off, so nobody notices.
+- **`EMAIL_VERIFICATION_REQUIRED`** on auth is exactly `true` or `false`. In production mode auth
+  refuses to start without it, and refuses to start with `true` when `0003` is missing.
+
+Every `psql` command runs from a checkout of the commit being released, in that environment's
+operator shell, and names the auth database, never the app one. The operator script runs in the auth
+service's own shell, from `/repo/apps/auth`, where both variables are the service's.
+
+### Before the deploy, in each environment
+
+**On staging, all three steps come before the PR merges,** since staging deploys on every merge. In
+production they come before the promotion.
+
+1. **Count.**
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f apps/auth/scripts/email-verification/counts.sql
+   ```
+
+   If `to_clear_no_password` is not 0, stop and decide about those accounts first.
+2. **Apply, then count again.** Keep both sets of numbers for the release record. Afterwards
+   `to_clear` is 0, and `guests_to_mark` is 0 or the few made since, which the old service does not
+   mark. A second run fails with `relation "email_verification_cleared" already exists` and changes
+   nothing.
+
+   ```bash
+   psql "$AUTH_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction -f packages/auth/drizzle/0003_email_verification.sql
+   ```
+
+3. **Set `EMAIL_VERIFICATION_REQUIRED=false`** on auth, then deploy the services, in any order.
+
+After step 2 **in production**, a second, small PR records it: a dated entry in
+[`docs/cutover/release-record.md`](docs/cutover/release-record.md) with the commit, the file and both
+sets of counts, and the line `auth-journal-applied: 0003_email_verification` on a line of its own,
+with no backticks; `AUTH_DEPLOYED_THROUGH`
+(`packages/auth/tests/migration/auth-journal-parity.test.ts`) moves to it in the same PR. It does not
+hold up the release: with the switch off, auth never looks at the new table.
+
+### Turning it on in staging
+
+Once auth, `backend` and the web app all run this release:
+
+1. `./node_modules/.bin/tsx scripts/email-verification.ts mark-guests`, then `… status`. `status` must
+   say that `0003` is applied.
+2. Set `EMAIL_VERIFICATION_REQUIRED=true` on auth, and make **the three checks**:
+   - a log-in through a real old client, with an unproven account, is refused with the text that tells
+     the person to open the new Ansari app;
+   - a new sign-up in the new app gets its code by mail, and signs in with it;
+   - an administrator logs in.
+3. `… end-sessions` shows how many unproven accounts are still signed in; `… end-sessions --confirm`
+   ends those sessions.
+
+### Turning it on in production, on launch day
+
+Public launch is the day `askansari.ai` serves the new app, the new phone app is out in both stores,
+and the version check tells 3.x phones to update. Old clients have no code screen, so not before.
+
+1. **The accounts that must not be locked out.** The owner names the shared accounts (such as one given
+   to the stores' reviewers), or says there are none. Each of those and each administrator resets its
+   password, which proves the address. `./node_modules/.bin/tsx scripts/grant-admin.ts <email>` then
+   shows `email_verified  true`.
+2. **The sender.** Check that marketing mail does not use the address codes come from, `EMAIL_FROM` in
+   `packages/auth/src/email.ts`. If it does, change the constant and release that first.
+3. **The mail service's daily limit.** `… end-sessions` shows the number of unproven password accounts
+   with a live session. The limit must be at least **twice** that; if not, raise it, or end the sessions
+   in batches (step 7). The number leaves out accounts whose session has already run out: each of those
+   is also sent a code at its next log-in, on any later day, and the factor of two is the room for them.
+   Send a test mail through production's mail service, for instance a password reset of your own.
+4. **The host.** Read the health check and the restart policy of `auth-prod` again (step 0 of "The
+   account metadata release (#637)"): `/health`, 300 seconds, `ON_FAILURE`, 10 retries. A changed
+   variable makes a new deployment, and with the check set the previous one goes on serving if the new
+   one refuses to start.
+5. **Before the variable is touched,** `… mark-guests`, then `… status`. It must say that `0003` is
+   applied, and its count must be `to_clear` as counted before the apply, less the accounts deleted
+   since. If not, **stop**. Do this even with the health check set: a failed deployment does not say why.
+6. Set `EMAIL_VERIFICATION_REQUIRED=true` on auth, and make the three checks.
+7. `… end-sessions --confirm`, at once, or some at a time over several days with
+   `--confirm --limit <accounts>`, until `… end-sessions` shows none. It is refused while the switch is
+   off. Without this step, people who stay signed in are never asked, since a session in use renews
+   itself. They are signed out within 15 minutes and asked at the next log-in.
+
+### Going back, and turning it on again
+
+**Going back is the switch alone:** set `EMAIL_VERIFICATION_REQUIRED=false`, nothing else. Everyone
+signs in as before; cleared marks stay cleared and earned ones stay earned. There is no undo of the
+migration. `auth.email_verification_cleared` holds the ids, so a reversal could be written and reviewed
+by hand.
+
+**Turning it on again** repeats steps 5 to 7: accounts and sessions were made while it was off.
+
+Redeploying auth's previous deployment works too: that code knows neither the table nor the variable,
+and asks nobody for a code.
+
+### If the sign-in service is found stopped after a database outage
+
+The host goes on asking `/health` while auth runs, and `/health` fails whenever the auth database does.
+A long outage can therefore use up the 10 restarts.
+
+- **How it shows:** the host marks the deployment `Crashed`, and `/health` does not answer at all. While
+  the database is down but auth still runs, `/health` answers 503 instead.
+- **What to do:** wait until the auth database answers. Then start the **same** deployment again:
+  Restart, or Redeploy of that same one. No other commit, and no changed variable. `/health` then
+  answers 200, and a log-in works.
+- Doing it before the database answers only uses up the restarts again.
 
 ## Rollback
 
