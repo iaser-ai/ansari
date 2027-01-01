@@ -73,3 +73,9 @@
 - A registration that gets no session writes no row in the app database. The row is made at the first log-in after confirming, with the names and the client it registered from.
 - The contract harness can restart the auth service over the same database with the rule on or off. Its search for a reset mail now looks for the mail with the link, since a code may be mailed to the same address.
 - Fifteen mutations. One survived at first, because the stub's refusals of a guest's log-in carried no session; they do now, and it fails. The unmutated control passes.
+- Phase 7 built: the app's auth client knows the two answers without a session (`needsCode`), verifies a code, and logs a guest in by itself when the sign-up gave it no session. `confirmEmail` verifies and logs in as one sign-in: whatever is started later wins over it, and leaving it signs nobody in.
+- Leaving does not cut a request short. A log-in whose answer is thrown away would leave a session nobody could end, so the answer is awaited and that session is ended.
+- An address still to be proven has one fixed text from a sign-up and from a log-in, so no screen can show the service's own "Email not verified" before phase 8 gives it the step.
+- Five new English texts; the other seven languages hold them as untranslated drafts, which no reader sees. Phase 8 drafts the translations together with the step's own.
+- The client runs against the real service with the rule on, over both transports, and the shared table of guest addresses is run through the app's own check there.
+- Thirty-one mutations, the unmutated control passing; twenty-nine failed a test. One of the other two changes nothing that can be seen; the other took out a clean-up that was not needed, and that line is gone.

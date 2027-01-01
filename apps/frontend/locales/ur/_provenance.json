@@ -546,6 +546,22 @@
   "auth:choosePasswordTitle": {
     "source": "draft"
   },
+  "auth:codeExpired": {
+    "source": "draft",
+    "note": "New English text, not yet translated: shown in English until reviewed."
+  },
+  "auth:codeFailed": {
+    "source": "draft",
+    "note": "New English text, not yet translated: shown in English until reviewed."
+  },
+  "auth:codeInvalid": {
+    "source": "draft",
+    "note": "New English text, not yet translated: shown in English until reviewed."
+  },
+  "auth:codeTooManyTries": {
+    "source": "draft",
+    "note": "New English text, not yet translated: shown in English until reviewed."
+  },
   "auth:confirmNewPassword": {
     "source": "legacy",
     "ref": "register.confirmPassword",
@@ -561,6 +577,10 @@
     "source": "legacy",
     "ref": "login.email",
     "value": "ای-میل"
+  },
+  "auth:emailNotVerified": {
+    "source": "draft",
+    "note": "New English text, not yet translated: shown in English until reviewed."
   },
   "auth:enterEmailAndPassword": {
     "source": "draft"

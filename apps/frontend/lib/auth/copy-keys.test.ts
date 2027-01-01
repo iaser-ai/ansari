@@ -79,8 +79,25 @@ describe("fixed copy: the English of each key is the message", () => {
       "auth:resetEmailFailed",
     ],
     ["reset-password", () => api.resetPassword("tok", "pw"), "auth:resetFailed"],
+    ["verify-email", () => api.verifyEmail("a@example.com", "123456"), "auth:codeFailed"],
   ] as const)("%s with no server message: its fallback", async (_label, call, key) => {
     expectCopy(await failure(call, () => json(400, {})), key);
+  });
+});
+
+describe("the code step's copy (#483)", () => {
+  it.each([
+    ["INVALID_OTP", "auth:codeInvalid"],
+    ["OTP_EXPIRED", "auth:codeExpired"],
+    ["TOO_MANY_ATTEMPTS", "auth:codeTooManyTries"],
+  ] as const)("%s", async (code, key) => {
+    const refusal = () => json(400, { code, message: "x" });
+    expectCopy(await failure(() => api.verifyEmail("a@example.com", "123456"), refusal), key);
+  });
+
+  it("an address still to be proven", async () => {
+    const refusal = () => json(403, { code: "EMAIL_NOT_VERIFIED", message: "x" });
+    expectCopy(await failure(() => api.signIn("a@example.com", "pw"), refusal), "auth:emailNotVerified");
   });
 });
 
@@ -146,10 +163,15 @@ describe("server messages: translated only when both the code and the English ar
 });
 
 describe("every auth copy key was exercised above", () => {
-  it("covers all 22 keys", () => {
+  it("covers all 27 keys", () => {
     expect([...seen].sort()).toEqual(
       [
         "auth:banned",
+        "auth:codeExpired",
+        "auth:codeFailed",
+        "auth:codeInvalid",
+        "auth:codeTooManyTries",
+        "auth:emailNotVerified",
         "auth:providerEmailTaken",
         "auth:providerRefused",
         "auth:resetEmailFailed",

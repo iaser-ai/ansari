@@ -7,7 +7,9 @@ import {
   authStatusSchema,
   authTokenSchema,
   signOutSchema,
+  signUpAnswerSchema,
 } from '../api/wire-schemas';
+import { isGuestAddress } from './guest';
 import type { ProviderIdToken, ProviderName } from './providers/types';
 
 /**
@@ -17,7 +19,10 @@ import type { ProviderIdToken, ProviderName } from './providers/types';
  * The apps/api JWT is never sent here: `customFetch` attaches it only to
  * base-URL requests, and these URLs are absolute.
  *
- * - sign-in / sign-up answer with the session token in the body.
+ * - sign-in / sign-up answer with the session token in the body. While the
+ *   service requires a proven address (#483), an account without one gets none
+ *   from either, and a code is mailed: `needsCode`.
+ * - email-otp/verify-email takes that code. It makes no session: a sign-in follows.
  * - `GET /api/auth/token` exchanges that session for a JWT for `apps/api`.
  * - sign-out ends the session.
  * - request-password-reset and reset-password are the two halves of a reset
@@ -47,6 +52,7 @@ export type AuthEndpoint =
   | 'sign-in'
   | 'sign-up'
   | 'sign-in-social'
+  | 'verify-email'
   | 'token'
   | 'sign-out'
   | 'request-password-reset'
@@ -61,6 +67,11 @@ export type AuthEndpoint =
  */
 export type AuthCopyKey =
   | 'auth:banned'
+  | 'auth:codeExpired'
+  | 'auth:codeFailed'
+  | 'auth:codeInvalid'
+  | 'auth:codeTooManyTries'
+  | 'auth:emailNotVerified'
   | 'auth:providerEmailTaken'
   | 'auth:providerRefused'
   | 'auth:resetEmailFailed'
@@ -146,6 +157,11 @@ const FIXED = {
   'auth:signOutFailed': 'Could not sign you out.',
   'auth:resetEmailFailed': 'Could not send the reset email. Please try again.',
   'auth:resetFailed': 'Could not reset your password. Please try again.',
+  'auth:emailNotVerified': 'Confirm your email address to sign in.',
+  'auth:codeInvalid': "That code isn't right, or it no longer works. Check it, or send a new one.",
+  'auth:codeExpired': 'That code has expired. Send a new one.',
+  'auth:codeTooManyTries': 'Too many wrong codes. Send a new one, or choose Forgot password.',
+  'auth:codeFailed': 'Could not check the code. Please try again.',
 } as const satisfies Partial<Record<AuthCopyKey, string>>;
 
 type FixedKey = keyof typeof FIXED;
@@ -191,6 +207,29 @@ function fixedError(key: FixedKey, status: number, endpoint: AuthEndpoint, cause
 export function noAnswerError(endpoint: AuthEndpoint): AuthError {
   return fixedError('auth:unreachable', 0, endpoint);
 }
+
+const EMAIL_NOT_VERIFIED = 'EMAIL_NOT_VERIFIED';
+
+/** No session until the address is proven (#483): the one error of a sign-up and of a log-in. */
+function notVerifiedError(status: number, endpoint: AuthEndpoint): AuthError {
+  const key = 'auth:emailNotVerified';
+  return new AuthError(FIXED[key], status, endpoint, undefined, { key }, EMAIL_NOT_VERIFIED);
+}
+
+/**
+ * True when a sign-up or a log-in was right and only the address is still to be
+ * proven (#483), with the code that was mailed to it: `verifyEmail`.
+ */
+export function needsCode(error: unknown): boolean {
+  return error instanceof AuthError && error.code === EMAIL_NOT_VERIFIED;
+}
+
+/** The refusals of a code, by the service's own codes. */
+const CODE_REFUSALS: ReadonlyMap<string | undefined, FixedKey> = new Map([
+  ['INVALID_OTP', 'auth:codeInvalid'],
+  ['OTP_EXPIRED', 'auth:codeExpired'],
+  ['TOO_MANY_ATTEMPTS', 'auth:codeTooManyTries'],
+]);
 
 const PROVIDER_LABEL: Record<ProviderName, string> = { google: 'Google', apple: 'Apple' };
 
@@ -319,12 +358,27 @@ function toAuthError(error: unknown, endpoint: AuthEndpoint, fallback: FixedKey)
     const message = serverMessage(error.data);
     if (message === undefined) return fixedError(fallback, error.status, endpoint);
     const code = errorCode(error.data);
+    if (code === EMAIL_NOT_VERIFIED) return notVerifiedError(error.status, endpoint);
     const known = SERVER_COPY.find((entry) => entry.code === code && entry.message === message);
     return new AuthError(message, error.status, endpoint, undefined, known && { key: known.key }, code);
   }
   // No response (fetch threw) or a body of the wrong shape (ZodError,
   // ResponseParseError): nothing the account did, so status 0.
   return fixedError('auth:unreachable', 0, endpoint, error);
+}
+
+/**
+ * A failed `verifyEmail`. As for a provider, the text is fixed and chosen from the
+ * status and code alone: the server's "Invalid OTP" never reaches a person.
+ */
+function verifyError(error: unknown): AuthError {
+  const endpoint: AuthEndpoint = 'verify-email';
+  if (!(error instanceof ApiError) || error.status === 429 || error.status >= 500) {
+    return toAuthError(error, endpoint, 'auth:codeFailed');
+  }
+  const code = errorCode(error.data);
+  const key = CODE_REFUSALS.get(code) ?? 'auth:codeFailed';
+  return new AuthError(FIXED[key], error.status, endpoint, undefined, { key }, code);
 }
 
 export interface AuthApiOptions {
@@ -336,7 +390,13 @@ export interface AuthApiOptions {
 
 export interface AuthApi {
   signIn(email: string, password: string): Promise<AuthSession>;
+  /** Fails with an error that `needsCode` recognises when the address must be proven first. */
   signUp(input: RegisterInput): Promise<AuthSession>;
+  /**
+   * Proves the address with the code mailed to it (#483). It signs nobody in,
+   * and a code works once. Its `AuthError` never carries the code typed.
+   */
+  verifyEmail(email: string, code: string): Promise<void>;
   /**
    * Signs in with a provider's ID token (`POST /sign-in/social`). A failure
    * is an `AuthError` carrying section 1's fixed copy.
@@ -379,21 +439,24 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
     };
   };
 
+  const signIn: AuthApi['signIn'] = async (email, password) => {
+    try {
+      const raw = await customFetch<unknown>(url('/sign-in/email'), {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ email, password }),
+      });
+      return toSession(raw);
+    } catch (error) {
+      throw toAuthError(error, 'sign-in', 'auth:signInFailed');
+    }
+  };
+
   return {
-    async signIn(email, password) {
-      try {
-        const raw = await customFetch<unknown>(url('/sign-in/email'), {
-          method: 'POST',
-          headers: headers(),
-          body: JSON.stringify({ email, password }),
-        });
-        return toSession(raw);
-      } catch (error) {
-        throw toAuthError(error, 'sign-in', 'auth:signInFailed');
-      }
-    },
+    signIn,
 
     async signUp(input) {
+      let verified: boolean | undefined;
       try {
         const raw = await customFetch<unknown>(url('/sign-up/email'), {
           method: 'POST',
@@ -406,9 +469,29 @@ export function createAuthApi({ baseUrl, clientId }: AuthApiOptions): AuthApi {
             register_to_mail_list: input.registerToMailList ?? false,
           }),
         });
-        return toSession(raw, input);
+        const answer = signUpAnswerSchema.parse(raw);
+        if (answer.token !== null) return toSession(raw, input);
+        verified = answer.user.emailVerified;
       } catch (error) {
         throw toAuthError(error, 'sign-up', 'auth:signUpFailed');
+      }
+      // No session was made (#483). Outside the `catch`, which would turn
+      // either of these into "couldn't reach Ansari".
+      if (verified === false) throw notVerifiedError(200, 'sign-up');
+      if (verified && isGuestAddress(input.email)) return signIn(input.email, input.password);
+      throw noAnswerError('sign-up');
+    },
+
+    async verifyEmail(email, code) {
+      try {
+        const raw = await customFetch<unknown>(url('/email-otp/verify-email'), {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({ email, otp: code }),
+        });
+        authStatusSchema.parse(raw);
+      } catch (error) {
+        throw verifyError(error);
       }
     },
 

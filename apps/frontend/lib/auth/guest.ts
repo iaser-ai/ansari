@@ -119,6 +119,18 @@ export function makeGuestPassword(options: GuestPasswordOptions = {}): string {
 export const GUEST_FIRST_NAME = 'Welcome';
 export const GUEST_LAST_NAME = 'Guest';
 
+/**
+ * True for an address the service takes for a guest's (#483), and so never asks
+ * for a code. It is `isGuestAddress` of `@ansari/types`, which this app cannot
+ * import; apps/auth/tests/frontend-client.test.ts runs both over one table. Only
+ * `A-Z` are lower-cased, since `toLowerCase()` makes a `k` of the Kelvin sign.
+ */
+export function isGuestAddress(email: string): boolean {
+  return /^guest_[a-z0-9]{10}@(ansari[.]chat|askansari[.]ai)$/.test(
+    email.replace(/[A-Z]/g, (letter) => letter.toLowerCase()),
+  );
+}
+
 function guestEmail(): string {
   return `guest_${randomFromCharset(10, ALNUM)}@ansari.chat`;
 }
