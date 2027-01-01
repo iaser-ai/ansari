@@ -113,19 +113,58 @@ export function loggedValue(value: LogValue): LoggedValue {
 // object identity and held weakly. Reporting a marked error does nothing, so an
 // error reported where it was caught and then rethrown is not reported again;
 // the backstop (backstop.ts) recognises a module-built exception by the same mark.
-const reported = new WeakSet<object>();
-const built = new WeakSet<object>();
+//
+// A production build holds this module three times (#617): in the route
+// handlers' chunks, in middleware.js and in instrumentation.js, which has the
+// backstop and onRequestError. So the sets belong to the process, not to the
+// module: the first copy to load makes them and the others find them. Nothing
+// is written on the error, so no error can carry the mark or copy it. Only this
+// file may name the key (tests/sentry/built-server.test.ts).
+type Marks = { readonly reported: WeakSet<object>; readonly built: WeakSet<object> };
+const MARKS = Symbol.for('ansari-api/report/marks');
+
+/** Whether `value` really is a WeakSet: the call throws on anything else, whatever its prototype. */
+function isWeakSet(value: unknown): value is WeakSet<object> {
+  try {
+    WeakSet.prototype.has.call(value as WeakSet<object>, {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The process's sets, made if the key is free; undefined if it holds anything but two WeakSets. Never throws. */
+function processMarks(): Marks | undefined {
+  try {
+    const host = globalThis as { [MARKS]?: Marks };
+    if (!(MARKS in host)) {
+      // Not writable or configurable, so it cannot be replaced; not enumerable, so no copy of the global's properties takes it along.
+      Object.defineProperty(host, MARKS, {
+        value: Object.freeze({ reported: new WeakSet<object>(), built: new WeakSet<object>() }),
+      });
+    }
+    const { reported, built } = host[MARKS]!;
+    return isWeakSet(reported) && isWeakSet(built) ? { reported, built } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Without the sets it fails closed: no error counts as built or as reported, so
+// the backstop removes every exception's message. Said once, as each copy loads.
+const marks = processMarks();
+if (!marks) logLine('error', 'report marks unusable: exceptions are sent without their place and code');
 
 const isObject = (value: unknown): value is object => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
 /** True for an error already reported, and for a scrubbed error this module built. */
 export function isReported(err: unknown): boolean {
-  return isObject(err) && (reported.has(err) || built.has(err));
+  return isObject(err) && marks !== undefined && (marks.reported.has(err) || marks.built.has(err));
 }
 
 /** True for an exception this module built: its message is the place and code, never an error's own text. */
 export function isBuiltHere(err: unknown): boolean {
-  return isObject(err) && built.has(err);
+  return isObject(err) && marks !== undefined && marks.built.has(err);
 }
 
 /**
@@ -135,7 +174,7 @@ export function isBuiltHere(err: unknown): boolean {
  */
 export function scrubbed(place: Place, err: unknown): Error {
   const error = scrubbedError(place, err, errorShape);
-  built.add(error);
+  marks?.built.add(error);
   return error;
 }
 
@@ -226,7 +265,7 @@ export function createReporter({
     windowMs,
     now,
     send: (event) => {
-      built.add(event.error);
+      marks?.built.add(event.error);
       try {
         send(event);
       } catch (failure) {
@@ -252,7 +291,7 @@ export function createReporter({
   function report(place: Place, err: unknown, options?: ReportOptions): void {
     try {
       if (isReported(err)) return;
-      if (isObject(err)) reported.add(err);
+      if (isObject(err)) marks?.reported.add(err);
       line(place, err, options);
       floor(place, err);
     } catch (failure) {
@@ -267,7 +306,7 @@ export function createReporter({
   };
 }
 
-/** The service's reporter: one floor per process. */
+/** The service's reporter: one floor per process and per bundle that holds this module. */
 let reporter = createReporter();
 
 /** Starts the service's floor again, with every window closed. For tests: a test that counts events needs a window of its own. */

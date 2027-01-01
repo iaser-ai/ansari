@@ -30,7 +30,8 @@ export interface NextTestServer {
   close(): Promise<void>;
 }
 
-export async function startNextServer(): Promise<NextTestServer> {
+/** A temporary copy of the app, which the caller removes. It has no `.env`. */
+export function copyApp(): string {
   const dir = mkdtempSync(path.join(APP_DIR, '.next-cors-'));
   try {
     for (const entry of COPIED) {
@@ -38,7 +39,16 @@ export async function startNextServer(): Promise<NextTestServer> {
     }
     // A junction needs no Developer Mode or elevation on Windows; the target is absolute.
     symlinkSync(path.join(APP_DIR, 'node_modules'), path.join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    return dir;
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+}
 
+export async function startNextServer(): Promise<NextTestServer> {
+  const dir = copyApp();
+  try {
     const app = next({ dev: true, dir, quiet: true });
     const handle = app.getRequestHandler();
     await app.prepare();

@@ -404,6 +404,7 @@ See `codev/reviews/479-apps-api-report-every-caught-5.md` for the full context.
 - **On Windows, check out LF before trusting a red suite.** `core.autocrlf=true` broke tests that compare bytes or hashes (37 failures became 19 with `core.autocrlf=false`, `core.eol=lf` in the worktree's own config). What still fails is a baseline of exact entries that only shrinks and never gains a test from a file the work touches; CI is the proof for those files.
 - **`pnpm install` re-resolves peers nobody touched.** After adding a workspace dependency, restore the lockfile, add only the importer entry, and prove it with `pnpm install --frozen-lockfile`.
 - **A secret scanner reads constant names.** A table of wording constants tripped `generic-api-key`. Have the finding adjudicated, then pin its fingerprints in `.gitleaksignore` in a group of their own.
+- **Module-level state is one per bundle, not one per process** (#617). `next build` compiles a file into the route chunks, `middleware.js` and `instrumentation.js` separately, so a set written in one copy is empty in another; vitest loads one copy and passes. State those bundles must share belongs on `globalThis`, and only a test that runs the built server proves it.
 
 ## Error reporting on the web (issue #468)
 
