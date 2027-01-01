@@ -194,6 +194,9 @@
     "APPLE_TEAM_ID",
     "APPLE_KEY_ID",
     "APPLE_PRIVATE_KEY",
+    // Email verification by code (#483), apps/auth only, in packages/auth's Zod
+    // schema. Required under NODE_ENV=production.
+    "EMAIL_VERIFICATION_REQUIRED",
     "VITEST",
     // Read dynamically via process.env[name] in lib/facilitator/agent.ts —
     // invisible to a static process.env.X grep.

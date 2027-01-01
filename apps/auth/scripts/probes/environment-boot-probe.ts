@@ -42,6 +42,7 @@ const BASE: Record<string, string> = {
   AUTH_JWT_AUDIENCE: 'ansari-api',
   RESEND_API_KEY: 'r'.repeat(20),
   FRONTEND_URL: 'https://app.probe.test',
+  EMAIL_VERIFICATION_REQUIRED: 'false', // required in production (#483)
   PORT: '31997',
 };
 

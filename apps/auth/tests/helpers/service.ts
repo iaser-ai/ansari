@@ -36,6 +36,8 @@ export type Service = {
 };
 
 export type ServiceOptions = {
+  /** EMAIL_VERIFICATION_REQUIRED (#483); off by default. */
+  emailVerificationRequired?: boolean;
   production?: boolean;
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
@@ -80,8 +82,22 @@ export async function serveApp(app: Listenable): Promise<{ url: string; close: (
 }
 
 export async function startService(options: ServiceOptions = {}): Promise<Service> {
-  setAuthEnv(BASE);
-  const client = await migrate();
+  return serveOver(await migrate(), options);
+}
+
+/**
+ * Stops the service and starts a new one over the same database, as a deploy
+ * does: nothing held in memory survives, and the environment is set again from
+ * `options`, which are not carried over. Use and close the returned service;
+ * the old one is stopped.
+ */
+export async function restartService(service: Service, options: ServiceOptions = {}): Promise<Service> {
+  await new Promise((r) => service.server.close(r));
+  return serveOver(service.client, options);
+}
+
+async function serveOver(client: PGlite, options: ServiceOptions): Promise<Service> {
+  setAuthEnv(BASE, { emailVerificationRequired: options.emailVerificationRequired });
   const db = drizzleFor(client);
   const mail: EmailMessage[] = [];
   const capture: Mailer = async (message) => {

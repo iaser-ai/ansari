@@ -55,3 +55,5 @@
 - `develop` merged in once more (4 pull requests), no conflicts; the plan needed no change. The old layer's contract and auth tests pass on the merged tree. `arch.md` now asks for races to be proven on a real Postgres, which is what the plan does.
 - Phase 1 built: a guest's account is marked verified when it is made, and a completed password reset marks the address and ends the sessions a second time. Each of the three was taken out in turn, and the tests for it failed.
 - The test helper that holds a statement replaces `query` on the test database's client directly, so `helpers/service.ts` needed no wrapper option. The plan had named one.
+- Phase 2 built: the auth service reads `EMAIL_VERIFICATION_REQUIRED`, refuses to start in production mode without exactly `true` or `false`, and logs its state at start. Nothing acts on it yet. Six mutations each failed a test, and the built service was started in production mode: missing and misspelt are refused by name, `true` starts.
+- A new test also checks that `turbo.json` declares every variable of the auth service's schema; before, only a comment asked for it.

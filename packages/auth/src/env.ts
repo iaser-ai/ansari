@@ -68,6 +68,14 @@ export const envSchema = z.object({
   // apps/auth's one listener, behind the public domain. There is no internal
   // listener and no shared credential (owner amendment, 2026-10-17).
   PORT: z.coerce.number().int().min(1).max(65535).default(3100),
+  // Whether an email-and-password account must prove its address before it can
+  // sign in (#483). Exactly `true` or `false`. Required under
+  // NODE_ENV=production (below), so the rule is never off by oversight; unset
+  // elsewhere means false, which getEnv() fills in.
+  EMAIL_VERIFICATION_REQUIRED: z
+    .enum(['true', 'false'])
+    .transform((raw) => raw === 'true')
+    .optional(),
   // apps/auth's Sentry project (the list-walk alert). Unset disables sending.
   SENTRY_DSN: z.string().url('SENTRY_DSN must be a valid URL').optional(),
 
@@ -99,9 +107,18 @@ export const envSchema = z.object({
 }).superRefine((env, ctx) => {
   const issue = environmentIssue(env.NODE_ENV, env.ENVIRONMENT);
   if (issue) ctx.addIssue({ code: 'custom', path: ['ENVIRONMENT'], message: issue });
+  if (env.NODE_ENV === 'production' && env.EMAIL_VERIFICATION_REQUIRED === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_VERIFICATION_REQUIRED'],
+      message: 'EMAIL_VERIFICATION_REQUIRED must be set to true or false when NODE_ENV=production',
+    });
+  }
 });
 
-export type AuthEnv = z.output<typeof envSchema>;
+export type AuthEnv = Omit<z.output<typeof envSchema>, 'EMAIL_VERIFICATION_REQUIRED'> & {
+  EMAIL_VERIFICATION_REQUIRED: boolean;
+};
 
 let cachedEnv: AuthEnv | null = null;
 
@@ -125,11 +142,15 @@ export function getEnv(): AuthEnv {
         `Set these before running the auth service — see apps/auth/.env.example ` +
         `(BETTER_AUTH_SECRET must be >= 32 chars, RESEND_API_KEY >= 20; ` +
         `BETTER_AUTH_URL, AUTH_JWT_ISSUER and FRONTEND_URL must be URLs; CORS_ORIGIN a comma list of URLs; ` +
-        `ENVIRONMENT one of development, staging, production, and staging or production when NODE_ENV=production).`
+        `ENVIRONMENT one of development, staging, production, and staging or production when NODE_ENV=production; ` +
+        `EMAIL_VERIFICATION_REQUIRED true or false, and set when NODE_ENV=production).`
     );
   }
 
-  cachedEnv = result.data;
+  cachedEnv = {
+    ...result.data,
+    EMAIL_VERIFICATION_REQUIRED: result.data.EMAIL_VERIFICATION_REQUIRED ?? false,
+  };
   return cachedEnv;
 }
 

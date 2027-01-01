@@ -76,6 +76,7 @@ console.log(`Postgres ${await serverVersion(url)}; container ${container}`);
 await resetSchema(url);
 setProbeEnv(url);
 process.env.NODE_ENV = 'production';
+process.env.EMAIL_VERIFICATION_REQUIRED = 'false'; // required in production (#483)
 
 const db = createDb();
 const auth = createServiceAuth(db);
