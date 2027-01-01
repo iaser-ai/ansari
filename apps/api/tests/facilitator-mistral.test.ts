@@ -538,7 +538,7 @@ it("the other models' closing calls get no message of their own", async () => {
 describe('the search rules (#611)', () => {
   const CLOSING = 'You have run out of time to gather more sources.';
   /** Read from the rules' own text, so that a reworded rule still has to be found here. */
-  const RULE_LINES = MISTRAL_SEARCH_RULES.split('\n');
+  const RULE_LINES = MISTRAL_SEARCH_RULES.split('\n').filter((line) => line !== '');
   const systemOf = (body: unknown) => (body as SentBody).messages[0]!.content as string;
   const systemPrompts = () => mistralBodies.map(systemOf);
   const holdsARule = (prompt: string) => RULE_LINES.some((line) => prompt.includes(line));
