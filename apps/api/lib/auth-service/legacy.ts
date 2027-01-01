@@ -4,6 +4,7 @@ import { failureAnswer, type Failure } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { z } from 'zod';
+import { isGuestAddress } from '@ansari/types/guest-address';
 import { ACCOUNT_PATH, AuthServiceUnavailableError, authServiceFetch, type AuthServiceRequest } from './client';
 
 /**
@@ -22,6 +23,8 @@ import { ACCOUNT_PATH, AuthServiceUnavailableError, authServiceFetch, type AuthS
 export const LEGACY_DETAIL = {
   invalidCredentials: 'Invalid email or password',
   emailTaken: 'An account with this email already exists',
+  emailNotVerified:
+    'Please confirm your email address. Open the new Ansari app, log in there, and enter the code we email you.',
   invalidRefreshToken: 'Invalid or expired refresh token',
   invalidResetToken: 'Invalid or expired reset token',
   tooManyRequests: 'Too many requests. Please try again later.',
@@ -65,6 +68,12 @@ const sessionBody = z.object({
   user: z.object({ id: z.string() }),
 });
 
+/** A sign-up that made an account and no session: only while the verification rule is on (#483). */
+const noSessionBody = z.object({
+  token: z.null(),
+  user: z.object({ emailVerified: z.boolean() }),
+});
+
 const tokenBody = z.object({ token: z.string().min(1) });
 
 type RateLimited = { kind: 'rate_limited'; retryAfter: string | null };
@@ -81,8 +90,31 @@ async function parseOrUnavailable<T>(response: Response, schema: z.ZodType<T>): 
 
 type Session = { kind: 'ok'; userId: string; sessionToken: string };
 
+/** The account's address is not confirmed and the verification rule is on (#483): no session was made. */
+type Unverified = { kind: 'unverified' };
+
+const SIGN_IN_PATH = '/api/auth/sign-in/email';
+
+async function readSession(response: Response): Promise<Session> {
+  const session = await parseOrUnavailable(response, sessionBody);
+  return { kind: 'ok', userId: session.user.id, sessionToken: session.token };
+}
+
+/**
+ * A guest's first session while the verification rule is on. The service makes
+ * none at a sign-up then, for anyone, but a guest's account is stored as
+ * verified, so it can log in at once. The account was made a moment ago with
+ * this password: a refusal here is the service's fault, never the person's.
+ */
+async function logGuestIn(email: string, password: string): Promise<Session> {
+  const response = await authServiceFetch(SIGN_IN_PATH, { body: { email, password } });
+  if (response.status !== 200) throw new AuthServiceUnavailableError(response.status);
+  return readSession(response);
+}
+
 export type SignUpResult =
   | Session
+  | Unverified
   | { kind: 'taken' }
   | { kind: 'weak'; detail: string }
   | { kind: 'invalid'; detail: string }
@@ -91,6 +123,11 @@ export type SignUpResult =
 /**
  * `POST /api/auth/sign-up/email`. apps/auth runs the legacy guard order:
  * reserved or taken (one 409) before strength (400).
+ *
+ * While the verification rule is on (#483) a 200 carries no token. The account
+ * then has to be confirmed in the new app, unless it is a guest's. Verified and
+ * not a guest's is an answer apps/auth never gives: an outage, with no log-in
+ * tried, so a registration never spends a try at a real account's password.
  */
 export async function signUp(
   body: {
@@ -104,8 +141,11 @@ export async function signUp(
 ): Promise<SignUpResult> {
   const response = await authServiceFetch('/api/auth/sign-up/email', { ...request, body });
   if (response.status === 200) {
-    const session = await parseOrUnavailable(response, sessionBody);
-    return { kind: 'ok', userId: session.user.id, sessionToken: session.token };
+    const answer = await parseOrUnavailable(response, z.union([sessionBody, noSessionBody]));
+    if (answer.token !== null) return { kind: 'ok', userId: answer.user.id, sessionToken: answer.token };
+    if (!answer.user.emailVerified) return { kind: 'unverified' };
+    if (isGuestAddress(body.email)) return logGuestIn(body.email, body.password);
+    throw new AuthServiceUnavailableError(response.status);
   }
   if (response.status === 409) return { kind: 'taken' };
   if (response.status === 429) return rateLimited(response);
@@ -117,16 +157,20 @@ export async function signUp(
   throw new AuthServiceUnavailableError(response.status);
 }
 
-export type SignInResult = Session | { kind: 'invalid' } | RateLimited;
+export type SignInResult = Session | Unverified | { kind: 'invalid' } | RateLimited;
 
-/** `POST /api/auth/sign-in/email`. Any refusal is the one generic 401. */
+/**
+ * `POST /api/auth/sign-in/email`. Any refusal is the one generic 401, except
+ * the one for an address still to be confirmed, which apps/auth gives only
+ * after the right password.
+ */
 export async function signIn(body: { email: string; password: string }): Promise<SignInResult> {
-  const response = await authServiceFetch('/api/auth/sign-in/email', { body });
-  if (response.status === 200) {
-    const session = await parseOrUnavailable(response, sessionBody);
-    return { kind: 'ok', userId: session.user.id, sessionToken: session.token };
-  }
+  const response = await authServiceFetch(SIGN_IN_PATH, { body });
+  if (response.status === 200) return readSession(response);
   if (response.status === 429) return rateLimited(response);
+  if (response.status === 403 && (await readError(response)).code === 'EMAIL_NOT_VERIFIED') {
+    return { kind: 'unverified' };
+  }
   if (response.status >= 400 && response.status < 500) return { kind: 'invalid' };
   throw new AuthServiceUnavailableError(response.status);
 }

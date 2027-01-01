@@ -11,8 +11,10 @@ import { resetJwksCache } from '@/lib/auth/verify-jwt';
 import { resetRateLimitStore } from '@/lib/rate-limit';
 import {
   freshIp,
+  restartService,
   startService,
   type Service,
+  type ServiceOptions,
 } from '../../../auth/tests/helpers/service';
 import { POST as register } from '../../src/app/api/v2/users/register/route';
 import { POST as login } from '../../src/app/api/v2/users/login/route';
@@ -119,6 +121,10 @@ export interface ContractHarness {
   seedOwnedRows(userId: string): Promise<void>;
   ownedRowCounts(userId: string): Promise<{ threads: number; preferences: number; feedback: number }>;
   appUser(email: string): Promise<AppUserRow | undefined>;
+  /** The running apps/auth. Ask again after `setVerificationRequired`, which replaces it. */
+  authService(): Service;
+  /** Restart apps/auth over the same database with the verification rule (#483) on or off, as a deploy does. */
+  setVerificationRequired(required: boolean): Promise<void>;
   /** Advance the clock just past the backend's access-token lifetime. */
   expireAccessToken(): void;
   /** Resolves once a reset email to `to` has been sent; returns the token in its link. */
@@ -179,12 +185,19 @@ function toRequest(route: RouteName, init: CallInit): NextRequest {
   return new NextRequest(`http://localhost${routePath}`, { method, headers, body });
 }
 
-export async function createHarness(state: MockState): Promise<ContractHarness> {
-  const service = await startService({
+export interface HarnessOptions {
+  /** apps/auth's EMAIL_VERIFICATION_REQUIRED (#483); off by default. */
+  emailVerificationRequired?: boolean;
+}
+
+export async function createHarness(state: MockState, options: HarnessOptions = {}): Promise<ContractHarness> {
+  const serviceOptions = (emailVerificationRequired: boolean): ServiceOptions => ({
+    emailVerificationRequired,
     mailer: async (message) => {
       state.sentEmails.push({ to: message.to, html: message.html });
     },
   });
+  let service = await startService(serviceOptions(options.emailVerificationRequired ?? false));
   const frontendUrl = process.env.FRONTEND_URL as string;
   setApiEnv(service);
   // Only Date is faked: JWT iat/exp, session expiry and rate-limit windows all
@@ -267,6 +280,15 @@ export async function createHarness(state: MockState): Promise<ContractHarness> 
       return result.rows[0];
     },
 
+    authService() {
+      return service;
+    },
+
+    async setVerificationRequired(required) {
+      service = await restartService(service, serviceOptions(required));
+      setApiEnv(service);
+    },
+
     expireAccessToken() {
       vi.advanceTimersByTime(ACCESS_TOKEN_LIFETIME_MS + 1000);
     },
@@ -274,8 +296,8 @@ export async function createHarness(state: MockState): Promise<ContractHarness> 
     async awaitResetToken(to) {
       const email = await vi.waitFor(
         () => {
-          const sent = state.sentEmails.filter((e) => e.to === to).at(-1);
-          if (!sent) throw new Error(`no reset email sent to ${to} yet`);
+          const sent = state.sentEmails.filter((e) => e.to === to && RESET_LINK.test(e.html)).at(-1);
+          if (!sent) throw new Error(`no email with a reset link sent to ${to} yet`);
           return sent;
         },
         { timeout: 5000, interval: 10 }

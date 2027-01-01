@@ -69,3 +69,7 @@
 - `end-sessions` leaves alone any account with a second way to sign in, whatever its mark. `--limit` is only accepted together with `--confirm`, so that the count shown is always the whole number.
 - Run on a real Postgres with `psql`: the counts before matched what the migration did, a second run failed and changed nothing, and the service (from source, not the production build) refused to start without the table when the rule was on and started when it was off.
 - Thirty-eight mutations, the unmutated control passing. One survived at first: no test had a password account without a password. Added, and it fails now.
+- Phase 6 built: while the rule is on, the old clients' log-in and registration answer an unconfirmed account with a 403 whose `detail` says to open the new Ansari app; the old website shows that text as it is. A guest registering through an old client is logged in by the layer and notices nothing. The frozen contract's three hashes did not move.
+- A registration that gets no session writes no row in the app database. The row is made at the first log-in after confirming, with the names and the client it registered from.
+- The contract harness can restart the auth service over the same database with the rule on or off. Its search for a reset mail now looks for the mail with the link, since a code may be mailed to the same address.
+- Fifteen mutations. One survived at first, because the stub's refusals of a guest's log-in carried no session; they do now, and it fails. The unmutated control passes.
