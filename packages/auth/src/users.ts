@@ -72,6 +72,23 @@ export function isBanned(
   return user.banned === true && (!user.banExpires || user.banExpires > now);
 }
 
+/**
+ * Record that `userId`'s address is proven (#483). Never the other way: nothing
+ * in the service clears the mark. An account that has it is not written.
+ */
+export async function markEmailVerified(db: Db, userId: string): Promise<void> {
+  await db
+    .update(users)
+    .set({ emailVerified: true })
+    .where(and(eq(users.id, userId), eq(users.emailVerified, false)));
+}
+
+/** End every session of `userId`. Returns how many there were. */
+export async function deleteSessions(db: Db, userId: string): Promise<number> {
+  const deleted = await db.delete(session).where(eq(session.userId, userId)).returning({ id: session.id });
+  return deleted.length;
+}
+
 export class UserNotFoundError extends Error {
   constructor() {
     super('No auth user has this email');

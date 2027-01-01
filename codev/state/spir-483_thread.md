@@ -53,3 +53,5 @@
 - The owner set the health check on `/health` in both environments on 2026-12-31. I read it on the host as well.
 - Nothing else moved in phases 1 to 6: better-auth is still 1.7.29, and its adapter still opens no transaction by default. All of `packages/auth`'s tests and seven files of `apps/auth`'s pass on the merged tree.
 - `develop` merged in once more (4 pull requests), no conflicts; the plan needed no change. The old layer's contract and auth tests pass on the merged tree. `arch.md` now asks for races to be proven on a real Postgres, which is what the plan does.
+- Phase 1 built: a guest's account is marked verified when it is made, and a completed password reset marks the address and ends the sessions a second time. Each of the three was taken out in turn, and the tests for it failed.
+- The test helper that holds a statement replaces `query` on the test database's client directly, so `helpers/service.ts` needed no wrapper option. The plan had named one.

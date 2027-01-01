@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { INVALID_RESET_TOKEN_MESSAGE } from '@ansari/auth';
+import { INVALID_RESET_TOKEN_MESSAGE, isGuestAddress } from '@ansari/auth';
 
 import {
   AuthError,
@@ -249,6 +249,12 @@ describe.each([
     const guest = generateGuestCredentials();
     const first = await api().signUp(guest);
     expect([first.firstName, first.lastName]).toEqual(['Welcome', 'Guest']);
+    // The app's guests are the service's guests (#483): marked when they are made.
+    expect(isGuestAddress(guest.email)).toBe(true);
+    const { rows } = await service.client.query('select email_verified from auth.users where email = $1', [
+      guest.email.toLowerCase(),
+    ]);
+    expect(rows).toEqual([{ email_verified: true }]);
     const again = await api().signIn(guest.email, guest.password);
     expect(again.sessionToken).not.toBe(first.sessionToken);
   });

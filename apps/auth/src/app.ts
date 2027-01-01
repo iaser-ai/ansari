@@ -55,9 +55,10 @@ export type ServiceAuthOptions = {
   /** The providers' key fetch, clock and log writers (#466); the real ones by default. */
   social?: SocialDeps;
   /**
-   * Where the providers' key caches report an outage (#466, #470): the same
-   * reporter createApp is given, so the service has one floor. A no-op when
-   * absent (tests that build an instance without an app).
+   * Where the providers' key caches report an outage (#466, #470), and where a
+   * step after a password reset reports its failure (#483): the same reporter
+   * createApp is given, so the service has one floor. When absent (tests that
+   * build an instance without an app), the first is a no-op and the second a log line.
    */
   reportServerError?: ReportServerError;
 };
@@ -68,7 +69,7 @@ export function createServiceAuth(
   { alert, failedSignInAlert, mailer, social, reportServerError }: ServiceAuthOptions = {}
 ): Auth {
   const hooks = createPerimeterHooks({ db, alert, failedSignInAlert });
-  return createAuth(db, { ...hooks, mailer, social: { report: reportServerError, ...social } });
+  return createAuth(db, { ...hooks, mailer, report: reportServerError, social: { report: reportServerError, ...social } });
 }
 
 function isProduction(options: AppOptions): boolean {

@@ -5,6 +5,7 @@
 // Every setting below that the cutover depends on is pinned by a test in
 // tests/ that fails when the setting is removed.
 import { CLIENT_HEADER, CLIENT_SRC_PARAM, parseClientId } from '@ansari/types/attribution';
+import { isGuestAddress } from '@ansari/types/guest-address';
 import { apiKey } from '@better-auth/api-key';
 import { expo } from '@better-auth/expo';
 import { APIError, BASE_ERROR_CODES, betterAuth } from 'better-auth';
@@ -17,7 +18,7 @@ import { createDb, type Db } from './db';
 import { getEnv, type AuthEnv } from './env';
 import { JWT_LIFETIME_SECONDS, SESSION_LIFETIME_SECONDS, SESSION_UPDATE_AGE_SECONDS } from './lifetimes';
 import { DEFAULT_RULE, LONGEST_WINDOW, ROUTER_RULES } from './limits';
-import { logBetterAuth } from './logger';
+import { logBetterAuth, redactError } from './logger';
 import { deriveName } from './name';
 import { subscribeToNewsletter } from './newsletter';
 import {
@@ -32,11 +33,13 @@ import * as schema from './schema';
 import { resolveSocialConfig } from './social/config';
 import { socialProviders, type SocialDeps, type SocialSetup } from './social/providers';
 import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
+import { deleteSessions, markEmailVerified } from './users';
 
 export * as accountMetadata from './account-metadata';
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
 export { getEnv, resetEnvCache, type AuthEnv } from './env';
+export { guestAddressSql } from './guest';
 export { logBetterAuth, redactError, redactLogArgs } from './logger';
 export * as limits from './limits';
 export { consumeWindow, keysSeenSince, peekWindow, touchKey, type WindowState } from './rate-limit-store';
@@ -80,6 +83,7 @@ export {
   API_CLIENT_ID_RESERVED,
   MCP_CLIENT_ID_PATTERN,
 } from '@ansari/types/attribution';
+export { GUEST_ADDRESS_PATTERN, isGuestAddress } from '@ansari/types/guest-address';
 export { ENVIRONMENTS, environmentIssue, type Environment } from '@ansari/types/environment';
 
 /** Same bounds as the legacy register schema, and better-auth's own defaults. */
@@ -164,7 +168,48 @@ export type AuthExtensions = {
   mailer?: Mailer;
   /** The providers' key fetch, clock and role-line writer; the real ones by default. */
   social?: SocialDeps;
+  /**
+   * Where a failure behind an answer that stands is told (#483): apps/auth's
+   * 5xx reporter. One log line, `{name, code}` only, by default.
+   */
+  report?: (where: string, err: unknown) => void;
+  /** Runs last after a completed password reset (#483). A throw goes to `report`. */
+  afterPasswordReset?: (user: { id: string; email: string }) => Promise<void>;
 };
+
+function logFailure(where: string, err: unknown): void {
+  console.error(`${where} failed:`, err instanceof Error ? redactError(err) : { name: 'unknown' });
+}
+
+/**
+ * After better-auth has written the new password (#483). The emailed link proved
+ * the address, so it is marked, whether or not verification is required. The
+ * sessions are ended a second time: better-auth ends them before it writes the
+ * password (better-auth 1.7.29 utils/password.mjs:31-52), so the old one could
+ * still sign in between the two.
+ *
+ * The reset has happened by now, so a step that fails is reported and never
+ * answered, and the next one still runs.
+ */
+function passwordResetSteps(
+  db: Db,
+  { report = logFailure, afterPasswordReset }: AuthExtensions
+): (data: { user: { id: string; email: string } }) => Promise<void> {
+  return async ({ user }) => {
+    const steps: [where: string, run: () => Promise<unknown> | undefined][] = [
+      ['password-reset-mark', () => markEmailVerified(db, user.id)],
+      ['password-reset-sessions', () => deleteSessions(db, user.id)],
+      ['password-reset-after', () => afterPasswordReset?.(user)],
+    ];
+    for (const [where, run] of steps) {
+      try {
+        await run();
+      } catch (err) {
+        report(where, err);
+      }
+    }
+  };
+}
 
 /** The ID-token providers (#466). Only these rows are stripped of provider tokens (S5). */
 export const SOCIAL_PROVIDER_IDS: readonly string[] = ['google', 'apple'];
@@ -410,6 +455,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
         env.FRONTEND_URL,
         extensions.mailer ?? resendMailer(env.RESEND_API_KEY)
       ),
+      onPasswordReset: passwordResetSteps(db, extensions),
       // `requireEmailVerification` stays unset: migrated users are copied with
       // emailVerified = true, and new users sign in at once, as today.
     },
@@ -514,6 +560,9 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
             return {
               data: {
                 ...user,
+                // Nobody reads mail at a guest address, so a guest is never
+                // asked to prove one (#483). The mark proves nothing there.
+                emailVerified: isGuestAddress(user.email) || user.emailVerified,
                 name: user.name?.trim() ? user.name : deriveName(extra.first_name, extra.last_name, user.email),
                 registered_via: registeredVia(ctx?.headers ?? ctx?.request?.headers, ctx?.request?.url),
               },

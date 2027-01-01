@@ -1,0 +1,58 @@
+// Stops one statement of a running request, so that a test can act at a chosen
+// point between two others (#483). Nothing in the product knows about it: it
+// replaces `query` on the pglite client the service uses. better-auth's drizzle
+// adapter opens no transaction unless asked, so a held statement blocks nobody.
+import type { PGlite } from '@electric-sql/pglite';
+
+type Query = (...args: unknown[]) => Promise<unknown>;
+
+/** Runs `intercept` in place of the first statement that matches `pattern`, once. */
+function interceptOnce(client: PGlite, pattern: RegExp, intercept: (run: () => Promise<unknown>) => Promise<unknown>) {
+  const original = client.query;
+  const query = original.bind(client) as Query;
+  const restore = () => {
+    client.query = original;
+  };
+  client.query = ((...args: unknown[]) => {
+    if (!pattern.test(String(args[0]))) return query(...args);
+    restore();
+    return intercept(() => query(...args));
+  }) as PGlite['query'];
+  return restore;
+}
+
+export type Held = {
+  /** Settles once the statement has been reached; rejects if it never is, so a race test cannot pass by not racing. */
+  reached: Promise<void>;
+  /** Lets the statement run. */
+  release: () => void;
+};
+
+/** Holds the first statement that matches `pattern` until `release()`. */
+export function holdStatement(client: PGlite, pattern: RegExp, withinMs = 5_000): Held {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve, reject) => {
+    const restore = interceptOnce(client, pattern, async (run) => {
+      clearTimeout(timer);
+      resolve();
+      await released;
+      return run();
+    });
+    const timer = setTimeout(() => {
+      restore();
+      reject(new Error(`no statement matched ${pattern} within ${withinMs} ms`));
+    }, withinMs);
+  });
+  return { reached, release };
+}
+
+/** Makes the first statement that matches `pattern` fail. `failed()` says whether it was reached. */
+export function failStatement(client: PGlite, pattern: RegExp, error: Error): { failed: () => boolean } {
+  let failed = false;
+  interceptOnce(client, pattern, async () => {
+    failed = true;
+    throw error;
+  });
+  return { failed: () => failed };
+}
