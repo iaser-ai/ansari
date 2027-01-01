@@ -139,3 +139,5 @@ PASS  3f one session row: 1
 PASS  4  nothing private in its output: 0 found in 10 lines
 ALL PASS
 ```
+
+- Review phase. `develop` had not moved since the last merge. The review is written: 30 of the spec's 32 criteria are met, one in part (whether marketing mail uses the sender's address is a release step), and one not (real phones and a real mailbox). Eight lessons went to `lessons-learned.md`; no always-read lesson was added.
