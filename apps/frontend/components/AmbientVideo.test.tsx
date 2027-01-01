@@ -31,6 +31,7 @@ vi.mock('react-native-reanimated', async () => {
   };
 });
 vi.mock('expo-image', () => ({ Image: () => null }));
+vi.mock('@/hooks/useScheme', () => ({ useScheme: () => scheme }));
 
 /**
  * A stand-in for expo-video's player: it records every write to
@@ -133,6 +134,7 @@ class ElementPlayer extends FakePlayer {
 
 let player: FakePlayer;
 let reducedMotion = false;
+let scheme: 'light' | 'dark' = 'light';
 /** The props of every animated view rendered, in order. */
 let animatedViews: ViewProps[] = [];
 
@@ -165,7 +167,7 @@ vi.mock('expo', () => ({
   },
 }));
 
-import { DAY_STRENGTH } from '@/lib/ambientNight';
+import { ambientTreatment, DAY_STRENGTH } from '@/lib/ambientNight';
 
 // The component `require`s its clips the way Metro wants them. Under Node
 // that is a real CommonJS require, which knows neither the `@/` alias nor
@@ -186,15 +188,18 @@ for (const ext of assetExtensions) {
     m.exports = file;
   };
 }
-// The browser's component. The phones' is imported as Android sees it: it
-// reads the platform once, when its module loads.
+// The browser's component comes first, and with it everything the two share.
+// The phones' is then imported as Android 14 sees it: it reads the platform
+// once, when its module loads.
 const { AmbientVideo } = await import('@/components/AmbientVideo.web');
 const browserOS = Platform.OS;
 Platform.OS = 'android';
+const androidVersion = vi.spyOn(Platform, 'Version', 'get').mockReturnValue(34);
 const { AmbientVideo: NativeAmbientVideo } = await import(
   '@/components/AmbientVideo'
 );
 Platform.OS = browserOS;
+androidVersion.mockRestore();
 
 /** Page settle (jsdom has no idle callback), the video's own beat, a
  *  buffer poll, and the rewind's settle — everything before the clip is
@@ -232,6 +237,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   player = new FakePlayer();
   reducedMotion = false;
+  scheme = 'light';
   animatedViews = [];
 });
 
@@ -531,6 +537,26 @@ describe('AmbientVideo — the phone apps (issue #275)', () => {
     await advance(UNTIL_READY);
     expect(videoOpacity(web.container)).toBe(1);
     expect(surface(web.container)).toBeUndefined();
+  });
+
+  it('wears at night what its own Android version can draw', async () => {
+    scheme = 'dark';
+    const night = ambientTreatment({
+      dark: true,
+      clip: 'portrait',
+      platform: 'android',
+      apiLevel: 34,
+    });
+    if (night.kind !== 'night') throw new Error('Android 14 draws at night');
+    expect(night.filter).toBeDefined();
+
+    const { container } = render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+    expect(layerOpacity(container)).toBe(night.opacity);
+    expect(StyleSheet.flatten(animatedViews[0].style)).toMatchObject({
+      mixBlendMode: night.blend,
+      filter: night.filter,
+    });
   });
 
   it('fades the edges into the browser bands on the web only', async () => {

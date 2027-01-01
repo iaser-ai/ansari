@@ -141,7 +141,9 @@ const maskDrift = {
 /** How long to wait for a fully buffered clip before showing it anyway.
  *  A browser that never reports a complete range — or a fetch that
  *  stalls — must not cost the reader the shadow entirely; a clip that
- *  arrives late and hitches once is still better than a still. */
+ *  arrives late and hitches once is still better than a still. Only the
+ *  browser waits for a buffer; it is here because the deadline below must
+ *  come after it. */
 export const BUFFER_WAIT_MAX_MS = 8000;
 /** How long, from asking for the clip, the layer waits to hear from the
  *  player before bringing the poster in alone. Past the buffer wait, so
