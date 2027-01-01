@@ -215,7 +215,9 @@ jobs:
   # removed leaderboard variable named nowhere current, no image or video under
   # codev/ over 300 KiB or over 2 MiB in all (#507), the terms' version, date
   # and text in agreement (#484), the end-to-end job's image at the Playwright
-  # version the lockfile installs (#608). No other job reaches
+  # version the lockfile installs (#608), no vulnerable versions in the lockfile
+  # (#610), no route answered by the end-to-end tests' stand-in that the services
+  # do not serve (#588). No other job reaches
   # the package, since nothing depends on it. Its `test` task is `cache: false`
   # (apps/repo-scans/turbo.json), so it always runs against the tree as it is.
   # The suite needs no env and no secrets; it asks git for the tracked files,
