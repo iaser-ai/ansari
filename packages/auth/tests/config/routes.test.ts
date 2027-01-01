@@ -55,6 +55,7 @@ function routed(instance: Auth = auth): Record<string, string> {
   return Object.fromEntries([...methods].map(([path, m]) => [path, [...m].sort().join(',')]));
 }
 
+// Read from this source by scan 12 (apps/repo-scans/tests/stand-in-routes.ts): keep its name, and each entry as `'/path': 'METHOD'`.
 /** Routed at better-auth 1.7.7, 1.7.29 and 1.7.30 with this configuration (53 paths). */
 const INVENTORY: Record<string, string> = {
   '/account-info': 'GET',

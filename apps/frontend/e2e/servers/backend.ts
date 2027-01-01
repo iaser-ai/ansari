@@ -166,6 +166,7 @@ export class Backend {
     thread.messages.push({ id: randomUUID(), role, content, created_at: now(), documents });
   }
 
+  // The form of the two handlers below is held by scan 12 (apps/repo-scans/tests/stand-in-routes.ts), which reads the routes they answer.
   readonly auth: RequestListener = (request, response) =>
     void this.serve(request, response, 'auth', this.sessions, (route, account, body) => {
       const session = (of: Account) => {
