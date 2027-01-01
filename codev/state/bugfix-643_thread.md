@@ -22,3 +22,13 @@
   fades as before; memory 84 MB both; the shadow arrives about 0.95 s after the page both.
 - First measurements that were wrong and were replaced: "page shown" read from the background's
   brightness took the grain itself for the page; the logo's appearing is the right mark.
+- Android emulator (API 37, 2.625x), before: the square held tiles of about 37 points, so both
+  faults were live. After: 96-point tiles to the last pixel of every edge, no seams, no more
+  blur than the web; conversation and About identical to the pixel; about 1.5 MB more memory;
+  frame times and the shadow's arrival the same.
+- In dark, Android's whole page is about a third lighter than iPhone's. It was so before: the
+  shadow layer treats the open page differently there, and the grain lies under it.
+- False alarm worth knowing: after `adb shell input keyevent`, Android shades whatever has the
+  focus, here the whole About page. The base build does the same. Use taps before comparing.
+- Web: 0 pixels different, home and About, phone and desktop width, light and dark.
+- Not judged: smoothness on a real phone.
