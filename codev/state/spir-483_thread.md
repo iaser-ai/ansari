@@ -52,3 +52,4 @@
 - `develop` merged in again (21 pull requests), no conflicts, and the plan corrected to match. Another change took migration `0002` (a metadata column on `auth.account`), so ours is `0003`. That change also added a check at start; ours stays a function of its own beside it, because that one stops asking at the first check without a definite answer, which is when ours has to ask again.
 - The owner set the health check on `/health` in both environments on 2026-12-31. I read it on the host as well.
 - Nothing else moved in phases 1 to 6: better-auth is still 1.7.29, and its adapter still opens no transaction by default. All of `packages/auth`'s tests and seven files of `apps/auth`'s pass on the merged tree.
+- `develop` merged in once more (4 pull requests), no conflicts; the plan needed no change. The old layer's contract and auth tests pass on the merged tree. `arch.md` now asks for races to be proven on a real Postgres, which is what the plan does.
