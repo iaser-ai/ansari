@@ -1,7 +1,7 @@
 id: bugfix-643
 title: apps-frontend-on-iphone-and-an
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-01T20:51:14.758Z'
-updated_at: '2027-01-01T20:58:01.414Z'
-phase_since: '2027-01-01T20:58:01.414Z'
+updated_at: '2027-01-01T21:24:47.087Z'
+phase_since: '2027-01-01T21:24:47.087Z'
