@@ -1,5 +1,13 @@
 import React, { useEffect } from 'react';
-import { Image, Platform, StyleSheet, View } from 'react-native';
+import {
+  I18nManager,
+  Image,
+  PixelRatio,
+  Platform,
+  StyleSheet,
+  View,
+  type ImageStyle,
+} from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -24,6 +32,37 @@ const grainUri =
   Platform.OS === 'web'
     ? ((grain as { uri?: string })?.uri ?? (grain as unknown as string))
     : null;
+
+/**
+ * Where the tile is laid on a phone. React Native gives a bundled picture
+ * its own size (96 by 96) unless the style names another, and edges alone
+ * do not count, so the size is named here (#643).
+ *
+ * iOS repeats the tile in points. Android repeats it in the screen's own
+ * pixels and never enlarges it, which would leave it about a third of its
+ * size. So there it is laid on a page smaller by the screen's density and
+ * the page is scaled back up, from the corner it starts in (the right one
+ * in a right-to-left layout). The extra 1% covers the rounding of that
+ * smaller page to whole pixels; it falls outside the window.
+ */
+function nativeGrainArea(): ImageStyle {
+  const density = PixelRatio.get();
+  const size =
+    Platform.OS === 'android' ? (`${100 / density + 1}%` as const) : '100%';
+  return {
+    position: 'absolute',
+    top: 0,
+    start: 0,
+    width: size,
+    height: size,
+    ...(Platform.OS === 'android'
+      ? {
+          transform: [{ scale: density }],
+          transformOrigin: I18nManager.isRTL ? 'top right' : 'top left',
+        }
+      : null),
+  };
+}
 
 /**
  * The "sunlit paper" surface: warm greige background with a fine
@@ -99,7 +138,7 @@ export function PaperBackground({
             // by recolouring the speckle itself: the tile's alpha is
             // kept, its ink is replaced with the page's own light.
             tintColor={dark ? night.bright : undefined}
-            style={[StyleSheet.absoluteFill, grainFade]}
+            style={[nativeGrainArea(), grainFade]}
             fadeDuration={0}
           />
         )}
