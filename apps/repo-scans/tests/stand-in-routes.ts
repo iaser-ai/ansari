@@ -68,6 +68,16 @@ function comparedWith(use: ts.Identifier): string | undefined {
   return isString(other) ? other.text : undefined;
 }
 
+/** Whether `use` is tested against a text, in `===`, `!==`, a `switch`, a list or one of its own methods. As a value (`one.id === id`) it is not. */
+function picksOut(use: ts.Identifier): boolean {
+  const { parent } = use;
+  if (ts.isBinaryExpression(parent)) return isString(parent.left === use ? parent.right : parent.left);
+  if (ts.isCallExpression(parent)) {
+    return ts.isPropertyAccessExpression(parent.expression) && (ts.isArrayLiteralExpression(parent.expression.expression) || ts.isRegularExpressionLiteral(parent.expression.expression));
+  }
+  return ts.isSwitchStatement(parent) || ts.isPropertyAccessExpression(parent);
+}
+
 /** `this.refused.push(route)` and `this.unexpected.push(`${route} …`)` only note the request. */
 function isNote(use: ts.Identifier): boolean {
   const call = ts.findAncestor(use, ts.isCallExpression);
@@ -91,15 +101,20 @@ function parameterRoutes(handler: ts.ArrowFunction, regex: ts.RegularExpressionL
   const [, prefix, parts] = shape;
 
   const declaration = ts.findAncestor(regex, ts.isVariableDeclaration);
-  const taken = /^\[, (\w+), \w+, (\w+) = ''\]$/.exec(declaration?.name.getText() ?? '');
+  const taken = /^\[, (\w+), (\w+), (\w+) = ''\]$/.exec(declaration?.name.getText() ?? '');
   if (!taken) return unreadable(regex, "its match is not taken as `[, method, id, part = '']`");
   const method = taken[1]!;
-  const part = taken[2]!;
+  const id = taken[2]!;
+  const part = taken[3]!;
 
   const wanted = findAll(handler, ts.isVariableDeclaration).find(({ initializer }) => initializer?.getText() === `\`\${${method}} \${${part}}\``);
   if (!wanted) return unreadable(regex, `no variable is \`\${${method}} \${${part}}\``);
   for (const use of [...usesOf(handler, method), ...usesOf(handler, part)]) {
     if (ts.findAncestor(use, ts.isVariableDeclaration) !== wanted) unreadable(use.parent, 'the method or the part is used on its own');
+  }
+
+  for (const use of usesOf(handler, id)) {
+    if (picksOut(use)) unreadable(use.parent, 'the parameter is held to a text of its own: write that route as a literal');
   }
 
   const answered: string[] = [];
@@ -188,13 +203,18 @@ export function standInRoutes(source: SourceText): Routes {
 
 const ROUTE_FILE = /(^|\/)route\.[jt]sx?$/;
 
+/** `[name]`, one segment. A catch-all (`[...name]`, `[[...name]]`) is none, and fails the scan. */
+const PARAMETER_FOLDER = /^\[[^.[\]]+\]$/;
+
 /** The URL path of a route file, or null for one Next does not serve (in a `_private` folder). */
 function urlPath(file: string): string | null {
   const folders = path.posix.relative(path.posix.dirname(API_ROUTES_DIR), path.posix.dirname(file)).split('/');
   if (folders.some((folder) => folder.startsWith('_'))) return null;
+  const unknown = folders.find((folder) => folder.startsWith('[') && !PARAMETER_FOLDER.test(folder));
+  if (unknown) throw new Error(`${file}: the route scan cannot read this folder (not \`[name]\`): ${unknown}`);
   return folders
     .filter((folder) => !/^\(.*\)$/.test(folder))
-    .map((folder) => `/${/^\[[^.[\]]+\]$/.test(folder) ? '[]' : decodeURIComponent(folder)}`)
+    .map((folder) => `/${PARAMETER_FOLDER.test(folder) ? '[]' : decodeURIComponent(folder)}`)
     .join('');
 }
 

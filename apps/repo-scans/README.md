@@ -51,3 +51,5 @@ for the tracked files, so it needs a checkout, not an exported tarball.
 
 Prove it on planted lines (a known-bad line and a near-miss) before trusting it on the
 tree, assert a file floor so an empty walk cannot pass, and print the hit count.
+A scan's reader goes in `scan.ts`; it gets a module of its own, as scan 12's has, when it
+parses several kinds of source and nothing else would use its helpers.

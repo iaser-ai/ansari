@@ -120,6 +120,9 @@ describe('scan 12: the stand-in answers only routes the services serve (#588)', 
     for (const unknown of ["export * from './x';", 'export const { GET } = handlers;']) {
       expect(() => nextRoutes([{ ...file('v2/forms'), text: unknown }]), unknown).toThrow(/cannot read/);
     }
+    for (const folder of ['v2/files/[...slug]', 'v2/files/[[...slug]]', 'v2/[...slug]/raw']) {
+      expect(() => nextRoutes([file(folder, 'GET')]), folder).toThrow(/cannot read this folder/);
+    }
     expect(() => nextRoutes([file('v2/none')])).toThrow(/no exported HTTP method/);
   });
 
@@ -147,12 +150,21 @@ describe('scan 12: the stand-in answers only routes the services serve (#588)', 
       "if (route === 'GET *') return [200, {}];",
       "if (method === 'DELETE') return [200, {}];",
       "if (wanted.startsWith('GET')) return [200, {}];",
+      "if (id === 'export') return [200, {}];",
+      "if ('export' !== id) return null;",
+      "switch (id) { case 'export': return [200, {}]; }",
+      "if (['export'].includes(id)) return [200, {}];",
+      "if (/^export$/.test(id)) return [200, {}];",
+      "if (id.startsWith('export')) return [200, {}];",
       "if (wanted === 'GET /share') return [200, {}];",
     ]) {
       expect(() => standIn(plant(API_HANDLER, before, `${unknown}\n${before}`)), unknown).toThrow(/cannot read/);
     }
     expect(() => standIn(plant(API_HANDLER, "part = ''", "part = '/documents'"))).toThrow(/its match is not taken/);
     expect(() => standIn(plant(API_HANDLER, '(![', '(+['))).toThrow(/cannot read/);
+    // A near miss: the id as a value, to find the thread by.
+    const found = "if (!account.threads.find((one) => one.id === id)) return [404, {}];";
+    expect(standIn(plant(API_HANDLER, before, `${found}\n${before}`))).toEqual(standIn());
     const unguarded = plant(API_HANDLER, "if (!['GET ', 'POST /chat'].includes(wanted)) return null;", '');
     expect(() => standIn(unguarded)).toThrow(/0 lists of what is answered/);
     expect(() => standIn(plant(API_HANDLER, "return [200, []];\n", 'return [200, []];\n default: return [200, {}];\n'))).toThrow(/not `case/);
