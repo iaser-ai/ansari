@@ -13,3 +13,10 @@
 - The stand-in's `GET /api/v2/threads` changed to `/thread` (near miss): red.
 - `GET /api/auth/list-sessions`, which the library has and apps/auth refuses, planted in the stand-in: red.
 - Each restored: green. It compared 8 routes of apps/api and 4 of apps/auth.
+
+## Review
+- PR #641. First round: Claude APPROVE, Codex and Gemini REQUEST_CHANGES. All mended:
+  - Codex: apps/auth's mounts were assumed. The scan now fails unless `app.ts` has `app.all(AUTH_ROUTE, …)` and `app.use(ACCOUNT_PATH, …)`.
+  - Codex: `export default function GET` and `export { type GET }` counted as served. They no longer do.
+  - Gemini: apps/auth serves 12 routes our clients call, not 13. One has a guard and an endpoint on the same path and was counted twice.
+  - Smaller: the API root is derived from one constant, the guard must be `!`, and `part` must default to an empty string.

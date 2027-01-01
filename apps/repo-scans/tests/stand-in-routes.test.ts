@@ -47,10 +47,10 @@ const file = (folder: string, ...methods: string[]) => ({
 const API_FILES = [file('v2/app-check', 'POST'), file('v2/threads', 'GET', 'POST'), file('v2/threads/[id]', 'GET', 'DELETE'), file('v2/threads/[id]/chat', 'POST')];
 
 const AUTH_TEXT = {
-  app: "const AUTH_ROUTE = '/api/auth{/*path}';",
+  app: "const AUTH_ROUTE = '/api/auth{/*path}';\nfunction createApp() { app.use(ACCOUNT_PATH, accountRouter()); app.all(AUTH_ROUTE, handler); }",
   used: "export const USED_AUTH_PATHS: readonly string[] = ['/sign-in/email', '/token'];",
   inventory: "const INVENTORY: Record<string, string> = { '/sign-in/email': 'POST', '/token': 'GET', '/ok': 'GET' };",
-  account: "export const ACCOUNT_PATH = '/api/account';\nfunction make() { router.use(guard); router.get('/me', me); router.delete('/', gone); }",
+  account: "export const ACCOUNT_PATH = '/api/account';\nfunction make() { router.use(guard); router.get('/me', me); router.post('/apple/revoke', guard); router.post('/apple/revoke', revoke); router.delete('/', gone); }",
 };
 
 const problems = ({ api = API_HANDLER, auth = AUTH_HANDLER, files = API_FILES, authText = AUTH_TEXT } = {}) =>
@@ -115,7 +115,7 @@ describe('scan 12: the stand-in answers only routes the services serve (#588)', 
   it('reads a route file as Next does', () => {
     const [route] = [file('v2/(group)/%5Fdiag/[id]', 'GET')];
     expect(nextRoutes([route!, file('v2/_private', 'GET')])).toEqual(['GET /api/v2/_diag/[]']);
-    const text = "// export const PUT = 1;\nexport async function GET() {}\nconst handle = 1;\nexport { handle as POST };\nexport type { DELETE } from './x';\nconst PATCH = 1;\n";
+    const text = "// export const PUT = 1;\nexport async function GET() {}\nconst handle = 1;\nexport { handle as POST };\nexport type { DELETE } from './x';\nexport { type HEAD } from './x';\nexport default function OPTIONS() {}\nconst PATCH = 1;\n";
     expect(nextRoutes([{ ...file('v2/forms'), text }])).toEqual(['GET /api/v2/forms', 'POST /api/v2/forms']);
     for (const unknown of ["export * from './x';", 'export const { GET } = handlers;']) {
       expect(() => nextRoutes([{ ...file('v2/forms'), text: unknown }]), unknown).toThrow(/cannot read/);
@@ -124,10 +124,16 @@ describe('scan 12: the stand-in answers only routes the services serve (#588)', 
   });
 
   it('reads the account routes of apps/auth, and refuses a used path the library does not route', () => {
-    expect(authRoutes(AUTH_TEXT)).toEqual(['DELETE /api/account', 'GET /api/account/me', 'GET /api/auth/token', 'POST /api/auth/sign-in/email']);
+    expect(authRoutes(AUTH_TEXT)).toEqual(['DELETE /api/account', 'GET /api/account/me', 'GET /api/auth/token', 'POST /api/account/apple/revoke', 'POST /api/auth/sign-in/email']);
     expect(() => authRoutes({ ...AUTH_TEXT, used: "const USED_AUTH_PATHS = ['/gone'];" })).toThrow(/not in INVENTORY/);
     expect(() => authRoutes({ ...AUTH_TEXT, used: '' })).toThrow(/no constant USED_AUTH_PATHS/);
     expect(() => authRoutes({ ...AUTH_TEXT, account: "const ACCOUNT_PATH = '/api/account';" })).toThrow(/0 account routes/);
+  });
+
+  it('fails when apps/auth no longer mounts a router for every method, or at all', () => {
+    const app = (from: string, to: string) => () => authRoutes({ ...AUTH_TEXT, app: plant(AUTH_TEXT.app, from, to) });
+    expect(app('app.all(AUTH_ROUTE', 'app.post(AUTH_ROUTE')).toThrow(/no `app\.all\(AUTH_ROUTE/);
+    expect(app('app.use(ACCOUNT_PATH, accountRouter());', '')).toThrow(/no `app\.use\(ACCOUNT_PATH/);
   });
 
   it('fails on a route it cannot read, rather than leaving it out', () => {
@@ -144,6 +150,8 @@ describe('scan 12: the stand-in answers only routes the services serve (#588)', 
     ]) {
       expect(() => standIn(plant(API_HANDLER, before, `${unknown}\n${before}`)), unknown).toThrow(/cannot read/);
     }
+    expect(() => standIn(plant(API_HANDLER, "part = ''", "part = '/documents'"))).toThrow(/its match is not taken/);
+    expect(() => standIn(plant(API_HANDLER, '(![', '(+['))).toThrow(/cannot read/);
     const unguarded = plant(API_HANDLER, "if (!['GET ', 'POST /chat'].includes(wanted)) return null;", '');
     expect(() => standIn(unguarded)).toThrow(/0 lists of what is answered/);
     expect(() => standIn(plant(API_HANDLER, "return [200, []];\n", 'return [200, []];\n default: return [200, {}];\n'))).toThrow(/not `case/);

@@ -12,7 +12,7 @@ import { REPO_ROOT, requiredText } from './scan';
 export const STAND_IN = 'apps/frontend/e2e/servers/backend.ts';
 export const API_ROUTES_DIR = 'apps/api/src/app/api';
 export const AUTH_SOURCES = {
-  /** `AUTH_ROUTE`: where the sign-in library's router is mounted. */
+  /** `AUTH_ROUTE`, and where the library's router and the account router are mounted. */
   app: 'apps/auth/src/app.ts',
   /** `USED_AUTH_PATHS`: the library's paths that our clients call. Every other one but `/get-session` is refused. */
   used: 'packages/auth/src/index.ts',
@@ -91,9 +91,9 @@ function parameterRoutes(handler: ts.ArrowFunction, regex: ts.RegularExpressionL
   const [, prefix, parts] = shape;
 
   const declaration = ts.findAncestor(regex, ts.isVariableDeclaration);
-  const names = declaration && ts.isArrayBindingPattern(declaration.name) ? declaration.name.elements.map((one) => (ts.isBindingElement(one) ? one.name.getText() : '')) : [];
-  const [, method, , part] = names;
-  if (names.length !== 4 || !method || !part) unreadable(regex, 'its match is not taken as `[, method, id, part]`');
+  const taken = /^\[, (\w+), \w+, (\w+) = ''\]$/.exec(declaration?.name.getText() ?? '');
+  if (!taken) return unreadable(regex, "its match is not taken as `[, method, id, part = '']`");
+  const [, method, part] = taken as unknown as [string, string, string];
 
   const wanted = findAll(handler, ts.isVariableDeclaration).find(({ initializer }) => initializer?.getText() === `\`\${${method}} \${${part}}\``);
   if (!wanted) return unreadable(regex, `no variable is \`\${${method}} \${${part}}\``);
@@ -117,6 +117,7 @@ function parameterRoutes(handler: ts.ArrowFunction, regex: ts.RegularExpressionL
       !list ||
       !ts.isArrayLiteralExpression(list) ||
       !ts.isPrefixUnaryExpression(call.parent) ||
+      call.parent.operator !== ts.SyntaxKind.ExclamationToken ||
       !ts.isIfStatement(guard) ||
       guard.expression !== call.parent ||
       !isReturnNull(guard.thenStatement)
@@ -188,7 +189,7 @@ const ROUTE_FILE = /(^|\/)route\.[jt]sx?$/;
 
 /** The URL path of a route file, or null for one Next does not serve (in a `_private` folder). */
 function urlPath(file: string): string | null {
-  const folders = path.posix.relative('apps/api/src/app', path.posix.dirname(file)).split('/');
+  const folders = path.posix.relative(path.posix.dirname(API_ROUTES_DIR), path.posix.dirname(file)).split('/');
   if (folders.some((folder) => folder.startsWith('_'))) return null;
   return folders
     .filter((folder) => !/^\(.*\)$/.test(folder))
@@ -203,11 +204,11 @@ function exportedMethods(source: SourceText): string[] {
     if (ts.isExportDeclaration(statement)) {
       if (statement.isTypeOnly) continue;
       if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) unreadable(statement, 'an export of unnamed things');
-      names.push(...statement.exportClause.elements.map((one) => one.name.text));
+      names.push(...statement.exportClause.elements.filter((one) => !one.isTypeOnly).map((one) => one.name.text));
     } else if (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) {
       if (ts.isVariableStatement(statement)) {
         for (const { name } of statement.declarationList.declarations) names.push(ts.isIdentifier(name) ? name.text : unreadable(name, 'an export by destructuring'));
-      } else if (ts.isFunctionDeclaration(statement) && statement.name) names.push(statement.name.text);
+      } else if (ts.isFunctionDeclaration(statement) && statement.name && !statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)) names.push(statement.name.text);
     }
   }
   return names.filter((name) => HTTP_METHODS.includes(name));
@@ -248,9 +249,19 @@ function constant(source: SourceText, name: string): ts.Expression {
 
 const stringOf = (node: ts.Expression): string => (isString(node) ? node.text : unreadable(node, 'not a string'));
 
+/** Fails unless apps/auth mounts `path` with `app.<method>(path, …)`: a route of an unmounted router is not served. */
+function requireMount(source: SourceText, method: 'all' | 'use', name: string): void {
+  const mounted = findAll(parseSource(source), ts.isCallExpression).some(
+    ({ expression, arguments: [first] }) => expression.getText() === `app.${method}` && first?.getText() === name
+  );
+  if (!mounted) throw new Error(`${source.path}: the route scan finds no \`app.${method}(${name}, …)\``);
+}
+
 export function authRoutes(sources: Record<keyof typeof AUTH_SOURCES, string>): string[] {
   const source = (key: keyof typeof AUTH_SOURCES): SourceText => ({ path: AUTH_SOURCES[key], text: sources[key] });
 
+  requireMount(source('app'), 'all', 'AUTH_ROUTE');
+  requireMount(source('app'), 'use', 'ACCOUNT_PATH');
   const route = constant(source('app'), 'AUTH_ROUTE');
   const mount = /^((?:\/[\w-]+)+)\{\/\*path\}$/.exec(stringOf(route))?.[1] ?? unreadable(route, 'not `/path{/*path}`');
 
@@ -276,7 +287,8 @@ export function authRoutes(sources: Record<keyof typeof AUTH_SOURCES, string>): 
     return [`${method} ${accountPath}${stringOf(first ?? unreadable(expression, 'no path')).replace(/^\/$/, '')}`];
   });
   if (library.length === 0 || account.length === 0) throw new Error(`the route scan finds ${library.length} library and ${account.length} account routes of apps/auth`);
-  return [...library, ...account].sort();
+  // A path can have two handlers in turn: a guard, then the endpoint.
+  return [...new Set([...library, ...account])].sort();
 }
 
 // ── The comparison ──
