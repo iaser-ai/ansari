@@ -570,21 +570,44 @@
   "auth:choosePasswordTitle": {
     "source": "draft"
   },
+  "auth:codeConfirmed": {
+    "source": "draft"
+  },
   "auth:codeExpired": {
-    "source": "draft",
-    "note": "New English text, not yet translated: shown in English until reviewed."
+    "source": "draft"
   },
   "auth:codeFailed": {
-    "source": "draft",
-    "note": "New English text, not yet translated: shown in English until reviewed."
+    "source": "draft"
+  },
+  "auth:codeHelp": {
+    "source": "draft"
+  },
+  "auth:codeIncomplete": {
+    "source": "draft"
+  },
+  "auth:codeIntro": {
+    "source": "draft"
+  },
+  "auth:codeIntroLogin": {
+    "source": "draft"
   },
   "auth:codeInvalid": {
-    "source": "draft",
-    "note": "New English text, not yet translated: shown in English until reviewed."
+    "source": "draft"
+  },
+  "auth:codeLabel": {
+    "source": "draft"
+  },
+  "auth:codeResent": {
+    "source": "draft"
   },
   "auth:codeTooManyTries": {
-    "source": "draft",
-    "note": "New English text, not yet translated: shown in English until reviewed."
+    "source": "draft"
+  },
+  "auth:confirmCode": {
+    "source": "draft"
+  },
+  "auth:confirmEmailTitle": {
+    "source": "draft"
   },
   "auth:confirmNewPassword": {
     "source": "legacy",
@@ -603,8 +626,7 @@
     "value": "E-pošta"
   },
   "auth:emailNotVerified": {
-    "source": "draft",
-    "note": "New English text, not yet translated: shown in English until reviewed."
+    "source": "draft"
   },
   "auth:enterEmailAndPassword": {
     "source": "draft"
@@ -729,6 +751,12 @@
   "auth:resetUnreachable": {
     "source": "draft"
   },
+  "auth:sendNewCode": {
+    "source": "draft"
+  },
+  "auth:sendNewCodeIn": {
+    "source": "draft"
+  },
   "auth:sendNewLink": {
     "source": "draft"
   },
@@ -799,6 +827,9 @@
     "value": "Došlo je do neočekivane greške. Molimo vas da pokušate ponovo kasnije."
   },
   "auth:unreachable": {
+    "source": "draft"
+  },
+  "auth:useAnotherEmail": {
     "source": "draft"
   },
   "chat:answered": {

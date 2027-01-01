@@ -39,7 +39,8 @@ interface AuthContextValue {
   session: StoredSession | null;
   /** True while the active session is a guest's (not a real account). */
   isGuest: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Aborting `signal` gives it up, as for `confirmEmail`. */
+  login: (email: string, password: string, signal?: AbortSignal) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   /**
    * Proves the address with the code mailed to it, then logs in (#483), as one
@@ -294,7 +295,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    (email: string, password: string) => attempt(() => authApi.signIn(email, password)),
+    (email: string, password: string, signal?: AbortSignal) =>
+      attempt(() => authApi.signIn(email, password), { leaving: signal }),
     [attempt],
   );
 

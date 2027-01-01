@@ -360,6 +360,23 @@ describe('a code, then the log-in', () => {
     expectSignedInAs('before');
   });
 
+  it.each(MOMENTS)('a log-in made from the step, left at its %s: nobody new is signed in, and the guest stays', async (moment) => {
+    await openAs('before', true);
+    const late = hold(moment, 'first');
+    const leave = new AbortController();
+    const end = begin((who) => auth.login(who, 'pw', leave.signal), 'first');
+    await settle();
+    act(() => leave.abort());
+    await settle();
+    late.go();
+    await settle();
+    expect(end).toHaveBeenCalledExactlyOnceWith('resolved');
+    expectSignedInAs('before');
+    expect(ended()).toEqual(['session-first']);
+    await restart();
+    expectSignedInAs('before');
+  });
+
   it.each(['code', 'answer'] as const)('left at its %s, then failing: it has nothing to say', async (moment) => {
     await openAs('before', true);
     const late = hold(moment, 'first');
