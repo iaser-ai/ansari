@@ -110,8 +110,11 @@ describe('the grain on a phone', () => {
       const style = await grainStyle();
       // Android's tile is 96 pixels, so 96 points is the density over again.
       expect(style.transform).toEqual([{ scale: density }]);
+      // Enough for the rounding and no more: the grain's bitmap is this size.
       expect(covered(style.width, density)).toBeGreaterThan(100);
+      expect(covered(style.width, density)).toBeLessThan(105);
       expect(covered(style.height, density)).toBeGreaterThan(100);
+      expect(covered(style.height, density)).toBeLessThan(105);
       expect(style).toMatchObject({ position: 'absolute', top: 0, start: 0 });
       expect(style.transformOrigin).toBe('top left');
     }
