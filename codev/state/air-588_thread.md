@@ -1,0 +1,15 @@
+# air-588 thread
+
+## Implement
+- Scan 12 in `apps/repo-scans`: `tests/stand-in-routes.ts` (the readers) and its test. It parses source with the TypeScript parser and imports nothing from the apps.
+- The stand-in writes routes in three forms: `route === '…'`, `switch (route)`, and a regular expression with a list of what is answered. The scan accounts for every use of `route` in the two handlers and throws on any other form, so a route it cannot read turns it red instead of dropping out.
+- `/api/auth/*`: no hand-made pin was needed. `packages/auth/tests/config/routes.test.ts` already holds an inventory of the library's paths and methods to the installed library, and `USED_AUTH_PATHS` says which our clients call. The scan reads both.
+- Parameters are compared exactly: `/threads/export` in the stand-in is not excused by `/threads/[id]`. Next would serve it from `[id]`, but a removed static route would otherwise go unseen.
+- `turbo.json` needed no change: this package's `test` is already `cache: false`, and `task-config.test.ts` fails if that stops.
+
+## Shown failing, in a scratch copy of the tree
+- `threads/[id]/documents/` renamed to `docs/`: red, names `GET /api/v2/threads/[]/documents`.
+- `POST` of the terms acceptance changed to `PUT`: red, and says what the path serves instead.
+- The stand-in's `GET /api/v2/threads` changed to `/thread` (near miss): red.
+- `GET /api/auth/list-sessions`, which the library has and apps/auth refuses, planted in the stand-in: red.
+- Each restored: green. It compared 8 routes of apps/api and 4 of apps/auth.
