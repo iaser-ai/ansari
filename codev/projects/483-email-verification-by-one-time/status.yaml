@@ -44,29 +44,17 @@ gates:
     approved_at: '2027-01-01T20:53:04.556Z'
   pr:
     status: pending
+    requested_at: '2027-01-01T23:30:19.627Z'
+    reviewers: 3 of 3 reviewers ran
+    pr: 645
   verify-approval:
     status: pending
-iteration: 2
-build_complete: true
-history:
-  - iteration: 1
-    build_output: ''
-    reviews:
-      - model: gemini
-        verdict: APPROVE
-        file: >-
-          codev/projects/483-email-verification-by-one-time/483-review-iter1-gemini.txt
-      - model: codex
-        verdict: REQUEST_CHANGES
-        file: >-
-          codev/projects/483-email-verification-by-one-time/483-review-iter1-codex.txt
-      - model: claude
-        verdict: APPROVE
-        file: >-
-          codev/projects/483-email-verification-by-one-time/483-review-iter1-claude.txt
+iteration: 1
+build_complete: false
+history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T23:25:54.012Z'
+updated_at: '2027-01-01T23:30:19.674Z'
 phase_since: '2027-01-01T23:11:37.539Z'
 context_refreshes:
   - boundary: enter:plan
@@ -107,3 +95,4 @@ pr_history:
     pr_number: 645
     branch: builder/spir-483
     created_at: '2027-01-01T23:17:13.851Z'
+pr_ready_for_human: true
