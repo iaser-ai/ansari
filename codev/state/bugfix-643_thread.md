@@ -32,3 +32,10 @@
   focus, here the whole About page. The base build does the same. Use taps before comparing.
 - Web: 0 pixels different, home and About, phone and desktop width, light and dark.
 - Not judged: smoothness on a real phone.
+
+## PR
+
+- PR #644. Reviews: gemini, codex and claude all approve, none with a blocking point. Two asked
+  for an upper bound on the Android size in the test; added, and it fails on a full-size page.
+- Left as it is: no `overflow: hidden` on the wrapper. The web shares that view, and the page is
+  mounted once, over the whole window.
