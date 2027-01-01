@@ -52,7 +52,6 @@ The spec has 33 criteria, one of them added at the review of the pull request: 3
 
 ### What else has not been run
 
-- The Postgres service added to the `auth` job in `ci.yml` runs for the first time on the pull request. Its tests passed locally on Postgres 18.
 - A refused start reaching Sentry: the tests use a stand-in for the flush.
 - `exchange-outage-probe.ts`, which needs Docker, was given the new variable and its shared helper changed. Both are typechecked, not run.
 
@@ -245,7 +244,9 @@ A new section in `lessons-learned.md`, "Email verification by code (issue #483)"
 
 ## Flaky Tests
 
-No flaky tests encountered. Once in Phase 9, `apps/api`'s typecheck failed while a build ran beside it; its output was not kept, and two later runs passed. The cause is not known. Skipped locally without `POSTGRES_TEST_URL`, as designed: `verification.postgres.integration.test.ts` and `apps/api`'s tests of that kind.
+- `packages/auth/tests/config/rate-limit.test.ts`, "/sign-in/email: 101 requests from one X-Real-IP, none refused by the router". It was there before this work. It timed out once in CI, at 30 s on a slow machine; 27 earlier runs that passed took 14.5 to 26.8 s. Each request hashed a password. Mended here: the request has an empty body now, like the test's other paths, and takes milliseconds. It was seen to fail with a per-IP limit on the path.
+
+Once in Phase 9, `apps/api`'s typecheck failed while a build ran beside it; its output was not kept, and two later runs passed. The cause is not known. Skipped locally without `POSTGRES_TEST_URL`, as designed: `verification.postgres.integration.test.ts` and `apps/api`'s tests of that kind.
 
 ## Follow-up Items
 

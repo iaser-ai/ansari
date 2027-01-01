@@ -122,7 +122,7 @@ describe('a stored code', () => {
   it('is not the HMAC of the bare code: the label keeps this use of the secret apart', async () => {
     const { createHmac } = await import('node:crypto');
     expect(hashCode(SECRET, '042517')).not.toBe(createHmac('sha256', SECRET).update('042517').digest('base64url'));
-  });
+  }, 120_000); // a million hashes: 17 s on a slow CI machine
 });
 
 describe('who a code is issued for', () => {

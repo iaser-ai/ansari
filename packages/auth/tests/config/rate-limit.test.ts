@@ -27,9 +27,14 @@ afterAll(async () => {
   await client?.close();
 });
 
-/** A cheap request to each path the layer calls: refused or empty, never a real sign-in. */
+/**
+ * A cheap request to each path the layer calls: refused or empty, never a real
+ * sign-in. The router counts a request before it reads the body, so an empty one
+ * counts as any other. A sign-in with a password hashes it, even for an unknown
+ * address: 101 of those took up to 27 s in CI, and once more than the 30 s a test has.
+ */
 const LAYER_CALLS: Record<string, CallOptions> = {
-  '/sign-in/email': { body: { email: 'nobody@example.com', password: 'Wrong-Passw0rd!' } },
+  '/sign-in/email': { body: {} },
   '/sign-up/email': { body: {} },
   '/request-password-reset': { body: {} },
   '/reset-password': { body: {} },
