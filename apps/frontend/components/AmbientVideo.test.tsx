@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+// Which component a case gets: `AmbientVideo` here is the BROWSER's, imported
+// by its full name. Vitest does not resolve `.web.tsx` as Metro does, so a plain
+// import of '@/components/AmbientVideo' is the PHONES' file, which is
+// `NativeAmbientVideo` (loaded as Android) and `IosAmbientVideo` (as iOS) below.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { useEffect, useState } from 'react';
 import { createRequire } from 'node:module';
@@ -32,6 +36,15 @@ vi.mock('react-native-reanimated', async () => {
 });
 vi.mock('expo-image', () => ({ Image: () => null }));
 vi.mock('@/hooks/useScheme', () => ({ useScheme: () => scheme }));
+// The browser's clips, for the same reason. The phones' one clip is among them.
+vi.mock('@/components/ambient-sources', () =>
+  import('@/components/ambient-sources.web'),
+);
+// The real decisions, with what each was asked kept.
+vi.mock('@/lib/ambientNight', async (original) => {
+  const real = await original<typeof import('@/lib/ambientNight')>();
+  return { ...real, ambientTreatment: vi.fn(real.ambientTreatment) };
+});
 
 /**
  * A stand-in for expo-video's player: it records every write to
@@ -135,12 +148,15 @@ class ElementPlayer extends FakePlayer {
 let player: FakePlayer;
 let reducedMotion = false;
 let scheme: 'light' | 'dark' = 'light';
+/** The clip each player was made for, in order. */
+let sources: unknown[] = [];
 /** The props of every animated view rendered, in order. */
 let animatedViews: ViewProps[] = [];
 
 vi.mock('expo-video', () => ({
-  useVideoPlayer: (_source: unknown, setup: (p: FakePlayer) => void) => {
+  useVideoPlayer: (source: unknown, setup: (p: FakePlayer) => void) => {
     const [p] = useState(() => {
+      sources.push(source);
       setup(player);
       return player;
     });
@@ -167,7 +183,11 @@ vi.mock('expo', () => ({
   },
 }));
 
-import { ambientTreatment, DAY_STRENGTH } from '@/lib/ambientNight';
+import {
+  ambientTreatment,
+  DAY_STRENGTH,
+  NIGHT_STRENGTH_UNGRADED,
+} from '@/lib/ambientNight';
 
 // The component `require`s its clips the way Metro wants them. Under Node
 // that is a real CommonJS require, which knows neither the `@/` alias nor
@@ -189,17 +209,24 @@ for (const ext of assetExtensions) {
   };
 }
 // The browser's component comes first, and with it everything the two share.
-// The phones' is then imported as Android 14 sees it: it reads the platform
-// once, when its module loads.
+// The phones' is then imported twice, as Android 14 and as an iPhone see it: it
+// reads the platform once, when its module loads, and the query makes the second
+// import a module of its own.
 const { AmbientVideo } = await import('@/components/AmbientVideo.web');
 const browserOS = Platform.OS;
 Platform.OS = 'android';
-const androidVersion = vi.spyOn(Platform, 'Version', 'get').mockReturnValue(34);
+const version = vi.spyOn(Platform, 'Version', 'get').mockReturnValue(34);
 const { AmbientVideo: NativeAmbientVideo } = await import(
   '@/components/AmbientVideo'
 );
+Platform.OS = 'ios';
+version.mockReturnValue('27.3');
+const asIos = '@/components/AmbientVideo?ios';
+const { AmbientVideo: IosAmbientVideo } = (await import(
+  asIos
+)) as typeof import('@/components/AmbientVideo');
 Platform.OS = browserOS;
-androidVersion.mockRestore();
+version.mockRestore();
 
 /** Page settle (jsdom has no idle callback), the video's own beat, a
  *  buffer poll, and the rewind's settle — everything before the clip is
@@ -239,6 +266,8 @@ beforeEach(() => {
   reducedMotion = false;
   scheme = 'light';
   animatedViews = [];
+  sources = [];
+  vi.mocked(ambientTreatment).mockClear();
 });
 
 /** The layer itself: the outermost view, which wears the fade. */
@@ -448,7 +477,10 @@ describe('AmbientVideo — a play that is cut short (issue #546)', () => {
   });
 });
 
-describe('AmbientVideo — the paper under it on Android (issue #540)', () => {
+describe('AmbientVideo — the shared layer is composited as a group (issue #540)', () => {
+  // Rendered here by the browser's component; the guard is in `AmbientLayer`,
+  // which the phones' wears too, and the fault was Android's.
+  //
   // On Android a view's opacity goes to each child on its own unless the
   // view asks to be composited as a group. The clip's TextureView is
   // opaque, so at partial opacity its draw replaces the paper instead of
@@ -470,7 +502,7 @@ describe('AmbientVideo — the paper under it on Android (issue #540)', () => {
   });
 });
 
-describe('AmbientVideo — the phone apps (issue #275)', () => {
+describe('AmbientVideo — the phone apps, and where the web differs (issue #275)', () => {
   /** The video's own beat and the rewind's settle: no page to wait for and
    *  no buffer to fill. */
   const UNTIL_READY_NATIVE = 600 + 200;
@@ -559,6 +591,22 @@ describe('AmbientVideo — the phone apps (issue #275)', () => {
     });
   });
 
+  it('asks for what an iPhone can draw, and names no API level', async () => {
+    scheme = 'dark';
+    const { container } = render(<IosAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+
+    expect(vi.mocked(ambientTreatment).mock.lastCall).toEqual([
+      { dark: true, clip: 'portrait', platform: 'ios', apiLevel: undefined },
+    ]);
+    // Night without the grade, and no surface named.
+    expect(layerOpacity(container)).toBe(NIGHT_STRENGTH_UNGRADED);
+    const layer = StyleSheet.flatten(animatedViews[0].style);
+    expect(layer?.mixBlendMode).toBe('multiply');
+    expect(layer?.filter).toBeUndefined();
+    expect(container.querySelector('[data-surface]')).toBeNull();
+  });
+
   it('fades the edges into the browser bands on the web only', async () => {
     const phone = render(<NativeAmbientVideo dismissed={false} />);
     await advance(UNTIL_READY_NATIVE);
@@ -566,9 +614,37 @@ describe('AmbientVideo — the phone apps (issue #275)', () => {
     expect(edgeMask().filter(Boolean)).toEqual([]);
     phone.unmount();
 
+    // A phone's width, without being set: jsdom lays nothing out and reports a
+    // width of 0, which is below the desktop breakpoint.
     animatedViews = [];
     render(<AmbientVideo dismissed={false} />);
     await advance(UNTIL_READY);
     expect(edgeMask().filter(Boolean).length).toBeGreaterThan(0);
+    expect(sources.at(-1)).toMatch(/ambient-shadow\.mp4$/);
+  });
+
+  it('plays the landscape clip at desktop width, with no edge fade', async () => {
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get');
+    const resize = (to: number) => {
+      width.mockReturnValue(to);
+      window.dispatchEvent(new Event('resize'));
+    };
+    try {
+      resize(1280);
+      render(<AmbientVideo dismissed={false} />);
+      await advance(UNTIL_READY);
+
+      expect(sources).toHaveLength(1);
+      expect(sources[0]).toMatch(/ambient-shadow-desktop\.mp4$/);
+      expect(vi.mocked(ambientTreatment).mock.lastCall?.[0].clip).toBe(
+        'landscape',
+      );
+      expect(edgeMask().length).toBeGreaterThan(0);
+      expect(edgeMask().filter(Boolean)).toEqual([]);
+    } finally {
+      cleanup();
+      resize(0);
+      width.mockRestore();
+    }
   });
 });

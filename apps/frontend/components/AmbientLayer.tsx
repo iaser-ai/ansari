@@ -205,7 +205,9 @@ export function AmbientLayer({
   allowsVideo?: () => boolean;
   /** Worn by the layer itself, outside the drift. */
   edgeStyle?: ViewStyle | null;
-  /** Plays the clip, and says when it is ready to be seen. */
+  /** Plays the clip, and says when it is ready to be seen. It is mounted as a
+   *  component, so pass one defined at module level: a new one on each render
+   *  would tear the player down and start the clip over. */
   Player: React.ComponentType<ClipPlayerProps>;
 }) {
   const scheme = useScheme();
@@ -484,6 +486,10 @@ export function useClipArrival({
 /**
  * Plays the clip while it should be playing, and starts it again when
  * something else stops it.
+ *
+ * `play` must be stable between renders (`useCallback` on the player): the
+ * effects below depend on it, and a new one each time would pause and restart
+ * the clip on every render.
  */
 export function useKeepPlaying({
   player,
@@ -495,7 +501,7 @@ export function useKeepPlaying({
   wantPlaying,
 }: {
   player: VideoPlayer;
-  /** Starts the clip. Must keep its identity while `player` does. */
+  /** Starts the clip. Keeps its identity while `player` does, see above. */
   play: () => void;
   isPlaying: boolean;
   /** Whether the player may be asked to play at all. */
