@@ -46,12 +46,27 @@ gates:
     status: pending
   verify-approval:
     status: pending
-iteration: 1
-build_complete: true
-history: []
+iteration: 2
+build_complete: false
+history:
+  - iteration: 1
+    build_output: ''
+    reviews:
+      - model: gemini
+        verdict: APPROVE
+        file: >-
+          codev/projects/483-email-verification-by-one-time/483-review-iter1-gemini.txt
+      - model: codex
+        verdict: REQUEST_CHANGES
+        file: >-
+          codev/projects/483-email-verification-by-one-time/483-review-iter1-codex.txt
+      - model: claude
+        verdict: APPROVE
+        file: >-
+          codev/projects/483-email-verification-by-one-time/483-review-iter1-claude.txt
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T23:17:14.731Z'
+updated_at: '2027-01-01T23:25:46.564Z'
 phase_since: '2027-01-01T23:11:37.539Z'
 context_refreshes:
   - boundary: enter:plan
