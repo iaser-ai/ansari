@@ -8,7 +8,7 @@ One switch on `apps/auth`, `EMAIL_VERIFICATION_REQUIRED`, now decides whether an
 
 ## Spec Compliance
 
-The spec has 32 criteria: 30 are met, one is met in part, and one is not met. Related ones share a line here.
+The spec has 33 criteria, one of them added at the review of the pull request: 31 are met, one is met in part, and one is not met. Related ones share a line here.
 
 **The rule**
 
@@ -26,7 +26,8 @@ The spec has 32 criteria: 30 are met, one is met in part, and one is not met. Re
 - [x] A code is sent at a sign-up and at a log-in with the right password, and in no other way; no mail holds a verification link (Phase 3).
 - [x] The right code works once; wrong, expired, replaced and reused ones do not, nor the right one after three wrong. A code starting with 0 works (Phase 3).
 - [x] At a limit nothing is issued and the live code works; each limit binds and releases; ten `EMAIL_NOT_VERIFIED` answers do not lock the address (Phase 4).
-- [x] 100 tries in 30 days, some at the same moment, also after a restart and on a second instance; only a completed reset clears them (Phase 4). The simultaneous case ran on a real Postgres.
+- [x] Tries with no live code count for nothing, and a code mailed later works (changed in the review phase).
+- [x] 100 tries on live codes in 30 days, some at the same moment, also after a restart and on a second instance; only a completed reset clears them (Phase 4). The simultaneous case ran on a real Postgres.
 - [x] A forged `X-Forwarded-For` or a second IP header changes no count (Phase 4).
 - [x] A stored code cannot be matched without the secret; no code in captured logs or Sentry events, of the service or the app (Phases 3 and 7).
 - [x] The route inventory and every spelling (Phase 3).
@@ -60,6 +61,7 @@ The spec has 32 criteria: 30 are met, one is met in part, and one is not met. Re
 - **Phase 1:** `hold.ts` replaces `query` on the test database's client directly, so `helpers/service.ts` got no wrapper option.
 - **Phase 3:** `isUnverifiedRefusal` and a check for a malformed address before the count of tries were added to `packages/auth`. The plan asked for both behaviours and named neither.
 - **Phase 4:** the forged-header criterion is tested in `verification-limits.test.ts`, not in `client-ip.test.ts`.
+- **Phase 4, changed in the review phase:** tries count only on a live code, and a try that finds none is answered by our hook. See the architect's review below.
 - **Phase 7:** the sequence tests are in a new file, `code-sequence.test.tsx`. It was left out of the phase's commit and followed in the next.
 - **Phase 8:** the check with a real mailbox and two phones is still owed, as above.
 
@@ -151,6 +153,13 @@ Gemini and Claude approved; Codex commented, with nothing blocking, and accepts 
 - **Concern**: a test finds the start-up line in the source and does not run it. → **Rebutted**: the boot probe runs it on the built service, but only by hand; the test keeps it from being removed in between.
 - **Concern**: the listener could remove itself. → **Rebutted**: a signal is aborted once, and its life ends with the sheet.
 
+### Integration review by the architect (at `fb996d28`)
+
+- **Concern**: the 100 tries of an address should count only where there is a code to try. → **Addressed**: they count only on a code that was mailed and still lives. The architect asked to hear of any race first. There is one: a wrong try takes the code off the table for a moment, so a try passed on then could be checked without being counted. Such a try is therefore answered by our own hook, with the library's own bytes, and goes no further. The architect approved that form.
+- **Question**: which per-IP rule applies to the verify route, the plugin's 3 a minute or our 10? → Ours: the router lets our rules override a plugin's. `verification-limits.test.ts` sends the requests and gets the 429 on the eleventh.
+- **Concern** (from the main architect): `RELEASE.md` gave retries that were not read on the host, and did not say that a local database gets `0003` by itself. → **Addressed**.
+- **Suggestion**: the script's counts say "password" where they mean "password-only". → **Addressed**.
+
 ## Lessons Learned
 
 ### What Went Well
@@ -212,6 +221,10 @@ A new section in `lessons-learned.md`, "Email verification by code (issue #483)"
 - Routed: cold — frontend — [From 483] A development bundle takes its addresses from the `.env` files, whatever the shell says.
   - Applies when: running the app locally against services of your own; does not apply when: making an export with a built environment
   - Came from: something that went wrong
+
+- Routed: cold — security — [From 483] Count towards a bound only what could have succeeded.
+  - Applies when: wrong tries are counted for an address; does not apply when: the count is of requests as such
+  - Came from: something that went wrong, found in review
 
 ## Flaky Tests
 

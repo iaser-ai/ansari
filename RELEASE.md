@@ -72,12 +72,13 @@ migration runbook were both proven in real releases on 2026-08-02.
 >
 > **Deploy settings** — backend healthcheck `/api/health` (timeout 300s), frontend
 > healthcheck `/`, whatsapp healthcheck `/` (timeout 300s), auth healthcheck `/health` (200 only when the auth database
-> answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE, max 3 retries, but
-> 10 for auth.
-> These are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration. **On the
+> answers; timeout 300s), mcp healthcheck `/health` (timeout 300s); restart ON_FAILURE.
+> The healthchecks are the intended values, recorded in each `railway.toml`; the dashboard is the deploy configuration.
+> Max retries on the host, read 2026-12-31: backend 10 (`apps/api/railway.toml` still records 3), auth 10; frontend, whatsapp
+> and mcp: not read. **On the
 > host no healthcheck was set on any service, in staging or production** (read 2026-12-26 and 2026-12-29). Since
 > 2026-12-31 the sign-in service has its healthcheck set in both, `/health` with 300 seconds and 10 retries
-> ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)); no other service was read again. A statement
+> ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)); no other service's healthcheck was read again. A statement
 > that Railway keeps the previous deployment when a new one fails holds only once that service's check is set. How to
 > read what is set: step 0 of "The account metadata release (#637)".
 >
@@ -945,6 +946,9 @@ production until public launch. With the switch on, an email-and-password accoun
 its owner has typed a code mailed to its address. With it off, every sign-in and sign-up answers as
 before. No change to the app database, no key to issue.
 
+With it on, an address has 100 tries in 30 days, and only a completed password reset clears them. Tries
+count only on a code that was mailed and still lives.
+
 - **`0003_email_verification.sql`** takes the verified mark from every account that never proved its
   address, unless it has a Google or Apple identity; records those ids in
   `auth.email_verification_cleared`; and marks guests, whose addresses nobody can read. It ends no
@@ -960,6 +964,9 @@ service's own shell, from `/repo/apps/auth`, where both variables are the servic
 
 **On staging, all three steps come before the PR merges,** since staging deploys on every merge. In
 production they come before the promotion.
+
+This is for a deployed database only. A local or CI database made by `pnpm db:migrate` gets `0003` by
+itself, and the `psql` apply below then fails as a second run does.
 
 1. **Count.**
 
@@ -1011,7 +1018,7 @@ and the version check tells 3.x phones to update. Old clients have no code scree
    shows `email_verified  true`.
 2. **The sender.** Check that marketing mail does not use the address codes come from, `EMAIL_FROM` in
    `packages/auth/src/email.ts`. If it does, change the constant and release that first.
-3. **The mail service's daily limit.** `… end-sessions` shows the number of unproven password accounts
+3. **The mail service's daily limit.** `… end-sessions` shows the number of unproven password-only accounts
    with a live session. The limit must be at least **twice** that; if not, raise it, or end the sessions
    in batches (step 7). The number leaves out accounts whose session has already run out: each of those
    is also sent a code at its next log-in, on any later day, and the factor of two is the room for them.

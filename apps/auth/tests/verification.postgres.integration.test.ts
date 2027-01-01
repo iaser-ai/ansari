@@ -15,7 +15,7 @@ import { DRIZZLE_DIR, journal, setAuthEnv } from '../../../packages/auth/tests/h
 import { createApp, createServiceAuth } from '../src/app';
 import { codeDayKey, codeHourKey, codeIpKey, codeMinuteKey, codeTriesKey } from '../src/limits/code-limiter';
 import { VERIFY_EMAIL_ROUTE } from '../src/routes/verify-email';
-import { outcome } from './helpers/email-code';
+import { outcome, wrongFor } from './helpers/email-code';
 import { BASE, freshIp, send, serveApp, STRONG_PASSWORD } from './helpers/service';
 
 const POSTGRES_TEST_URL = process.env.POSTGRES_TEST_URL;
@@ -88,8 +88,8 @@ describe.skipIf(!POSTGRES_TEST_URL)('one-time codes across connections', () => {
     await pool.query('update auth.rate_limit set count = $1 where key = $2', [count, key]);
   };
 
-  /** Starts `requests` while the row of `key` is held, and lets them go once two or more wait for it. */
-  async function together<T>(key: string, requests: () => Promise<T>[]): Promise<T[]> {
+  /** Starts `requests` while the row of `key` is held, and lets them go once `waiting` or more wait for it. */
+  async function together<T>(key: string, requests: () => Promise<T>[], waiting = 2): Promise<T[]> {
     const holder = await pool.connect();
     try {
       await holder.query('begin');
@@ -106,7 +106,7 @@ describe.skipIf(!POSTGRES_TEST_URL)('one-time codes across connections', () => {
               where datname = $1 and wait_event_type = 'Lock' and query like '%insert into auth.rate_limit%'`,
             [database]
           );
-          expect(rows.length).toBeGreaterThanOrEqual(2);
+          expect(rows.length).toBeGreaterThanOrEqual(waiting);
         },
         { timeout: 10_000, interval: 10 }
       );
@@ -155,16 +155,24 @@ describe.skipIf(!POSTGRES_TEST_URL)('one-time codes across connections', () => {
 
   it('twenty tries at once at the bound: exactly the places left are checked, then the right code is refused', async () => {
     const email = nextEmail('bound');
-    await spend(codeTriesKey(email), limits.CODE_TRIES_PER_EMAIL, 85);
-    const answers = await together(codeTriesKey(email), () =>
-      Array.from({ length: 20 }, (_, i) => tryCode(i % 2, email, '000000'))
-    );
-    expect(answers.filter(([status]) => status === 400)).toHaveLength(15);
-    expect(answers.filter(([status, code]) => status === 403 && code === 'TOO_MANY_ATTEMPTS')).toHaveLength(5);
-    expect(await countOf(codeTriesKey(email))).toBe(105);
-
     expect(await signUp(email)).toEqual([200, null]);
-    expect(codesTo(email)).toEqual([]);
+    const code = codesTo(email)[0]!;
+    // Three places left, as many as the code survives, so the library refuses none for its own reason.
+    await spend(codeTriesKey(email), limits.CODE_TRIES_PER_EMAIL, 97);
+    // All twenty have seen the live code and wait to be counted: one connection each, ten to a pool.
+    const answers = await together(
+      codeTriesKey(email),
+      () => Array.from({ length: 20 }, (_, i) => tryCode(i % 2, email, wrongFor(code))),
+      20
+    );
+    expect(answers.filter(([status, refusal]) => status === 400 && refusal === 'INVALID_OTP')).toHaveLength(3);
+    expect(answers.filter(([status, refusal]) => status === 403 && refusal === 'TOO_MANY_ATTEMPTS')).toHaveLength(17);
+    expect(await countOf(codeTriesKey(email))).toBe(117);
+
+    expect(await tryCode(0, email, code)).toEqual([403, 'TOO_MANY_ATTEMPTS']);
+    await forget(codeMinuteKey(email));
+    expect(await signIn(0, email)).toEqual([403, 'EMAIL_NOT_VERIFIED']);
+    expect(codesTo(email)).toEqual([code]);
   });
 
   it('at the bound a live code is refused by both instances', async () => {

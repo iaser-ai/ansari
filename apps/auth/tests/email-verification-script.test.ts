@@ -154,14 +154,14 @@ describe('end-sessions', () => {
     const before = await everything();
     const { lines, exitCode } = await run({ kind: 'count-sessions' }, 'false');
     expect(exitCode).toBe(0);
-    expect(lines).toEqual(['3 unverified password account(s) have a live session (6 session(s)). Nothing was ended.']);
+    expect(lines).toEqual(['3 unverified password-only account(s) have a live session (6 session(s)). Nothing was ended.']);
     expect(await everything()).toEqual(before);
   });
 
   it('with --confirm ends exactly those', async () => {
     const before = await everything();
     expect(await run({ kind: 'end-sessions' })).toEqual({
-      lines: ['Ended 6 session(s) of 3 unverified password account(s).'],
+      lines: ['Ended 6 session(s) of 3 unverified password-only account(s).'],
       exitCode: 0,
     });
     expect(await live()).toEqual(KEPT);
@@ -175,7 +175,7 @@ describe('end-sessions', () => {
     expect(await left()).toBe(1);
     expect((await run({ kind: 'end-sessions', limit: 2 })).lines[0]).toMatch(/ of 1 unverified/);
     expect(await live()).toEqual(KEPT);
-    expect((await run({ kind: 'end-sessions', limit: 2 })).lines[0]).toBe('Ended 0 session(s) of 0 unverified password account(s).');
+    expect((await run({ kind: 'end-sessions', limit: 2 })).lines[0]).toBe('Ended 0 session(s) of 0 unverified password-only account(s).');
   });
 
   it.each([undefined, '', 'false', 'False', 'True', 'TRUE', ' true', 'true ', '1', 'yes'])(

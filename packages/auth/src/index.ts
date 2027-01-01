@@ -41,6 +41,8 @@ import {
   EMAIL_CODE_PATHS,
   emailCodeOptions,
   endSessionsBeforeMark,
+  INVALID_OTP,
+  OTP_EXPIRED,
   TOO_MANY_ATTEMPTS,
   VERIFY_EMAIL_PATH,
   type CodeRequestDeps,
@@ -94,6 +96,7 @@ export {
   CODE_LIFETIME_SECONDS,
   EMAIL_CODE_ENDPOINT_COUNT,
   EMAIL_CODE_PATHS,
+  findCode,
   hashCode,
   VERIFY_EMAIL_PATH,
 } from './verification';
@@ -136,6 +139,16 @@ export function tooManyRequests(retryAfterSeconds: number): APIError {
 /** The plugin's 403 for a code with too many wrong tries, for apps/auth's bound on an address's tries (#483). Built here as `tooManyRequests` is. */
 export function tooManyAttempts(): APIError {
   return APIError.from('FORBIDDEN', TOO_MANY_ATTEMPTS);
+}
+
+/** The plugin's 400 for a wrong code, and for none on record: for a try that apps/auth answers itself (#483). */
+export function invalidCode(): APIError {
+  return APIError.from('BAD_REQUEST', INVALID_OTP);
+}
+
+/** The plugin's 400 for a code past its time, likewise. */
+export function expiredCode(): APIError {
+  return APIError.from('BAD_REQUEST', OTP_EXPIRED);
 }
 
 /**

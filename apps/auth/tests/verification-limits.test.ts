@@ -3,7 +3,7 @@
 // window, and changes no answer but the verify route's own. Time moves with a
 // faked Date, which better-auth and these limiters both read. What rests on
 // several connections is in verification.postgres.integration.test.ts.
-import { consumeWindow, limits } from '@ansari/auth';
+import { consumeWindow, createAuth, limits } from '@ansari/auth';
 import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -247,16 +247,78 @@ describe('tries per client IP', () => {
 });
 
 describe('the bound of 100 tries per address', () => {
-  /** Tries made for an address, each from an IP of its own. */
-  const tries = async (email: string, count: number) => {
-    for (let i = 0; i < count; i++) expect(await outcome(verify(service, email, '000000'))).toEqual(INVALID);
-  };
+  it('with no code on record nothing is counted, and a code mailed later works', async () => {
+    const [nobody, waiting] = [nextEmail('ahead'), await unproven('ahead')];
+    await service.client.query('delete from auth.verification where identifier like $1', [`%${waiting}`]);
+    // Each from an IP of its own, half before an account exists and half for an unproven one.
+    for (let i = 0; i < 150; i++) {
+      expect(await outcome(verify(service, i % 2 ? nobody : waiting, '000000'))).toEqual(INVALID);
+    }
+    for (let i = 0; i < 75; i++) expect(await outcome(verify(service, nobody, '000000'))).toEqual(INVALID);
+    expect([await countOf(codeTriesKey(nobody)), await countOf(codeTriesKey(waiting))]).toEqual([undefined, undefined]);
+    advance(60);
+    expect(await outcome(signUp(service, nobody))).toEqual(OK);
+    expect(await asks(waiting)).toBe(true);
+    for (const email of [nobody, waiting]) {
+      expect(await outcome(verify(service, email, codeMailedTo(service, email)))).toEqual(OK);
+    }
+  });
+
+  it('counts each try on a live code, and none once it has ended', async () => {
+    const email = await unproven('live');
+    const wrong = wrongFor(codeMailedTo(service, email));
+    for (const [count, answer] of [[1, INVALID], [2, INVALID], [3, INVALID], [4, SPENT], [4, INVALID], [4, INVALID]] as const) {
+      expect(await outcome(verify(service, email, wrong))).toEqual(answer);
+      expect(await countOf(codeTriesKey(email))).toBe(count);
+    }
+  });
+
+  it('an expired code counts for nothing, however often it is tried', async () => {
+    const email = await unproven('expired');
+    const code = codeMailedTo(service, email);
+    advance(601);
+    expect(await outcome(verify(service, email, code))).toEqual([400, 'OTP_EXPIRED']);
+    expect(await outcome(verify(service, email, code))).toEqual(INVALID);
+    expect(await countOf(codeTriesKey(email))).toBeUndefined();
+  });
+
+  // The service answers these tries itself. The same service without its limiters
+  // is the library alone, so a better-auth that answers otherwise fails here.
+  it("with no live code the answer is the library's own: status, headers and bytes", async () => {
+    const auth = createAuth(service.db, { mailer: async () => undefined });
+    const library = await serveApp(createApp({ auth, db: service.db }, { production: false }));
+    try {
+      const answer = async (on: string, email: string) => {
+        const res = await verify({ ...service, publicUrl: on }, email, '000000');
+        const headers = Object.fromEntries([...res.headers].filter(([name]) => name !== 'date'));
+        return { status: res.status, headers, body: await res.text() };
+      };
+      const email = await unproven('bytes');
+      // A look deletes an expired code, so each answer needs one of its own.
+      const expired = async (on: string) => {
+        await service.client.query('delete from auth.verification where identifier = $1', [`email-verification-otp-${email}`]);
+        await service.client.query(
+          `insert into auth.verification (identifier, value, expires_at) values ($1, 'any:0', $2)`,
+          [`email-verification-otp-${email}`, new Date(Date.now() - 1000)]
+        );
+        return answer(on, email);
+      };
+      const none = nextEmail('bytes');
+      const own = [await answer(service.publicUrl, none), await expired(service.publicUrl)];
+      const theirs = [await answer(library.url, none), await expired(library.url)];
+      expect(own).toEqual(theirs);
+      expect(theirs.map(({ status, body }) => [status, (JSON.parse(body) as { code: string }).code])).toEqual([
+        INVALID,
+        [400, 'OTP_EXPIRED'],
+      ]);
+    } finally {
+      await library.close();
+    }
+  });
 
   it('the hundredth is checked, the next is refused with the right code; only a completed reset ends it', async () => {
-    const email = nextEmail('hundred');
-    // Nobody has the address yet: its tries count all the same.
-    await tries(email, 99);
-    expect(await outcome(signUp(service, email))).toEqual(OK);
+    const email = await unproven('hundred');
+    await spend(codeTriesKey(email), limits.CODE_TRIES_PER_EMAIL, 99);
     const code = codeMailedTo(service, email);
     expect(await outcome(verify(service, email, wrongFor(code)))).toEqual(INVALID);
     expect(await outcome(verify(service, email, code))).toEqual(SPENT);
@@ -391,12 +453,15 @@ describe('a limit that cannot be read', () => {
     }
   });
 
-  it('the count of a try: the fixed 500, and the code is not looked at', async () => {
+  it.each([
+    ['the read of the tries', READ],
+    ['the count of a try', COUNT],
+  ])('%s, at a try: the fixed 500, and the code is not checked', async (_what, statement) => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const email = await unproven('uncounted');
       const code = codeMailedTo(service, email);
-      const failing = failStatement(service.client, COUNT, broken());
+      const failing = failStatement(service.client, statement, broken());
       const res = await verify(service, email, code);
       expect([res.status, await res.text(), failing.failed()]).toEqual([500, '', true]);
       expect(await storedCode(service, email)).toMatch(/:0$/);

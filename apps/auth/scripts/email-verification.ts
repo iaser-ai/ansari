@@ -6,7 +6,7 @@
  * Usage (from apps/auth/; in the service's image, `./node_modules/.bin/tsx` for `pnpm exec tsx`, see the Dockerfile):
  *   pnpm exec tsx scripts/email-verification.ts mark-guests                          mark guest addresses made without the mark; any number of times
  *   pnpm exec tsx scripts/email-verification.ts status                               is migration 0003 applied, and how many accounts it cleared; read-only
- *   pnpm exec tsx scripts/email-verification.ts end-sessions                         count the live sessions of unverified password accounts; read-only
+ *   pnpm exec tsx scripts/email-verification.ts end-sessions                         count the live sessions of unverified password-only accounts; read-only
  *   pnpm exec tsx scripts/email-verification.ts end-sessions --confirm [--limit <n>] end them, of at most <n> accounts
  *
  * `status` exits 1 when the table is missing: turn the rule on only after it
@@ -75,7 +75,7 @@ export async function runEmailVerification(
     case 'count-sessions': {
       const { accounts, sessions } = await emailVerification.countUnprovenSessions(db);
       return {
-        lines: [`${accounts} unverified password account(s) have a live session (${sessions} session(s)). Nothing was ended.`],
+        lines: [`${accounts} unverified password-only account(s) have a live session (${sessions} session(s)). Nothing was ended.`],
         exitCode: 0,
       };
     }
@@ -87,7 +87,7 @@ export async function runEmailVerification(
         };
       }
       const { accounts, sessions } = await emailVerification.endUnprovenSessions(db, command.limit);
-      return { lines: [`Ended ${sessions} session(s) of ${accounts} unverified password account(s).`], exitCode: 0 };
+      return { lines: [`Ended ${sessions} session(s) of ${accounts} unverified password-only account(s).`], exitCode: 0 };
     }
   }
 }

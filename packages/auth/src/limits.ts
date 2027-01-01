@@ -156,11 +156,12 @@ export const CODE_PER_IP: LimitRule = { window: HOUR, max: 60 };
 export const CODE_VOLUME_ALERT: LimitRule = { window: MINUTE, max: 30 };
 
 /**
- * Tries at the verify route per normalized email, right or wrong, known or
- * not, each counted before its code is checked. Past it every try is refused,
- * the right code included, and no code is issued. Only a completed password
- * reset clears it. Three tries on each of 10 codes a day would be 900 a month;
- * this leaves a guesser about 1 chance in 10,000.
+ * Tries at the verify route per normalized email, right or wrong, each counted
+ * before its code is checked. They count only on a code that was mailed and
+ * still lives: with none there is nothing to guess. Past it every try is
+ * refused, the right code included, and no code is issued. Only a completed
+ * password reset clears it. Three tries on each of 10 codes a day would be 900
+ * a month; this leaves a guesser about 1 chance in 10,000.
  */
 export const CODE_TRIES_PER_EMAIL: LimitRule = { window: 30 * DAY, max: 100 };
 

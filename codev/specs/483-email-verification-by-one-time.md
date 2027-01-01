@@ -118,10 +118,10 @@ The limit on verify attempts is better-auth's own route limit with our number; t
 
 **The bound of 100 on tries.** Somebody who registered a stranger's address could otherwise guess every day for ever, and a hit signs them in under it (section 3). Ten codes a day at three tries each would be 900 a month, so 100 is the bound that binds. It leaves them about 1 chance in 10,000 a month.
 
-- *What counts:* every try at the verify route for the address, right or wrong, counted before the code is checked, so that tries sent at the same moment cannot pass the bound together. Tries count for any address, known or not, since the service cannot tell a wrong code from none on record.
+- *What counts:* every try on a code that was mailed and still lives, right or wrong, counted before the code is checked, so that tries sent at the same moment cannot pass the bound together. A try that finds no live code is answered as before, `INVALID_OTP` or `OTP_EXPIRED`, and is neither counted nor checked. *Changed at the review of the pull request, 2027-01-01, by the security architect:* before, tries with no live code counted too.
 - *At 100:* no code is sent, and the verify route answers 403 `TOO_MANY_ATTEMPTS` to every try, the right code included, until the 30 days are over.
 - *What clears it earlier:* only a completed password reset, never a request for one.
-- *The cost:* a stranger can run it up on purpose and leave the owner only Forgot password.
+- *The cost:* wrong tries on mailed codes count whoever makes them, at most four a code and ten codes a day. At the bound the owner is left with Forgot password.
 
 **Where the counts are kept.** All limits per address, and the per-IP ones, are kept in the existing `auth.rate_limit` table, like the service's other limits. They survive a restart and hold across instances, and no table or column is added for them. Only the rows that count a window longer than an hour are kept longer, until that window ends; they are keyed by the address's hash. *Changed at the plan, 2026-12-26:* every old row would have been kept for 30 days, client IP addresses included.
 
@@ -130,7 +130,7 @@ Limits that exist already: resets, 3 an hour per address and 30 a minute overall
 **What is accepted by keeping to the library:**
 
 - A new code cancels the earlier one, even if the new mail fails.
-- **Anybody who knows an address can spend the three tries of its live code** at the verify route, and so kill each code as it arrives, or run up the 100. The way out is Forgot password: its link cannot be guessed, and it proves the address too. **The app offers it from the first refused code,** beside "Send a new code". The way out is bounded by the limits on reset requests, 3 an hour per address and 30 a minute overall. Someone can use up the 3 on purpose, but each of those requests mails the owner a working link, valid for an hour.
+- **Anybody who knows an address can spend the three tries of its live code** at the verify route, and so kill each code as it arrives. Those tries count towards the 100; with no live code none do. The way out is Forgot password: its link cannot be guessed, and it proves the address too. **The app offers it from the first refused code,** beside "Send a new code". The way out is bounded by the limits on reset requests, 3 an hour per address and 30 a minute overall. Someone can use up the 3 on purpose, but each of those requests mails the owner a working link, valid for an hour.
 - The app must not wait for `TOO_MANY_ATTEMPTS` to do so. Below the bound of 100 the library gives that answer once, to whoever makes the try after the third wrong one, which may be the stranger. Every later try, the owner's right code included, gets `INVALID_OTP`.
 
 ### 5. Accounts that exist already
@@ -188,7 +188,8 @@ Removing the layer itself stays with #318.
 - [ ] A code is sent at a sign-up and at a sign-in with the right password, and in no other way: not for a wrong password, an unknown address or a guest.
 - [ ] At a limit on codes nothing is issued and the live code still works.
 - [ ] Ten log-ins that answer `EMAIL_NOT_VERIFIED` do not lock the address.
-- [ ] After 100 tries in 30 days, some sent at the same moment, no code is sent and the right code is refused, also after a restart and on a second instance. A reset request changes nothing; a completed reset proves the address and clears the count.
+- [ ] Tries with no live code count for nothing, and a code mailed later works. (*Added at the review of the pull request, 2027-01-01.*)
+- [ ] After 100 tries on live codes in 30 days, some sent at the same moment, no code is sent and the right code is refused, also after a restart and on a second instance. A reset request changes nothing; a completed reset proves the address and clears the count.
 - [ ] The app shows Forgot password after the first refused code, whatever the refusal says.
 - [ ] No mail contains a verification link.
 - [ ] `grant-admin.ts` warns about a guest address although it is marked verified.

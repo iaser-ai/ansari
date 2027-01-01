@@ -189,13 +189,14 @@ describe('RELEASE.md consistency', () => {
       expect(tomls.sort()).toEqual(Object.values(services).sort());
     });
 
-    it('gives each service the restarts its toml records: one number for all, and auth\'s own (#483)', () => {
-      const sentence = doc.replace(/\n> /g, ' ').match(/restart ON_FAILURE, max (\d+) retries, but (\d+) for auth\./);
-      expect(sentence, 'the deploy settings name no restarts').not.toBeNull();
-      const [, others, auth] = sentence!;
-      for (const [service, rel] of Object.entries(services)) {
-        expect(readToml(rel).retries, rel).toBe(service === 'auth' ? auth : others);
-      }
+    it('gives the retries that were read on the host, and no number for a service that was not read (#483)', () => {
+      const text = doc.replace(/\n> /g, ' ');
+      const sentence = text.match(/Max retries on the host, read [\d-]+: (.*?): not read\./)?.[1];
+      expect(sentence, 'the deploy settings name no retries').toBeDefined();
+      for (const service of Object.keys(services)) expect(sentence).toContain(service);
+      // apps/api's toml is known to differ from the host and says so; auth's is held to it.
+      expect(sentence).toContain(`auth ${readToml(services.auth!).retries}`);
+      expect(sentence).toContain(`\`apps/api/railway.toml\` still records ${readToml(services.backend!).retries}`);
     });
 
     for (const [service, rel] of Object.entries(services)) {

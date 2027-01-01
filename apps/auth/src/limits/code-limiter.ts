@@ -5,14 +5,19 @@
 //     after the password was checked and before a code exists. A refusal is
 //     silent: the caller's answer does not change, and a live code stays. A
 //     limit that cannot be read throws, and better-auth then issues nothing.
-//   - `countTry`: each try at the verify route, counted before its code is
-//     checked, so that tries sent together cannot pass the bound together.
+//   - `countTry`: each try at the verify route on a live code, counted before
+//     the code is checked, so that tries sent together cannot pass the bound
+//     together. A try that finds no live code is answered here, as the library
+//     would, and goes no further: so a try that is checked was always counted.
 //   - `clearTries`: a completed password reset, the only way out of the bound.
 //
 // The per-IP limit on tries is the router's (VERIFY_EMAIL_PER_IP).
 import {
   clearWindow,
   consumeWindow,
+  expiredCode,
+  findCode,
+  invalidCode,
   limits,
   peekWindow,
   tooManyAttempts,
@@ -91,8 +96,17 @@ export function createCodeLimiter({
       const { email, otp } = (ctx.body ?? {}) as { email?: unknown; otp?: unknown };
       // Not a try: the plugin refuses such a body before it looks at a code.
       if (typeof email !== 'string' || typeof otp !== 'string') return;
+      const key = codeTriesKey(email);
       const rule = limits.CODE_TRIES_PER_EMAIL;
-      if ((await consumeWindow(db, codeTriesKey(email), rule, now())).count > rule.max) throw tooManyAttempts();
+      // First, so that at the bound the answer is the same with a live code and without.
+      if ((await peekWindow(db, key, rule, now())).count >= rule.max) throw tooManyAttempts();
+      // A wrong try takes the code off the table and puts it back, so a code not
+      // found here may be there again a moment later. Passed on, this try could
+      // then be checked without having been counted.
+      const code = await findCode(ctx.context.internalAdapter, email);
+      if (code === 'none') throw invalidCode();
+      if (code === 'expired') throw expiredCode();
+      if ((await consumeWindow(db, key, rule, now())).count > rule.max) throw tooManyAttempts();
     },
     clearTries: ({ email }) => clearWindow(db, codeTriesKey(email)),
   };

@@ -65,6 +65,7 @@ There is one live code per address: one row in `auth.verification`, whose id bet
 | A used code and a wrong try at the same moment | A try writes a row back only if it took one | The used code does not come back |
 | Two requests for a code | Our 60-second limit is one atomic upsert (`consumeWindow`); only the request that gets count 1 goes on | One code, one mail |
 | Many tries at the bound of 100 | The try is counted by the same upsert **before** the code is checked | The 101st is refused, however they arrive |
+| A wrong try and one that looks for the code while the row is away (*added 2027-01-01*) | A try that finds no live code is answered by our hook and never reaches the plugin's check | It gets `INVALID_OTP`, is not counted, uses nothing up, and the same code works on the next try |
 
 **The barrier for the race tests** is a test helper, not a seam in the product: `apps/auth/tests/helpers/hold.ts` wraps the pglite client's `query` and holds the first statement that matches a pattern until the test releases it. It works because better-auth's drizzle adapter opens no transaction unless asked (`config.transaction ?? false`), so a held statement does not block the others. Each race test asserts that the statement was really held, so it cannot pass by never racing.
 
@@ -266,6 +267,14 @@ Our own rows need no longer retention, only a different stamp. In a window longe
 
 A refused request therefore spends nothing of the hour or the day, so logging in often does not use up a person's codes.
 
+#### How a try is counted
+
+*Changed at the review of the pull request, 2027-01-01, by the security architect. Before, every try was counted, for any address.* Tries count only on a code that was mailed and still lives:
+
+1. Look at the count, without counting. At 100: 403 `TOO_MANY_ATTEMPTS`, with a live code or without.
+2. Look for the code, with the library's own function. None: 400 `INVALID_OTP`. Past its time: 400 `OTP_EXPIRED`. Both are the library's own error objects. Nothing is counted, and the try goes no further, so a try that is checked was always counted.
+3. Live: count by the atomic upsert, refuse above 100, and otherwise let the library check it.
+
 #### Deliverables
 
 - [ ] Every limit in the table, and its release
@@ -274,7 +283,9 @@ A refused request therefore spends nothing of the hour or the day, so logging in
 #### Acceptance Criteria
 
 - [ ] Each limit binds at its number and releases after its window. At a limit the answer is unchanged, nothing is issued and the live code still works.
-- [ ] 100 tries, twenty of them sent together (on the real Postgres), then: no code is sent, and the right code gets 403 `TOO_MANY_ATTEMPTS`, also after a restart and on a second instance over the same database. A reset request changes nothing; a completed reset clears it.
+- [ ] With no live code, 150 tries leave the count at nothing, and a code mailed later arrives and works. An expired code is not counted. (*Added 2027-01-01, as the next one.*)
+- [ ] The two answers we give ourselves are the library's own in status, headers and bytes, compared with the library alone.
+- [ ] 100 tries on live codes, twenty of them sent together (on the real Postgres), then: no code is sent, and the right code gets 403 `TOO_MANY_ATTEMPTS`, also after a restart and on a second instance over the same database. A reset request changes nothing; a completed reset clears it.
 - [ ] After 29 days the tries still count, with the library's pruning having run and deleted another row in the same step. Past 30 days the row is deleted by it and counts for nothing.
 - [ ] An IP row is deleted after an hour, as today, and `LONGEST_WINDOW` is still one hour.
 - [ ] A limit that cannot be read gives no code: with each read and each count made to fail in turn, the answer is unchanged and no code or mail exists.
@@ -287,7 +298,7 @@ A refused request therefore spends nothing of the hour or the day, so logging in
 
 #### Test Plan
 
-The faked `Date` for windows. pglite for everything but the last two rows of the race table and the IP race, which run on the real Postgres.
+The faked `Date` for windows. pglite for everything but two rows of the race table (two requests for a code, many tries at the bound) and the IP race, which run on the real Postgres.
 
 ### Phase 5: Migration of existing accounts and the operator script
 

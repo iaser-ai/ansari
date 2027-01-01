@@ -11,10 +11,12 @@ import { getEnv, hashCode } from '@ansari/auth';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp, createServiceAuth } from '../src/app';
+import { codeTriesKey } from '../src/limits/code-limiter';
 import { accountRow, allowNextCode, codeMailedTo, codesMailedTo, insertSession, outcome, storedCode, verify, wrongFor } from './helpers/email-code';
-import { failStatement, holdStatement, releaseHeld } from './helpers/hold';
+import { afterStatement, failStatement, holdStatement, releaseHeld } from './helpers/hold';
 import {
   clearSignUpCeiling,
+  rateLimitRow,
   restartService,
   send,
   serveApp,
@@ -67,6 +69,8 @@ async function unproven(label: string): Promise<{ email: string; code: string }>
 }
 
 const marked = async (email: string) => (await accountRow(service, email))?.email_verified;
+/** How many tries count against the address. */
+const tries = async (email: string) => (await rateLimitRow(service, codeTriesKey(email)))?.count ?? 0;
 const INVALID = [400, 'INVALID_OTP'];
 const OK = [200, null];
 
@@ -89,9 +93,30 @@ describe('two tries at once', () => {
     await held.reached;
     expect(await outcome(verify(other, email, code))).toEqual(INVALID);
     expect(await marked(email)).toBe(false);
+    expect(await tries(email)).toBe(1); // the wrong one's
     held.release();
     expect(await wrong).toEqual(INVALID);
     expect(await storedCode(service, email)).toMatch(/:1$/);
+    expect(await outcome(verify(service, email, code))).toEqual(OK);
+    expect(await tries(email)).toBe(2);
+  });
+
+  // The code comes back just after the second try has looked for it. Were that
+  // try passed on, it would be checked, here with the right code, and not counted.
+  it('a try that found no code is never checked, though the code is back a moment later', async () => {
+    const { email, code } = await unproven('look-back');
+    const held = holdStatement(service.client, WRITE_CODE);
+    const wrong = outcome(verify(service, email, wrongFor(code)));
+    await held.reached;
+    const look = afterStatement(service.client, READ_CODE, async () => {
+      held.release();
+      await wrong;
+      expect(await storedCode(service, email)).toMatch(/:1$/);
+    });
+    expect(await outcome(verify(other, email, code))).toEqual(INVALID);
+    expect(look.ran()).toBe(true);
+    expect(await marked(email)).toBe(false);
+    expect([await tries(email), await storedCode(service, email)]).toEqual([1, expect.stringMatching(/:1$/)]);
     expect(await outcome(verify(service, email, code))).toEqual(OK);
   });
 
@@ -112,7 +137,7 @@ describe('a wrong try while a new code is issued', () => {
 
   // Its write-back looks for a newer code, then writes. Held at each of the two.
   it.each([
-    ['before it looks', READ_CODE, 2],
+    ['before it looks', READ_CODE, 3],
     ['after it looked', WRITE_CODE, 0],
   ] as const)('the new code survives: %s', async (_when, statement, skip) => {
     const { email, code } = await unproven('wrong-new');

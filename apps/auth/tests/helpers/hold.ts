@@ -70,6 +70,21 @@ export function holdStatement(client: PGlite, pattern: RegExp, { skip = 0, withi
   return { reached, release };
 }
 
+/**
+ * Runs `then` between the first statement that matches `pattern` and its caller's
+ * next step: the statement has its result, the caller does not have it yet.
+ */
+export function afterStatement(client: PGlite, pattern: RegExp, then: () => Promise<unknown>): { ran: () => boolean } {
+  let ran = false;
+  interceptOnce(client, pattern, async (run) => {
+    const result = await run();
+    ran = true;
+    await then();
+    return result;
+  });
+  return { ran: () => ran };
+}
+
 /** Makes the first statement that matches `pattern`, after `skip` others that do, fail. `failed()` says whether it was reached. */
 export function failStatement(client: PGlite, pattern: RegExp, error: Error, { skip = 0 } = {}): { failed: () => boolean } {
   let failed = false;

@@ -60,8 +60,8 @@ export function emailCodeOptions(secret: string, mailer: Mailer) {
 /** The plugin, to read its routes and its error codes from; it serves nothing. */
 const PLUGIN = emailOTP(emailCodeOptions('', async () => undefined));
 
-/** The plugin's own refusal of a code with too many wrong tries, which the bound on an address's tries answers with too. */
-export const TOO_MANY_ATTEMPTS = PLUGIN.$ERROR_CODES.TOO_MANY_ATTEMPTS;
+/** The plugin's own refusals, which the bound on an address's tries answers with too. */
+export const { TOO_MANY_ATTEMPTS, INVALID_OTP, OTP_EXPIRED } = PLUGIN.$ERROR_CODES;
 
 /** The plugin's endpoints, those without a route included. */
 const CODE_ENDPOINTS = Object.values(PLUGIN.endpoints) as { path?: string }[];
@@ -69,6 +69,21 @@ const CODE_ENDPOINTS = Object.values(PLUGIN.endpoints) as { path?: string }[];
 export const EMAIL_CODE_ENDPOINT_COUNT = CODE_ENDPOINTS.length;
 /** The plugin's routed paths, read from it: one that a later version adds is refused until it is opened here. */
 export const EMAIL_CODE_PATHS: readonly string[] = CODE_ENDPOINTS.flatMap(({ path }) => (path ? [path] : []));
+
+type CodeReader = { findVerificationValue: (identifier: string) => Promise<{ expiresAt: Date } | null | undefined> };
+
+/**
+ * Whether a code is on record for an address as a request spells it. The look is
+ * the one the plugin's own check begins with, under the plugin's identifier and
+ * by its rule for the time (better-auth 1.7.29 dist/plugins/email-otp/
+ * routes.mjs:728-729). It deletes an expired code, so a second look finds none:
+ * whoever is told `expired` must answer it.
+ */
+export async function findCode(reader: CodeReader, email: string): Promise<'live' | 'expired' | 'none'> {
+  const found = await reader.findVerificationValue(`email-verification-otp-${email.toLowerCase()}`);
+  if (!found) return 'none';
+  return found.expiresAt < new Date() ? 'expired' : 'live';
+}
 
 type CodeRecipient = { email: string; emailVerified: boolean };
 
