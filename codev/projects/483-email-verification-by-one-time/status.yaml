@@ -17,10 +17,10 @@ plan_phases:
     status: complete
   - id: existing_accounts
     title: Migration of existing accounts and the operator script
-    status: in_progress
+    status: complete
   - id: legacy_layer
     title: The old clients' answer while the rule is on
-    status: pending
+    status: in_progress
   - id: app_client
     title: The app's auth client, session and guests
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: existing_accounts
+current_plan_phase: legacy_layer
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T22:04:22.038Z'
-phase_since: '2027-01-01T21:47:00.059Z'
+updated_at: '2027-01-01T22:04:26.238Z'
+phase_since: '2027-01-01T22:04:26.238Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -72,3 +72,5 @@ context_refreshes:
   - boundary: plan-phase:existing_accounts
     offered_at: '2027-01-01T21:47:00.011Z'
     acknowledged_at: '2027-01-01T21:47:51.518Z'
+  - boundary: plan-phase:legacy_layer
+    offered_at: '2027-01-01T22:04:26.190Z'
