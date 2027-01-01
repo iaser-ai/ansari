@@ -148,3 +148,4 @@ ALL PASS
 - A test compares those two answers with the library alone, in status, headers and bytes, so a better-auth update that changes either is seen. Eight mutations each failed a test, and the unmutated control passed before and after. The 20 simultaneous tries ran on a real Postgres.
 - `RELEASE.md` now gives the retries as read on the host, for the API and the sign-in service, and "not read" for the others.
 - The outage probe was run again on a fresh build with this change: all pass, as above.
+- That change had a review round of its own. All three reviewers found the code right. Two tests were not: one made the wrong statement fail, and one had lost its subject through this very change, which is the lesson written down a few hours earlier. Both are mended, and each was seen to fail with the guard it is about taken out.

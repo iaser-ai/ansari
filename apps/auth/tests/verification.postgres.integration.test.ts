@@ -153,7 +153,7 @@ describe.skipIf(!POSTGRES_TEST_URL)('one-time codes across connections', () => {
     ]);
   });
 
-  it('twenty tries at once at the bound: exactly the places left are checked, then the right code is refused', async () => {
+  it('twenty tries at once at the bound: as many as there are places left go on to the check, then the right code is refused', async () => {
     const email = nextEmail('bound');
     expect(await signUp(email)).toEqual([200, null]);
     const code = codesTo(email)[0]!;

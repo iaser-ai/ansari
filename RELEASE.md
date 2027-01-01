@@ -186,8 +186,9 @@ migration runbook were both proven in real releases on 2026-08-02.
   Railway dashboard — unrelated to the `apps/api/` directory, and not stale)
   auto-deploys every push to `main`. Its effective settings are in the block above:
   root directory = repo root, dockerfile build from `apps/api/Dockerfile`,
-  healthcheck `/api/health` with a 300s timeout, restart `ON_FAILURE` up to 3 times.
-  `apps/api/railway.toml` records those same values in git.
+  healthcheck `/api/health` with a 300s timeout, restart `ON_FAILURE`.
+  `apps/api/railway.toml` records those same values in git, and 3 retries where the host has 10 (read
+  2026-12-31).
   > **Superseded 2026-11-21 (marker; the full reconciliation is pending):** `backend` did **not**
   > auto-deploy on the 2026-11-21 push to `main`; the owner deployed it by hand. The cause is
   > open. See [`docs/cutover/release-record.md`](docs/cutover/release-record.md), "the production

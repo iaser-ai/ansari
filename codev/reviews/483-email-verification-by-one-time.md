@@ -160,6 +160,23 @@ Gemini and Claude approved; Codex commented, with nothing blocking, and accepts 
 - **Concern** (from the main architect): `RELEASE.md` gave retries that were not read on the host, and did not say that a local database gets `0003` by itself. → **Addressed**.
 - **Suggestion**: the script's counts say "password" where they mean "password-only". → **Addressed**.
 
+### Review of that change (a round of its own, outside porch's count)
+
+Claude approved, Codex commented, Gemini asked for changes in two tests. All three found that no try can be checked without having been counted.
+
+#### Gemini
+- **Concern**: the test for a failing read of the tries stopped the router's own read, which comes first. → **Addressed**, and a case for a failing look for the code was added.
+- **Concern**: the test that a 429 counts as no try used an address without a code, for which nothing counts any more. → **Addressed**: it has a live code now, and the next try is seen to count.
+
+#### Codex
+- **Concern**: the title of the twenty simultaneous tries says "checked" where it shows "let through". → **Addressed**.
+- **Concern**: the test of `RELEASE.md`'s retries would pass with other numbers. → **Addressed**: it pins the whole sentence.
+- **Concern**: another line of `RELEASE.md` still gave 3 retries for the API. → **Addressed**. Claude and Gemini saw it too.
+
+#### Claude
+- **Concern**: at the bound, the refusal's text offers a new code that will not come. → **N/A**: the service gives one answer for both cases, and the same text names Forgot password.
+- **Concern**: a title oversells two tries on an expired code. → **Addressed**.
+
 ## Lessons Learned
 
 ### What Went Well

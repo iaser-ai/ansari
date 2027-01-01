@@ -193,10 +193,12 @@ describe('RELEASE.md consistency', () => {
       const text = doc.replace(/\n> /g, ' ');
       const sentence = text.match(/Max retries on the host, read [\d-]+: (.*?): not read\./)?.[1];
       expect(sentence, 'the deploy settings name no retries').toBeDefined();
-      for (const service of Object.keys(services)) expect(sentence).toContain(service);
-      // apps/api's toml is known to differ from the host and says so; auth's is held to it.
-      expect(sentence).toContain(`auth ${readToml(services.auth!).retries}`);
-      expect(sentence).toContain(`\`apps/api/railway.toml\` still records ${readToml(services.backend!).retries}`);
+      // apps/api's toml is known to differ from the host, and the sentence says so; auth's is held to it.
+      const { auth, backend } = services;
+      expect(sentence).toBe(
+        `backend 10 (\`${backend}\` still records ${readToml(backend!).retries}), ` +
+          `auth ${readToml(auth!).retries}; frontend, whatsapp and mcp`
+      );
     });
 
     for (const [service, rel] of Object.entries(services)) {

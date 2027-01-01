@@ -235,14 +235,17 @@ describe('codes per client IP', () => {
 describe('tries per client IP', () => {
   it('ten a minute, whatever the address; then 429, which counts as no try', async () => {
     const ip = freshIp();
-    const email = nextEmail('verify-ip');
+    // With a live code, so that a try would count.
+    const email = await unproven('verify-ip');
+    const wrong = wrongFor(codeMailedTo(service, email));
     for (let i = 0; i < 10; i++) expect(await outcome(verify(service, nextEmail('verify-ip'), '000000', { ip }))).toEqual(INVALID);
-    const over = await verify(service, email, '000000', { ip });
+    const over = await verify(service, email, wrong, { ip });
     expect([over.status, over.headers.get('x-retry-after')]).toEqual([429, '60']);
     expect(await countOf(codeTriesKey(email))).toBeUndefined();
-    expect(await outcome(verify(service, email, '000000'))).toEqual(INVALID);
+    expect(await outcome(verify(service, email, wrong))).toEqual(INVALID);
+    expect(await countOf(codeTriesKey(email))).toBe(1);
     advance(60);
-    expect(await outcome(verify(service, email, '000000', { ip }))).toEqual(INVALID);
+    expect(await outcome(verify(service, email, wrong, { ip }))).toEqual(INVALID);
   });
 });
 
@@ -273,7 +276,7 @@ describe('the bound of 100 tries per address', () => {
     }
   });
 
-  it('an expired code counts for nothing, however often it is tried', async () => {
+  it('an expired code counts for nothing, and is gone after one try', async () => {
     const email = await unproven('expired');
     const code = codeMailedTo(service, email);
     advance(601);
@@ -453,15 +456,17 @@ describe('a limit that cannot be read', () => {
     }
   });
 
+  // The router reads its own per-IP row first; the tries are the second read.
   it.each([
-    ['the read of the tries', READ],
-    ['the count of a try', COUNT],
-  ])('%s, at a try: the fixed 500, and the code is not checked', async (_what, statement) => {
+    ['the read of the tries', READ, 1],
+    ['the look for the code', /^select .* from "auth"\."verification"/, 0],
+    ['the count of a try', COUNT, 0],
+  ])('%s, at a try: the fixed 500, and the code is not checked', async (_what, statement, skip) => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const email = await unproven('uncounted');
       const code = codeMailedTo(service, email);
-      const failing = failStatement(service.client, statement, broken());
+      const failing = failStatement(service.client, statement, broken(), { skip });
       const res = await verify(service, email, code);
       expect([res.status, await res.text(), failing.failed()]).toEqual([500, '', true]);
       expect(await storedCode(service, email)).toMatch(/:0$/);
