@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
-import { StyleSheet, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, type ViewProps } from 'react-native';
 
 // Render through react-native-web: reanimated's animated wrappers are
 // stood in for with plain ones, and its animation builders with no-ops.
@@ -144,8 +144,9 @@ vi.mock('expo-video', () => ({
     });
     return p;
   },
-  VideoView: () => (
+  VideoView: ({ surfaceType }: { surfaceType?: string }) => (
     <div
+      data-surface={surfaceType}
       ref={(host) => {
         if (host && player instanceof ElementPlayer) host.append(player.element);
       }}
@@ -185,7 +186,15 @@ for (const ext of assetExtensions) {
     m.exports = file;
   };
 }
-const { AmbientVideo } = await import('@/components/AmbientVideo');
+// The browser's component. The phones' is imported as Android sees it: it
+// reads the platform once, when its module loads.
+const { AmbientVideo } = await import('@/components/AmbientVideo.web');
+const browserOS = Platform.OS;
+Platform.OS = 'android';
+const { AmbientVideo: NativeAmbientVideo } = await import(
+  '@/components/AmbientVideo'
+);
+Platform.OS = browserOS;
 
 /** Page settle (jsdom has no idle callback), the video's own beat, a
  *  buffer poll, and the rewind's settle — everything before the clip is
@@ -452,5 +461,88 @@ describe('AmbientVideo — the paper under it on Android (issue #540)', () => {
     for (const props of seeThrough) {
       expect(props.needsOffscreenAlphaCompositing).toBe(true);
     }
+  });
+});
+
+describe('AmbientVideo — the phone apps (issue #275)', () => {
+  /** The video's own beat and the rewind's settle: no page to wait for and
+   *  no buffer to fill. */
+  const UNTIL_READY_NATIVE = 600 + 200;
+  const edgeMask = () =>
+    animatedViews.map(
+      ({ style }) =>
+        (StyleSheet.flatten(style) as { maskImage?: string }).maskImage,
+    );
+
+  it('arrives without the page settle, the warm-up or the buffer poll', async () => {
+    player.bufferedPosition = 0;
+    const { container } = render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE - 10);
+    expect(player.playCalls).toBe(0);
+    expect(layerOpacity(container)).toBe(0);
+
+    await advance(10);
+    expect(player.playCalls).toBe(1);
+    expect(player.rateWrites).toEqual([1]);
+    expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+    expect(videoOpacity(container)).toBe(1);
+  });
+
+  it('asks a clip to play only once the player can', async () => {
+    player.status = 'loading';
+    render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE + 1_000);
+    expect(player.playCalls).toBe(0);
+
+    // And a tap is nothing to it.
+    await act(async () => {
+      document.dispatchEvent(new Event('pointerdown'));
+    });
+    expect(player.playCalls).toBe(0);
+  });
+
+  it('starts the clip again when the system stops it', async () => {
+    render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+    await act(async () => player.pause());
+    await advance(240);
+    expect(player.playing).toBe(false);
+    await advance(20);
+    expect(player.playing).toBe(true);
+  });
+
+  it('brings the poster in alone when the player fails', async () => {
+    player.status = 'error';
+    const { container } = render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+    expect(layerOpacity(container)).toBe(DAY_STRENGTH);
+    expect(videoOpacity(container)).toBe(0);
+  });
+
+  it('decodes into the view hierarchy on Android, and names no surface on the web', async () => {
+    const surface = (container: HTMLElement) =>
+      container.querySelector('[data-surface]')?.getAttribute('data-surface');
+    const phone = render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+    expect(surface(phone.container)).toBe('textureView');
+    phone.unmount();
+
+    const web = render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY);
+    expect(videoOpacity(web.container)).toBe(1);
+    expect(surface(web.container)).toBeUndefined();
+  });
+
+  it('fades the edges into the browser bands on the web only', async () => {
+    const phone = render(<NativeAmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY_NATIVE);
+    expect(edgeMask().length).toBeGreaterThan(0);
+    expect(edgeMask().filter(Boolean)).toEqual([]);
+    phone.unmount();
+
+    animatedViews = [];
+    render(<AmbientVideo dismissed={false} />);
+    await advance(UNTIL_READY);
+    expect(edgeMask().filter(Boolean).length).toBeGreaterThan(0);
   });
 });

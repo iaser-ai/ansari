@@ -4,7 +4,7 @@
  *
  * This is the decision, not the drawing: no React and no React Native
  * imports, so the platform matrix below can be exercised directly by the
- * test suite. `components/AmbientVideo.tsx` turns the answer into style.
+ * test suite. `components/AmbientLayer.tsx` turns the answer into style.
  *
  * ---------------------------------------------------------------------
  * The night grade

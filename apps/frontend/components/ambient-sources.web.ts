@@ -3,7 +3,7 @@ import type { AmbientClip } from './ambient-sources';
 /**
  * The ambient clip's assets on the web: both encodings of each clip,
  * because no single one plays in every browser. Which one a browser is
- * handed is decided by `webPrefersMp4` in `AmbientVideo.tsx`. Native
+ * handed is decided by `webPrefersMp4` in `AmbientVideo.web.tsx`. Native
  * resolves `ambient-sources.ts` instead, which never requires a WebM —
  * see the note there for why it must not (#273).
  */
