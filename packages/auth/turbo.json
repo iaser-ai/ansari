@@ -11,13 +11,16 @@
     // reads apps/auth/package.json (its better-auth pin must match this package's, #467).
     // tests/social/sign-in.integration.test.ts runs the cutover's own INSERT
     // statements from apps/auth/scripts/cutover/02-import-auth.sql (#466).
+    // tests/config/session-sources.test.ts searches apps/auth's source and
+    // scripts for anything that makes a session (#483).
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env.ci",
         "$TURBO_ROOT$/apps/frontend/app.json",
         "$TURBO_ROOT$/apps/auth/package.json",
-        "$TURBO_ROOT$/apps/auth/scripts/cutover/02-import-auth.sql",
+        "$TURBO_ROOT$/apps/auth/src/**",
+        "$TURBO_ROOT$/apps/auth/scripts/**",
         "$TURBO_ROOT$/RELEASE.md",
         "$TURBO_ROOT$/docs/**/*.md"
       ]

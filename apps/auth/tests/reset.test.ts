@@ -5,10 +5,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { RESET_EMAIL_FROM, RESET_EMAIL_SUBJECT, resetEmailHtml, resetLink } from '@ansari/auth';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { isBlockedPath } from '../src/middleware/blocked-paths';
-import { failStatement, holdStatement } from './helpers/hold';
+import { createBlockedPathCheck } from '../src/middleware/blocked-paths';
+import { failStatement, holdStatement, releaseHeld } from './helpers/hold';
 import {
   send,
   signIn,
@@ -22,6 +22,8 @@ import {
 const NEW_PASSWORD = 'Another-Strong-Passphrase-42';
 const FRONTEND_URL = 'http://localhost:8081';
 
+const isBlockedPath = createBlockedPathCheck(false);
+
 let service: Service;
 let seq = 0;
 const nextEmail = (label: string) => `${label}-${++seq}@example.com`;
@@ -29,6 +31,7 @@ const nextEmail = (label: string) => `${label}-${++seq}@example.com`;
 beforeAll(async () => {
   service = await startService();
 });
+afterEach(releaseHeld);
 afterAll(async () => {
   await service.close();
 });

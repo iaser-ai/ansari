@@ -396,7 +396,7 @@ describe('the verified mark at creation (#483)', () => {
   });
 });
 
-describe('no email is sent, and profile-changing routes stay off', () => {
+describe('with verification not required, no email is sent; and profile-changing routes stay off', () => {
   it('sign-up creates no verification record and has no verification sender (scenario 9i)', async () => {
     const before = await db.select().from(schema.verification);
     await signUp({ email: 'noverify@example.com', password: STRONG, name: 'X' });
@@ -404,7 +404,8 @@ describe('no email is sent, and profile-changing routes stay off', () => {
     expect(after.length).toBe(before.length);
     expect(auth.options.emailVerification?.sendOnSignUp).toBe(false);
     expect(auth.options.emailVerification?.sendVerificationEmail).toBeUndefined();
-    expect(auth.options.emailAndPassword?.requireEmailVerification).toBeUndefined();
+    expect(auth.options.emailVerification?.sendOnSignIn).toBe(false);
+    expect(auth.options.emailAndPassword?.requireEmailVerification).toBe(false);
   });
 
   it('a new user signs in at once, unverified', async () => {

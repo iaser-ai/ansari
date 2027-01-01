@@ -9,15 +9,17 @@ import { request } from 'node:http';
 import {
   API_KEY_ENDPOINT_COUNT,
   API_KEY_PATHS,
-  BLOCKED_AUTH_PATHS,
+  blockedAuthPaths,
+  EMAIL_CODE_PATHS,
   KEPT_AUTH_PATHS,
   UNUSED_AUTH_PATHS,
   USED_AUTH_PATHS,
+  VERIFY_EMAIL_PATH,
 } from '@ansari/auth';
 import { admin } from 'better-auth/plugins';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { canonicalPath, isBlockedPath } from '../src/middleware/blocked-paths';
+import { canonicalPath, createBlockedPathCheck } from '../src/middleware/blocked-paths';
 import {
   send,
   signIn,
@@ -27,6 +29,10 @@ import {
   type Service,
 } from './helpers/service';
 import { pathVariants, sendRaw } from './helpers/path-variants';
+
+/** Verification not required, as the service below runs. */
+const BLOCKED = blockedAuthPaths(false);
+const isBlockedPath = createBlockedPathCheck(false);
 
 let service: Service;
 let adminToken: string;
@@ -99,7 +105,7 @@ describe('the admin surface, from the installed package', () => {
     expect(fromApi).toContain('/admin/impersonate-user');
     expect(fromApi).toContain('/admin/set-role');
     expect(fromApi.length).toBeGreaterThanOrEqual(14);
-    expect(BLOCKED_AUTH_PATHS).toEqual(expect.arrayContaining(fromApi));
+    expect(BLOCKED).toEqual(expect.arrayContaining(fromApi));
   });
 
   it('every admin endpoint and each of its variants gets the block response', async () => {
@@ -123,8 +129,8 @@ describe('the api-key surface, from the installed package', () => {
 
   it('blocks exactly the five routed api-key endpoints, none undefined', () => {
     expect([...API_KEY_PATHS].sort()).toEqual(Object.keys(methodOf).sort());
-    expect(BLOCKED_AUTH_PATHS).toEqual(expect.arrayContaining([...API_KEY_PATHS]));
-    expect(BLOCKED_AUTH_PATHS).not.toContain(undefined);
+    expect(BLOCKED).toEqual(expect.arrayContaining([...API_KEY_PATHS]));
+    expect(BLOCKED).not.toContain(undefined);
   });
 
   it('every api-key endpoint, each variant and a suffixed path get the block response', async () => {
@@ -232,6 +238,19 @@ describe('the unused routes (#467)', () => {
       const open = USED_AUTH_PATHS.includes(path) || path in KEPT_AUTH_PATHS;
       expect({ path, blocked: isBlockedPath(`/api/auth${concrete}`) }).toEqual({ path, blocked: !open });
     }
+  });
+});
+
+// The one-time-code plugin (#483). With verification required, the verify route
+// opens in its exact spelling only: email-verification.test.ts.
+describe('the one-time-code surface, with verification not required', () => {
+  it.each([...EMAIL_CODE_PATHS])('%s and its variants get the block response', async (path) => {
+    for (const variant of variants(path)) await expectBlocked(service.publicUrl, variant, 'POST');
+  });
+
+  it('required, the middleware lets the verify route through and refuses the other eight', () => {
+    const check = createBlockedPathCheck(true);
+    expect(EMAIL_CODE_PATHS.filter((path) => !check(`/api/auth${path}`))).toEqual([VERIFY_EMAIL_PATH]);
   });
 });
 

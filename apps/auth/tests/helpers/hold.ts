@@ -6,15 +6,21 @@ import type { PGlite } from '@electric-sql/pglite';
 
 type Query = (...args: unknown[]) => Promise<unknown>;
 
-/** Runs `intercept` in place of the first statement that matches `pattern`, once. */
-function interceptOnce(client: PGlite, pattern: RegExp, intercept: (run: () => Promise<unknown>) => Promise<unknown>) {
+/** Runs `intercept` in place of the first statement that matches `pattern` after `skip` others, once. */
+function interceptOnce(
+  client: PGlite,
+  pattern: RegExp,
+  intercept: (run: () => Promise<unknown>) => Promise<unknown>,
+  skip = 0
+) {
+  let toSkip = skip;
   const original = client.query;
   const query = original.bind(client) as Query;
   const restore = () => {
     client.query = original;
   };
   client.query = ((...args: unknown[]) => {
-    if (!pattern.test(String(args[0]))) return query(...args);
+    if (!pattern.test(String(args[0])) || toSkip-- > 0) return query(...args);
     restore();
     return intercept(() => query(...args));
   }) as PGlite['query'];
@@ -28,17 +34,34 @@ export type Held = {
   release: () => void;
 };
 
-/** Holds the first statement that matches `pattern` until `release()`. */
-export function holdStatement(client: PGlite, pattern: RegExp, withinMs = 5_000): Held {
+const unreleased = new Set<() => void>();
+
+/**
+ * Releases whatever is still held. For `afterEach`: a test that fails while it
+ * holds a statement would otherwise leave a request open, and the service could
+ * never close.
+ */
+export function releaseHeld(): void {
+  for (const release of unreleased) release();
+}
+
+/** Holds the first statement that matches `pattern`, after `skip` others that do, until `release()`. */
+export function holdStatement(client: PGlite, pattern: RegExp, { skip = 0, withinMs = 5_000 } = {}): Held {
   let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
+  const released = new Promise<void>((resolve) => {
+    release = () => {
+      unreleased.delete(release);
+      resolve();
+    };
+  });
+  unreleased.add(release);
   const reached = new Promise<void>((resolve, reject) => {
     const restore = interceptOnce(client, pattern, async (run) => {
       clearTimeout(timer);
       resolve();
       await released;
       return run();
-    });
+    }, skip);
     const timer = setTimeout(() => {
       restore();
       reject(new Error(`no statement matched ${pattern} within ${withinMs} ms`));

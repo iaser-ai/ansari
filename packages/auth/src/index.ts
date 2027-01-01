@@ -12,9 +12,11 @@ import { APIError, BASE_ERROR_CODES, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
 import { admin, bearer, jwt } from 'better-auth/plugins';
+import { emailOTP } from 'better-auth/plugins/email-otp';
 import { z } from 'zod';
 
 import { createDb, type Db } from './db';
+import { resendMailer, type Mailer } from './email';
 import { getEnv, type AuthEnv } from './env';
 import { JWT_LIFETIME_SECONDS, SESSION_LIFETIME_SECONDS, SESSION_UPDATE_AGE_SECONDS } from './lifetimes';
 import { DEFAULT_RULE, LONGEST_WINDOW, ROUTER_RULES } from './limits';
@@ -28,12 +30,20 @@ import {
   weakPasswordMessage,
 } from './password';
 import { isReservedAddress, normalizeEmail } from './reserved';
-import { createResetPasswordSender, resendMailer, type Mailer } from './reset-email';
+import { createResetPasswordSender } from './reset-email';
 import * as schema from './schema';
 import { resolveSocialConfig } from './social/config';
 import { socialProviders, type SocialDeps, type SocialSetup } from './social/providers';
 import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
 import { deleteSessions, markEmailVerified } from './users';
+import {
+  createCodeRequest,
+  EMAIL_CODE_PATHS,
+  emailCodeOptions,
+  endSessionsBeforeMark,
+  VERIFY_EMAIL_PATH,
+  type CodeRequestDeps,
+} from './verification';
 
 export * as accountMetadata from './account-metadata';
 export * as schema from './schema';
@@ -73,9 +83,18 @@ export {
   resetLink,
   RESET_EMAIL_FROM,
   RESET_EMAIL_SUBJECT,
-  type EmailMessage,
-  type Mailer,
 } from './reset-email';
+export type { EmailMessage, Mailer } from './email';
+export { CODE_EMAIL_FROM, CODE_EMAIL_SUBJECT } from './code-email';
+export {
+  CODE_ATTEMPTS,
+  CODE_LENGTH,
+  CODE_LIFETIME_SECONDS,
+  EMAIL_CODE_ENDPOINT_COUNT,
+  EMAIL_CODE_PATHS,
+  hashCode,
+  VERIFY_EMAIL_PATH,
+} from './verification';
 export {
   CLIENT_HEADER,
   isApiClientId,
@@ -158,13 +177,14 @@ export type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>
 
 /**
  * apps/auth's perimeter hooks (its per-email and reset limiters). `before` runs
- * first in `hooks.before`, ahead of every guard here, so a limit counts every
- * request; it may throw an APIError. `after` runs first in `hooks.after`.
+ * first in `hooks.before`, ahead of every guard here but the verify route's
+ * origin check, so a limit counts every request; it may throw an APIError.
+ * `after` runs first in `hooks.after`.
  */
 export type AuthExtensions = {
   before?: (ctx: AuthHookContext) => Promise<void>;
   after?: (ctx: AuthHookContext) => Promise<void>;
-  /** Delivers the reset email. Defaults to Resend with RESEND_API_KEY. */
+  /** Delivers the reset and code emails. Defaults to Resend with RESEND_API_KEY. */
   mailer?: Mailer;
   /** The providers' key fetch, clock and role-line writer; the real ones by default. */
   social?: SocialDeps;
@@ -173,6 +193,8 @@ export type AuthExtensions = {
    * 5xx reporter. One log line, `{name, code}` only, by default.
    */
   report?: (where: string, err: unknown) => void;
+  /** Whether a one-time code may be issued for an address now (#483). Always, by default. */
+  mayIssueCode?: CodeRequestDeps['mayIssueCode'];
   /** Runs last after a completed password reset (#483). A throw goes to `report`. */
   afterPasswordReset?: (user: { id: string; email: string }) => Promise<void>;
 };
@@ -276,7 +298,8 @@ export const API_KEY_PATHS: readonly string[] = Object.values(apiKey(API_KEY_OPT
  * Every routed Better Auth path is in exactly one of three sets (#467):
  * used, kept with no client, or refused. `tests/config/routes.test.ts` fails on
  * a routed path in none of them, so a better-auth bump that adds a route must
- * classify it.
+ * classify it. The one-time-code plugin's verify route moves between two of
+ * them: used while verification is required, refused otherwise (#483).
  *
  * Used: the routes an Ansari client calls over HTTP. apps/frontend calls them
  * through `lib/auth/api.ts`; apps/api's `/v2/users` layer calls the first five
@@ -344,14 +367,22 @@ export const UNUSED_AUTH_ROUTE_PREFIXES: readonly string[] = UNUSED_PARAMETRIC_A
   path.slice(0, path.indexOf(':'))
 );
 
-export const BLOCKED_AUTH_PATHS: readonly string[] = [
-  ...ADMIN_PATHS,
-  ...API_KEY_PATHS,
-  '/change-email',
-  '/update-user',
-  '/change-password',
-  ...UNUSED_AUTH_PATHS,
-];
+/**
+ * The refused paths without a parameter, for createAuth()'s `disabledPaths` and
+ * apps/auth's middleware alike. The one-time-code plugin's are all refused
+ * (#483) but the verify route, which opens only while verification is required.
+ */
+export function blockedAuthPaths(emailVerificationRequired: boolean): readonly string[] {
+  return [
+    ...ADMIN_PATHS,
+    ...API_KEY_PATHS,
+    '/change-email',
+    '/update-user',
+    '/change-password',
+    ...UNUSED_AUTH_PATHS,
+    ...EMAIL_CODE_PATHS.filter((path) => !(emailVerificationRequired && path === VERIFY_EMAIL_PATH)),
+  ];
+}
 
 /**
  * better-auth prunes `rate_limit` rows older than the longest window it knows
@@ -405,7 +436,14 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
   for (const warning of social.warnings) console.warn(`[social] ${warning}`);
   const socialSetup = socialProviders(social, extensions.social);
 
-  return betterAuth({
+  const verificationRequired = env.EMAIL_VERIFICATION_REQUIRED;
+  const mailer = extensions.mailer ?? resendMailer(env.RESEND_API_KEY);
+  // Typed here, because the instance it calls is built from options that refer
+  // to it. In process, past `disabledPaths`: over HTTP the same route is refused.
+  const issueCode: CodeRequestDeps['issue'] = (email) =>
+    auth.api.sendVerificationOTP({ body: { email, type: 'email-verification' } });
+
+  const auth = betterAuth({
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema,
@@ -418,7 +456,7 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     // for its server-side layer calls; it is not a CORS origin. The dev origins
     // (Expo Go, Metro web) are trusted outside production only.
     trustedOrigins: trustedOriginsFor(env),
-    disabledPaths: [...BLOCKED_AUTH_PATHS],
+    disabledPaths: [...blockedAuthPaths(verificationRequired)],
     // The user model is `auth.users` (schema.ts). Ids are UUIDs, generated by
     // the database default, so a migrated user keeps the UUID their app data
     // already references.
@@ -451,17 +489,26 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       revokeSessionsOnPasswordReset: true,
       // The emailed link has the legacy shape (reset-email.ts), not
       // better-auth's own `/reset-password/:token` callback URL.
-      sendResetPassword: createResetPasswordSender(
-        env.FRONTEND_URL,
-        extensions.mailer ?? resendMailer(env.RESEND_API_KEY)
-      ),
+      sendResetPassword: createResetPasswordSender(env.FRONTEND_URL, mailer),
       onPasswordReset: passwordResetSteps(db, extensions),
-      // `requireEmailVerification` stays unset: migrated users are copied with
-      // emailVerified = true, and new users sign in at once, as today.
+      // #483: no session for an unverified account, at a sign-up or a sign-in.
+      // Off, a new user signs in at once, and no sign-in reads `email_verified`.
+      requireEmailVerification: verificationRequired,
     },
-    // No verification email is ever sent, to a copied user or anyone else
-    // (scenario 9i): there is no sendVerificationEmail at all.
-    emailVerification: { sendOnSignUp: false },
+    // #483: a code is mailed at a sign-up, and at a sign-in with the right
+    // password to an unverified account. While the rule is off there is no
+    // sender at all, so nothing can be sent.
+    emailVerification: {
+      sendOnSignUp: verificationRequired,
+      sendOnSignIn: verificationRequired,
+      sendVerificationEmail: verificationRequired
+        ? createCodeRequest({ issue: issueCode, mayIssueCode: extensions.mayIssueCode })
+        : undefined,
+      beforeEmailVerification: endSessionsBeforeMark(db),
+      // A verified address signs nobody in: a session still needs the
+      // password, so a code alone opens nothing.
+      autoSignInAfterVerification: false,
+    },
     // Ansari's verifier and profile step for each configured provider
     // (social/providers.ts). `disableImplicitSignUp` stays default: a new
     // identity with a new email creates an account.
@@ -471,8 +518,8 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       // (#466, D1 option A): an email match with no account row for this
       // (provider, sub) is refused before any write (better-auth 1.7.29
       // oauth2/link-account.mjs:169-177), whatever either side's
-      // email_verified says. Copied accounts carry email_verified = true
-      // although no email was ever proven.
+      // email_verified says. The mark is not proof enough to join on: whoever
+      // registered a stranger's address may have got hold of one code (#483).
       accountLinking: { disableImplicitLinking: true },
       // A returning sign-in writes nothing to the account row (S5;
       // link-account.mjs:244-262).
@@ -510,6 +557,8 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // First, so that a refused origin is not counted as a try (#483).
+        if (ctx.path === VERIFY_EMAIL_PATH) await checkOriginAsSignIn(ctx);
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
         if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx, socialSetup.keysAvailable);
@@ -616,9 +665,12 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       admin(),
       // Service keys (spec 329); HTTP surface blocked, see API_KEY_PATHS.
       apiKey(API_KEY_OPTIONS),
+      // One-time codes (#483); only its verify route is ever open, see blockedAuthPaths.
+      emailOTP(emailCodeOptions(env.BETTER_AUTH_SECRET, mailer)),
       rateLimitRetention,
     ],
   });
+  return auth;
 }
 
 type HookContext = {
@@ -689,15 +741,24 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
 }
 
 /**
+ * The origin rule of email sign-in, for a route better-auth gives none: its own
+ * `formCsrfMiddleware`, called as it is, so a change to the rule reaches every
+ * such route together. better-auth 1.7.29 applies it to `/sign-in/email`
+ * (`use: [formCsrfMiddleware]`, dist/api/routes/sign-in.mjs:246), but neither to
+ * `/sign-in/social` (no `use`, :118-149) nor to `/email-otp/verify-email`
+ * (dist/plugins/email-otp/routes.mjs:255-285), where any web page could
+ * otherwise spend a stranger's tries from its visitors' browsers.
+ */
+async function checkOriginAsSignIn(ctx: AuthHookContext): Promise<void> {
+  await formCsrfMiddleware(ctx as Parameters<typeof formCsrfMiddleware>[0]);
+}
+
+/**
  * `/sign-in/social` (#466), in this order, nothing outbound before the last:
  *
  * 1. S2's shape (400, the one fixed body).
- * 2. S8, the origin rule of email sign-in: better-auth's own
- *    `formCsrfMiddleware`, called as it is, so a change to the rule reaches
- *    both routes together. better-auth 1.7.29 applies it to `/sign-in/email`
- *    (`use: [formCsrfMiddleware]`, dist/api/routes/sign-in.mjs:246) but not to
- *    `/sign-in/social` (no `use`, :118-149). Its 403 is a refusal; apps/auth
- *    counts it on the final answer.
+ * 2. S8, the origin rule of email sign-in (`checkOriginAsSignIn`). Its 403 is
+ *    a refusal; apps/auth counts it on the final answer.
  * 3. Whether the named provider's signing keys can be had, only for a
  *    well-formed request from an admitted origin, so neither a malformed nor a
  *    refused request causes an outbound fetch; it reads nothing of the token. No keys
@@ -711,7 +772,7 @@ async function resetGuard(body: Body, query: unknown, context: HookContext) {
 async function socialSignInGuard(ctx: AuthHookContext, keysAvailable: SocialSetup['keysAvailable']) {
   const body: unknown = ctx.body;
   if (!isSocialSignInBody(body)) throw invalidSocialRequest();
-  await formCsrfMiddleware(ctx as Parameters<typeof formCsrfMiddleware>[0]);
+  await checkOriginAsSignIn(ctx);
   if ((await keysAvailable(body.provider)) === false) {
     throw new APIError('SERVICE_UNAVAILABLE', { message: 'Sign-in is unavailable', code: 'SERVICE_UNAVAILABLE' });
   }

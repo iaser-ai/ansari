@@ -1,7 +1,8 @@
 // Refuses the admin plugin's HTTP surface, the api-key plugin's surface (spec 329),
 // the two profile-changing routes and change-password (spec 300, Hosting and token
-// model), and every routed endpoint no Ansari client calls (#467), before Better
-// Auth sees the request.
+// model), every routed endpoint no Ansari client calls (#467), and the one-time-code
+// plugin's routes, all but the verify route while verification is required (#483),
+// before Better Auth sees the request.
 //
 // `disabledPaths` in createAuth() covers the same routes, but better-auth
 // matches it against the exact normalized path only (better-auth 1.7.29
@@ -11,7 +12,7 @@
 // response: 404 with an empty body.
 import { posix } from 'node:path';
 
-import { ADMIN_PATHS, API_KEY_PATHS, BLOCKED_AUTH_PATHS, UNUSED_AUTH_ROUTE_PREFIXES } from '@ansari/auth';
+import { ADMIN_PATHS, API_KEY_PATHS, blockedAuthPaths, UNUSED_AUTH_ROUTE_PREFIXES } from '@ansari/auth';
 import type { NextFunction, Request, Response } from 'express';
 
 const ADMIN_PREFIX = '/api/auth/admin';
@@ -24,13 +25,6 @@ const PREFIXES = [ADMIN_PREFIX, API_KEY_PREFIX];
 // `/api/auth/reset-password/`. The prefix ends in a slash, so the bare
 // `/api/auth/reset-password` (used) is not under it.
 const UNDER = UNUSED_AUTH_ROUTE_PREFIXES.map((prefix) => `/api/auth${prefix}`);
-// Every blocked route that is not under a prefix, from the one list createAuth()
-// also passes to `disabledPaths`, so the two cannot drift apart.
-const BLOCKED_EXACT = new Set(
-  BLOCKED_AUTH_PATHS.filter((path) => !ADMIN_PATHS.includes(path) && !API_KEY_PATHS.includes(path)).map(
-    (path) => `/api/auth${path}`
-  )
-);
 
 /** An absolute-form request target (`GET http://host/api/auth/...`). */
 export const ABSOLUTE_FORM = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
@@ -63,21 +57,34 @@ export function canonicalPath(rawUrl: string): string | null {
   return path.length > 1 ? path.replace(/\/+$/, '') : path;
 }
 
-export function isBlockedPath(rawUrl: string): boolean {
-  const path = canonicalPath(rawUrl);
-  // Malformed encoding is refused rather than passed through undecided.
-  if (path === null) return true;
-  return (
-    PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
-    UNDER.some((prefix) => path.startsWith(prefix)) ||
-    BLOCKED_EXACT.has(path)
+/** Whether a request target is refused, by whether verification is required (#483). */
+export function createBlockedPathCheck(emailVerificationRequired: boolean): (rawUrl: string) => boolean {
+  // Every blocked route that is not under a prefix, from the one list createAuth()
+  // also passes to `disabledPaths`, so the two cannot drift apart.
+  const exact = new Set(
+    blockedAuthPaths(emailVerificationRequired)
+      .filter((path) => !ADMIN_PATHS.includes(path) && !API_KEY_PATHS.includes(path))
+      .map((path) => `/api/auth${path}`)
   );
+  return (rawUrl) => {
+    const path = canonicalPath(rawUrl);
+    // Malformed encoding is refused rather than passed through undecided.
+    if (path === null) return true;
+    return (
+      PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`)) ||
+      UNDER.some((prefix) => path.startsWith(prefix)) ||
+      exact.has(path)
+    );
+  };
 }
 
-export function blockedPaths(req: Request, res: Response, next: NextFunction): void {
-  if (isBlockedPath(req.originalUrl)) {
-    res.status(404).end();
-    return;
-  }
-  next();
+export function blockedPaths(emailVerificationRequired: boolean) {
+  const isBlockedPath = createBlockedPathCheck(emailVerificationRequired);
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (isBlockedPath(req.originalUrl)) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  };
 }
