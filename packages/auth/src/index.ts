@@ -47,6 +47,7 @@ import {
 } from './verification';
 
 export * as accountMetadata from './account-metadata';
+export * as emailVerification from './email-verification';
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
 export { getEnv, resetEnvCache, type AuthEnv } from './env';

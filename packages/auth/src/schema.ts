@@ -193,6 +193,18 @@ export const apikey = authSchema.table(
   ]
 );
 
+// The accounts whose mark migration 0003 cleared (#483): a copied account was
+// marked verified by decision, not by proof. Ids and a time only, so that a
+// reversal can be written by hand if one is ever needed. Nothing in the service
+// reads a row; apps/auth's start-up check and `email-verification.ts status`
+// ask whether the table is there, which tells them that 0003 was applied.
+export const emailVerificationCleared = authSchema.table('email_verification_cleared', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  clearedAt: tstz('cleared_at').defaultNow().notNull(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),

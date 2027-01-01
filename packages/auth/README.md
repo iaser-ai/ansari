@@ -57,10 +57,13 @@ when the plugin is removed, a 30-minute-old per-email row is pruned and the test
 
 `drizzle/` holds the auth database's **only** journal, generated from `src/schema.ts`: `0000`
 (the schema at the cutover), `0001_api_key` (spec 329: `auth.apikey` and the
-`auth.account` `unique (provider_id, account_id)`) and `0002_account_metadata` (#637:
-`auth.account.metadata`).
+`auth.account` `unique (provider_id, account_id)`), `0002_account_metadata` (#637:
+`auth.account.metadata`) and `0003_email_verification` (#483: clears the verified mark of accounts
+that never proved their address, records their ids in `auth.email_verification_cleared`, and marks
+guests; count first with `apps/auth/scripts/email-verification/counts.sql`).
 `0001` is applied after a duplicate check and in a quiet window, since the constraint locks
-`auth.account` (`docs/cutover/service-keys-runbook.md`); `apps/auth` refuses to boot without it, or without `0002`.
+`auth.account` (`docs/cutover/service-keys-runbook.md`); `apps/auth` refuses to boot without it, or without `0002`;
+without `0003` it refuses only with `EMAIL_VERIFICATION_REQUIRED=true`.
 
 - Change the schema, then run `pnpm --filter @ansari/auth db:generate`, and review the SQL. Never
   run `db:push`. Production SQL is human-applied at deploy (see `RELEASE.md`).

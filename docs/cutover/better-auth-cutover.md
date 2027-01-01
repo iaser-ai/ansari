@@ -907,9 +907,10 @@ the audit.
 psql "$AUTH_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f apps/auth/scripts/cutover/05-audit-admins-auth.sql
 ```
 
-A copied legacy admin shows `email_verified true` and an old `created_at`. A **warning** (a
-recent or unverified account: the signs of a squatted address) means you stop and confirm the
-person out of band before `--confirm`. There is no `ADMIN_EMAILS` to set and no `auth` redeploy
+A copied legacy admin shows an old `created_at` and, since #483, `email_verified false` with its
+warning: the copy no longer marks an address nobody proved. A **warning** (a recent or unverified
+account: the signs of a squatted address) means you stop and confirm the person out of band before
+`--confirm`. There is no `ADMIN_EMAILS` to set and no `auth` redeploy
 in this step (spec H-7).
 
 **Check:** `05-audit-admins-auth.sql` prints exactly the approved list, one address per line. A

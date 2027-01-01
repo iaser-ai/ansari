@@ -47,7 +47,7 @@ async function insertUser(id: string, email: string): Promise<void> {
 }
 
 describe('auth schema shape (spec success criteria)', () => {
-  it('has exactly the seven Better Auth tables, all in the auth schema', async () => {
+  it('has exactly the seven Better Auth tables and the record of cleared marks (#483), all in the auth schema', async () => {
     const { rows } = await client.query<{ table_schema: string; table_name: string }>(
       `SELECT table_schema, table_name FROM information_schema.tables
         WHERE table_schema NOT IN ('pg_catalog', 'information_schema')`
@@ -55,6 +55,7 @@ describe('auth schema shape (spec success criteria)', () => {
     expect(rows.map((r) => `${r.table_schema}.${r.table_name}`).sort()).toEqual([
       'auth.account',
       'auth.apikey',
+      'auth.email_verification_cleared',
       'auth.jwks',
       'auth.rate_limit',
       'auth.session',
@@ -94,7 +95,7 @@ describe('auth schema shape (spec success criteria)', () => {
   it('every id is a uuid, and every user reference is a uuid', async () => {
     const cols = await authColumns();
     const ids = cols.filter((c) => ['id', 'user_id', 'reference_id'].includes(c.column_name));
-    expect(ids.length).toBe(10);
+    expect(ids.length).toBe(11);
     for (const c of ids) expect(`${c.table_name}.${c.column_name}:${c.data_type}`).toMatch(/:uuid$/);
   });
 
@@ -126,7 +127,7 @@ describe('auth schema shape (spec success criteria)', () => {
     await expect(client.query(insert, [second])).rejects.toThrow(/account_provider_id_account_id_unique/);
   });
 
-  it('session, account and apikey cascade from auth.users; verification has no user reference', async () => {
+  it('session, account, apikey and the cleared marks cascade from auth.users; verification has no user reference', async () => {
     const { rows } = await client.query<{ table_name: string; delete_rule: string }>(
       `SELECT tc.table_name, rc.delete_rule
          FROM information_schema.referential_constraints rc
@@ -137,6 +138,7 @@ describe('auth schema shape (spec success criteria)', () => {
     expect(rows.map((r) => `${r.table_name}:${r.delete_rule}`).sort()).toEqual([
       'account:CASCADE',
       'apikey:CASCADE',
+      'email_verification_cleared:CASCADE',
       'session:CASCADE',
     ]);
   });

@@ -64,3 +64,8 @@
 - Four races run on a real Postgres with two instances. Each is made by holding the row the requests count on until at least two wait for it. In CI the file fails without its database; locally it is skipped.
 - Found: with the new limit of one code a minute, two of phase 3's tests still passed but no longer got the second code they were about. They now let the minute pass and check that the code was sent.
 - Twenty-three mutations each failed a test; the unmutated control passed. Three of them fail only, or almost only, on the real Postgres.
+- Phase 5 built: migration `0003` takes the verified mark from accounts that never proved their address, records their ids, and marks the guests; `counts.sql` says beforehand how many; `email-verification.ts` has the operator's three commands. With the rule on, the service refuses to start without the migration, and asks again every 30 seconds when the database gives no answer.
+- The cutover's import now marks guests only, so a later copy cannot bring unproven marks back. A copied administrator therefore gets the "not verified" warning in `grant-admin.ts`; the cutover runbook says so.
+- `end-sessions` leaves alone any account with a second way to sign in, whatever its mark. `--limit` is only accepted together with `--confirm`, so that the count shown is always the whole number.
+- Run on a real Postgres with `psql`: the counts before matched what the migration did, a second run failed and changed nothing, and the service (from source, not the production build) refused to start without the table when the rule was on and started when it was off.
+- Thirty-eight mutations, the unmutated control passing. One survived at first: no test had a password account without a password. Added, and it fails now.

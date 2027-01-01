@@ -11,7 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { PGlite } from '@electric-sql/pglite';
-import { createAuth, users } from '@ansari/auth';
+import { createAuth, isGuestAddress, users } from '@ansari/auth';
 import bcrypt from 'bcrypt';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -21,6 +21,7 @@ import {
   migrate,
   setAuthEnv,
 } from '../../../../packages/auth/tests/helpers/auth-db';
+import { GUEST_ADDRESSES } from '../../../../packages/auth/tests/helpers/guest-addresses';
 import {
   ID_PREFIX,
   ROWS,
@@ -252,13 +253,20 @@ describe('the copy and the audits', () => {
     expect(names).toEqual(cases.map(([first, last, email]) => deriveName(first, last, email)));
   });
 
-  it('scenario 9i: every copied user is email_verified, and nothing is mailed', async () => {
-    await seed(app, [
-      { id: id(1), email: 'a@example.com' },
-      { id: id(2), email: 'b@example.com' },
-    ]);
+  it('scenario 9i: only a copied guest is email_verified (#483), and nothing is mailed', async () => {
+    // The import takes one row per normalized address, so those the export would fold together are
+    // seeded once; it refuses the system domain outright.
+    const importable = GUEST_ADDRESSES.filter(([, email]) => !email.endsWith('@system.ansari.chat'));
+    const normalized = new Map(importable.map(([, email]) => [email.replace(/^ +| +$/g, '').toLowerCase(), email]));
+    await seed(
+      app,
+      [...normalized.values()].map((email, i) => ({ id: id(i + 1), email }))
+    );
     await copy(app, auth);
-    expect(await count(auth, 'auth.users WHERE email_verified IS NOT TRUE')).toBe(0);
+    const { rows } = await auth.query<{ email: string; email_verified: boolean }>('SELECT email, email_verified FROM auth.users');
+    expect(rows).toHaveLength(normalized.size);
+    for (const row of rows) expect(row.email_verified, JSON.stringify(row.email)).toBe(isGuestAddress(row.email));
+    expect(rows.filter((row) => row.email_verified).length).toBeGreaterThan(2);
     expect(await count(auth, 'auth.verification')).toBe(0);
   });
 
@@ -462,7 +470,7 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
   it('the baseline is the whole journal: a baseline missing a later migration fails its assertion, naming it', async () => {
     await seed(app, legacy());
     const all = migrations() as { tag: string; file: string }[];
-    expect(all.map((m) => m.tag)).toEqual(['0000_auth_schema', '0001_api_key', '0002_account_metadata']);
+    expect(all.map((m) => m.tag)).toEqual(['0000_auth_schema', '0001_api_key', '0002_account_metadata', '0003_email_verification']);
     // Only 0000's SQL, followed by the full journal's assertion (from the real baseline).
     const full = baselineSql() as string;
     const assertion = full.slice(full.indexOf('do $check$'));
@@ -470,7 +478,7 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
     const bare = emptyDatabase();
     try {
       await expect(dryCopy(app, bare, { baseline: baselineFile(only0000) })).rejects.toThrow(
-        /auth journal check: not applied: 0001_api_key, 0002_account_metadata/
+        /auth journal check: not applied: 0001_api_key, 0002_account_metadata, 0003_email_verification/
       );
       expect(await authSchemas(bare)).toBe(0);
     } finally {
@@ -485,7 +493,8 @@ describe('copy.sh --dry-run: the same copy, rolled back', () => {
     expect(at('-- 0001_api_key')).toBeGreaterThan(at('-- 0000_auth_schema'));
     expect(at('CREATE TABLE "auth"."apikey"')).toBeGreaterThan(at('-- 0001_api_key'));
     expect(at('-- 0002_account_metadata')).toBeGreaterThan(at('CREATE TABLE "auth"."apikey"'));
-    expect(at('do $check$')).toBeGreaterThan(at('ADD COLUMN "metadata"'));
+    expect(at('do $check$')).toBeGreaterThan(at('CREATE TABLE "auth"."email_verification_cleared"'));
+    expect(at('-- 0003_email_verification')).toBeGreaterThan(at('ADD COLUMN "metadata"'));
     expect(sql).not.toContain('phone_number');
   });
 

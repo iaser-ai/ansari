@@ -102,6 +102,11 @@ export function initSentry(dsn: string | undefined, environment: string): void {
   Sentry.init({ dsn, environment, ...SERVICE_SENTRY_OPTIONS });
 }
 
+/** Wait, two seconds at most, until what was captured is sent: for just before the process exits. */
+export async function flushSentry(): Promise<void> {
+  await Sentry.flush(2_000);
+}
+
 /** One Sentry event (plus a log line with the same fields). */
 export function sendFailedSignInAlert(alert: FailedSignInAlert): void {
   console.warn(FAILED_SIGN_IN_MESSAGE, alert);
