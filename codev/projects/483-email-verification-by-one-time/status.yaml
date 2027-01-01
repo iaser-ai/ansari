@@ -1,9 +1,36 @@
 id: '483'
 title: email-verification-by-one-time
 protocol: spir
-phase: plan
-plan_phases: []
-current_plan_phase: null
+phase: implement
+plan_phases:
+  - id: guests_and_resets
+    title: Guests are marked at creation, and a reset proves the address
+    status: in_progress
+  - id: switch_setting
+    title: The setting, read and required but not yet used
+    status: pending
+  - id: rule_and_code
+    title: The rule, the emailed code and the verify route
+    status: pending
+  - id: code_limits
+    title: Limits on codes and tries
+    status: pending
+  - id: existing_accounts
+    title: Migration of existing accounts and the operator script
+    status: pending
+  - id: legacy_layer
+    title: The old clients' answer while the rule is on
+    status: pending
+  - id: app_client
+    title: The app's auth client, session and guests
+    status: pending
+  - id: app_code_step
+    title: The code step in the sign-in sheet
+    status: pending
+  - id: production_and_docs
+    title: Production-shaped run, release steps and documents
+    status: pending
+current_plan_phase: guests_and_resets
 gates:
   spec-approval:
     status: approved
@@ -20,13 +47,15 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T20:53:04.655Z'
-phase_since: '2026-12-26T19:59:04.236Z'
+updated_at: '2027-01-01T20:53:04.862Z'
+phase_since: '2027-01-01T20:53:04.862Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
     acknowledged_at: '2026-12-26T19:59:54.704Z'
+  - boundary: enter:implement
+    offered_at: '2027-01-01T20:53:04.794Z'
