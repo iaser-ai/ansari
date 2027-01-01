@@ -3,6 +3,7 @@
 // that is deleted again leaves no trace in the table.
 import type { PGlite } from '@electric-sql/pglite';
 
+import { codeMinuteKey } from '../../src/limits/code-limiter';
 import { VERIFY_EMAIL_ROUTE } from '../../src/routes/verify-email';
 import { send, type RequestOptions, type Service } from './service';
 
@@ -19,6 +20,11 @@ export function codeMailedTo(service: Service, email: string): string {
   const code = codesMailedTo(service, email).at(-1);
   if (!code) throw new Error('no code was mailed to this address');
   return code;
+}
+
+/** As if the minute since this address's last code had passed: the next request for one is not held back. */
+export async function allowNextCode(service: Service, email: string): Promise<void> {
+  await service.client.query('delete from auth.rate_limit where key = $1', [codeMinuteKey(email)]);
 }
 
 /** Six digits that are not `code`. */

@@ -13,7 +13,8 @@ import { createAuth, getEnv, type Auth, type Db, type Environment, type Mailer, 
 import { toNodeHandler } from 'better-auth/node';
 import express, { type Express, type Request, type Response } from 'express';
 
-import type { FailedSignInAlert, ListWalkAlert } from './alerts';
+import type { CodeVolumeAlert, FailedSignInAlert, ListWalkAlert } from './alerts';
+import { createCodeLimiter } from './limits/code-limiter';
 import { createPerimeterHooks } from './limits/email-limiter';
 import { blockedPaths } from './middleware/blocked-paths';
 import { requireClientIp } from './middleware/client-ip';
@@ -51,6 +52,9 @@ const AUTH_ROUTE = '/api/auth{/*path}';
 export type ServiceAuthOptions = {
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
+  codeVolumeAlert?: (alert: CodeVolumeAlert) => void;
+  /** The limiters' clock; the real one by default. */
+  now?: () => number;
   /** The transport of the reset and code emails; Resend by default. */
   mailer?: Mailer;
   /** The providers' key fetch, clock and log writers (#466); the real ones by default. */
@@ -67,10 +71,18 @@ export type ServiceAuthOptions = {
 /** The configured Better Auth instance with apps/auth's limiters as its hooks. */
 export function createServiceAuth(
   db: Db,
-  { alert, failedSignInAlert, mailer, social, reportServerError }: ServiceAuthOptions = {}
+  { alert, failedSignInAlert, codeVolumeAlert, now, mailer, social, reportServerError }: ServiceAuthOptions = {}
 ): Auth {
-  const hooks = createPerimeterHooks({ db, alert, failedSignInAlert });
-  return createAuth(db, { ...hooks, mailer, report: reportServerError, social: { report: reportServerError, ...social } });
+  const codes = createCodeLimiter({ db, alert: codeVolumeAlert, now });
+  const hooks = createPerimeterHooks({ db, alert, failedSignInAlert, countCodeTry: codes.countTry, now });
+  return createAuth(db, {
+    ...hooks,
+    mayIssueCode: codes.mayIssueCode,
+    afterPasswordReset: codes.clearTries,
+    mailer,
+    report: reportServerError,
+    social: { report: reportServerError, ...social },
+  });
 }
 
 function isProduction(options: AppOptions): boolean {

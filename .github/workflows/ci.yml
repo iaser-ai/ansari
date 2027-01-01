@@ -99,6 +99,20 @@ jobs:
     name: auth (lint, typecheck, test, build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: ansari_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ansari_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -125,7 +139,10 @@ jobs:
       - name: Typecheck
         run: pnpm exec turbo run typecheck --filter ansari-auth...
 
+      # The URL is for the races one pglite connection cannot show (#483).
       - name: Test
+        env:
+          POSTGRES_TEST_URL: postgresql://postgres:postgres@localhost:5432/ansari_test
         run: pnpm exec turbo run test --filter ansari-auth...
 
       - name: Build

@@ -41,6 +41,7 @@ import {
   EMAIL_CODE_PATHS,
   emailCodeOptions,
   endSessionsBeforeMark,
+  TOO_MANY_ATTEMPTS,
   VERIFY_EMAIL_PATH,
   type CodeRequestDeps,
 } from './verification';
@@ -52,7 +53,7 @@ export { getEnv, resetEnvCache, type AuthEnv } from './env';
 export { guestAddressSql } from './guest';
 export { logBetterAuth, redactError, redactLogArgs } from './logger';
 export * as limits from './limits';
-export { consumeWindow, keysSeenSince, peekWindow, touchKey, type WindowState } from './rate-limit-store';
+export { clearWindow, consumeWindow, keysSeenSince, peekWindow, touchKey, type WindowState } from './rate-limit-store';
 export {
   isNoreplyAddress,
   isReservedAddress,
@@ -131,6 +132,11 @@ export function tooManyRequests(retryAfterSeconds: number): APIError {
   );
 }
 
+/** The plugin's 403 for a code with too many wrong tries, for apps/auth's bound on an address's tries (#483). Built here as `tooManyRequests` is. */
+export function tooManyAttempts(): APIError {
+  return APIError.from('FORBIDDEN', TOO_MANY_ATTEMPTS);
+}
+
 /**
  * True when an endpoint's result (`ctx.context.returned` in an after hook) is
  * an error response. Duck-typed on `statusCode`, so it holds for better-call's
@@ -140,6 +146,15 @@ export function isAuthError(value: unknown): boolean {
   if (!(value instanceof Error) || !('statusCode' in value)) return false;
   const status = (value as { statusCode: unknown }).statusCode;
   return typeof status === 'number' && status >= 400;
+}
+
+/**
+ * True when that result is the refusal of a right password for an address that
+ * is not proven (#483): nothing failed that a guesser would make fail.
+ */
+export function isUnverifiedRefusal(value: unknown): boolean {
+  if (!isAuthError(value)) return false;
+  return (value as { body?: { code?: unknown } }).body?.code === BASE_ERROR_CODES.EMAIL_NOT_VERIFIED.code;
 }
 
 function emailTaken(): APIError {
@@ -178,7 +193,8 @@ export type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>
 /**
  * apps/auth's perimeter hooks (its per-email and reset limiters). `before` runs
  * first in `hooks.before`, ahead of every guard here but the verify route's
- * origin check, so a limit counts every request; it may throw an APIError.
+ * origin and address checks, so a limit counts every request; it may throw an
+ * APIError.
  * `after` runs first in `hooks.after`.
  */
 export type AuthExtensions = {
@@ -557,8 +573,12 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        // First, so that a refused origin is not counted as a try (#483).
-        if (ctx.path === VERIFY_EMAIL_PATH) await checkOriginAsSignIn(ctx);
+        // First, so that neither a refused origin nor a malformed address is
+        // counted as a try (#483).
+        if (ctx.path === VERIFY_EMAIL_PATH) {
+          await checkOriginAsSignIn(ctx);
+          verifyEmailGuard(asBody(ctx.body));
+        }
         await extensions.before?.(ctx);
         if (ctx.path === '/sign-up/email') return signUpGuard(ctx.body, ctx.context);
         if (ctx.path === '/sign-in/social') return socialSignInGuard(ctx, socialSetup.keysAvailable);
@@ -718,6 +738,20 @@ async function signUpGuard(rawBody: unknown, context: HookContext) {
       body: { ...body, name: deriveName(str(body.first_name), str(body.last_name), email) },
     },
   };
+}
+
+/**
+ * `/email-otp/verify-email` (#483): the plugin's own check of the address
+ * (better-auth 1.7.29 dist/plugins/email-otp/routes.mjs:286-287), made here as
+ * well because its handler runs after the count of tries. An address or a code
+ * that is no string is left to the plugin's body check, and is not counted
+ * either (apps/auth `limits/code-limiter.ts`).
+ */
+function verifyEmailGuard(body: Body): void {
+  const email = str(body.email);
+  if (email !== undefined && !z.email().safeParse(email.toLowerCase()).success) {
+    throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.INVALID_EMAIL);
+  }
 }
 
 /**

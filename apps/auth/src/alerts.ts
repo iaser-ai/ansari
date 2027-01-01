@@ -44,6 +44,16 @@ export type FailedSignInAlert = {
 
 export const FAILED_SIGN_IN_MESSAGE = 'auth: failed sign-ins over the alert threshold, every email together (spray?)';
 
+/** One-time codes at CODE_VOLUME_ALERT in one window (#483), every address together. Counts only; nothing is refused. */
+export type CodeVolumeAlert = {
+  /** Codes in the window when the alert fired: the threshold. */
+  codes: number;
+  /** The window, in seconds. */
+  windowSeconds: number;
+};
+
+export const CODE_VOLUME_MESSAGE = 'auth: one-time codes at the alert threshold, every address together';
+
 /** The exchange's path: the route, app.ts, the outage probe and a docs test read it from here. */
 export const WHATSAPP_SESSION_PATH = '/api/whatsapp/session';
 
@@ -98,6 +108,16 @@ export function sendFailedSignInAlert(alert: FailedSignInAlert): void {
   Sentry.captureMessage(FAILED_SIGN_IN_MESSAGE, {
     level: 'warning',
     tags: { alert: 'auth-failed-sign-ins' },
+    extra: { ...alert },
+  });
+}
+
+/** One Sentry event (plus a log line with the same fields). */
+export function sendCodeVolumeAlert(alert: CodeVolumeAlert): void {
+  console.warn(CODE_VOLUME_MESSAGE, alert);
+  Sentry.captureMessage(CODE_VOLUME_MESSAGE, {
+    level: 'warning',
+    tags: { alert: 'auth-code-volume' },
     extra: { ...alert },
   });
 }

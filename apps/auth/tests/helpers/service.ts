@@ -13,7 +13,7 @@ import {
   migrate,
   setAuthEnv,
 } from '../../../../packages/auth/tests/helpers/auth-db';
-import type { FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
+import type { CodeVolumeAlert, FailedSignInAlert, ListWalkAlert } from '../../src/alerts';
 import { createApp, createServiceAuth, type AppOptions } from '../../src/app';
 import type { VerifyOptions } from '../../src/routes/service-verify';
 import type { ExchangeOptions } from '../../src/routes/whatsapp';
@@ -41,6 +41,9 @@ export type ServiceOptions = {
   production?: boolean;
   alert?: (alert: ListWalkAlert) => void;
   failedSignInAlert?: (alert: FailedSignInAlert) => void;
+  codeVolumeAlert?: (alert: CodeVolumeAlert) => void;
+  /** The limiters' clock; the real one by default. */
+  now?: () => number;
   /** Replaces the capturing mailer (which records into `mail`). */
   mailer?: Mailer;
   /** The WhatsApp exchange's alerts and clock. */
@@ -106,6 +109,8 @@ async function serveOver(client: PGlite, options: ServiceOptions): Promise<Servi
   const auth = createServiceAuth(db, {
     alert: options.alert,
     failedSignInAlert: options.failedSignInAlert,
+    codeVolumeAlert: options.codeVolumeAlert,
+    now: options.now,
     mailer: options.mailer ?? capture,
     social: options.socialDeps,
     reportServerError: options.reportServerError,

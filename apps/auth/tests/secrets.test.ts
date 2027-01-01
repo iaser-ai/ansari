@@ -9,7 +9,7 @@ import { getEnv, resetEnvCache } from '@ansari/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { setAuthEnv } from '../../../packages/auth/tests/helpers/auth-db';
-import { accountRow, codesMailedTo, outcome, storedCode, verify, wrongFor } from './helpers/email-code';
+import { accountRow, allowNextCode, codesMailedTo, outcome, storedCode, verify, wrongFor } from './helpers/email-code';
 import { failStatement } from './helpers/hold';
 import {
   BASE,
@@ -209,14 +209,17 @@ describe('one-time codes in logs (#483)', () => {
 
       // The database fails while a code is stored, and while sessions are ended.
       const insert = failStatement(coded.client, /^insert into "auth"\."verification"/, driverError());
+      await allowNextCode(coded, email);
       expect(await outcome(signIn(coded, email, STRONG_PASSWORD))).toEqual([403, 'EMAIL_NOT_VERIFIED']);
       expect(insert.failed()).toBe(true);
+      await allowNextCode(coded, email);
       await signIn(coded, email, STRONG_PASSWORD);
       await note();
       const end = failStatement(coded.client, /^delete from "auth"\."session"/, driverError());
       expect((await verify(coded, email, codes.at(-1) ?? '')).status).toBe(500);
       expect(end.failed()).toBe(true);
 
+      await allowNextCode(coded, email);
       await signIn(coded, email, STRONG_PASSWORD);
       await note();
       expect((await verify(coded, email, codes.at(-1) ?? '')).status).toBe(200);

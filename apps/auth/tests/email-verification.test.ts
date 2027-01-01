@@ -1,7 +1,7 @@
 // Email verification by one-time code over HTTP (#483). With the rule on, no
 // password account gets a session before its address is proven by a code; with
 // it off, nothing differs from before. Races and stops in between are in
-// verification-races.test.ts; limits are not part of this file.
+// verification-races.test.ts, limits in verification-limits.test.ts.
 import { EMAIL_CODE_PATHS, getEnv, hashCode, isReservedAddress, whatsappAddress } from '@ansari/auth';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +19,7 @@ import { APPLE_JWKS_URL, GOOGLE_JWKS_URL } from '../../../packages/auth/src/soci
 import { VERIFY_EMAIL_ROUTE } from '../src/routes/verify-email';
 import {
   accountRow,
+  allowNextCode,
   codeMailedTo,
   codesMailedTo,
   insertSession,
@@ -77,6 +78,7 @@ describe('the rule', () => {
 
   it('the right password on an unproven address answers 403 without a session, and mails a code', async () => {
     const email = await unproven('in');
+    await allowNextCode(service, email);
     const before = await sessionInserts();
     const res = await signIn(service, email, STRONG_PASSWORD);
     expect(res.headers.get('set-cookie')).toBeNull();
@@ -166,7 +168,9 @@ describe('the code', () => {
   it('is replaced by a newer one', async () => {
     const email = await unproven('replaced');
     const first = codeMailedTo(service, email);
+    await allowNextCode(service, email);
     await signIn(service, email, STRONG_PASSWORD);
+    expect(codesMailedTo(service, email)).toHaveLength(2);
     const second = codeMailedTo(service, email);
     // One in a million is the same again; then there is nothing to tell apart.
     if (first !== second) expect(await outcome(verify(service, email, first))).toEqual([400, 'INVALID_OTP']);
@@ -252,7 +256,9 @@ describe('a verification', () => {
     const link = service.mail.filter((m) => m.to === email).at(-1)?.html ?? '';
     const token = /reset-password\?token=([A-Za-z0-9_-]+)"/.exec(link)?.[1];
     expect(token).toBeDefined();
+    await allowNextCode(service, email);
     await signIn(service, email, STRONG_PASSWORD);
+    expect(codesMailedTo(service, email)).toHaveLength(2);
     expect((await verify(service, email, codeMailedTo(service, email))).status).toBe(200);
     const reset = await send(service.publicUrl, '/api/auth/reset-password', { body: { token, newPassword: NEW_PASSWORD } });
     expect(reset.status).toBe(200);

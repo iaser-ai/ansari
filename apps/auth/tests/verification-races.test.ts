@@ -11,7 +11,7 @@ import { getEnv, hashCode } from '@ansari/auth';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp, createServiceAuth } from '../src/app';
-import { accountRow, codeMailedTo, codesMailedTo, insertSession, outcome, storedCode, verify, wrongFor } from './helpers/email-code';
+import { accountRow, allowNextCode, codeMailedTo, codesMailedTo, insertSession, outcome, storedCode, verify, wrongFor } from './helpers/email-code';
 import { failStatement, holdStatement, releaseHeld } from './helpers/hold';
 import {
   clearSignUpCeiling,
@@ -116,6 +116,7 @@ describe('a wrong try while a new code is issued', () => {
     ['after it looked', WRITE_CODE, 0],
   ] as const)('the new code survives: %s', async (_when, statement, skip) => {
     const { email, code } = await unproven('wrong-new');
+    await allowNextCode(service, email);
     const held = holdStatement(service.client, statement, { skip });
     const wrong = outcome(verify(service, email, wrongFor(code)));
     await held.reached;
@@ -133,6 +134,7 @@ describe('two devices', () => {
   it('the newest code works, the older one does not, and then both log in', async () => {
     const { email } = await unproven('devices');
     for (let device = 0; device < 2; device++) {
+      await allowNextCode(service, email);
       expect(await outcome(signIn(service, email, STRONG_PASSWORD))).toEqual([403, 'EMAIL_NOT_VERIFIED']);
     }
     const [, first = '', second = ''] = codesMailedTo(service, email);
@@ -181,6 +183,7 @@ describe('an account that changes while the code is awaited', () => {
     const { email, code } = await unproven('deleted');
     await service.client.query('delete from auth.users where email = $1', [email]);
     expect(await outcome(verify(service, email, code))).toEqual([400, 'USER_NOT_FOUND']);
+    await allowNextCode(service, email);
     expect((await signUp(service, email)).status).toBe(200);
     expect(await outcome(verify(service, email, code))).toEqual(
       code === codeMailedTo(service, email) ? OK : INVALID
@@ -196,6 +199,7 @@ describe('a stop in between', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const { email, code } = await unproven('unstored');
+      await allowNextCode(service, email);
       const write = failStatement(service.client, WRITE_CODE, driverError(email));
       expect(await outcome(signIn(service, email, STRONG_PASSWORD))).toEqual([403, 'EMAIL_NOT_VERIFIED']);
       expect(write.failed()).toBe(true);
@@ -203,6 +207,7 @@ describe('a stop in between', () => {
       expect(await storedCode(service, email)).toBeUndefined();
       expect(await outcome(verify(service, email, code))).toEqual(INVALID);
 
+      await allowNextCode(service, email);
       await signIn(service, email, STRONG_PASSWORD);
       expect(codesMailedTo(service, email)).toHaveLength(2);
       expect(await outcome(verify(service, email, codeMailedTo(service, email)))).toEqual(OK);
@@ -225,6 +230,7 @@ describe('a stop in between', () => {
     expect(await tokenStatus(service, token)).toBe(200);
     expect(await outcome(verify(service, email, code))).toEqual(INVALID);
 
+    await allowNextCode(service, email);
     await signIn(service, email, STRONG_PASSWORD);
     expect(await outcome(verify(service, email, codeMailedTo(service, email)))).toEqual(OK);
     expect(await tokenStatus(service, token)).toBe(401);

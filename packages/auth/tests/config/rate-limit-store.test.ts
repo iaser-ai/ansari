@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  clearWindow,
   consumeWindow,
   createAuth,
   keysSeenSince,
@@ -15,7 +16,7 @@ import {
   type Auth,
   type Db,
 } from '../../src/index';
-import { LONGEST_WINDOW, RESET_REQUEST_PER_EMAIL } from '../../src/limits';
+import { CODE_PER_EMAIL_DAY, CODE_TRIES_PER_EMAIL, LONGEST_WINDOW, RESET_REQUEST_PER_EMAIL } from '../../src/limits';
 import { drizzleFor, migrate, setAuthEnv } from '../helpers/auth-db';
 import { BASE, call } from '../helpers/http';
 
@@ -95,9 +96,61 @@ describe('peekWindow and touchKey', () => {
   });
 });
 
+describe('clearWindow', () => {
+  it('forgets that key, and no other', async () => {
+    const t0 = 7_000_000;
+    for (const key of ['email:f|/x', 'email:f|/x', 'email:g|/x']) await consumeWindow(db, key, RULE, t0);
+    await clearWindow(db, 'email:f|/x');
+    expect(await row('email:f|/x')).toBeUndefined();
+    expect(await row('email:g|/x')).toBeDefined();
+    expect((await consumeWindow(db, 'email:f|/x', RULE, t0)).count).toBe(1);
+    await clearWindow(db, 'email:never-seen|/x');
+  });
+});
+
+describe('a window longer than the pruner keeps rows for (#483)', () => {
+  const DAY_MS = 24 * 3_600_000;
+  const MONTH = { window: 30 * 24 * 3600, max: 3 };
+
+  it('is anchored at its first request, ends on time, and restarts at 1', async () => {
+    const t0 = 50 * DAY_MS;
+    const key = 'email:month|/x';
+    expect(await consumeWindow(db, key, MONTH, t0)).toEqual({ count: 1, retryAfter: MONTH.window });
+    expect(await consumeWindow(db, key, MONTH, t0 + 29 * DAY_MS)).toEqual({ count: 2, retryAfter: 24 * 3600 });
+    expect(await peekWindow(db, key, MONTH, t0 + 30 * DAY_MS - 1)).toEqual({ count: 2, retryAfter: 1 });
+    expect((await peekWindow(db, key, MONTH, t0 + 30 * DAY_MS)).count).toBe(0);
+    expect(await consumeWindow(db, key, MONTH, t0 + 30 * DAY_MS)).toEqual({ count: 1, retryAfter: MONTH.window });
+    // The second window is as long as the first.
+    expect((await peekWindow(db, key, MONTH, t0 + 60 * DAY_MS - 1)).count).toBe(1);
+  });
+
+  it('a window of exactly the longest is stamped with its start, as before', async () => {
+    await consumeWindow(db, 'email:hour|/x', { window: LONGEST_WINDOW, max: 3 }, 9_000_000);
+    expect(Number((await row('email:hour|/x'))?.lastRequest)).toBe(9_000_000);
+  });
+
+  it.each([
+    ['the 100 tries', CODE_TRIES_PER_EMAIL],
+    ['the codes of a day', CODE_PER_EMAIL_DAY],
+  ])("better-auth's pruner keeps %s until the window is over, and deletes the row then", async (_name, rule) => {
+    const now = Date.now();
+    const windowMs = rule.window * 1000;
+    const second = 1000;
+    await consumeWindow(db, 'email:running|/x', rule, now - windowMs + 60 * second);
+    await consumeWindow(db, 'email:over|/x', rule, now - windowMs - second);
+    await db.insert(schema.rateLimit).values({ key: '203.0.113.202|/jwks', count: 5, lastRequest: now - 2 * 60_000 });
+    await call(auth, '/jwks', { ip: '203.0.113.202' });
+    expect(await row('email:over|/x')).toBeUndefined();
+    expect((await row('email:running|/x'))?.count).toBe(1);
+    await db.delete(schema.rateLimit).where(eq(schema.rateLimit.key, '203.0.113.202|/jwks'));
+    await clearWindow(db, 'email:running|/x');
+  });
+});
+
 describe("better-auth's pruner keeps apps/auth rows for the longest window", () => {
   it('a 30-minute-old per-email reset row survives a prune; a 2-hour-old row does not', async () => {
     expect(LONGEST_WINDOW).toBe(RESET_REQUEST_PER_EMAIL.window);
+    expect(LONGEST_WINDOW).toBe(3600);
     const now = Date.now();
     await db.insert(schema.rateLimit).values([
       { key: 'email:keep|/request-password-reset', count: 3, lastRequest: now - 30 * 60_000 },

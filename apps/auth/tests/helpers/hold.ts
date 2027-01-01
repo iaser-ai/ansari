@@ -70,12 +70,12 @@ export function holdStatement(client: PGlite, pattern: RegExp, { skip = 0, withi
   return { reached, release };
 }
 
-/** Makes the first statement that matches `pattern` fail. `failed()` says whether it was reached. */
-export function failStatement(client: PGlite, pattern: RegExp, error: Error): { failed: () => boolean } {
+/** Makes the first statement that matches `pattern`, after `skip` others that do, fail. `failed()` says whether it was reached. */
+export function failStatement(client: PGlite, pattern: RegExp, error: Error, { skip = 0 } = {}): { failed: () => boolean } {
   let failed = false;
   interceptOnce(client, pattern, async () => {
     failed = true;
     throw error;
-  });
+  }, skip);
   return { failed: () => failed };
 }

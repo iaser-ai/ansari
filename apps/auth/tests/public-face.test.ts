@@ -232,7 +232,7 @@ describe('route inventory (spec 329)', () => {
     expect((await send(service.publicUrl, path, { method })).status).toBe(status);
   });
 
-  it('ROUTER_RULES: every path the layer or the exchange calls is false; the one per-IP rule is /sign-in/social, which only the app calls (#466)', () => {
+  it('ROUTER_RULES: every path the layer or the exchange calls is false; the two per-IP rules are for paths only the app calls (#466, #483)', () => {
     expect(limits.ROUTER_RULES).toEqual({
       '/sign-in/email': false,
       '/sign-up/email': false,
@@ -240,6 +240,7 @@ describe('route inventory (spec 329)', () => {
       '/reset-password': false,
       '/token': false,
       '/sign-in/social': limits.SIGN_IN_SOCIAL_PER_IP,
+      '/email-otp/verify-email': limits.VERIFY_EMAIL_PER_IP,
     });
   });
 });

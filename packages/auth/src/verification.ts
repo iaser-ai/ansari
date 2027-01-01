@@ -57,10 +57,14 @@ export function emailCodeOptions(secret: string, mailer: Mailer) {
   };
 }
 
+/** The plugin, to read its routes and its error codes from; it serves nothing. */
+const PLUGIN = emailOTP(emailCodeOptions('', async () => undefined));
+
+/** The plugin's own refusal of a code with too many wrong tries, which the bound on an address's tries answers with too. */
+export const TOO_MANY_ATTEMPTS = PLUGIN.$ERROR_CODES.TOO_MANY_ATTEMPTS;
+
 /** The plugin's endpoints, those without a route included. */
-const CODE_ENDPOINTS = Object.values(
-  emailOTP(emailCodeOptions('', async () => undefined)).endpoints
-) as { path?: string }[];
+const CODE_ENDPOINTS = Object.values(PLUGIN.endpoints) as { path?: string }[];
 
 export const EMAIL_CODE_ENDPOINT_COUNT = CODE_ENDPOINTS.length;
 /** The plugin's routed paths, read from it: one that a later version adds is refused until it is opened here. */
