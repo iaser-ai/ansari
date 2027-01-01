@@ -18,7 +18,7 @@ not exist yet.
 
 ## Files Changed
 
-- `apps/api/drizzle/0012_whatsapp_source_backfill.sql` (+88 / -0) — new; three idempotent
+- `apps/api/drizzle/0014_whatsapp_source_backfill.sql` (+88 / -0) — new; three idempotent
   UPDATEs with the operator pre-checks and the accepted-loss note in the header.
 - `apps/api/drizzle/meta/_journal.json` (+7 / -0) — journal entry, idx 11.
 - `apps/api/lib/db/threads.ts` (+30 / -8) — `client` on insert, self-heal when NULL.
@@ -32,6 +32,41 @@ not exist yet.
 - `apps/api/tests/admin-stats-endpoint.test.ts` (+1 / -1) — mock shape.
 - `codev/resources/arch.md` (+2 / -0) — the channel-attribution note.
 - `codev/plans/361-apps-api-mark-whatsapp-conversations-as.md` (+214 / -0) — the plan.
+
+## Review round (Amr, PR #524, 2026-12-31)
+
+Amr requested changes; all seven items plus the two minor notes are applied:
+
+1. **Backfill is now a one-off script** — `apps/api/scripts/backfill/361-whatsapp-source.sql`,
+   removed from `drizzle/`, journal restored to upstream, `DEPLOYED_THROUGH` back to
+   `0013_terms_acceptances`; test reads the script from its new path; header carries the
+   `psql -X -v ON_ERROR_STOP=1 --single-transaction -f <file>` command. The
+   `release-record.md` entry is written when the script is RUN (Amr's wording), not in
+   this PR: `cutover-docs.test.ts` on this branch still requires the 2026-11-21 window to be
+   the last entry; upstream relaxed that later (`f00a49bb`), but this branch merged upstream
+   before it, so a pending entry here would fail that test. The run adds it.
+2. **Snapshot step removed** — header now points at the existing Railway backup (PITR +
+   daily 10:03 UTC, 6-day retention); no copied tables of user content.
+3. **Legacy statement included unconditionally** and tested (it found 0 rows on dev, but
+   the applied file matches the repository).
+4. **Pre-check 2 fixed** — counts WhatsApp-thread messages that are not marked WhatsApp
+   and carry no client (the join Amr gave).
+5. **"Never overwritten" test can now fail** — seeds a client DIFFERENT from what the
+   UPDATE writes.
+6. **Chart open-map hardening** — `Map` instead of plain-object counts (`constructor` /
+   `toString` stay numbers), function `dataKey` so a dotted source renders, series cap
+   (`MAX_SOURCE_SERIES = 8`) folding the smallest into `other`; tests added for all three.
+7. **Self-heal skips the `invalid` sentinel**, so a malformed header cannot permanently
+   block the real id.
+   Minor: keys sorted (so colours are stable), and the `charts.tsx` comment corrected to
+   say the palette cycles.
+
+## Merge with develop (renumber, superseded)
+
+Before the review round, upstream `develop` took `0013_terms_acceptances` at journal idx 11;
+our migration was renumbered to idx 12 and materialised as `0014_whatsapp_source_backfill`.
+The review round replaced that migration with the one-off script, so the renumber no longer
+applies to files; the journal and `DEPLOYED_THROUGH` are back at upstream's state.
 
 ## Commits
 
@@ -53,10 +88,11 @@ not exist yet.
   `DATABASE_URL`-shaped environment errors and POSIX path handling, not this change. The
   one failure this change *did* cause — my own comment in `stats.ts` naming a channel,
   caught by the spec 329 source scan — was fixed before the final run.
-- **Migration applied to the real local database** (`psql -v ON_ERROR_STOP=1
-  --single-transaction`), then verified by query: 10 Python-era `web` messages became
-  `whatsapp`; 9 NULL-client WhatsApp threads were labelled; 8 unattributable messages and
-  3 genuine web threads were untouched.
+- **Backfill script applied to the real local database** (`psql -v ON_ERROR_STOP=1
+  --single-transaction`), output `UPDATE 0` x4 (already applied, confirming idempotency).
+  Earlier application verified by query: 10 Python-era `web` messages became `whatsapp`;
+  9 NULL-client WhatsApp threads were labelled; 8 unattributable messages and 3 genuine
+  web threads were untouched.
 - **Negative test:** the migration test was proven to fail by reverting one UPDATE to
   `SET "source" = 'web'` — 1 test failed with the expected assertion — then restored and
   confirmed byte-identical by file hash, and re-run green.
@@ -121,10 +157,10 @@ what that skill is for.
   write in the same transaction bumps `updated_at` regardless. The test asserts the heal
   happens and the client is set; the omission is verified by reading the UPDATE, not by a
   test. Flagged rather than papered over.
-- **`DEPLOYED_THROUGH` moved to `0012`.** The code does not depend on this migration (it
-  adds no column), so a missed apply is a data gap, not the #165 outage class. The bump is
-  still taken so the release checklist's migration step is real and the new SQL runs under
-  the parity test.
+- **`DEPLOYED_THROUGH` is back at upstream's `0013_terms_acceptances`.** The backfill is a
+  one-off script, not a journal migration (Amr, PR #524): no bump, and no journal entry;
+  the code does not depend on it (it adds no column), so a missed apply is a data gap, not
+  the #165 outage class.
 - **`threads_per_day`'s shape changed.** One consumer, the admin page in the same app. No
   external client reads it.
 

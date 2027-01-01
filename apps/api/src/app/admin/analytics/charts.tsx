@@ -4,6 +4,7 @@ import {
   LineChart, Line, AreaChart, Area,
   XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
+import { SOURCE_COLOURS, sourceKeys, sourceValue } from '@/lib/admin/chart-sources';
 
 interface TimeSeriesProps {
   timeSeries: {
@@ -11,19 +12,6 @@ interface TimeSeriesProps {
     threads_per_day: { date: string; sources: Record<string, number> }[];
     messages_per_day: { date: string; user: number; assistant: number }[];
   };
-}
-
-// One colour per channel, in the order channels are first seen. A channel with
-// no entry here still renders, in a neutral grey, so a new one never disappears
-// from the chart (issue #361).
-const SOURCE_COLOURS = ['#0070f3', '#94a3b8', '#0f9d58', '#d93025', '#f9ab00', '#7b1fa2'];
-
-function sourceKeys(rows: { sources: Record<string, number> }[]): string[] {
-  const keys: string[] = [];
-  for (const row of rows) {
-    for (const key of Object.keys(row.sources)) if (!keys.includes(key)) keys.push(key);
-  }
-  return keys;
 }
 
 export default function Charts({ timeSeries }: TimeSeriesProps) {
@@ -56,7 +44,7 @@ export default function Charts({ timeSeries }: TimeSeriesProps) {
               <Area
                 key={source}
                 type="monotone"
-                dataKey={`sources.${source}`}
+                dataKey={(row: { sources: Record<string, number> }) => sourceValue(row, source)}
                 name={source}
                 stackId="1"
                 fill={SOURCE_COLOURS[i % SOURCE_COLOURS.length]}

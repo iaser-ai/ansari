@@ -169,9 +169,39 @@ describe('thread client attribution (issue #361)', () => {
       role: 'user',
       content: [{ type: 'text', text: 'second' }],
       source: 'whatsapp',
-      client: 'someone-else',
+      client: 'askansari-web',
     });
 
+    // `askansari-web` is deliberately DIFFERENT from what the heal would write,
+    // so this fails if the code ever overwrites a set client (Amr, PR #524).
+    expect((await readThread(thread.id)).client).toBe('askansari-whatsapp');
+  });
+
+  it('does not heal a NULL client with the invalid sentinel', async () => {
+    const { thread } = await getOrCreateThreadWithUserMessage(USER_ID, 'whatsapp', 3, {
+      role: 'user',
+      content: [{ type: 'text', text: 'first' }],
+      source: 'whatsapp',
+    });
+    await client.query('UPDATE threads SET client = NULL WHERE id = $1', [thread.id]);
+
+    // A malformed header: getClientId returns the `invalid` sentinel.
+    await getOrCreateThreadWithUserMessage(USER_ID, 'whatsapp', 3, {
+      role: 'user',
+      content: [{ type: 'text', text: 'second' }],
+      source: 'whatsapp',
+      client: 'invalid',
+    });
+
+    // The sentinel is never stored by the heal, so the real id can still land.
+    expect((await readThread(thread.id)).client).toBeNull();
+
+    await getOrCreateThreadWithUserMessage(USER_ID, 'whatsapp', 3, {
+      role: 'user',
+      content: [{ type: 'text', text: 'third' }],
+      source: 'whatsapp',
+      client: 'askansari-whatsapp',
+    });
     expect((await readThread(thread.id)).client).toBe('askansari-whatsapp');
   });
 });

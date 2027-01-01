@@ -469,7 +469,91 @@ describe('getThreadsPerDay', () => {
     const { getThreadsPerDay } = await import('../lib/db/stats');
     const result = await getThreadsPerDay(1);
 
-    expect(result[0].sources).toEqual({ unknown: 4 });  });
+    expect(result[0].sources).toEqual({ unknown: 4 });
+  });
+
+  it('keeps keys sorted so a series keeps its chart colour across loads', async () => {
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'whatsapp', count: 1 },
+      { date: '2026-03-05', source: 'web', count: 2 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(Object.keys(result[0].sources)).toEqual(['web', 'whatsapp']);
+  });
+
+  it('counts a source named constructor as a number, not an Object.prototype member', async () => {
+    // On `{}`, `counts['constructor'] ?? 0` found the Object constructor and
+    // made `counts[key] + row.count` a string (Amr, PR #524).
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'constructor', count: 3 },
+      { date: '2026-03-05', source: 'toString', count: 2 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(result[0].sources).toEqual({ constructor: 3, toString: 2 });
+    expect(typeof result[0].sources.constructor).toBe('number');
+    // The prototype is not polluted.
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'toString')).toBe(true);
+    expect(({} as Record<string, unknown>).toString).toBe(Object.prototype.toString);
+  });
+
+  it('keeps a source containing a dot as one key', async () => {
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'partner.co.uk', count: 4 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(result[0].sources).toEqual({ 'partner.co.uk': 4 });
+  });
+
+  it('caps the number of series and folds the smallest into other', async () => {
+    const { MAX_SOURCE_SERIES } = await import('../lib/db/stats');
+    // More sources than the cap: the largest MAX_SOURCE_SERIES - 1 are kept
+    // and the rest folded into `other`.
+    const rows = Array.from({ length: MAX_SOURCE_SERIES + 2 }, (_, i) => ({
+      date: '2026-03-05',
+      source: `s${String(i).padStart(2, '0')}`,
+      count: i + 1,
+    }));
+    const mockOrderBy = vi.fn().mockResolvedValue(rows);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    const sources = result[0].sources;
+    expect(Object.keys(sources)).toHaveLength(MAX_SOURCE_SERIES);
+    expect(Object.keys(sources)).toContain('other');
+    // s00..s09 with counts 1..10: largest 7 kept (s03..s09), the three
+    // smallest folded -> other = 1 + 2 + 3 = 6.
+    expect(sources.other).toBe(6);
+    expect(sources.s03).toBe(4);
+    expect(sources).not.toHaveProperty('s02');
+    expect(sources).not.toHaveProperty('s01');
+    expect(sources).not.toHaveProperty('s00');
+  });
 });
 
 describe('getMessagesPerDay', () => {

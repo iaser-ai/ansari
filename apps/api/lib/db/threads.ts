@@ -1,5 +1,6 @@
 import { eq, and, desc, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
+import { INVALID_CLIENT } from '@ansari/types/attribution';
 import { report } from '../report';
 import { PLACES } from '../report/places';
 import {
@@ -187,7 +188,10 @@ async function getOrCreateThreadInTransaction(
     // Only when it is NULL: a non-null client is never overwritten, and
     // `updatedAt` is deliberately NOT bumped — that would reorder the user's
     // thread list and change the thread GET response for a bookkeeping write.
-    if (existingThread.client === null && client !== null) {
+    // The `invalid` sentinel is never healed: a malformed header is not a
+    // client, and storing it would block the real id from ever landing on a
+    // thread that is never overwritten after a non-null value (Amr, PR #524).
+    if (existingThread.client === null && client !== null && client !== INVALID_CLIENT) {
       const [healed] = await tx
         .update(threads)
         .set({ client })

@@ -47,7 +47,7 @@ const DRIZZLE_DIR = path.resolve(__dirname, '../../drizzle');
 // the migration must be applied on staging AND production before the code
 // deploys (arch-critical.md deploy order). It is not evidence that anyone
 // applied it: a bumped constant goes green whether or not the migration ran.
-const DEPLOYED_THROUGH = '0014_whatsapp_source_backfill';
+const DEPLOYED_THROUGH = '0013_terms_acceptances';
 
 type JournalEntry = { idx: number; tag: string };
 const journal: JournalEntry[] = JSON.parse(
