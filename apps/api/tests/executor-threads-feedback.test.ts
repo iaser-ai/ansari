@@ -21,6 +21,7 @@ import {
   createThread,
   createMessage,
   findThreadsByUser,
+  findThreadsPageByUser,
   findThreadById,
   updateThread,
   deleteThread,
@@ -154,7 +155,7 @@ describe('executor threading against a real transaction', () => {
       return { thread, message };
     });
 
-    expect(await findThreadById(thread.id)).toBeDefined();
+    expect(await findThreadById(thread.id, USER_ID)).toBeDefined();
     expect(await findMessageById(message.id)).toBeDefined();
     expect(await findFeedbackByMessage(message.id, USER_ID)).toBeDefined();
   });
@@ -187,6 +188,7 @@ describe('no helper bypasses its executor', () => {
       );
 
       expect(await findThreadsByUser(USER_ID, db)).not.toHaveLength(0);
+      expect((await findThreadsPageByUser(USER_ID, { limit: 1 }, db)).threads).toHaveLength(1);
       expect(await findThreadById(thread.id, USER_ID, db)).toBeDefined();
       expect(await updateThread(thread.id, USER_ID, { name: 'renamed' }, db)).toBeDefined();
       expect(await findMessagesByThread(thread.id, db)).toHaveLength(1);
@@ -207,6 +209,14 @@ describe('no helper bypasses its executor', () => {
   });
 });
 
+describe('findThreadById', () => {
+  it.each([['an empty', ''], ['no', undefined as unknown as string]])('requires its owner: %s user id finds nothing', async (_name, userId) => {
+    const thread = await createThread({ userId: USER_ID, name: 'owned' });
+    expect(await findThreadById(thread.id, USER_ID)).toBeDefined();
+    expect(await findThreadById(thread.id, userId)).toBeUndefined();
+  });
+});
+
 describe('createMessage bumps thread.updated_at through the same executor', () => {
   it('updates the parent thread inside the transaction', async () => {
     const thread = await createThread({ userId: USER_ID, name: 'bump' });
@@ -220,7 +230,7 @@ describe('createMessage bumps thread.updated_at through the same executor', () =
       );
     });
 
-    const after = await findThreadById(thread.id);
+    const after = await findThreadById(thread.id, USER_ID);
     expect(after!.updatedAt!.getTime()).toBeGreaterThan(stale.getTime());
   });
 });
