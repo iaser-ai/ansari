@@ -5,10 +5,10 @@ phase: implement
 plan_phases:
   - id: guests_and_resets
     title: Guests are marked at creation, and a reset proves the address
-    status: in_progress
+    status: complete
   - id: switch_setting
     title: The setting, read and required but not yet used
-    status: pending
+    status: in_progress
   - id: rule_and_code
     title: The rule, the emailed code and the verify route
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: guests_and_resets
+current_plan_phase: switch_setting
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T21:02:51.673Z'
-phase_since: '2027-01-01T20:53:04.862Z'
+updated_at: '2027-01-01T21:02:56.312Z'
+phase_since: '2027-01-01T21:02:56.312Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -60,3 +60,5 @@ context_refreshes:
   - boundary: enter:implement
     offered_at: '2027-01-01T20:53:04.794Z'
     acknowledged_at: '2027-01-01T20:54:00.255Z'
+  - boundary: plan-phase:switch_setting
+    offered_at: '2027-01-01T21:02:56.259Z'
