@@ -8,10 +8,10 @@ plan_phases:
     status: complete
   - id: switch_setting
     title: The setting, read and required but not yet used
-    status: in_progress
+    status: complete
   - id: rule_and_code
     title: The rule, the emailed code and the verify route
-    status: pending
+    status: in_progress
   - id: code_limits
     title: Limits on codes and tries
     status: pending
@@ -30,7 +30,7 @@ plan_phases:
   - id: production_and_docs
     title: Production-shaped run, release steps and documents
     status: pending
-current_plan_phase: switch_setting
+current_plan_phase: rule_and_code
 gates:
   spec-approval:
     status: approved
@@ -47,12 +47,12 @@ gates:
   verify-approval:
     status: pending
 iteration: 1
-build_complete: true
+build_complete: false
 history: []
 opt_in_reviews: true
 started_at: '2026-12-26T10:29:30.631Z'
-updated_at: '2027-01-01T21:11:46.972Z'
-phase_since: '2027-01-01T21:02:56.312Z'
+updated_at: '2027-01-01T21:11:51.107Z'
+phase_since: '2027-01-01T21:11:51.107Z'
 context_refreshes:
   - boundary: enter:plan
     offered_at: '2026-12-26T19:59:04.187Z'
@@ -63,3 +63,5 @@ context_refreshes:
   - boundary: plan-phase:switch_setting
     offered_at: '2027-01-01T21:02:56.259Z'
     acknowledged_at: '2027-01-01T21:03:36.304Z'
+  - boundary: plan-phase:rule_and_code
+    offered_at: '2027-01-01T21:11:51.044Z'
