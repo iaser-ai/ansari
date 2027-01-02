@@ -298,6 +298,20 @@ network. "Git" and "GitHub" are read from the repository and its API by the clos
 - `RELEASE.md`'s sentences on `auth`'s source branch and on the auto-deploy after a promotion (the
   main architect's to reconcile).
 
+## 2026-12-30: app migration `0013` applied to production (#484)
+
+**The owner's statement**, relayed by the architect; entered here on 2027-01-02. The steps are in
+`RELEASE.md`, "The terms agreement release (#484)".
+
+- **What:** on 2026-12-30 the owner applied `apps/api/drizzle/0013_terms_acceptances.sql` to the
+  **production** app database, ahead of the promotion that carries the code (2027-01-02, below).
+- **Time:** not recorded.
+- **From:** the commit the SQL was taken from is not recorded.
+- **Check:** the owner showed the table, `terms_acceptances`, on production the same day.
+
+`DEPLOYED_THROUGH` (`apps/api/tests/migration/migration-schema-parity.test.ts`) already names
+`0013_terms_acceptances`.
+
 ## 2026-12-31: auth migration `0002` applied to staging and production (#637)
 
 **The owner's statement**, relayed by the architect; nobody else read the auth databases. The steps
@@ -324,3 +338,42 @@ at 09:01 UTC the same day. Each deployment was made after the setting, carries i
 | `auth-prod` | production | 09:00:47 | `0ae5db39` (a redeploy of the running code) | `/health` | 300 | 10 |
 
 An earlier read, at 08:57 UTC, found the path set and no timeout on either; the owner then set it.
+
+## 2027-01-02: production promotion, `0ae5db39` to `ec135099`
+
+Run by the main architect on the owner's word, `release` (03:33 UTC). All times are UTC. The facts are
+the main architect's.
+
+**Before the promotion**
+
+- CI was green on `ec135099`.
+- The legacy check (the legacy web's 20 requests, in its order) ran on staging at that commit on
+  2027-01-01, 10:44: 20 of 20.
+- The local smoke test (`RELEASE.md`) passed on that commit **except its step 6**, the real question.
+  That failed on the operator's machine only: its developer-key route to the model was slow. The same
+  step passed on `45f5de77` on 2026-12-31.
+
+**The promotion**
+
+- `main` was fast-forwarded from `0ae5db39` to `ec135099` and pushed at 03:34:32. `develop` was at
+  `ec135099` and had not moved since the checks above.
+- Railway created deployments for `backend`, `auth-prod`, `whatsapp` and `mcp` by itself at 03:35:14;
+  all four were `SUCCESS` at `ec135099` by 03:38. Unlike on 2026-11-21, `backend` needed no manual
+  deploy.
+
+**After it**
+
+- **CI** on the promoted commit: 18 of 18.
+- **Health:** 200 at 03:38, and again at 03:54, on `https://api.askansari.ai/api/health`,
+  `https://api-35.ansari.chat/api/health`,
+  `https://ansari-multisage-backend.up.railway.app/api/health` and `https://auth.askansari.ai/health`.
+- **The legacy web's 20 requests,** in its order, with a throwaway account deleted at the end, against
+  the address the live legacy web calls (`https://ansari-multisage-backend.up.railway.app/api/v2`):
+  20 of 20, as on staging. A real question was answered in 7 seconds by production's own model.
+- **Sentry,** watched to 03:54: nothing new but one regrouped issue, a chat message whose body is not
+  valid JSON (#648). It was present before; source maps now name the real line, so it groups anew.
+
+**Not done at the time of writing:** the owner's own sign-in with an existing account.
+
+**Seen and left:** `api.askansari.ai` answers a Cloudflare 1010 to a scripted client (Python's), while
+curl gets 200.

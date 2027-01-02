@@ -35,7 +35,10 @@ watchPatterns = [
 ]
 
 [deploy]
+# The health check below is the intended value. It is NOT set on the host for
+# `backend` (read 2026-12-31); whether to set it is the owner's decision.
 healthcheckPath = "/api/health"
 healthcheckTimeout = 300
 restartPolicyType = "ON_FAILURE"
-restartPolicyMaxRetries = 3
+# 10 on the host (read 2026-12-31).
+restartPolicyMaxRetries = 10
