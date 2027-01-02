@@ -47,3 +47,13 @@ field, only when there is one.
   - *The required fields rest on version 1 counts.* The decision was made knowing that. A count on
     version 2 needs the real key, so it is the architect's to order. If a required field is absent on
     some version 2 items, those items are dropped and each such call is reported, so it would show.
+- Codex's second point is settled: the architect measured version 2 on 2027-01-02 (148 searches, 652
+  items; none would be dropped as malformed). The figures are in a comment on the issue.
+
+## 2027-01-02, merge
+
+- The owner approved the merge at 07:27 UTC (ruling main-28).
+- For whoever works on verse ranges next: `search-quran.ts` leaves out `quran_range` items by type
+  (`LABEL_TYPES`) before it checks the rest, and `kalemat-response-shape.test.ts` expects "no verses
+  found" for `quran-verse-range.json`.
+- Not checked: alert rules in the Railway and Sentry dashboards that may match the old log line text.
