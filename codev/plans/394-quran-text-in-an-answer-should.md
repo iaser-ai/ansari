@@ -29,7 +29,7 @@ It goes in the shared prompt straight after the hadith paragraph. That is above 
 > QURAN TEXT COMES FROM THE SEARCH, NOT FROM MEMORY:
 > - Write the Arabic of a verse only by copying it from a search_quran result you received for the current question. This holds however well you know the verse, and also for a verse you quote only in passing.
 > - Results from earlier questions are no longer available to you. To quote a verse again, search for it again.
-> - To get a verse you can name, search for its reference alone, such as 2:255. For consecutive verses or a short surah, search for the range, such as 112:1-4. One search returns up to ten verses.
+> - To get a verse you can name, search for its reference and nothing else, such as 2:255. For consecutive verses or a short surah, search for the range and nothing else, such as 112:1-4. One search returns up to ten verses.
 > - If you have no search result for a verse (it was not found, the source is unavailable, or you can make no more searches), give its reference and explain its meaning in your own words, without the Arabic.
 > - A verse that stands inside a hadith or tafsir passage you are quoting may stay as part of that passage.
 
@@ -45,11 +45,11 @@ It goes in the shared prompt straight after the hadith paragraph. That is above 
 
 - At most ten verses. For a longer range it returns the first ten and tells the model which were left out.
 - Each lookup gets one attempt of at most 10 seconds, and counts only if the returned id is the verse asked for. A missing verse is named to the model. If none arrive, the call fails as "temporarily unavailable", as today.
-- The range comes from Kalimat's own item, so we do not parse what the model typed.
-- The tool's description says that it accepts a reference or a range.
+- The range comes from Kalimat's own item, and is used only if its first verse, such as `2:1`, is written in the query. This is needed: asked for `Quran 94:4`, Kalimat answers with the range 106:4-4, the wrong surah. Such an item is left out, never turned into verses.
+- The tool's description says that it accepts a reference or a range, written alone: `94:4`, not `Quran 94:4` or a surah's name.
 - The model sees one tool call. No API response changes shape; a range can now give ten source documents where other searches give up to five.
 
-**With #386**, which leaves `quran_range` items out: this handles them first, and a range that cannot be expanded is still left out. Whichever lands second adapts the one test they share. I do not do the rest of #386 here.
+**With #386**, which leaves `quran_range` items out and starts today in another builder, in the same file: this handles them first, and a range that cannot be expanded is still left out. Whichever lands second adapts the one test they share. I do not do the rest of #386 here.
 
 ### 3. Harness additions, to measure it
 
@@ -62,11 +62,11 @@ It goes in the shared prompt straight after the hadith paragraph. That is above 
 
 The architect runs it, since it needs real keys. I hand over the exact commands. **Baseline and rule are both run again**, because the prompt and Kalimat's API have changed since #393. The baseline is this branch with the rule and the range search taken out, so both sides have the same questions and report.
 
-**Gemini, full set:** production's and staging's models, three baseline/rule pairs, alternating, one conversation at a time. I assume these are `gemini-3.7-flash` and `gemini-4-hydrogen`; **the architect should confirm**, and name the fallback model if it is a different one. For two models that is about 650 requests, roughly 2.5 hours and 13 US dollars, from #393's times and its unconfirmed prices.
+**Gemini, full set:** `gemini-3.7-flash` (production) and `gemini-4-hydrogen` (staging), as the architect read them on 2 January; three baseline/rule pairs, alternating, one conversation at a time. For two models that is about 650 requests, roughly 2.5 hours and 13 US dollars, from #393's times and its unconfirmed prices.
 
-**Inkling** (the rescue) **and Mistral** (the benchmark id): the Quran and follow-up questions, once each way, plus a few Mistral requests forced into the closing call. `gemini-4-argon` is left out: #393 rejected it.
+**The other models that can answer:** `gemini-3.1-pro-preview` (the fallback, by the code's default), Inkling (the rescue) and Mistral (the benchmark id, on staging only). The Quran and follow-up questions, once each way, plus a few Mistral requests forced into the closing call. `gemini-4-argon` is left out: #393 rejected it.
 
-Marks, fixed now, for each Gemini model over its three runs:
+Marks, fixed now, for flash and hydrogen, each over its three runs:
 
 | Measure | Mark |
 |---|---|
@@ -83,7 +83,7 @@ Marks, fixed now, for each Gemini model over its three runs:
 
 For scale, in #393 a search took about 1.1 s, and flash's follow-ups took 3.5 s without a search (one turn) and 6.5 s with one (median of four).
 
-For Inkling and Mistral the figures are reported, with one mark: no request fails that passed on the baseline.
+For the other three the figures are reported, with one mark: no request fails that passed on the baseline.
 
 If a mark is missed I may reword the rule once and run the rule side again. If it is still missed, I bring the cases to the architect and do not call it good enough myself.
 
@@ -108,8 +108,19 @@ If a mark is missed I may reword the rule once and run the rule side again. If i
 
 ## Risks & Alternatives Considered
 
-- **Range behaviour on version 2 is known from one recorded response.** Before I build it I need the architect to run these searches and send back only ids and types: `112:1-4`, `1:1-7`, `2:1-5`, `2:255-270`, `94:4`, `Quran 94:4`, `94:5 94:6`, `Surah Ash-Sharh 94:4-6`, `Surah Al-Ikhlas`. On version 1, `Quran 94:4` returned 106:4. If ranges are not reliable, I come back with a changed plan.
-- **More requests to Kalimat:** up to eleven for one range search. The architect should say if the account has a rate limit that matters.
+- **How version 2 answers a reference** (nine searches by the architect on 2 January, each asked once):
+
+  | Query | Answer |
+  |---|---|
+  | `112:1-4`, `1:1-7`, `2:1-5`, `2:255-270` | The range item asked for |
+  | `94:4` | 94:4 |
+  | `94:5 94:6` | Both verses |
+  | `Quran 94:4` | Range 106:4-4, **wrong** |
+  | `Surah Ash-Sharh 94:4-6` | 94:4 and 94:6, **94:5 missing** |
+  | `Surah Al-Ikhlas` | The surah's name only |
+
+  So a range written alone works, and words around it do not. The rule and the tool's description both ask for the reference alone. A model that adds words can still get an incomplete answer, and the rule then allows it only the verses it received.
+- **More requests to Kalimat:** up to eleven for one range search. Staging's key allows 600 a minute and 100,000 a day, so this is far inside it. Production's key was not read.
 - **Answers may quote less Arabic.** The marks on quotes per answer and expected verses are there to catch it.
 - **The prompt grows by about 250 tokens per model call.** The #611 benchmark script stops when input tokens differ from those it stored, so its reference figure must be reset after this is deployed.
 - **WhatsApp is not in the harness.** It gets the same rule; I ask for two WhatsApp questions on staging.
