@@ -4,6 +4,7 @@ import { createErrorResponse } from '@/lib/error-response';
 import { requireUser } from '@/lib/auth/require-user';
 import { upsertFeedback } from '@/lib/db/feedback';
 import { findMessageInOwnedThread } from '@/lib/db/threads';
+import { readJsonBody } from '@/lib/json-body';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
@@ -33,8 +34,9 @@ export const POST = withReporting(PLACES.feedbackPost, async function POST(reque
 
     const { user } = authResult;
 
-    const body = await request.json();
-    const parseResult = feedbackSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.feedbackPost);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = feedbackSchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message);
       return createErrorResponse(errors.join(', '), 422);

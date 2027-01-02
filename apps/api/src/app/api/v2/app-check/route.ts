@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { config } from '@/lib/config';
+import { readJsonBody } from '@/lib/json-body';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
@@ -14,8 +15,9 @@ const requestSchema = z.object({
 
 export const POST = withReporting(PLACES.appCheckPost, async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const body = await request.json();
-    const parseResult = requestSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.appCheckPost);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = requestSchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message).join(', ');
       return NextResponse.json({ detail: errors }, { status: 400 });
