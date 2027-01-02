@@ -1,9 +1,10 @@
 # air-650: the promotion of 2 January, the 0013 apply, RELEASE.md and the API's deploy record
 
-- **The email verification change (#645) was open when this started.** So `apps/api/railway.toml` changes
-  here, and RELEASE.md's "Deploy settings" sentence ("max 3 retries") is left for #645, which rewrites it.
-  Once this is merged, #645's sentence "`apps/api/railway.toml` still records 3" is false and its test in
-  `release-doc.test.ts` fails until both say 10.
+- **The email verification change (#645) was open when this started.** Its
+  RELEASE.md sentence "`apps/api/railway.toml` still records 3" and its test in `release-doc.test.ts` name
+  the number, so a toml at 10 would turn develop red once both were merged. By the architect's decision the
+  toml keeps 3 here, with a comment that the host has 10. **The number, the sentence and the test follow in
+  a small change after #645.**
 - **The smoke test was run as now written, without Docker:** Postgres 18 by `initdb` on 5433, both
   journals, both builds, health 200 and 200, register, log in, the grant (shown: exit 2, admin route
   403; `--confirm`: exit 0, admin route 200), teardown. Step 6, the real question, was not run, nor was step
