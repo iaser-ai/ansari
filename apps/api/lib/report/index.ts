@@ -18,6 +18,10 @@
 // taken at load: apps/eval replaces `console.warn` and `console.error` at run
 // time to count lines.
 //
+// A line is one physical line: Railway stores each physical line as an entry of
+// its own (#651). The fields still reach the console as an object, so a
+// replaced console reads what it always did; only how Node prints it changes.
+//
 // This file imports nothing from `next`: the engine reaches it, and apps/eval
 // typechecks and runs the engine.
 import {
@@ -141,12 +145,35 @@ export function scrubbed(place: Place, err: unknown): Error {
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'log';
 
-function write(level: LogLevel, text: string, ...rest: LoggedValue[]): void {
-  // The live console, read at each call.
-  console[level](text, ...rest);
+const INSPECT = Symbol.for('nodejs.util.inspect.custom');
+
+/** Node's own print of a value on one line; its limits on depth, list length and string length are kept. */
+function printOnOneLine(
+  this: unknown,
+  depth: number | null,
+  options: Record<string, unknown>,
+  inspect: (value: unknown, options: Record<string, unknown>) => string
+): string {
+  return inspect(this, { ...options, depth, customInspect: false, compact: true, breakLength: Infinity });
 }
 
-/** One line: `text`, then `fields` with every `Error` in it reduced to its shape. Never throws. */
+/**
+ * `value`, to be printed on one line. An object, which must be this module's
+ * own and not the caller's, is given the print form as a hidden property; a
+ * string, which the console prints as it is, has its line ends escaped.
+ */
+function onOneLine(value: LoggedValue): LoggedValue {
+  if (typeof value === 'string') return value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.defineProperty(value, INSPECT, { value: printOnOneLine });
+}
+
+function write(level: LogLevel, text: string, ...rest: LoggedValue[]): void {
+  // The live console, read at each call.
+  console[level](onOneLine(text), ...rest.map(onOneLine));
+}
+
+/** One physical line: `text`, then `fields` with every `Error` in it reduced to its shape. Never throws. */
 export function logLine(level: LogLevel, text: string, fields?: LogValue): void {
   try {
     if (fields === undefined) write(level, text);
