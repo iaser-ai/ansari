@@ -391,7 +391,7 @@ export function reportDegradedTool(info: DegradedToolInfo): void {
 
   logLine(
     'warn',
-    `[${provider}] ${tool}: degraded %s errorClass=${errorClass ?? 'unknown'} status=${
+    `[${provider}] ${tool}: degraded — errorClass=${errorClass ?? 'unknown'} status=${
       status ?? 'n/a'
     } attempts=${attempts ?? 'n/a'}${droppedItems === undefined ? '' : ` droppedItems=${droppedItems}`}`,
   );

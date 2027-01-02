@@ -31,5 +31,7 @@ field, only when there is one.
   there is a number. Every other degraded line is as it was.
 - Also fixed: a `gradeEn` that is not a string threw inside `.trim()` and lost the whole call.
 - Without the fix 50 of the 87 cases in `kalemat-response-shape.test.ts` fail; with it all pass.
-- Seen, not changed: the degraded log line holds a literal `%s` where a dash stood until #479. Asked
-  the architect whether anything outside the repository matches the line.
+- Also fixed, as the architect agreed: #479 turned `degraded — errorClass=` into a literal
+  `degraded %s errorClass=` in the log line. No scan refuses a dash (seven other lines have one), so
+  the dash is back. The Sentry message is unchanged. Alert rules in the Railway and Sentry
+  dashboards were not checked.
