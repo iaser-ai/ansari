@@ -32,6 +32,7 @@ vi.mock('@/lib/auth-service/legacy', async (importOriginal) => ({
 }));
 vi.mock('@/lib/auth-service/limits', () => ({ limitLegacyRoute: () => null }));
 
+import { NextRequest } from 'next/server';
 import { AuthServiceUnavailableError } from '@/lib/auth-service/client';
 import { GET as adminStats } from '../../src/app/api/v2/admin/stats/route';
 import { POST as appCheck } from '../../src/app/api/v2/app-check/route';
@@ -57,7 +58,12 @@ pinGroup('account-misc', {
   'terms-acceptance-post-500': () =>
     postTermsAcceptance(jsonRequest('/api/v2/terms/acceptance', 'POST', { version: '2026-10-06' })),
   'feedback-500': () => feedback(jsonRequest('/api/v2/feedback', 'POST', {})),
-  'app-check-500': () => appCheck(jsonRequest('/api/v2/app-check', 'POST', '{not json')),
+  // The body cannot be read at all: one that is not JSON is the caller's fault and answers 400 (#648).
+  'app-check-500': () => {
+    const body = new ReadableStream({ pull: (controller) => controller.error(plantedFailure()) });
+    const init = { method: 'POST', body, duplex: 'half' } as ConstructorParameters<typeof NextRequest>[1];
+    return appCheck(new NextRequest('http://localhost/api/v2/app-check', init));
+  },
   'admin-stats-500': () => {
     getSummaryStats.mockRejectedValue(plantedFailure());
     return adminStats(jsonRequest('/api/v2/admin/stats', 'GET'));
