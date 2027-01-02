@@ -91,3 +91,4 @@ Read from `legacy/frontend-web`, `legacy/frontend-app`, and the `expo` and `expo
 - `arrived` is worded as an observation: it compares two numbers as the API sees them.
 - Source scan `json-body-scan.test.ts`: 25 route files, 9 `request.json()` calls, 9 allowed, 0 problems, 7 files use `readJsonBody`. With the old `feedback` route put back on disk: 10 calls, 1 problem, and the scan fails.
 - The PR says `Refs`, so the issue stays open until the first production records are read.
+- Scan before this push: home-path hits 0, attribution lines 0, review texts or hook files 0.
