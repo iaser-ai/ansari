@@ -1,0 +1,15 @@
+id: bugfix-651
+title: apps-api-a-log-line-with-many-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2027-01-02T04:09:01.336Z'
+updated_at: '2027-01-02T04:09:01.384Z'
+phase_since: '2027-01-02T04:09:01.384Z'
