@@ -11,8 +11,8 @@
 ## Decision
 - The fields stay an object, with a hidden print form (`nodejs.util.inspect.custom`) that Node uses.
   Turning them into text was rejected: `apps/eval`'s capture keeps the string arguments of a line and
-  drops objects, so text would have put the fields into its stored results, and some forty tests in
-  `apps/api` read the fields as an object.
+  drops objects, so text would have put the fields into its stored results, and tests in
+  `apps/api` read the fields as an object (`ip-rate-limit`, `history-limit`, `citable-documents-db`, others).
 - The console's own limits (depth 2, 100 list items, 10,000 characters) are kept, so a line holds
   nothing it did not hold before.
 - A line end in the text, or in a string given as the whole fields, is now written escaped.
