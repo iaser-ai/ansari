@@ -8,7 +8,7 @@
 # the slowness into the file instead — 11/8 as many frames, filled in by
 # motion interpolation — keeps the speed on the wall and lets the player
 # present every frame for exactly two refreshes. See the note above
-# `PLAYBACK_RATE` in components/AmbientVideo.tsx.
+# `PLAYBACK_RATE` in components/AmbientLayer.tsx.
 #
 # Usage (from apps/frontend, with ffmpeg on PATH):
 #   scripts/retime-ambient.sh <portrait-master.mp4> <desktop-master.mp4>
