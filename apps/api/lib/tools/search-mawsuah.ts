@@ -1,22 +1,19 @@
-import { config } from '../config';
 import type { ToolDescription, DocumentBlock, ToolResult, IslamicSearchTool } from './types';
 import { trimCitationTitle } from './types';
-import { usulSearch } from './usul-client';
-import { unavailableResult, reportDegradedTool, toolLabel, ToolFetchError } from './resilience';
+import { usulKeywordSearch } from './usul-client';
+import { unavailableResult, reportDegradedTool, reportEmptySearch, toolLabel, ToolFetchError } from './resilience';
 
-const MAWSUAH_BOOK_ID = 'pet7s2sjr900zvxjsafa3s3b';
-const MAWSUAH_VERSION_ID = 'MT3i8pDNoM';
+export const MAWSUAH_BOOK_ID = 'pet7s2sjr900zvxjsafa3s3b';
+export const MAWSUAH_VERSION_ID = 'MT3i8pDNoM';
 
 /**
- * Search Mawsuah Al-Fiqhiyyah (Encyclopedia of Islamic Jurisprudence) using Usul.ai
+ * Search Mawsuah Al-Fiqhiyyah (Encyclopedia of Islamic Jurisprudence) using Usul.ai.
+ *
+ * It asks Usul's keyword index, because Usul's semantic index holds nothing for this book: every
+ * query came back empty (issue #623). `scripts/check-search-tools.ts` says when the semantic index
+ * has the book again.
  */
 export class SearchMawsuah implements IslamicSearchTool {
-  private baseUrl: string;
-
-  constructor() {
-    this.baseUrl = `${config.tools.usul.baseUrl}/${MAWSUAH_BOOK_ID}/${MAWSUAH_VERSION_ID}`;
-  }
-
   getToolName(): string {
     return 'search_mawsuah';
   }
@@ -42,9 +39,14 @@ Use this for questions about fiqh (Islamic jurisprudence), halal/haram rulings, 
 
   async run(query: string): Promise<ToolResult> {
     try {
-      const data = await usulSearch(this.baseUrl, query);
+      const data = await usulKeywordSearch(MAWSUAH_BOOK_ID, MAWSUAH_VERSION_ID, query);
 
-      if (!data.results || data.results.length === 0) {
+      if (data.results.length === 0) {
+        // The book is 45 volumes of Arabic, so an Arabic query with no hit is worth a report. A
+        // query in another language finds nothing here by design.
+        if (/\p{Script=Arabic}/u.test(query)) {
+          reportEmptySearch({ tool: this.getToolName(), provider: 'usul', queryLength: query.length });
+        }
         return {
           content: 'No results found in the Mawsuah for this query.',
           documents: [{
@@ -63,7 +65,7 @@ Use this for questions about fiqh (Islamic jurisprudence), halal/haram rulings, 
 
       const documents: DocumentBlock[] = data.results.map((result) => {
         let text = '';
-        let pageInfo = 'Unknown';
+        let pageInfo: string | number = 'Unknown';
         let volumeInfo = '';
         let chapterInfo = '';
 

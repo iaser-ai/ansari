@@ -9,7 +9,7 @@ import { unavailableResult } from '../lib/tools/resilience';
 /**
  * Per-result citability at the tool boundary (spec 168), through the REAL four
  * search tools with fetch stubbed. The load-bearing case is the zero-result
- * search: it is NOT degraded (status 'ok' when recorded) yet its only document
+ * search: except in the semantic index (#623) it is NOT degraded (status 'ok' when recorded) yet its only document
  * is a "No Results" notice — citabilityOf must report it not citable, from the
  * tool's own flag, never from status or wording.
  */
@@ -67,16 +67,17 @@ const USUL = {
 };
 
 describe.each([
-  ['SearchQuran', () => new SearchQuran(), [], [QURAN, QURAN]],
-  ['SearchHadith', () => new SearchHadith(), [], [HADITH]],
-  ['SearchMawsuah', () => new SearchMawsuah(), { results: [] }, { results: [USUL, USUL] }],
-  ['SearchTafsir', () => new SearchTafsir(), { results: [] }, { results: [USUL] }],
-] as const)('%s', (_name, makeTool, emptyBody, hitBody) => {
-  it('a zero-result search is NOT degraded but its only document is not citable', async () => {
+  ['SearchQuran', () => new SearchQuran(), [], [QURAN, QURAN], undefined],
+  ['SearchHadith', () => new SearchHadith(), [], [HADITH], undefined],
+  ['SearchMawsuah', () => new SearchMawsuah(), { results: [] }, { results: [USUL, USUL] }, undefined],
+  // A semantic index always has a closest passage, so there an empty answer is a failure (#623).
+  ['SearchTafsir', () => new SearchTafsir(), { results: [] }, { results: [USUL] }, true],
+] as const)('%s', (_name, makeTool, emptyBody, hitBody, emptyIsDegraded) => {
+  it('a zero-result search has one document, not citable, degraded only where empty means a failure', async () => {
     stubFetch(emptyBody);
     const result = await makeTool().run('patience');
-    // Not a degrade: this is recorded as status 'ok' — status cannot tell it apart.
-    expect(result.isDegraded).toBeUndefined();
+    // Where it is not a degrade it is recorded as status 'ok' — status cannot tell it apart.
+    expect(result.isDegraded).toBe(emptyIsDegraded);
     expect(result.documents).toHaveLength(1);
     expect(citabilityOf(result)).toEqual([{ enabled: false }]);
   });

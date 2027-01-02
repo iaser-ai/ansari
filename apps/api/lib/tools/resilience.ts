@@ -64,6 +64,8 @@ export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
  * - `invalid_body`: a 2xx whose body was not the JSON shape the tool requires — unparseable
  *   JSON, or a valid-JSON-but-wrong-shape response caught by a caller's shape check (issue #2).
  *   Both surface loudly through the degraded path instead of masquerading as "no results".
+ * - `empty_index`: a well-formed answer with no results from an index that always has some, so
+ *   the source itself is missing at the provider (issue #623).
  */
 export type ToolFetchErrorClass =
   | 'http_5xx'
@@ -71,7 +73,8 @@ export type ToolFetchErrorClass =
   | 'network'
   | 'timeout'
   | 'too_large'
-  | 'invalid_body';
+  | 'invalid_body'
+  | 'empty_index';
 
 /**
  * Rich error thrown by {@link fetchJsonWithTimeout} on failure. Carries the
@@ -392,4 +395,19 @@ export function reportDegradedTool(info: DegradedToolInfo): void {
     { status, attempts, errorClass, queryLength },
     { tool, provider },
   );
+}
+
+/**
+ * Record a search that worked and found nothing where that is suspicious (issue #623): a source
+ * that answers "nothing" to everything otherwise looks healthy. The answer itself stays a normal
+ * "no results" one, because this one search may be a true miss; a run of these events is not.
+ *
+ * Same NO-PII contract as {@link reportDegradedTool}: never the query, only its length.
+ */
+export function reportEmptySearch(info: Pick<DegradedToolInfo, 'tool' | 'provider' | 'queryLength'>): void {
+  const { tool, provider, queryLength } = info;
+
+  logLine('warn', `[${provider}] ${tool}: found nothing for a query that should have results`);
+
+  diagnostic(`Search tool found nothing: ${tool}`, 'warning', { queryLength }, { tool, provider });
 }

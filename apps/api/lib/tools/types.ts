@@ -105,16 +105,19 @@ export interface IslamicSearchTool {
 }
 
 /**
- * Usul.ai vector search response format (shared by SearchMawsuah and SearchTafsir)
+ * Usul.ai search response format (shared by SearchMawsuah and SearchTafsir)
  */
 export interface UsulSearchResult {
   results?: Array<{
     node?: {
-      text: string;
+      /** The passage. Absent from a keyword search, which sends `highlights` in its place. */
+      text?: string;
+      /** The parts of the passage that matched, with each matched word in `<em>`. */
+      highlights?: string[];
       metadata?: {
         bookId?: string;
         pages?: Array<{
-          page: string;
+          page: string | number;
           volume: string;
         }>;
         chapters?: Array<{
