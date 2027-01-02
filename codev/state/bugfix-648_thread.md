@@ -51,3 +51,10 @@ Read from `legacy/frontend-web`, `legacy/frontend-app`, and the `expo` and `expo
 - No content makes that invalid JSON. Every UTF-16 unit, lone surrogates and half emoji included, was put through `JSON.stringify` and UTF-8 in Node and parsed back.
 - On the web, `expo/fetch` is the browser's own `fetch`. On iOS the string is UTF-8 encoded, copied whole to native and set as the request's body.
 - So the code does not support "the client makes invalid JSON"; damage after the client built the body fits better. Not proven. The repo cannot show whether the store build or the deployed web is this code, how Hermes's own `JSON.stringify` and `TextEncoder` behave (the check ran in Node), or what went onto the wire.
+
+## Review, round 2
+
+- On the commit with the `{error}` shape: Gemini, Codex and Claude all APPROVE.
+- The 400 tests were run against the old code of all eight routes and fail on each.
+- For the architect, not done here: a source scan against a bare `request.json()`; more fields in the record (the first byte, whether an encoding was declared, `Content-Type` reduced to a fixed set), which would tell a compressed or form-encoded body from a damaged one.
+- Reading the record: `unexpected-end` wins over the escape and control-character classes when the parser stopped at the very end.
