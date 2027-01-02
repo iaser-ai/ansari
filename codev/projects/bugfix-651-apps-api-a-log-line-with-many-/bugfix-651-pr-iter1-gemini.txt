@@ -1,0 +1,41 @@
+### Review Summary
+
+The fix in [apps/api/lib/report/index.ts](~/repos/iaser/ansari/.builders/bugfix-651/apps/api/lib/report/index.ts#L148-L174) is minimal, root-cause-focused, and well-suited to the codebase's constraints.
+
+#### Strengths
+- **Preserves all downstream contracts**: Keeping `fields` as an object and attaching a non-enumerable `Symbol.for('nodejs.util.inspect.custom')` method (`printOnOneLine`) solves Node's multi-line wrapping without breaking `apps/eval`'s log capture in [apps/eval/lib/capture.ts](~/repos/iaser/ansari/.builders/bugfix-651/apps/eval/lib/capture.ts#L20-L25) (which filters for string/`Error` args) or existing unit tests that assert on the object passed to mocked `console.*`.
+- **No unintended mutation or leaks**: Every object passed to `write()` is freshly constructed by `loggedValue()`, `errorShape()`, or `sendFailed()`, so `Object.defineProperty` never mutates caller-owned values, and `loggedValue()` itself stays free of the custom inspect symbol.
+- **Zero new imports & preserved limits**: Using `Symbol.for('nodejs.util.inspect.custom')` avoids importing `node:util` (keeping the module bundler/runtime-agnostic) and spreading `{ ...options, depth, customInspect: false, compact: true, breakLength: Infinity }` keeps Node's built-in truncation limits (`depth: 2`, `maxArrayLength: 100`, `maxStringLength: 10000`) while preventing line wraps and multiline string splits.
+- **Line-end safety**: Escaping `\r` and `\n` in `text` and string `fields` prevents embedded newlines from splitting entries (and prevents newline log-forging).
+- **Strong regression tests**: [apps/api/tests/report/one-line.test.ts](~/repos/iaser/ansari/.builders/bugfix-651/apps/api/tests/report/one-line.test.ts) exercises Node's real `Console` writing to a `Writable` stream across all four log levels, wide/nested objects, arrays, `Error` scrubbing, embedded newlines, `report()`, truncation limits, and mocked-console compatibility. Reading the assertions confirms the 10 regression cases fail if `onOneLine` is removed, while the remaining 9 pin unchanged behavior.
+- **Clean scope & docs**: [codev/resources/arch.md](~/repos/iaser/ansari/.builders/bugfix-651/codev/resources/arch.md#L132) is updated concisely, and leaving `apps/auth`/`packages/auth` out of this PR is appropriately documented in the PR description and [bugfix-651_thread.md](~/repos/iaser/ansari/.builders/bugfix-651/codev/state/bugfix-651_thread.md).
+
+No blocking issues or security concerns found.
+
+---
+VERDICT: APPROVE
+SUMMARY: Clean, minimal fix using nodejs.util.inspect.custom with strong real-Console regression tests and full preservation of apps/eval and test contracts.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None
+
+PR_SUMMARY: |
+  ## Summary
+  Fixes #651. Ensures every log call through `apps/api/lib/report/index.ts` (`logLine`, `report`, `reportCondition`, and internal send-failure logs) renders as a single physical line so Railway stores each log call as one entry.
+
+  ## Root Cause
+  `write` in `apps/api/lib/report/index.ts` passed structured `fields` directly to `console[level]`. Node's default `util.inspect` formatting breaks objects across multiple physical lines once output exceeds the default break length or contains lists longer than six items.
+
+  ## Fix
+  - Attached a non-enumerable `Symbol.for('nodejs.util.inspect.custom')` formatter (`printOnOneLine`) to module-owned objects/arrays in `write` that delegates to Node's `inspect` with `{ ...options, depth, customInspect: false, compact: true, breakLength: Infinity }`, keeping Node's default depth, array length, and string length limits intact.
+  - Escaped `\r` and `\n` in `text` and string `fields` so raw line breaks cannot split log entries.
+  - Kept `fields` as an object argument (rather than pre-serializing to a string) so `apps/eval`'s log capture and existing `console`-mocking tests remain unaffected.
+  - Documented the one-physical-line guarantee in `codev/resources/arch.md`.
+
+  ## Test Plan
+  - Added `apps/api/tests/report/one-line.test.ts` testing output written through Node's real `Console` to a `Writable` stream across all log levels, large/nested payloads, arrays, embedded newlines, `report()` failures, truncation limits, short-line layout parity, and runtime `console` replacement.
+  - Verified existing test suite and build pass unedited.
+  - Post-merge check: verify a multi-field warning appears as a single entry in staging Railway logs.
+
+REVIEWED_COMMIT: ef2421211262167578fe2188f1912920aee8332b

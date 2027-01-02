@@ -1,0 +1,66 @@
+I'll read the diff and the relevant source files.I read the diff, the full `report/index.ts`, `apps/eval/lib/capture.ts`, `reporting-scan.test.ts`, `places.ts` and `middleware.ts`.
+
+## Assessment
+
+The fix is correct and well-targeted. Walking through Node's `util.inspect` internals to confirm:
+
+- **`compact: true` is the right lever, not just `breakLength`.** `breakLength: Infinity` alone would *not* be enough: `groupArrayElements` (arrays > 6 entries) and the long-string splitter in `formatPrimitive` both emit `\n` independently of break length, and both are gated on `ctx.compact !== true`. Setting `compact: true` skips both. With `compact: true`, `reduceToSingleString` takes the `isBelowBreakLength` path, which with `breakLength: Infinity` reduces to `base === '' || !base.includes('\n')` — and `base` is always `''` here, because `loggedValue` has already reduced every `Error` to a plain `{name, code}` and `reduce` rejects any non-plain object. So there is no residual newline source. Good.
+- **`customInspect: false` prevents self-recursion** and also neutralises any nested symbol — which matters because only the top-level object is tagged.
+- **Passing `depth` straight through** is the documented idiom (`getUserOptions` hands back the original `options.depth`; the positional `depth` is the remaining budget, equal at top level). Limits genuinely preserved.
+- **Mutation safety holds at every call site.** All four `write` call sites pass freshly-built objects (`loggedValue`/`reduce` always construct new objects and arrays; `errorShape` returns a literal; `sendFailed` takes a literal). Nothing caller-owned is tagged, and the `'the values returned to other callers carry no print form of their own'` test pins that.
+- **`apps/eval` capture is genuinely unaffected** — `render()` filters to `typeof a === 'string' || a instanceof Error`, so the object arg is dropped exactly as before, and the four counted phrases contain no newlines so the text escaping can't shift them.
+- **Runtime coverage is complete.** `nodejs.util.inspect.custom` is Node-only, so I checked: no `runtime = 'edge'` anywhere in `apps/api`, and `src/middleware.ts` pins `config.runtime = 'nodejs'`. No code path falls through to the edge polyfill.
+
+**Test quality is above average.** The witness assertion in the first test (`format(...).split('\n').length > 12`) makes that test non-vacuous by construction — it fails loudly if Node ever stops breaking the line, rather than silently passing. The second `describe` block is a real negative control (short layouts unchanged, replaced console still gets an object, no symbol on `loggedValue` output). The scrubbing assertion (`expect(output).not.toContain(MARKER)`) is a nice bonus guard.
+
+Scope, PR body (`Fixes #651`, all four sections), commit shape and the `arch.md` update are all in order. `status.yaml` is porch-managed and out of scope.
+
+## Non-blocking observations
+
+1. **Descriptor is non-configurable.** `Object.defineProperty(value, INSPECT, { value: printOnOneLine })` defaults to `configurable: false, writable: false`. Today every object reaching `write` is fresh and extensible, so this can't throw — but if a future call site ever hands `write` a frozen or already-tagged object, `defineProperty` throws and `logLine`'s `catch` silently swallows the entire log line. `{ value: printOnOneLine, configurable: true }` costs nothing and removes the sharp edge.
+
+2. **Exact-output assertions pin Node's formatting.** `'99, ... 50 more items ]'`, `'... 10000 more characters'`, `'b: [Object]'` and the exact-spacing string in the twelve-field test will break on a Node major that tweaks inspect. That is partly intentional ("what must not change"), but it means a Node bump surfaces as a confusing failure in a file named `one-line.test.ts`. A one-line comment saying these pin Node's defaults would help the next reader.
+
+3. **Very long lines are now a single Railway entry.** Node's limits are preserved, but they permit 10,000 characters *per string* — a record with several long string fields could now be a single multi-KB line where it was previously several entries. Railway truncates over-long entries, so in the pathological case the fix trades "split record" for "truncated record". In practice `apps/api` fields are short, so this is theoretical, but it's the one way the change could lose information.
+
+4. **The issue's own repro doesn't reproduce.** The PR is honest that the seven-field sample prints on one line on Node 22 and 26, and that the break was reproduced with other realistic field sets instead. That leaves a small residual risk that Railway's symptom had a different proximate cause. The unchecked post-merge staging check is the right mitigation — worth actually doing rather than leaving the box empty forever.
+
+5. **`apps/auth` has the same defect** and is correctly recorded as found-not-changed. Consider filing a follow-up issue so it doesn't live only in `codev/state/`.
+
+None of these block the PR.
+
+---
+VERDICT: APPROVE
+SUMMARY: Correct, minimally-scoped fix with a strong non-vacuous regression test; `compact: true` (not just `breakLength`) is the right mechanism and Node-only runtime coverage verified.
+CONFIDENCE: HIGH
+---
+KEY_ISSUES:
+- None blocking
+- Minor: `Object.defineProperty` descriptor is non-configurable; a future frozen/retagged object would throw and silently drop the log line. Add `configurable: true`.
+- Minor: tests pin exact `util.inspect` output strings, which will break on a Node major bump — worth a comment saying so.
+- Minor: preserving Node's 10,000-char-per-string limit on one physical line means a pathological record could now be truncated by Railway rather than split across entries.
+- Minor: the issue's own repro command does not reproduce; the post-merge staging verification in the Test Plan is still unchecked and should actually be done.
+
+PR_SUMMARY: |
+  ## Summary
+  Fixes #651. Every log line `apps/api`'s reporting module writes is now one physical line, with the same content as before, so Railway stores one call as one entry instead of several.
+
+  ## Root Cause
+  `write` in `apps/api/lib/report/index.ts` hands the fields to `console` as an object. Node's `util.inspect` breaks an object over several lines once its fields exceed the default break length (~72 characters of content), and independently groups arrays of more than six elements onto multiple lines and splits long strings across lines. Railway stores each physical line as its own entry, so a single `logLine` call became a record in pieces.
+
+  ## Fix
+  - The fields still reach the console as an object — a run-time-replaced console reads exactly what it always did — but the object now carries a hidden `nodejs.util.inspect.custom` print form that inspects with `compact: true` and `breakLength: Infinity`. `compact: true` is what matters: it disables both `groupArrayElements` and the long-string splitter, which emit newlines regardless of break length.
+  - Node's limits are unchanged (depth, 100 array items, 10,000 characters per string), so a line holds nothing it did not hold before.
+  - A line end in the line's text, or in a string passed as the whole fields, is escaped to `\n` / `\r`. Inside an object Node already escaped them.
+  - `report` and `reportCondition` write through the same function, so their lines are covered.
+  - Passing the fields as text was rejected: `apps/eval`'s capture keeps string arguments and drops objects, so text would have leaked the fields into its stored results, and several `apps/api` tests read the fields as an object.
+  - `codev/resources/arch.md` records the one-physical-line property of `logLine`.
+
+  ## Test Plan
+  - [x] `apps/api/tests/report/one-line.test.ts` writes through Node's own `Console` to a stream and asserts the text actually emitted: twelve fields with nested values and an `Error`, each level, long values, lists, line ends, and a reported failure. The twelve-field test carries a witness assertion proving the unfixed console breaks the same fields, so it cannot pass vacuously. 10 of its 19 tests fail without the fix; the other 9 pin what must not change — short-line layouts, Node's depth/array/string limits, and that a replaced console still receives an object with no symbol leaking to other callers.
+  - [x] Existing tests pass unedited, the error-scrubbing tests among them.
+  - [x] Build and full local test run pass.
+  - [x] Verified no `apps/api` code runs on the edge runtime (`src/middleware.ts` pins `runtime: 'nodejs'`), where `nodejs.util.inspect.custom` would be ignored.
+  - [ ] **After the merge:** read one warning with many fields in staging's Railway log as a single entry, and name it here.
+
+REVIEWED_COMMIT: ef2421211262167578fe2188f1912920aee8332b

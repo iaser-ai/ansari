@@ -22,3 +22,11 @@
   break. They call the console in many places with no function in common, so it is not the same
   small change.
 - apps/whatsapp and apps/mcp write one JSON object per line.
+
+## PR
+- PR #652. Gemini, Codex and Claude approve; nothing was changed after the reviews. Claude suggested
+  making the hidden property configurable: it would not help, since a frozen object is refused either
+  way and setting the same value again is allowed.
+- One cost, named by Claude: a record with several very long strings is now one very long entry, which
+  Railway may cut, where before it was split. The fields written today are short.
+- Still to do after the merge: read one long warning in staging's Railway log as a single entry.
