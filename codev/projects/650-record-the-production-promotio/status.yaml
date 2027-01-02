@@ -1,7 +1,7 @@
 id: '650'
 title: record-the-production-promotio
 protocol: air
-phase: implement
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-02T04:08:50.596Z'
-updated_at: '2027-01-02T04:08:50.646Z'
-phase_since: '2027-01-02T04:08:50.646Z'
+updated_at: '2027-01-02T04:18:05.287Z'
+phase_since: '2027-01-02T04:18:05.287Z'
