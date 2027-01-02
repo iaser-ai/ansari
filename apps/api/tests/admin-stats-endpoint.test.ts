@@ -71,7 +71,7 @@ function setUpDefaultStats() {
     total_feedback: 30,
   });
   mockGetUsersPerDay.mockResolvedValue([{ date: '2026-03-01', count: 3 }]);
-  mockGetThreadsPerDay.mockResolvedValue([{ date: '2026-03-01', web: 2, legacy: 1 }]);
+  mockGetThreadsPerDay.mockResolvedValue([{ date: '2026-03-01', sources: { web: 2, legacy: 1 } }]);
   mockGetMessagesPerDay.mockResolvedValue([{ date: '2026-03-01', user: 10, assistant: 8 }]);
   mockGetRecentMessages.mockResolvedValue([
     {

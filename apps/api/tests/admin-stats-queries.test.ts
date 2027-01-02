@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ContentBlock } from '../db/schema';
-import { extractContentPreview, fillDateRange } from '../lib/db/stats';
+import { extractContentPreview, fillDateRange, fillDateRangeByKey } from '../lib/db/stats';
 
 // --- Unit tests for pure helpers (no DB mocking needed) ---
 
@@ -110,6 +110,42 @@ describe('fillDateRange', () => {
     const result = fillDateRange(1, [], { count: 0 });
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ date: '2026-03-02', count: 0 });
+  });
+});
+
+describe('fillDateRangeByKey', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('zero-fills every date with every key seen in the window', () => {
+    vi.setSystemTime(new Date('2026-03-05T12:00:00Z'));
+
+    const result = fillDateRangeByKey(3, [
+      { date: '2026-03-03', counts: { web: 5, whatsapp: 2 } },
+      { date: '2026-03-05', counts: { web: 1 } },
+    ]);
+
+    // The key set is the union across the window, so a series never appears and
+    // disappears with the data.
+    expect(result).toEqual([
+      { date: '2026-03-03', sources: { web: 5, whatsapp: 2 } },
+      { date: '2026-03-04', sources: { web: 0, whatsapp: 0 } },
+      { date: '2026-03-05', sources: { web: 1, whatsapp: 0 } },
+    ]);
+  });
+
+  it('returns an empty sources map when there is no data at all', () => {
+    vi.setSystemTime(new Date('2026-03-02T12:00:00Z'));
+
+    expect(fillDateRangeByKey(2, [])).toEqual([
+      { date: '2026-03-01', sources: {} },
+      { date: '2026-03-02', sources: {} },
+    ]);
   });
 });
 
@@ -399,10 +435,124 @@ describe('getThreadsPerDay', () => {
     const result = await getThreadsPerDay(3);
 
     expect(result).toEqual([
-      { date: '2026-03-03', web: 5, legacy: 2 },
-      { date: '2026-03-04', web: 0, legacy: 0 },
-      { date: '2026-03-05', web: 1, legacy: 0 },
+      { date: '2026-03-03', sources: { web: 5, legacy: 2 } },
+      { date: '2026-03-04', sources: { web: 0, legacy: 0 } },
+      { date: '2026-03-05', sources: { web: 1, legacy: 0 } },
     ]);
+  });
+
+  it('keeps a source the old pivot discarded (issue #361)', async () => {
+    // Before #361 the pivot named only web/legacy, so a whatsapp row was
+    // queried and then silently dropped.
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'web', count: 5 },
+      { date: '2026-03-05', source: 'whatsapp', count: 3 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(2);
+
+    expect(result[1].sources).toEqual({ web: 5, whatsapp: 3 });
+  });
+
+  it('counts a NULL source under its own key instead of dropping it', async () => {
+    const mockOrderBy = vi.fn().mockResolvedValue([{ date: '2026-03-05', source: null, count: 4 }]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(result[0].sources).toEqual({ unknown: 4 });
+  });
+
+  it('keeps keys sorted so a series keeps its chart colour across loads', async () => {
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'whatsapp', count: 1 },
+      { date: '2026-03-05', source: 'web', count: 2 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(Object.keys(result[0].sources)).toEqual(['web', 'whatsapp']);
+  });
+
+  it('counts a source named constructor as a number, not an Object.prototype member', async () => {
+    // On `{}`, `counts['constructor'] ?? 0` found the Object constructor and
+    // made `counts[key] + row.count` a string (Amr, PR #524).
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'constructor', count: 3 },
+      { date: '2026-03-05', source: 'toString', count: 2 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(result[0].sources).toEqual({ constructor: 3, toString: 2 });
+    expect(typeof result[0].sources.constructor).toBe('number');
+    // The prototype is not polluted.
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'toString')).toBe(true);
+    expect(({} as Record<string, unknown>).toString).toBe(Object.prototype.toString);
+  });
+
+  it('keeps a source containing a dot as one key', async () => {
+    const mockOrderBy = vi.fn().mockResolvedValue([
+      { date: '2026-03-05', source: 'partner.co.uk', count: 4 },
+    ]);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    expect(result[0].sources).toEqual({ 'partner.co.uk': 4 });
+  });
+
+  it('caps the number of series and folds the smallest into other', async () => {
+    const { MAX_SOURCE_SERIES } = await import('../lib/db/stats');
+    // More sources than the cap: the largest MAX_SOURCE_SERIES - 1 are kept
+    // and the rest folded into `other`.
+    const rows = Array.from({ length: MAX_SOURCE_SERIES + 2 }, (_, i) => ({
+      date: '2026-03-05',
+      source: `s${String(i).padStart(2, '0')}`,
+      count: i + 1,
+    }));
+    const mockOrderBy = vi.fn().mockResolvedValue(rows);
+    const mockGroupBy = vi.fn().mockReturnValue({ orderBy: mockOrderBy });
+    const mockWhere = vi.fn().mockReturnValue({ groupBy: mockGroupBy });
+    const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+    mockDb.select.mockReturnValue({ from: mockFrom });
+
+    const { getThreadsPerDay } = await import('../lib/db/stats');
+    const result = await getThreadsPerDay(1);
+
+    const sources = result[0].sources;
+    expect(Object.keys(sources)).toHaveLength(MAX_SOURCE_SERIES);
+    expect(Object.keys(sources)).toContain('other');
+    // s00..s09 with counts 1..10: largest 7 kept (s03..s09), the three
+    // smallest folded -> other = 1 + 2 + 3 = 6.
+    expect(sources.other).toBe(6);
+    expect(sources.s03).toBe(4);
+    expect(sources).not.toHaveProperty('s02');
+    expect(sources).not.toHaveProperty('s01');
+    expect(sources).not.toHaveProperty('s00');
   });
 });
 

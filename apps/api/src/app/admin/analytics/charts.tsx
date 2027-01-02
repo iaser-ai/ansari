@@ -4,16 +4,19 @@ import {
   LineChart, Line, AreaChart, Area,
   XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
+import { SOURCE_COLOURS, sourceKeys, sourceValue } from '@/lib/admin/chart-sources';
 
 interface TimeSeriesProps {
   timeSeries: {
     users_per_day: { date: string; count: number }[];
-    threads_per_day: { date: string; web: number; legacy: number }[];
+    threads_per_day: { date: string; sources: Record<string, number> }[];
     messages_per_day: { date: string; user: number; assistant: number }[];
   };
 }
 
 export default function Charts({ timeSeries }: TimeSeriesProps) {
+  const sources = sourceKeys(timeSeries.threads_per_day);
+
   return (
     <div>
       <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>New Users Per Day</h2>
@@ -37,8 +40,17 @@ export default function Charts({ timeSeries }: TimeSeriesProps) {
             <YAxis tick={{ fontSize: 12 }} />
             <Tooltip />
             <Legend />
-            <Area type="monotone" dataKey="web" name="Web" stackId="1" fill="#0070f3" stroke="#0070f3" />
-            <Area type="monotone" dataKey="legacy" name="Legacy" stackId="1" fill="#94a3b8" stroke="#94a3b8" />
+            {sources.map((source, i) => (
+              <Area
+                key={source}
+                type="monotone"
+                dataKey={(row: { sources: Record<string, number> }) => sourceValue(row, source)}
+                name={source}
+                stackId="1"
+                fill={SOURCE_COLOURS[i % SOURCE_COLOURS.length]}
+                stroke={SOURCE_COLOURS[i % SOURCE_COLOURS.length]}
+              />
+            ))}
           </AreaChart>
         </ResponsiveContainer>
       </div>

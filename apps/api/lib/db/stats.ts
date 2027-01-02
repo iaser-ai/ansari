@@ -118,6 +118,49 @@ export async function getUsersPerDay(days: number) {
   return fillDateRange(days, data, { count: 0 });
 }
 
+/**
+ * The most source series the Threads Per Day chart carries (issue #361). Any
+ * signed-in user can set `threads.source` through `POST /api/v2/threads`, and
+ * an API key's client id lands in `source` too, so the set is open-ended. The
+ * largest MAX_SOURCE_SERIES - 1 by total volume are kept, the rest folded into
+ * `other`. See Amr's review on PR #524.
+ */
+export const MAX_SOURCE_SERIES = 8;
+
+/** The key every folded-out series is added to in the output. */
+export const OTHER_SOURCE_KEY = 'other';
+
+/** Own-property write, safe for keys like `__proto__`, `constructor`, `toString`. */
+function setOwn(record: Record<string, number>, key: string, value: number): void {
+  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/** Own-property read: a missing key is 0, never an inherited member like `constructor`. */
+function ownOrZero(record: Record<string, number>, key: string): number {
+  return Object.hasOwn(record, key) ? record[key] : 0;
+}
+
+/**
+ * Zero-fill a per-day series whose value is a map of counts keyed by an open
+ * set of names (issue #361). Every date carries every key seen anywhere in the
+ * window, sorted, so a chart's series set and colours are stable across days
+ * and across loads instead of following the query's row order.
+ */
+export function fillDateRangeByKey(
+  days: number,
+  data: { date: string; counts: Record<string, number> }[],
+): { date: string; sources: Record<string, number> }[] {
+  const keys = new Set<string>();
+  for (const entry of data) for (const key of Object.keys(entry.counts)) keys.add(key);
+  const sorted = [...keys].sort();
+
+  return fillDateRange(days, data, { counts: {} }).map(({ date, counts }) => {
+    const sources: Record<string, number> = {};
+    for (const key of sorted) setOwn(sources, key, ownOrZero(counts, key));
+    return { date, sources };
+  });
+}
+
 export async function getThreadsPerDay(days: number) {
   const startDate = new Date();
   startDate.setUTCDate(startDate.getUTCDate() - days + 1);
@@ -136,19 +179,49 @@ export async function getThreadsPerDay(days: number) {
     .groupBy(dateExpr, threads.source)
     .orderBy(dateExpr);
 
-  // Pivot: group by date, split by source
-  const dateMap = new Map<string, { date: string; web: number; legacy: number }>();
+  // Pivot by date, keeping EVERY source. The previous version named only two
+  // channels and silently discarded anything else, so threads from a third
+  // channel were queried and then dropped (issue #361). An open map means a new
+  // channel needs no change here — and no channel name appears in this file,
+  // which keeps apps/api source-agnostic (spec 329, source-scan).
+  //
+  // A Map, not a plain object: a source can be any string a signed-in user
+  // typed, and `counts[key] ?? 0` on `{}` finds Object.prototype members — a
+  // source named `constructor` would turn the count into a string.
+  const dateMap = new Map<string, Map<string, number>>();
   for (const row of rows) {
     const dateStr = toDateString(row.date);
-    const entry = dateMap.get(dateStr) || { date: dateStr, web: 0, legacy: 0 };
-    const source = row.source as 'web' | 'legacy';
-    if (source === 'web' || source === 'legacy') {
-      entry[source] = row.count;
-    }
-    dateMap.set(dateStr, entry);
+    const counts = dateMap.get(dateStr) ?? new Map<string, number>();
+    // A NULL source is a row written before the column had a default; it is
+    // still traffic, so it is counted under its own key rather than dropped.
+    const key = row.source ?? 'unknown';
+    counts.set(key, (counts.get(key) ?? 0) + row.count);
+    dateMap.set(dateStr, counts);
   }
 
-  return fillDateRange(days, Array.from(dateMap.values()), { web: 0, legacy: 0 });
+  // Cap the number of series: keep the largest MAX_SOURCE_SERIES - 1 by total
+  // volume (name breaks ties, so the choice is deterministic) and fold the rest
+  // into `other`, so one user cannot flood the legend.
+  const totals = new Map<string, number>();
+  for (const counts of dateMap.values()) {
+    for (const [key, n] of counts) totals.set(key, (totals.get(key) ?? 0) + n);
+  }
+  let kept = new Set(totals.keys());
+  if (totals.size > MAX_SOURCE_SERIES) {
+    const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    kept = new Set(ranked.slice(0, MAX_SOURCE_SERIES - 1).map(([key]) => key));
+  }
+
+  const folded = Array.from(dateMap, ([date, counts]) => {
+    const record: Record<string, number> = {};
+    for (const [key, n] of counts) {
+      const target = kept.has(key) ? key : OTHER_SOURCE_KEY;
+      setOwn(record, target, ownOrZero(record, target) + n);
+    }
+    return { date, counts: record };
+  });
+
+  return fillDateRangeByKey(days, folded);
 }
 
 export async function getMessagesPerDay(days: number) {

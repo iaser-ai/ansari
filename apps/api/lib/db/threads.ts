@@ -1,5 +1,6 @@
 import { eq, and, desc, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
+import { INVALID_CLIENT } from '@ansari/types/attribution';
 import { report } from '../report';
 import { PLACES } from '../report/places';
 import { encodeThreadCursor, type ThreadCursor } from './thread-cursor';
@@ -216,6 +217,7 @@ async function getOrCreateThreadInTransaction(
   userId: string,
   source: string,
   expiryHours: number,
+  client: string | null,
 ): Promise<Thread> {
   await lockUserThreads(tx, userId);
 
@@ -227,7 +229,24 @@ async function getOrCreateThreadInTransaction(
     .limit(1)
     .for('update');
 
-  if (existingThread && !isThreadExpired(existingThread, expiryHours)) return existingThread;
+  if (existingThread && !isThreadExpired(existingThread, expiryHours)) {
+    // Self-heal a thread created before this route stored `client` (issue #361).
+    // Only when it is NULL: a non-null client is never overwritten, and
+    // `updatedAt` is deliberately NOT bumped — that would reorder the user's
+    // thread list and change the thread GET response for a bookkeeping write.
+    // The `invalid` sentinel is never healed: a malformed header is not a
+    // client, and storing it would block the real id from ever landing on a
+    // thread that is never overwritten after a non-null value (Amr, PR #524).
+    if (existingThread.client === null && client !== null && client !== INVALID_CLIENT) {
+      const [healed] = await tx
+        .update(threads)
+        .set({ client })
+        .where(eq(threads.id, existingThread.id))
+        .returning();
+      return healed;
+    }
+    return existingThread;
+  }
 
   if (existingThread) {
     await tx.delete(threads).where(eq(threads.id, existingThread.id));
@@ -235,7 +254,7 @@ async function getOrCreateThreadInTransaction(
 
   const [newThread] = await tx
     .insert(threads)
-    .values({ userId, source })
+    .values({ userId, source, client })
     .returning();
 
   return newThread;
@@ -244,6 +263,9 @@ async function getOrCreateThreadInTransaction(
 /**
  * Select the user's thread and record their message under the same per-user
  * transaction lock, so expiry=0 cannot replace the thread between those writes.
+ *
+ * The thread takes the message's `client` (issue #361): both come from the same
+ * request, so they carry the same attribution.
  */
 export async function getOrCreateThreadWithUserMessage(
   userId: string,
@@ -252,7 +274,13 @@ export async function getOrCreateThreadWithUserMessage(
   message: Omit<NewMessage, 'threadId'>,
 ): Promise<{ thread: Thread; message: Message; history: MessageRow[] }> {
   return db.transaction(async (tx) => {
-    const thread = await getOrCreateThreadInTransaction(tx, userId, source, expiryHours);
+    const thread = await getOrCreateThreadInTransaction(
+      tx,
+      userId,
+      source,
+      expiryHours,
+      message.client ?? null,
+    );
     const storedMessage = await createMessage({ ...message, threadId: thread.id }, tx);
     const history = await findMessagesByThread(thread.id, tx);
     return { thread, message: storedMessage, history };
