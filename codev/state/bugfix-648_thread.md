@@ -59,3 +59,35 @@ Read from `legacy/frontend-web`, `legacy/frontend-app`, and the `expo` and `expo
 - For the architect, not done here: a source scan against a bare `request.json()`; more fields in the record (the first byte, whether an encoding was declared, `Content-Type` reduced to a fixed set), which would tell a compressed or form-encoded body from a damaged one.
 - Reading the record: `unexpected-end` wins over the escape and control-character classes when the parser stopped at the very end.
 - Scan before the gate's push: home-path hits 0, attribution lines 0, review texts or hook files 0.
+
+## After the architect's review
+
+- **The record was not one line.** `console.warn(text, object)` under Node, with stdout not a terminal, printed the ten fields over 12 physical lines:
+
+  ```
+  request body is not valid JSON: {
+    place: 'POST /api/v2/threads/[id]/chat',
+    declaredBytes: 102902,
+    receivedBytes: 102902,
+    arrived: 'undeclared',
+    class: 'bad-control-character',
+    position: 102902,
+    startsWithBrace: true,
+    endsWithBrace: false,
+    encoded: false,
+    contentType: 'other'
+  }
+  ```
+
+  The owner of reporting confirmed that production splits such a line into separate entries. The record is now one text of `key=value` pairs with no fields object, the place last because it holds a space; `lib/report/` is unchanged. A production build of this commit (`next start`, output to a file), sent a cut-short body and a non-JSON body with a marker in the body and both content headers, wrote:
+
+  ```
+  [json-body] refused declared=37 received=37 arrived=all class=unexpected-end position=37 starts_brace=true ends_brace=false encoding=false type=json place=POST /api/v2/app-check
+  [json-body] refused declared=14 received=14 arrived=all class=bad-token position=none starts_brace=false ends_brace=false encoding=true type=other place=POST /api/v2/app-check
+  ```
+
+  Both were answered 400, a valid body 200, and the marker was in no line of the output.
+- Three fields added: first byte `{`, `Content-Encoding` present, `Content-Type` as `json`, `other` or `none`.
+- `arrived` is worded as an observation: it compares two numbers as the API sees them.
+- Source scan `json-body-scan.test.ts`: 25 route files, 9 `request.json()` calls, 9 allowed, 0 problems, 7 files use `readJsonBody`. With the old `feedback` route put back on disk: 10 calls, 1 problem, and the scan fails.
+- The PR says `Refs`, so the issue stays open until the first production records are read.

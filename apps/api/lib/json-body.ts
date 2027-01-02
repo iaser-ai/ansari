@@ -3,7 +3,9 @@
 // what is needed to find out why it arrived so.
 //
 // The line holds the place, two sizes and how they compare, a class from a fixed
-// list, the position the parser stopped at, and whether the last byte is `}`. The
+// list, the position the parser stopped at, whether the first byte is `{` and the
+// last `}`, whether a `Content-Encoding` was declared, and the kind of
+// `Content-Type`. Every value is a number, a boolean or a fixed word. The
 // parser's message quotes the body, so it is read here and goes nowhere else.
 import type { NextResponse } from 'next/server';
 
@@ -56,13 +58,21 @@ function declaredBytes(request: Request): number | null {
 }
 
 /**
- * Whether the declared bytes all arrived. `fewer` is a body lost on its way;
- * `all` is one that was not JSON when it was sent, or was damaged in place.
+ * How the bytes read here compare in number with the `Content-Length` seen here.
+ * It says nothing of where a difference arose, nor, when they are equal, that
+ * the bytes are the ones the client sent.
  */
 function arrival(declared: number | null, received: number): 'undeclared' | 'fewer' | 'all' | 'more' {
   if (declared === null) return 'undeclared';
   if (received === declared) return 'all';
   return received < declared ? 'fewer' : 'more';
+}
+
+/** The kind of the declared `Content-Type`, never its text. */
+function contentKind(request: Request): 'json' | 'other' | 'none' {
+  const type = request.headers.get('content-type')?.split(';')[0]!.trim().toLowerCase();
+  if (!type) return 'none';
+  return type === 'application/json' ? 'json' : 'other';
 }
 
 /**
@@ -75,22 +85,30 @@ export async function readJsonBody(
   place: Place,
   answer: (text: string, status: number) => NextResponse = createErrorResponse
 ): Promise<{ body: unknown } | { invalid: NextResponse }> {
-  const bytes = await request.arrayBuffer();
+  const bytes = new Uint8Array(await request.arrayBuffer());
   // As `request.json()` decodes: UTF-8, without a byte order mark.
   const text = new TextDecoder().decode(bytes);
   try {
     return { body: JSON.parse(text) };
   } catch (error) {
     const declared = declaredBytes(request);
-    logLine('warn', 'request body is not valid JSON:', {
-      place,
-      declaredBytes: declared,
-      receivedBytes: bytes.byteLength,
-      arrived: arrival(declared, bytes.byteLength),
-      class: invalidJsonClass(text, error),
-      position: stopPosition(error),
-      endsWithBrace: new Uint8Array(bytes).at(-1) === 0x7d,
-    });
+    const fields = [
+      `declared=${declared ?? 'none'}`,
+      `received=${bytes.byteLength}`,
+      `arrived=${arrival(declared, bytes.byteLength)}`,
+      `class=${invalidJsonClass(text, error)}`,
+      `position=${stopPosition(error) ?? 'none'}`,
+      `starts_brace=${bytes[0] === 0x7b}`,
+      `ends_brace=${bytes.at(-1) === 0x7d}`,
+      `encoding=${request.headers.has('content-encoding')}`,
+      `type=${contentKind(request)}`,
+      // Last, because a place holds a space: it is the rest of the line.
+      `place=${place}`,
+    ];
+    // One text, not a fields object: `console` prints an object of this many
+    // fields over several lines, which the host keeps as separate entries, with
+    // other requests' lines between them.
+    logLine('warn', `[json-body] refused ${fields.join(' ')}`);
     return { invalid: answer(INVALID_JSON_DETAIL, 400) };
   }
 }
