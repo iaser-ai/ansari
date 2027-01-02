@@ -1,5 +1,6 @@
 // A request body that is not valid JSON (#648): 400, nothing reported, and one
 // line with the sizes and the class of the failure, never a word of the body.
+import { format } from 'node:util';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -72,6 +73,8 @@ function request(method: string, body: BodyInit, headers: Record<string, string>
 let lines: unknown[][];
 /** The lines but mcp-complete's own, which names the caller's key at `log` on every request. */
 const bodyLines = () => lines.filter(([level]) => level !== 'log');
+/** The value of `field` in each record written, in order. */
+const recorded = (field: string) => bodyLines().map((line) => new RegExp(` ${field}=(\\S+)`).exec(String(line[1]))?.[1]);
 
 beforeAll(async () => void (await installMcpKeyStub()));
 afterAll(() => {
@@ -95,36 +98,40 @@ beforeEach(() => {
 const CUT = `{"role":"user","content":"é ${MARKER}`;
 const BROKEN = `{"content":"x" ${MARKER}`;
 const BODIES = [
-  { name: 'empty', body: '', class: 'empty', position: null, endsWithBrace: false },
-  { name: 'cut short', body: CUT, class: 'unexpected-end', position: CUT.length, endsWithBrace: false },
+  { name: 'empty', body: '', class: 'empty', position: null, startsWithBrace: false, endsWithBrace: false },
+  { name: 'cut short', body: CUT, class: 'unexpected-end', position: CUT.length, startsWithBrace: true, endsWithBrace: false },
   // V8 quotes the body in this one's message.
-  { name: 'not JSON', body: MARKER, class: 'bad-token', position: null, endsWithBrace: false },
-  { name: 'broken inside', body: BROKEN, class: 'bad-token', position: 15, endsWithBrace: false },
-  { name: 'broken inside and closed', body: `${BROKEN}}`, class: 'bad-token', position: 15, endsWithBrace: true },
+  { name: 'not JSON', body: MARKER, class: 'bad-token', position: null, startsWithBrace: false, endsWithBrace: false },
+  { name: 'broken inside', body: BROKEN, class: 'bad-token', position: 15, startsWithBrace: true, endsWithBrace: false },
+  { name: 'broken inside and closed', body: `${BROKEN}}`, class: 'bad-token', position: 15, startsWithBrace: true, endsWithBrace: true },
 ];
 
+it('writes one line, pinned in full', async () => {
+  await PATCH(request('PATCH', '{"name" 1}', { 'Content-Length': '12', 'Content-Encoding': 'gzip' }), context);
+  expect(bodyLines()).toEqual([
+    [
+      'warn',
+      '[json-body] refused declared=12 received=10 arrived=fewer class=bad-token position=8 ' +
+        'starts_brace=true ends_brace=true encoding=true type=json place=PATCH /api/v2/threads/[id]',
+    ],
+  ]);
+});
+
 describe.each(ROUTES)('$place', ({ place, method, handler, key }) => {
-  it.each(BODIES)('answers 400 to a body that is $name and records its sizes and class', async ({ body, class: kind, position, endsWithBrace }) => {
+  it.each(BODIES)('answers 400 to a body that is $name and records its sizes and class', async ({ body, class: kind, position, startsWithBrace, endsWithBrace }) => {
     const response = await handler(request(method, body, { 'Content-Length': '40000' }), context);
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ [key]: 'The request body is not valid JSON.' });
     // Exactly this one line, at `warn`: no failure line, and no event.
-    expect(bodyLines()).toEqual([
-      [
-        'warn',
-        'request body is not valid JSON:',
-        {
-          place,
-          declaredBytes: 40000,
-          receivedBytes: Buffer.byteLength(body),
-          arrived: 'fewer',
-          class: kind,
-          position,
-          endsWithBrace,
-        },
-      ],
-    ]);
+    const text =
+      `[json-body] refused declared=40000 received=${Buffer.byteLength(body)} arrived=fewer class=${kind} ` +
+      `position=${position ?? 'none'} starts_brace=${startsWithBrace} ends_brace=${endsWithBrace} ` +
+      `encoding=false type=json place=${place}`;
+    expect(bodyLines()).toEqual([['warn', text]]);
+    // What the console writes for it is one physical line.
+    expect(format(...bodyLines()[0]!.slice(1))).toBe(text);
+    expect(text).not.toMatch(/[\r\n]/);
     for (const piece of MARKER.split('-')) expect(JSON.stringify(lines)).not.toContain(piece);
     expect(sentry.captureException).not.toHaveBeenCalled();
     expect(sentry.captureMessage).not.toHaveBeenCalled();
@@ -137,16 +144,29 @@ describe.each(ROUTES)('$place', ({ place, method, handler, key }) => {
     for (const declared of ['6', '7', '5']) {
       await handler(request(method, '<html>', { 'Content-Length': declared }), context);
     }
-    expect(bodyLines().map((line) => (line[2] as { arrived: string }).arrived)).toEqual(['all', 'fewer', 'more']);
+    expect(recorded('arrived')).toEqual(['all', 'fewer', 'more']);
   });
 
   it('records no declared size when the header is missing or is not a number', async () => {
     await handler(request(method, '{'), context);
     await handler(request(method, '{', { 'Content-Length': MARKER }), context);
-    expect(bodyLines().map((line) => line[2])).toEqual([
-      expect.objectContaining({ declaredBytes: null, arrived: 'undeclared' }),
-      expect.objectContaining({ declaredBytes: null, arrived: 'undeclared' }),
-    ]);
+    expect(recorded('declared')).toEqual(['none', 'none']);
+    expect(recorded('arrived')).toEqual(['undeclared', 'undeclared']);
+  });
+
+  it('records the kind of the content headers, never their text', async () => {
+    const sent: Record<string, string>[] = [
+      { 'Content-Type': 'Application/JSON; charset=utf-8' },
+      { 'Content-Type': `multipart/form-data; boundary=${MARKER}`, 'Content-Encoding': MARKER },
+      { 'Content-Type': `application/json; x=${MARKER}`, 'Content-Encoding': 'gzip' },
+      { 'Content-Type': MARKER },
+      { 'Content-Type': '' },
+    ];
+    for (const headers of sent) await handler(request(method, '{', headers), context);
+    expect(recorded('type')).toEqual(['json', 'other', 'json', 'other', 'none']);
+    expect(recorded('encoding')).toEqual(['false', 'true', 'true', 'false', 'false']);
+    expect(format(...lines.map((line) => line[1]))).not.toMatch(/[\r\n]/);
+    for (const piece of MARKER.split('-')) expect(JSON.stringify(lines)).not.toContain(piece);
   });
 
   it('still reports a body that could not be read at all', async () => {
