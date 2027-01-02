@@ -63,9 +63,9 @@ export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
  * - `too_large`: the response body exceeded {@link MAX_RESPONSE_BYTES} (issue #2).
  * - `invalid_body`: a 2xx whose body was not the JSON shape the tool requires — unparseable
  *   JSON, or a valid-JSON-but-wrong-shape response caught by a caller's shape check (issue #2).
- *   Also reported, without a degraded result, for a call that dropped some malformed items and
- *   served the rest (issue #386); `droppedItems` is how many.
  *   Both surface loudly through the degraded path instead of masquerading as "no results".
+ *   Also reported, without a degraded result, for a call that left out some malformed items and
+ *   served the rest (issue #386).
  * - `empty_index`: a well-formed answer with no results from an index that always has some, so
  *   the source itself is missing at the provider (issue #623).
  */

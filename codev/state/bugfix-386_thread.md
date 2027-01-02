@@ -18,3 +18,18 @@ repository was not checked. So the existing wording stays, and the number droppe
 field, only when there is one.
 
 **Scope:** fits BUGFIX (three files in `lib/tools`, tests).
+
+## 2027-01-02, fix
+
+- `soundItems` (`kalemat-response.ts`) keeps the items that pass the tool's own check and counts the
+  rest. No sound item left: `invalid_body`, as for a wrong body.
+- Quran labels (`quran_chapter`, `quran_page`, `quran_range`) go first, by type and unreported. What
+  remains and is not a whole verse is malformed, an id that is not `N:N` included: if Kalimat changed
+  its id format, silently keeping nothing would be this same bug again.
+- So labels beside only malformed verses degrade; they do not answer "no verses found".
+- The report carries `droppedItems`, in Sentry's extras and at the end of the log line, and only when
+  there is a number. Every other degraded line is as it was.
+- Also fixed: a `gradeEn` that is not a string threw inside `.trim()` and lost the whole call.
+- Without the fix 50 of the 87 cases in `kalemat-response-shape.test.ts` fail; with it all pass.
+- Seen, not changed: the degraded log line holds a literal `%s` where a dash stood until #479. Asked
+  the architect whether anything outside the repository matches the line.
