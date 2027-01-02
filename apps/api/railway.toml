@@ -35,7 +35,11 @@ watchPatterns = [
 ]
 
 [deploy]
+# The health check below is the intended value. It is NOT set on the host for
+# `backend` (read 2027-01-02); whether to set it is the owner's decision.
 healthcheckPath = "/api/health"
 healthcheckTimeout = 300
 restartPolicyType = "ON_FAILURE"
+# 10 on the host (read 2027-01-02). This record still says 3 until the email
+# verification change (#645) has merged: its RELEASE.md sentence and test name the 3.
 restartPolicyMaxRetries = 3

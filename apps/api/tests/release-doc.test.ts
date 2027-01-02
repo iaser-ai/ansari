@@ -199,4 +199,25 @@ describe('RELEASE.md consistency', () => {
     // Historical wrong guess — must never reappear.
     expect(doc).not.toContain('api.ansari.chat');
   });
+
+  describe('the local smoke test (#650)', () => {
+    const smoke = doc.split('\n## ').find((part) => part.startsWith('Pre-promotion local smoke test')) ?? '';
+
+    it('grants the admin role with --confirm: without it the script only shows the account', () => {
+      const commands = [...smoke.matchAll(/scripts\/grant-admin\.ts (.+)$/gm)].map((m) => m[1]);
+      expect(commands).toEqual(['smoke@example.com', 'smoke@example.com --confirm <id>']);
+    });
+
+    it("sets the production build's two values on apps/api's commands only: apps/auth refuses an empty SENTRY_DSN", () => {
+      expect(smoke).toContain('&& ENVIRONMENT=staging SENTRY_DSN= pnpm build &&');
+      expect(smoke).toMatch(/^ +ENVIRONMENT=staging SENTRY_DSN= pnpm start$/m);
+      expect(smoke).not.toMatch(/^\s*export .*SENTRY_DSN/m);
+    });
+
+    it('has a way without Docker, on the same port, that is also torn down', () => {
+      expect(smoke).toContain('-p 5433:5432');
+      expect(smoke).toMatch(/pg_ctl -D "\$SMOKE_PG" .*-p 5433.* start/);
+      expect(smoke).toContain('pg_ctl -D "$SMOKE_PG" -w stop && rm -r "$SMOKE_PG"');
+    });
+  });
 });

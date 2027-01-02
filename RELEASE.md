@@ -189,7 +189,8 @@ migration runbook were both proven in real releases on 2026-08-02.
   > **Superseded 2026-11-21 (marker; the full reconciliation is pending):** `backend` did **not**
   > auto-deploy on the 2026-11-21 push to `main`; the owner deployed it by hand. The cause is
   > open. See [`docs/cutover/release-record.md`](docs/cutover/release-record.md), "the production
-  > window, as run".
+  > window, as run". On the 2027-01-02 push it **did** deploy by itself, with `auth-prod`, `mcp` and
+  > `whatsapp` (same record, "production promotion").
   The production `auth` service deploys from `develop` today (owner's statement, 2026-11-21),
   and from `main` after the cutover window's step 16 switches it.
   > **Superseded 2026-11-21 (marker; the full reconciliation is pending):** as of 2026-11-21,
@@ -230,10 +231,12 @@ migration runbook were both proven in real releases on 2026-08-02.
    > After a push to `main`, if Railway posts nothing for `backend` within a minute, deploy it
    > manually at the pushed commit and check the deployed commit. See
    > [`docs/cutover/release-record.md`](docs/cutover/release-record.md), "the production window,
-   > as run".
-   `/api/health` is a real deploy gate: it returns 200 only when the database
-   answers `SELECT 1` (within 2s) and 503 otherwise, so a deploy with a broken
-   `DATABASE_URL` fails its healthcheck instead of going live broken.
+   > as run". On 2027-01-02 all four services, `backend` included, deployed by themselves, and the
+   > deployments were created about 40 seconds after the push.
+   `/api/health` returns 200 only when the database answers `SELECT 1` (within 2s) and 503
+   otherwise. It stops a deploy with a broken `DATABASE_URL` only where the host has it set as the
+   service's healthcheck, and **it is not set for `backend`** (read 2027-01-02): such a deploy
+   goes live broken, so step 6 is the check.
 6. **Health-check both production domains** (both serve the Railway `backend`
    service):
 
@@ -256,10 +259,15 @@ tables in `docs/self-hosting.md` — the chat step needs real AI/search keys, be
 exercises the real model and tools, not mocks). `apps/api` no longer signs anyone in: it
 verifies JWTs from `apps/auth`, so both services run, each on its own database.
 
-1. **Build** (from `apps/api/`):
+1. **Build** (from `apps/api/`). `ENVIRONMENT=staging` and an empty `SENTRY_DSN` are set on the
+   command, here and at `apps/api`'s start in step 3, not in the file: a local `apps/api/.env` can
+   hold `ENVIRONMENT=development` beside `NODE_ENV=production`, with which the service refuses to
+   start, and a real `SENTRY_DSN`, to which the run would report. A value on the command wins over
+   `.env`, an empty one included. Do not `export` them: `apps/auth` and its scripts (step 7) refuse an
+   empty `SENTRY_DSN`.
 
    ```bash
-   (cd ../.. && pnpm install) && pnpm build && (cd ../auth && pnpm build)
+   (cd ../.. && pnpm install) && ENVIRONMENT=staging SENTRY_DSN= pnpm build && (cd ../auth && pnpm build)
    ```
 
 2. **Migrate two fresh databases.** Start a disposable Postgres 18 (the production major), create the app and auth
@@ -278,6 +286,18 @@ verifies JWTs from `apps/auth`, so both services run, each on its own database.
    database; the second command applies `packages/auth/drizzle/` (from
    `0000_auth_schema.sql`) to the auth database.
 
+   **Without Docker,** a local Postgres 18 serves. In place of the `docker run` line, with Postgres
+   18's own `initdb` and `pg_ctl` on the `PATH`:
+
+   ```bash
+   SMOKE_PG=$(mktemp -d)
+   initdb -D "$SMOKE_PG" -U postgres --auth=trust
+   pg_ctl -D "$SMOKE_PG" -l "$SMOKE_PG/log" -o '-p 5433' -w start
+   ```
+
+   The other lines stay as they are: the port is the same, and the password in the address is
+   ignored.
+
 3. **Boot both production builds.** `apps/auth` first, in its own shell, from `apps/auth/`,
    with its `DATABASE_URL` set to the auth database and its env file loaded (it listens on
    3100):
@@ -290,7 +310,7 @@ verifies JWTs from `apps/auth`, so both services run, each on its own database.
    `AUTH_URL` is `http://localhost:3100`, `apps/auth`'s origin):
 
    ```bash
-   pnpm start
+   ENVIRONMENT=staging SENTRY_DSN= pnpm start
    ```
 
 4. **Health:**
@@ -340,16 +360,19 @@ verifies JWTs from `apps/auth`, so both services run, each on its own database.
    cited answer. A Quran/hadith question reliably triggers tool use.
 
 7. **Admin bootstrap** (#33): from `apps/auth/`, with the auth database's `DATABASE_URL`,
-   grant the smoke account and confirm the admin route answers:
+   grant the smoke account and confirm the admin route answers. The first command only shows the
+   account, with its id, and exits 2; the second, with that id, grants:
 
    ```bash
    DATABASE_URL=postgresql://postgres:postgres@localhost:5433/ansari_auth \
      pnpm exec tsx scripts/grant-admin.ts smoke@example.com
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5433/ansari_auth \
+     pnpm exec tsx scripts/grant-admin.ts smoke@example.com --confirm <id>
    curl -s -o /dev/null -w '%{http_code}\n' localhost:3000/api/v2/admin/stats -H "Authorization: Bearer $TOKEN"   # 200
    ```
 
-8. **Teardown:** `docker stop ansari-smoke` (the container was started with
-   `--rm`).
+8. **Teardown:** stop both services, then `docker stop ansari-smoke` (the container was started with
+   `--rm`). Without Docker: `pg_ctl -D "$SMOKE_PG" -w stop && rm -r "$SMOKE_PG"`.
 
 ## Migration release (variant)
 
@@ -734,6 +757,7 @@ that carries it. It only adds a table, so the code already running is unaffected
 
    Record the commit and the file name in the release notes. A second run fails with
    `relation "terms_acceptances" already exists` and changes nothing.
+   *Production: applied on 2026-12-30 ([`docs/cutover/release-record.md`](docs/cutover/release-record.md)).*
 2. **Check that it is there**, on the same database:
 
    ```bash
@@ -1020,7 +1044,8 @@ channel also names the EAS environment and the GitHub Environment.
   never above it: everyone below it is locked out until they update. Lowering it lets them back
   in the next time they open the app.
 - **Turn `MAINTENANCE_MODE` on before the database goes down.** It takes a deployment of
-  `apps/api`, whose health check answers 503 without the database, so a later one never goes live.
+  `apps/api`, and `/api/health` answers 503 without the database: where the host has it set as the
+  healthcheck, a later deployment never goes live (not set for `backend` as of 2027-01-02).
 - **The web app (`apps/frontend`) follows the API's `MAINTENANCE_MODE`, as the phones do:** turn it
   on before the API or its database goes down, and turn it off before testing the web app after a
   release. It reaches tabs that are already open, and it cannot be turned on once the API is down.
