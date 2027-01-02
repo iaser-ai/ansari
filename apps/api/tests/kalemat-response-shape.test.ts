@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as Sentry from '@sentry/nextjs';
 import { SearchQuran } from '../lib/tools/search-quran';
 import { SearchHadith } from '../lib/tools/search-hadith';
 
@@ -69,6 +70,7 @@ beforeEach(() => {
   process.env.USUL_API_TOKEN = 'test-usul-token';
   process.env.ENVIRONMENT = 'development';
   originalFetch = globalThis.fetch;
+  vi.clearAllMocks();
 });
 
 afterEach(() => {
@@ -152,26 +154,42 @@ describe('SearchQuran on version 2', () => {
   });
 
   it.each([
-    ['a topic', QURAN_TOPIC, ['Quran 94', 'Quran 2:45']],
-    ['a verse reference', QURAN_VERSE_REF, ['Quran 2:255']],
-    ['a verse range', QURAN_VERSE_RANGE, ['Quran 2:1-5']],
-    ['a surah name', QURAN_SURAH_NAME, ['Quran 2']],
-  ])('reads the answer to %s', async (_label, body, titles) => {
+    // The topic answer also holds the surah "94", which is a label and not a verse.
+    ['a topic', QURAN_TOPIC, ['2:45']],
+    ['a verse reference', QURAN_VERSE_REF, ['2:255']],
+  ])('serves the verses in the answer to %s', async (_label, body, ids) => {
     serve(body);
+    const verses = body.data.results.filter(({ id }) => ids.includes(id));
 
     const result = await new SearchQuran().run('query');
 
     expect(result.isDegraded).toBeUndefined();
     expect(result.content).toBe('Please see the Quran verses below.');
-    expect(result.documents.map((d) => d.title)).toEqual(titles);
+    expect(result.documents.map((d) => d.title)).toEqual(ids.map((id) => `Quran ${id}`));
     expect(result.documents.every((d) => d.citations?.enabled)).toBe(true);
-    for (const { text, translatedText } of body.data.results) {
+    for (const { text, translatedText } of verses) {
       expect(text).toMatch(/[؀-ۿ]/);
       expect(translatedText.length).toBeGreaterThan(0);
     }
     expect(result.documents.map((d) => JSON.parse(d.source.data))).toEqual(
-      body.data.results.map(({ text, translatedText }) => ({ ar: text, en: translatedText })),
+      verses.map(({ text, translatedText }) => ({ ar: text, en: translatedText })),
     );
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a verse range', QURAN_VERSE_RANGE],
+    ['a surah name', QURAN_SURAH_NAME],
+    ['a page', { data: { results: [{ ...QURAN_SURAH_NAME.data.results[0], type: 'quran_page' }] } }],
+  ])('answers %s, which has only a label, as "no verses found" and reports nothing', async (_label, body) => {
+    serve(body);
+
+    const result = await new SearchQuran().run('query');
+
+    expect(result.isDegraded).toBeUndefined();
+    expect(result.content).toMatch(/No Quran verses found/i);
+    expect(result.documents.map((d) => d.title)).toEqual(['No Results']);
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
   });
 
   it('treats an answer with no results as "no verses found", not as a failure', async () => {
@@ -216,5 +234,124 @@ describe.each([
     expect(result.degradation).toEqual({ errorClass: 'invalid_body', attempts: 1 });
     expect(result.documents[0].title).toBe('Source Temporarily Unavailable');
     expect(result.content).not.toMatch(emptyContentRe);
+  });
+});
+
+// Issue #386: an item that lacks a field the tool reads is left out and counted. Served as it is,
+// it was a source titled "undefined - Chapter undefined" or one without its text, unreported.
+describe.each([
+  {
+    name: 'SearchHadith',
+    makeTool: () => new SearchHadith(),
+    good: HADITH.data.results[0] as unknown as Record<string, unknown>,
+    title: 'Bukhari - Chapter 2: Belief, Hadith 54 (Grade: Sahih-Authentic) (LK id 1_2_42_54)',
+    nonEmpty: ['id', 'sourceBook', 'text'],
+    others: ['chapterNumber', 'hadithNumber', 'chapterEnglish', 'translatedText'],
+  },
+  {
+    name: 'SearchQuran',
+    makeTool: () => new SearchQuran(),
+    good: QURAN_VERSE_REF.data.results[0] as unknown as Record<string, unknown>,
+    title: 'Quran 2:255',
+    nonEmpty: ['id', 'text', 'translatedText'],
+    others: [],
+  },
+])('$name: an item without a required field', ({ makeTool, good, title, nonEmpty, others }) => {
+  const badItems: Array<[string, unknown]> = [
+    ...[...nonEmpty, ...others].flatMap((field): Array<[string, unknown]> => [
+      [`${field} missing`, { ...good, [field]: undefined }],
+      [`${field} null`, { ...good, [field]: null }],
+      [`${field} of another type`, { ...good, [field]: typeof good[field] === 'number' ? '7' : 7 }],
+    ]),
+    ...nonEmpty.map((field): [string, unknown] => [`${field} empty`, { ...good, [field]: ' ' }]),
+    ['null in place of an item', null],
+    ['a string in place of an item', 'item'],
+  ];
+
+  it.each(badItems)('%s: drops it, serves the rest and reports once', async (_label, bad) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    serve({ data: { results: [bad, good, bad] } });
+
+    const result = await makeTool().run('a-private-user-query');
+
+    expect(result.isDegraded).toBeUndefined();
+    expect(result.degradation).toBeUndefined();
+    expect(result.documents.map((d) => d.title)).toEqual([title]);
+
+    const reports = vi.mocked(Sentry.captureMessage).mock.calls;
+    expect(reports).toHaveLength(1);
+    expect(reports[0][1]).toMatchObject({
+      level: 'warning',
+      extra: { errorClass: 'invalid_body', droppedItems: 2, queryLength: 20 },
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/: degraded .*errorClass=invalid_body .*droppedItems=2$/);
+    const written = JSON.stringify([reports, warn.mock.calls]);
+    expect(written).not.toContain('a-private-user-query');
+    expect(written).not.toContain(good.text);
+  });
+
+  it('degrades with invalid_body when every item is bad, and reports once', async () => {
+    serve({ data: { results: [{ ...good, text: undefined }, null] } });
+
+    const result = await makeTool().run('patience');
+
+    expect(result.isDegraded).toBe(true);
+    expect(result.degradation).toEqual({ errorClass: 'invalid_body', attempts: 1 });
+    expect(result.documents.map((d) => d.title)).toEqual(['Source Temporarily Unavailable']);
+    const reports = vi.mocked(Sentry.captureMessage).mock.calls;
+    expect(reports).toHaveLength(1);
+    expect(reports[0][1]).toMatchObject({ extra: { errorClass: 'invalid_body', droppedItems: 2 } });
+  });
+});
+
+describe('SearchHadith: fields that may be empty or absent', () => {
+  it.each([
+    ['an empty translation', { translatedText: '' }, { en: '' }],
+    ['an empty chapter name', { chapterEnglish: '' }, { chapter: '' }],
+    ['an empty grade', { gradeEn: '' }, { grade: '' }],
+    ['no grade', { gradeEn: undefined }, { grade: '' }],
+    ['a grade that is not a string', { gradeEn: 3 }, { grade: '' }],
+  ])('serves a hadith with %s and reports nothing', async (_label, change, content) => {
+    serve({ data: { results: [{ ...HADITH.data.results[0], ...change }] } });
+
+    const result = await new SearchHadith().run('intentions');
+
+    expect(result.isDegraded).toBeUndefined();
+    expect(result.documents).toHaveLength(1);
+    expect(result.documents[0].title).not.toContain('undefined');
+    expect(JSON.parse(result.documents[0].source.data)).toMatchObject(content);
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('SearchQuran: labels beside malformed items', () => {
+  const [surah, verse] = QURAN_TOPIC.data.results;
+
+  it('counts only the malformed item, not the label', async () => {
+    serve({ data: { results: [surah, { ...verse, text: '' }, verse] } });
+
+    const result = await new SearchQuran().run('patience');
+
+    expect(result.documents.map((d) => d.title)).toEqual(['Quran 2:45']);
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0][1]).toMatchObject({ extra: { droppedItems: 1 } });
+  });
+
+  it('degrades when labels are all that is left beside a malformed verse', async () => {
+    serve({ data: { results: [surah, { ...verse, translatedText: undefined }] } });
+
+    const result = await new SearchQuran().run('patience');
+
+    expect(result.isDegraded).toBe(true);
+    expect(result.content).not.toMatch(/No Quran verses found/i);
+  });
+
+  it('treats an id that is not a verse reference as malformed when the type is not a label', async () => {
+    serve({ data: { results: [{ ...verse, id: 'verse-45' }, verse] } });
+
+    const result = await new SearchQuran().run('patience');
+
+    expect(result.documents.map((d) => d.title)).toEqual(['Quran 2:45']);
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0][1]).toMatchObject({ extra: { droppedItems: 1 } });
   });
 });
