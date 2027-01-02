@@ -64,6 +64,8 @@ export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
  * - `invalid_body`: a 2xx whose body was not the JSON shape the tool requires — unparseable
  *   JSON, or a valid-JSON-but-wrong-shape response caught by a caller's shape check (issue #2).
  *   Both surface loudly through the degraded path instead of masquerading as "no results".
+ *   Also reported, without a degraded result, for a call that left out some malformed items and
+ *   served the rest (issue #386).
  * - `empty_index`: a well-formed answer with no results from an index that always has some, so
  *   the source itself is missing at the provider (issue #623).
  */
@@ -92,16 +94,19 @@ export class ToolFetchError extends Error {
    */
   readonly attempts: number;
   readonly errorClass: ToolFetchErrorClass;
+  /** Result items that lacked a required field, when that is why the call failed (issue #386). */
+  readonly droppedItems?: number;
 
   constructor(
     message: string,
-    info: { status?: number; attempts?: number; errorClass: ToolFetchErrorClass },
+    info: { status?: number; attempts?: number; errorClass: ToolFetchErrorClass; droppedItems?: number },
   ) {
     super(message);
     this.name = 'ToolFetchError';
     this.status = info.status;
     this.attempts = info.attempts ?? 1;
     this.errorClass = info.errorClass;
+    this.droppedItems = info.droppedItems;
   }
 }
 
@@ -367,6 +372,8 @@ export interface DegradedToolInfo {
   errorClass?: ToolFetchErrorClass;
   /** Length (not content) of the query, for rough monitoring. */
   queryLength?: number;
+  /** Result items left out because they lacked a required field (issue #386): a count, no text. */
+  droppedItems?: number;
 }
 
 /**
@@ -380,19 +387,19 @@ export interface DegradedToolInfo {
  * Sentry event includes the URL or query.
  */
 export function reportDegradedTool(info: DegradedToolInfo): void {
-  const { tool, provider, status, attempts, errorClass, queryLength } = info;
+  const { tool, provider, status, attempts, errorClass, queryLength, droppedItems } = info;
 
   logLine(
     'warn',
-    `[${provider}] ${tool}: degraded %s errorClass=${errorClass ?? 'unknown'} status=${
+    `[${provider}] ${tool}: degraded — errorClass=${errorClass ?? 'unknown'} status=${
       status ?? 'n/a'
-    } attempts=${attempts ?? 'n/a'}`,
+    } attempts=${attempts ?? 'n/a'}${droppedItems === undefined ? '' : ` droppedItems=${droppedItems}`}`,
   );
 
   diagnostic(
     `Search tool degraded: ${tool}`,
     'warning',
-    { status, attempts, errorClass, queryLength },
+    { status, attempts, errorClass, queryLength, droppedItems },
     { tool, provider },
   );
 }

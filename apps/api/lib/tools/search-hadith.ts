@@ -2,7 +2,7 @@ import { config } from '../config';
 import type { ToolDescription, DocumentBlock, ToolResult, IslamicSearchTool } from './types';
 import { trimCitationTitle } from './types';
 import { fetchJsonWithTimeout, unavailableResult, reportDegradedTool, toolLabel, ToolFetchError } from './resilience';
-import { KALEMAT_SEARCH_URL, kalematResults } from './kalemat-response';
+import { KALEMAT_SEARCH_URL, isNonEmptyString, itemFields, kalematResults, soundItems } from './kalemat-response';
 
 // The fields this tool reads, as they appear in a real version 2 response (checked 2026-12-31,
 // issue #634). The Arabic is in `text`.
@@ -14,7 +14,20 @@ interface KalimatHadithResult {
   hadithNumber: number;
   translatedText: string;
   text: string;
-  gradeEn: string;
+  gradeEn?: unknown; // optional: used only when it is a string
+}
+
+/**
+ * Whether an item has what its title and document are built from (issue #386). In the sample of
+ * 285 real items the English text was empty on 1 and the grade on 7, so an empty one is accepted.
+ */
+function isHadith(item: unknown): item is KalimatHadithResult {
+  const { id, sourceBook, text, chapterNumber, hadithNumber, chapterEnglish, translatedText } = itemFields(item);
+  return (
+    [id, sourceBook, text].every(isNonEmptyString) &&
+    [chapterNumber, hadithNumber].every((value) => typeof value === 'number') &&
+    [chapterEnglish, translatedText].every((value) => typeof value === 'string')
+  );
 }
 
 /**
@@ -72,7 +85,18 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
         { errorPrefix: 'Kalemat API error' },
       );
 
-      const data = kalematResults<KalimatHadithResult>(body);
+      const { sound: data, dropped } = soundItems(kalematResults(body), isHadith);
+
+      if (dropped > 0) {
+        // The sound items are still served, so the result is not marked degraded.
+        reportDegradedTool({
+          tool: this.getToolName(),
+          provider: 'kalemat',
+          queryLength: query.length,
+          errorClass: 'invalid_body',
+          droppedItems: dropped,
+        });
+      }
 
       if (data.length === 0) {
         return {
@@ -92,7 +116,7 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
       }
 
       const documents: DocumentBlock[] = data.map((hadith) => {
-        const grade = hadith.gradeEn?.trim() || '';
+        const grade = typeof hadith.gradeEn === 'string' ? hadith.gradeEn.trim() : '';
         let title = `${hadith.sourceBook} - Chapter ${hadith.chapterNumber}: ${hadith.chapterEnglish}, Hadith ${hadith.hadithNumber}`;
         if (grade) {
           title += ` (Grade: ${grade})`;
@@ -133,7 +157,12 @@ Use this when the user asks about prophetic traditions or what the Prophet said 
       // "temporarily unavailable" signal so the facilitator continues.
       const meta =
         error instanceof ToolFetchError
-          ? { status: error.status, attempts: error.attempts, errorClass: error.errorClass }
+          ? {
+              status: error.status,
+              attempts: error.attempts,
+              errorClass: error.errorClass,
+              droppedItems: error.droppedItems,
+            }
           : {};
       reportDegradedTool({
         tool: this.getToolName(),

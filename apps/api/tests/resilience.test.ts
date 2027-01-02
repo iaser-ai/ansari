@@ -435,7 +435,8 @@ describe('reportDegradedTool', () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     const line = warn.mock.calls[0][0] as string;
-    expect(line).toContain('[kalemat] search_hadith: degraded');
+    // The whole line: #479 once left a literal "%s" in it, which a looser check did not see.
+    expect(line).toBe('[kalemat] search_hadith: degraded — errorClass=http_5xx status=503 attempts=1');
     expect(line).not.toContain('?q=');
     expect(line).not.toContain('api.example.com');
   });
