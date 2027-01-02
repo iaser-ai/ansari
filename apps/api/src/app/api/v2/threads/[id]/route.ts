@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { readJsonBody } from '@/lib/json-body';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
@@ -100,8 +101,9 @@ export const PATCH = withReporting(PLACES.threadPatch, async function PATCH(requ
     const { user } = authResult;
     const { id } = await context.params;
 
-    const body = await request.json();
-    const parseResult = updateThreadSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.threadPatch);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = updateThreadSchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message);
       return createErrorResponse(errors.join(', '), 422);
@@ -159,8 +161,9 @@ export const POST = withReporting(PLACES.threadPost, async function POST(request
     }
 
     // Parse request body
-    const body = await request.json();
-    const parseResult = chatSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.threadPost);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = chatSchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message);
       return createErrorResponse(errors.join(', '), 422);

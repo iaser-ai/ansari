@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
 import { ACCOUNT_GONE_DETAIL, requireUser } from '@/lib/auth/require-user';
 import { getPreferences, setPreferences } from '@/lib/db/preferences';
+import { readJsonBody } from '@/lib/json-body';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
@@ -48,8 +49,9 @@ export const PUT = withReporting(PLACES.preferencesPut, async function PUT(reque
 
     const { user } = authResult;
 
-    const body = await request.json();
-    const parseResult = updatePreferencesSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.preferencesPut);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = updatePreferencesSchema.safeParse(read.body);
     if (!parseResult.success) {
       return createErrorResponse('Invalid preferences format', 422);
     }

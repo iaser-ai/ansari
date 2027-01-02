@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createErrorResponse } from '@/lib/error-response';
+import { readJsonBody } from '@/lib/json-body';
 import { failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
@@ -27,8 +28,9 @@ export const POST = withReporting(PLACES.threadNamePost, async function POST(req
     const { user } = authResult;
     const { id: threadId } = await context.params;
 
-    const body = await request.json();
-    const parseResult = renameSchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.threadNamePost);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = renameSchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message);
       return createErrorResponse(errors.join(', '), 422);

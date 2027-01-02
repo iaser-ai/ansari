@@ -24,6 +24,7 @@ import { config } from '@/lib/config';
 import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
 import { bearerOf, keyAttribution } from '@/lib/auth-service/keyed-route';
 import { diagnostic, logLine } from '@/lib/report';
+import { readJsonBody } from '@/lib/json-body';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { KEY_VERIFY_UNAVAILABLE, PLACES, type Place } from '@/lib/report/places';
@@ -388,8 +389,9 @@ export const POST = withReporting(PLACES.mcpCompletePost, async function POST(re
     const gate = await authorizeMcpRequest(request);
     if ('response' in gate) return gate.response;
 
-    const body = await request.json();
-    const parseResult = postBodySchema.safeParse(body);
+    const read = await readJsonBody(request, PLACES.mcpCompletePost);
+    if ('invalid' in read) return read.invalid;
+    const parseResult = postBodySchema.safeParse(read.body);
     if (!parseResult.success) {
       const errors = parseResult.error.issues.map((i) => i.message).join(', ');
       return createErrorResponse(errors, 400);
