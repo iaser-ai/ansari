@@ -1,7 +1,7 @@
 id: bugfix-386
 title: kalimat-tools-do-not-check-the
 protocol: bugfix
-phase: fix
+phase: pr
 plan_phases: []
 current_plan_phase: null
 gates:
@@ -11,5 +11,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-02T05:04:35.308Z'
-updated_at: '2027-01-02T05:05:56.988Z'
-phase_since: '2027-01-02T05:05:56.988Z'
+updated_at: '2027-01-02T05:19:54.906Z'
+phase_since: '2027-01-02T05:19:54.906Z'
