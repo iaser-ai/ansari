@@ -364,14 +364,30 @@ the main architect's.
 **After it**
 
 - **CI** on the promoted commit: 18 of 18.
-- **Health:** 200 at 03:38, and again at 03:54, on `https://api.askansari.ai/api/health`,
+- **Health:** 200 at 03:38 on `https://api.askansari.ai/api/health`,
   `https://api-35.ansari.chat/api/health`,
   `https://ansari-multisage-backend.up.railway.app/api/health` and `https://auth.askansari.ai/health`.
+  Read again at 03:54 on two of them only, `https://api.askansari.ai/api/health` and
+  `https://auth.askansari.ai/health`: both 200.
 - **The legacy web's 20 requests,** in its order, with a throwaway account deleted at the end, against
   the address the live legacy web calls (`https://ansari-multisage-backend.up.railway.app/api/v2`):
   20 of 20, as on staging. A real question was answered in 7 seconds by production's own model.
 - **Sentry,** watched to 03:54: nothing new but one regrouped issue, a chat message whose body is not
   valid JSON (#648). It was present before; source maps now name the real line, so it groups anew.
+
+**The deploy settings on the host,** read the same night by the main architect with the Railway CLI;
+for production, from the deployments at `ec135099`:
+
+| Service | Environment | `healthcheckPath` | `healthcheckTimeout` | `restartPolicyType` | `restartPolicyMaxRetries` |
+|---|---|---|---|---|---|
+| `backend` | production | not set | not set | `ON_FAILURE` | 10 |
+| `backend` | staging | not set | not set | `ON_FAILURE` | 10 |
+| `auth-prod` | production | `/health` | 300 | `ON_FAILURE` | 10 |
+| `whatsapp` | production | `/` | 300 | `ON_FAILURE` | 10 |
+| `mcp` | production | not set | not set | `ON_FAILURE` | 10 |
+
+Not read: the frontend service, and `auth` on staging (its latest deployment is `SKIPPED` and shows no
+settings).
 
 **Not done at the time of writing:** the owner's own sign-in with an existing account.
 

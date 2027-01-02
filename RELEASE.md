@@ -235,7 +235,7 @@ migration runbook were both proven in real releases on 2026-08-02.
    > deployments were created about 40 seconds after the push.
    `/api/health` returns 200 only when the database answers `SELECT 1` (within 2s) and 503
    otherwise. It stops a deploy with a broken `DATABASE_URL` only where the host has it set as the
-   service's healthcheck, and **it is not set for `backend`** (read 2026-12-31): such a deploy
+   service's healthcheck, and **it is not set for `backend`** (read 2027-01-02): such a deploy
    goes live broken, so step 6 is the check.
 6. **Health-check both production domains** (both serve the Railway `backend`
    service):
@@ -1045,7 +1045,7 @@ channel also names the EAS environment and the GitHub Environment.
   in the next time they open the app.
 - **Turn `MAINTENANCE_MODE` on before the database goes down.** It takes a deployment of
   `apps/api`, and `/api/health` answers 503 without the database: where the host has it set as the
-  healthcheck, a later deployment never goes live (not set for `backend` as of 2026-12-31).
+  healthcheck, a later deployment never goes live (not set for `backend` as of 2027-01-02).
 - **The web app (`apps/frontend`) follows the API's `MAINTENANCE_MODE`, as the phones do:** turn it
   on before the API or its database goes down, and turn it off before testing the web app after a
   release. It reaches tabs that are already open, and it cannot be turned on once the API is down.
