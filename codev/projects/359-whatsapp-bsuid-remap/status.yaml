@@ -1,0 +1,56 @@
+id: '359'
+title: whatsapp-bsuid-remap
+protocol: spir
+phase: review
+plan_phases:
+  - id: phase_1
+    title: Parser recognises a system message
+    status: complete
+  - id: phase_2
+    title: apps/auth remaps a BSUID
+    status: complete
+  - id: phase_3
+    title: apps/whatsapp applies a rotation notice
+    status: complete
+  - id: phase_4
+    title: Release procedure and documentation
+    status: complete
+current_plan_phase: null
+gates:
+  spec-approval:
+    status: approved
+    approved_at: '2026-12-21T09:23:17.962Z'
+  plan-approval:
+    status: approved
+    requested_at: '2026-12-21T09:36:00.449Z'
+    approved_at: '2026-12-21T09:40:38.008Z'
+  pr:
+    status: pending
+    requested_at: '2026-12-31T06:44:56.357Z'
+  verify-approval:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2026-12-21T09:15:42.440Z'
+updated_at: '2026-12-31T06:44:56.357Z'
+context_refreshes:
+  - boundary: enter:plan
+    at: '2026-12-21T09:23:29.548Z'
+    acknowledged_at: '2026-12-21T09:24:04.381Z'
+  - boundary: enter:implement
+    at: '2026-12-21T09:40:51.826Z'
+    acknowledged_at: '2026-12-21T09:41:03.641Z'
+  - boundary: plan-phase:phase_2
+    at: '2026-12-21T10:12:53.571Z'
+    acknowledged_at: '2026-12-21T10:13:01.240Z'
+  - boundary: plan-phase:phase_3
+    at: '2026-12-21T10:45:42.207Z'
+    acknowledged_at: '2026-12-21T10:45:51.687Z'
+  - boundary: plan-phase:phase_4
+    at: '2026-12-24T06:10:48.002Z'
+    acknowledged_at: '2026-12-31T06:09:10.281Z'
+  - boundary: enter:review
+    at: '2026-12-31T06:38:20.896Z'
+    acknowledged_at: '2026-12-31T06:38:44.790Z'
+pr_ready_for_human: true

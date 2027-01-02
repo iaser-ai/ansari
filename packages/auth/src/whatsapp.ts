@@ -110,6 +110,57 @@ export async function resolveOrCreateWhatsappUser(
   }
 }
 
+/** What a rotation notice did (spec 359). Logged with the user id; never the BSUID. */
+export type RemapOutcome =
+  /** The account row moved to the new BSUID; the user id is unchanged, so every row keyed by it stays valid. */
+  | { kind: 'remapped'; userId: string }
+  /**
+   * The new BSUID already has a user, so the old one is orphaned: nothing was changed. `userId` is the old BSUID's user,
+   * or `null` when it could not be read back.
+   */
+  | { kind: 'orphaned'; userId: string | null }
+  /** The old BSUID has no user: nothing to move (a duplicate delivery, or a notice for a user we never created). */
+  | { kind: 'no-user' };
+
+/**
+ * Move a WhatsApp account row from one BSUID to another (spec 359), when Meta says the person's BSUID changed.
+ *
+ * One `UPDATE`, never delete-then-insert: a crash between a delete and an insert would leave the user with no account row
+ * at all, which is worse than the orphan being fixed. The user id does not change, so the thread, messages, preferences,
+ * sessions and rate-limit keys all stay attached.
+ *
+ * No eligibility check runs. The remap is an identity correction, not an authentication: it does not read the role, the
+ * address or `registered_via`, and it does not touch the ban, so a banned user's rotation remaps and stays banned.
+ *
+ * A collision on `unique(provider_id, account_id)` means the new BSUID already has a user. That is the accepted orphan
+ * case: nothing is changed, and the caller logs it. It is caught here rather than left to the caller so that no path can
+ * turn it into a 500, which would make Meta redeliver the notice for up to 7 days.
+ *
+ * `fromBsuid === toBsuid` reports `remapped`: Postgres does not raise on an update that writes a row's existing value, so
+ * the row matches and nothing changes. Harmless (the outcome is still 200 and the user is still reachable), and it keeps
+ * the counter honest about "the notice was applied" rather than adding a fourth outcome for a notice Meta does not send.
+ */
+export async function remapWhatsappUser(
+  db: Db,
+  { fromBsuid, toBsuid }: { fromBsuid: string; toBsuid: string }
+): Promise<RemapOutcome> {
+  try {
+    const moved = await db
+      .update(account)
+      .set({ accountId: toBsuid })
+      .where(and(eq(account.providerId, WHATSAPP_PROVIDER_ID), eq(account.accountId, fromBsuid)))
+      .returning({ userId: account.userId });
+    const [row] = moved;
+    return row ? { kind: 'remapped', userId: row.userId } : { kind: 'no-user' };
+  } catch (err) {
+    if (!isUniqueViolation(err, BSUID_CONSTRAINT)) throw err;
+    // The old BSUID's user, so the log can name what was orphaned. A failed read leaves it null rather than throwing:
+    // the outcome is already known, and a 500 here would be the retry storm this catch exists to prevent.
+    const userId = await findWhatsappUserId(db, fromBsuid).catch(() => undefined);
+    return { kind: 'orphaned', userId: userId ?? null };
+  }
+}
+
 /** Why a user behind a `whatsapp` row may not get a token. Logged with the user id; never the BSUID. */
 export type IneligibleReason =
   /** Not exactly one account row, the `whatsapp` row for this BSUID. */

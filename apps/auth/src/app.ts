@@ -5,6 +5,7 @@
 //   /api/auth/*     Better Auth's router (its JWKS at /api/auth/jwks included)
 //   /api/account/*  the account endpoints, bound to the caller's own JWT
 //   /api/whatsapp/session  the WhatsApp token exchange, bound to a service key
+//   /api/whatsapp/remap    the BSUID remap, bound to a service key (spec 359)
 //   /api/service/verify-key  the key verify route (#314, #441), for apps/api
 //   /health and the diag route
 //
@@ -25,6 +26,7 @@ import { health } from './routes/health';
 import { socialPreflightSpelling, socialSignIn, withoutSocialSignIn, type SocialSignInOptions } from './routes/social-sign-in';
 import { SERVICE_VERIFY_PATH, serviceVerifyRouter, type VerifyOptions } from './routes/service-verify';
 import { WHATSAPP_SESSION_PATH, whatsappRouter, type ExchangeOptions } from './routes/whatsapp';
+import { WHATSAPP_REMAP_PATH, whatsappRemapRouter, type RemapOptions } from './routes/whatsapp-remap';
 import { authHandler, createServerErrorReporter, unhandledError, type ReportServerError } from './server-errors';
 
 export type ServiceDeps = { auth: Auth; db: Db };
@@ -33,6 +35,8 @@ export type AppOptions = {
   production?: boolean;
   /** The WhatsApp exchange's alerts and clock; the defaults in production. */
   exchange?: ExchangeOptions;
+  /** The BSUID remap's alerts and clock; the defaults in production. */
+  remap?: RemapOptions;
   /** The verify route's alerts (per served service) and clock; the defaults in production. */
   verify?: VerifyOptions;
   /** This deployment's ENVIRONMENT for both key routes (#314 Amendment 3); defaults to getEnv(). */
@@ -104,6 +108,7 @@ export function createApp({ auth, db }: ServiceDeps, options: AppOptions = {}): 
   const environment = options.environment ?? getEnv().ENVIRONMENT;
   const report = options.reportServerError ?? createServerErrorReporter();
   app.use(WHATSAPP_SESSION_PATH, whatsappRouter({ auth, db }, options.exchange ?? {}, environment, report));
+  app.use(WHATSAPP_REMAP_PATH, whatsappRemapRouter({ auth, db }, options.remap ?? {}, environment, report));
   app.use(SERVICE_VERIFY_PATH, serviceVerifyRouter({ auth, db }, options.verify ?? {}, environment, report));
   app.use(socialPreflightSpelling);
   app.use(corsFor(getEnv().CORS_ORIGIN));

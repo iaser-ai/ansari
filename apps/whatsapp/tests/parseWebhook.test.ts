@@ -83,6 +83,102 @@ describe('identity', () => {
   });
 });
 
+describe('a system message (spec 359)', () => {
+  /** A rotation notice as Meta documents it: no `from_user_id`, no `contacts`, and `from` only when the user has no username. */
+  const systemMessage = (system: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    wrap({
+      metadata: meta,
+      messages: [{ from: PHONE, id: 'wamid.SYS', timestamp: '1', type: 'system', system, ...extra }],
+    });
+
+  it('is classified as a system message, not an error, though it carries no from_user_id', () => {
+    const parsed = parseMetaPayload(
+      systemMessage({ type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' }),
+      config(false),
+    );
+    expect(parsed).toEqual({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: 'US.OLD', systemType: 'user_changed_number' });
+  });
+
+  // The shape that reached `triage` before this change: it carries `from_user_id`, so the old parser accepted it and
+  // `triage` answered "Sorry, I can't process systems yet." This is the apology the spec removes, pinned here.
+  it('classifies a notice that also carries from_user_id, which used to reach triage as unsupported', () => {
+    const parsed = parseMetaPayload(
+      systemMessage({ type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' }, { from_user_id: BSUID }),
+      config(false),
+    );
+    expect(parsed).toEqual({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: 'US.OLD', systemType: 'user_changed_number' });
+  });
+
+  it('carries the other rotation type identically, without branching on it', () => {
+    const parsed = parseMetaPayload(
+      systemMessage({ type: 'user_changed_user_id', user_id: 'US.NEW', previous_user_id: 'US.OLD' }),
+      config(false),
+    );
+    expect(parsed).toEqual({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: 'US.OLD', systemType: 'user_changed_user_id' });
+  });
+
+  it('reports an omitted previous_user_id as null, which is how Meta says it is unavailable', () => {
+    const parsed = parseMetaPayload(systemMessage({ type: 'user_changed_number', user_id: 'US.NEW' }), config(false));
+    expect(parsed).toMatchObject({ kind: 'system', newBsuid: 'US.NEW', previousBsuid: null });
+  });
+
+  it('reports an omitted user_id as null', () => {
+    const parsed = parseMetaPayload(systemMessage({ type: 'user_changed_number', previous_user_id: 'US.OLD' }), config(false));
+    expect(parsed).toMatchObject({ kind: 'system', newBsuid: null, previousBsuid: 'US.OLD' });
+  });
+
+  it.each([42, null, '', ['US.1'], { id: 'US.1' }])('refuses a system.user_id that is %j by reporting null', (bad) => {
+    const parsed = parseMetaPayload(systemMessage({ type: 'user_changed_number', user_id: bad }), config(false));
+    expect(parsed).toMatchObject({ kind: 'system', newBsuid: null });
+  });
+
+  it('is still an error when the declared type is system but the system key is missing', () => {
+    const body = wrap({ metadata: meta, messages: [{ from: PHONE, id: 'wamid.SYS', timestamp: '1', type: 'system' }] });
+    expect(() => parseMetaPayload(body, config(false))).toThrow(UnexpectedMetaPayloadError);
+  });
+
+  // A malformed system message must never be answered, so its error carries no `replyTo` even when the payload happens to
+  // hold an identifier. `missingKey` would find one and let production send the unexpected-format notice to the person.
+  it('carries no replyTo when a malformed system message holds an identifier', () => {
+    const body = wrap({
+      metadata: meta,
+      contacts: [{ user_id: 'US.FROM.CONTACT' }],
+      messages: [{ from: PHONE, from_user_id: BSUID, id: 'wamid.SYS', timestamp: '1', type: 'system' }],
+    });
+    try {
+      parseMetaPayload(body, config(true));
+      expect.unreachable('a system message with no system key must throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(UnexpectedMetaPayloadError);
+      expect((error as UnexpectedMetaPayloadError).replyTo).toBeUndefined();
+    }
+  });
+
+  it('is still an error when the system key is not an object', () => {
+    const body = wrap({ metadata: meta, messages: [{ from: PHONE, id: 'wamid.SYS', timestamp: '1', type: 'system', system: 'x' }] });
+    expect(() => parseMetaPayload(body, config(false))).toThrow(InvalidMetaPayloadError);
+  });
+
+  it('keeps the precedence of statuses and another number', () => {
+    const statuses = wrap({ metadata: meta, statuses: [{ id: 'wamid.X', status: 'read' }] });
+    expect(parseMetaPayload(statuses, config(false))).toEqual({ kind: 'status' });
+    const other = wrap({ metadata: { ...meta, phone_number_id: '999' }, messages: [{ type: 'system', system: {} }] });
+    expect(parseMetaPayload(other, config(false))).toEqual({ kind: 'other_number' });
+  });
+
+  it('never puts a BSUID in a log line', () => {
+    const lines: string[] = [];
+    parseMetaPayload(
+      systemMessage({ type: 'user_changed_number', user_id: 'US.NEW', previous_user_id: 'US.OLD' }),
+      config(false),
+      { info: (m) => lines.push(m), error: (m) => lines.push(m) },
+    );
+    expect(lines.join('\n')).not.toContain('US.NEW');
+    expect(lines.join('\n')).not.toContain('US.OLD');
+    expect(lines).toEqual(['Received a system message']);
+  });
+});
+
 describe('what reaches the logs and error messages', () => {
   function logged(body: unknown): string {
     const lines: string[] = [];
