@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { buildApp } from '../../src/app';
 import { BackgroundTasks } from '../../src/background';
 import { buildConfig, type Env } from '../../src/config';
-import { ConversationManager } from '../../src/conversationManager';
+import { ConversationManager, INTRO_SENT_PREFERENCE } from '../../src/conversationManager';
 import type { ErrorReport } from '../../src/errorReporter';
 import type { AnsariClient } from '../../src/services/ansariClient';
 import { AnsariClientMock } from '../../src/services/ansariClient';
@@ -133,6 +133,8 @@ export async function startApp(
     ansariClient?: AnsariClient;
     authClient?: AuthClient;
     metaApi?: MetaApiService;
+    /** Whether the user has already been introduced. Defaults to true, so the introduction is not in every test's replies. */
+    introduced?: boolean;
   } = {},
 ): Promise<TestApp> {
   const env = testEnv(options.env);
@@ -142,9 +144,18 @@ export async function startApp(
 
   const metaMock = new MetaApiServiceMock({ logger: log.logger, delayMs: 0 });
   const background = new BackgroundTasks({ logger: log.logger, reportError });
+  const base = options.ansariClient ?? new AnsariClientMock({ logger: log.logger });
+  const ansariClient: AnsariClient =
+    options.introduced === false
+      ? base
+      : {
+          completeChat: (...args) => base.completeChat(...args),
+          getPreferences: async (token) => ({ ...(await base.getPreferences(token)), [INTRO_SENT_PREFERENCE]: 'true' }),
+          setPreference: (...args) => base.setPreference(...args),
+        };
   const manager = new ConversationManager({
     config: env,
-    ansariClient: options.ansariClient ?? new AnsariClientMock({ logger: log.logger }),
+    ansariClient,
     authClient: options.authClient ?? new AuthClientMock(),
     metaApi: options.metaApi ?? metaMock,
     logger: log.logger,

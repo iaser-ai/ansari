@@ -9,10 +9,13 @@
  *   triage()  ->  sign in (apps/auth)  ->  typing indicator  ->  read the user's chat expiry (apps/api)
  *             ->  complete the answer (apps/api)  ->  send each message in order (Meta)
  *
- * apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted here.
+* apps/api owns the thread and the formatting: the answer arrives as WhatsApp-ready messages, so nothing is reformatted here.
  * The Meta client (`services/metaApiService.ts`) still applies WhatsApp's length limit and the ten-message cap, through
  * `prepareWhatsAppMessages` in `utils/whatsappMessageSplitter.ts`. `/expiry` sends a list the user picks the chat expiry
  * from; the pick arrives as a list reply and is saved.
+ * `/help` sends the introduction, which is also sent once on a user's first message (issue #448): WhatsApp's `/` command
+ * popup is not reliable (it is absent on Web and Desktop, and can be missing on a phone), so the commands have to be
+ * discoverable from a message Ansari sends.
  *
  * Every refusal along the way is told to the user in plain words, and the ones an operator must act on are also reported
  * (see `ErrorReporter`). The notice texts are copied from Python word for word,
@@ -59,9 +62,17 @@ export type ManagerConfig = Pick<
 /**
  * What should happen to an incoming message. The HTTP layer answers Meta according to this (Python's status codes:
  * `maintenance` 503, `dev_filter` 202, `too_old` 422, `unsupported` 415, `text` 200) and then calls `dispatch`.
- * `expiry_command` and `list_reply` are answered with 200, as `text` is.
+ * `expiry_command`, `help_command` and `list_reply` are answered with 200, as `text` is.
  */
-export type TriageAction = 'maintenance' | 'dev_filter' | 'too_old' | 'unsupported' | 'text' | 'expiry_command' | 'list_reply';
+export type TriageAction =
+  | 'maintenance'
+  | 'dev_filter'
+  | 'too_old'
+  | 'unsupported'
+  | 'text'
+  | 'expiry_command'
+  | 'help_command'
+  | 'list_reply';
 
 export const SIGN_IN_FAILED_NOTICE = "Sorry, we couldn't sign you in. Please try again later.";
 export const BANNED_NOTICE = "Sorry, we can't answer messages from this account.";
@@ -75,8 +86,31 @@ const INVALID_CHOICE_NOTICE = 'Sorry, that option is no longer available. Send /
 
 /** The command that opens the chat-expiry list. Matched after any environment prefix, ignoring case and spaces. */
 const EXPIRY_COMMAND = '/expiry';
+/** The command that explains the commands. Matched the same way as `/expiry`. */
+const HELP_COMMAND = '/help';
 /** The hours offered by `/expiry`. Meta allows at most 10 rows in a list; apps/api accepts any value from 0 to 24. */
 export const EXPIRY_CHOICES_HOURS = [0, 1, 2, 3, 6, 12, 24] as const;
+
+/**
+ * The introduction: what Ansari is, where it answers from, and the two commands (issue #448). It is sent once, on a user's
+ * first message, and again whenever they send `/help`. WhatsApp's `/` command popup cannot be relied on (it is absent on Web
+ * and Desktop, and can be missing on a phone), so this message is how the commands are found.
+ *
+ * The sources are named because a user cannot otherwise tell where an answer comes from: the Qur'an and the hadith
+ * collections are searched through Kalimat, and the tafsir and Mawsuah through Usul.
+ */
+export const INTRODUCTION = [
+  'Welcome to Ansari, a free assistant for questions about Islam.',
+  '',
+  'It answers from the Qur\'an and the hadith collections (searched through Kalimat) and from tafsir and the Mawsuah (through Usul), and cites what it used so you can read the original.',
+  '',
+  'Two commands:',
+  '• /expiry — choose how long a conversation is kept before a new one starts (3 hours unless you pick).',
+  '• /help — show this message again.',
+].join('\n');
+
+/** The preference key that records that the introduction was sent, so it is sent once. */
+export const INTRO_SENT_PREFERENCE = 'whatsapp.intro_sent';
 
 /** "...in about 5 minutes." The wait is rounded up to whole minutes and is never less than one. */
 export function rateLimitedNotice(retryAfterSeconds: number): string {
@@ -311,7 +345,10 @@ export class ConversationManager {
     if (listReplyId(message) !== undefined) return 'list_reply';
     const text = textOf(message);
     if (text !== undefined) {
-      return text.slice(route.prefixLength).trim().toLowerCase() === EXPIRY_COMMAND ? 'expiry_command' : 'text';
+      const command = text.slice(route.prefixLength).trim().toLowerCase();
+      if (command === EXPIRY_COMMAND) return 'expiry_command';
+      if (command === HELP_COMMAND) return 'help_command';
+      return 'text';
     }
     return 'unsupported';
   }
@@ -338,6 +375,12 @@ export class ConversationManager {
         return;
       case 'expiry_command':
         await this.#signInThen(turn, () => this.#sendExpiryList(turn));
+        return;
+      case 'help_command':
+        await this.#signInThen(turn, async () => {
+          const current = await this.#expiryHours(turn.token);
+          await this.#sendIntroduction(turn, current.preferences, { onlyOnce: false });
+        });
         return;
       case 'list_reply':
         await this.#signInThen(turn, () => this.#saveExpiryChoice(turn));
@@ -493,8 +536,15 @@ export class ConversationManager {
    * unusable). `settingUnknown` says the hours are the default because the user's own setting could not be established:
    * the preference could not be read, or what is stored is not a valid choice. `/expiry` must not present that as their
    * setting (issue #490). A user who never chose has a known setting, the default.
+   *
+   * The preferences map is handed back too, so the introduction (issue #448) can read `whatsapp.intro_sent` from the
+   * same read. `undefined` means the read failed; an empty map means it succeeded with nothing saved.
    */
-  async #expiryHours(token: string): Promise<{ hours: number; settingUnknown: boolean }> {
+  async #expiryHours(token: string): Promise<{
+    hours: number;
+    settingUnknown: boolean;
+    preferences: Record<string, string> | undefined;
+  }> {
     const { ansariClient, config, logger } = this.#options;
     let preferences: Record<string, string>;
     try {
@@ -502,13 +552,13 @@ export class ConversationManager {
     } catch (error) {
       if (!(error instanceof PreferencesError)) throw error;
       logger.warn('Could not read the chat expiry preference; using the configured default');
-      return { hours: config.WHATSAPP_CHAT_RETENTION_HOURS, settingUnknown: true };
+      return { hours: config.WHATSAPP_CHAT_RETENTION_HOURS, settingUnknown: true, preferences: undefined };
     }
     const stored = preferences[CHAT_RETENTION_PREFERENCE];
     const hours = chatRetentionHours(stored, config.WHATSAPP_CHAT_RETENTION_HOURS);
     const invalid = stored !== undefined && hours !== Number(stored);
     if (invalid) logger.warn('A stored chat expiry is not valid; the default is used');
-    return { hours, settingUnknown: invalid };
+    return { hours, settingUnknown: invalid, preferences };
   }
 
   // ---------- answering ----------
@@ -527,8 +577,13 @@ export class ConversationManager {
       const text = (textOf(turn.message) ?? '').slice(prefixLength);
       logger.debug(`Whatsapp user sent a text message (${[...text].length} characters)`);
 
+      // One read serves both the introduction and the expiry, and it stays inside `#callApi` so a 401 on it is
+      // re-exchanged like any other. A failed read is not fatal: the default expiry is used and the introduction is
+      // skipped, rather than sent on every message.
       const messages = await this.#callApi(turn, async () => {
-        const { hours } = await this.#expiryHours(turn.token);
+const { hours, preferences } = await this.#expiryHours(turn.token);
+        // The welcome comes first, so a new user reads what Ansari is before the answer
+        await this.#sendIntroduction(turn, preferences, { onlyOnce: true });
         return ansariClient.completeChat(turn.token, { message: text, expiryHours: hours });
       });
       if (messages === null) return;
@@ -574,6 +629,28 @@ export class ConversationManager {
       });
     } catch (error) {
       logger.error('Error sending the chat expiry list', error);
+    }
+  }
+
+  // ---------- the introduction and /help ----------
+
+  /**
+   * Send the introduction, which explains what Ansari is and the two commands. With `onlyOnce`, it is skipped when the user
+   * has already been introduced, and the preference is written only after the message is sent, so a failed send is retried on
+   * the next message rather than lost. A failed write is logged and nothing else: the message has been sent either way.
+   */
+  async #sendIntroduction(
+    turn: Turn,
+    preferences: Record<string, string> | undefined,
+    options: { onlyOnce: boolean },
+  ): Promise<void> {
+    const { ansariClient, logger } = this.#options;
+    if (options.onlyOnce && (preferences === undefined || preferences[INTRO_SENT_PREFERENCE] === 'true')) return;
+    try {
+      await this.#options.metaApi.sendMessage(turn.replyTo, [INTRODUCTION]);
+      await ansariClient.setPreference(turn.token, INTRO_SENT_PREFERENCE, 'true');
+    } catch (error) {
+      logger.warn(`Could not send or record the introduction: ${error instanceof Error ? error.name : typeof error}`);
     }
   }
 

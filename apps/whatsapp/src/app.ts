@@ -68,6 +68,7 @@ const TRIAGE_REPLIES: Record<TriageAction, MetaResponseInput> = {
   },
   text: { success: true, message: 'Message processed successfully' },
   expiry_command: { success: true, message: 'Chat expiry list requested' },
+  help_command: { success: true, message: 'Introduction requested' },
   list_reply: { success: true, message: 'Chat expiry choice received' },
 };
 
