@@ -58,3 +58,4 @@ Read from `legacy/frontend-web`, `legacy/frontend-app`, and the `expo` and `expo
 - The 400 tests were run against the old code of all eight routes and fail on each.
 - For the architect, not done here: a source scan against a bare `request.json()`; more fields in the record (the first byte, whether an encoding was declared, `Content-Type` reduced to a fixed set), which would tell a compressed or form-encoded body from a damaged one.
 - Reading the record: `unexpected-end` wins over the escape and control-character classes when the parser stopped at the very end.
+- Scan before the gate's push: home-path hits 0, attribution lines 0, review texts or hook files 0.
