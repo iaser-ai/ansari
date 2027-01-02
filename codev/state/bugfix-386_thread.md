@@ -35,3 +35,8 @@ field, only when there is one.
   `degraded %s errorClass=` in the log line. No scan refuses a dash (seven other lines have one), so
   the dash is back. The Sentry message is unchanged. Alert rules in the Railway and Sentry
   dashboards were not checked.
+
+## 2027-01-02, pr
+
+- Build and the tests of `apps/api`, `apps/auth`, `apps/eval` and `apps/frontend` pass on the final
+  code (porch's checks). Nothing was asked of the live provider.
