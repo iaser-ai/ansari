@@ -34,6 +34,7 @@ vi.mock('@/lib/db/threads', () => ({
 
 import { resetEnvCache } from '@/lib/config';
 import { invalidJsonClass, stopPosition } from '@/lib/json-body';
+import { resetReportFloor } from '@/lib/report';
 import { POST as appCheck } from '../src/app/api/v2/app-check/route';
 import { POST as feedback } from '../src/app/api/v2/feedback/route';
 import { POST as mcpComplete } from '../src/app/api/v2/mcp-complete/route';
@@ -47,15 +48,16 @@ const MARKER = ['planted', 'marker', 'text'].join('-');
 const LEVELS = ['error', 'warn', 'info', 'log', 'debug'] as const;
 const context = { params: Promise.resolve({ id: 'thread-1' }) };
 
+/** `key` is where the route's own 4xx answers carry their text. */
 const ROUTES = [
-  { place: 'POST /api/v2/threads/[id]', method: 'POST', handler: POST },
-  { place: 'PATCH /api/v2/threads/[id]', method: 'PATCH', handler: PATCH },
-  { place: 'POST /api/v2/threads/[id]/chat', method: 'POST', handler: chat },
-  { place: 'POST /api/v2/threads/[id]/name', method: 'POST', handler: name },
-  { place: 'PUT /api/v2/preferences', method: 'PUT', handler: preferences },
-  { place: 'POST /api/v2/feedback', method: 'POST', handler: feedback },
-  { place: 'POST /api/v2/app-check', method: 'POST', handler: appCheck },
-  { place: 'POST /api/v2/mcp-complete', method: 'POST', handler: mcpComplete },
+  { place: 'POST /api/v2/threads/[id]', method: 'POST', handler: POST, key: 'detail' },
+  { place: 'PATCH /api/v2/threads/[id]', method: 'PATCH', handler: PATCH, key: 'detail' },
+  { place: 'POST /api/v2/threads/[id]/chat', method: 'POST', handler: chat, key: 'detail' },
+  { place: 'POST /api/v2/threads/[id]/name', method: 'POST', handler: name, key: 'detail' },
+  { place: 'PUT /api/v2/preferences', method: 'PUT', handler: preferences, key: 'detail' },
+  { place: 'POST /api/v2/feedback', method: 'POST', handler: feedback, key: 'detail' },
+  { place: 'POST /api/v2/app-check', method: 'POST', handler: appCheck, key: 'detail' },
+  { place: 'POST /api/v2/mcp-complete', method: 'POST', handler: mcpComplete, key: 'error' },
 ];
 
 function request(method: string, body: BodyInit, headers: Record<string, string> = {}): NextRequest {
@@ -80,6 +82,7 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetReportFloor();
   lines = [];
   for (const level of LEVELS) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push([level, ...args]));
@@ -100,12 +103,12 @@ const BODIES = [
   { name: 'broken inside and closed', body: `${BROKEN}}`, class: 'bad-token', position: 15, endsWithBrace: true },
 ];
 
-describe.each(ROUTES)('$place', ({ place, method, handler }) => {
+describe.each(ROUTES)('$place', ({ place, method, handler, key }) => {
   it.each(BODIES)('answers 400 to a body that is $name and records its sizes and class', async ({ body, class: kind, position, endsWithBrace }) => {
     const response = await handler(request(method, body, { 'Content-Length': '40000' }), context);
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ detail: 'The request body is not valid JSON.' });
+    expect(await response.json()).toEqual({ [key]: 'The request body is not valid JSON.' });
     // Exactly this one line, at `warn`: no failure line, and no event.
     expect(bodyLines()).toEqual([
       [
@@ -125,8 +128,9 @@ describe.each(ROUTES)('$place', ({ place, method, handler }) => {
     for (const piece of MARKER.split('-')) expect(JSON.stringify(lines)).not.toContain(piece);
     expect(sentry.captureException).not.toHaveBeenCalled();
     expect(sentry.captureMessage).not.toHaveBeenCalled();
-    expect(db.createMessage).not.toHaveBeenCalled();
-    expect(db.updateThread).not.toHaveBeenCalled();
+    for (const write of [db.createMessage, db.updateThread, setPreferences, upsertFeedback]) {
+      expect(write).not.toHaveBeenCalled();
+    }
   });
 
   it('tells a body that arrived whole and is not JSON from one that lost bytes', async () => {

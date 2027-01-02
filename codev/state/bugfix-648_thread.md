@@ -37,3 +37,17 @@
 
 - Scan of what the first push sends (every commit's patch and message) for a home path, run before the push: result in the next line.
 - Home-path hits: 0 (a planted line is found: 1). Attribution lines: 0. Review texts or hook files: 0.
+
+## Review, round 1
+
+- Codex: APPROVE. Claude: APPROVE. Gemini: REQUEST_CHANGES, and right: `/v2/mcp-complete` has a local `createErrorResponse` that answers `{error}`, which I had read as the shared `{detail}` one. The shared reader now takes the route's own builder, and the test holds each route to its own shape. Gemini's two test notes are taken as well.
+- Not taken, for the architect to decide: a source scan against a bare `request.json()` in a route; a `startsWithBrace` field and encoding flags (the record's fields were agreed with the owner of reporting).
+
+## What the legacy clients put in the body
+
+Read from `legacy/frontend-web`, `legacy/frontend-app`, and the `expo` and `expo-modules-core` versions `frontend-app`'s lockfile pins.
+
+- One message: `JSON.stringify({content, role})`, where `content` is the input box's text. No history, no attachment, no kept failed message. The one resend is the same string after a 401. So, from this code, a declared size that grows between tries means the text being sent grew.
+- No content makes that invalid JSON. Every UTF-16 unit, lone surrogates and half emoji included, was put through `JSON.stringify` and UTF-8 in Node and parsed back.
+- On the web, `expo/fetch` is the browser's own `fetch`. On iOS the string is UTF-8 encoded, copied whole to native and set as the request's body.
+- So the code does not support "the client makes invalid JSON"; damage after the client built the body fits better. Not proven. The repo cannot show whether the store build or the deployed web is this code, how Hermes's own `JSON.stringify` and `TextEncoder` behave (the check ran in Node), or what went onto the wire.

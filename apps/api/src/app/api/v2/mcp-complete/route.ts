@@ -23,8 +23,8 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { config } from '@/lib/config';
 import { AuthServiceUnavailableError, verifyServiceKey } from '@/lib/auth-service/client';
 import { bearerOf, keyAttribution } from '@/lib/auth-service/keyed-route';
-import { diagnostic, logLine } from '@/lib/report';
 import { readJsonBody } from '@/lib/json-body';
+import { diagnostic, logLine } from '@/lib/report';
 import { engineFailure, failureAnswer } from '@/lib/report/answers';
 import { FAILURE_TEXTS, type FailureText } from '@/lib/report/failure-texts';
 import { KEY_VERIFY_UNAVAILABLE, PLACES, type Place } from '@/lib/report/places';
@@ -389,7 +389,7 @@ export const POST = withReporting(PLACES.mcpCompletePost, async function POST(re
     const gate = await authorizeMcpRequest(request);
     if ('response' in gate) return gate.response;
 
-    const read = await readJsonBody(request, PLACES.mcpCompletePost);
+    const read = await readJsonBody(request, PLACES.mcpCompletePost, createErrorResponse);
     if ('invalid' in read) return read.invalid;
     const parseResult = postBodySchema.safeParse(read.body);
     if (!parseResult.success) {

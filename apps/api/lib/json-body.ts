@@ -68,10 +68,12 @@ function arrival(declared: number | null, received: number): 'undeclared' | 'few
 /**
  * The parsed body of `request`, or the 400 to answer when it is not valid JSON.
  * A body that cannot be read at all (the connection was lost) still throws.
+ * `answer` builds the 400: `{ detail }`, unless the route has a shape of its own.
  */
 export async function readJsonBody(
   request: Request,
-  place: Place
+  place: Place,
+  answer: (text: string, status: number) => NextResponse = createErrorResponse
 ): Promise<{ body: unknown } | { invalid: NextResponse }> {
   const bytes = await request.arrayBuffer();
   // As `request.json()` decodes: UTF-8, without a byte order mark.
@@ -89,6 +91,6 @@ export async function readJsonBody(
       position: stopPosition(error),
       endsWithBrace: new Uint8Array(bytes).at(-1) === 0x7d,
     });
-    return { invalid: createErrorResponse(INVALID_JSON_DETAIL, 400) };
+    return { invalid: answer(INVALID_JSON_DETAIL, 400) };
   }
 }
