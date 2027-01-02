@@ -57,3 +57,29 @@ Next is the export of the searches. Draft B waits for it.
 One pull request: A with its tests, the leak-check gap, and the notes. Every added line and every commit
 was compared with the 7,069 paired questions in the halves (all 7,070 but one control question) for a shared run of five words. Merging deploys A to staging and
 ends the control's baseline, so it waits for the owner's word.
+
+## 2026-12-30: A tested on staging; it mostly passes and is not done
+
+Merged on the owner's word, then step 1 and step 2 ran as planned. Source questions are now always searched (84 of 84, from 30) and agree
+with Hydrogen in 67 of 84, from 42. BATIK is 100 of 100. Failed requests came out undecided. Fiqh had dropped a little, so it got a check of its own, with marks
+fixed first: also undecided, on schools' rulings. A stays on staging; production is the owner's decision. The figures are in the notes.
+
+Three things for a later reader. A check that "the new build answers" needs a question the old build never searches for:
+five calls on other questions proved nothing. An empty result with status `ok` hid a search that has found nothing
+at all (issue #623); it took reading the results, not the statuses, to see it. And a rule meant for texts also made Mistral search more on
+fiqh, which it does not name: look at what a rule does to the questions it is not about.
+
+## 2026-12-30: one more line for grading, on test
+
+The owner kept A and chose to test the last line of draft B: a text that was not found is not thereby weak. The plan and its marks were committed before the
+line itself. Sizing the marks showed that two runs of A are too few to see a gain of the likely size, and that more can be had only
+while A alone is on staging, so the plan asks for a baseline before the merge. A test that needs its own "before" has to take it before the change is deployed.
+
+## 2026-12-31: the grading line was not followed, and comes out
+
+Merged on the owner's word (#626), then step 1: Mistral called a text weak against Hydrogen 40 times in 158, and 41 times without the line. It needed 31 or fewer.
+The check call's token count showed the line was in the prompt, so this is a line without a visible effect, not a line that never arrived. Where nothing was found,
+the place it speaks of, the count was 32 with it and 32 without. Step 2 was not run.
+
+For a later reader: asking first whether a rule is followed, before asking whether it helps, cost 158 calls and saved 512. Telling Mistral to do something (search)
+worked at once; telling it, in one sentence, how to weigh what it found showed no effect.

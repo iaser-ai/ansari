@@ -10,8 +10,8 @@
  * experimentation-only PRIMARY_BACKEND=inkling switch, issue #95),
  * 'ansari-facilitator-inkling' and 'ansari-facilitator-mistral' (the same
  * pipeline with that model for the whole request, and no other model ever
- * answering in its place; Mistral is also told when to search, #611). Unknown
- * ids are rejected with 400.
+ * answering in its place; Mistral is also told when to search and shown two
+ * examples of grading, #611). Unknown ids are rejected with 400.
  *
  * `reasoning_effort` ('low', 'high' or 'max') is honoured for the Mistral id
  * only; for the other two it is ignored, whatever it holds.
@@ -71,7 +71,7 @@ const ROUTE = 'chat-completions';
 // Served model ids (issue #74 scope amendment, issue #605). All run the same
 // full Ansari pipeline (facilitator + Islamic tools + prod prompt rules); they
 // differ in the primary model for the whole request, and Mistral's prompt also
-// says when to search (#611). Unknown ids fail
+// says when to search and gives two examples of grading (#611). Unknown ids fail
 // fast with 400 — a typo must never silently fall back to Gemini, or the
 // caller's results would misattribute the answers.
 const GEMINI_MODEL_ID = 'ansari-facilitator';

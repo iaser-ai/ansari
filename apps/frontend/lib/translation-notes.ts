@@ -14,8 +14,15 @@
 const MARK = '<sup[ \\t]+foot_note=(?:\\d+|"\\d+"|\'\\d+\')[ \\t]*>[ \\t]*\\d+[ \\t]*</sup>';
 const SPACE = '[ \\t\\u00a0]';
 
-/** One mark, or several in a row, with the space around them. */
-const MARKS = new RegExp(`${SPACE}*${MARK}(?:${SPACE}*${MARK})*(${SPACE}*)`, 'gi');
+/**
+ * One mark, or several in a row, with the space around them. The space before
+ * is taken only from where its run starts: begun again from each space in turn,
+ * a long run is read once per space.
+ */
+export const MARKS = new RegExp(
+  `(?:(?<!${SPACE})${SPACE}+)?${MARK}(?:${SPACE}*${MARK})*(${SPACE}*)`,
+  'gi',
+);
 
 const OPENING = /[([{“‘«]$/;
 /** Punctuation that sits against the word before; a straight `"` does when no word follows it. */
@@ -40,10 +47,10 @@ export function stripTranslationNotes(text: string): string {
 /**
  * A mark still being written at the end of a stream: `<su`, `<sup foot_note=15`,
  * `<sup foot_note=154649> 1 </s`. Held back until it is complete, or turns out
- * to be something else.
+ * to be something else. Like `MARKS`, it reads a run of spaces once.
  */
-const PENDING_MARK =
-  /[ \t\u00a0]*<(?:s(?:u(?:p(?:[ \t]+(?:f[a-z_]*(?:=["']?\d*["']?[ \t]*(?:>[ \t]*\d*[ \t]*(?:<(?:\/(?:s(?:u(?:p)?)?)?)?)?)?)?)?)?)?)?)?$/i;
+export const PENDING_MARK =
+  /(?:(?<![ \t\u00a0])[ \t\u00a0]+)?<(?:s(?:u(?:p(?:[ \t]+(?:f[a-z_]*(?:=["']?\d*["']?[ \t]*(?:>[ \t]*(?:\d+[ \t]*)?(?:<(?:\/(?:s(?:u(?:p)?)?)?)?)?)?)?)?)?)?)?)?$/i;
 
 export function holdPendingNote(raw: string): string {
   return raw.replace(PENDING_MARK, '');

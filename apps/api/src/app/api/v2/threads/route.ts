@@ -6,10 +6,44 @@ import { FAILURE_TEXTS } from '@/lib/report/failure-texts';
 import { PLACES } from '@/lib/report/places';
 import { withReporting } from '@/lib/report/route';
 import { requireUser } from '@/lib/auth/require-user';
-import { findThreadsByUser, createThread } from '@/lib/db/threads';
+import type { Thread } from '@/db/schema';
+import { findThreadsByUser, findThreadsPageByUser, createThread } from '@/lib/db/threads';
+import { decodeThreadCursor } from '@/lib/db/thread-cursor';
 import { getClientId } from '@/lib/attribution';
 
-// GET /api/v2/threads - List user's threads
+const MAX_PAGE_SIZE = 100;
+
+const pageQuerySchema = z.object({
+  limit: z
+    .string()
+    .regex(/^[1-9]\d{0,2}$/, `limit must be a whole number from 1 to ${MAX_PAGE_SIZE}`)
+    .transform(Number)
+    .refine((limit) => limit <= MAX_PAGE_SIZE, `limit must be a whole number from 1 to ${MAX_PAGE_SIZE}`),
+  cursor: z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return undefined;
+      const cursor = decodeThreadCursor(value);
+      if (!cursor) ctx.addIssue({ code: 'custom', message: 'cursor is not valid' });
+      return cursor;
+    }),
+});
+
+// Ansari's format (frontend expects thread_id and thread_name)
+function toListItem(t: Thread) {
+  return {
+    thread_id: t.id,
+    thread_name: t.name,
+    source: t.source,
+    created_at: t.createdAt?.toISOString(),
+    updated_at: t.updatedAt?.toISOString(),
+  };
+}
+
+// GET /api/v2/threads - List user's threads, newest first.
+// Without `limit`: the whole list as a bare array, which released apps rely on
+// (`cursor` alone changes nothing). With it: `{ threads, next_cursor }` (#630).
 export const GET = withReporting(PLACES.threadsGet, async function GET(request: NextRequest) {
   try {
     const authResult = await requireUser(request);
@@ -18,18 +52,24 @@ export const GET = withReporting(PLACES.threadsGet, async function GET(request: 
     }
 
     const { user } = authResult;
-    const threads = await findThreadsByUser(user.id);
+    const { searchParams } = request.nextUrl;
 
-    // Return in Ansari's format (frontend expects thread_id and thread_name)
-    return NextResponse.json(
-      threads.map((t) => ({
-        thread_id: t.id,
-        thread_name: t.name,
-        source: t.source,
-        created_at: t.createdAt?.toISOString(),
-        updated_at: t.updatedAt?.toISOString(),
-      }))
-    );
+    if (!searchParams.has('limit')) {
+      const threads = await findThreadsByUser(user.id);
+      return NextResponse.json(threads.map(toListItem));
+    }
+
+    const query = pageQuerySchema.safeParse({
+      limit: searchParams.get('limit'),
+      cursor: searchParams.get('cursor') ?? undefined,
+    });
+    if (!query.success) {
+      return createErrorResponse(query.error.issues.map((i) => i.message).join(', '), 422);
+    }
+
+    const { limit, cursor } = query.data;
+    const page = await findThreadsPageByUser(user.id, { limit, after: cursor });
+    return NextResponse.json({ threads: page.threads.map(toListItem), next_cursor: page.nextCursor });
   } catch (error) {
     return failureAnswer(
       PLACES.threadsGet,

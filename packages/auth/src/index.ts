@@ -33,6 +33,7 @@ import { resolveSocialConfig } from './social/config';
 import { socialProviders, type SocialDeps, type SocialSetup } from './social/providers';
 import { invalidSocialRequest, isSocialSignInBody } from './social/shape';
 
+export * as accountMetadata from './account-metadata';
 export * as schema from './schema';
 export { createDb, hasAuthUniqueConstraint, pingDatabase, type Db } from './db';
 export { getEnv, resetEnvCache, type AuthEnv } from './env';
@@ -430,6 +431,13 @@ export function createAuth(db: Db = createDb(), extensions: AuthExtensions = {})
       // A returning sign-in writes nothing to the account row (S5;
       // link-account.mjs:244-262).
       updateAccountOnSignIn: false,
+      // Ours, not better-auth's (account-metadata.ts, #637): never taken from
+      // input, and `returned: false` keeps it out of every account answer.
+      // better-auth 1.7.29 honours this option but does not document it, so
+      // tests/account-metadata.test.ts pins it.
+      additionalFields: {
+        metadata: { type: 'json', required: false, input: false, returned: false },
+      },
     },
     // 30 days, slid forward at most once a day by any session use, including
     // the session → JWT exchange at /token. Better Auth's defaults are 7d / 1d.

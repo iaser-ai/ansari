@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { I18nManager, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/constants/colors';
@@ -43,6 +43,7 @@ export function AskedQuestion({
   onLongPress?: () => void;
 }) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   const bubble = [
     styles.bubble,
     {
@@ -57,7 +58,12 @@ export function AskedQuestion({
     <Text
       selectable={selectable}
       {...pinned.props}
-      style={[styles.text, { color: colors.secondaryForeground }, pinned.style]}
+      style={[
+        styles.text,
+        { color: colors.secondaryForeground },
+        pinned.style,
+        LET_DOWN ? { top: LET_DOWN * fontScale } : null,
+      ]}
     >
       {pinned.mark}
       {text}
@@ -97,3 +103,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyMedium,
   },
 });
+
+/**
+ * The line Noto Sans Arabic asks for, as a share of the font size: its ascent
+ * and descent. It is `fonts.bodyMedium` in a right-to-left interface
+ * (`constants/colors.ts`); the test holds this against the font file.
+ */
+const NOTO_LINE = 2.112;
+/**
+ * How far the words are let down, at the default text size (#596). Noto's own
+ * line is taller than the bubble's. iOS stands such a line on the face's
+ * descent, and React Native centres only a line that is taller than its face
+ * (`RCTApplyBaselineOffsetForRange`), so the words sat high. Android and the
+ * web take half of what is missing from each side; this does the same.
+ */
+const LET_DOWN =
+  Platform.OS === 'ios' && I18nManager.isRTL
+    ? (styles.text.fontSize * NOTO_LINE - styles.text.lineHeight) / 2
+    : 0;

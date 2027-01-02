@@ -31,6 +31,7 @@ vi.mock('@/lib/db/threads', () => ({
   findThreadById: (...a: unknown[]) => mockFindThreadById(...a),
   findMessagesByThread: (...a: unknown[]) => mockFindMessagesByThread(...a),
   findThreadsByUser: vi.fn(),
+  findThreadsPageByUser: vi.fn(),
   updateThread: vi.fn(),
   deleteThread: vi.fn(),
   getThreadWithMessages: vi.fn(),

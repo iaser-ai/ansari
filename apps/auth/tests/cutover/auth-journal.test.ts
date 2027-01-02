@@ -20,7 +20,7 @@ describe('auth-journal.mjs', () => {
   });
 
   it('derives a check for every object each migration creates', () => {
-    const [m0000, m0001] = all();
+    const [m0000, m0001, m0002] = all();
     const created = (file: string) => objectChecks(readFileSync(file, 'utf8')) as string[];
     // 0000: the schema, 7 tables... counted from the SQL, never hardcoded in a runbook.
     expect(created(m0000!.file).length).toBe(readFileSync(m0000!.file, 'utf8').split('--> statement-breakpoint').filter((s) => s.trim()).length);
@@ -28,9 +28,11 @@ describe('auth-journal.mjs', () => {
     expect(c0001).toContain(`to_regclass('"auth"."apikey"')`);
     expect(c0001).not.toContain('phone_number');
     expect(c0001).toContain("c.conname = 'account_provider_id_account_id_unique'");
+    expect(created(m0002!.file)).toEqual([
+      expect.stringContaining("table_schema = 'auth' and table_name = 'account' and column_name = 'metadata'"),
+    ]);
   });
 
-  // No current migration adds a column, so this keeps the ADD COLUMN branch covered for the next one.
   it('derives a column check from an ADD COLUMN statement', () => {
     const checks = objectChecks('ALTER TABLE "auth"."users" ADD COLUMN "x" text;', '0002_add') as string[];
     expect(checks).toHaveLength(1);
@@ -57,7 +59,7 @@ describe('auth-journal.mjs', () => {
   it('the check fails, naming the migration, on a database migrated only through 0000', async () => {
     const client = await migrate('0000_auth_schema');
     try {
-      await expect(client.exec(checkSql() as string)).rejects.toThrow(/auth journal check: not applied: 0001_api_key/);
+      await expect(client.exec(checkSql() as string)).rejects.toThrow(/auth journal check: not applied: 0001_api_key, 0002_account_metadata/);
     } finally {
       await client.close();
     }

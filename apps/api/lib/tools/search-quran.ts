@@ -2,12 +2,12 @@ import { config } from '../config';
 import type { ToolDescription, DocumentBlock, ToolResult, IslamicSearchTool } from './types';
 import { trimCitationTitle } from './types';
 import { fetchJsonWithTimeout, unavailableResult, reportDegradedTool, toolLabel, ToolFetchError } from './resilience';
-import { kalematResults } from './kalemat-response';
+import { KALEMAT_SEARCH_URL, kalematResults } from './kalemat-response';
 
 interface KalimatQuranResult {
-  id: string;      // e.g., "2:255" (Surah:Ayah)
-  text: string;    // Arabic text
-  en_text: string; // English translation
+  id: string;             // e.g., "2:255" (Surah:Ayah)
+  text: string;           // Arabic text
+  translatedText: string; // English translation
 }
 
 /**
@@ -15,7 +15,6 @@ interface KalimatQuranResult {
  */
 export class SearchQuran implements IslamicSearchTool {
   private apiKey: string;
-  private baseUrl = 'https://api.kalimat.dev/search';
 
   constructor() {
     this.apiKey = config.tools.kalemat.apiKey;
@@ -49,11 +48,12 @@ Use this when the user asks about Quranic verses, ayahs, or wants to know what t
       const params = new URLSearchParams({
         query: query,
         numResults: '5',
-        getText: '1',  // 1 = Quran
+        contentType: 'quran',
+        getText: 'true',
       });
 
       const body = await fetchJsonWithTimeout<unknown>(
-        `${this.baseUrl}?${params}`,
+        `${KALEMAT_SEARCH_URL}?${params}`,
         {
           headers: {
             'x-api-key': this.apiKey,
@@ -86,7 +86,7 @@ Use this when the user asks about Quranic verses, ayahs, or wants to know what t
         const title = trimCitationTitle(`Quran ${verse.id}`);
         const content = JSON.stringify({
           ar: verse.text,
-          en: verse.en_text,
+          en: verse.translatedText,
         });
 
         return {

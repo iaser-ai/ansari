@@ -740,12 +740,6 @@ export default function ChatScreen() {
   // The phone's page: side air, and with it the reading measure, come
   // from the window rather than from one figure used at every size.
   const gutter = phoneGutter(screenWidth);
-  // How tall the composer block stands, safe area and all. The
-  // jump-to-latest pill is placed off this rather than off a guessed
-  // number — the composer grows with a long follow-up and shrinks onto
-  // the keyboard, and a fixed offset lands the pill on top of it in one
-  // state or floating in the middle of the paper in the other.
-  const [composerBlock, setComposerBlock] = useState(0);
   const backSwipe = useSharedValue(0);
   const toEnd = towardEnd(useInterfaceDirection());
   const backSlide = useAnimatedStyle(
@@ -1074,41 +1068,40 @@ export default function ChatScreen() {
                     : THREAD_BOTTOM_PAD.phone) + COMPOSER_TOP_PAD
                 }
               />
+              {showJumpToLatest &&
+                !showLoadingScreen &&
+                (!signedOut || stillDrawn) &&
+                !conversationQuery.isError && (
+                  <PressableScale
+                    onPress={jumpToLatest}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('chat:jumpToLatest')}
+                    style={(state) => [
+                      styles.jumpToLatest,
+                      {
+                        // Clear of the composer, whatever the composer is
+                        // currently doing: it stands on the foot of the
+                        // list, which ends where the composer begins, over
+                        // a raised keyboard too.
+                        end: desktop ? 18 : gutter,
+                        bottom: 10,
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                        opacity: state.pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <Feather
+                      name="arrow-down"
+                      size={15}
+                      color={colors.foreground}
+                    />
+                    <Text style={[styles.jumpText, { color: colors.foreground }]}>
+                      {t('chat:latest')}
+                    </Text>
+                  </PressableScale>
+                )}
             </View>
-            {showJumpToLatest &&
-              !showLoadingScreen &&
-              (!signedOut || stillDrawn) &&
-              !conversationQuery.isError && (
-                <PressableScale
-                  onPress={jumpToLatest}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('chat:jumpToLatest')}
-                  style={(state) => [
-                    styles.jumpToLatest,
-                    {
-                      // Clear of the composer, whatever the composer is
-                      // currently doing: it stands on the measured height
-                      // of the whole block — safe area, keyboard padding
-                      // and a grown field included — rather than on a
-                      // number that was true of one state of it.
-                      end: desktop ? 18 : gutter,
-                      bottom: (composerBlock || 92) + 10,
-                      backgroundColor: colors.card,
-                      borderColor: colors.border,
-                      opacity: state.pressed ? 0.72 : 1,
-                    },
-                  ]}
-                >
-                  <Feather
-                    name="arrow-down"
-                    size={15}
-                    color={colors.foreground}
-                  />
-                  <Text style={[styles.jumpText, { color: colors.foreground }]}>
-                    {t('chat:latest')}
-                  </Text>
-                </PressableScale>
-              )}
 
             <Animated.View
               style={[
@@ -1117,9 +1110,6 @@ export default function ChatScreen() {
                 desktop && styles.composerDesktop,
                 composerPad,
               ]}
-              onLayout={(event) =>
-                setComposerBlock(event.nativeEvent.layout.height)
-              }
             >
               <ChatInput
                 onSend={(content) => ask(content)}
@@ -1318,8 +1308,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   retryInlineText: { fontSize: 12, fontFamily: fonts.bodySemiBold },
-  // Placed at render: it stands on the page's gutter and on the
-  // composer's measured height, neither of which is a constant.
+  // Placed at render: it stands on the page's gutter, which is not a constant.
   jumpToLatest: {
     position: 'absolute',
     zIndex: 15,

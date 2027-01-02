@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db, type Executor } from './index';
 import { shares, messages, type Share, type NewShare, type ThreadSnapshot } from '@/db/schema';
 import { findCitableDocumentsByThread } from './citable-documents';
@@ -11,6 +11,30 @@ export async function createShare(data: NewShare, exec: Executor = db): Promise<
 
 export async function findShareById(id: string, exec: Executor = db): Promise<Share | undefined> {
   const result = await exec.select().from(shares).where(eq(shares.id, id)).limit(1);
+  return result[0];
+}
+
+/**
+ * One message of a share's snapshot, picked in the query so the rest of the
+ * snapshot is never sent (issue #185). Undefined when there is no such share;
+ * `message` is null when the snapshot has no message at that index.
+ * `messageIndex` must be a non-negative int4: jsonb counts a negative one from the end.
+ */
+export async function findShareMessage(
+  id: string,
+  messageIndex: number,
+  exec: Executor = db
+): Promise<{ id: string; message: ThreadSnapshot['messages'][number] | null } | undefined> {
+  const result = await exec
+    .select({
+      id: shares.id,
+      message: sql<
+        ThreadSnapshot['messages'][number] | null
+      >`${shares.content} -> 'messages' -> ${messageIndex}::int`,
+    })
+    .from(shares)
+    .where(eq(shares.id, id))
+    .limit(1);
   return result[0];
 }
 
@@ -39,7 +63,7 @@ async function copyThreadIntoShare(
   tx: Executor
 ): Promise<Share | undefined> {
   const thread = await findThreadById(threadId, userId, tx);
-  // Compared here too: findThreadById drops its owner condition when userId is falsy.
+  // findThreadById requires its owner; compared here too, before anything is made public.
   if (!thread || thread.userId !== userId) return undefined;
 
   // Not findMessagesByThread, which selects raw_payload: explicit projection of ONLY the snapshot's fields.
