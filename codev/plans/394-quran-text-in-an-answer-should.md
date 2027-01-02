@@ -8,7 +8,7 @@
 
 ## Understanding
 
-The prompt tells the model to give a verse's "ayah number, Arabic text, and translation" (`apps/api/lib/ai/prompts/facilitator.ts:29-30`). It says hadith may come only from search results (`:32-33`). It says nothing about where Quran text comes from.
+The prompt tells the model to give a verse's "ayah number, Arabic text, and translation" (`apps/api/lib/ai/prompts/facilitator.ts:25-26`). It says hadith may come only from search results (`:28-29`). It says nothing about where Quran text comes from.
 
 Three things push the model towards its memory:
 
@@ -99,7 +99,7 @@ If a mark is missed I may reword the rule once and run the rule side again. If i
 
 ## Files to Change
 
-- `apps/api/lib/ai/prompts/facilitator.ts:1-6, 34` — the rule, and the comment with its evidence
+- `apps/api/lib/ai/prompts/facilitator.ts:1-6, 31` — the rule, and the comment with its evidence
 - `apps/api/lib/tools/search-quran.ts` — range expansion, tool description
 - `apps/api/tests/facilitator-prompt.test.ts` — the rule is present once, above the citation heading, and in the WhatsApp prompt
 - `apps/api/tests/kalemat-response-shape.test.ts` — range cases, from the recorded fixtures
