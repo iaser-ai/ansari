@@ -7,6 +7,7 @@ current_plan_phase: null
 gates:
   plan-approval:
     status: pending
+    requested_at: '2027-01-02T04:58:11.518Z'
   dev-approval:
     status: pending
   pr:
@@ -15,5 +16,5 @@ iteration: 1
 build_complete: false
 history: []
 started_at: '2027-01-02T04:54:59.325Z'
-updated_at: '2027-01-02T04:54:59.350Z'
+updated_at: '2027-01-02T04:58:11.544Z'
 phase_since: '2027-01-02T04:54:59.350Z'
