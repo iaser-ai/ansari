@@ -1,0 +1,15 @@
+id: bugfix-648
+title: apps-api-a-chat-message-whose-
+protocol: bugfix
+phase: investigate
+plan_phases: []
+current_plan_phase: null
+gates:
+  pr:
+    status: pending
+iteration: 1
+build_complete: false
+history: []
+started_at: '2027-01-02T03:45:31.263Z'
+updated_at: '2027-01-02T03:45:31.317Z'
+phase_since: '2027-01-02T03:45:31.317Z'
