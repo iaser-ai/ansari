@@ -40,3 +40,10 @@ field, only when there is one.
 
 - Build and the tests of `apps/api`, `apps/auth`, `apps/eval` and `apps/frontend` pass on the final
   code (porch's checks). Nothing was asked of the live provider.
+- PR #654. Reviews: gemini APPROVE, claude APPROVE, codex REQUEST_CHANGES. Codex's two points, answered
+  without a code change because the issue decides both:
+  - *Partial drops do not advance the facilitator's degraded counter.* Decision 3: a call that still
+    returned sources must not advance it. The report with `droppedItems` is what makes a drop visible.
+  - *The required fields rest on version 1 counts.* The decision was made knowing that. A count on
+    version 2 needs the real key, so it is the architect's to order. If a required field is absent on
+    some version 2 items, those items are dropped and each such call is reported, so it would show.
