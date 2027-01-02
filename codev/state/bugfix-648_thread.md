@@ -32,3 +32,8 @@
 - V8 quotes the body in some messages, and always ends those in `is not valid JSON`. The position pattern is held to the end of the message, so a body that spells out "JSON at position 7" cannot supply a number.
 - The `app-check-500` pin provoked its 500 with a body that was not JSON. It now uses a body that cannot be read, which is what its description already said.
 - What counts log lines: the reporting source scan passes (the line goes through `logLine`); `apps/eval` counts four fixed phrases in `warn`/`error` lines written while the engine runs, and no route runs there; its `log-phrases` suite passes.
+
+## PR
+
+- Scan of what the first push sends (every commit's patch and message) for a home path, run before the push: result in the next line.
+- Home-path hits: 0 (a planted line is found: 1). Attribution lines: 0. Review texts or hook files: 0.
